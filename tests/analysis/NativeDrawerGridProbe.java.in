@@ -1,0 +1,187 @@
+import java.util.*;
+
+final class NativeDrawerGridProbe {
+    record ComponentKey(int profile, String component) {
+        ComponentKey(String component, int profile) { this(profile, component); }
+    }
+    static class AppInfo {
+        final String title;
+        final String componentName;
+        final ComponentKey key;
+        AppInfo(String title, int profile, String component) {
+            this.title = title;
+            componentName = component;
+            key = new ComponentKey(profile, component);
+        }
+    }
+    static class AppDiscoveryAppInfo extends AppInfo {
+        final boolean isRecent;
+        AppDiscoveryAppInfo(String title, boolean recent) {
+            super(title, 0, title);
+            isRecent = recent;
+        }
+    }
+    static final class Process {
+        static int myUserHandle() { return 0; }
+    }
+    record ComponentKeyMapper<T>(ComponentKey key) {
+        T getItem(Map<ComponentKey, T> apps) { return apps.get(key); }
+    }
+    static final class GridLayoutManager {
+        static class SpanSizeLookup {
+            void setSpanIndexCacheEnabled(boolean value) {}
+            public int getSpanSize(int position) { return 1; }
+        }
+    }
+    static class AlphabeticalAppsList {
+$ITEM
+$SECTION
+        static final boolean DEBUG_PREDICTIONS = false;
+        static final int FAST_SCROLL_FRACTION_DISTRIBUTE_BY_ROWS_FRACTION = 0;
+        static final int FAST_SCROLL_FRACTION_DISTRIBUTE_BY_NUM_SECTIONS = 1;
+        int mFastScrollDistributionMode = FAST_SCROLL_FRACTION_DISTRIBUTE_BY_NUM_SECTIONS;
+        final ArrayList<AppInfo> mApps = new ArrayList<>(), mFilteredApps = new ArrayList<>(),
+                mPredictedApps = new ArrayList<>();
+        final ArrayList<AppDiscoveryAppInfo> mDiscoveredApps = new ArrayList<>();
+        final ArrayList<ComponentKeyMapper<AppInfo>> mPredictedAppComponents = new ArrayList<>();
+        final ArrayList<AdapterItem> mAdapterItems = new ArrayList<>();
+        final ArrayList<FastScrollSectionInfo> mFastScrollerSections = new ArrayList<>();
+        final Map<ComponentKey, AppInfo> mComponentToAppMap = new LinkedHashMap<>();
+        final Comparator<AppInfo> mAppNameComparator = Comparator.comparing(app -> app.title);
+        ArrayList<ComponentKey> mSearchResults;
+        int mNumAppsPerRow, mNumAppRowsInAdapter;
+        boolean discoveryRunning;
+        boolean isAppDiscoveryRunning() { return discoveryRunning; }
+        boolean hasFilter() { return mSearchResults != null; }
+        boolean hasNoFilteredResults() { return hasFilter() && mFilteredApps.isEmpty(); }
+        String getAndUpdateCachedSectionName(String title) { return title.substring(0, 1); }
+        List<AdapterItem> getAdapterItems() { return mAdapterItems; }
+        List<AppInfo> processPredictedAppComponents(List<ComponentKeyMapper<AppInfo>> items) {
+            return items.stream().map(item -> item.getItem(mComponentToAppMap))
+                    .filter(Objects::nonNull).limit(mNumAppsPerRow).toList();
+        }
+$FILTER
+$REFILL
+        void bind(int columns, AppInfo... apps) {
+            mNumAppsPerRow = columns;
+            mApps.clear();
+            mComponentToAppMap.clear();
+            for (AppInfo app : apps) {
+                mApps.add(app);
+                mComponentToAppMap.put(app.key, app);
+            }
+            refillAdapterItems();
+        }
+    }
+    static final class AllAppsGridAdapter {
+$VIEW_TYPES
+        final AlphabeticalAppsList mApps;
+        final int mAppsPerRow;
+        AllAppsGridAdapter(AlphabeticalAppsList apps) {
+            mApps = apps;
+            mAppsPerRow = apps.mNumAppsPerRow;
+        }
+$DIVIDER
+$ICON
+$TYPE
+$SPANS
+    }
+    static final class SparseIntArray {
+        final Map<Integer, Integer> values = new HashMap<>();
+        int get(int key, int fallback) { return values.getOrDefault(key, fallback); }
+        void put(int key, int value) { values.put(key, value); }
+    }
+    static final class Recycler {
+        final AlphabeticalAppsList mApps;
+        final SparseIntArray mCachedScrollPositions = new SparseIntArray();
+        final SparseIntArray mViewHeights = new SparseIntArray();
+        Recycler(AlphabeticalAppsList apps) {
+            mApps = apps;
+            mViewHeights.put(AllAppsGridAdapter.VIEW_TYPE_ICON, 20);
+            mViewHeights.put(AllAppsGridAdapter.VIEW_TYPE_PREDICTION_ICON, 20);
+            mViewHeights.put(AllAppsGridAdapter.VIEW_TYPE_PREDICTION_DIVIDER, 2);
+            mViewHeights.put(AllAppsGridAdapter.VIEW_TYPE_SEARCH_MARKET_DIVIDER, 3);
+            mViewHeights.put(AllAppsGridAdapter.VIEW_TYPE_SEARCH_MARKET, 11);
+        }
+$OFFSET
+    }
+
+    static void check(boolean passed, String message) {
+        if (!passed) throw new AssertionError(message);
+    }
+
+    // Pack according to the actual adapter span sizes, like the native GridLayoutManager.
+    static void verifyGrid(AlphabeticalAppsList model, int[] columns, int[] offsets) {
+        var spans = new AllAppsGridAdapter(model).new GridSpanSizer();
+        var recycler = new Recycler(model);
+        int cursor = 0, n = 0;
+        for (var item : model.mAdapterItems) {
+            int span = spans.getSpanSize(item.position);
+            if (cursor + span > model.mNumAppsPerRow) cursor = 0;
+            if (AllAppsGridAdapter.isIconViewType(item.viewType)) {
+                check(cursor == columns[n] && item.rowAppIndex == cursor,
+                        item.appInfo.title + " wrong grid/model column " + cursor
+                        + "/" + item.rowAppIndex + " instead of " + columns[n]);
+                check(recycler.getCurrentScrollY(item.position, 0) == offsets[n],
+                        item.appInfo.title + " wrong measured scroll origin");
+                check(item.appIndex == n, "non-app cell changed visible app index");
+                n++;
+            }
+            cursor = (cursor + span) % model.mNumAppsPerRow;
+        }
+        check(n == columns.length, "catalog icon cardinality changed");
+    }
+
+    public static void main(String[] args) {
+        var apps = new AlphabeticalAppsList();
+        var a = new AppInfo("Alpha", 0, "demo/.A");
+        var work = new AppInfo("Alpha", 10, "demo/.A");
+        var b = new AppInfo("Beta", 0, "demo/.B");
+        var c = new AppInfo("Canvas", 0, "demo/.C");
+        var a2 = new AppInfo("Aster", 0, "demo/.Aster");
+        var a3 = new AppInfo("Atom", 0, "demo/.Atom");
+        apps.bind(3, a, work, a2, a3, b, c);
+        verifyGrid(apps, new int[]{0, 1, 2, 0, 0, 0}, new int[]{0, 0, 0, 20, 40, 60});
+        check(apps.mNumAppRowsInAdapter == 4, "extra blank row or group was flattened");
+        for (var section : apps.mFastScrollerSections) {
+            var item = section.fastScrollToItem;
+            check(item == apps.mAdapterItems.get(item.position) && item.rowAppIndex == 0,
+                    "rail needs the current first icon at column zero");
+        }
+        check(apps.mFilteredApps.equals(List.of(a, work, a2, a3, b, c)),
+                "normal list must keep exact profiles and order");
+
+        apps.bind(4, a, work, a2, a3, b, c);
+        verifyGrid(apps, new int[]{0, 1, 2, 3, 0, 0}, new int[]{0, 0, 0, 0, 20, 40});
+        check(apps.mNumAppRowsInAdapter == 3, "full section must not add a row");
+        apps.bind(5, a, work, a2, a3, b, c);
+        verifyGrid(apps, new int[]{0, 1, 2, 3, 0, 0}, new int[]{0, 0, 0, 0, 20, 40});
+
+        apps.mSearchResults = new ArrayList<>(List.of(b.key, work.key, c.key));
+        apps.refillAdapterItems();
+        verifyGrid(apps, new int[]{0, 0, 0}, new int[]{0, 20, 40});
+        check(apps.mFilteredApps.equals(List.of(b, work, c)),
+                "ordered search results must not be grouped by sorting or collapsed across profiles");
+        var search = new Recycler(apps);
+        check(search.getCurrentScrollY(apps.mAdapterItems.size(), 0) == 74,
+                "search controls must remain full rows after results");
+
+        apps.mSearchResults = new ArrayList<>();
+        apps.refillAdapterItems();
+        check(apps.mFastScrollerSections.isEmpty() && apps.mNumAppRowsInAdapter == 0
+                && apps.mAdapterItems.size() == 2, "empty search must only show its existing controls");
+        apps.mSearchResults = null;
+        apps.mPredictedAppComponents.add(new ComponentKeyMapper<>(a.key));
+        apps.refillAdapterItems();
+        verifyGrid(apps, new int[]{0, 0, 1, 2, 3, 0, 0}, new int[]{0, 22, 22, 22, 22, 42, 62});
+        apps.mPredictedAppComponents.clear();
+        apps.bind(0, a, b);
+        check(apps.mAdapterItems.size() == 2, "unmeasured catalog must not allocate spans");
+        apps.bind(3, b, c);
+        verifyGrid(apps, new int[]{0, 0}, new int[]{0, 20});
+        apps.bind(3);
+        check(apps.mNumAppRowsInAdapter == 0 && apps.mAdapterItems.isEmpty(),
+                "empty drawer must not retain stale group geometry");
+        System.out.println("Native drawer grid: distinct section rows, live rail, 3/4/5 columns, exact search, predictions and empty rebind passed");
+    }
+}

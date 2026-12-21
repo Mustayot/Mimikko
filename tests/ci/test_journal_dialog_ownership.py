@@ -104,8 +104,14 @@ DOUBLES = {
             public boolean attached = true, focused = true;
             public boolean isAttachedToWindow() { return attached; }
             public boolean hasWindowFocus() { return focused; }
-            public boolean isShown() { return true; }
-            public boolean requestFocus() { return true; }
+            public static final int VISIBLE = 0, GONE = 8;
+            public int visibility = VISIBLE;
+            public void setVisibility(int visibility) { this.visibility = visibility; }
+            public boolean isShown() { return visibility == VISIBLE; }
+            public boolean keyboardFocused;
+            public int focusRequests;
+            public boolean hasFocus() { return keyboardFocused; }
+            public boolean requestFocus() { focusRequests++; keyboardFocused = true; return true; }
             public void setContentDescription(String value) {}
             public void measure(int width, int height) {}
             public int getMeasuredHeight() { return 48; }
@@ -342,11 +348,13 @@ class JournalDialogOwnership(unittest.TestCase):
                 cwd=work, capture_output=True, text=True, timeout=30,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            ordinary = subprocess.run(
-                [java, "-cp", ".", "org.mimikko.launcher.companion.OriginalCheckInProbe"],
-                cwd=work, capture_output=True, text=True, timeout=10,
-            )
-            self.assertEqual(ordinary.returncode, 0, ordinary.stderr)
+            for route in ((), ("rejected",), ("read-failed",), ("retired-write",), ("in-flight",)):
+                with self.subTest(route=route):
+                    ordinary = subprocess.run(
+                        [java, "-cp", ".", "org.mimikko.launcher.companion.OriginalCheckInProbe", *route],
+                        cwd=work, capture_output=True, text=True, timeout=10,
+                    )
+                    self.assertEqual(ordinary.returncode, 0, ordinary.stderr)
             controls = ("today", "claim", "history", "rules", "records", "record-layout", "active", "replace",
                         "mixed-history")
             for control in controls:

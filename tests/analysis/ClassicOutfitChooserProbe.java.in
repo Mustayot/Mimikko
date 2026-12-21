@@ -74,6 +74,14 @@ final class ClassicOutfitChooserProbe {
         protected void onStart() {}
         protected void onStop() {}
     }
+    // Shared Home dismissal also recognizes the separate M124 dialog. Outfit's route
+    // must not enter that branch; the actual M124 behavior is covered by its own native probe.
+    static class ClassicRoleChooser {
+        static final class Preparation extends AlertDialog {
+            Preparation(Context context) { super(context); }
+            boolean preparing() { throw new AssertionError("outfit entered role preparation"); }
+        }
+    }
     static class ClassicWardrobe {
         static class Choice {
             final String look;
@@ -136,6 +144,7 @@ $PICK
         boolean hasClassicWardrobe() { return classicOwned; }
         boolean isAttachedToWindow() { return attached; }
         void cancelPreparation(Object pending, boolean notify) { throw new AssertionError("not a preparation flow"); }
+        void cancelWardrobe() { throw new AssertionError("outfit dismissal retired a role switch"); }
         boolean selectClassic(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice choice) {
             calls++; requested=choice;
             if (accept) wardrobeApplyOrigin=wardrobeOrigin;

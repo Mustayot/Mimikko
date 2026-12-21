@@ -648,11 +648,11 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     private void openAssistants(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding) {
-        showWardrobeDialog(ClassicRoleChooser.create(getContext(), binding, (shown, target) -> {
+        showWardrobeDialog(ClassicRoleChooser.showPreparation(getContext(), binding, (shown, target) -> {
             if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe() || base != classic.snapshot
                     || wardrobeOrigin == null || workspace.getCurrentPage() != wardrobeOriginPage
                     || !binding.canSwitch(target)) return false;
-            return startSelection(base, null, target, null);
+            return startSelection(base, null, target, null, shown);
         }));
     }
 
@@ -704,6 +704,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             Owner origin = wardrobeOrigin;
             int page = wardrobeOriginPage;
             wardrobeOrigin = null;
+            boolean cancelledSwitch = dialog instanceof ClassicRoleChooser.Preparation
+                    && ((ClassicRoleChooser.Preparation) dialog).preparing()
+                    && wardrobeRequest != null && origin != null && origin == wardrobeApplyOrigin;
+            if (cancelledSwitch) cancelWardrobe();
             if (origin != null && origin != wardrobeApplyOrigin) origin.source().post(() -> {
                 if (wardrobeDialogRevision == revision && wardrobeDialog == null && !disposed
                         && resumed && workspace.getCurrentPage() == page && origin.current()
@@ -721,27 +725,47 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     private boolean startSelection(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option,
             ClassicWardrobe.Role target, ClassicWardrobe.Voice voice) {
+        return startSelection(base, option, target, voice, null);
+    }
+
+    private boolean startSelection(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option,
+            ClassicWardrobe.Role target, ClassicWardrobe.Voice voice, ClassicRoleChooser.Preparation waiting) {
         if (!hasClassicWardrobe() || base != classic.snapshot || wardrobeRequest != null) return false;
         Object owner = new Object();
         wardrobeOwner = owner;
         Owner origin = wardrobeOrigin;
         wardrobeApplyOrigin = origin;
+        boolean[] handedOff = {false};
+        // Cleanup still runs for a retired picker, but a queued failure belongs only to its
+        // current focused window, or to Home after this request actually left the picker.
+        BooleanSupplier reportsFailure = () -> waiting == null || (wardrobeOwner == owner
+                && (handedOff[0] || (origin != null && origin == wardrobeOrigin
+                && workspace.getCurrentPage() == wardrobeOriginPage
+                && hasClassicWardrobe() && classic.snapshot == base
+                && ownsWardrobeDialog(waiting) && waiting.canLeaveForApply())));
         java.util.function.Consumer<ClassicReadiness.Trial> accept = trial -> {
             if (wardrobeOwner != owner) return;
             if ((origin != null && (!origin.current() || workspace.getCurrentPage() != wardrobeOriginPage))
-                    || !hasClassicWardrobe() || classic.snapshot != base) {
+                    || !hasClassicWardrobe() || classic.snapshot != base
+                    || (waiting != null && (!ownsWardrobeDialog(waiting) || !waiting.canLeaveForApply()))) {
                 cancelWardrobe();
                 return;
             }
             if (trial == null) {
-                cancelWardrobe();
-                wardrobeFailed();
+                boolean report = reportsFailure.getAsBoolean();
+                rolePreparationFailed(waiting);
+                if (report) wardrobeFailed();
                 return;
             }
             try {
                 ClassicAttachment staged = attachClassic(trial.prepared(), null, trial);
                 if (wardrobeOwner != owner) {
                     staged.release();
+                    return;
+                }
+                if (waiting != null && (!ownsWardrobeDialog(waiting) || !waiting.canLeaveForApply())) {
+                    staged.release();
+                    cancelWardrobe();
                     return;
                 }
                 candidate = staged;
@@ -754,23 +778,47 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                     cancelWardrobe();
                     return;
                 }
+                handedOff[0] = true;
                 showPage(HomePages.COMPANION);
                 invalidate();
             } catch (RuntimeException | LinkageError unavailable) {
-                cancelWardrobe();
-                wardrobeFailed();
+                boolean report = reportsFailure.getAsBoolean();
+                rolePreparationFailed(waiting);
+                if (report) wardrobeFailed();
             }
         };
         Runnable abort = () -> {
             if (wardrobeOwner != owner) return;
-            cancelWardrobe();
+            boolean report = reportsFailure.getAsBoolean();
+            rolePreparationFailed(waiting);
             invalidate();
-            wardrobeFailed();
+            if (report) wardrobeFailed();
         };
-        if (voice != null) wardrobeRequest = ClassicReadiness.switchVoice(base, voice, accept, abort);
+        if (waiting != null) {
+            ClassicReadiness.Request began = ClassicReadiness.switchRole(base, target, accept, abort);
+            // A rejected deadline scheduler may abort inline before it returns this ticket.
+            if (wardrobeOwner == owner) wardrobeRequest = began;
+            else began.cancel();
+        } else if (voice != null) wardrobeRequest = ClassicReadiness.switchVoice(base, voice, accept, abort);
         else if (target != null) wardrobeRequest = ClassicReadiness.switchRole(base, target, accept, abort);
         else wardrobeRequest = ClassicReadiness.selectFromColorSheet(base, option, accept, abort);
         return true;
+    }
+
+    private void rolePreparationFailed(ClassicRoleChooser.Preparation waiting) {
+        if (waiting == null || candidate != null || !ownsWardrobeDialog(waiting)
+                || !waiting.preparing() || wardrobeOrigin != wardrobeApplyOrigin) {
+            cancelWardrobe();
+            return;
+        }
+        // No trial has become the Home candidate. Retry in the same chooser without carrying
+        // the old ticket or its callbacks into a second press.
+        wardrobeOwner = null;
+        wardrobeApplyOrigin = null;
+        ClassicReadiness.Request previous = wardrobeRequest;
+        wardrobeRequest = null;
+        if (previous != null) previous.cancel();
+        waiting.retry();
     }
 
     private ClassicAttachment attachClassic(ClassicReadiness.Prepared prepared,

@@ -353,9 +353,33 @@ screen](../../app/src/main/java/com/android/launcher3/LauncherHelpActivity.java)
 explains the unavailable articles instead of inventing content or retrying
 a request. Feedback opens the existing [local draft](local-feedback-draft.md)
 directly; it does not impersonate the original history, submit or log in.
-Back or Keep in the editor returns to Help. Back there finishes Help. The
-other Discovery guides and M157 fallback are separate. No original list,
-hero, refresh, web details, portrait lock or exact skin is claimed.
+Back or Keep in the editor returns to Help. Back from the Help index
+finishes Help. No original list, hero, refresh, web feed, portrait lock or
+exact skin is claimed.
+
+#### Read a topic from the Help index (M154 → M156)
+
+[Verified, L3 static] [HelpActivity.c](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/HelpActivity.java)
+distinguishes a category (type 2, M155) from a direct question (type 1,
+M156); the title and summary travel together for the latter.
+[QuestionActivity.abY](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/QuestionActivity.java)
+sets the title and loads the received body in a separate screen. Neither
+original question bodies nor the original category responses are bundled.
+
+[Provisional] The ordinary Help index keeps the original-content
+unavailable notice and independent Feedback action. An explicitly
+labeled **Offline help for this build** section links the two existing
+local Discovery guides. Either topic opens the title and readable
+maintained text on its own pane: one offers the existing Desktop
+settings screen, the other Android's standard Home Settings. No
+handoff occurs until its explicit action is pressed. Missing handlers
+leave the same topic visible. Back from a topic restores the same
+index without remounting the list. Recreation restores only a known
+topic identifier, never an action. There is no role change or request,
+network client, WebView, M155 data or substitute original content.
+The equivalent article lives in the same Activity, not the original
+Activity stack. M157's separate missing-Home-Settings fallback is
+unchanged.
 
 [Host only] DesktopBottomPageStateTest and test_launcher_help.py exercise
 one-shot selection, retirement, label identity, both Help handlers,

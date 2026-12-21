@@ -59,4 +59,7 @@
     <string name="roster_delete_task">Delete task %1$s</string>
     <string name="roster_show_actions">Show task actions</string>
     <string name="roster_hide_actions">Hide task actions</string>
+    <string name="roster_birthday_rearm_title">Schedule Birthday again</string>
+    <string name="roster_birthday_rearm_review">Schedule “%1$s” for %2$s? This is a one-time reminder.</string>
+    <string name="roster_birthday_rearm_apply">Schedule</string>
 </resources>

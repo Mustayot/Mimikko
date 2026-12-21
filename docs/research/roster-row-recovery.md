@@ -50,6 +50,29 @@ without importing a donor drawable. Row typography, original task art and
 the precise Android touch/animation behavior remain provisional. No new
 permission, alarm behavior, storage format or companion integration.
 
+## Rearm a past Birthday from the ordinary task list
+
+[PROVISIONAL #14/#33] The [M217 switch](../../reference/source/com/mimikko/schedule/adapters/ScheduleListAdapter.java)
+calls the original [ScheduleUtils.getNextTime](../../reference/source/com/mimikko/mimikkoui/schedule_library/utils/ScheduleUtils.java)
+when enabling a task. For a past one-time task, it builds the next date from
+the saved month, day and minute using the current year plus one. The local
+Assistant → Duty roster now reuses that date rule for an explicit past
+**Birthday** switch. The port does not silently schedule on the switch tap:
+it shows the named task and exact proposed local date/time in a private
+confirmation and reuses the existing row and generation transaction only
+on **Schedule**. The reminder stays one-time and retains its name and sound
+and vibration choices. A pending or already active alert is not a rearm
+candidate. Cancel, owner retirement or a changed generation, zone or
+proposal cannot apply from the old confirmation. Unsupported leap dates
+and DST gaps/overlaps keep the existing explicit editor; no normalization
+or offset guessing. Other templates and generic Planner editing are
+unchanged.
+
+[Host](../../tests/ci/test_roster_birthday_rearm.py) exercises the exact
+M217 switch dispatch, the shown date, confirm/Back, and generation-owned
+write method with Android and journal doubles and real local date
+rules. No APK, platform alarm delivery or paired official run.
+
 ## Checks and limits
 
 [verified, host] [Targeted row controls](../../tests/ci/test_roster_row_journey.py)

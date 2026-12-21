@@ -1,9 +1,12 @@
 package org.mimikko.launcher.planner;
 
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -86,6 +89,24 @@ final class Roster {
         if (minutes > 0) time.append(minutes).append(units[2]);
         else if (seconds % 60 > 0) time.append(seconds % 60).append(units[3]);
         return time.toString();
+    }
+
+    static ZonedDateTime birthdayRearmDate(Reminder item, ZonedDateTime now) {
+        if (item.template != Template.BIRTHDAY || item.week != 0 || item.alertOpen
+                || (item.state != Reminder.State.LOCAL && item.state != Reminder.State.CONSUMED)
+                || item.due > now.toInstant().toEpochMilli()) return null;
+        ZoneId zone = now.getZone();
+        ZonedDateTime saved = local(item, zone);
+        try {
+            // L3 ScheduleUtils.getNextTime moves a past once task to the current year + 1.
+            // Do not normalize an impossible anniversary or pick an offset the user did not review.
+            LocalDateTime date = LocalDateTime.of(now.getYear() + 1, saved.getMonth(),
+                    saved.getDayOfMonth(), saved.getHour(), saved.getMinute());
+            List<ZoneOffset> offsets = zone.getRules().getValidOffsets(date);
+            return offsets.size() == 1 ? ZonedDateTime.ofStrict(date, offsets.get(0), zone) : null;
+        } catch (DateTimeException unsupported) {
+            return null;
+        }
     }
 
     static Reminder toggle(Reminder item, long now) {

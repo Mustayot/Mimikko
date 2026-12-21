@@ -45,7 +45,7 @@ final class SchedulePages {
 
     void select(int index, Runnable display) {
         // RecyclerView.scrollToPosition stops a drag/fling first and can synchronously
-        // report IDLE with the old page still fully visible on either pager.
+        // report IDLE before the week strip reaches its new position.
         if (positioning) return;
         date(index);
         selected = index;

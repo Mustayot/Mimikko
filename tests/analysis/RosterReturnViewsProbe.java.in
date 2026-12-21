@@ -23,7 +23,10 @@ final class RosterReturnViewsProbe {
         final DateTimeFormatter fullDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL);
         final DateTimeFormatter monthLabel = DateTimeFormatter.ofPattern("uuuu,MM月", Locale.CHINA);
         final String[] labels = activity.getResources().getStringArray(R.array.roster_days);
-        final Pages weeks = new Pages(), days = new Pages();
+        final Pages weeks = new Pages(), dayPages = new Pages();
+        final ViewPager days = new ViewPager();
+        boolean live = true;
+        boolean ownsWindow(View child) { return live && child.attached && child.focused && child.shown; }
 $CALENDAR
     }
 
@@ -32,6 +35,20 @@ $CALENDAR
         void scrollToPosition(int index) { last = index; }
         Pages getAdapter() { return this; }
         void notifyDataSetChanged() { }
+        void refresh() { }
+    }
+
+    static final class ViewPager extends View {
+        int current;
+        SimpleOnPageChangeListener listener;
+        static class SimpleOnPageChangeListener { public void onPageSelected(int index) { } }
+        void setAdapter(Pages adapter) { }
+        void addOnPageChangeListener(SimpleOnPageChangeListener listener) { this.listener = listener; }
+        int getCurrentItem() { return current; }
+        void setCurrentItem(int index, boolean animate) {
+            current = index;
+            if (listener != null) listener.onPageSelected(index);
+        }
     }
 
     static final class Editor implements RosterTaskPicker.Editor {
@@ -94,17 +111,33 @@ $CALENDAR
 
         Calendaring cal = new Calendaring();
         cal.showDate();
+        cal.bindDays();
         require(cal.day.text.equals("15") && cal.month.text.equals("2026,12月") && cal.weekday.text.equals("周二"));
         cal.pages.browse(2);
         cal.today();
-        require(cal.pages.week() == 2 && cal.pages.selected() == 2 && cal.days.last == -1);
-        cal.select(27, false);
+        require(cal.pages.week() == 2 && cal.pages.selected() == 2 && cal.days.current == 2);
+        // Native ViewPager publishes selection before any scroll-idle notification.
+        cal.days.setCurrentItem(27, true);
         require(cal.weeks.last == 3 && cal.day.text.equals("09") && cal.month.text.equals("2027,01月")
                 && cal.weekday.text.equals("周六"));
         cal.refresh();
         require(cal.pages.week() == 3 && cal.pages.selected() == 27);
         cal.today();
-        require(cal.weeks.last == 0 && cal.days.last == 2 && cal.day.text.equals("15"));
+        require(cal.weeks.last == 0 && cal.days.current == 2 && cal.day.text.equals("15"));
+        cal.select(8, true);
+        require(cal.pages.selected() == 8 && cal.days.current == 8 && cal.weeks.last == 1);
+        cal.days.listener.onPageSelected(7);
+        require(cal.pages.selected() == 8 && cal.day.text.equals("21"));
+        cal.days.focused = false;
+        cal.days.setCurrentItem(9, true);
+        cal.restoreDay(false);
+        require(cal.pages.selected() == 8 && cal.days.current == 9 && cal.day.text.equals("21"));
+        cal.days.focused = true;
+        cal.restoreDay(true);
+        require(cal.pages.selected() == 8 && cal.days.current == 8 && cal.day.text.equals("21"));
+        cal.live = false;
+        cal.days.setCurrentItem(10, true);
+        require(cal.pages.selected() == 8 && cal.day.text.equals("21"));
         System.out.println("Roster picker and linked date controls: " + assertions + " host checks passed");
     }
 

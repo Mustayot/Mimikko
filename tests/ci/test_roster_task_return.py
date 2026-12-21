@@ -58,7 +58,7 @@ class RosterTaskReturnTest(unittest.TestCase):
 
             methods = "\n".join(method(signature) for signature in
                 ("    private void showDate(", "    private void today(", "    private void select(",
-                 "    void refresh("))
+                 "    void refresh(", "    private void bindDays(", "    private void restoreDay("))
             # The only Calendar new return control is the checked, local header action.
             visible = method("    void show(")
             self.assertIn("taskList.setText(R.string.roster_calendar_back_to_list);", visible)
@@ -91,7 +91,7 @@ class RosterTaskReturnTest(unittest.TestCase):
             run = subprocess.run(["java", "-cp", root, "org.mimikko.launcher.planner.RosterReturnViewsProbe"],
                                  capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
-            self.assertIn("19 host checks passed", run.stdout)
+            self.assertIn("24 host checks passed", run.stdout)
             self.assertIn("M217 actions and M220 template checks passed", run.stdout)
             wire = subprocess.run(["java", "-cp", root, "org.mimikko.launcher.planner.RosterEntryBindingProbe"],
                                   capture_output=True, text=True, timeout=30)

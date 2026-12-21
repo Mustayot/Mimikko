@@ -126,6 +126,35 @@ Compare actual thin marks, palette and target bounds at narrow width,
 large text/RTL, footer return, system Back and repeated opening. Android
 inflation, TalkBack and paired official 2.7.6 are **NOT_RUN**.
 
+## Native day navigation from the Assistant
+
+[PROVISIONAL #14/#33] The original [Assistant page](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java)
+opens /schedule/alltasks, and the [M219 calendar](../../reference/source/com/mimikko/schedule/activity/ScheduleActivity.java)
+binds a 28-item day ViewPager independently of the scrolling four-week strip.
+The activity applies the header and selected indicator from onPageSelected.
+The ordinary local Assistant page → Duty roster → Calendar now also uses
+that native day selection callback. Previously, both controls waited for a
+RecyclerView idle/layout snapshot. Browsing the upper strip still does not
+change the day. Choosing a date, swiping a day or returning to Today updates
+the day and header together without waiting for the week strip to settle.
+A late or covered day callback cannot change the selected date; a covered
+move is re-anchored to the last owned date when focus returns. Back to task
+list returns through the existing M217 owner, not another navigation stack.
+
+Existing local tasks and date markers use the same date projection and live
+journal refresh. Day pages retain their read-only controls and the four-week
+range; no new permission, provider, record, alarm or character input is
+involved. The maintained secure calendar dialog and native support adapter
+are not the original FragmentPagerAdapter screen stack.
+
+[Host callback checks](../../tests/ci/test_roster_task_return.py) drive the
+production day-selection binding, including a genuine pager callback before
+scroll-idle, independent week browsing, a tap/Today return, refresh, and
+late/covered callbacks. [Layout checks](../../tests/ci/test_roster_calendar_surface.py)
+verify the native day widget versus the still independent week strip. Android
+focus/animation, physical gestures, TalkBack and paired official 2.7.6 are
+**NOT_RUN**.
+
 ## Verification and replay
 
 The focused [M220 result suite](../../tests/ci/test_roster_task_return.py)

@@ -4,11 +4,14 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.support.v4.view.PagerAdapter;
+import android.support.v4.view.ViewPager;
 import android.support.v7.widget.LinearLayoutManager;
 import android.support.v7.widget.PagerSnapHelper;
 import android.support.v7.widget.RecyclerView;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -18,9 +21,10 @@ import com.android.launcher3.R;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.BiConsumer;
-import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 
 /** ScheduleActivity: scrolling the strip alone browses weeks, not daily tasks. */
@@ -31,7 +35,10 @@ final class ScheduleCalendar {
     private final BiConsumer<LinearLayout, LocalDate> rows;
     private final DateTimeFormatter fullDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL);
     private final RecyclerView weeks;
-    private final RecyclerView days;
+    private final ViewPager days;
+    private final DayAdapter dayPages = new DayAdapter();
+    private ViewTreeObserver dayFocusTree;
+    private final ViewTreeObserver.OnWindowFocusChangeListener dayFocus = this::restoreDay;
     private final View body;
     private final View dateArea;
     private final TextView day, month, weekday;
@@ -61,9 +68,8 @@ final class ScheduleCalendar {
         showDate();
         weeks = body.findViewById(R.id.roster_calendar_weeks);
         days = body.findViewById(R.id.roster_calendar_days);
-        bindPager(weeks, true, pages::browse);
-        bindPager(days, false, index -> select(index, false));
-        days.scrollToPosition(pages.selected());
+        bindWeekStrip();
+        bindDays();
     }
 
     void show(Runnable dismiss) {
@@ -74,6 +80,8 @@ final class ScheduleCalendar {
         });
         AlertDialog window = new AlertDialog.Builder(activity).setView(body).create();
         window.setOnDismissListener(d -> {
+            if (dialog != null && dialog != window) return;
+            stopDayFocus();
             dialog = null;
             dismiss.run();
         });
@@ -82,6 +90,11 @@ final class ScheduleCalendar {
         try {
             window.show();
             window.getWindow().setLayout(-1, -1);
+            if (dialog == window && window.isShowing()) {
+                dayFocusTree = days.getViewTreeObserver();
+                dayFocusTree.addOnWindowFocusChangeListener(dayFocus);
+                restoreDay(days.hasWindowFocus());
+            }
         } catch (RuntimeException unavailable) {
             close();
             throw unavailable;
@@ -91,6 +104,7 @@ final class ScheduleCalendar {
     void close() {
         AlertDialog window = dialog;
         dialog = null;
+        stopDayFocus();
         if (window != null) window.dismiss();
     }
 
@@ -114,18 +128,43 @@ final class ScheduleCalendar {
         if (pages.selected() != pages.today()) select(pages.today(), true);
     }
 
-    private void bindPager(RecyclerView list, boolean strip, IntConsumer settled) {
+    private void bindWeekStrip() {
         LinearLayoutManager layout = new LinearLayoutManager(activity, RecyclerView.HORIZONTAL, false);
-        list.setLayoutManager(layout);
-        list.setAdapter(new CalendarAdapter(strip));
-        new PagerSnapHelper().attachToRecyclerView(list);
-        list.addOnScrollListener(new RecyclerView.OnScrollListener() {
+        weeks.setLayoutManager(layout);
+        weeks.setAdapter(new WeekAdapter());
+        new PagerSnapHelper().attachToRecyclerView(weeks);
+        weeks.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrollStateChanged(RecyclerView view, int state) {
-                if (state != RecyclerView.SCROLL_STATE_IDLE) return;
+                if (state != RecyclerView.SCROLL_STATE_IDLE || !ownsWindow(view)) return;
                 int index = layout.findFirstCompletelyVisibleItemPosition();
-                if (index != RecyclerView.NO_POSITION) settled.accept(index);
+                if (index != RecyclerView.NO_POSITION) pages.browse(index);
             }
         });
+    }
+
+    private void bindDays() {
+        days.setAdapter(dayPages);
+        days.setCurrentItem(pages.selected(), false);
+        days.addOnPageChangeListener(new ViewPager.SimpleOnPageChangeListener() {
+            @Override public void onPageSelected(int index) {
+                if (index != pages.selected() && index == days.getCurrentItem() && ownsWindow(days)) {
+                    select(index, false);
+                }
+            }
+        });
+    }
+
+    private void restoreDay(boolean focused) {
+        if (focused && ownsWindow(days) && days.getCurrentItem() != pages.selected()) {
+            // A selection from a covered window must not change the visible diary on return.
+            days.setCurrentItem(pages.selected(), false);
+        }
+    }
+
+    private void stopDayFocus() {
+        ViewTreeObserver tree = dayFocusTree;
+        dayFocusTree = null;
+        if (tree != null && tree.isAlive()) tree.removeOnWindowFocusChangeListener(dayFocus);
     }
 
     private void select(int index, boolean fromStrip) {
@@ -134,64 +173,72 @@ final class ScheduleCalendar {
             showDate();
             if (pages.week() != previousWeek || fromStrip) weeks.scrollToPosition(pages.week());
             weeks.getAdapter().notifyDataSetChanged();
-            if (fromStrip) days.scrollToPosition(index);
+            if (fromStrip && days.getCurrentItem() != index) days.setCurrentItem(index, true);
         });
     }
 
     void refresh() {
         weeks.getAdapter().notifyDataSetChanged();
-        days.getAdapter().notifyDataSetChanged();
+        dayPages.refresh();
     }
 
-    private final class CalendarAdapter extends RecyclerView.Adapter<Page> {
-        private final boolean strip;
+    private final class WeekAdapter extends RecyclerView.Adapter<Week> {
+        @Override public int getItemCount() { return Roster.DAYS / 7; }
 
-        CalendarAdapter(boolean strip) {
-            this.strip = strip;
+        @Override public Week onCreateViewHolder(ViewGroup parent, int type) {
+            return new Week((LinearLayout) activity.getLayoutInflater()
+                    .inflate(R.layout.roster_calendar_week, parent, false));
         }
 
-        @Override public int getItemCount() {
-            return strip ? Roster.DAYS / 7 : Roster.DAYS;
-        }
-
-        @Override public Page onCreateViewHolder(ViewGroup parent, int type) {
-            if (strip) {
-                LinearLayout week = (LinearLayout) activity.getLayoutInflater()
-                        .inflate(R.layout.roster_calendar_week, parent, false);
-                return new Page(week, week);
-            }
-            LinearLayout content = new LinearLayout(activity);
-            content.setOrientation(LinearLayout.VERTICAL);
-            ScrollView scroll = new ScrollView(activity);
-            scroll.addView(content);
-            scroll.setLayoutParams(new RecyclerView.LayoutParams(-1, -1));
-            return new Page(scroll, content);
-        }
-
-        @Override public void onBindViewHolder(Page holder, int position) {
+        @Override public void onBindViewHolder(Week holder, int position) {
             holder.content.removeAllViews();
-            if (strip) {
-                for (int i = 0; i < 7; i++) dayTab(holder, 7 * position + i, i);
-            } else {
-                LocalDate date = pages.date(position);
-                if (!date.equals(holder.boundDate)) holder.itemView.scrollTo(0, 0);
-                holder.boundDate = date;
-                rows.accept(holder.content, date);
-            }
+            for (int i = 0; i < 7; i++) dayTab(holder, 7 * position + i, i);
         }
     }
 
-    private static final class Page extends RecyclerView.ViewHolder {
+    private static final class Week extends RecyclerView.ViewHolder {
         final LinearLayout content;
-        LocalDate boundDate;
 
-        Page(View view, LinearLayout content) {
-            super(view);
+        Week(LinearLayout content) {
+            super(content);
             this.content = content;
         }
     }
 
-    private void dayTab(Page holder, int index, int cell) {
+    private final class DayAdapter extends PagerAdapter {
+        private final Map<Integer, LinearLayout> mounted = new HashMap<>();
+
+        @Override public int getCount() { return Roster.DAYS; }
+
+        @Override public boolean isViewFromObject(View view, Object page) { return view == page; }
+
+        @Override public Object instantiateItem(ViewGroup container, int position) {
+            LinearLayout content = new LinearLayout(activity);
+            content.setOrientation(LinearLayout.VERTICAL);
+            ScrollView scroll = new ScrollView(activity);
+            scroll.addView(content);
+            container.addView(scroll);
+            mounted.put(position, content);
+            rows.accept(content, pages.date(position));
+            return scroll;
+        }
+
+        @Override public void destroyItem(ViewGroup container, int position, Object page) {
+            ScrollView scroll = (ScrollView) page;
+            if (mounted.get(position) == scroll.getChildAt(0)) mounted.remove(position);
+            container.removeView(scroll);
+        }
+
+        void refresh() {
+            for (Map.Entry<Integer, LinearLayout> page : mounted.entrySet()) {
+                LinearLayout content = page.getValue();
+                content.removeAllViews();
+                rows.accept(content, pages.date(page.getKey()));
+            }
+        }
+    }
+
+    private void dayTab(Week holder, int index, int cell) {
         LocalDate day = pages.date(index);
         boolean selected = pages.selected() == index;
         boolean tasks = hasTasks.test(day);

@@ -9,6 +9,7 @@ import android.os.SystemClock;
 import def.btw;
 import def.bvl;
 import jp.live2d.Live2D;
+import jp.live2d.motion.ClassicMotionStart;
 import jp.live2d.motion.b;
 import jp.live2d.motion.d;
 import jp.live2d.physics.PhysicsHair;
@@ -306,14 +307,9 @@ final class ClassicGles implements ClassicSurface.Model {
             b motion = b.H(input);
             motion.rh(fadeIn);
             motion.ri(fadeOut);
-            bvl.di(start);
-            channel.a(motion, false);
-            // Prime both queues with the original monotonic start, not decode completion.
-            channel.b(model);
+            ClassicMotionStart.enqueue(channel, motion, start);
         } catch (IOException invalid) {
             throw new IllegalArgumentException("Unavailable motion", invalid);
-        } finally {
-            bvl.aMr();
         }
     }
 

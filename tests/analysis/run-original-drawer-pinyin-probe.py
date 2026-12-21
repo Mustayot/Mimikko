@@ -162,16 +162,11 @@ def run():
         patch = (ROOT / "app/launcher3.patch").read_text()
         section = patch.split("diff --git a/src/com/android/launcher3/allapps/search/DefaultAppSearchAlgorithm.java")[1]
         section = section.split("\ndiff --git", 1)[0]
-        plus = "\n".join(line[1:] for line in section.splitlines() if line.startswith("+") and not line.startswith("+++"))
-        buckets = plus[plus.index("        final String aliasQuery"):plus.index("                direct.add(")]
-        added = plus[plus.index("                direct.add("):plus.index("        direct.addAll(")]
-        result = plus[plus.index("        direct.addAll("):].strip()
-        buckets = buckets.replace("final LinkedHashSet<ComponentKey>", "final LinkedHashSet<String>")
+        assert re.search(r"collect\(query, mApps, app -> app.title,\s*\n\+\s*AppInfo::toComponentKey, mAliases\)", section)
         catalog = (APP / "DrawerCatalog.java").read_text().split("final class DrawerCatalog", 1)[1]
         probe = work / "OriginalDrawerPinyinProbe.java"
         probe.write_text(Path(__file__).with_name("OriginalDrawerPinyinProbe.java.in").read_text()
-                         .replace("$CATALOG", "static final class DrawerCatalog" + catalog)
-                         .replace("$BUCKETS", buckets).replace("$ADD", added).replace("$RESULT", result))
+                         .replace("$CATALOG", "static final class DrawerCatalog" + catalog))
 
         doubles = {
             "android/annotation/TargetApi.java": "package android.annotation; public @interface TargetApi { int value(); }",
@@ -187,7 +182,7 @@ def run():
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(source, encoding="utf-8")
         sources = [APP / "allapps/search" / (name + ".java") for name in
-                   ("ClassicDrawerPinyin", "OriginalPinyinTable", "DrawerSearchAliases")]
+                   ("ClassicDrawerPinyin", "OriginalPinyinTable", "DrawerSearchAliases", "DrawerSearchResults")]
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", directory,
                         *map(str, sources), *[str(work / path) for path in doubles], str(probe)], check=True)
         subprocess.run(["java", "-cp", directory, "com.android.launcher3.allapps.search.OriginalDrawerPinyinProbe",

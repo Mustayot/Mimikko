@@ -1,0 +1,164 @@
+import java.util.ArrayList;
+
+final class FolderDissolutionProbe {
+    interface DropTarget {}
+    static final class DragController { int removed; void removeDropTarget(DropTarget target) { removed++; } }
+    static class View {
+        Object tag, parent;
+        boolean attached, focused;
+        Object getTag() { return tag; }
+        Object getParent() { return parent; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean requestFocus() { focused=true; return true; }
+    }
+    static final class ShortcutInfo {
+        final String title;
+        ShortcutInfo(String title) { this.title = title; }
+    }
+    static final class FolderInfo {
+        final long id=77; // Deliberately reused across rebound owners.
+        final ArrayList<ShortcutInfo> contents = new ArrayList<>();
+        final long container, screenId;
+        int cellX=2, cellY=3;
+        FolderInfo(long container, long screenId) { this.container=container; this.screenId=screenId; }
+    }
+    static final class FolderIcon extends View implements DropTarget {
+        final ArrayList<Runnable> end = new ArrayList<>(), posted = new ArrayList<>();
+        final FolderDissolutionProbe folder;
+        int refreshed;
+        FolderIcon(FolderDissolutionProbe folder) { this.folder=folder; }
+        FolderDissolutionProbe getFolder() { return folder; }
+        void performDestroyAnimation(Runnable callback) { end.add(callback); }
+        void post(Runnable callback) { posted.add(callback); }
+        void onItemsChanged(boolean animate) { refreshed++; }
+    }
+    static final class CellLayout {
+        final Object children=new Object();
+        Object getShortcutsAndWidgets() { return children; }
+    }
+    static final class Workspace {
+        View replacement;
+        FolderInfo slot;
+        void addInScreenFromBind(View item, FolderInfo oldSlot) { replacement=item; slot=oldSlot; }
+    }
+    static final class Writer {
+        int transactions, moves;
+        ShortcutInfo moved;
+        long container, screen;
+        int x, y;
+        void editPlacement(Runnable edit) { transactions++; edit.run(); }
+        void addOrMoveItemInDatabase(ShortcutInfo item, long c, long s, int x, int y) {
+            moves++; moved=item; container=c; screen=s; this.x=x; this.y=y;
+        }
+    }
+    static final class Launcher {
+        final CellLayout home=new CellLayout(), hotseat=new CellLayout();
+        final Workspace workspace=new Workspace();
+        final Writer writer=new Writer();
+        int removed;
+        CellLayout getCellLayout(long container, long screen) { return container == -100 ? home : hotseat; }
+        View createShortcut(CellLayout cell, ShortcutInfo item) { View v=new View(); v.tag=item; return v; }
+        Writer getModelWriter() { return writer; }
+        Workspace getWorkspace() { return workspace; }
+        boolean removeItem(View icon, FolderInfo owner, boolean write) {
+            if (!write) throw new AssertionError("missing folder deletion");
+            removed++; icon.parent=null; icon.attached=false; return true;
+        }
+    }
+    final Launcher mLauncher=new Launcher();
+    final DragController mDragController=new DragController();
+    final Content mContent=new Content();
+    FolderInfo mInfo;
+    FolderIcon mFolderIcon=new FolderIcon(this);
+    boolean mDestroyed;
+$FIELDS
+
+    final class Content {
+        View getLastItem() { return mInfo.contents.isEmpty() ? null : new View(); }
+    }
+
+    private void retireFolderNameEdit() {} // Separate edit owner, unchanged by dissolution.
+
+    private int getItemCount() { return mInfo.contents.size(); }
+
+    FolderInfo bind(long container, long screen, String... titles) {
+        FolderInfo info=new FolderInfo(container, screen);
+        for (String title : titles) info.contents.add(new ShortcutInfo(title));
+$BIND
+        mFolderIcon.attached=true;
+        mFolderIcon.parent=mLauncher.getCellLayout(container, screen).children;
+        mFolderIcon.tag=info;
+        return info;
+    }
+$DISSOLVE
+$OWNS
+$POST
+
+    static void check(boolean good, String label) {
+        if (!good) throw new AssertionError(label);
+    }
+
+    static void normalAndRepeated(long container, long screen) {
+        var folder=new FolderDissolutionProbe();
+        var source=folder.bind(container, screen, "moved out", "remaining");
+        source.contents.remove(0);
+        var finalChild=source.contents.get(0);
+        folder.replaceFolderWithFinalItem(); // closeComplete and onDropCompleted can both enter.
+        folder.replaceFolderWithFinalItem();
+        check(folder.mFolderIcon.end.size()==1, "overlapping terminal triggers scheduled duplicate dissolution");
+        Runnable done=folder.mFolderIcon.end.get(0);
+        check(folder.mDestroyed && folder.mLauncher.removed==0, "folder retired only for live pending transition");
+        done.run(); done.run();
+        folder.replaceFolderWithFinalItem();
+        Writer writer=folder.mLauncher.writer;
+        check(writer.transactions==1 && writer.moves==1 && writer.moved==finalChild
+                && writer.container==container && writer.screen==screen && writer.x==2 && writer.y==3,
+                "remaining shortcut did not move in a single native transaction to the exact slot");
+        check(folder.mLauncher.removed==1 && folder.mDragController.removed==1
+                && folder.mLauncher.workspace.slot==source && folder.mLauncher.workspace.replacement.focused
+                && folder.mLauncher.workspace.replacement.tag==finalChild && folder.mDestroyed,
+                "remaining shortcut not bound and focused after original folder removal");
+    }
+
+    public static void main(String[] args) {
+        normalAndRepeated(-100, 9);
+        normalAndRepeated(-101, 3);
+        var folder=new FolderDissolutionProbe();
+        var initial=folder.bind(-100, 9, "first");
+        folder.scheduleSparseFolderCleanup();
+        var oldPost=folder.mFolderIcon.posted.get(0);
+        folder.replaceFolderWithFinalItem();
+        var oldFinish=folder.mFolderIcon.end.get(0);
+        folder.bind(-100, 9, "new owner in same slot");
+        oldPost.run(); oldFinish.run();
+        check(folder.mLauncher.writer.transactions==0 && !folder.mDestroyed
+                && folder.mInfo.contents.size()==1 && initial.contents.size()==1, "rebind inherited an old edit");
+
+        folder.replaceFolderWithFinalItem();
+        var now=folder.mFolderIcon.end.get(1);
+        folder.mInfo.contents.add(new ShortcutInfo("returned"));
+        now.run();
+        check(!folder.mDestroyed && folder.mLauncher.writer.transactions==0
+                && folder.mFolderIcon.refreshed==1, "late surviving child did not restore normal folder");
+        folder.mInfo.contents.remove(1);
+        folder.replaceFolderWithFinalItem();
+        var detached=folder.mFolderIcon.end.get(2);
+        folder.mFolderIcon.attached=false;
+        detached.run();
+        check(folder.mLauncher.writer.transactions==0 && !folder.mDestroyed,
+                "orphaned animation touched deleted or detached folder");
+        folder.mFolderIcon.attached=true;
+        folder.mFolderIcon.parent=folder.mLauncher.hotseat.children;
+        folder.replaceFolderWithFinalItem();
+        check(folder.mFolderIcon.end.size()==3, "foreign slot accepted");
+
+        var empty=new FolderDissolutionProbe();
+        empty.bind(-100, 10);
+        empty.scheduleSparseFolderCleanup();
+        empty.mFolderIcon.posted.get(0).run();
+        check(empty.mLauncher.writer.transactions==1 && empty.mLauncher.removed==1
+                && empty.mLauncher.writer.moves==0 && empty.mLauncher.workspace.replacement==null,
+                "cold bind did not remove an empty folder without installing a replacement");
+        System.out.println("P3 native folder: exact Home/dock slot, one transaction, stale bind, return, detach and cold cleanup passed");
+    }
+}

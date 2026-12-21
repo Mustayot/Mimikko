@@ -2,6 +2,7 @@ package org.mimikko.launcher.companion;
 
 import def.bvl;
 import jp.live2d.ALive2DModel;
+import jp.live2d.motion.ClassicMotionStart;
 import jp.live2d.motion.d;
 
 import java.util.ArrayList;
@@ -38,13 +39,7 @@ public final class BodyBlendHost implements ClassicRenderLoop.Scene {
     @Override public ClassicFrame draw() { throw new AssertionError(); }
 
     @Override public void body(String key, int in, int out, long start) {
-        bvl.di(start);
-        try {
-            bodies.a(new Curve(key, in, out), false);
-            bodies.b(null);
-        } finally {
-            bvl.aMr();
-        }
+        ClassicMotionStart.enqueue(bodies, new Curve(key, in, out), start);
     }
 
     @Override public void fadingBody(String key, int in, int out, long start, long interrupted) {
@@ -63,12 +58,26 @@ public final class BodyBlendHost implements ClassicRenderLoop.Scene {
         }
     }
 
+    private void donorDraw(String key, int in, int out, long now) {
+        bvl.di(now);
+        try {
+            // Uninterrupted donor: enqueue, then draw at the actual first sample.
+            bodies.a(new Curve(key, in, out), false);
+            bodies.b(null);
+        } finally {
+            bvl.aMr();
+        }
+    }
+
     public static void main(String[] args) {
         ClassicMotionState motion = new ClassicMotionState();
         BodyBlendHost live = new BodyBlendHost();
-        motion.body("idle", 50, 800, 100, 2000).accept(live);
-        motion.body("tap_face", 100, 50, 300, 2000).accept(live);
-        motion.body("shake", 250, 200, 350, 2000).accept(live);
+        motion.body("idle", 50, 800, 100, 2000);
+        live.donorDraw("idle", 50, 800, 100);
+        motion.body("tap_face", 100, 50, 300, 2000);
+        live.donorDraw("tap_face", 100, 50, 300);
+        motion.body("shake", 250, 200, 350, 2000);
+        live.donorDraw("shake", 250, 200, 350);
         int mismatches = 0;
         int[] counts = new int[4];
         for (long now = 350; now <= 1200; now++) {

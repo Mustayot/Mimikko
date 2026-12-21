@@ -4,6 +4,8 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ScrollView;
+import android.widget.TextView;
 
 import com.android.launcher3.R;
 
@@ -54,6 +56,46 @@ final class JournalDialogOwnershipProbe {
                 next -> pages++, () -> returns++);
     }
 
+
+    private View action(View view, int label) {
+        if (view instanceof Button && context.getString(label).equals(((Button)view).text)) return view;
+        for (View child : view.children) {
+            View found = action(child, label);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private void recordLayout() {
+        AlertDialog page = records();
+        require(page.getWindow().width == -1 && page.getWindow().height == -1, "M225 not app-window sized");
+        require(page.root.children.size() == 4, "expected toolbar, caption, table and paging");
+        View toolbar = page.root.children.get(0);
+        require(action(toolbar, R.string.check_in_back) != null, "Back scrolls out of reach");
+        require(((TextView)toolbar.children.get(1)).text.equals(context.getString(R.string.check_in_records)),
+                "record title missing");
+        require(((TextView)page.root.children.get(1)).text.equals(context.getString(R.string.check_in_records_note)),
+                "local-only notice must be outside the dated rows");
+        View table = page.root.children.get(2);
+        require(!(table.children.get(0) instanceof ScrollView) && table.children.get(0).children.size() == 3,
+                "column headings must remain outside the scroller");
+        View scroll = table.children.get(1);
+        require(scroll instanceof ScrollView && scroll.children.get(0).children.size() == 30,
+                "only the current window's date rows scroll");
+        require(action(page.root.children.get(3), R.string.check_in_older) != null
+                        && action(page.root, R.string.check_in_newer) == null,
+                "paging footer does not match the current boundary");
+
+        AlertDialog empty = journal.records(null, next -> pages++, () -> returns++);
+        View emptyTable = empty.root.children.get(2);
+        View emptyRow = emptyTable.children.get(1).children.get(0).children.get(0);
+        require(emptyRow instanceof TextView && ((TextView)emptyRow).text.equals(
+                context.getString(R.string.check_in_records_empty)),
+                "empty state should keep page and table structure");
+        click(action(empty.root, R.string.check_in_back));
+        require(returns == 1 && pages == 0, "empty Back no longer returns to the caller");
+    }
+
     private void mixedHistory() {
         List<JournalTable.Receipt> receipts = new ArrayList<>();
         for (int i = 0; i <= JournalTable.PAGE; i++) {
@@ -80,6 +122,10 @@ final class JournalDialogOwnershipProbe {
     }
 
     private void check(String control) {
+        if ("record-layout".equals(control)) {
+            recordLayout();
+            return;
+        }
         if ("mixed-history".equals(control)) {
             mixedHistory();
             return;
@@ -94,9 +140,9 @@ final class JournalDialogOwnershipProbe {
             board.neutral.accept(board, 0);
             require(submits == 1 && history == 0, "active Today must submit exactly once");
             AlertDialog records = records();
-            records.positive.accept(records, 0);
-            records.positive.accept(records, 0);
-            records.negative.accept(records, 0);
+            click(action(records.root, R.string.check_in_older));
+            click(action(records.root, R.string.check_in_older));
+            click(action(records.root, R.string.check_in_back));
             require(pages == 1 && returns == 0, "active Older must navigate exactly once");
             openRules(board());
             rules.positive.accept(rules, 0);
@@ -130,9 +176,9 @@ final class JournalDialogOwnershipProbe {
                 AlertDialog records = records();
                 records.beginBack();
                 // A queued button cannot win after the window is gone.
-                records.positive.accept(records, 0);
+                click(action(records.root, R.string.check_in_older));
                 records.finishBack();
-                records.positive.accept(records, 0);
+                click(action(records.root, R.string.check_in_older));
                 require(returns == 1 && pages == 0, "Back plus retained Older navigated");
                 break;
             case "replace":

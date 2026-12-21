@@ -16,12 +16,18 @@ class OrdinaryDockChooserTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             probe = Path(work, "OrdinaryDockChooserProbe.java")
             source = ROOT.joinpath("tests/analysis/OrdinaryDockChooserProbe.java.in").read_text()
+            patch = (ROOT / "app/launcher3.patch").read_text(encoding="utf-8")
+            hotseat = patch.split("diff --git a/src/com/android/launcher3/Hotseat.java ", 1)[1]
+            line = next(line[1:].strip() for line in hotseat.split("diff --git ", 1)[0].splitlines()
+                        if line.startswith("+") and "DockButton.bind(allAppsButton, " in line)
+            source = source.replace("$HOTSEAT_BIND", line)
             for name in ("DockChooser", "DockButton", "DockSelection"):
                 production = JAVA.joinpath(f"{name}.java").read_text()
                 source += "\n" + production[production.index(f"final class {name}"):]
             probe.write_text(source)
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", work,
-                            probe, JAVA / "DockIcons.java"], check=True, timeout=40)
+                            probe, JAVA / "DockIcons.java", JAVA / "DesktopIconSizing.java"],
+                           check=True, timeout=40)
             subprocess.run(["java", "-cp", work, "com.android.launcher3.OrdinaryDockChooserProbe"],
                            check=True, timeout=30)
 

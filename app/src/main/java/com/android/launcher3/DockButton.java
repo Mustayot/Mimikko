@@ -15,11 +15,13 @@ import java.io.InputStream;
 
 /** Only the top image of the existing, rank-reserved All Apps button belongs to M150. */
 final class DockButton implements View.OnAttachStateChangeListener,
-        SharedPreferences.OnSharedPreferenceChangeListener {
+        SharedPreferences.OnSharedPreferenceChangeListener, View.OnLayoutChangeListener {
     private static final String TYPE = "settings_key_dock_bar";
     private static final String ART = "classic.drawer.images.v1";
     private final TextView button;
-    private final int size;
+    private final int requestedSize;
+    private Drawable currentMark;
+    private int drawnSize = -1;
     private final SharedPreferences prefs;
 
     static void bind(TextView button, int size) {
@@ -28,7 +30,7 @@ final class DockButton implements View.OnAttachStateChangeListener,
 
     private DockButton(TextView button, int size) {
         this.button = button;
-        this.size = size;
+        this.requestedSize = size;
         prefs = preferences(button.getContext());
     }
 
@@ -85,22 +87,44 @@ final class DockButton implements View.OnAttachStateChangeListener,
 
     @Override public void onViewAttachedToWindow(View view) {
         prefs.registerOnSharedPreferenceChangeListener(this);
+        button.addOnLayoutChangeListener(this);
         refresh();
     }
 
     @Override public void onViewDetachedFromWindow(View view) {
         prefs.unregisterOnSharedPreferenceChangeListener(this);
+        button.removeOnLayoutChangeListener(this);
     }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences changed, String key) {
         if (button.isAttachedToWindow() && (TYPE.equals(key) || ART.equals(key))) refresh();
     }
 
+    @Override public void onLayoutChange(View view, int left, int top, int right, int bottom,
+            int oldLeft, int oldTop, int oldRight, int oldBottom) {
+        if (view == button && button.isAttachedToWindow()) fitMark(true);
+    }
+
     private void refresh() {
         Context context = button.getContext();
         Drawable icon = mark(context, artwork(context, prefs), selected(prefs));
         if (icon == null) return;
-        icon.setBounds(0, 0, size, size);
-        button.setCompoundDrawables(null, icon, null, null);
+        currentMark = icon;
+        drawnSize = -1;
+        fitMark(button.isLaidOut());
+    }
+
+    private void fitMark(boolean hasBounds) {
+        if (currentMark == null) return;
+        int size = requestedSize;
+        if (hasBounds) {
+            int width = button.getWidth() - button.getPaddingLeft() - button.getPaddingRight();
+            int height = button.getHeight() - button.getPaddingTop() - button.getPaddingBottom();
+            size = Math.max(0, Math.min(requestedSize, Math.min(width, height)));
+        }
+        if (drawnSize == size) return;
+        drawnSize = size;
+        currentMark.setBounds(0, 0, size, size);
+        button.setCompoundDrawables(null, currentMark, null, null);
     }
 }

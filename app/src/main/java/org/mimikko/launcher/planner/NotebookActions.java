@@ -84,10 +84,17 @@ final class NotebookActions {
     }
 
     void privateDialog(AlertDialog dialog) {
+        privateDialog(dialog, () -> {});
+    }
+
+    void privateDialog(AlertDialog dialog, Runnable dismissed) {
         if (closed) return;
         secure(dialog);
         dialogs.add(dialog);
-        dialog.setOnDismissListener(d -> dialogs.remove(dialog));
+        dialog.setOnDismissListener(d -> {
+            dialogs.remove(dialog);
+            dismissed.run();
+        });
         dialog.show();
     }
 

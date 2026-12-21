@@ -56,6 +56,16 @@ class RosterCalendarSurfaceTest(unittest.TestCase):
         self.assertEqual(attrs(view(target, "@+id/roster_calendar_days"),
                                ("layout_height", "layout_weight")), ("0dp", "1"))
 
+    def test_independent_native_week_strip_and_day_pager(self):
+        target = xml(LAYOUT / "roster_calendar.xml")
+        week = view(target, "@+id/roster_calendar_weeks")
+        days = view(target, "@+id/roster_calendar_days")
+        self.assertEqual("android.support.v7.widget.RecyclerView", week.tag)
+        self.assertEqual("android.support.v4.view.ViewPager", days.tag,
+                         "the M219 day view still waits for RecyclerView's idle snapshot")
+        source = xml(DONOR / "layout/bc.xml")
+        self.assertTrue(any(node.tag == days.tag for node in source.iter()))
+
     def test_16sp_return_has_readable_base_palette_contrast(self):
         header = view(xml(LAYOUT / "roster_calendar.xml"), "@+id/roster_calendar_header")
         back = view(header, "@+id/roster_calendar_return")
@@ -108,9 +118,9 @@ class RosterCalendarSurfaceTest(unittest.TestCase):
         self.assertIn("if (pages.selected() != pages.today()) select(pages.today(), true);", java)
         self.assertIn("child.isAttachedToWindow()", java)
         self.assertIn("v.getParent() != holder.content", java)
-        self.assertIn("pages::browse", java)
-        self.assertIn("index -> select(index, false)", java)
-        self.assertIn("rows.accept(holder.content, date);", java)
+        self.assertIn("pages.browse(index);", java)
+        self.assertIn("select(index, false);", java)
+        self.assertIn("rows.accept(content, pages.date(position));", java)
         self.assertIn("if (calendar != opened) return;", owner)
         self.assertIn("calendarButton.requestFocus();", owner)
         self.assertIn("this::rows", owner)

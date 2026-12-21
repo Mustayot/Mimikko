@@ -10,6 +10,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
+final class Launcher {
+    private final DesktopIconSizing size;
+    Launcher(int icon, int label) { size = new DesktopIconSizing(icon, label); }
+    DesktopIconSizing desktopIconSizing() { return size; }
+}
+final class DeviceProfile {
+    final int iconSizePx;
+    DeviceProfile(int iconSizePx) { this.iconSizePx = iconSizePx; }
+}
+
 final class OrdinaryDockChooserProbe {
     private static int checks;
 
@@ -84,6 +94,51 @@ final class OrdinaryDockChooserProbe {
                 && liveDock.top.id == assets[1], "only the attached exact dock may update");
         coldDock.attach();
         check(coldDock.top.id == assets[1] && coldDock.sideChanges == 0, "reattached dock did not restore the saved mark");
+        Launcher mLauncher = new Launcher(125, 75);
+        DeviceProfile grid = new DeviceProfile(54);
+        TextView allAppsButton = new TextView(reopened);
+        allAppsButton.setOnClickListener(view -> imports[0]++);
+        $HOTSEAT_BIND
+        allAppsButton.attach();
+        check(allAppsButton.top.width == 67 && allAppsButton.top.id == assets[1],
+                "M163 has not reached the actual Hotseat button size");
+        Drawable beforeFit = allAppsButton.top;
+        allAppsButton.leftPad = 2;
+        allAppsButton.rightPad = 3;
+        allAppsButton.bottomPad = 4;
+        allAppsButton.layout(55, 51);
+        check(allAppsButton.top.width == 47 && allAppsButton.top == beforeFit,
+                "button fitting missed the shorter available cell edge or reloaded artwork");
+        int applies = allAppsButton.applies;
+        allAppsButton.layout(55, 51);
+        check(allAppsButton.applies == applies, "unchanged cell size restarted a layout");
+        allAppsButton.layout(75, 83);
+        check(allAppsButton.top.width == 67 && allAppsButton.top == beforeFit
+                && allAppsButton.performClick() && imports[0] == 2,
+                "expanded cell did not recover original request or preserve click ownership");
+        allAppsButton.detach();
+        allAppsButton.layout(30, 30);
+        check(allAppsButton.top.width == 67 && allAppsButton.layoutListeners.isEmpty(),
+                "detached button still handled layout");
+        allAppsButton.attach();
+        check(allAppsButton.top.width == 25 && allAppsButton.top.id == assets[1]
+                && allAppsButton.layoutListeners.size() == 1,
+                "re-attached native button did not refit exactly once");
+
+        mLauncher = new Launcher(75, 125);
+        allAppsButton = new TextView(reopened);
+        $HOTSEAT_BIND
+        allAppsButton.layout(80, 100);
+        allAppsButton.attach();
+        check(allAppsButton.top.width == 40 && allAppsButton.top.id == assets[1],
+                "cold Home did not restore the low icon setting independently of label size");
+        mLauncher = new Launcher(100, 125);
+        allAppsButton = new TextView(reopened);
+        $HOTSEAT_BIND
+        allAppsButton.layout(80, 100);
+        allAppsButton.attach();
+        check(allAppsButton.top.width == 54 && activity.prefs.writes == 2,
+                "label-only choice changed dock mark or wrote new drawer preferences");
         System.out.println("Actual M150 ordinary drawer-icon choice, publication and live/cold native button controls: " + checks);
     }
 
@@ -173,8 +228,14 @@ class View {
         void onViewAttachedToWindow(View v);
         void onViewDetachedFromWindow(View v);
     }
+    interface OnLayoutChangeListener {
+        void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob);
+    }
     final Context c;
     final List<OnAttachStateChangeListener> listening = new ArrayList<>();
+    final List<OnLayoutChangeListener> layoutListeners = new ArrayList<>();
+    int width, height, leftPad, topPad, rightPad, bottomPad;
+    boolean laidOut;
     OnClickListener click;
     boolean attached;
     View(Context c) { this.c = c; }
@@ -185,6 +246,23 @@ class View {
     void setOnClickListener(OnClickListener handler) { click = handler; }
     boolean performClick() { if (click == null) return false; click.onClick(this); return true; }
     void addOnAttachStateChangeListener(OnAttachStateChangeListener l) { listening.add(l); }
+    void addOnLayoutChangeListener(OnLayoutChangeListener l) { layoutListeners.add(l); }
+    void removeOnLayoutChangeListener(OnLayoutChangeListener l) { layoutListeners.remove(l); }
+    int getWidth() { return width; }
+    int getHeight() { return height; }
+    int getPaddingLeft() { return leftPad; }
+    int getPaddingTop() { return topPad; }
+    int getPaddingRight() { return rightPad; }
+    int getPaddingBottom() { return bottomPad; }
+    boolean isLaidOut() { return laidOut; }
+    void layout(int w, int h) {
+        int oldWidth = width, oldHeight = height;
+        width = w; height = h;
+        for (var l : List.copyOf(layoutListeners)) {
+            l.onLayoutChange(this, 0, 0, w, h, 0, 0, oldWidth, oldHeight);
+        }
+        laidOut = true;
+    }
     boolean isAttachedToWindow() { return attached; }
     void attach() { attached = true; for (var l : listening) l.onViewAttachedToWindow(this); }
     void detach() { attached = false; for (var l : listening) l.onViewDetachedFromWindow(this); }
@@ -192,10 +270,10 @@ class View {
 }
 class TextView extends View {
     Drawable top;
-    int sideChanges;
+    int sideChanges, applies;
     TextView(Context c) { super(c); }
     void setCompoundDrawables(Drawable start, Drawable top, Drawable end, Drawable bottom) {
-        this.top = top;
+        this.top = top; applies++;
         if (start != null || end != null || bottom != null) sideChanges++;
     }
 }

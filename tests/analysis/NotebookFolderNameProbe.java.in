@@ -1,0 +1,217 @@
+package org.mimikko.launcher.planner;
+
+import java.util.function.*;
+
+public final class NotebookFolderNameProbe {
+    static class R {
+        static class string {
+            static int plan_delete=1, book_unlock_action=2, book_lock_action=3, book_folder_move=4,
+                    book_folder_rename=5, book_more_actions=6, book_folder_confirm_contents=7,
+                    book_folder_confirm=8, book_folder_name=9, book_folder_new=10;
+        }
+    }
+    static class Activity {
+        boolean destroyed;
+        boolean isDestroyed() { return destroyed; }
+        boolean isFinishing() { return false; }
+        String getString(int id) { return "string-" + id; }
+    }
+    static class InputType { static final int TYPE_CLASS_TEXT=1; }
+    static class EditorInfo {
+        static final int IME_ACTION_DONE=6, IME_ACTION_NEXT=5, IME_FLAG_NO_PERSONALIZED_LEARNING=0x1000000;
+    }
+    static class InputFilter { static class LengthFilter extends InputFilter { LengthFilter(int n) {} } }
+    static class WindowManager {
+        static class LayoutParams { static final int SOFT_INPUT_STATE_ALWAYS_VISIBLE=5, FLAG_SECURE=8192; }
+    }
+    static class Window {
+        int soft, flags;
+        void setSoftInputMode(int mode) { soft=mode; }
+        void addFlags(int flags) { this.flags |= flags; }
+        Window getAttributes() { return this; }
+    }
+    static class EditText {
+        String text="", error;
+        boolean single, focus, attached, windowFocus=true, saved=true;
+        int ime, selection;
+        EditorAction action;
+        EditText(Activity a) {}
+        void setInputType(int value) {}
+        void setSaveEnabled(boolean value) { saved=value; }
+        void setImeOptions(int value) { ime=value; }
+        void setFilters(InputFilter[] filters) {}
+        void setHint(int value) {}
+        void setText(String value) { text=value; }
+        String getText() { return text; }
+        void setSelection(int value) { selection=value; }
+        void setError(String value) { error=value; }
+        void setSingleLine(boolean value) { single=value; }
+        boolean requestFocus() { return focus=true; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return windowFocus; }
+        void setOnEditorActionListener(EditorAction handler) { action=handler; }
+        boolean key(int id) { return action!=null && action.fire(this,id,null); }
+    }
+    interface EditorAction { boolean fire(EditText edit, int id, Object key); }
+    interface Click { void fire(Button button); }
+    static class Button {
+        Click click;
+        void setOnClickListener(Click handler) { click=handler; }
+        void tap() { click.fire(this); }
+    }
+    static class AlertDialog {
+        static final int BUTTON_POSITIVE=-1;
+        final Window window=new Window();
+        final Button ok=new Button();
+        boolean shown;
+        EditText field;
+        BiConsumer<Object,Integer> choose;
+        Consumer<AlertDialog> dismissed;
+        static class Builder extends AlertDialog {
+            Builder(Activity a) {}
+            Builder setTitle(Object o) { return this; }
+            Builder setMessage(int n) { return this; }
+            Builder setView(EditText value) { field=value; return this; }
+            Builder setItems(String[] values, BiConsumer<Object,Integer> callback) { choose=callback; return this; }
+            Builder setNegativeButton(int id, Object callback) { return this; }
+            Builder setPositiveButton(int id, BiConsumer<Object,Integer> callback) { return this; }
+            AlertDialog create() { return this; }
+        }
+        Window getWindow() { return window; }
+        Button getButton(int id) { return ok; }
+        boolean isShowing() { return shown; }
+        void setOnDismissListener(Consumer<AlertDialog> handler) { dismissed=handler; }
+        void show() { shown=true; if (field!=null) field.attached=true; }
+        void dismiss() {
+            if (!shown) return;
+            shown=false;
+            if (field!=null) field.attached=false;
+            if (dismissed!=null) dismissed.accept(this);
+        }
+        void pick(int n) { dismiss(); choose.accept(this,n); }
+    }
+    static class NotebookActions {
+        final Activity activity=new Activity();
+        final Planner planner=new Planner();
+        AlertDialog dialog;
+        boolean closed;
+        void guard(Runnable run) { if (!closed) run.run(); }
+        void confirmFileDelete(Reminder row, BooleanSupplier current) {}
+        void privateDialog(AlertDialog prompt) { privateDialog(prompt, () -> {}); }
+        void privateDialog(AlertDialog prompt, Runnable retired) {
+            if (closed) return;
+            dialog=prompt;
+            prompt.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            prompt.setOnDismissListener(d -> retired.run());
+            prompt.show();
+        }
+    }
+    static class Reminder {}
+    static class FolderIndex {
+        static class Folder {
+            final int id=9, parent=3;
+            final String title="𠮷 memo";
+        }
+        boolean current(Folder source) { return true; }
+    }
+    static class FolderStore { static class Deletion { boolean hasContents() { return false; } } }
+    static class Planner {
+        static class StaleEdit extends RuntimeException {}
+        int writes, parent;
+        String title;
+        FolderIndex.Folder renamed;
+        FolderIndex folderIndex() { return new FolderIndex(); }
+        void createFolder(FolderIndex opened,int parent,String title) {
+            this.parent=parent; this.title=title; writes++;
+        }
+        void changeFolder(FolderIndex opened,FolderIndex.Folder source,int parent,String title) {
+            renamed=source; createFolder(opened,parent,title);
+        }
+        FolderStore.Deletion prepareFolderDeletion(FolderIndex opened,FolderIndex.Folder source) { throw new AssertionError(); }
+        void deleteFolder(FolderStore.Deletion deletion) { throw new AssertionError(); }
+    }
+
+    @DIALOG@
+    final NotebookActions actions=new NotebookActions();
+    final FolderDialogs dialogs=new FolderDialogs(actions);
+    boolean current=true;
+    AlertDialog open(int parent) {
+        dialogs.name(parent, null, () -> current);
+        return actions.dialog;
+    }
+    AlertDialog rename(FolderIndex.Folder source) {
+        dialogs.options(source, () -> current, () -> {}, () -> {}, false, true);
+        actions.dialog.pick(2);
+        return actions.dialog;
+    }
+
+    static void check(boolean value,String message) { if (!value) throw new AssertionError(message); }
+
+    void create() {
+        AlertDialog prompt=open(3);
+        EditText field=prompt.field;
+        check(field.single && field.focus && prompt.window.soft==5, "New folder did not present its focused single-line keyboard input");
+        check(field.ime==(EditorInfo.IME_ACTION_DONE|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
+                        && !field.saved && prompt.window.flags==WindowManager.LayoutParams.FLAG_SECURE,
+                "folder edit changed private input or lacked explicit keyboard Done");
+        field.text="  ";
+        check(field.key(EditorInfo.IME_ACTION_DONE) && actions.planner.writes==0
+                        && prompt.isShowing() && field.error!=null, "blank keyboard submission closed or wrote");
+        field.text="  本地  ";
+        check(!field.key(EditorInfo.IME_ACTION_NEXT) && actions.planner.writes==0, "unrelated IME action saved");
+        check(field.key(EditorInfo.IME_ACTION_DONE) && !prompt.isShowing()
+                        && actions.planner.writes==1 && actions.planner.parent==3
+                        && actions.planner.title.equals("本地"), "IME Done failed to create trimmed name in same parent");
+        prompt.ok.tap();
+        check(actions.planner.writes==1, "toolbar after keyboard submission duplicated the write");
+    }
+
+    void retire() {
+        AlertDialog canceled=open(3);
+        canceled.field.text="Canceled";
+        canceled.dismiss();
+        canceled.ok.tap();
+        check(actions.planner.writes==0, "retired folder name callback still wrote after Cancel");
+        AlertDialog first=open(3);
+        first.field.text="Replaced";
+        AlertDialog replacement=open(5);
+        first.ok.tap();
+        check(!first.isShowing() && actions.planner.writes==0, "replaced modal still accepted");
+        replacement.field.text="Current";
+        replacement.field.windowFocus=false;
+        replacement.ok.tap();
+        check(actions.planner.writes==0, "hidden modal accepted input");
+        replacement.field.windowFocus=true;
+        current=false;
+        replacement.ok.tap();
+        check(actions.planner.writes==0, "retired list still accepted input");
+    }
+
+    void rename() {
+        FolderIndex.Folder source=new FolderIndex.Folder();
+        AlertDialog prompt=rename(source);
+        EditText field=prompt.field;
+        check(field.text.equals(source.title) && field.selection==source.title.length() && field.focus,
+                "Rename did not focus the existing UTF-16 title end");
+        field.text="  renamed  ";
+        prompt.ok.tap();
+        check(actions.planner.writes==1 && actions.planner.renamed==source && actions.planner.parent==3
+                        && actions.planner.title.equals("renamed") && !prompt.isShowing(),
+                "Rename did not commit the exact original row and parent");
+        prompt=open(3);
+        actions.activity.destroyed=true;
+        prompt.field.text="Destroyed";
+        prompt.ok.tap();
+        check(actions.planner.writes==1, "destroyed Activity still accepted input");
+    }
+
+    public static void main(String[] args) {
+        NotebookFolderNameProbe probe=new NotebookFolderNameProbe();
+        switch (args[0]) {
+            case "new": probe.create(); return;
+            case "retire": probe.retire(); return;
+            case "rename": probe.rename(); return;
+            default: throw new AssertionError();
+        }
+    }
+}

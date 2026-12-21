@@ -23,8 +23,12 @@ final class DesktopIconSizing {
         return small > 0 && Math.max(width, height) >= 2L * small;
     }
 
+    int scaleIcon(int baseIcon) {
+        return (int) (baseIcon * (iconPercent / 100f));
+    }
+
     Metrics fit(int baseIcon, int baseLabel, int basePadding, int width, int height, float fontRatio) {
-        int icon = (int) (baseIcon * (iconPercent / 100f));
+        int icon = scaleIcon(baseIcon);
         int label = (int) (baseLabel * (labelPercent / 100f));
         int padding = label == 0 ? 0 : Math.max(0, basePadding);
         double ratio = fontRatio > 0 && !Float.isNaN(fontRatio) && !Float.isInfinite(fontRatio) ? fontRatio : 1;

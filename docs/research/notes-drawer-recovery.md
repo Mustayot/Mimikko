@@ -316,3 +316,26 @@ both entry windows, search submission, nested folder return, the mode
 switch, and retired fields. The existing list, move and editor-return
 host checks also pass. Installed keyboard behavior, focus, TalkBack and
 official 2.7.6 comparison are **NOT_RUN**.
+
+## Naming and renaming a Notebook folder
+
+[L3 static] [NoteListFragment.aoH and i](../../reference/source/com/mimikko/mimikkoui/note/ui/list/NoteListFragment.java)
+focus the name field and request the keyboard. Rename loads the original
+folder title and places the caret at its UTF-16 end. New folder uses IME
+Done to submit the same trimmed text as OK; Rename confirms with OK.
+
+[Provisional] From Home Notes or Planner Notebook, open a category or folder
+and tap New folder. Type a name and press Done or OK. Blank input keeps the
+secure prompt open. For an existing folder, touch and hold its current row
+and choose Rename; edit from the end of the existing name and select OK.
+Cancel/Back does not save. Both confirmation paths use the existing folder
+store and the named parent; no draft is restored into a new visit. A retired,
+replaced or unfocused prompt cannot write, even after navigating back to the
+same folder. Existing Notebook and storage protection checks are unchanged.
+
+[Host callbacks](../../tests/ci/test_notebook_folder_name.py) cover prompt
+focus request, Done and OK, blank input, exact UTF-16 caret, cancellation,
+replacement, retired page and duplicate actions. The actual New folder
+button in [both Notebook hosts](../../tests/ci/test_notebook_search_navigation.py)
+keeps only the launching presentation. Android keyboard, Back, storage and
+paired official 2.7.6 interaction are **NOT_RUN**.

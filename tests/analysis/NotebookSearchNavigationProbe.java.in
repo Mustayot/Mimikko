@@ -169,7 +169,13 @@ public final class NotebookSearchNavigationProbe {
         }
     }
     final class Dialogs {
-        void name(int parent, Object value) { }
+        int opened, parent;
+        BooleanSupplier owner;
+        void name(int parent, Object value, BooleanSupplier owner) {
+            this.parent=parent;
+            this.owner=owner;
+            opened++;
+        }
         void options(FolderIndex.Folder folder, BooleanSupplier current, Runnable move,
                 Runnable lock, boolean locked, boolean parentUnlocked) { }
     }
@@ -317,9 +323,30 @@ public final class NotebookSearchNavigationProbe {
         check(activity.keyboard.shown.isEmpty(),"retired searches opened the keyboard after navigation");
     }
 
+    void folderJourney() {
+        book.enter(Notebook.MEMOS);
+        book.open(planner.index.get(10));
+        show();
+        Button launch=buttonIn(page,R.string.book_folder_new);
+        launch.click();
+        BooleanSupplier yesterday=dialogs.owner;
+        check(yesterday.getAsBoolean() && dialogs.parent==10 && dialogs.opened==1,
+                "real New folder control did not hand off its own folder");
+        buttonIn(page,R.string.book_back).click();
+        book.open(planner.index.get(10));
+        show();
+        check(!yesterday.getAsBoolean(), "returning to the same folder revived the old prompt owner");
+        launch.click();
+        check(dialogs.opened==1, "old toolbar launched a new prompt");
+        buttonIn(page,R.string.book_folder_new).click();
+        check(dialogs.opened==2 && dialogs.owner.getAsBoolean(), "current folder no longer opens the prompt");
+    }
+
     public static void main(String[] args) {
         NotebookSearchNavigationProbe probe=new NotebookSearchNavigationProbe("home".equals(args[0]));
         if ("keyboard".equals(args[1])) probe.keyboardJourney();
-        else probe.modeJourney();
+        else if ("modes".equals(args[1])) probe.modeJourney();
+        else if ("folder".equals(args[1])) probe.folderJourney();
+        else throw new AssertionError();
     }
 }

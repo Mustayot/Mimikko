@@ -2,6 +2,8 @@ package org.mimikko.launcher.planner;
 
 import java.time.*;
 import java.time.format.*;
+import java.util.Calendar;
+import java.util.Locale;
 import java.util.TimeZone;
 import java.util.function.Consumer;
 
@@ -16,6 +18,7 @@ final class BirthdayProbe {
     }
 
     public static void main(String[] args) throws Exception {
+        Locale.setDefault(Locale.US);
         TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"));
         Host h = new Host();
         ZonedDateTime now = ZonedDateTime.now();
@@ -76,6 +79,11 @@ final class BirthdayProbe {
         h.roster = false;
         h.toggle(item);
         check(h.visible == null && h.edits == 3 && h.planner.writes == 1, "scope entered from other tasks");
+        h.roster = true;
+        h.toggle(record(Roster.Template.BIRTHDAY, Reminder.State.CONSUMED,
+                ZonedDateTime.of(2024, 2, 29, 8, 30, 0, 0, now.getZone()), false));
+        check(h.visible == null && h.edits == 4 && h.planner.writes == 1,
+                "unsupported Birthday must keep the existing editor, without a proposed or saved change");
         dates();
         System.out.println("Birthday switch controls passed");
     }
@@ -91,10 +99,44 @@ final class BirthdayProbe {
             Reminder item = record(Roster.Template.BIRTHDAY, Reminder.State.CONSUMED, date, false);
             check(Roster.birthdayRearmDate(item, now) == null, "gap, overlap or invalid leap day normalized");
         }
+        Reminder intermediateGap = record(Roster.Template.BIRTHDAY, Reminder.State.CONSUMED,
+                ZonedDateTime.of(2025, 3, 8, 2, 30, 0, 0, ny), false);
+        Reminder intermediateOverlap = record(Roster.Template.BIRTHDAY, Reminder.State.CONSUMED,
+                ZonedDateTime.of(2025, 11, 1, 1, 30, 0, 0, ny), false);
+        check(literalDonor(intermediateGap, now).equals(
+                ZonedDateTime.of(2027, 3, 8, 3, 30, 0, 0, ny)), "donor spring-forward control");
+        check(Roster.birthdayRearmDate(intermediateGap, now) == null,
+                "intermediate DST gap must fall back rather than showing an unproved minute");
+        check(Roster.birthdayRearmDate(intermediateOverlap, now) == null,
+                "intermediate DST overlap must fall back even when the final minute is unique");
+
         Reminder leap = record(Roster.Template.BIRTHDAY, Reminder.State.CONSUMED,
-                ZonedDateTime.of(2024, 2, 29, 8, 30, 19, 0, utc), false);
-        ZonedDateTime valid = Roster.birthdayRearmDate(leap, now.plusYears(1).withZoneSameInstant(utc));
-        check(valid.equals(ZonedDateTime.of(2028, 2, 29, 8, 30, 0, 0, utc)), "valid leap day refused");
+                ZonedDateTime.of(2024, 2, 29, 8, 30, 0, 0, utc), false);
+        ZonedDateTime leapNow = now.plusYears(1).withZoneSameInstant(utc);
+        check(literalDonor(leap, leapNow).equals(ZonedDateTime.of(2028, 3, 1, 8, 30, 0, 0, utc)),
+                "donor leap-day control");
+        check(Roster.birthdayRearmDate(leap, leapNow) == null,
+                "intermediate non-leap year must fall back even when the proposed year is leap");
+
+        Reminder ordinary = record(Roster.Template.BIRTHDAY, Reminder.State.CONSUMED,
+                ZonedDateTime.of(2024, 2, 28, 8, 30, 19, 0, utc), false);
+        ZonedDateTime expected = ZonedDateTime.of(2028, 2, 28, 8, 30, 0, 0, utc);
+        check(expected.equals(literalDonor(ordinary, leapNow))
+                && expected.equals(Roster.birthdayRearmDate(ordinary, leapNow)), "matching ordinary date refused");
+    }
+
+    private static ZonedDateTime literalDonor(Reminder item, ZonedDateTime now) {
+        Calendar date = Calendar.getInstance(TimeZone.getTimeZone(now.getZone()), Locale.getDefault());
+        Calendar today = Calendar.getInstance(date.getTimeZone());
+        today.setTimeInMillis(now.toInstant().toEpochMilli());
+        date.setTimeInMillis(item.due);
+        date.set(Calendar.SECOND, 0);
+        date.set(Calendar.MILLISECOND, 0);
+        if (date.before(today)) {
+            date.set(Calendar.YEAR, today.get(Calendar.YEAR));
+            date.add(Calendar.YEAR, 1);
+        }
+        return Instant.ofEpochMilli(date.getTimeInMillis()).atZone(now.getZone());
     }
 
     static final class Host {

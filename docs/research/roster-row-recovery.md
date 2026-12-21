@@ -63,10 +63,13 @@ confirmation and reuses the existing row and generation transaction only
 on **Schedule**. The reminder stays one-time and retains its name and sound
 and vibration choices. A pending or already active alert is not a rearm
 candidate. Cancel, owner retirement or a changed generation, zone or
-proposal cannot apply from the old confirmation. Unsupported leap dates
-and DST gaps/overlaps keep the existing explicit editor; no normalization
-or offset guessing. Other templates and generic Planner editing are
-unchanged.
+proposal cannot apply from the old confirmation. A nonexistent or ambiguous
+civil minute in either the current-year step or the final year keeps the
+existing explicit editor. A proposal also must match the literal donor's
+result; the port never saves a normalized leap date or shifted clock time.
+Other templates and generic Planner editing are unchanged. If Android
+rejects the request after a valid confirmation, the existing saved row can
+be marked blocked rather than reported as scheduled.
 
 [Host](../../tests/ci/test_roster_birthday_rearm.py) exercises the exact
 M217 switch dispatch, the shown date, confirm/Back, and generation-owned

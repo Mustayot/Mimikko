@@ -745,6 +745,50 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 read-only profile and settings return passed");
     }
 
+    private static void foregroundCurrentAssistantEntry() {
+        Context context = new Context();
+        View source = new View();
+        ClassicReadiness.configured = true;
+        ClassicWardrobeEntry.Owner[] exact = {null};
+        int[] opens = {0}, closes = {0};
+        ClassicWardrobeEntry projection = new ClassicWardrobeEntry() {
+            @Override public String currentLabel(Row row) { return "Committed " + row; }
+            @Override public boolean offersAppearanceActions() { return false; }
+            @Override public boolean offersAppearanceActions(Row row) { return row == Row.ASSISTANT; }
+            @Override public boolean openAppearance(Row row, Owner owner) {
+                check(row == Row.ASSISTANT && owner.current(), "wrong M128 chooser authority");
+                exact[0] = owner;
+                opens[0]++;
+                return true;
+            }
+            @Override public void closeAppearance(Owner owner) {
+                check(owner == exact[0], "retired the wrong M128 chooser");
+                closes[0]++;
+            }
+        };
+        MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
+        check(entry.open(source, projection, null), "M128 did not reach its actual M122 route");
+        AlertDialog parent = AlertDialog.latest;
+        View role = parent.content.findViewById(R.id.my_assistant_role);
+        View outfit = parent.content.findViewById(R.id.my_assistant_outfit);
+        View color = parent.content.findViewById(R.id.my_assistant_color);
+        check(role.isEnabled() && role.<View>findViewById(R.id.my_assistant_data_arrow).visibility == View.VISIBLE
+                && !outfit.isEnabled() && !color.isEnabled(), "M128 row-specific chooser gate was lost");
+        role.focused = false;
+        role.performClick();
+        check(opens[0] == 0, "covered M122 role row opened the chooser");
+        role.focused = true;
+        role.performClick();
+        check(opens[0] == 1 && exact[0].leaveForApply()
+                && !parent.isShowing() && closes[0] == 1
+                && !exact[0].leaveForApply() && !exact[0].current(),
+                "only the exact M122 profile may leave for Apply");
+        entry.dispose();
+        check(context.prefs.writes == 0, "role chooser entry mutated preferences");
+        ClassicReadiness.configured = false;
+        System.out.println("Assistant M128 Current assistant entry passed");
+    }
+
     public static void main(String[] args) {
         Context context = new Context();
         View service = new View();
@@ -851,5 +895,6 @@ public final class MyAssistantRouteProbe {
         nativeToolbar();
         childInflationThemes();
         foregroundReadOnlyProfile();
+        foregroundCurrentAssistantEntry();
     }
 }

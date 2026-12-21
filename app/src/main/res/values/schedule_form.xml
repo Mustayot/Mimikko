@@ -3,6 +3,7 @@
     <string name="schedule_form_label">Reminder text</string>
     <string name="schedule_form_time">Time: %1$s</string>
     <string name="schedule_form_date">Date: %1$s</string>
+    <string name="schedule_editor_back">Back</string>
     <string name="schedule_form_save">Save reminder</string>
     <string name="schedule_form_need_label">Enter reminder text</string>
     <string name="schedule_form_past">Choose a time in the future.</string>

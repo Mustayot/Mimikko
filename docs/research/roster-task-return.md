@@ -197,6 +197,37 @@ retired picker results, cancel and single-write Save. Android IME, rendering,
 rotation and comparison against official 2.7.6 remain **NOT_RUN**.
 
 
+## Ordinary templated reminder page (M221)
+
+**PROVISIONAL #14/#33.** The Assistant's Duty roster opens the same form
+from a new template or an existing templated reminder. The original
+[be layout](../../archived/decoded/res/layout/be.xml) and
+[ScheduleEditActivity awT/awP/aca/axc](../../reference/source/com/mimikko/schedule/activity/ScheduleEditActivity.java)
+put Back and Save at the top, then show the template mark, template name,
+reminder and 40 sp time. The form places editable Title before Signal and
+Vibration, then Time and the applicable recurrence/date controls.
+
+The maintained secure page uses that order and keeps Back and Save available
+above a scrollable form. The fixed bar is a platform adaptation: the L3
+bar was inside its scroll view. It uses accessible text actions, not the
+historical glyphs or skin. When the existing private build already supplies a
+verified mark for the same template, the preview displays it at 110 dp.
+The ordinary no-art build has no reserved blank art area. No new art is
+staged or bundled. Fixed one-time and fixed repeating templates retain
+their respective date and weekday controls without acquiring a Custom
+title or mode choice. Unclassified Planner reminders keep the prior
+dialog, platform pickers and field order.
+
+Back from a child picker returns to the same unsaved page. Neither Back
+nor a covered, detached or retired control can save. The existing exact
+draft, journal generation, Save acknowledgement and template-picker return
+remain in charge; no notification, permission, media, alarm or storage
+authority changes. [The page probe](../../tests/ci/test_schedule_editor_page.py)
+runs the production constructor and window callbacks with Android doubles,
+including the unchanged generic editor. Actual Android layout, insets,
+IME, gestures, TalkBack and paired official 2.7.6 are **NOT_RUN**.
+
+
 ## Task identity from roster to Calendar (M217 / M219)
 
 [Verified, L3 static] [ScheduleListAdapter](../../reference/source/com/mimikko/schedule/adapters/ScheduleListAdapter.java)

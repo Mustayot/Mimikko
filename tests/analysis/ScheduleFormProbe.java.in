@@ -166,6 +166,7 @@ $RESOURCES
         final WeekStrip week = new WeekStrip();
         final TextView error = new TextView(), previewTime = new TextView(), previewTitle = new TextView();
         final Button clearTitle = new Button();
+        final Button pageSave = null, pageBack = null;
         Object pickerTicket;
         final ArrayDeque<Runnable> queue = new ArrayDeque<>();
         final java.util.concurrent.Executor STORAGE = queue::add;

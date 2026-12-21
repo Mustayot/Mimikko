@@ -4,24 +4,28 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
+import android.content.Context;
 import android.content.Intent;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.TextWatcher;
-import android.content.Context;
-import android.view.inputmethod.InputMethodManager;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
-import android.widget.TextView;
 import android.widget.Switch;
+import android.widget.TextView;
 
 import com.android.launcher3.R;
 
@@ -55,38 +59,31 @@ final class ScheduleEditor extends AlertDialog {
     private final WeekStrip week;
     private final Switch vibration;
     private final TextView error;
+    private final View rosterPage;
+    private final Button pageBack, pageSave;
     private AlertDialog picker;
     private Object pickerTicket;
     private boolean saving, terminal, saveConfirmed;
 
     ScheduleEditor(Activity owner, int heading, ScheduleDraft draft, AlarmTone initialTone,
             boolean reopening, Commit commit) {
-        super(owner);
+        super(owner, draft.template == null ? 0 : android.R.style.Theme_Material_Light_NoActionBar);
         this.owner = owner;
         this.draft = draft;
         this.commit = commit;
-        setTitle(heading);
         setCanceledOnTouchOutside(false);
-
-        LinearLayout body = new LinearLayout(owner);
+        Context context = formContext();
+        LinearLayout body = new LinearLayout(context);
         body.setOrientation(LinearLayout.VERTICAL);
-        int inset = Math.round(16 * owner.getResources().getDisplayMetrics().density);
+        int inset = dp(16);
         body.setPadding(inset, 0, inset, inset);
-        TextView label = new TextView(owner);
+        TextView label = new TextView(context);
         label.setText(R.string.schedule_form_label);
-        previewTime = new TextView(owner);
-        previewTitle = new TextView(owner);
-        clearTitle = new Button(owner);
-        if (draft.template != null) {
-            TextView type = new TextView(owner);
-            type.setText(owner.getResources().getStringArray(R.array.roster_templates)[draft.template.ordinal()]);
-            previewTime.setTextSize(30);
-            previewTitle.setTextSize(16);
-            body.addView(type);
-            body.addView(previewTime);
-            body.addView(previewTitle);
-        }
-        title = new EditText(owner);
+        previewTime = new TextView(context);
+        previewTitle = new TextView(context);
+        clearTitle = new Button(context);
+        if (draft.template != null) addPreview(body);
+        title = new EditText(context);
         title.setId(View.generateViewId());
         label.setLabelFor(title.getId());
         title.setSingleLine(true);
@@ -111,25 +108,20 @@ final class ScheduleEditor extends AlertDialog {
         }
         renderTitle();
 
-        RadioGroup modes = new RadioGroup(owner);
+        RadioGroup modes = new RadioGroup(context);
         once = mode(R.string.roster_once);
         recurring = mode(R.string.roster_weekly);
         modes.addView(once);
         modes.addView(recurring);
         once.setOnClickListener(v -> { draft.repeat(false); refresh(); });
         recurring.setOnClickListener(v -> { draft.repeat(true); refresh(); });
-        if (draft.flexible()) body.addView(modes);
 
         time = field(this::timePicker);
         date = field(this::datePicker);
-        body.addView(time);
-        body.addView(date);
-        week = new WeekStrip(owner, draft.defaultWeek);
-        body.addView(week);
+        week = new WeekStrip(context, draft.defaultWeek);
         toneEditor = new AlarmToneEditor(owner, initialTone, this::liveForm, this::refresh, this::fail);
         tone = field(() -> toneEditor.open(this::showPicker));
-        body.addView(tone);
-        vibration = new Switch(owner);
+        vibration = new Switch(context);
         vibration.setMinHeight(3 * inset);
         vibration.setText(toneEditor.hasMotor() ? R.string.schedule_vibration
                 : R.string.schedule_vibration_unavailable);
@@ -139,22 +131,98 @@ final class ScheduleEditor extends AlertDialog {
                 refresh();
             }
         });
-        body.addView(vibration);
-        TextView signalNote = new TextView(owner);
+        TextView signalNote = new TextView(context);
         signalNote.setText(R.string.schedule_tone_scope);
-        body.addView(signalNote);
-        error = new TextView(owner);
+        error = new TextView(context);
         error.setVisibility(View.GONE);
         error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        body.addView(error);
-
-        ScrollView scroll = new ScrollView(owner);
+        ScrollView scroll = new ScrollView(context);
         scroll.setFillViewport(true);
         scroll.addView(body);
-        setView(scroll);
-        setButton(BUTTON_POSITIVE, owner.getString(R.string.schedule_form_save), (d, which) -> { });
-        setButton(BUTTON_NEGATIVE, owner.getString(android.R.string.cancel), (d, which) -> { });
+        if (draft.template != null) {
+            // be.xml: title (if editable), signal, vibration, time, then date or recurrence.
+            body.addView(tone);
+            body.addView(vibration);
+            body.addView(signalNote);
+            body.addView(time);
+            if (draft.flexible()) body.addView(modes);
+            body.addView(date);
+            body.addView(week);
+
+            LinearLayout page = new LinearLayout(context);
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.setFitsSystemWindows(true);
+            LinearLayout actions = new LinearLayout(context);
+            pageBack = pageAction(R.string.schedule_editor_back, Gravity.START);
+            pageSave = pageAction(R.string.schedule_form_save, Gravity.END);
+            actions.addView(pageBack, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            actions.addView(pageSave, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            page.addView(actions);
+            error.setPadding(inset, dp(4), inset, dp(8));
+            page.addView(error);
+            page.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            rosterPage = page;
+        } else {
+            rosterPage = null;
+            pageBack = pageSave = null;
+            body.addView(time);
+            body.addView(date);
+            body.addView(week);
+            body.addView(tone);
+            body.addView(vibration);
+            body.addView(signalNote);
+            body.addView(error);
+            setTitle(heading);
+            setView(scroll);
+            setButton(BUTTON_POSITIVE, owner.getString(R.string.schedule_form_save), (d, which) -> { });
+            setButton(BUTTON_NEGATIVE, owner.getString(android.R.string.cancel), (d, which) -> { });
+        }
         refresh();
+    }
+
+    private Context formContext() {
+        return draft.template == null ? owner : getContext();
+    }
+
+    private int dp(int value) {
+        return Math.round(value * owner.getResources().getDisplayMetrics().density);
+    }
+
+    private Button pageAction(int label, int side) {
+        Button action = new Button(getContext());
+        action.setAllCaps(false);
+        action.setMinHeight(dp(48));
+        action.setGravity(side | Gravity.CENTER_VERTICAL);
+        action.setPadding(dp(16), 0, dp(16), 0);
+        action.setText(label);
+        return action;
+    }
+
+    private void addPreview(LinearLayout body) {
+        int index = draft.template.ordinal();
+        int art = RosterTemplates.readMarks(owner)[index];
+        if (art != 0) {
+            ImageView image = new ImageView(getContext());
+            image.setImageResource(art);
+            image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams mark = new LinearLayout.LayoutParams(dp(110), dp(110));
+            mark.gravity = Gravity.CENTER_HORIZONTAL;
+            mark.setMargins(0, dp(16), 0, dp(16));
+            body.addView(image, mark);
+        }
+        TextView template = new TextView(getContext());
+        template.setText(owner.getResources().getStringArray(R.array.roster_templates)[index]);
+        template.setTextSize(15);
+        template.setGravity(Gravity.CENTER);
+        template.setPadding(0, dp(8), 0, 0);
+        previewTitle.setTextSize(13);
+        previewTitle.setGravity(Gravity.CENTER);
+        previewTime.setTextSize(40);
+        previewTime.setGravity(Gravity.CENTER);
+        previewTime.setPadding(0, 0, 0, dp(20));
+        body.addView(template);
+        body.addView(previewTitle);
+        body.addView(previewTime);
     }
 
     private void placeReopenedTitleCaret(boolean reopening) {
@@ -183,14 +251,14 @@ final class ScheduleEditor extends AlertDialog {
     }
 
     private RadioButton mode(int text) {
-        RadioButton control = new RadioButton(owner);
+        RadioButton control = new RadioButton(formContext());
         control.setId(View.generateViewId());
         control.setText(text);
         return control;
     }
 
     private Button field(Runnable clicked) {
-        Button control = new Button(owner);
+        Button control = new Button(formContext());
         control.setAllCaps(false);
         control.setOnClickListener(v -> {
             if (!saving && !terminal && picker == null && isShowing()) clicked.run();
@@ -198,11 +266,54 @@ final class ScheduleEditor extends AlertDialog {
         return control;
     }
 
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        if (rosterPage != null) {
+            // The unused AlertController has no text input. Its IME flag must not
+            // carry over to the full native page that actually contains EditText.
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+            setContentView(rosterPage);
+        }
+    }
+
     void open() {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if (rosterPage != null) {
+            getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                    | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
+        }
         show();
-        getButton(BUTTON_POSITIVE).setOnClickListener(v -> save());
-        getButton(BUTTON_NEGATIVE).setOnClickListener(v -> dismiss());
+        if (rosterPage != null) {
+            getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            pageSave.setOnClickListener(v -> {
+                if (ownsPageAction(v)) save();
+            });
+            pageBack.setOnClickListener(v -> {
+                if (ownsPageAction(v)) dismiss();
+            });
+        } else {
+            getButton(BUTTON_POSITIVE).setOnClickListener(v -> save());
+            getButton(BUTTON_NEGATIVE).setOnClickListener(v -> dismiss());
+        }
+    }
+
+    private boolean ownsPageAction(View action) {
+        return !saving && isShowing() && picker == null && !toneEditor.waiting()
+                && !owner.isFinishing() && !owner.isDestroyed()
+                && action.isAttachedToWindow() && action.isShown() && action.hasWindowFocus();
+    }
+
+    @Override public void onBackPressed() {
+        if (rosterPage == null) super.onBackPressed();
+        else if (ownsPageAction(pageBack)) dismiss();
+    }
+
+    private Button saveControl() {
+        return pageSave == null ? getButton(BUTTON_POSITIVE) : pageSave;
+    }
+
+    private Button backControl() {
+        return pageBack == null ? getButton(BUTTON_NEGATIVE) : pageBack;
     }
 
     private void refresh() {
@@ -337,7 +448,7 @@ final class ScheduleEditor extends AlertDialog {
         saving = true;
         setCancelable(false);
         setControls(false);
-        getButton(BUTTON_NEGATIVE).setEnabled(false);
+        backControl().setEnabled(false);
         final Handler main = new Handler(Looper.getMainLooper());
         STORAGE.execute(() -> {
             Result result;
@@ -370,7 +481,7 @@ final class ScheduleEditor extends AlertDialog {
         tone.setEnabled(enabled);
         vibration.setEnabled(enabled && canToggleVibration());
         for (int i = 0; i < week.getChildCount(); i++) week.getChildAt(i).setEnabled(enabled);
-        getButton(BUTTON_POSITIVE).setEnabled(enabled);
+        saveControl().setEnabled(enabled);
     }
 
     boolean saveConfirmed() { return saveConfirmed; }
@@ -384,7 +495,7 @@ final class ScheduleEditor extends AlertDialog {
         }
         saving = false;
         setCancelable(true);
-        getButton(BUTTON_NEGATIVE).setEnabled(true);
+        backControl().setEnabled(true);
         if (result == Result.ZONE_CHANGED || result == Result.TONE_UNAVAILABLE) {
             setControls(true);
             fail(result == Result.ZONE_CHANGED

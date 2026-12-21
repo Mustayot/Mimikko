@@ -3,6 +3,7 @@ package org.mimikko.launcher.companion;
 import android.graphics.SurfaceTexture;
 
 import javax.microedition.khronos.egl.EGL10;
+import javax.microedition.khronos.egl.EGL11;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.egl.EGLContext;
 import javax.microedition.khronos.egl.EGLDisplay;
@@ -49,7 +50,11 @@ final class ClassicGlWindow {
         return value[0];
     }
 
-    void swap() { require(egl.eglSwapBuffers(display, window)); }
+    void swap() {
+        if (egl.eglSwapBuffers(display, window)) return;
+        if (egl.eglGetError() == EGL11.EGL_CONTEXT_LOST) throw new ClassicRenderLoop.ContextLost();
+        require(false);
+    }
 
     void close() {
         if (!initialized) return;

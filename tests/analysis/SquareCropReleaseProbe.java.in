@@ -1,0 +1,172 @@
+package com.android.launcher3;
+
+import java.util.function.Consumer;
+
+public final class SquareCropReleaseProbe {
+    static class SystemClock { static long uptimeMillis() { return 0; } }
+    static class MotionEvent {
+        static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3, ACTION_POINTER_UP=6;
+        final int action;
+        final float[] points;
+        MotionEvent(int action, float... points) { this.action=action; this.points=points; }
+        static MotionEvent obtain(long d,long t,int a,int x,int y,int m) { return new MotionEvent(a,x,y); }
+        int getActionMasked() { return action; }
+        int getPointerCount() { return points.length / 2; }
+        int getPointerId(int i) { return i; }
+        float getX(int i) { return points[2 * i]; }
+        float getY(int i) { return points[2 * i + 1]; }
+        void recycle() {}
+    }
+    static class Animator {}
+    static class AnimatorListenerAdapter { public void onAnimationEnd(Animator animation) {} }
+    interface Interpolator { float interpolate(float value); }
+    static class ValueAnimator extends Animator {
+        static boolean enabled=true;
+        static ValueAnimator last;
+        float value;
+        long duration;
+        Consumer<ValueAnimator> frame;
+        AnimatorListenerAdapter listener;
+        static boolean areAnimatorsEnabled() { return enabled; }
+        static ValueAnimator ofFloat(float... range) { return new ValueAnimator(); }
+        void setDuration(long value) { duration=value; }
+        void setInterpolator(Interpolator i) {}
+        void addUpdateListener(Consumer<ValueAnimator> value) { frame=value; }
+        void addListener(AnimatorListenerAdapter value) { listener=value; }
+        void start() { last=this; }
+        void tick(float f) { value=f; frame.accept(this); }
+        void cancel() { listener.onAnimationEnd(this); }
+        Object getAnimatedValue() { return value; }
+        void finish() { tick(1f); listener.onAnimationEnd(this); }
+    }
+    static class Taps { void onTouchEvent(MotionEvent e) {} }
+
+    final boolean releaseBounds;
+    SquareCrop crop;
+    ValueAnimator correction;
+    boolean trackingInput;
+    final SquareCrop.Drag drag = new SquareCrop.Drag();
+    final Taps taps = new Taps();
+    SquareCropReleaseProbe(boolean releaseBounds,SquareCrop crop) {
+        this.releaseBounds=releaseBounds; this.crop=crop;
+    }
+    int getWidth() { return 200; }
+    int getHeight() { return 200; }
+    float side() { return 200; }
+    void invalidate() {}
+    void event(int action,float x) { onTouchEvent(new MotionEvent(action,x,100)); }
+
+    $ROUTES
+
+    static void check(boolean ok,String why) { if(!ok) throw new AssertionError(why); }
+
+    static void panoramaTwistBack(boolean translate) {
+        SquareCropReleaseProbe view = new SquareCropReleaseProbe(true, new SquareCrop(1200, 100));
+        float diagonal = (float) (50 / Math.sqrt(2));
+        view.event(0, 100);
+        view.onTouchEvent(new MotionEvent(2, 50, 100, 150, 100));
+        view.onTouchEvent(new MotionEvent(2, 100-diagonal, 100-diagonal, 100+diagonal, 100+diagonal));
+        view.event(1, 100);
+        check(view.correction != null, "45-degree panorama must scale to cover the frame");
+        view.correction.finish();
+        double rotated = view.crop.span;
+        check(Math.abs(rotated - 100/Math.sqrt(2)) < .0001, "unexpected 45-degree span");
+        view.event(0, 100);
+        view.onTouchEvent(new MotionEvent(2, 100-diagonal, 100-diagonal, 100+diagonal, 100+diagonal));
+        int y = translate ? 170 : 100;
+        view.onTouchEvent(new MotionEvent(2, 50, y, 150, y));
+        SquareCrop untwisted = view.crop;
+        check(Math.abs(untwisted.span - rotated) < .0001, "twisting back introduced a pinch");
+        view.event(1, 100);
+        if (translate) {
+            check(untwisted.y < untwisted.span/2 && view.correction != null,
+                    "off-center untwist must request a translation");
+            ValueAnimator slide = view.correction;
+            slide.tick(.5f);
+            check(view.crop.span == untwisted.span
+                            && untwisted.y < view.crop.y && view.crop.y < untwisted.span/2,
+                    "translation-only release changed the panorama's scale");
+            SquareCrop saved = view.coveredCrop();
+            check(saved.x == untwisted.x && Math.abs(saved.y - untwisted.span/2) < .0001
+                            && saved.span == untwisted.span,
+                    "translation-only Done changed more than the uncovered axis");
+            slide.finish();
+            check(view.crop == saved, "late translation changed Done geometry");
+        } else {
+            check(view.correction == null, "covered panorama untwist started a scale correction");
+            check(view.coveredCrop() == untwisted, "covered panorama Done changed the gesture pose");
+        }
+    }
+
+    public static void main(String[] args) {
+        if (args.length > 0) {
+            panoramaTwistBack("translate".equals(args[0]));
+            return;
+        }
+        SquareCropReleaseProbe view=new SquareCropReleaseProbe(true,new SquareCrop(400,400));
+        view.event(0,100);
+        view.event(2,190);
+        check(view.crop.x<170,"M304 clamps the photo while the finger is still dragging");
+        view.event(1,190);
+        check(ValueAnimator.last!=null && ValueAnimator.last.duration==500,
+                "M304 release did not request the donor-duration correction");
+        ValueAnimator first=ValueAnimator.last;
+        double before=view.crop.x;
+        first.tick(.5f);
+        check(view.crop.x>before && view.crop.x<200, "release is not a progressive return");
+        first.finish();
+        check(Math.abs(view.crop.x-200)<.001 && view.correction==null,"release did not cover the frame");
+
+        view.event(0,100);
+        view.event(2,10);
+        view.event(1,10);
+        ValueAnimator stopped=ValueAnimator.last;
+        stopped.tick(.25f);
+        double drawn=view.crop.x;
+        view.event(0,100);
+        stopped.finish();
+        check(view.crop.x==drawn && view.correction==null, "old animation moved a new contact");
+        view.event(2,20);
+        view.event(1,20);
+        ValueAnimator save=ValueAnimator.last;
+        SquareCrop pixels=view.coveredCrop();
+        check(pixels.x==200 && pixels.span==400 && view.correction==null,
+                "Done returned the transient uncovered pixels");
+        save.finish();
+        check(view.crop==pixels, "late frames changed final storage geometry");
+
+        view.event(0,100);
+        view.event(2,10);
+        view.event(3,10);
+        check(view.crop.x==200 && view.correction==null, "canceled touch left an uncovered frame");
+        ValueAnimator.enabled=false;
+        view.event(0,100);
+        view.event(2,10);
+        view.event(1,10);
+        check(view.crop.x==200 && view.correction==null, "reduced motion failed to snap");
+        ValueAnimator.enabled=true;
+
+        view.event(0,100);
+        view.event(2,190);
+        view.event(1,190);
+        ValueAnimator lost=ValueAnimator.last;
+        view.cancelInput();
+        lost.finish();
+        check(view.crop.x==200 && view.correction==null, "retired viewport did not stabilize");
+
+        SquareCrop.Drag pair = new SquareCrop.Drag();
+        SquareCrop pan = new SquareCrop(900,300);
+        pan = pair.move(pan, 0, -.25, 0, 1, .25, 0, false);
+        pan = pair.move(pan, 0, -.05, -.15, 1, .25, .15, false);
+        SquareCrop fit = pan.covered();
+        check(pan.span > fit.span && Math.abs(fit.span - 300/Math.sqrt(2)) < .001,
+                "pinch/twist must publish only the covered projection");
+        check(Math.abs(pan.x-450) > 10 && Math.abs(fit.x-450) < .001 && Math.abs(fit.y-150) < .001,
+                "undersized rotated picture was not recentered in both axes before scaling");
+
+        SquareCropReleaseProbe theme=new SquareCropReleaseProbe(false,SquareCrop.screen(400,400,200,200));
+        theme.event(0,100);
+        theme.event(2,190);
+        check(Math.abs(theme.crop.x-200)<.001,"M202's existing screen crop was changed");
+    }
+}

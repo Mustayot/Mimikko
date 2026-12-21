@@ -1,5 +1,8 @@
 package com.android.launcher3;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.res.Configuration;
@@ -32,6 +35,8 @@ final class SquareCropView extends View {
     private final GestureDetector taps;
     private final int inset;
     private SquareCrop crop;
+    private final boolean releaseBounds;
+    private ValueAnimator correction;
     private AlertDialog adjustments;
     private final SquareCrop.Drag drag = new SquareCrop.Drag();
     private boolean trackingInput;
@@ -69,7 +74,7 @@ final class SquareCropView extends View {
 
     private static AlertDialog show(Activity owner, Bitmap image, SquareCrop start, int title,
             Confirm confirm, Consumer<AlertDialog> dismissed) {
-        SquareCropView view = new SquareCropView(owner, image, start);
+        SquareCropView view = new SquareCropView(owner, image, start, title == R.string.photo_square);
         final AlertDialog editor;
         final Button accept;
         if (title == R.string.photo_square) {
@@ -132,7 +137,8 @@ final class SquareCropView extends View {
         });
         accept.setOnClickListener(v -> {
             if (!editor.isShowing() || owner.isFinishing() || owner.isDestroyed()) return;
-            if (confirm.use(view.crop)) editor.dismiss();
+            if (view.releaseBounds && (!v.isAttachedToWindow() || !v.hasWindowFocus())) return;
+            if (confirm.use(view.coveredCrop())) editor.dismiss();
         });
         return editor;
     }
@@ -150,9 +156,10 @@ final class SquareCropView extends View {
         dialog.show();
     }
 
-    private SquareCropView(Activity activity, Bitmap image, SquareCrop start) {
+    private SquareCropView(Activity activity, Bitmap image, SquareCrop start, boolean releaseBounds) {
         super(activity);
         this.image = image;
+        this.releaseBounds = releaseBounds;
         crop = start;
         setFocusable(true);
         setContentDescription(activity.getString(R.string.photo_gestures));
@@ -181,6 +188,7 @@ final class SquareCropView extends View {
     }
 
     static Bitmap copy(Bitmap image, SquareCrop selection, int limit) {
+        selection = selection.covered();
         Bitmap result = Bitmap.createBitmap(selection.outputWidth(limit),
                 selection.outputHeight(limit), Bitmap.Config.ARGB_8888);
         Matrix transform = new Matrix();
@@ -230,7 +238,56 @@ final class SquareCropView extends View {
         super.onDetachedFromWindow();
     }
 
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (releaseBounds && !focused) cancelInput();
+    }
+
+    private void stopCorrection() {
+        ValueAnimator old = correction;
+        correction = null;
+        if (old != null) old.cancel();
+    }
+
+    private SquareCrop coveredCrop() {
+        stopCorrection();
+        if (releaseBounds) crop = crop.covered();
+        invalidate();
+        return crop;
+    }
+
+    private void settle() {
+        if (!releaseBounds) return;
+        stopCorrection();
+        SquareCrop start = crop, fit = start.covered();
+        if (start == fit) return;
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            crop = fit;
+            invalidate();
+            return;
+        }
+        ValueAnimator moving = ValueAnimator.ofFloat(0f, 1f);
+        correction = moving;
+        moving.setDuration(500);
+        moving.setInterpolator(time -> time); // SquareCrop applies the original cubic curves.
+        moving.addUpdateListener(frame -> {
+            if (correction != frame) return;
+            crop = start.returningTo(fit, (float) frame.getAnimatedValue());
+            invalidate();
+        });
+        moving.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator ended) {
+                if (correction != ended) return;
+                correction = null;
+                crop = fit;
+                invalidate();
+            }
+        });
+        moving.start();
+    }
+
     private void cancelInput() {
+        if (releaseBounds) coveredCrop();
         // The crop lives in source coordinates; only the old viewport's gesture is invalid.
         trackingInput = false;
         drag.reset();
@@ -245,7 +302,10 @@ final class SquareCropView extends View {
 
     @Override public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN) trackingInput = true;
+        if (action == MotionEvent.ACTION_DOWN) {
+            stopCorrection();
+            trackingInput = true;
+        }
         if (!trackingInput) return true;
         taps.onTouchEvent(event);
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) trackingInput = false;
@@ -254,14 +314,16 @@ final class SquareCropView extends View {
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
                 || action == MotionEvent.ACTION_POINTER_UP || count < 1 || count > 2) {
             drag.reset();
+            if (action == MotionEvent.ACTION_UP) settle();
+            if (releaseBounds && action == MotionEvent.ACTION_CANCEL) coveredCrop();
             return true;
         }
         float cx = getWidth() / 2f, cy = getHeight() / 2f, size = side();
         double x = (event.getX(0) - cx) / size, y = (event.getY(0) - cy) / size;
         int id = event.getPointerId(0);
-        crop = count == 1 ? drag.move(crop, id, x, y)
+        crop = count == 1 ? drag.move(crop, id, x, y, !releaseBounds)
                 : drag.move(crop, id, x, y, event.getPointerId(1),
-                        (event.getX(1) - cx) / size, (event.getY(1) - cy) / size);
+                        (event.getX(1) - cx) / size, (event.getY(1) - cy) / size, !releaseBounds);
         invalidate();
         return true;
     }
@@ -272,6 +334,7 @@ final class SquareCropView extends View {
 
     // Explicit alternative to touch gestures, not the hidden M213 controller row.
     private void adjust(int action) {
+        if (releaseBounds) coveredCrop();
         switch (action) {
             case 0: crop = crop.zoom(1); break;
             case 1: crop = crop.zoom(-1); break;

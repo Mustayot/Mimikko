@@ -149,7 +149,23 @@ public final class AlbumProbe {
         self.assertIn("back.setOnClickListener(v -> editor.dismiss())", photo)
         self.assertNotIn(".setNeutralButton", photo)
         self.assertIn(".setNeutralButton(R.string.photo_adjust", theme)
-        self.assertIn("if (confirm.use(view.crop)) editor.dismiss()", theme)
+        self.assertIn("new SquareCropView(owner, image, start, title == R.string.photo_square)", photo)
+        screen = photo.split("static AlertDialog openScreen(", 1)[1].split("private interface Confirm", 1)[0]
+        self.assertIn("SquareCrop.screen(image.getWidth(), image.getHeight(),", screen)
+        self.assertIn("return show(owner, image, start, R.string.settings_theme_crop", screen)
+        done = theme.split("accept.setOnClickListener(v -> {", 1)[1].split("});", 1)[0]
+        self.assertRegex(
+            done,
+            r"if \(!editor.isShowing\(\) \|\| owner.isFinishing\(\) \|\| owner.isDestroyed\(\)\) return;\s+"
+            r"if \(view.releaseBounds && \(!v.isAttachedToWindow\(\) \|\| !v.hasWindowFocus\(\)\)\) return;\s+"
+            r"if \(confirm.use\(view.coveredCrop\(\)\)\) editor.dismiss\(\);",
+        )
+        covered = crop.split("private SquareCrop coveredCrop() {", 1)[1].split("\n    }", 1)[0]
+        self.assertRegex(
+            covered,
+            r"^\s+stopCorrection\(\);\s+if \(releaseBounds\) crop = crop.covered\(\);\s+"
+            r"invalidate\(\);\s+return crop;\s*$",
+        )
         colors = {n.get("name"): n.text for n in ET.parse(APP / "res/values/photo_crop.xml").getroot()
                   if n.tag == "color"}
         self.assertEqual(colors, {"photo_crop_toolbar": "#fff7657c", "photo_crop_stage": "#ff2b2b2b"})

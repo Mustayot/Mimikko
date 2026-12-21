@@ -6102,3 +6102,185 @@ index 3926974..470cf0a 100644
 @@ -216 +220 @@ public class WallpaperOffsetInterpolator implements Choreographer.FrameCallback
 -            mNumScreens = getNumScreensExcludingEmptyAndCustom();
 +            mNumScreens = mPageRange.count;
+diff --git a/src/com/android/launcher3/widget/WidgetsDiffReporter.java b/src/com/android/launcher3/widget/WidgetsDiffReporter.java
+index 52deec32b01246fa121d0432fe92c1061bb9f08a..f966d37a65399852999cdf7fa1b7a817b6bd67df 100644
+--- a/src/com/android/launcher3/widget/WidgetsDiffReporter.java
++++ b/src/com/android/launcher3/widget/WidgetsDiffReporter.java
+@@ -14,6 +14,7 @@
+  * limitations under the License.
+  */
+ 
++// Modified for the independent Mimikko Home port.
+ package com.android.launcher3.widget;
+ 
+ import android.util.Log;
+@@ -55,9 +56,11 @@ public class WidgetsDiffReporter {
+             Log.d(TAG, "process oldEntries#=" + currentEntries.size()
+                     + " newEntries#=" + newEntries.size());
+         }
+-        if (currentEntries.size() == 0 && newEntries.size() > 0) {
+-            currentEntries.addAll(newEntries);
+-            mListener.notifyDataSetChanged();
++        if (currentEntries.isEmpty()) {
++            if (!newEntries.isEmpty()) {
++                currentEntries.addAll(newEntries);
++                mListener.notifyDataSetChanged();
++            }
+             return;
+         }
+         ArrayList<WidgetListRowEntry> orgEntries =
+@@ -66,7 +69,7 @@ public class WidgetsDiffReporter {
+         Iterator<WidgetListRowEntry> newIter = newEntries.iterator();
+ 
+         WidgetListRowEntry orgRowEntry = orgIter.next();
+-        WidgetListRowEntry newRowEntry = newIter.next();
++        WidgetListRowEntry newRowEntry = newIter.hasNext() ? newIter.next() : null;
+ 
+         do {
+             int diff = comparePackageName(orgRowEntry, newRowEntry, comparator);
+@@ -78,12 +81,12 @@ public class WidgetsDiffReporter {
+             int index = -1;
+             if (diff < 0) {
+                 index = currentEntries.indexOf(orgRowEntry);
++                currentEntries.remove(index);
+                 mListener.notifyItemRemoved(index);
+                 if (DEBUG) {
+                     Log.d(TAG, String.format("notifyItemRemoved called (%d)%s", index,
+                             orgRowEntry.titleSectionName));
+                 }
+-                currentEntries.remove(index);
+                 orgRowEntry = orgIter.hasNext() ? orgIter.next() : null;
+             } else if (diff > 0) {
+                 index = orgRowEntry != null? currentEntries.indexOf(orgRowEntry):
+@@ -101,7 +104,7 @@ public class WidgetsDiffReporter {
+                 // did the icon, title, etc, change?
+                 // or did the widget size and desc, span, etc change?
+                 if (!isSamePackageItemInfo(orgRowEntry.pkgItem, newRowEntry.pkgItem) ||
+-                        !orgRowEntry.widgets.equals(newRowEntry.widgets)) {
++                        !ClassicWidgetFamilies.sameMembers(orgRowEntry, newRowEntry)) {
+                     index = currentEntries.indexOf(orgRowEntry);
+                     currentEntries.set(index, newRowEntry);
+                     mListener.notifyItemChanged(index);
+diff --git a/src/com/android/launcher3/widget/WidgetsListAdapter.java b/src/com/android/launcher3/widget/WidgetsListAdapter.java
+index 6b1800c67612656715f3b816690d34dfbc00d279..def214e3a6b02f95ac0b1cf98ef2c2011b980d58 100644
+--- a/src/com/android/launcher3/widget/WidgetsListAdapter.java
++++ b/src/com/android/launcher3/widget/WidgetsListAdapter.java
+@@ -13,6 +13,7 @@
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
+  */
++// Modified for the independent Mimikko Home port.
+ package com.android.launcher3.widget;
+ 
+ import android.content.Context;
+@@ -54,6 +55,8 @@ public class WidgetsListAdapter extends Adapter<WidgetsRowViewHolder> {
+     private static final String TAG = "WidgetsListAdapter";
+     private static final boolean DEBUG = false;
+ 
++    private final Context mContext;
++    private ArrayList<WidgetItem> mOwnerPackageWidgets = new ArrayList<>();
+     private final WidgetPreviewLoader mWidgetPreviewLoader;
+     private final LayoutInflater mLayoutInflater;
+     private final AlphabeticIndexCompat mIndexer;
+@@ -68,6 +71,7 @@ public class WidgetsListAdapter extends Adapter<WidgetsRowViewHolder> {
+             WidgetPreviewLoader widgetPreviewLoader, AlphabeticIndexCompat indexCompat,
+             OnClickListener iconClickListener, OnLongClickListener iconLongClickListener,
+             WidgetsDiffReporter diffReporter) {
++        mContext = context;
+         mLayoutInflater = layoutInflater;
+         mWidgetPreviewLoader = widgetPreviewLoader;
+         mIndexer = indexCompat;
+@@ -108,8 +112,28 @@ public class WidgetsListAdapter extends Adapter<WidgetsRowViewHolder> {
+         ArrayList<WidgetListRowEntry> tempEntries = new ArrayList<>();
+ 
+         WidgetItemComparator widgetComparator = new WidgetItemComparator();
++        mOwnerPackageWidgets = new ArrayList<>();
+         for (Map.Entry<PackageItemInfo, ArrayList<WidgetItem>> entry : widgets.entrySet()) {
+-            WidgetListRowEntry row = new WidgetListRowEntry(entry.getKey(), entry.getValue());
++            PackageItemInfo owner = entry.getKey();
++            ArrayList<WidgetItem> members = new ArrayList<>(entry.getValue());
++            if (mContext.getPackageName().equals(owner.packageName)) {
++                // Keep the widget popup's exact package view independent of these shelf groups.
++                mOwnerPackageWidgets = new ArrayList<>(members);
++                Collections.sort(mOwnerPackageWidgets, widgetComparator);
++                ClassicWidgetFamilies.Rows rows = ClassicWidgetFamilies.take(mContext, members);
++                for (ClassicWidgetFamilies.Family family : ClassicWidgetFamilies.Family.values()) {
++                    ArrayList<WidgetItem> familyMembers = rows.family(family);
++                    if (familyMembers.isEmpty()) continue;
++                    WidgetListRowEntry group = new WidgetListRowEntry(
++                            new ClassicWidgetFamilies.Header(mContext, owner, family),
++                            familyMembers);
++                    group.titleSectionName = "M";
++                    tempEntries.add(group);
++                }
++                members = rows.others;
++                if (members.isEmpty()) continue;
++            }
++            WidgetListRowEntry row = new WidgetListRowEntry(owner, members);
+             row.titleSectionName = mIndexer.computeSectionName(row.pkgItem.title);
+             Collections.sort(row.widgets, widgetComparator);
+             tempEntries.add(row);
+@@ -132,22 +156,26 @@ public class WidgetsListAdapter extends Adapter<WidgetsRowViewHolder> {
+      * Copies and returns the widgets associated with the package and user of the ComponentKey.
+      */
+     public List<WidgetItem> copyWidgetsForPackageUser(PackageUserKey packageUserKey) {
++        if (mContext.getPackageName().equals(packageUserKey.mPackageName)) {
++            return copyForUser(mOwnerPackageWidgets, packageUserKey);
++        }
+         for (WidgetListRowEntry entry : mEntries) {
+             if (entry.pkgItem.packageName.equals(packageUserKey.mPackageName)) {
+-                ArrayList<WidgetItem> widgets = new ArrayList<>(entry.widgets);
+-                // Remove widgets not associated with the correct user.
+-                Iterator<WidgetItem> iterator = widgets.iterator();
+-                while (iterator.hasNext()) {
+-                    if (!iterator.next().user.equals(packageUserKey.mUser)) {
+-                        iterator.remove();
+-                    }
+-                }
+-                return widgets.isEmpty() ? null : widgets;
++                return copyForUser(entry.widgets, packageUserKey);
+             }
+         }
+         return null;
+     }
+ 
++    private static List<WidgetItem> copyForUser(List<WidgetItem> source, PackageUserKey key) {
++        ArrayList<WidgetItem> widgets = new ArrayList<>(source);
++        Iterator<WidgetItem> iterator = widgets.iterator();
++        while (iterator.hasNext()) {
++            if (!iterator.next().user.equals(key.mUser)) iterator.remove();
++        }
++        return widgets.isEmpty() ? null : widgets;
++    }
++
+     @Override
+     public void onBindViewHolder(WidgetsRowViewHolder holder, int pos) {
+         WidgetListRowEntry entry = mEntries.get(pos);
+@@ -164,6 +192,16 @@ public class WidgetsListAdapter extends Adapter<WidgetsRowViewHolder> {
+         // if there are too many, hide them.
+         int expectedChildCount = infoList.size() + Math.max(0, infoList.size() - 1);
+         int childCount = row.getChildCount();
++        if (entry.pkgItem instanceof ClassicWidgetFamilies.Header
++                || holder.title.getTag() instanceof ClassicWidgetFamilies.Header) {
++            // An in-place family refresh can change a cell without recycling the holder.
++            // Retire its preview request and placement tag before binding any new member.
++            for (int i = 0; i < childCount; i += 2) {
++                WidgetCell previous = (WidgetCell) row.getChildAt(i);
++                previous.clear();
++                previous.setTag(null);
++            }
++        }
+ 
+         if (expectedChildCount > childCount) {
+             for (int i = childCount ; i < expectedChildCount; i++) {
+@@ -250,6 +288,10 @@ public class WidgetsListAdapter extends Adapter<WidgetsRowViewHolder> {
+ 
+         @Override
+         public int compare(WidgetListRowEntry a, WidgetListRowEntry b) {
++            int first = ClassicWidgetFamilies.rank(a.pkgItem);
++            int second = ClassicWidgetFamilies.rank(b.pkgItem);
++            if (first != second) return Integer.compare(first, second);
++            if (first != ClassicWidgetFamilies.ordinaryRank()) return 0;
+             return mComparator.compare(a.pkgItem.title.toString(), b.pkgItem.title.toString());
+         }
+     }

@@ -1,6 +1,6 @@
 # P8 built-in widget families
 
-**Recovery checkpoint; not implemented in this revision.** Scope: the ordinary
+**Provisional source checkpoint; installed comparison not run.** Scope: the ordinary
 Widgets catalogue from Home Overview and the equivalent Bottom panel route.
 Paired official 2.7.6 and installed Android are NOT_RUN.
 

@@ -428,13 +428,25 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     @Override public Profile currentProfile() {
-        if (!hasClassicWardrobe()) return null;
-        ClassicWardrobe.Binding selected = classic.snapshot.wardrobe();
-        return new Profile(selected.currentLabel(Row.ASSISTANT), selected.voiceProfile().level);
+        ClassicWardrobe.Binding selected = profileBinding();
+        return selected == null ? null : new Profile(selected.currentLabel(Row.ASSISTANT),
+                selected.voiceProfile().level);
     }
 
     @Override public String currentLabel(Row row) {
-        return hasClassicWardrobe() ? classic.snapshot.wardrobe().currentLabel(row) : null;
+        ClassicWardrobe.Binding selected = profileBinding();
+        return selected == null || row == null ? null : selected.currentLabel(row);
+    }
+
+    private ClassicWardrobe.Binding profileBinding() {
+        // M122 displays saved role data independently of whether M123 displays it on the desktop.
+        // Only the admitted Home snapshot can supply that data; a startup or candidate cannot.
+        ClassicAttachment accepted = classic;
+        if (disposed || !resumed || !isAttachedToWindow()
+                || (BuildConfig.DEBUG && settings.getBoolean(OMIT, false))
+                || accepted == null || accepted.playback.session.closed()
+                || accepted.snapshot != ClassicReadiness.current()) return null;
+        return accepted.snapshot.wardrobe();
     }
 
     @Override public boolean hasVoiceChoices(Row row) {

@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from xml.etree import ElementTree
 
+from test_classic_foreground_input import method
+
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSISTANT = ROOT / "app/src/main/java/org/mimikko/launcher/assistant"
@@ -233,7 +235,14 @@ DOUBLES = {
         public final class ClassicReadiness {
             public static boolean configured;
             public static String role;
+            public static Snapshot snapshot;
+            public static Snapshot current() { return snapshot; }
             public static String selectedHomeRole() { return role; }
+            public static final class Snapshot {
+                private final ClassicWardrobe.Binding binding;
+                public Snapshot(ClassicWardrobe.Binding binding) { this.binding = binding; }
+                public ClassicWardrobe.Binding wardrobe() { return binding; }
+            }
             public static boolean hasOriginalSource() { return configured; }
         }
     """,
@@ -576,6 +585,21 @@ class MyAssistantEntryTest(unittest.TestCase):
                 path = work / name
                 path.write_text(source, encoding="utf-8")
                 files.append(path)
+            home = (binding.parent / "HomeCompanion.java").read_text(encoding="utf-8")
+            profile = home[home.index("    @Override public Profile currentProfile("):
+                           home.index("    private boolean showClassicWardrobeChoices(")]
+            methods = [method(home, "private boolean canPrepareClassic("),
+                       method(home, "private boolean showCharacter("),
+                       method(home, "public boolean hasClassicWardrobe(")]
+            for signature in ("private boolean originalHomeOwner(",
+                              "private ClassicReadiness.Snapshot admittedOriginalAttachment("):
+                if signature in home:
+                    methods.append(method(home, signature))
+            home_peer = work / "HomeProfilePeer.java"
+            template = ROOT / "tests/analysis/HomeProfilePeer.java.in"
+            home_peer.write_text(template.read_text(encoding="utf-8").replace(
+                "// EXACT_HOME_PROFILE", "\n".join(methods + [profile])), encoding="utf-8")
+            files.append(home_peer)
             harness = work / "MyAssistantRouteProbe.java"
             harness.write_bytes(probe.read_bytes())
             compiler = [shutil.which("javac")] if shutil.which("javac") else [
@@ -599,6 +623,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant Switch checked transitions: 9/9", result.stdout)
             self.assertIn("Assistant profile and offline exchange lifecycle passed", result.stdout)
             self.assertIn("Assistant child callback order controls passed", result.stdout)
+            self.assertIn("Assistant desktop-hidden committed profile controls passed", result.stdout)
             self.assertIn("Assistant M122 toolbar and return controls passed", result.stdout)
             self.assertIn("Assistant M123 and M126 inflation contexts passed", result.stdout)
             self.assertIn("Assistant M128 read-only profile and settings return passed", result.stdout)

@@ -84,10 +84,10 @@ public final class DesktopTools extends Activity {
         context.startActivity(intent);
     }
 
-    /** P9 Custom skin opens the selector directly. Back returns to this same Home task. */
-    public static boolean openSettingsTheme(Launcher home) {
+    /** P9 and Mine open the selector directly in the caller's current task. */
+    public static boolean openSettingsTheme(Activity owner) {
         try {
-            home.startActivity(new Intent(home, DesktopTools.class).putExtra(SETTINGS_THEME, true));
+            owner.startActivity(new Intent(owner, DesktopTools.class).putExtra(SETTINGS_THEME, true));
             return true;
         } catch (ActivityNotFoundException | SecurityException unavailable) {
             return false;

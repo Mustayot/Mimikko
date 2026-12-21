@@ -1,0 +1,221 @@
+package org.mimikko.launcher.planner;
+
+import java.time.*;
+import java.time.format.*;
+import java.util.Calendar;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.function.Consumer;
+
+final class BirthdayProbe {
+    static void check(boolean success, String detail) {
+        if (!success) throw new AssertionError(detail);
+    }
+
+    static Reminder record(Roster.Template type, Reminder.State state, ZonedDateTime date, boolean alert) {
+        return new Reminder(19, 7, Reminder.Kind.EVENT, "生日", date.toInstant().toEpochMilli(),
+                state, type, 0, 0, alert);
+    }
+
+    public static void main(String[] args) throws Exception {
+        Locale.setDefault(Locale.US);
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"));
+        Host h = new Host();
+        ZonedDateTime now = ZonedDateTime.now();
+        ZonedDateTime past = now.minusYears(3).withMonth(6).withDayOfMonth(15).withHour(8).withMinute(30);
+        Reminder item = record(Roster.Template.BIRTHDAY, Reminder.State.LOCAL, past, false);
+        h.planner.current = item;
+        h.toggle(item);
+        check(h.visible != null && h.edits == 0 && h.planner.writes == 0,
+                "past Birthday switch opened the expired editor instead of previewing the new date");
+        ZonedDateTime future = now.plusYears(1).withMonth(6).withDayOfMonth(15)
+                .withHour(8).withMinute(30).withSecond(0).withNano(0);
+        String date = future.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT));
+        AlertDialog old = h.visible;
+        check(old.secure && old.message.contains(date) && old.message.contains(item.text), "secure exact preview");
+        old.dismiss();
+        old.button.click();
+        check(h.planner.writes == 0 && h.visible == null, "cancel then posted click wrote");
+
+        h.toggle(item);
+        AlertDialog prompt = h.visible;
+        h.toggle(item);
+        check(h.visible == prompt, "a duplicate toggle replaced the dialog");
+        old.button.click();
+        prompt.button.focused = false;
+        prompt.button.click();
+        prompt.button.focused = true;
+        prompt.button.attached = false;
+        prompt.button.click();
+        check(h.planner.writes == 0 && h.visible == prompt, "covered/detached click changed the task");
+        prompt.button.attached = true;
+        prompt.button.click();
+        prompt.button.click();
+        Reminder saved = h.planner.current;
+        check(h.planner.writes == 1 && h.visible == null && saved.id == item.id
+                && saved.version == item.version + 1 && saved.due == future.toInstant().toEpochMilli()
+                && saved.kind == item.kind && saved.template == item.template && saved.state == Reminder.State.WAITING
+                && saved.week == 0 && !saved.alertOpen && saved.text.equals(item.text), "reviewed exact one-shot write");
+        h.toggle(item);
+        h.visible.button.click();
+        check(h.planner.writes == 1 && h.errors == 1, "stale generation rewrote the newer row");
+
+        h.planner.current = item;
+        h.toggle(item);
+        AlertDialog retired = h.visible;
+        java.lang.reflect.Method cancel = Host.class.getDeclaredMethod("cancelBirthdayRearm");
+        cancel.setAccessible(true);
+        cancel.invoke(h);
+        retired.button.click();
+        check(h.planner.writes == 1 && h.visible == null, "pause/owner retirement still wrote");
+
+        h.toggle(item);
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"));
+        h.visible.button.click();
+        check(h.planner.writes == 1 && h.errors == 2, "new zone accepted an obsolete exact date");
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"));
+        h.toggle(record(Roster.Template.BIRTHDAY, Reminder.State.CONSUMED, past, true));
+        h.toggle(record(Roster.Template.DATE, Reminder.State.LOCAL, past, false));
+        h.roster = false;
+        h.toggle(item);
+        check(h.visible == null && h.edits == 3 && h.planner.writes == 1, "scope entered from other tasks");
+        h.roster = true;
+        h.toggle(record(Roster.Template.BIRTHDAY, Reminder.State.CONSUMED,
+                ZonedDateTime.of(2024, 2, 29, 8, 30, 0, 0, now.getZone()), false));
+        check(h.visible == null && h.edits == 4 && h.planner.writes == 1,
+                "unsupported Birthday must keep the existing editor, without a proposed or saved change");
+        dates();
+        System.out.println("Birthday switch controls passed");
+    }
+
+    static void dates() {
+        ZoneId ny = ZoneId.of("America/New_York");
+        ZoneId utc = ZoneOffset.UTC;
+        ZonedDateTime now = ZonedDateTime.of(2026, 12, 1, 12, 0, 0, 0, ny);
+        for (ZonedDateTime date : new ZonedDateTime[]{
+                ZonedDateTime.of(2026, 3, 14, 2, 30, 0, 0, ny),
+                ZonedDateTime.of(2026, 11, 7, 1, 30, 0, 0, ny),
+                ZonedDateTime.of(2024, 2, 29, 8, 30, 0, 0, ny)}) {
+            Reminder item = record(Roster.Template.BIRTHDAY, Reminder.State.CONSUMED, date, false);
+            check(Roster.birthdayRearmDate(item, now) == null, "gap, overlap or invalid leap day normalized");
+        }
+        Reminder intermediateGap = record(Roster.Template.BIRTHDAY, Reminder.State.CONSUMED,
+                ZonedDateTime.of(2025, 3, 8, 2, 30, 0, 0, ny), false);
+        Reminder intermediateOverlap = record(Roster.Template.BIRTHDAY, Reminder.State.CONSUMED,
+                ZonedDateTime.of(2025, 11, 1, 1, 30, 0, 0, ny), false);
+        check(literalDonor(intermediateGap, now).equals(
+                ZonedDateTime.of(2027, 3, 8, 3, 30, 0, 0, ny)), "donor spring-forward control");
+        check(Roster.birthdayRearmDate(intermediateGap, now) == null,
+                "intermediate DST gap must fall back rather than showing an unproved minute");
+        check(Roster.birthdayRearmDate(intermediateOverlap, now) == null,
+                "intermediate DST overlap must fall back even when the final minute is unique");
+
+        Reminder leap = record(Roster.Template.BIRTHDAY, Reminder.State.CONSUMED,
+                ZonedDateTime.of(2024, 2, 29, 8, 30, 0, 0, utc), false);
+        ZonedDateTime leapNow = now.plusYears(1).withZoneSameInstant(utc);
+        check(literalDonor(leap, leapNow).equals(ZonedDateTime.of(2028, 3, 1, 8, 30, 0, 0, utc)),
+                "donor leap-day control");
+        check(Roster.birthdayRearmDate(leap, leapNow) == null,
+                "intermediate non-leap year must fall back even when the proposed year is leap");
+
+        Reminder ordinary = record(Roster.Template.BIRTHDAY, Reminder.State.CONSUMED,
+                ZonedDateTime.of(2024, 2, 28, 8, 30, 19, 0, utc), false);
+        ZonedDateTime expected = ZonedDateTime.of(2028, 2, 28, 8, 30, 0, 0, utc);
+        check(expected.equals(literalDonor(ordinary, leapNow))
+                && expected.equals(Roster.birthdayRearmDate(ordinary, leapNow)), "matching ordinary date refused");
+    }
+
+    private static ZonedDateTime literalDonor(Reminder item, ZonedDateTime now) {
+        Calendar date = Calendar.getInstance(TimeZone.getTimeZone(now.getZone()), Locale.getDefault());
+        Calendar today = Calendar.getInstance(date.getTimeZone());
+        today.setTimeInMillis(now.toInstant().toEpochMilli());
+        date.setTimeInMillis(item.due);
+        date.set(Calendar.SECOND, 0);
+        date.set(Calendar.MILLISECOND, 0);
+        if (date.before(today)) {
+            date.set(Calendar.YEAR, today.get(Calendar.YEAR));
+            date.add(Calendar.YEAR, 1);
+        }
+        return Instant.ofEpochMilli(date.getTimeInMillis()).atZone(now.getZone());
+    }
+
+    static final class Host {
+        AlertDialog visible, birthdayRearm;
+        boolean roster = true;
+        final Journal planner = new Journal();
+        int edits, errors;
+        boolean isFinishing() { return false; }
+        boolean isDestroyed() { return false; }
+        void guard(Runnable action) { try { action.run(); } catch (RuntimeException failure) { errors++; } }
+        void cancelDelay(Reminder item) { throw new AssertionError("unexpected delay"); }
+        void edit(Reminder.Kind kind, Reminder item) { edits++; }
+        void render() {}
+        String getString(int id, Object... args) { return args[0] + " " + args[1]; }
+$FORM
+    }
+
+    static final class Journal {
+        static final Reminder.State WAITING = Reminder.State.WAITING;
+        Reminder current;
+        int writes;
+        void write(Reminder old, Reminder next) {
+            if (current.id != old.id || current.version != old.version) throw new StaleEdit();
+            current = next;
+            writes++;
+        }
+        void toggle(Reminder item) { throw new AssertionError("unexpected plain toggle"); }
+        void skip(Reminder item) { throw new AssertionError("unexpected skip"); }
+        static final class StaleEdit extends RuntimeException {}
+$WRITE
+    }
+
+    static final class NotebookActions { static void secure(AlertDialog dialog) { dialog.secure = true; } }
+    static final class android { static final class R { static final class string { static final int cancel=0; }}}
+    static final class R {
+        static final class array { static final int roster_stop=0; }
+        static final class string {
+            static final int roster_birthday_rearm_title=1, roster_birthday_rearm_review=2, roster_birthday_rearm_apply=3;
+        }
+    }
+
+    static final class View {
+        boolean focused = true, attached = true;
+        Consumer<View> listener;
+        boolean isShown() { return true; }
+        boolean hasWindowFocus() { return focused; }
+        boolean isAttachedToWindow() { return attached; }
+        void setOnClickListener(Consumer<View> listener) { this.listener = listener; }
+        void click() { listener.accept(this); }
+    }
+
+    static final class AlertDialog {
+        static final int BUTTON_POSITIVE=-1;
+        interface Choice { void selected(AlertDialog prompt, int which); }
+        final Host owner;
+        final View button = new View();
+        boolean showing, secure;
+        String message;
+        Consumer<AlertDialog> onDismiss;
+        AlertDialog(Host owner) { this.owner = owner; }
+        boolean isShowing() { return showing; }
+        void show() { showing = true; owner.visible = this; }
+        void setOnDismissListener(Consumer<AlertDialog> call) { onDismiss = call; }
+        View getButton(int which) { return button; }
+        void dismiss() {
+            showing = false;
+            if (owner.visible == this) owner.visible = null;
+            if (onDismiss != null) onDismiss.accept(this);
+        }
+        static final class Builder {
+            final AlertDialog dialog;
+            Builder(Host owner) { dialog = new AlertDialog(owner); }
+            Builder setTitle(Object title) { return this; }
+            Builder setMessage(String message) { dialog.message = message; return this; }
+            Builder setNegativeButton(int label, Choice call) { return this; }
+            Builder setPositiveButton(int label, Choice call) { return this; }
+            Builder setItems(int options, Choice actions) { return this; }
+            AlertDialog show() { dialog.show(); return dialog; }
+            AlertDialog create() { return dialog; }
+        }
+    }
+}

@@ -10,6 +10,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.android.launcher3.DesktopTools;
 import com.android.launcher3.FeedbackDraftActivity;
 import com.android.launcher3.GuestAvatarActivity;
 import com.android.launcher3.R;
@@ -26,7 +27,8 @@ public final class LocalMineActivity extends Activity {
     private SharedPreferences fields;
     private LauncherInfoEditor editor;
     private TextView name;
-    private View profile, unavailable;
+    private View profile, unavailable, skin;
+    private boolean resumed, openingTheme;
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (prefs, key) -> refresh();
 
     public static void open(Activity source) {
@@ -53,13 +55,15 @@ public final class LocalMineActivity extends Activity {
         unavailable = findViewById(R.id.local_mine_missing);
         findViewById(R.id.local_mine_back).setOnClickListener(v -> finish());
         profile.setOnClickListener(v -> edit(null));
+        skin = findViewById(R.id.local_mine_theme);
+        skin.setOnClickListener(this::openTheme);
         ImageView avatar = findViewById(R.id.local_mine_avatar);
         GuestAvatarDisplay.observe(avatar, R.drawable.mine_default_avatar);
         avatar.setOnClickListener(v -> {
-            if (alive() && editor == null && v.hasWindowFocus()) GuestAvatarActivity.open(this);
+            if (alive() && !openingTheme && editor == null && v.hasWindowFocus()) GuestAvatarActivity.open(this);
         });
         findViewById(R.id.local_mine_feedback).setOnClickListener(v -> {
-            if (alive()) FeedbackDraftActivity.open(this);
+            if (alive() && !openingTheme) FeedbackDraftActivity.open(this);
         });
         refresh();
         Bundle draft = saved == null ? null : saved.getBundle(DRAFT);
@@ -73,7 +77,14 @@ public final class LocalMineActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
+        openingTheme = false;
         refresh();
+    }
+
+    @Override protected void onPause() {
+        resumed = false;
+        super.onPause();
     }
 
     @Override protected void onStop() {
@@ -103,7 +114,7 @@ public final class LocalMineActivity extends Activity {
     }
 
     private void edit(Bundle draft) {
-        if (!alive() || editor != null) return;
+        if (!alive() || openingTheme || editor != null) return;
         LauncherInfoEditor current = LauncherInfoEditor.open(this, PROFILE_WRITES, draft);
         if (current == null) {
             refresh();
@@ -117,6 +128,18 @@ public final class LocalMineActivity extends Activity {
             editor = null;
             refresh();
         });
+    }
+
+    private void openTheme(View action) {
+        if (!resumed || !alive() || openingTheme || editor != null || action != skin
+                || !action.isEnabled() || !action.isAttachedToWindow()
+                || !action.isShown() || !action.hasWindowFocus()) return;
+        // MinePageFragment routes Custom skin before Feedback. Keep the same private selector.
+        openingTheme = true;
+        if (!DesktopTools.openSettingsTheme(this)) {
+            openingTheme = false;
+            Toast.makeText(this, R.string.tool_unavailable, Toast.LENGTH_LONG).show();
+        }
     }
 
     private boolean alive() {

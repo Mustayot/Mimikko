@@ -21,6 +21,7 @@ import android.os.Build;
 
 import com.android.launcher3.R;
 
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -545,6 +546,14 @@ final class Planner extends SQLiteOpenHelper {
 
     synchronized void skip(Reminder item) {
         write(item, Roster.skip(item, System.currentTimeMillis()));
+    }
+
+    synchronized void rearmBirthday(Reminder item, ZonedDateTime reviewed) {
+        if (reviewed == null || !reviewed.equals(Roster.birthdayRearmDate(item, ZonedDateTime.now()))) {
+            throw new StaleEdit();
+        }
+        write(item, new Reminder(item.id, item.version + 1, item.kind, item.text,
+                reviewed.toInstant().toEpochMilli(), WAITING, item.template, 0));
     }
 
     synchronized void toggle(Reminder item) {

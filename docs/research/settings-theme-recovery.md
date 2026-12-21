@@ -34,7 +34,18 @@ companion wardrobe, Home-only eye tint or Android system wallpaper.
 ## Local journey
 
 **Services → Custom skin** opens M203 directly. **Desktop tools → Settings
-theme** still opens the same private selector. The current user card must
+theme** still opens the same private selector. **Mine → Custom skin**
+now opens that selector too; the original [MinePageFragment card
+list and item dispatch](../../reference/source/com/mimikko/user/function/main/a.java)
+put `/user/skin/seleted` before Feedback. Original Mine is account-gated:
+making only the existing local Settings theme available in guest Mine is a
+maintained adaptation, not historical logged-out behavior. The current
+attached, focused Mine must own the launch, with no profile editor above it.
+A denied launch leaves Mine in place. Back returns to the same Mine visit;
+modes, picker permissions, saved images and which surfaces the theme paints
+are unchanged. [Host Mine callbacks](../../tests/ci/test_local_mine.py)
+exercise the real selector intent, missing/denied target and current-visit
+return. Installed task/Back handling and official 2.7.6 remain NOT_RUN. The current user card must
 belong to a focused, settled Services page. A missing or denied destination
 leaves the user there; no external fallback or automatic retry. M203 Back
 returns to the caller without replacing the Home task.

@@ -1,13 +1,18 @@
 package org.mimikko.launcher.planner;
 
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.TimeZone;
 
 import static org.mimikko.launcher.planner.Recurrence.EVERY_DAY;
@@ -86,6 +91,43 @@ final class Roster {
         if (minutes > 0) time.append(minutes).append(units[2]);
         else if (seconds % 60 > 0) time.append(seconds % 60).append(units[3]);
         return time.toString();
+    }
+
+    static ZonedDateTime birthdayRearmDate(Reminder item, ZonedDateTime now) {
+        if (item.template != Template.BIRTHDAY || item.week != 0 || item.alertOpen
+                || (item.state != Reminder.State.LOCAL && item.state != Reminder.State.CONSUMED)
+                || item.due > now.toInstant().toEpochMilli()) return null;
+        ZoneId zone = now.getZone();
+        ZonedDateTime saved = local(item, zone);
+        try {
+            // L3 sets YEAR to this year before adding one. Either civil minute can
+            // normalize in Calendar even if the final calendar day alone looks valid.
+            LocalDateTime intermediate = birthdayMinute(saved, now.getYear());
+            if (zone.getRules().getValidOffsets(intermediate).size() != 1) return null;
+            LocalDateTime date = birthdayMinute(saved, now.getYear() + 1);
+            List<ZoneOffset> offsets = zone.getRules().getValidOffsets(date);
+            if (offsets.size() != 1) return null;
+            ZonedDateTime proposed = ZonedDateTime.ofStrict(date, offsets.get(0), zone);
+            // Compare against the literal donor under the same zone/locale. Never
+            // use its rolled date as a proposal or accept a changed local minute.
+            Calendar legacy = Calendar.getInstance(TimeZone.getTimeZone(zone), Locale.getDefault());
+            Calendar today = (Calendar) legacy.clone();
+            today.setTimeInMillis(now.toInstant().toEpochMilli());
+            legacy.setTimeInMillis(item.due);
+            legacy.set(Calendar.SECOND, 0);
+            legacy.set(Calendar.MILLISECOND, 0);
+            if (legacy.before(today)) {
+                legacy.set(Calendar.YEAR, today.get(Calendar.YEAR));
+                legacy.add(Calendar.YEAR, 1);
+            }
+            return legacy.getTimeInMillis() == proposed.toInstant().toEpochMilli() ? proposed : null;
+        } catch (DateTimeException unsupported) {
+            return null;
+        }
+    }
+
+    private static LocalDateTime birthdayMinute(ZonedDateTime saved, int year) {
+        return LocalDateTime.of(year, saved.getMonth(), saved.getDayOfMonth(), saved.getHour(), saved.getMinute());
     }
 
     static Reminder toggle(Reminder item, long now) {

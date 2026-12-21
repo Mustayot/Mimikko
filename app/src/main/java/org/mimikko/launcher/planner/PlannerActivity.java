@@ -26,6 +26,8 @@ import java.text.DateFormat;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.Date;
 
 public final class PlannerActivity extends Activity {
@@ -42,6 +44,7 @@ public final class PlannerActivity extends Activity {
     private boolean roster;
     private Planner planner;
     private RosterView rosterView;
+    private AlertDialog birthdayRearm;
     private NotebookActions actions;
     private NotebookView notebook;
     private AlarmScreen alarmScreen;
@@ -145,6 +148,7 @@ public final class PlannerActivity extends Activity {
         main.removeCallbacks(refresh);
         if (alarmScreen != null) alarmScreen.pause();
         if (rosterView != null) rosterView.suspendRows();
+        cancelBirthdayRearm();
         actions.save();
         if (notebook != null) notebook.pauseProtection();
         super.onPause();
@@ -172,6 +176,7 @@ public final class PlannerActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (notesBackup != null) notesBackup.close();
+        cancelBirthdayRearm();
         if (rosterView != null) rosterView.dismiss();
         if (scheduleEditor != null) scheduleEditor.dismiss();
         actions.dismiss();
@@ -330,13 +335,54 @@ public final class PlannerActivity extends Activity {
                         render();
                     })).setNegativeButton(android.R.string.cancel, null).show();
         } else if (!item.pending() && item.week == 0 && item.due <= System.currentTimeMillis()) {
-            edit(item.kind, item);
+            if (!offerBirthdayRearm(item)) edit(item.kind, item);
         } else {
             guard(() -> {
                 planner.toggle(item);
                 render();
             });
         }
+    }
+
+    private boolean offerBirthdayRearm(Reminder item) {
+        if (!roster || isFinishing() || isDestroyed()) return false;
+        if (birthdayRearm != null) return true;
+        ZonedDateTime reviewed = Roster.birthdayRearmDate(item, ZonedDateTime.now());
+        if (reviewed == null) return false;
+        String date = reviewed.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT));
+        AlertDialog prompt = new AlertDialog.Builder(this)
+                .setTitle(R.string.roster_birthday_rearm_title)
+                .setMessage(getString(R.string.roster_birthday_rearm_review, item.text, date))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.roster_birthday_rearm_apply, null)
+                .create();
+        NotebookActions.secure(prompt);
+        birthdayRearm = prompt;
+        prompt.setOnDismissListener(d -> {
+            if (birthdayRearm == prompt) birthdayRearm = null;
+        });
+        try {
+            prompt.show();
+            prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                if (birthdayRearm != prompt || !prompt.isShowing() || isFinishing() || isDestroyed()
+                        || !v.isAttachedToWindow() || !v.isShown() || !v.hasWindowFocus()) return;
+                cancelBirthdayRearm();
+                guard(() -> {
+                    planner.rearmBirthday(item, reviewed);
+                    render();
+                });
+            });
+        } catch (RuntimeException unavailable) {
+            cancelBirthdayRearm();
+            return false;
+        }
+        return true;
+    }
+
+    private void cancelBirthdayRearm() {
+        AlertDialog prompt = birthdayRearm;
+        birthdayRearm = null;
+        if (prompt != null) prompt.dismiss();
     }
 
     private void editRosterTask(Reminder item) {

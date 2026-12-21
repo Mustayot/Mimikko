@@ -323,6 +323,7 @@ public final class DesktopTools extends Activity {
         tool(R.string.settings_theme_title, () -> openPanel(SETTINGS_THEME));
         tool(R.string.tint_title, () -> openPanel(HOME_TINT));
         tool(R.string.floating_settings_title, () -> openPanel(FLOAT_CONTROLS));
+        NotesEdgeSettings.bind(this, body, () -> foreground && !working && pending == 0);
         group(R.string.plan_title);
         tool(R.string.book_title, () -> PlannerActivity.openNotebook(this));
         tool(R.string.roster_title, () -> PlannerActivity.openRoster(this));

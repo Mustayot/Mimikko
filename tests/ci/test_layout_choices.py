@@ -35,6 +35,20 @@ class LayoutChoicesTest(unittest.TestCase):
             self.assertIn(f"{name}: '{digest}'", art)
             self.assertIn(f"{name}: '{alias}'", art)
 
+    def test_notes_choice_is_in_existing_local_tools_and_manual_route_stays_separate(self):
+        tools = (JAVA / "DesktopTools.java").read_text()
+        start = tools.index("// Keep the maintained footer separate from M150.")
+        end = tools.index("    private void editProfile", start)
+        self.assertIn("NotesEdgeSettings.bind(this, body", tools[start:end])
+        gesture = (JAVA / "NotesDrawerTouch.java").read_text()
+        manual = gesture[gesture.index("    boolean openFromMenu()"):gesture.index("    void close()")]
+        self.assertIn("eligiblePage.get() != null && drawer.openCommitted", manual)
+        self.assertNotIn("edgeSettings", manual)
+        for locale in ("values", "values-zh-rCN"):
+            path = ROOT / "app/src/main/res" / locale / "notes_edge_settings.xml"
+            self.assertEqual({row.get("name") for row in ET.parse(path).getroot()},
+                             {"notes_edge_title", "notes_edge_enabled", "notes_edge_disabled"})
+
     def test_donor_title_list_rows_and_cancel(self):
         ordinary = ROOT / "app/src/main/res/layout"
         legacy = ROOT / "archived/decoded/res/layout"
@@ -73,7 +87,10 @@ class LayoutChoicesTest(unittest.TestCase):
         probe = (ROOT / "tests/analysis/LayoutChoicesProbe.java.in").read_text(encoding="utf-8")
         probe = probe.replace("$CONTROLLERS", "\n".join(nested(p) for p in
                               ("LayoutPreference", "allapps/DrawerColumns",
-                               "allapps/DrawerLayoutSettings", "WorkspaceScrollSettings")))
+                               "allapps/DrawerLayoutSettings", "WorkspaceScrollSettings",
+                               "NotesDrawerTouch", "NotesEdgeGesture", "NotesEdgeSession")) + "\n"
+                              + (nested("NotesEdgeSettings") if (JAVA / "NotesEdgeSettings.java").exists()
+                                 else "static class NotesEdgeSettings { static void bind(Activity a, LinearLayout b, BooleanSupplier own) {} }"))
         probe = probe.replace("$EFFECT", body)
         identifiers = sorted(set(re.findall(r"(?<!android\.)R\.(\w+)\.(\w+)", probe)))
         resources = []

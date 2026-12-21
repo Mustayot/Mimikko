@@ -35,7 +35,7 @@ public class AudioManager {
         return mode;
     }
     public interface OnAudioFocusChangeListener { void onAudioFocusChange(int change); }
-    public AudioFocusRequest held;
+    public AudioFocusRequest held, lastDropped;
     public int requestAudioFocus(AudioFocusRequest next) {
         requests++;
         during.run();
@@ -47,6 +47,7 @@ public class AudioManager {
     public int abandonAudioFocusRequest(AudioFocusRequest old) {
         if (old != held) throw new AssertionError("wrong focus");
         drops++;
+        lastDropped = held;
         held = null;
         return 1;
     }
@@ -79,8 +80,9 @@ public class MediaPlayer {
     public Prepared prepared, seeked, finished;
     public Error error;
     public boolean released;
-    public int starts;
+    public int starts, seeks;
     public long position;
+    public int length = 70;
     public MediaPlayer() { last = this; }
     public void setAudioAttributes(AudioAttributes attr) {}
     public void setOnPreparedListener(Prepared callback) { prepared = callback; }
@@ -91,8 +93,12 @@ public class MediaPlayer {
     public void prepareAsync() {}
     public boolean isPlaying() { return starts > 0 && !released; }
     public int getCurrentPosition() { return (int) position; }
-    public int getDuration() { return 70; }
-    public void seekTo(long position, int mode) { this.position = position; }
+    public int getDuration() { return length; }
+    public void seekTo(long position, int mode) {
+        if (released || starts != 0 || mode != SEEK_CLOSEST) throw new AssertionError("bad seek");
+        this.position = position;
+        seeks++;
+    }
     public void start() {
         if (released) throw new AssertionError("released");
         starts++;
@@ -136,7 +142,7 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
                 }
             });
     final ClassicVoice voice = new ClassicVoice(new ClassicPack(), audio, prefs);
-    final ClassicSession.Order order = new ClassicSession.Order(1, 100, "voice", "lip", "body", 0, 0);
+    final ClassicSession.Order order = new ClassicSession.Order(1, 1000, "voice", "lip", "body", 0, 0);
     final ClassicActions actions = new ClassicActions(Collections.singletonList(
             new ClassicActions.Row("tap_face", "s", "zh", 1, "", order)), "s", "zh", 1, "", new Random(1));
     final ClassicPerformer performer = new ClassicPerformer(actions,
@@ -154,11 +160,11 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
     public void pause() {}
     public void release() {}
     public void lip(String key, long start, int duration) {
-        check("lip".equals(key) && start == now() && duration == 100, "lip clock");
+        check("lip".equals(key) && start == now() && duration == 1000, "lip clock");
         lips++;
     }
     public void body(String key, int in, int out, long start, int duration) {
-        check("body".equals(key) && start == now() && duration == 100, "body clock");
+        check("body".equals(key) && start == now() && duration == 1000, "body clock");
         bodies++;
     }
     void check(boolean ok, String reason) {
@@ -166,7 +172,7 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
         checks++;
     }
     MediaPlayer tap(int mode) {
-        SystemClock.now += 101;
+        SystemClock.now += 1001;
         audio.mode = mode;
         MediaPlayer.last = null;
         int before = lips;
@@ -185,6 +191,78 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
                 && audio.requests == requests && bodies == motions && lips == motions,
                 cause + " resurrected on replacement window");
     }
+    void checkSynchronization() {
+        MediaPlayer lateSeek = tap(0);
+        lateSeek.length = 950;
+        SystemClock.now += 38;
+        lateSeek.prepared.accept(lateSeek);
+        check(lateSeek.seeks == 1 && lateSeek.position == 38, "wrong initial elapsed seek");
+        SystemClock.now += 190;
+        MediaPlayer.Prepared oldSeek = lateSeek.seeked;
+        int requests = audio.requests, admitted = bodies;
+        lateSeek.seeked.accept(lateSeek);
+        check(lateSeek.starts == 0 && lateSeek.seeks == 2 && lateSeek.position == 228
+                && audio.requests == requests, "late seek started voice at the stale 38ms offset");
+        SystemClock.now += 12;
+        oldSeek.accept(lateSeek);
+        check(lateSeek.starts == 0 && lateSeek.seeks == 2 && audio.requests == requests,
+                "callback for the first seek consumed the correction");
+        lateSeek.seeked.accept(lateSeek);
+        check(lateSeek.starts == 1 && audio.requests == requests + 1
+                && bodies == admitted && lips == admitted, "realignment failed or replayed the pose");
+
+        MediaPlayer lateFocus = tap(0);
+        lateFocus.length = 950;
+        requests = audio.requests;
+        int drops = audio.drops; // The preceding clip was already released by the new tap.
+        audio.during = () -> {
+            SystemClock.now += 150;
+            audio.during = () -> {};
+        };
+        lateFocus.prepared.accept(lateFocus);
+        check(lateFocus.starts == 0 && lateFocus.seeks == 1 && lateFocus.position == 150
+                && audio.requests == requests + 1 && audio.drops == drops + 1
+                && audio.held == null, "slow focus started stale audio or kept focus during correction");
+        AudioFocusRequest retired = audio.lastDropped;
+        retired.listener.onAudioFocusChange(-1);
+        check(!lateFocus.released, "withdrawn focus retired the player during correction");
+        lateFocus.seeked.accept(lateFocus);
+        retired.listener.onAudioFocusChange(-1);
+        check(lateFocus.starts == 1 && !lateFocus.released && audio.held != retired
+                && audio.requests == requests + 2, "wrong focus reacquisition or stale focus loss");
+
+        MediaPlayer neverAligned = tap(0);
+        neverAligned.length = 950;
+        SystemClock.now += 100;
+        neverAligned.prepared.accept(neverAligned);
+        SystemClock.now += 120;
+        neverAligned.seeked.accept(neverAligned);
+        check(neverAligned.seeks == 2 && neverAligned.starts == 0, "no bounded correction");
+        neverAligned.position = 2; // Completion gives a materially wrong actual position.
+        neverAligned.seeked.accept(neverAligned);
+        check(neverAligned.released && neverAligned.starts == 0 && audio.held == null,
+                "out-of-sync or unbounded retry");
+        silentOnReturn(neverAligned, "unsynchronized media");
+
+        MediaPlayer revokedDuringCorrection = tap(0);
+        revokedDuringCorrection.length = 950;
+        SystemClock.now += 100;
+        revokedDuringCorrection.prepared.accept(revokedDuringCorrection);
+        SystemClock.now += 120;
+        revokedDuringCorrection.seeked.accept(revokedDuringCorrection);
+        check(revokedDuringCorrection.seeks == 2 && revokedDuringCorrection.starts == 0,
+                "missing pending correction");
+        visible = false;
+        revokedDuringCorrection.seeked.accept(revokedDuringCorrection);
+        check(revokedDuringCorrection.released && revokedDuringCorrection.starts == 0
+                && audio.held == null, "revoked window played its corrected seek");
+        visible = true;
+        MediaPlayer next = tap(0);
+        next.prepared.accept(next);
+        revokedDuringCorrection.seeked.accept(revokedDuringCorrection);
+        check(next.starts == 1 && !next.released, "late correction disturbed a new tap");
+    }
+
     void run() {
         performer.bind(session);
         session.resume();
@@ -289,6 +367,7 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
         MediaPlayer fresh = tap(0);
         fresh.prepared.accept(fresh);
         check(fresh.starts == 1 && audio.held != null, "fresh order for identical recording refused");
+        checkSynchronization();
         muted = true;
         check(tap(0) == null, "mute");
         session.release();

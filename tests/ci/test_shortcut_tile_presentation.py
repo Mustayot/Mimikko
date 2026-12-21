@@ -22,7 +22,7 @@ class ShortcutTilePresentationTest(unittest.TestCase):
                     and row.get(APP + "tf") == "1"]
         source = (LAUNCHER / "ShortcutTileSpec.java").read_text()
         actual = re.findall(r'put\(tiles, "([^"]+)", "([^"]+)", 0x([0-9a-f]+), (true|false)\);', source)
-        self.assertEqual(set(row[0] for row in actual), ids - {"today_bangumi"})
+        self.assertEqual(set(row[0] for row in actual), ids - {"today_bangumi", "shouer_broadcast"})
         self.assertEqual(actual, expected)
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
@@ -61,7 +61,8 @@ class ShortcutTilePresentationTest(unittest.TestCase):
         preview = (LAUNCHER / "HomeMenuPreview.java").read_text()
         self.assertIn("ShortcutTileView.obtain(recycled", dialog)
         self.assertIn("shortcuts.description(item)", dialog)
-        self.assertIn("shortcuts.launch(view, pinned.get(index))", dialog)
+        self.assertIn("Item<AppInfo> selected = pinned.get(index)", dialog)
+        self.assertIn("shortcuts.launch(view, selected)", dialog)
         self.assertIn("return new Entries(shortcuts, labels", dialog)
         self.assertIn("return false;", preview)
         self.assertIn("row.setClickable(false);", preview)
@@ -118,7 +119,7 @@ class ShortcutTilePresentationTest(unittest.TestCase):
                           ("y1", "xz", "y3", "y4", "y2", "xy", "y0")))
         self.assertEqual({name for name, _, _ in pinned if name not in {"add", "remove", *covers}},
                          set(re.findall(r'(?:app|local)\(catalog, "([^"]+)"',
-                                        (LAUNCHER / "ShortcutPresets.java").read_text())) - {"today_bangumi"})
+                                        (LAUNCHER / "ShortcutPresets.java").read_text())) - {"today_bangumi", "shouer_broadcast"})
         self.assertEqual({name for name, _, _ in pinned if name.startswith("today_bangumi_")}, set(covers))
         for name, source, digest in pinned:
             wanted = {"add": "drawable/d6.xml", "remove": "drawable/f7.xml"}

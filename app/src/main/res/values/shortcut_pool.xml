@@ -23,4 +23,5 @@
     <string name="shortcut_pool_hide_hint">Dismiss tip</string>
     <string name="shortcut_pool_reorder_changed">Shortcuts changed. Reorder them again.</string>
     <string name="shortcut_pool_wallpaper">Mimikko wallpapers</string>
+    <string name="shortcut_pool_broadcast">Mimikko Broadcast</string>
 </resources>

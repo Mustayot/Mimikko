@@ -287,6 +287,8 @@ final class HomeShortcutPool {
                 case BANGUMI:
                     home.startActivity(new Intent(home, BangumiCenterActivity.class));
                     return true;
+                case BROADCAST:
+                    return ShortcutBroadcast.open(home::startActivity);
                 case EYE_COMFORT:
                     DesktopTools.openEyeComfort(home);
                     return true;
@@ -311,6 +313,7 @@ final class HomeShortcutPool {
             case WALLPAPER: return home.getText(R.string.shortcut_pool_wallpaper);
             case TASKS: return home.getText(R.string.roster_title);
             case TODAY_BANGUMI: return home.getText(R.string.shortcut_pool_today_bangumi);
+            case BROADCAST: return home.getText(R.string.shortcut_pool_broadcast);
             case BANGUMI: return home.getText(R.string.service_grid_bangumi);
             case EYE_COMFORT: return home.getText(R.string.tint_title);
             case DESKTOP_SETTINGS: return home.getText(R.string.launcher_settings_title);
@@ -348,6 +351,7 @@ final class HomeShortcutPool {
                 case TASKS: return home.getDrawable(android.R.drawable.ic_menu_agenda);
                 case TODAY_BANGUMI:
                 case BANGUMI: return home.getDrawable(android.R.drawable.ic_menu_slideshow);
+                case BROADCAST: return home.getDrawable(android.R.drawable.ic_media_play);
                 case EYE_COMFORT: return home.getDrawable(android.R.drawable.ic_menu_view);
                 case MY_ASSISTANT: return home.getDrawable(android.R.drawable.ic_menu_myplaces);
                 case DESKTOP_SETTINGS: return home.getDrawable(android.R.drawable.ic_menu_preferences);

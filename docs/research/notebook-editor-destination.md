@@ -1,0 +1,9 @@
+# P5: Notebook Add editor and destination
+
+**Source trace / implementation pending.** L3 static, not installed Android or official 2.7.6 parity.
+
+- [Floating Add callback and selected category](../../reference/source/com/mimikko/mimikkoui/note/ui/list/NoteListFragment.java#L188-L199) call the presenter with no existing record; [the current chooser](../../reference/source/com/mimikko/mimikkoui/note/ui/list/NoteListFragment.java#L637-L641) owns the requested editor type. Switching type is not creating or moving a note.
+- [Presenter category mapping](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/note/ui/list/b.smali#L670-L753) identifies Memo mode 2 and Checklist mode 3. [Executable q(null) dispatch](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/note/ui/list/b.smali#L2389-L2521) sends a same-category Add from a nested folder to that folder. Checklist from Memo goes to Checklist root (-101); Note from Checklist goes to Memo root (-100). From the all-files root or diary, the ordinary note/checklist choices use their own roots. Java's generated q method loses branches: use the Smali.
+- [Existing shared Home Notes/Planner Add](../../app/src/main/java/org/mimikko/launcher/planner/NotebookView.java#L562-L576) preserves a matching folder but rejects the other editor in nested folders. A candidate must preserve the active, scoped source and the original list return, and use an available permitted destination only. It must never move another file, change the current displayed folder implicitly, or bypass existing save, visit or private-window protections.
+
+Verify actual Add activation in both existing hosts, same-category nested and cross-category root routing, write-free empty cancellation and save/reopen from synthetic storage. Check the all-files root, each category root, Diary, stale presentation/folder and unavailable destination. Android UI, durable real-world restart and official 2.7.6 remain separate acceptance.

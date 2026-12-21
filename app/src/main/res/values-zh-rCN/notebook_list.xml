@@ -1,4 +1,5 @@
 <resources>
+    <string name="book_files">文件列表</string>
     <string name="book_more_actions">备忘录操作</string>
     <string name="book_intro_delete">阁下确认要删除选中备忘录吗？</string>
 </resources>

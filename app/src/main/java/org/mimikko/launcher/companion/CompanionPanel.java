@@ -160,9 +160,11 @@ final class CompanionPanel {
                 }
 
                 public void stamp(Journal.Entry entry, boolean todayOnly,
-                        Consumer<String> ready, Runnable failed) {
+                        Consumer<OriginalCheckInBoard.StampResult> ready, Runnable failed) {
                     run(() -> todayOnly ? store.submitToday(entry) : store.submit(entry),
-                            receipt -> ready.accept(journal.describe(receipt)), failed);
+                            receipt -> ready.accept(new OriginalCheckInBoard.StampResult(
+                                    receipt == null ? null : receipt.entry, journal.describe(receipt))),
+                            failed);
                 }
 
                 public void refresh(Consumer<Journal> ready, Runnable failed) {

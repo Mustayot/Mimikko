@@ -11,20 +11,20 @@ import android.os.Build;
 import android.provider.Settings;
 import android.view.View;
 import android.view.animation.PathInterpolator;
-import android.widget.GridView;
+import android.support.v7.widget.GridLayoutManager;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /** Owns only the temporary alpha/Y of the currently attached new-menu tile views. */
 final class HomeMenuTileMotion {
-    private final GridView grid;
+    private final ShortcutSpanGrid grid;
     private AnimatorSet active;
     private int firstTile;
     private int tileCount;
     private final List<View> animatedViews = new ArrayList<>();
 
-    HomeMenuTileMotion(GridView grid) {
+    HomeMenuTileMotion(ShortcutSpanGrid grid) {
         this.grid = grid;
     }
 
@@ -46,9 +46,9 @@ final class HomeMenuTileMotion {
         List<Animator> tiles = new ArrayList<>();
         int duration = HomeMenuTiming.duration(opening, speed);
         int offset = HomeMenuTiming.offset(opening, up, grid.getResources().getDisplayMetrics().density);
-        firstTile = grid.getFirstVisiblePosition();
+        firstTile = grid.firstVisible();
         tileCount = visible;
-        int columns = grid.getNumColumns();
+        int columns = ShortcutSelection.COLUMNS;
         PathInterpolator curve = opening ? new PathInterpolator(0, 0, .2f, 1)
                 : new PathInterpolator(.4f, 0, 1, 1);
         HomeMenuTiming.Stagger stagger = new HomeMenuTiming.Stagger(duration, columns, up);
@@ -63,7 +63,8 @@ final class HomeMenuTileMotion {
             ObjectAnimator tile = ObjectAnimator.ofPropertyValuesHolder(child,
                     PropertyValuesHolder.ofFloat(View.ALPHA, startAlpha, opening ? 1 : 0),
                     PropertyValuesHolder.ofFloat(View.TRANSLATION_Y, startY, opening ? 0 : offset));
-            tile.setStartDelay(stagger.next((firstTile + i) % columns, 1));
+            GridLayoutManager.LayoutParams slot = (GridLayoutManager.LayoutParams) child.getLayoutParams();
+            tile.setStartDelay(stagger.next(slot.getSpanIndex(), slot.getSpanSize()));
             tile.setDuration(duration);
             tile.setInterpolator(curve);
             tiles.add(tile);

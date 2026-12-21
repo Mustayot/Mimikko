@@ -1,12 +1,13 @@
 package com.android.launcher3;
 
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** L3 h6 geometry and the public labels/colors of existing unit-span presets. */
 final class ShortcutTileSpec {
-    static final int TILE_DP = 72, INSET_DP = 5, CORNER_DP = 10;
+    static final int TILE_DP = 72, WIDE_TILE_DP = 149, INSET_DP = 5, CORNER_DP = 10;
     private static final Map<String, Style> STYLES = styles();
 
     static final class Geometry {
@@ -35,6 +36,10 @@ final class ShortcutTileSpec {
         int tile = Math.min(columnWidth, Math.round(TILE_DP * density));
         int gap = Math.min(tile, Math.round(INSET_DP * density));
         return new Geometry(tile, tile - gap, gap, Math.max(tile, Math.round(48 * density)));
+    }
+
+    static int todayCover(Calendar local) {
+        return local.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY;
     }
 
     static int artInset(boolean labels, boolean original, float density) {

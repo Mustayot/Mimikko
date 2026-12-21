@@ -288,3 +288,31 @@ the moved logical row, retires deleted callbacks, and preserves the
 current draft/save/reopen and protected visit controls. Real Android
 IME composition states, focus delivery, scrolling/TalkBack and comparison
 against official 2.7.6 are **NOT_RUN**.
+
+## Search and return to the file list (P5)
+
+**PROVISIONAL.** In L3 [NoteListFragment](../../reference/source/com/mimikko/mimikkoui/note/ui/list/NoteListFragment.java),
+`gV` reveals, focuses and explicitly requests the IME for the search field;
+`aoD` clears and hides it on exit; the IME Search action submits the
+trimmed text. The [list presenter](../../reference/source/com/mimikko/mimikkoui/note/ui/list/b.java)
+toggles modes with `aoR` and changes the same toolbar action from Search to
+File list in `apc`. `aoX` clears the query and lists the current folder.
+`kR` can instead return from a browsed matching folder to the search.
+
+[NotebookView](../../app/src/main/java/org/mimikko/launcher/planner/NotebookView.java)
+uses that mode switch in both the ordinary Home drawer and Planner.
+An explicit Search tap requests the keyboard only for the focused,
+currently attached field. Back from a matching folder restores the
+submitted query without a new keyboard request; File list leaves search
+mode at the current folder, including a folder reached through results.
+Leaving the field clears focus and requests IME dismissal using only
+its current window. Delayed requests and callbacks from replaced fields
+cannot affect later visits. Matching, access checks, the move mode,
+note contents, and persistence are unchanged. The maintained separate
+input row and labeled toolbar button do not reproduce L3 artwork.
+
+[Host callbacks](../../tests/ci/test_notebook_search_navigation.py) cover
+both entry windows, search submission, nested folder return, the mode
+switch, and retired fields. The existing list, move and editor-return
+host checks also pass. Installed keyboard behavior, focus, TalkBack and
+official 2.7.6 comparison are **NOT_RUN**.

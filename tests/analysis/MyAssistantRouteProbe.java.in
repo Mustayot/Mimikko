@@ -789,6 +789,41 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 Current assistant entry passed");
     }
 
+    private static void foregroundVoiceEntry() {
+        Context context = new Context();
+        View source = new View();
+        ClassicReadiness.configured = true;
+        int[] opens = {0};
+        ClassicWardrobeEntry projection = new ClassicWardrobeEntry() {
+            @Override public String currentLabel(Row row) { return "Committed " + row; }
+            @Override public boolean offersAppearanceActions() { return false; }
+            @Override public boolean offersAppearanceActions(Row row) { return row == Row.LANGUAGE || row == Row.LEVEL; }
+            @Override public boolean hasVoiceChoices(Row row) { return row == Row.LANGUAGE; }
+            @Override public boolean openAppearance(Row row, Owner owner) {
+                check(row == Row.LANGUAGE && owner.current(), "wrong M128 voice axis");
+                opens[0]++;
+                return true;
+            }
+            @Override public void closeAppearance(Owner owner) {}
+        };
+        MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
+        check(entry.open(source, projection, null), "M128 voice profile route unavailable");
+        AlertDialog parent = AlertDialog.latest;
+        View language = parent.content.findViewById(R.id.my_assistant_language);
+        View level = parent.content.findViewById(R.id.my_assistant_level);
+        check(language.isEnabled() && level.visibility == View.VISIBLE && !level.isEnabled(),
+                "locked axis must remain readable without a changed package");
+        language.focused = false;
+        language.performClick();
+        check(opens[0] == 0, "covered foreground voice row opened chooser");
+        language.focused = true;
+        language.performClick();
+        check(opens[0] == 1 && context.prefs.writes == 0, "exact foreground voice row must open once without write");
+        entry.dispose();
+        ClassicReadiness.configured = false;
+        System.out.println("Assistant M128 exact voice row passed");
+    }
+
     public static void main(String[] args) {
         Context context = new Context();
         View service = new View();
@@ -896,5 +931,6 @@ public final class MyAssistantRouteProbe {
         childInflationThemes();
         foregroundReadOnlyProfile();
         foregroundCurrentAssistantEntry();
+        foregroundVoiceEntry();
     }
 }

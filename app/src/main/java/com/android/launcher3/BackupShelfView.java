@@ -114,10 +114,10 @@ final class BackupShelfView {
         final int selected = ++action;
         worker.execute(() -> {
             try {
-                boolean restorable = shelf.isRestorable(entry);
+                int sections = shelf.availableSections(entry);
                 owner.runOnUiThread(() -> {
                     if (active(display, selected)) showActions(display, selected,
-                            entry, restorable);
+                            entry, sections);
                 });
             } catch (IOException | SecurityException unavailable) {
                 owner.runOnUiThread(() -> showFailure(display, selected));
@@ -126,19 +126,21 @@ final class BackupShelfView {
     }
 
     private void showActions(int display, int selected, LocalBackupShelf.Entry entry,
-            boolean restorable) {
+            int sections) {
+        boolean restorable = sections != 0;
+        boolean shareable = restorable && sections != DesktopSnapshot.WALLPAPER;
         CharSequence delete = owner.getText(R.string.snapshot_device_delete);
-        CharSequence[] choices = restorable
-                ? new CharSequence[]{owner.getText(R.string.snapshot_device_restore),
-                        owner.getText(R.string.snapshot_device_share), delete}
-                : new CharSequence[]{delete};
+        CharSequence restore = owner.getText(R.string.snapshot_device_restore);
+        CharSequence[] choices = shareable
+                ? new CharSequence[]{restore, owner.getText(R.string.snapshot_device_share), delete}
+                : restorable ? new CharSequence[]{restore, delete} : new CharSequence[]{delete};
         actions = new AlertDialog.Builder(owner).setTitle(entry.name)
                 .setItems(choices, (dialog, which) -> {
                     if (!active(display, selected)) return;
                     if (restorable && which == 0) {
                         action++;
                         open.accept(entry);
-                    } else if (restorable && which == 1) {
+                    } else if (shareable && which == 1) {
                         confirmShare(display, selected, entry);
                     } else {
                         confirmRemoval(display, selected, entry);

@@ -35,6 +35,7 @@ final class NewBackupForm {
     private final EditText name;
     private final CheckBox home;
     private final CheckBox settings;
+    private final CheckBox wallpaper;
     private final Button choose;
     private final Button local;
     private final Button cancel;
@@ -67,12 +68,14 @@ final class NewBackupForm {
             int pendingCode = saved.getInt(PENDING_CODE);
             if (pendingCode >= FIRST_CREATE && pendingCode < nextCode
                     && LocalBackupRequest.validName(pendingName)
-                    && LocalBackupRequest.validSections(pendingMask)) {
+                    && LocalBackupRequest.validSections(pendingMask)
+                    && pendingMask != DesktopSnapshot.WALLPAPER) {
                 awaiting = new LocalBackupRequest(pendingName, pendingMask);
                 awaitingCode = pendingCode;
             }
         }
 
+        if (sections != 0 && !LocalBackupRequest.validSections(sections)) sections = DesktopSnapshot.BOTH;
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
         int gap = Math.round(16 * activity.getResources().getDisplayMetrics().density);
@@ -95,9 +98,10 @@ final class NewBackupForm {
         text(body, R.string.snapshot_new_scope);
         home = category(body, R.string.snapshot_home, sections, DesktopSnapshot.HOME);
         settings = category(body, R.string.snapshot_settings, sections, DesktopSnapshot.SETTINGS);
-        category(body, R.string.snapshot_wallpaper, 0, 0);
+        wallpaper = category(body, R.string.snapshot_wallpaper, sections, DesktopSnapshot.WALLPAPER);
         category(body, R.string.snapshot_notes, 0, 0);
         text(body, R.string.snapshot_new_file_hint);
+        text(body, R.string.snapshot_new_wallpaper_hint);
 
         status = text(body, R.string.snapshot_new_writing);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -106,6 +110,20 @@ final class NewBackupForm {
         choose = button(body, R.string.snapshot_new_destination, this::openDestination);
         cancel = button(body, android.R.string.cancel, () -> {
             if (!busy()) activity.finish();
+        });
+
+        wallpaper.setOnCheckedChangeListener((ignored, checked) -> {
+            if (checked) {
+                home.setChecked(false);
+                settings.setChecked(false);
+            }
+            refreshControls();
+        });
+        home.setOnCheckedChangeListener((ignored, checked) -> {
+            if (checked) wallpaper.setChecked(false);
+        });
+        settings.setOnCheckedChangeListener((ignored, checked) -> {
+            if (checked) wallpaper.setChecked(false);
         });
 
         ScrollView scroll = new ScrollView(activity);
@@ -144,6 +162,7 @@ final class NewBackupForm {
     }
 
     private int mask() {
+        if (wallpaper.isChecked()) return DesktopSnapshot.WALLPAPER;
         return (home.isChecked() ? DesktopSnapshot.HOME : 0)
                 | (settings.isChecked() ? DesktopSnapshot.SETTINGS : 0);
     }
@@ -171,7 +190,7 @@ final class NewBackupForm {
 
     private void openDestination() {
         LocalBackupRequest request = confirmedRequest();
-        if (request == null) return;
+        if (request == null || request.sections == DesktopSnapshot.WALLPAPER) return;
         if (nextCode > LAST_CREATE) {
             showStatus(R.string.tool_unavailable);
             return;
@@ -229,7 +248,8 @@ final class NewBackupForm {
         name.setEnabled(editing);
         home.setEnabled(editing);
         settings.setEnabled(editing);
-        choose.setEnabled(editing);
+        wallpaper.setEnabled(editing);
+        choose.setEnabled(editing && !wallpaper.isChecked());
         local.setEnabled(editing);
         cancel.setEnabled(editing);
     }
@@ -302,6 +322,27 @@ final class NewBackupForm {
 
         void start(Context app, Uri destination) {
             Handler main = new Handler(Looper.getMainLooper());
+            if (request.sections == DesktopSnapshot.WALLPAPER) {
+                if (destination != null) {
+                    finish(R.string.tool_failed);
+                    return;
+                }
+                ForkJoinPool.commonPool().execute(() -> {
+                    int result;
+                    try {
+                        DesktopSnapshot image = DesktopWallpaperBackup.capture(app);
+                        new LocalBackupShelf(app.getFilesDir()).save(request, image);
+                        result = R.string.tool_saved;
+                    } catch (java.nio.file.FileAlreadyExistsException duplicate) {
+                        result = R.string.snapshot_device_duplicate;
+                    } catch (Exception unavailable) {
+                        result = R.string.snapshot_wallpaper_unavailable;
+                    }
+                    final int report = result;
+                    main.post(() -> finish(report));
+                });
+                return;
+            }
             try {
                 Handler model = new Handler(LauncherModel.getWorkerLooper());
                 if (!model.post(() -> {

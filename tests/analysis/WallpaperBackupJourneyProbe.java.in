@@ -1,0 +1,78 @@
+package com.android.launcher3;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.time.Instant;
+import java.util.Arrays;
+
+final class WallpaperBackupJourneyProbe {
+    interface Work { void run() throws Exception; }
+    static void prove(boolean check, String why) {
+        if (!check) throw new AssertionError(why);
+    }
+    static void reject(Work work) throws Exception {
+        try { work.run(); } catch (IOException controlled) { return; }
+        throw new AssertionError("operation should fail closed");
+    }
+
+    public static void main(String[] args) throws Exception {
+        var context = new Context();
+        context.noBackup = Files.createDirectory(Paths.get(args[0]).resolve("instance")).toFile();
+        WallpaperSlotStore store = new WallpaperSlotStore(context.noBackup.toPath());
+        reject(() -> DesktopWallpaperBackup.capture(context));
+        var mode = WallpaperSlots.Mode.WEEKLY;
+        var saved = store.save(0, mode, 0, Bitmap.FIXTURE, () -> {});
+        store.apply(store.offer(saved.generation, mode, 0), Instant.EPOCH, () -> {},
+                jpeg -> WallpaperSlotsPlatform.applyHome(context, jpeg, () -> {}));
+        prove(context.wallpaper.currentId == 82, "source wall was not acknowledged");
+        DesktopSnapshot snapshot = DesktopWallpaperBackup.capture(context);
+        var request = new LocalBackupRequest("Wall", DesktopSnapshot.WALLPAPER);
+        var shelf = new LocalBackupShelf(context.noBackup);
+        shelf.save(request, snapshot);
+        var opened = new LocalBackupShelf(context.noBackup).read("Wall.mmd");
+        prove(opened.sections == DesktopSnapshot.WALLPAPER && opened.flags == 0
+                && opened.spots.isEmpty() && !opened.needsWidgets
+                && Arrays.equals(opened.wallpaperBytes(), Bitmap.FIXTURE), "wrong restored private copy");
+        prove(!LocalBackupRequest.validSections(DesktopSnapshot.WALLPAPER | DesktopSnapshot.SETTINGS),
+                "system effect must not be mixed with database scope");
+        reject(() -> opened.select(DesktopSnapshot.HOME));
+        byte[] encoded = opened.encode();
+        byte[] corrupt = encoded.clone();
+        corrupt[13] ^= 2;
+        reject(() -> DesktopSnapshot.read(new ByteArrayInputStream(corrupt)));
+        reject(() -> DesktopSnapshot.read(new ByteArrayInputStream(Arrays.copyOf(encoded, encoded.length - 1))));
+        reject(() -> DesktopSnapshot.read(new ByteArrayInputStream(Arrays.copyOf(encoded, encoded.length + 1))));
+        byte[] exposed = opened.wallpaperBytes();
+        exposed[0] = 0;
+        prove(opened.wallpaperBytes()[0] == (byte) 255, "backup bytes leaked mutable ownership");
+
+        context.wallpaper.currentId = 96; // a later setting no longer belongs to the app record
+        reject(() -> DesktopWallpaperBackup.capture(context));
+        int reviewed = DesktopWallpaperBackup.review(context, opened);
+        int calls = context.wallpaper.calls;
+        prove(reviewed == 96 && calls == 1 && PhotoActivity.last.recycled, "review must be read-only");
+        context.wallpaper.currentId++;
+        reject(() -> DesktopWallpaperBackup.apply(context, opened, reviewed, () -> {}));
+        int current = context.wallpaper.currentId;
+        context.keyguard.locked = true;
+        reject(() -> DesktopWallpaperBackup.apply(context, opened, current, () -> {}));
+        context.keyguard.locked = false;
+        boolean[] retired = {false};
+        context.wallpaper.policyHook = () -> retired[0] = true;
+        reject(() -> DesktopWallpaperBackup.apply(context, opened, current, () -> {
+            if (retired[0]) throw new IOException();
+        }));
+        prove(context.wallpaper.calls == calls, "stale, locked or retired view crossed the system boundary");
+        context.wallpaper.policyHook = () -> {};
+        context.wallpaper.result = 98;
+        DesktopWallpaperBackup.apply(context, opened, current, () -> {});
+        prove(context.wallpaper.calls == calls + 1 && context.wallpaper.which == WallpaperManager.FLAG_SYSTEM
+                && !context.wallpaper.backup && Arrays.equals(context.wallpaper.received, Bitmap.FIXTURE)
+                && store.load().generation == saved.generation
+                && Arrays.equals(DesktopWallpaperBackup.capture(context).wallpaperBytes(), Bitmap.FIXTURE),
+                "restore must apply one confirmed SYSTEM image without modifying the decks");
+        System.out.println("private shelf, stale and locked review, and SYSTEM-only restore passed");
+    }
+}

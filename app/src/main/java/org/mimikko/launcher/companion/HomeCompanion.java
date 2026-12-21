@@ -485,19 +485,27 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         showWardrobeDialog(dialog);
         View message = dialog.findViewById(android.R.id.message);
         if (message != null) message.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> wardrobeStatusAction(dialog, row));
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> wardrobeStatusAction(dialog, row, button));
         refreshWardrobeStatus();
         return true;
     }
 
-    private void wardrobeStatusAction(AlertDialog dialog, Row row) {
-        if (wardrobeStatusDialog != dialog || !ownsWardrobeDialog(dialog)) return;
+    private boolean ownsWardrobeStatusAction(AlertDialog dialog, View source) {
+        // A posted click can arrive after another window covers the still-showing status.
+        // Its own button must have focus; Home and My Assistant are deliberately behind it.
+        return wardrobeStatusDialog == dialog && ownsWardrobeDialog(dialog)
+                && source != null && source == dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                && source.isAttachedToWindow() && source.hasWindowFocus();
+    }
+
+    private void wardrobeStatusAction(AlertDialog dialog, Row row, View source) {
+        if (!ownsWardrobeStatusAction(dialog, source)) return;
         switch (currentWardrobeStatus()) {
             case READY:
                 showClassicWardrobeChoices(row);
                 break;
             case HOME_REQUIRED:
-                returnToClassicHome(dialog);
+                returnToClassicHome(dialog, source);
                 break;
             case ERROR:
             case MISSING:
@@ -533,10 +541,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 && owner.snapshot.isPreparedOriginal() && !owner.playback.session.closed();
     }
 
-    private void returnToClassicHome(AlertDialog dialog) {
+    private void returnToClassicHome(AlertDialog dialog, View source) {
         ClassicAttachment owner = startup;
         Owner origin = wardrobeOrigin;
-        if (dialog != wardrobeStatusDialog || !ownsWardrobeDialog(dialog)
+        if (!ownsWardrobeStatusAction(dialog, source)
                 || !canPrepareClassic() || !awaitingRoleHome(owner) || origin == null
                 || workspace.getCurrentPage() != wardrobeOriginPage) return;
         // Only this explicit continuation can leave the covering My Assistant dialog.

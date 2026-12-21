@@ -16,7 +16,12 @@ final class ClassicRoleHomeHandoffProbe {
     enum Row { ASSISTANT }
     static class HomePages { static final int COMPANION=1; }
     static class Context { int getText(int id) { return id; } }
-    static class Button {
+    static class View {
+        boolean attached = true, windowFocused = true;
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return windowFocused; }
+    }
+    static class Button extends View {
         int visibility, label;
         void setVisibility(int value) { visibility = value; }
         void setText(int value) { label = value; }
@@ -121,11 +126,11 @@ final class ClassicRoleHomeHandoffProbe {
         ClassicRoleHomeHandoffProbe home = new ClassicRoleHomeHandoffProbe();
         AlertDialog dialog = home.dialog();
         home.expect(R.string.classic_wardrobe_unconfigured, 0);
-        home.wardrobeStatusAction(dialog, Row.ASSISTANT);
+        home.wardrobeStatusAction(dialog, Row.ASSISTANT, dialog.button);
         check(home.preparations == 0 && home.navigations == 0, "ordinary build started work");
         ClassicReadiness.configured = true;
         home.expect(R.string.classic_wardrobe_unchecked, R.string.classic_wardrobe_check);
-        home.wardrobeStatusAction(dialog, Row.ASSISTANT);
+        home.wardrobeStatusAction(dialog, Row.ASSISTANT, dialog.button);
         check(home.preparations == 1, "owned Check did not prepare");
         var attempt = home.wardrobeStatus.start(true, dialog, false);
         home.expect(R.string.classic_wardrobe_preparing, 0);
@@ -140,39 +145,50 @@ final class ClassicRoleHomeHandoffProbe {
         home.expect(R.string.classic_wardrobe_home_required, R.string.classic_wardrobe_return_home);
         AlertDialog retired = dialog;
         dialog = home.dialog();
-        home.wardrobeStatusAction(retired, Row.ASSISTANT);
+        home.wardrobeStatusAction(retired, Row.ASSISTANT, retired.button);
         check(home.navigations == 0 && dialog.shown && retired.shown, "retired dialog moved Home");
         home.workspace.page++;
-        home.wardrobeStatusAction(dialog, Row.ASSISTANT);
+        home.wardrobeStatusAction(dialog, Row.ASSISTANT, dialog.button);
         check(home.navigations == 0 && dialog.shown, "foreign workspace moved Home");
         home.workspace.page--;
         home.wardrobeOrigin.accepts = false;
-        home.wardrobeStatusAction(dialog, Row.ASSISTANT);
+        home.wardrobeStatusAction(dialog, Row.ASSISTANT, dialog.button);
         check(home.wardrobeOrigin != null && dialog.shown && home.navigations == 0, "parent refusal retired status");
         home.wardrobeOrigin.accepts = true;
-        home.wardrobeStatusAction(dialog, Row.ASSISTANT);
+        dialog.button.windowFocused = false;
+        home.wardrobeStatusAction(dialog, Row.ASSISTANT, dialog.button);
+        check(home.navigations == 0 && dialog.shown && dialog.dismissed == 0
+                && home.wardrobeOrigin.departures == 0, "covered but still-showing status navigated Home");
+        dialog.button.windowFocused = true;
+        dialog.button.attached = false;
+        home.wardrobeStatusAction(dialog, Row.ASSISTANT, dialog.button);
+        check(home.navigations == 0 && dialog.shown && dialog.dismissed == 0, "detached button navigated Home");
+        dialog.button.attached = true;
+        home.wardrobeStatusAction(dialog, Row.ASSISTANT, new Button());
+        check(home.navigations == 0 && dialog.shown && dialog.dismissed == 0, "foreign button navigated Home");
+        home.wardrobeStatusAction(dialog, Row.ASSISTANT, dialog.button);
         check(home.navigations == 1 && dialog.dismissed == 1 && home.invalidations == 1
                 && !home.classicMounted && home.opened == 0, "hand off must not claim first frame or open chooser");
-        home.wardrobeStatusAction(dialog, Row.ASSISTANT);
+        home.wardrobeStatusAction(dialog, Row.ASSISTANT, dialog.button);
         check(home.navigations == 1, "old button navigated twice");
         dialog = home.dialog();
         home.wardrobeOrigin.afterLeave = () -> home.dialog();
-        home.wardrobeStatusAction(dialog, Row.ASSISTANT);
+        home.wardrobeStatusAction(dialog, Row.ASSISTANT, dialog.button);
         check(home.navigations == 1 && home.wardrobeDialog != dialog
                 && home.wardrobeDialog.shown, "reentrant replacement dialog was dismissed");
         dialog = home.dialog();
         dialog.onDismiss = () -> home.dialog();
-        home.wardrobeStatusAction(dialog, Row.ASSISTANT);
+        home.wardrobeStatusAction(dialog, Row.ASSISTANT, dialog.button);
         check(home.navigations == 1 && home.wardrobeDialog != dialog
                 && home.wardrobeDialog.shown, "replacement from OnDismiss lost Home ownership");
         dialog = home.dialog();
         home.wardrobeOrigin.afterLeave = () -> ClassicReadiness.current = new ClassicReadiness.Snapshot(true);
-        home.wardrobeStatusAction(dialog, Row.ASSISTANT);
+        home.wardrobeStatusAction(dialog, Row.ASSISTANT, dialog.button);
         check(home.navigations == 1, "retired snapshot navigated after closing its original parent");
         dialog = home.dialog();
         home.classicMounted = true;
         home.expect(R.string.classic_role_ready, R.string.classic_role_open);
-        home.wardrobeStatusAction(dialog, Row.ASSISTANT);
+        home.wardrobeStatusAction(dialog, Row.ASSISTANT, dialog.button);
         check(home.opened == 1, "only mounted role should open chooser");
         System.out.println("Classic role status and Home handoff: " + checks + " assertions");
     }

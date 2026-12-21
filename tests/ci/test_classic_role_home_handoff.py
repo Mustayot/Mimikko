@@ -17,8 +17,10 @@ class ClassicRoleHomeHandoffTest(unittest.TestCase):
         text = (ROOT / "tests/analysis/ClassicRoleHomeHandoffProbe.java.in").read_text(encoding="utf-8")
         code = "\n".join(method(home, marker) for marker in (
             "private boolean awaitingRoleHome(", "private void returnToClassicHome(",
+            "private boolean ownsWardrobeStatusAction(",
             "private ClassicWardrobeStatus.Status currentWardrobeStatus(",
             "private void refreshWardrobeStatus(", "private void wardrobeStatusAction("))
+        self.assertIn("button -> wardrobeStatusAction(dialog, row, button)", home)
         code += ("\n" + status[status.index("final class ClassicWardrobeStatus"):])
         with tempfile.TemporaryDirectory() as out:
             probe = Path(out) / "ClassicRoleHomeHandoffProbe.java"

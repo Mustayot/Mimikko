@@ -66,8 +66,10 @@ A checked local catalog is not a mounted role. When the My Assistant
 dialog covers Home after a successful check, **Return to Home** closes
 only that exact status/parent pair and goes to the Companion page. The
 existing held-window check still decides whether to display the
-original role. An absent or retired dialog, a different page, a
-changed snapshot, or a geometry-only preview cannot accept this
+original role. A click must come from the attached positive button
+while its own status window has focus. A covered but still-showing
+dialog, detached button, different page, changed snapshot, or
+geometry-only preview cannot accept this
 handoff. There are no file paths, digests, account prompts or error
 internals in the status labels, and no retry for unconfigured builds.
 No status or continuation writes the saved appearance.

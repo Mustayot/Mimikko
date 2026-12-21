@@ -13,4 +13,7 @@
     <string name="photo_album_revoked">部分照片已无法访问，请重新确认剩余选择。</string>
     <string name="photo_album_checked">%1$s，已选第 %2$d 张</string>
     <string name="photo_album_unavailable">%1$s，不可用</string>
+    <string name="photo_album_open_photo">查看%1$s</string>
+    <string name="photo_album_select_photo">选择%1$s</string>
+    <string name="photo_album_deselect_photo">取消选择%1$s，已选第%2$d张</string>
 </resources>

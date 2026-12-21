@@ -55,6 +55,31 @@ provider may already have left an empty destination. To make a copy, reopen
 the photo, repeat any desired edit and explicitly start a new export. The app
 does not resume the old write or discard its destination automatically.
 
+### Browse a visible folder from its thumbnail
+
+[L3 static] [AlbumFragment.a(Bundle, View, int)](../../reference/source/com/mimikko/mimikkoui/photo_process/album/ui/b.java)
+opens the active folder's item list and starts at the tapped index. It passes
+the same checked selection used by the separate Preview button. The candidate
+now has two native controls per readable card: the thumbnail/title opens its
+folder at that image, and the corner mark selects/deselects without opening it.
+The preview does not select the clicked image. Its own check and Finish use
+the same live ordered selection; Back preserves edits and returns to the same
+album. The footer's selected-only Preview still starts at the first selected item.
+
+Only readable cards from the exact current filter and explicitly granted
+picker sources enter a fixed preview window. A retired or different-folder
+tile cannot open it; if the tapped grant is revoked, it does not open another
+image in its place. A later revocation retires that image's selection and
+requires a fresh Finish. The secure window, prior editor, photo permissions,
+bounded read mechanics, and final **Use this photo** boundary are unchanged.
+No broad storage scan or new grant is requested.
+
+The [folder host checks](../../tests/ci/test_photo_folder_preview.py) compile
+the actual album item callbacks and selection over disposable host doubles.
+The [reader replay](../../tests/analysis/PhotoReviewProbe.java.in) checks exact
+start, checked edits, Back and no editor write. Android touch, native
+provider/permissions, layout, TalkBack and paired official are NOT_RUN.
+
 ### Selected-only preview before Finish
 
 In the L3 [Album fragment `b.bQ` and result handler](../../reference/source/com/mimikko/mimikkoui/photo_process/album/ui/b.java), Preview (count) opens request 100 with selected files as fixed page inputs and the same ordered live selection. [AlbumPreviewFragment `d.aqM/aqS`](../../reference/source/com/mimikko/mimikkoui/photo_process/album/ui/d.java) checks the current page, updates the count, and leaves the revised selection with the album on Back. Its Finish returns success to the album's own completion branch.

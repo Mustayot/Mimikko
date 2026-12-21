@@ -516,6 +516,36 @@ final class PhotoReviewProbe {
                 "selection preview used or wrote editor data");
     }
 
+    private static void folderAlbumPreviewStartsAtTappedPhoto() throws Exception {
+        PhotoActivity editor = editor();
+        commitSingleAndEdit(editor);
+        Object[] prior = snapshot(editor);
+        PhotoAlbumSelection<Uri> album = new PhotoAlbumSelection<>(Arrays.asList(A, B, C));
+        album.toggle(C); // An explicit choice from a different folder survives browsing.
+        PhotoAlbumSelection.Preview<Uri> selection = album.previewFolder(Arrays.asList(A, B), B, x -> true);
+        final int[] returned = {0};
+        PhotoReviewDialog preview = new PhotoReviewDialog(editor, selection, closed -> {
+            require(!closed.accepted() && !closed.emptySelection(), "Back was mistaken for Finish");
+            returned[0]++;
+        });
+        preview.show();
+        AlertDialog window = AlertDialog.latest;
+        require((window.window.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0, "folder preview not secure");
+        require(((Integer) field(preview, "position")).intValue() == 1,
+                "folder preview did not start on the clicked unselected image");
+        editor.drain();
+        CheckBox checked = (CheckBox) button(window.root, R.string.photo_album_preview_checked);
+        require(!checked.checked && checked.enabled && album.count() == 1, "tap implicitly selected photo");
+        checked.tap();
+        require(album.finish(x -> true).equals(Arrays.asList(C, B)), "checkbox lost the other folder's order");
+        button(window.root, R.string.photo_review_previous).tap();
+        editor.drain();
+        require(!checked.checked, "previous photo showed stale selected state");
+        window.dismiss();
+        require(returned[0] == 1 && Arrays.equals(prior, snapshot(editor)) && editor.resolver.writes.isEmpty(),
+                "folder preview Back mutated the photo editor");
+    }
+
     private static void emptyAlbumPreviewFinishReturnsToAlbum() throws Exception {
         PhotoActivity editor = editor();
         commitSingleAndEdit(editor);
@@ -551,6 +581,7 @@ final class PhotoReviewProbe {
         pendingCopyAndCamera();
         revokedPreviewCannotCommit();
         selectedAlbumPreview();
+        folderAlbumPreviewStartsAtTappedPhoto();
         emptyAlbumPreviewFinishReturnsToAlbum();
         System.out.println(assertions + " photo review controls passed");
     }

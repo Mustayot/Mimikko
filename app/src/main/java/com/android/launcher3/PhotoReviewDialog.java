@@ -64,6 +64,7 @@ final class PhotoReviewDialog {
             PhotoAlbumSelection.Preview<Uri> selection) {
         this.owner = owner;
         this.selection = selection;
+        this.position = selection == null ? 0 : selection.start();
         this.sources = sources;
         this.use = use;
         this.dismissed = dismissed;

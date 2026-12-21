@@ -71,7 +71,12 @@ unchanged.
 [Host](../../tests/ci/test_roster_birthday_rearm.py) exercises the exact
 M217 switch dispatch, the shown date, confirm/Back, and generation-owned
 write method with Android and journal doubles and real local date
-rules. No APK, platform alarm delivery or paired official run.
+rules. The [row-binding probe](../../tests/ci/test_roster_row_identity.py)
+also invokes the production switch listener with focused, covered, detached
+and replaced row controls, and checks that Calendar still has no switch.
+The maintained Planner package compiled against SDK 35 (generated IDs and
+the unrelated backup-share owner stood in); both locale resources compiled
+with AAPT2. No APK, platform alarm delivery or paired official run.
 
 ## Checks and limits
 

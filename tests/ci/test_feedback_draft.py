@@ -48,7 +48,7 @@ class FeedbackDraftRoute(unittest.TestCase):
         saved = method(source, "@Override protected void onSaveInstanceState(Bundle out)")
         for attachment_state in ("Uri", "pendingPhotos", "pickRequest", "pickCapacity"):
             self.assertNotIn(attachment_state, saved)
-        self.assertIn("resumed = false;\n        stopRead();", method(source, "@Override protected void onPause()"))
+        self.assertIn("resumed = false;\n        releaseEditorGesture();\n        stopRead();", method(source, "@Override protected void onPause()"))
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_actual_selected_source_and_lifecycle_boundaries(self):

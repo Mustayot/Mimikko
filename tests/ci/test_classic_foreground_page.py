@@ -12,7 +12,10 @@ COM = ROOT / "app/src/main/java/org/mimikko/launcher/companion"
 class ClassicForegroundPageTest(unittest.TestCase):
     def test_page_backend_keeps_the_default_and_home_paths_separate(self):
         ordinary = (COM / "ClassicRuntime.java").read_text(encoding="utf-8")
-        self.assertIn("ORIGINAL_SOURCE = null", ordinary)
+        build = (ROOT / "app/build.gradle").read_text(encoding="utf-8")
+        self.assertIn("'CLASSIC_ORIGINAL_CATALOG_SHA256', '\"\"'", build)
+        self.assertIn("BuildConfig.DEBUG && ClassicVerifiedFiles.validDigest", ordinary)
+        self.assertIn("if (!configured()) return null;", ordinary)
         foreground = (COM / "ClassicForeground.java").read_text(encoding="utf-8")
         self.assertIn("binding.createPage(activity", foreground)
         self.assertNotIn("ClassicReadiness.prepare", foreground)

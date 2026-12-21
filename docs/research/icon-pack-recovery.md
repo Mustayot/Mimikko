@@ -9,7 +9,7 @@ The following references are from the v19/modified (L3) decoded tree, not an off
 | Original evidence | Recovered boundary |
 | --- | --- |
 | [`Ldef/axh;` 430–505](../../archived/decoded/smali_classes3/def/axh.smali#L430-L505) | Icon pack and Icon cache lead the Launcher section before Icon layout. The user can choose Default or a pack, cancel the chooser and confirm a cache clear. |
-| [`Ldef/bfi;` 246–388](../../archived/decoded/smali_classes3/def/bfi.smali#L246-L388), [857–957](../../archived/decoded/smali_classes3/def/bfi.smali#L857-L957), [1171–1577](../../archived/decoded/smali_classes3/def/bfi.smali#L1171-L1577), [1794–1869](../../archived/decoded/smali_classes3/def/bfi.smali#L1794-L1869) | Four discovery intents: Nova and Go theme actions, MAIN with the Apex theme category, and ADW icon pick. Read pack-local `xml/appfilter` or its fixed `assets/appfilter.xml` fallback when the compiled XML is absent. Match exact flattened components, a complete 31-day calendar, and first-attribute layer and scale values. |
+| [`Ldef/bfi;` 246–388](../../archived/decoded/smali_classes3/def/bfi.smali#L246-L388), [857–957](../../archived/decoded/smali_classes3/def/bfi.smali#L857-L957), [1171–1577](../../archived/decoded/smali_classes3/def/bfi.smali#L1171-L1577), [1794–1869](../../archived/decoded/smali_classes3/def/bfi.smali#L1794-L1869) | Four discovery intents: Nova and Go theme actions, MAIN with the Apex theme category, and ADW icon pick. Read pack-local `xml/appfilter` or its fixed `assets/appfilter.xml` fallback when the compiled XML is absent. Match flattened components, a complete 31-day calendar, and first-attribute layer and scale values. |
 | [`Ldef/bfj;` 90–534](../../archived/decoded/smali_classes3/def/bfj.smali#L90-L534) | Rebuild the composition in branch order: center the integer-scaled icon only when a background exists, cut out with DST_OUT at the smaller dimensions, then stretch the final overlay. |
 
 ## Candidate behavior
@@ -46,6 +46,51 @@ callbacks, missing packs and duplicate labels, same choice, Cancel, failure,
 successful local return and a foreign caller. API 35 scoped Java compilation
 covers the exact picker and row code with cache seams. Device pack artwork,
 focus and official paired 2.7.6 remain NOT_RUN.
+
+### Stock icon families
+
+[Verified, L3 static] [The compiled family loop](../../archived/decoded/smali_classes3/def/bfi.smali#L695-L849)
+reads the launcher's own extension table. Its resource ID `0x7f15000f` maps
+to [p.xml](../../archived/decoded/res/xml/p.xml), with 31 exact components
+in ten groups: Phone, Contacts, Email, Gallery, SMS, Camera, Browser,
+Calculator, Calendar and Clock. After parsing the selected pack's own
+`appfilter`, ordinary groups fill missing names from the first mapped sibling
+in source-table order, keeping another sibling's explicit mapping. Calendar
+has two different branches. A complete 31-day set fills only missing sibling
+day sets and skips static expansion for that group. With no complete set,
+the first mapped static icon in table order takes over all three original
+Calendar components, even those with another static icon. The Java reading
+aid does not show the exit from the complete-set branch correctly. This
+changes artwork, not application or launch identity.
+
+[Provisional] The existing **Icon pack** selection now covers these fixed
+stock families. For example, a pack that names the original Dialer activity
+can theme the table's known alternate Dialer activity while leaving another
+Contacts activity alone. The first complete explicit 31-day set can follow
+a recognized Calendar alias without synthesizing its static fallback if a
+daily image fails to decode. Partial calendars cannot be donors; when there
+is no complete set, the static Calendar fallback follows the donor branch
+above. Unlisted components keep their normal fallbacks. This does not infer
+new package/category names, add app discovery or resource
+lookups, open pack code, or reproduce ambiguous generic name directives.
+The personal-profile cache path is unchanged except for the derived-art
+revision: older icons rebuild with the same selected pack. Widgets, explicit
+shortcut art, other profiles, pack selection, and all workspace data stay
+outside this change. Select Default to return to the native presentation.
+
+[Verified, host] The first two [mapping regressions](../../app/src/test/java/com/android/launcher3/IconPackMappingTest.java)
+fail on the prior exact-only parser. Two additional controls distinguish both
+static Calendar branches from the first family candidate: without a complete
+series an explicit second static mapping changes to the first; with a complete
+series an unmapped static remains absent. The full ten-test parser suite passes. The [Settings and cache probes](../../tests/ci/test_icon_pack_visit.py)
+check every fixed component against the archived table, exact route ownership,
+cold session reopen, derived stamp change, selected-pack removal/reappearance,
+manual Default, profile separation and dynamic-day change. The cache probe
+uses synthetic pack resources; no real Android install, native icon-cache
+database, icon pack bitmap, wallpaper or app inventory is involved. Test Home
+and drawer together on a disposable profile with an offline pack that maps
+just one of the exact siblings, then replace it, change day and reopen. Actual
+art, visual fidelity and paired official 2.7.6 **NOT_RUN**.
 
 ## Verification and limits
 

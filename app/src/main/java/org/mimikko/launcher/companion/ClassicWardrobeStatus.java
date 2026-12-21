@@ -6,7 +6,8 @@ import java.util.function.LongSupplier;
 final class ClassicWardrobeStatus {
     static final long PREPARATION_TIMEOUT_MS = 10_000;
 
-    enum Status { DISABLED, NO_SOURCE, PREPARING, UNAVAILABLE, ERROR, APPLYING, READY }
+    enum Status { DISABLED, NO_SOURCE, UNCHECKED, PREPARING, MISSING, ERROR, APPLYING, HOME_REQUIRED, READY }
+    enum Result { UNCHECKED, MISSING, ERROR, PREPARED }
 
     static final class Attempt {
         private final Object dialog;
@@ -22,7 +23,7 @@ final class ClassicWardrobeStatus {
     private final LongSupplier time;
     private Attempt pending;
     private boolean attempted;
-    private boolean error;
+    private Result lastResult = Result.UNCHECKED;
 
     ClassicWardrobeStatus(LongSupplier time) { this.time = time; }
 
@@ -47,14 +48,14 @@ final class ClassicWardrobeStatus {
     boolean timeout(Attempt attempt) {
         if (!expired(attempt)) return false;
         pending = null;
-        error = true;
+        lastResult = Result.ERROR;
         return true;
     }
 
-    boolean finish(Attempt attempt, boolean failed) {
+    boolean finish(Attempt attempt, Result result) {
         if (pending == null || pending != attempt || expired(attempt)) return false;
         pending = null;
-        error = failed;
+        lastResult = result;
         return true;
     }
 
@@ -67,21 +68,23 @@ final class ClassicWardrobeStatus {
 
     void markError() {
         attempted = true;
-        error = true;
+        lastResult = Result.ERROR;
     }
 
     void reset() {
         pending = null;
         attempted = false;
-        error = false;
+        lastResult = Result.UNCHECKED;
     }
 
-    Status status(boolean eligible, boolean configured, boolean available, boolean applying) {
+    Status status(boolean eligible, boolean configured, boolean available, boolean applying, boolean homeRequired) {
         if (!eligible) return Status.DISABLED;
         if (!configured) return Status.NO_SOURCE;
         if (applying) return Status.APPLYING;
         if (available) return Status.READY;
         if (pending != null) return Status.PREPARING;
-        return error ? Status.ERROR : Status.UNAVAILABLE;
+        if (homeRequired) return Status.HOME_REQUIRED;
+        if (lastResult == Result.ERROR) return Status.ERROR;
+        return lastResult == Result.MISSING ? Status.MISSING : Status.UNCHECKED;
     }
 }

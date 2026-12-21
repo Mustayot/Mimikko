@@ -70,10 +70,12 @@ final class ClassicVerifiedFiles {
     }
 
     /** appFiles is Context.getFilesDir(), not a pickable directory. release is a trusted ID. */
-    static ClassicVerifiedFiles read(Path appFiles, String release, Map<String, Pin> declared) throws IOException {
+    static ClassicVerifiedFiles read(Path appFiles, String release, Map<String, Pin> declared,
+            String... exportFolders) throws IOException {
         Map<String, Pin> pins = pins(declared);
         Path area = directory(appFiles.resolve(WORK_AREA));
         Path root = directory(area.resolve(ClassicAppearance.checkedId(release)));
+        for (String folder : exportFolders) root = directory(root.resolve(ClassicAppearance.checkedId(folder)));
         Map<String, byte[]> bytes = new LinkedHashMap<>();
         for (Map.Entry<String, Pin> entry : pins.entrySet()) {
             String[] parts = entry.getKey().split("/");
@@ -114,7 +116,7 @@ final class ClassicVerifiedFiles {
 
     interface OpenGeometry { InputStream open(String key) throws IOException; }
 
-    private static byte[] verifiedBytes(InputStream stream, Pin pin) throws IOException {
+    static byte[] verifiedBytes(InputStream stream, Pin pin) throws IOException {
         byte[] stable = new byte[pin.length];
         int used = 0;
         while (used < stable.length) {

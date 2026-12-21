@@ -92,7 +92,7 @@ DOUBLES = {
                         my_assistant_position_reset_done=21, my_assistant_position_reset_ack=22,
                         my_assistant_exchange_unavailable=30, my_assistant_exchange_rules_title=31,
                         my_assistant_exchange_rules_body=32, my_assistant_exchange_rules_ack=33,
-                        my_assistant_unprepared=34, classic_role_current=35, my_assistant_profile_level=36,
+                        my_assistant_source_unconfigured=69, my_assistant_unprepared=34, classic_role_current=35, my_assistant_profile_level=36,
                         my_assistant_random_notice_title=37, classic_wardrobe_outfit=53, classic_wardrobe_color=54,
                         classic_voice_level=55, classic_voice_language=56, classic_voice_salutation=57;
             }

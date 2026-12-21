@@ -21,7 +21,7 @@
     <string name="classic_wardrobe_disabled">请在设置中开启桌面助手，再使用衣柜。</string>
     <string name="classic_wardrobe_unavailable">此设备上没有可用的原版助手。</string>
     <string name="classic_wardrobe_preparing">正在检查设备上的原版助手…</string>
-    <string name="classic_wardrobe_error">无法准备原版助手，已保留上次保存的外观。</string>
+    <string name="classic_wardrobe_error">无法验证或显示原版助手，已保留你上次保存的外观。</string>
     <string name="classic_wardrobe_applying">正在应用所选外观…</string>
     <string name="classic_wardrobe_ready">助手衣柜现已可用。</string>
     <string name="classic_wardrobe_retry">重试</string>
@@ -30,4 +30,10 @@
     <string name="classic_voice_level">语音等级</string>
     <string name="classic_voice_salutation">称呼</string>
     <string name="classic_voice_changed">助手语音已更换</string>
+    <string name="classic_wardrobe_unconfigured">此版本尚未配置原版助手目录。</string>
+    <string name="classic_wardrobe_missing">此设备上找不到已配置的原版助手目录。</string>
+    <string name="classic_wardrobe_unchecked">尚未检查已配置的原版助手。</string>
+    <string name="classic_wardrobe_check">检查</string>
+    <string name="classic_wardrobe_home_required">原版助手已准备好，请返回桌面显示。</string>
+    <string name="classic_wardrobe_return_home">返回桌面</string>
 </resources>

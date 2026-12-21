@@ -10,4 +10,7 @@
     <string name="checkin_stamped">已签到</string>
     <string name="checkin_offline">签到日期保存在此设备上。在线公告、番剧、游戏和卡片暂不可用。</string>
     <string name="checkin_rules_unavailable">原版签到规则网页在离线状态下不可用。</string>
+    <string name="checkin_local_success">已记录签到</string>
+    <string name="checkin_local_result">兽耳助手在此设备上记录的签到日期：%1$s</string>
+    <string name="checkin_share_date">分享日期</string>
 </resources>

@@ -21,6 +21,14 @@ DOUBLES = {
     "Context": """package android.content;
         public class Context {
             private BroadcastReceiver receiver;
+            public Intent launched;
+            public int launches;
+            public boolean failStart;
+            public void startActivity(Intent intent) {
+                launches++;
+                if (failStart) throw new ActivityNotFoundException();
+                launched = intent;
+            }
             public Intent registerReceiver(BroadcastReceiver callback, IntentFilter filter) {
                 if (receiver != null) throw new AssertionError("duplicate clock receiver");
                 receiver = callback;
@@ -36,7 +44,8 @@ DOUBLES = {
             public boolean observingClock() { return receiver != null; }
             public String getString(int id, Object... ignored) {
                 return id == com.android.launcher3.R.string.check_in_date_format
-                    ? "uuuu-MM-dd" : String.valueOf(id);
+                    ? "uuuu-MM-dd" : ignored.length == 0 ? String.valueOf(id)
+                    : java.util.Arrays.toString(ignored);
             }
             public Resources getResources() { return new Resources(); }
             public static class Resources {
@@ -48,6 +57,8 @@ DOUBLES = {
                 }
             }
         }""",
+    "ActivityNotFoundException": """package android.content;
+        public class ActivityNotFoundException extends RuntimeException {}""",
     "BroadcastReceiver": """package android.content;
         public abstract class BroadcastReceiver {
             public abstract void onReceive(Context context, Intent intent);
@@ -56,7 +67,20 @@ DOUBLES = {
         public class Intent {
             public static final String ACTION_DATE_CHANGED = "date", ACTION_TIME_CHANGED = "time",
                 ACTION_TIMEZONE_CHANGED = "zone", ACTION_TIME_TICK = "tick";
-            public Intent(String action) {}
+            public static final String ACTION_SEND = "send", ACTION_CHOOSER = "chooser",
+                EXTRA_TEXT = "text";
+            public final String action;
+            public String type;
+            public Intent shared;
+            public final java.util.Map<String, String> extras = new java.util.HashMap<>();
+            public Intent(String action) { this.action = action; }
+            public Intent setType(String type) { this.type = type; return this; }
+            public Intent putExtra(String key, String value) { extras.put(key, value); return this; }
+            public static Intent createChooser(Intent target, CharSequence title) {
+                Intent chooser = new Intent(ACTION_CHOOSER);
+                chooser.shared = target;
+                return chooser;
+            }
         }""",
     "IntentFilter": """package android.content;
         public class IntentFilter {
@@ -158,6 +182,12 @@ DOUBLES = {
             public void setOverScrollMode(int mode) {}
             public void setFillViewport(boolean fill) {}
         }""",
+    "Toast": """package android.widget;
+        public class Toast {
+            public static final int LENGTH_SHORT = 0;
+            public static Toast makeText(android.content.Context c, int text, int duration) { return new Toast(); }
+            public void show() {}
+        }""",
     "Gravity": """package android.view;
         public class Gravity { public static final int CENTER = 17, CENTER_VERTICAL = 16; }""",
     "R": """package android;
@@ -190,6 +220,7 @@ DOUBLES = {
         import java.util.function.*;
         public class AlertDialog implements DialogInterface {
             public View root;
+            public Object message;
             public BiConsumer<AlertDialog, Integer> positive, negative, neutral;
             private Consumer<AlertDialog> cancel;
             private OnDismissListener dismissed;
@@ -220,7 +251,7 @@ DOUBLES = {
                 public Builder(Context context, int style) { this(context); }
                 public Context getContext() { return context; }
                 public Builder setTitle(int id) { return this; }
-                public Builder setMessage(Object value) { return this; }
+                public Builder setMessage(Object value) { dialog.message = value; return this; }
                 public Builder setView(View value) { dialog.root = value; return this; }
                 public Builder setPositiveButton(int id, BiConsumer<AlertDialog, Integer> click) {
                     dialog.positive = click; return this;

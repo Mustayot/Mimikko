@@ -10,4 +10,7 @@
     <string name="checkin_stamped">Checked in</string>
     <string name="checkin_offline">Dates are recorded on this device. Online announcements, listings and cards are unavailable.</string>
     <string name="checkin_rules_unavailable">The original rules page is unavailable offline.</string>
+    <string name="checkin_local_success">Check-in recorded</string>
+    <string name="checkin_local_result">Mimikko check-in recorded on this device: %1$s</string>
+    <string name="checkin_share_date">Share date</string>
 </resources>

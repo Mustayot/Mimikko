@@ -1,6 +1,7 @@
 package org.mimikko.launcher.companion;
 
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -11,6 +12,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.android.launcher3.R;
 
@@ -22,8 +24,18 @@ final class OriginalCheckInBoard {
     interface Data {
         LocalDate localDay();
         void records(CheckInRecords.Window page, Consumer<CheckInRecords> ready, Runnable failed);
-        void stamp(Journal.Entry entry, boolean todayOnly, Consumer<String> ready, Runnable failed);
+        void stamp(Journal.Entry entry, boolean todayOnly, Consumer<StampResult> ready, Runnable failed);
         void refresh(Consumer<Journal> ready, Runnable failed);
+    }
+
+    static final class StampResult {
+        final Journal.Entry entry;
+        final String description;
+
+        StampResult(Journal.Entry entry, String description) {
+            this.entry = entry;
+            this.description = description;
+        }
     }
 
     private final Context context;
@@ -204,11 +216,44 @@ final class OriginalCheckInBoard {
             data.refresh(updated -> {
                 if (!owns(ticket)) return;
                 journal = updated;
-                bind(result);
-                if (fromCalendar) makeup(ticket, result);
-                else back(ticket);
+                if (fromCalendar) {
+                    bind(result.description);
+                    makeup(ticket, result.description);
+                } else if (result.entry != null && result.entry.kind == Journal.Kind.STAMP
+                        && result.entry.target == entry.target && updated.stamped.contains(entry.target)) {
+                    bind(result.description);
+                    checkedIn(ticket, LocalDate.ofEpochDay(entry.target));
+                } else {
+                    bind(context.getString(R.string.journal_changed));
+                    back(ticket);
+                }
             }, () -> back(ticket));
         }, () -> back(ticket));
+    }
+
+    private void checkedIn(long ticket, LocalDate recordedDay) {
+        String result = context.getString(R.string.checkin_local_result, recordedDay.toString());
+        Runnable back = () -> back(ticket);
+        child.show(new AlertDialog.Builder(context)
+                .setTitle(R.string.checkin_local_success)
+                .setMessage(result)
+                .setPositiveButton(R.string.check_in_understood, (d, i) -> child.click(d, back))
+                .setNeutralButton(R.string.checkin_share_date, (d, i) ->
+                        child.click(d, () -> shareDate(ticket, result)))
+                .setOnCancelListener(d -> child.cancel(d, back)).create());
+    }
+
+    private void shareDate(long ticket, String result) {
+        if (!owns(ticket)) return;
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, result);
+            context.startActivity(Intent.createChooser(send, null));
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            Toast.makeText(context, R.string.discover_no_target, Toast.LENGTH_SHORT).show();
+        } finally {
+            back(ticket);
+        }
     }
 
     private static LinearLayout column(Context context) {

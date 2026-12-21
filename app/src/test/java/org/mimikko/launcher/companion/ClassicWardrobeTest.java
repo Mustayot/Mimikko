@@ -717,7 +717,7 @@ public final class ClassicWardrobeTest {
         check(r.trials.get(r.trials.size() - 1) == null && r.p.store.writes == 1, "Old owner reused");
     }
 
-    @Test public void roleRosterRejectsDuplicatesUnknownRevisionsAndInvalidSavedHistory() {
+    @Test public void roleRosterRejectsDuplicatesMalformedRowsAndUnavailableActiveChoices() {
         RosterProbe r = new RosterProbe();
         try {
             new ClassicWardrobe.Roster(Arrays.asList(r.home, new ClassicWardrobe.Role("Twin", r.p.catalog)));
@@ -725,13 +725,42 @@ public final class ClassicWardrobeTest {
         } catch (IllegalArgumentException expected) {
             check(r.loads == 0, "Loaded media on invalid roster");
         }
-        for (String bad : Arrays.asList("r2:servant:coat:rose\nr3:guest:missing:rose",
+        for (String bad : Arrays.asList("r3:guest:missing:rose\nr2:servant:coat:rose",
+                "r4:guest:robe:rose\nr2:servant:coat:rose", "r3:stranger:robe:rose\nr2:servant:coat:rose",
                 "r2:servant:coat:rose\nr2:servant:robe:rose", "r2:servant:coat:rose\n",
-                "r2:servant:coat:rose\nr4:guest:robe:rose", "r2:servant:coat:rose\nr3:stranger:robe:rose")) {
+                "r2:servant:coat:rose\nr3:guest:../coat:rose",
+                "r2:servant:coat:rose\nr3:stranger:coat:rose\nr4:stranger:robe:rose")) {
             r.p.store.record = bad;
             r.open(r.p.store);
             check(!r.state.current().ready && bad.equals(r.p.store.record) && r.p.store.writes == 0,
-                    "Malformed roster replaced with defaults");
+                    "Malformed history or unavailable active row did not fail closed: " + bad);
+        }
+    }
+
+    @Test public void unavailableInactiveChoicesDoNotBlockTheCurrentBindingOrDisappearOnCommit() {
+        for (String dormant : Arrays.asList("r3:guest:missing:rose", "r4:guest:robe:rose",
+                "r3:stranger:robe:rose")) {
+            RosterProbe r = new RosterProbe();
+            String original = "r2:servant:coat:rose\n" + dormant;
+            r.p.store.record = original;
+            r.open(r.p.store);
+            ClassicReadiness.Snapshot approved = r.state.current();
+            check(approved.ready && B.equals(approved.prepared.appearance())
+                            && r.loads == 0 && r.p.store.writes == 0 && original.equals(r.p.store.record),
+                    "Dormant row blocked or changed the exact approved current binding: " + dormant);
+            r.state.select(approved, r.p.c, r.trials::add, r.p.deadline, () -> r.p.aborts++);
+            r.p.flush();
+            ClassicReadiness.Trial trial = r.trials.get(0);
+            check(trial != null && r.state.commit(trial, () -> false) == null
+                            && r.p.store.writes == 0 && original.equals(r.p.store.record),
+                    "Unpresented change wrote the record");
+            check(r.state.commit(trial, () -> true) != null && r.p.store.writes == 1
+                            && ("r2:servant:robe:rose\n" + dormant).equals(r.p.store.record),
+                    "An unrelated committed change lost the dormant preference");
+            r.open(r.p.store);
+            check(r.state.current().ready && C.equals(r.state.current().prepared.appearance())
+                            && r.loads == 0 && r.p.store.writes == 1,
+                    "Cold reopen changed the committed binding or eagerly loaded a dormant role");
         }
     }
 

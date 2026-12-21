@@ -12,7 +12,6 @@ enum FloatingProxyMode {
         this.proxyId = proxyId;
     }
 
-
     static FloatingProxyMode saved(int proxyId, boolean memorySelected) {
         // Previously unsupported numeric values did not start system reads.
         if (proxyId == MEMORY.proxyId && memorySelected) return MEMORY;

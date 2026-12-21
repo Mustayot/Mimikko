@@ -37,9 +37,11 @@ continue to work. Ordinary Desktop tools behavior stays the default.
 No process/package lookup or changes, cleanup, permission, cross-app
 overlay, service, background collection, reading persistence, vendor font
 or historical art is added. Screenshot and the original floating menu
-appearance remain outside scope. [The hosted-style JVM probe](../../tests/ci/test_floating_memory_proxy.py)
-drives the real control with local Android/memory doubles. Actual device
-readings, physical gestures, TalkBack and paired official 2.7.6 are NOT_RUN.
+appearance remain outside scope. [The JVM probe](../../tests/ci/test_floating_memory_proxy.py)
+drives the real control with local Android/memory doubles, including a still-
+focused view after Launcher pauses, retired samples, invalid/denied readings
+and the same-size settled return. Actual device readings, physical gestures,
+TalkBack and paired official 2.7.6 are NOT_RUN.
 
 
 ## M164 local appearance

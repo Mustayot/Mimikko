@@ -37,8 +37,10 @@ final class FloatingMemoryProxyProbe {
     static final class Launcher extends Context {
         final SharedPreferences config = new SharedPreferences(), style = new SharedPreferences(), voice = new SharedPreferences();
         Assets getAssets() { return new Assets(); }
-        boolean isFinishing() { return false; }
-        boolean isDestroyed() { return false; }
+        boolean finishing, destroyed, resumed=true;
+        boolean canOpenHomeMenu() { return resumed; }
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
     }
     static final class Utilities { static SharedPreferences getPrefs(Launcher home) { return home.config; } }
     static final class DesktopTools { static int opens; static void open(Launcher home) { opens++; } }
@@ -293,6 +295,48 @@ $NATIVE
         next.run();
     }
 
+    private static void disableOrFinishWhileStillAttached() {
+        Launcher owner = new Launcher();
+        owner.style.data.put("assistant", true);
+        HomeFloatingButton control = mount(owner);
+        check(control.performLongClick(), "supplemental selector did not open");
+        DialogClick noChoice = AlertDialog.last.choice;
+        check(noChoice == null, "native default list callback bypasses exact row focus checks");
+        AlertDialog.last.click(2, true);
+        check(owner.am.reads == 1, "visible explicit mode did not sample initially");
+        Runnable stale = sample(control);
+        owner.style.edit().putBoolean("assistant", false).apply();
+        stale.run();
+        check(owner.am.reads == 1 && sample(control) == null
+                && owner.config.getInt("key_float_ball_type", -1) == 1,
+                "disabling actions retained a sample or erased the chosen mode");
+        owner.style.edit().putBoolean("assistant", true).apply();
+        check(owner.am.reads == 2 && sample(control) != null, "return from tools did not refresh Memory once");
+
+        owner.am.total = 3;
+        owner.am.available = 2;
+        runSample(control);
+        check("33%".contentEquals(control.label.text), "L3 integer percent was rounded instead of truncated");
+        owner.am.denied = true;
+        runSample(control);
+        check("—".contentEquals(control.label.text), "platform refusal did not stay unavailable");
+
+        control.onVisibilityAggregated(false);
+        check(sample(control) == null, "aggregated hide retained periodic work");
+        control.onVisibilityAggregated(true);
+        check(owner.am.reads == 5 && sample(control) != null, "aggregated revisit did not refresh exactly once");
+        owner.resumed = false; // Android has not delivered focus/visibility loss to the control yet.
+        runSample(control);
+        check(owner.am.reads == 5 && sample(control) == null, "paused but still focused Home sampled memory");
+        owner.resumed = true;
+        control.update(true); // Same geometry when Launcher resumes.
+        check(owner.am.reads == 6 && sample(control) != null, "same-geometry resumed Home did not refresh");
+        owner.finishing = true;
+        runSample(control);
+        check(owner.am.reads == 6 && sample(control) == null && !control.performLongClick(),
+                "finishing Home stayed eligible while still attached and focused");
+    }
+
     public static void main(String[] args) {
         Launcher owner = new Launcher();
         owner.style.data.put("assistant",true);
@@ -376,6 +420,7 @@ $NATIVE
         tools.performClick();
         check(DesktopTools.opens==1 && defaults.am.reads==0,
                 "ordinary Desktop tools entry changed");
+        disableOrFinishWhileStillAttached();
         System.out.println("M266 memory: " + checks + " production control/ownership checks");
     }
 }

@@ -136,8 +136,9 @@ final class HomeFloatingButton extends FrameLayout {
             idleArt = null;
         }
         companionVoice = CompanionVoicePreference.open(home);
-        memory = new FloatingMemory(this::ownsMemory, () -> FloatingMemory.read(home),
-                this::showMemory, this::postDelayed, this::removeCallbacks);
+        memory = new FloatingMemory(() -> !home.isFinishing() && !home.isDestroyed()
+                        && home.canOpenHomeMenu() && ownsMemory(),
+                () -> FloatingMemory.read(home), this::showMemory, this::postDelayed, this::removeCallbacks);
         proxyMode = readProxyMode(prefs);
         refreshProxy();
         // Keep the tools entry for existing users; enable the assistant actions explicitly.
@@ -186,7 +187,8 @@ final class HomeFloatingButton extends FrameLayout {
     }
 
     private boolean showProxyMenu(Launcher home) {
-        if (!ownsControl() || !hasWindowFocus() || proxyMenu != null) return false;
+        if (home.isFinishing() || home.isDestroyed() || !ownsControl()
+                || !hasWindowFocus() || proxyMenu != null) return false;
         FloatingProxyMode[] available = FloatingProxyMode.values();
         CharSequence[] choices = {home.getString(R.string.floating_proxy_assistant),
                 home.getString(R.string.floating_proxy_mute), home.getString(R.string.floating_proxy_memory)};
@@ -207,7 +209,7 @@ final class HomeFloatingButton extends FrameLayout {
             ListView list = menu.getListView();
             list.setOnItemClickListener((parent, row, index, id) -> {
                 if (proxyMenu != menu || !menu.isShowing() || !ownsControl() || !proxyActions()
-                        || parent != list || row == null || row.getParent() != list
+                        || home.isFinishing() || home.isDestroyed() || parent != list || row == null || row.getParent() != list
                         || !list.isAttachedToWindow() || !list.isShown() || !list.hasWindowFocus()
                         || !row.isAttachedToWindow() || !row.isShown() || !row.hasWindowFocus()
                         || index < 0 || index >= available.length) return;
@@ -372,7 +374,10 @@ final class HomeFloatingButton extends FrameLayout {
         int newLeft = visible.left - origin[0];
         int newTop = visible.top - origin[1];
         if (bounds != null && left == newLeft && top == newTop
-                && bounds.width == visible.width() && bounds.height == visible.height()) return;
+                && bounds.width == visible.width() && bounds.height == visible.height()) {
+            updateMemory(); // Focus/re-entry may settle without another size or visibility change.
+            return;
+        }
         stop();
         bounds = new FloatingBounds(visible.width(), visible.height(), size, edge);
         left = newLeft;

@@ -5,6 +5,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CompoundButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -24,6 +25,7 @@ import java.util.function.Consumer;
 final class RosterView {
     static final int ACCENT = 0xfff7657c;
     private final Activity activity;
+    private final int[] marks;
     private List<Reminder> items;
     private ZoneId zone;
     private ScheduleCalendar calendar;
@@ -42,6 +44,7 @@ final class RosterView {
             Consumer<Reminder> edit, Consumer<Reminder> delete,
             Consumer<Reminder> toggle, Consumer<Reminder> alert, Runnable refresh) {
         this.activity = activity;
+        marks = RosterTemplates.readMarks(activity);
         this.create = create;
         this.edit = edit;
         this.delete = delete;
@@ -82,18 +85,39 @@ final class RosterView {
         if (entries.isEmpty()) container.addView(text(activity.getString(R.string.roster_empty), 16));
         long now = System.currentTimeMillis();
         String[] units = activity.getResources().getStringArray(R.array.roster_units);
+        String[] labels = activity.getResources().getStringArray(R.array.roster_templates);
         for (Reminder item : entries) {
             View row = activity.getLayoutInflater().inflate(R.layout.roster_row, container, false);
             ZonedDateTime time = Roster.local(item, zone);
             TextView hour = row.findViewById(R.id.roster_clock);
             hour.setText(clock.format(time));
             TextView label = row.findViewById(R.id.roster_label);
-            label.setText(item.text);
+            TextView repeat = row.findViewById(R.id.roster_repeat);
+            TextView document = row.findViewById(R.id.roster_doc);
+            ImageView mark = row.findViewById(R.id.roster_mark);
+            // In g9 the clock, type label and recurrence are separate. Keep the
+            // written reminder too, so two Custom tasks with the same time are
+            // distinguishable. Legacy/untyped entries have no inferred type.
+            if (item.template == null) {
+                label.setText(item.text);
+            } else {
+                int type = item.template.ordinal();
+                label.setText(labels[type]);
+                repeat.setText(WeekPicker.summary(activity, item.week));
+                repeat.setVisibility(View.VISIBLE);
+                if (!item.text.equals(labels[type])) {
+                    document.setText(item.text);
+                    document.setVisibility(View.VISIBLE);
+                }
+                if (marks[type] != 0) {
+                    mark.setImageResource(marks[type]);
+                    mark.setVisibility(View.VISIBLE);
+                }
+            }
             TextView detail = row.findViewById(R.id.roster_detail);
             String status = date.format(selected == null ? time.toLocalDate() : selected)
                     + " · " + activity.getString(PlannerActivity.stateLabel(item));
             if (item.snoozeUntil != 0) status += "\n" + PlannerActivity.delayLabel(activity, item);
-            if (item.template != null) status += " · " + WeekPicker.summary(activity, item.week);
             Switch enabled = row.findViewById(R.id.roster_switch);
             if (selected == null) {
                 String delay = Roster.distance(item, now, units);

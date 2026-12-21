@@ -1,0 +1,183 @@
+package org.mimikko.launcher.planner;
+
+import java.time.*;
+import java.util.*;
+import java.util.function.*;
+
+$RESOURCES
+
+class Context {
+    Context getResources() { return this; }
+    Context getDisplayMetrics() { return this; }
+    CharSequence getText(int id) { return String.valueOf(id); }
+    float density=1;
+}
+class Color { static final int WHITE=-1, TRANSPARENT=0; }
+class ColorDrawable { ColorDrawable(int color) {} }
+class GradientDrawable { void setColor(int v) {} void setCornerRadii(float[] radii) {} }
+class Gravity { static final int CENTER_VERTICAL=16, BOTTOM=80; }
+class View {
+    static final int IMPORTANT_FOR_ACCESSIBILITY_NO=2, LAYOUT_DIRECTION_LTR=0;
+    boolean enabled=true, attached=true, visible=true, focused=true;
+    Consumer<View> click;
+    final List<View> children=new ArrayList<>();
+    void setOnClickListener(Consumer<View> c) { click=c; }
+    void click() { click.accept(this); }
+    void setEnabled(boolean e) { enabled=e; }
+    boolean isAttachedToWindow() { return attached; }
+    boolean isShown() { return visible; }
+    boolean hasWindowFocus() { return focused; }
+    void setImportantForAccessibility(int mode) {}
+}
+class LinearLayout extends View {
+    static final int VERTICAL=1;
+    LinearLayout(Context c) {}
+    static class LayoutParams { LayoutParams(int w,int h,int weight) {} }
+    void addView(View v,LayoutParams lp) { children.add(v); }
+    void addView(View v,int w,int h) { children.add(v); }
+    void setGravity(int g) {}
+    void setOrientation(int o) {}
+    void setBackground(GradientDrawable bg) {}
+    void setMinimumHeight(int h) {}
+    void setPaddingRelative(int l,int t,int r,int b) {}
+    void setLayoutDirection(int direction) {}
+}
+class TextView extends View {
+    TextView(Context c) {}
+    void setText(int label) {}
+    void setText(CharSequence label) {}
+    void setTextSize(int size) {}
+    void setTextColor(int color) {}
+    void setAccessibilityHeading(boolean heading) {}
+}
+class Button extends TextView {
+    Button(Context c) { super(c); }
+    void setAllCaps(boolean caps) {}
+    void setMinHeight(int height) {}
+}
+class NumberPicker extends View {
+    static final int FOCUS_BLOCK_DESCENDANTS=1;
+    int min,max,value;
+    boolean wrap;
+    interface Changed { void changed(NumberPicker source,int oldValue,int newValue); }
+    Changed onValue;
+    BiConsumer<NumberPicker,Integer> onScroll;
+    IntFunction<String> formatter;
+    NumberPicker(Context c) {}
+    void setMinValue(int v) { min=v; value=Math.max(min,value); }
+    void setMaxValue(int v) { max=v; value=Math.min(max,value); }
+    void setValue(int v) { value=Math.min(max,Math.max(v,min)); }
+    void userValue(int v) {
+        int prior=value;
+        setValue(v);
+        if (onValue!=null && prior!=value) onValue.changed(this,prior,value);
+    }
+    void scroll(int value) { onScroll.accept(this,value); }
+    int getValue() { return value; }
+    void setWrapSelectorWheel(boolean w) { wrap=w; }
+    void setOnValueChangedListener(Changed callback) { onValue=callback; }
+    void setOnScrollListener(BiConsumer<NumberPicker,Integer> callback) { onScroll=callback; }
+    void setFormatter(IntFunction<String> value) { formatter=value; }
+    void setContentDescription(CharSequence label) {}
+    void setDescendantFocusability(int mode) {}
+}
+class ScrollView extends LinearLayout {
+    ScrollView(Context c) { super(c); }
+    void setFillViewport(boolean fill) {}
+}
+class Window {
+    int gravity,width,height;
+    void setBackgroundDrawable(ColorDrawable b) {}
+    void setGravity(int value) { gravity=value; }
+    void setDimAmount(float dim) {}
+    void setLayout(int w,int h) { width=w; height=h; }
+}
+class AlertDialog {
+    static class Builder {
+        Builder(Context c) {}
+        AlertDialog create() { return new AlertDialog(); }
+    }
+    boolean showing;
+    View body;
+    final Window window=new Window();
+    void setView(View body,int l,int t,int r,int b) { this.body=body; }
+    void setCanceledOnTouchOutside(boolean enabled) {}
+    boolean isShowing() { return showing; }
+    void show() { showing=true; }
+    void dismiss() { showing=false; }
+    Window getWindow() { return window; }
+}
+
+public final class ScheduleDateTimeSheetProbe {
+    static void check(boolean passed,String message) {
+        if (!passed) throw new AssertionError(message);
+    }
+    static View child(View v,int slot) { return v.children.get(slot); }
+    static Button okay(ScheduleDateTimeSheet sheet) {
+        return (Button) child(child(child(sheet.dialog.body,0),0),1);
+    }
+    static NumberPicker wheel(ScheduleDateTimeSheet sheet,int slot) {
+        return (NumberPicker) child(child(child(sheet.dialog.body,0),1),slot);
+    }
+    public static void main(String[] args) {
+        Locale.setDefault(Locale.US);
+        Context owner=new Context();
+        List<LocalTime> times=new ArrayList<>();
+        LocalTime initial=LocalTime.of(0,7);
+        ScheduleDateTimeSheet clock=ScheduleDateTimeSheet.time(owner,initial,times::add);
+        clock.dialog.show();
+        clock.position();
+        check(clock.dialog.window.gravity==Gravity.BOTTOM && clock.dialog.window.width==-1, "not a bottom sheet");
+        NumberPicker hour=wheel(clock,0), minute=wheel(clock,2);
+        Button okay=okay(clock);
+        check(hour.value==0 && minute.value==7 && hour.min==0 && hour.max==23
+                && minute.min==0 && minute.max==59 && !hour.wrap && !minute.wrap
+                && "07".equals(minute.formatter.apply(7)), "wrong clock seed, bounds or stepping");
+        hour.scroll(1);
+        minute.scroll(2);
+        hour.userValue(23);
+        minute.userValue(59);
+        hour.scroll(0);
+        okay.click();
+        check(times.isEmpty() && !okay.enabled && clock.dialog.isShowing(), "another wheel is still moving");
+        minute.scroll(0);
+        okay.focused=false;
+        okay.click();
+        check(times.isEmpty() && okay.enabled, "unfocused OK published a choice");
+        okay.focused=true;
+        okay.click();
+        okay.click();
+        check(times.equals(Collections.singletonList(LocalTime.of(23,59))) && !clock.dialog.isShowing(),
+                "single clock confirmation did not deliver its exact staged value");
+
+        List<LocalDate> dates=new ArrayList<>();
+        int now=LocalDate.now().getYear();
+        int leap=now;
+        while (!Year.isLeap(leap)) leap++;
+        ScheduleDateTimeSheet date=ScheduleDateTimeSheet.date(owner,LocalDate.of(leap,1,31),dates::add);
+        date.dialog.show();
+        NumberPicker year=wheel(date,0), month=wheel(date,1), day=wheel(date,2);
+        check(year.min==now && year.max==now+20 && year.value==leap
+                && year.wrap && month.wrap && day.wrap, "wrong donor date frame");
+        month.userValue(2);
+        check(day.value==29 && day.max==29 && dates.isEmpty(), "31st not clamped into the staged leap month");
+        year.userValue(leap+1);
+        check(day.value==28 && day.max==28 && dates.isEmpty(), "changed year not reflected in day bounds");
+        okay(date).attached=false;
+        okay(date).click();
+        check(dates.isEmpty(), "detach published a date");
+        okay(date).attached=true;
+        okay(date).click();
+        check(dates.equals(Collections.singletonList(LocalDate.of(leap+1,2,28))), "wrong exact date after OK");
+
+        LocalDate legacy=LocalDate.of(now+35,12,7);
+        ScheduleDateTimeSheet canceled=ScheduleDateTimeSheet.date(owner,legacy,dates::add);
+        canceled.dialog.show();
+        check(wheel(canceled,0).getValue()==legacy.getYear()
+                && wheel(canceled,0).max==legacy.getYear(), "existing saved date silently clamped on open");
+        wheel(canceled,1).userValue(9);
+        canceled.dialog.dismiss();
+        okay(canceled).click();
+        check(dates.size()==1, "dismissed picker published another date");
+    }
+}

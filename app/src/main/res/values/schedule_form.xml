@@ -11,4 +11,11 @@
     <string name="schedule_form_stale">This task changed elsewhere. Return to the list and reopen it.</string>
     <string name="schedule_form_unconfirmed">Couldn’t verify the save. Review your list before trying again.</string>
     <string name="schedule_form_clear_title">Clear reminder text</string>
+    <string name="schedule_picker_time">Time</string>
+    <string name="schedule_picker_date">Date</string>
+    <string name="schedule_picker_hour">Hour</string>
+    <string name="schedule_picker_minute">Minute</string>
+    <string name="schedule_picker_year">Year</string>
+    <string name="schedule_picker_month">Month</string>
+    <string name="schedule_picker_day">Day</string>
 </resources>

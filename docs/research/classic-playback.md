@@ -42,6 +42,34 @@ an original motion/voice played. Android latency, paired 2.7.6 and real assets: 
 
 The [host playback regression](../../experiments/classic-runtime/playback-trial/voice-call-host.py) drives the real session, performer and speaker with platform doubles: the old code reopened a focus-interrupted recording, while the changed path keeps it silent, preserves body/lip dispatch, and re-seeks an uninterrupted line after a window-only change. No new provider, media, or persisted state. Device speaker, Android focus, rendered mouth/body and official paired replay remain **NOT_RUN**.
 
+## Speech startup after prepare, seek and focus
+
+**PROVISIONAL #11 / C4–C8.** The [L3 live model](../../reference/source/com/mimikko/live2d/view/a.java#L198-L212)
+starts sound and queues the mouth and body from one selected order. The
+local player already seeks to that order's elapsed offset, but Android
+seek completion and audio focus can arrive much later than the offset
+requested. Before starting, compare the actual stopped player position
+with the same live order clock used by the body and mouth. Allow one
+corrective seek when the difference exceeds a local 80 ms startup budget.
+Release any focus before that seek and accept only its own callback and
+a fresh focus request. If the correction is still out of range, retire
+only the voice; do not restart the body, mouth, order or idle deadline.
+The lease, mute/call policy and clip end remain higher-priority checks.
+A loss for the pending focus request retires that utterance before a
+reentrant window return; a subsequent grant for the lost request is
+only returned to Android. A failing corrective seek or position read
+also retires that utterance, unlike window loss alone.
+
+The [callback replay](../../experiments/classic-runtime/playback-trial/voice-call-host.py)
+runs the actual session, performer and voice classes against controllable
+media signatures. Its delayed seek used to start at 38 ms with the live
+order already at 228 ms. The fixed path also tests delayed focus,
+an out-of-range second result, loss during correction and stale
+focus/seek callbacks. The production voice compiled against Android API
+35. The budget bounds the pre-start decision only, not device audio
+output latency or an official tolerance. Original audio, rendered
+mouth sync and paired 2.7.6 timing are **NOT_RUN**.
+
 ## Ordinary Home return before initial idle
 
 **PROVISIONAL #11/#40, M143/M188 → P1.** The original

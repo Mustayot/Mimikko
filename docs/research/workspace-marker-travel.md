@@ -1,6 +1,6 @@
 # P3 Home page marker travel
 
-**Source checkpoint only, not implemented here.** Ordinary portrait Home
+**WIP: host projection only; not wired to the native indicator yet.** Ordinary portrait Home
 enters with its existing drawer caret above the retained desktop dots. The
 maintained marker presently draws its selected dot from the settled page
 index, so it does not respond to the progress of a native Home swipe.
@@ -28,3 +28,7 @@ Services entry/exit, resize/rebind and fallback. No gesture ownership,
 caret hit region, navigation, wallpaper inspection, profile setting or
 layout write changes. Native host source and focused controls first;
 installed Android and paired official 2.7.6 remain NOT_RUN.
+The projection recognizes actual monotonic child offsets, bounds, negative
+slots, unequal distances and both directions. Its 31 synthetic JVM controls
+include exact 10/90% thresholds, cancel/retarget, invalid layout fallback,
+and full integer-range offsets. Rendering, timing and real route remain pending.

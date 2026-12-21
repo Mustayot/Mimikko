@@ -64,11 +64,16 @@ def run():
             return value[:-2] + "f"
 
         enable = "mAppsRecyclerView.enableClassicSectionPadding();"
+        bind = grab(container, "protected void onFinishInflate()")
         has_gutter_owner = "    void enableClassicSectionPadding()" in recycler
+        if has_gutter_owner:
+            assert (bind.index("mAppsRecyclerView = findViewById(R.id.apps_list_view);")
+                    < bind.index(enable)
+                    < bind.index("mAppsRecyclerView.addItemDecoration(new DrawerGridSectionDecoration"))
         replacements = {
             "$LAYOUT_DRAWER": layout_drawer,
             "$INSET_DRAWER": pad_drawer,
-            "$ENABLE_GUTTER": enable if enable in container else "",
+            "$ENABLE_GUTTER": enable if enable in bind else "",
             "$GUTTER_METHODS": ("    private boolean mUseClassicSectionPadding;\n"
                                 + grab(recycler, "void enableClassicSectionPadding()") + "\n"
                                 + grab(recycler, "public boolean applyClassicSectionPadding("))

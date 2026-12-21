@@ -331,6 +331,9 @@ $OFFSET
         launcher.profile.layout(launcher);
         verifyInsets(view, 24, 3, 8, 5, "first DeviceProfile layout must preserve the classic gutter");
         container.setInsets(new Rect(17));
+        view.direction = View.LAYOUT_DIRECTION_RTL;
+        verifyInsets(view, 8, 3, 24, 17, "inset must remain relative before DeviceProfile runs again");
+        view.direction = 0;
         launcher.profile.desiredWorkspaceLeftRightMarginPx = 32;
         launcher.profile.layout(launcher);
         verifyInsets(view, 24, 3, 8, 17, "inset and repeat LTR layout");

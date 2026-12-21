@@ -205,8 +205,11 @@ builds the same contiguous groups from its filtered or unfiltered catalog.
 launch, selection and filtering. A non-interactive span fills only unused
 columns before the next section so its first app begins at column zero,
 without inserting an empty vertical row or another app. The heading
-follows its first current bound icon in the start gutter. Rail and scrollbar
-offsets follow the regrouped icon rows. Search keeps the exact component
+follows its first current bound icon in the start gutter. The decorated
+drawer alone owns its relative 24/8 dp padding: both the native
+DeviceProfile layout and drawer inset path preserve it. An undecorated
+recycler retains its stock symmetric device-profile padding. Rail and
+scrollbar offsets follow the regrouped icon rows. Search keeps the exact component
 order and still hides the rail; predictions and non-app search controls
 retain their existing dividers. Collection coordinates keep the visual
 icon rows but do not count spare cells as apps. The gutter mirrors for
@@ -220,9 +223,13 @@ sizer, recycler offset, accessibility metadata and the app's heading
 decoration with Android API doubles. It covers 3/4/5-column recomposition,
 full and partial sections, exact rail anchors and component/profile
 order, search transitions, predictions, empty/re-created rows, stale
-bindings and mirrored heading placement. Installed GridLayoutManager
-geometry, TalkBack, drag gestures, theme/font pixels and paired official
-2.7.6 are **NOT_RUN**.
+bindings and mirrored heading placement. Executing the pinned native
+padding writers also reproduced the prior first layout overwriting 24/8
+with 19/19 host pixels. Startup, repeat layout, separate inset delivery,
+direction changes without relayout, density conversion and stock
+fallback pass through those same writers. Installed GridLayoutManager
+geometry, Android inset delivery, TalkBack, drag gestures, theme/font
+pixels and paired official 2.7.6 are **NOT_RUN**.
 
 ### Drawer touch dispatch
 

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Maintained vector rendition of the L3 type 4 drawer silhouette. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="60dp"
+    android:height="60dp"
+    android:viewportWidth="180"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M25,27 C39,27 50,34 60,41 L49,50 C42,44 35,40 30,38 L34,61 L26,70 C22,59 20,39 25,27 Z M145,27 C149,39 148,59 144,69 L135,61 L140,38 C133,41 126,45 120,50 L112,42 C121,33 133,28 145,27 Z M17,86 L79,26 C82,22 87,22 91,26 L152,87 C157,92 154,99 149,99 C146,99 144,97 141,95 L85,39 L26,96 C20,103 11,95 17,86 Z M36,94 L85,48 L134,96 V136 C134,141 131,144 126,144 H43 C39,144 36,141 36,136 Z M69,92 V121 Q69,123 72,123 H97 Q101,123 101,121 V92 Q101,91 98,91 H71 Q69,91 69,92 Z M138,136 C149,131 156,119 153,108 C151,102 156,97 161,103 C164,107 165,111 166,116 C168,132 155,144 140,144 Z" />
+</vector>

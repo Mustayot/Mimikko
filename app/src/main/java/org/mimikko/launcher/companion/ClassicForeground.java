@@ -385,8 +385,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         return !closed && started && resumed && observer != null && !activity.isFinishing()
                 && !activity.isDestroyed() && mount.isAttachedToWindow()
                 && source != null && source == last && source.visit == this
-                && source.snapshot == ClassicReadiness.current()
-                && CompanionDisplayControls.showsCharacter(settings);
+                && source.snapshot == ClassicReadiness.current();
     }
 
     private boolean owns(Slot candidate) { return slot == candidate && window(); }

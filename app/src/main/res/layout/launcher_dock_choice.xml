@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ordinary document chooser; the local comparison overlays the same two view IDs. -->
+<!-- Ordinary choice; the local art comparison overlays the same two view IDs. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="0dp"
     android:layout_height="wrap_content"
@@ -14,6 +14,7 @@
 
     <ImageView
         android:id="@id/launcher_dock_art"
+        android:background="@drawable/launcher_dock_sample_plate"
         android:layout_width="67dp"
         android:layout_height="67dp"
         android:importantForAccessibility="no" />

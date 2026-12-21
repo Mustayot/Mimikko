@@ -327,9 +327,13 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         }
     }
 
-    private boolean canPrepareClassic() {
-        return !disposed && isAttachedToWindow() && resumed && showCharacter()
+    private boolean originalHomeOwner() {
+        return !disposed && isAttachedToWindow() && resumed
                 && !(BuildConfig.DEBUG && settings.getBoolean(OMIT, false));
+    }
+
+    private boolean canPrepareClassic() {
+        return originalHomeOwner() && showCharacter();
     }
 
     private void prepareClassic() { prepareClassic(null); }
@@ -397,15 +401,23 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         }
     }
 
-    /** True only for the attached original catalog. The fixture deck is not a wardrobe. */
+    private ClassicReadiness.Snapshot admittedOriginalAttachment() {
+        // Only accepted first-window attachments occupy classic; startup and candidate are trials.
+        ClassicAttachment accepted = classic;
+        return accepted != null && !accepted.playback.session.closed()
+                && accepted.snapshot == ClassicReadiness.current() && accepted.snapshot.wardrobe() != null
+                ? accepted.snapshot : null;
+    }
+
+    /** True only for the attached, enabled original Home catalog. */
     public boolean hasClassicWardrobe() {
-        return canPrepareClassic() && classic != null
-                && !classic.playback.session.closed() && classic.snapshot == ClassicReadiness.current()
-                && classic.snapshot.wardrobe() != null;
+        return canPrepareClassic() && admittedOriginalAttachment() != null;
     }
 
     ClassicReadiness.Snapshot presentedForegroundRole() {
-        return hasClassicWardrobe() ? classic.snapshot : null;
+        // "Show on desktop" pauses Home's view, not a dedicated visit. Offer only the
+        // previously admitted current binding, not an unproved preparation or a fixture.
+        return originalHomeOwner() ? admittedOriginalAttachment() : null;
     }
 
     /** Service/assistant entry point. Keep the caller's unavailable state when no catalog qualifies. */

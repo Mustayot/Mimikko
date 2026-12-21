@@ -117,11 +117,11 @@ final class OriginalCheckInProbe {
         rules.positive.accept(rules, 0);
         click(button(board, R.string.check_in_records));
         AlertDialog records = AlertDialog.latest;
-        records.positive.accept(records, 0);
+        click(button(records, R.string.check_in_older));
         AlertDialog older = AlertDialog.latest;
         require(older != records && board.isShowing(), "records did not page over same board");
-        records.negative.accept(records, 0);
-        older.negative.accept(older, 0);
+        click(button(records, R.string.check_in_back));
+        click(button(older, R.string.check_in_back));
         require(!older.isShowing() && board.isShowing(), "records return");
         click(button(board, R.string.checkin_makeup));
         AlertDialog month = AlertDialog.latest;

@@ -15,6 +15,7 @@ mkdir "$classes"
 java -m jdk.compiler/com.sun.tools.javac.Main -proc:none -source 8 -target 8 -Xlint:-options -encoding UTF-8 -cp "$api" -d "$classes" \
     "$here/ClassicHomePlayback.java" "$here/ProbeSpeech.java" "$here/SmokeActivity.java" "$here/SmokeRunner.java" "$here/SyntheticPack.java" \
     "$prod/ClassicActions.java" "$prod/ClassicActionTiming.java" "$prod/ClassicAppearance.java" \
+    "$prod/ClassicDisplayedFrame.java" \
     "$prod/ClassicFrame.java" "$prod/ClassicGaze.java" "$prod/ClassicGeometry.java" "$prod/ClassicVoiceProfile.java" "$prod/ClassicGesture.java" "$prod/ClassicPower.java" "$prod/ClassicConnectivity.java" \
     "$prod/ClassicGlWindow.java" "$prod/ClassicHitAreas.java" "$prod/ClassicMotionState.java" \
     "$prod/ClassicPack.java" "$prod/ClassicVisualPack.java" "$prod/ClassicPlaybackProof.java" "$prod/ClassicVerifiedFiles.java" \

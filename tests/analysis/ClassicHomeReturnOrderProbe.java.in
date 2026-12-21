@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 final class ClassicHomeReturnOrderProbe {
     static final class Clock implements ClassicSession.Timer {
@@ -87,7 +88,7 @@ final class ClassicHomeReturnOrderProbe {
         ClassicHomeReturnOrderProbe returning = new ClassicHomeReturnOrderProbe(true, "morning_resume");
         returning.show();
         returning.clock.advance(); // Idle can be dequeued before the first actual texture update.
-        returning.playback.activityFrame(() -> true, false);
+        returning.playback.activityFrame(() -> true, false, () -> { throw new AssertionError("masked sampled"); });
         returning.clock.advance();
         require(returning.voices.isEmpty(), "a held or masked texture admitted activity");
         returning.frame();
@@ -105,7 +106,7 @@ final class ClassicHomeReturnOrderProbe {
         changed.show();
         changed.playback.outfitApplied(before, after, changed.window.lease());
         require(changed.voices.isEmpty(), "DRESSUP_ACCEPTED_TRANSPARENT_TRIAL " + changed.voices);
-        changed.playback.activityFrame(() -> true, false);
+        changed.playback.activityFrame(() -> true, false, () -> { throw new AssertionError("masked sampled"); });
         require(changed.voices.isEmpty(), "masked pose played outfit cue");
         changed.presentable = false;
         changed.frame();
@@ -117,6 +118,22 @@ final class ClassicHomeReturnOrderProbe {
         changed.clock.advance();
         changed.clock.advance();
         require(changed.voices.equals(Arrays.asList("dressup", "idle")), "outfit replayed or idle missing");
+
+        ClassicHomeReturnOrderProbe late = new ClassicHomeReturnOrderProbe(true, null);
+        late.show();
+        late.playback.outfitApplied(before, after, late.window.lease());
+        late.playback.activityFrame(() -> true, true, () -> ClassicDisplayedFrame.Result.WAIT);
+        require(late.voices.isEmpty(), "renderer geometry alone admitted wardrobe playback");
+        late.frame();
+        require(late.voices.equals(Collections.singletonList("dressup")), "later witnessed frame did not consume cue");
+
+        ClassicHomeReturnOrderProbe unavailable = new ClassicHomeReturnOrderProbe(true, null);
+        unavailable.show();
+        unavailable.playback.outfitApplied(before, after, unavailable.window.lease());
+        unavailable.playback.activityFrame(() -> true, true, () -> ClassicDisplayedFrame.Result.UNAVAILABLE);
+        unavailable.clock.advance();
+        unavailable.frame();
+        require(unavailable.voices.equals(Collections.singletonList("idle")), "optional proof failure stopped idle or replayed cue");
 
         ClassicHomeReturnOrderProbe priority = new ClassicHomeReturnOrderProbe(true, "morning_resume");
         priority.show();
@@ -150,17 +167,17 @@ final class ClassicHomeReturnOrderProbe {
         // Use real action selection and unequal priorities: early charging suppresses the greeting.
         ClassicHomeReturnOrderProbe sensorHome = new ClassicHomeReturnOrderProbe(true, "morning_resume");
         sensorHome.show();
-        sensorHome.playback.activityFrame(() -> true, false);
+        sensorHome.playback.activityFrame(() -> true, false, () -> { throw new AssertionError("masked sampled"); });
         sensorHome.playback.power.connect();
         if (sensorHome.playback.shake.owned != null) sensorHome.playback.shake.sample();
-        sensorHome.playback.activityFrame(() -> true, false);
+        sensorHome.playback.activityFrame(() -> true, false, () -> { throw new AssertionError("masked sampled"); });
         require(sensorHome.voices.isEmpty() && sensorHome.playback.shake.owned == null,
                 "HIDDEN_HOME_ACTION " + sensorHome.voices);
         sensorHome.frame();
         require(sensorHome.voices.equals(Collections.singletonList("morning_resume")), "lost real first return");
         sensorHome.playback.power.connect();
         require(sensorHome.voices.equals(Arrays.asList("morning_resume", "charging")), "visible power missing");
-        sensorHome.playback.activityFrame(() -> true, false);
+        sensorHome.playback.activityFrame(() -> true, false, () -> { throw new AssertionError("masked sampled"); });
         require(!sensorHome.playback.power.subscribed() && sensorHome.playback.shake.owned == null,
                 "covered Home still observed sensors or power");
         sensorHome.playback.power.connect();
@@ -197,7 +214,7 @@ final class ClassicHomeReturnOrderProbe {
         revoked.clock.advance();
         require(revoked.voices.isEmpty(), "covered window admitted sound");
         revoked.presentable = true;
-        revoked.playback.activityFrame(() -> false, true);
+        revoked.playback.activityFrame(() -> false, true, () -> { throw new AssertionError("retired sampled"); });
         revoked.clock.advance();
         require(revoked.voices.isEmpty(), "retired window admitted sound");
         revoked.frame();
@@ -224,7 +241,7 @@ final class ClassicHomeReturnOrderProbe {
         page.frame();
         require(page.playback.shake.owned == null && oldTilt.degrees(40) == 0f, "old pose survived cover");
         page.presentable = true;
-        page.playback.activityFrame(() -> true, false);
+        page.playback.activityFrame(() -> true, false, () -> { throw new AssertionError("masked sampled"); });
         require(page.playback.shake.owned == null, "held first swap acquired input");
         page.frame();
         require(page.playback.shake.owned != null && page.playback.shake.motion.tilt != oldTilt,
@@ -234,7 +251,7 @@ final class ClassicHomeReturnOrderProbe {
 
         ClassicHomeReturnOrderProbe connected = new ClassicHomeReturnOrderProbe(true, null);
         connected.show();
-        connected.playback.activityFrame(() -> true, false);
+        connected.playback.activityFrame(() -> true, false, () -> { throw new AssertionError("masked sampled"); });
         require(connected.playback.network.order == null, "masked Home registered network cues");
         connected.frame();
         connected.playback.network.order.accept(ClassicConnectivity.Action.WIFI_ON);
@@ -271,7 +288,7 @@ final class ClassicHomeReturnOrderProbe {
         }
     }
 
-    void frame() { playback.activityFrame(() -> true, true); }
+    void frame() { playback.activityFrame(() -> true, true, () -> ClassicDisplayedFrame.Result.VISIBLE); }
 }
 
 final class ClassicHomePlayback {
@@ -375,3 +392,5 @@ final class ClassicReadiness {
         ClassicAppearance appearance() { return look; }
     }
 }
+
+final class ClassicDisplayedFrame { enum Result { WAIT, VISIBLE, UNAVAILABLE } }

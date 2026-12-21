@@ -19,11 +19,12 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
         playback = (COMPANION / "ClassicHomePlayback.java").read_text(encoding="utf-8")
         surface = (COMPANION / "ClassicSurface.java").read_text(encoding="utf-8")
         update = method(surface, "public void onSurfaceTextureUpdated(")
-        self.assertIn("BooleanSupplier inputWindow = Graphics.LOOP.inputWindow(target);", update)
-        self.assertIn("playback.activityFrame(target.lease(), inputWindow != null);", update)
+        self.assertIn("BooleanSupplier inputWindow = Graphics.LOOP.inputWindow(presentation);", update)
+        self.assertIn("owner.activityFrame(presentation.lease(), inputWindow != null,", update)
+        self.assertIn("displayedOutfit(scene, surface, presentation, owner, inputWindow)", update)
         # The isolated device harness compiles the actual ClassicSurface against this peer.
         smoke = ROOT / "experiments/classic-runtime/device-smoke/ClassicHomePlayback.java"
-        self.assertIn("void activityFrame(BooleanSupplier window, boolean unmasked)",
+        self.assertIn("void activityFrame(BooleanSupplier window, boolean unmasked,",
                       smoke.read_text(encoding="utf-8"))
         fields = "\n".join(line for line in playback.splitlines()
                            if line.strip() in ("private boolean idleFrameReady;", "private Runnable pendingOutfit;"))

@@ -71,6 +71,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private ClassicPerformer.Presentation target;
     private SurfaceTexture texture;
     private Scene trackingScene;
+    private boolean openedScene;
     private int width, height;
     private boolean released;
     private Consumer<BooleanSupplier> workspaceWindow;
@@ -154,8 +155,21 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public void acceptPresentation(BooleanSupplier presented) {
         if (!holdPresentation || !presented.getAsBoolean()) return;
+        Scene candidate = trackingScene;
+        // Only the first scene of a fresh View was sealed before any visible swap.
+        // A resized/replaced scene cannot prove this cue's replacement provenance.
+        if (candidate != null && candidate.firstHeld) {
+            try {
+                candidate.outfitFrame = new ClassicDisplayedFrame(this, candidate.surface);
+            } catch (RuntimeException | LinkageError unavailable) {
+                candidate.outfitFrame = null;
+            }
+        }
         holdPresentation = false;
-        if (!Graphics.LOOP.accept(target, presented)) holdPresentation = true;
+        if (!Graphics.LOOP.accept(target, presented)) {
+            holdPresentation = true;
+            if (candidate != null) candidate.outfitFrame = null;
+        }
     }
     @Override public void bind(ClassicHomePlayback owner) {
         playback = owner;
@@ -167,7 +181,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private void open() {
         if (released || texture == null || target == null || width < 1 || height < 1) return;
         if (position != null) position.start();
-        trackingScene = new Scene(texture, width, height);
+        trackingScene = new Scene(texture, width, height, !openedScene && holdPresentation);
+        openedScene = true;
         Graphics.LOOP.start(target, trackingScene,
                 motion.restore(SystemClock::elapsedRealtime), failed, holdPresentation);
     }
@@ -241,13 +256,28 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) {
         if (surface != texture || target == null || playback == null) return;
+        Scene scene = trackingScene;
+        if (scene != null && scene.outfitFrame != null && scene.outfitFrame.reading()) return;
         if (position != null && position.ownsStream() && !playback.canTrackPose()) cancelGesture();
         if (trackingScene != null && trackingScene.point != null && !playback.canTrackPose()) clearLook();
-        Scene scene = trackingScene;
-        BooleanSupplier inputWindow = Graphics.LOOP.inputWindow(target);
+        ClassicHomePlayback owner = playback;
+        ClassicPerformer.Presentation presentation = target;
+        BooleanSupplier inputWindow = Graphics.LOOP.inputWindow(presentation);
         if (workspaceWindow != null) workspaceWindow.accept(inputWindow);
-        playback.activityFrame(target.lease(), inputWindow != null);
-        if (scene != null && scene == trackingScene && !holdPresentation) scene.tilt = playback.tilt();
+        if (playback != owner || target != presentation || texture != surface) return;
+        owner.activityFrame(presentation.lease(), inputWindow != null,
+                () -> displayedOutfit(scene, surface, presentation, owner, inputWindow));
+        if (scene != null && scene == trackingScene && !holdPresentation) scene.tilt = owner.tilt();
+    }
+
+    private ClassicDisplayedFrame.Result displayedOutfit(Scene scene, SurfaceTexture surface,
+            ClassicPerformer.Presentation presentation, ClassicHomePlayback owner, BooleanSupplier inputWindow) {
+        if (scene == null || scene.outfitFrame == null || inputWindow == null) {
+            return ClassicDisplayedFrame.Result.UNAVAILABLE;
+        }
+        return scene.outfitFrame.update(() -> trackingScene == scene && texture == surface
+                && scene.surface == surface && target == presentation && playback == owner
+                && !holdPresentation && inputWindow.getAsBoolean());
     }
 
     private void clearLook() { if (trackingScene != null) trackingScene.point = null; }
@@ -427,16 +457,19 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private final class Scene implements ClassicRenderLoop.Scene {
         private final SurfaceTexture surface;
         private final int w, h;
+        private final boolean firstHeld;
+        private ClassicDisplayedFrame outfitFrame; // UI only.
         private ClassicGlWindow window;
         private GL10 gl;
         private Model model;
         volatile ClassicShake.Tilt tilt;
         volatile LookPoint point; // Latest sample, no queued MOVE work surviving this window.
 
-        Scene(SurfaceTexture surface, int w, int h) {
+        Scene(SurfaceTexture surface, int w, int h, boolean firstHeld) {
             this.surface = surface;
             this.w = w;
             this.h = h;
+            this.firstHeld = firstHeld;
         }
 
         @Override public void open() {

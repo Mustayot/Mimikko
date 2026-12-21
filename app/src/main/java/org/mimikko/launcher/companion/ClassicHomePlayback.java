@@ -13,6 +13,7 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /** UI entry for a loaded surface. No production provider is selected by this build. */
 final class ClassicHomePlayback {
@@ -178,22 +179,25 @@ final class ClassicHomePlayback {
     // Home-only activity cues. The Assistant page may own motion input separately.
     boolean usesL3Activities() { return power != null; }
 
-    void activityFrame(BooleanSupplier window, boolean unmasked) {
+    void activityFrame(BooleanSupplier window, boolean unmasked, Supplier<ClassicDisplayedFrame.Result> displayed) {
         if (shake == null) return;
         boolean ordinaryHome = usesL3Activities();
         // Presentation can be current while its held first swap is still transparent.
         // A battery or shake order there can preempt the first visible Home greeting.
         BooleanSupplier live = () -> unmasked
                 && window.getAsBoolean() && performer.canDispatch();
-        if (ordinaryHome && !idleFrameReady && live.getAsBoolean()) {
-            // Keep the original resume-before-idle order; the held initial swap is not eligible.
-            home.returnInput.frame(home.getContext(), performer);
-            if (live.getAsBoolean()) {
-                Runnable outfit = pendingOutfit;
-                pendingOutfit = null;
-                if (outfit != null) outfit.run();
+        if (ordinaryHome && live.getAsBoolean()) {
+            // Keep original return ordering even when proving optional outfit feedback fails.
+            if (!idleFrameReady) home.returnInput.frame(home.getContext(), performer);
+            Runnable outfit = pendingOutfit;
+            if (live.getAsBoolean() && outfit != null) {
+                ClassicDisplayedFrame.Result frame = displayed.get();
+                if (outfit == pendingOutfit && frame != ClassicDisplayedFrame.Result.WAIT) {
+                    pendingOutfit = null;
+                    if (frame == ClassicDisplayedFrame.Result.VISIBLE && live.getAsBoolean()) outfit.run();
+                }
             }
-            if (live.getAsBoolean()) {
+            if (!idleFrameReady && live.getAsBoolean()) {
                 idleFrameReady = true;
                 performer.refreshPresentation();
             }

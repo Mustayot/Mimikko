@@ -321,17 +321,30 @@ measurement of original display/audio onset.
 
 The native selection path still commits only its exact held trial
 frame, but that buffer is transparent. Its replacement owner now
-offers the outfit cue only after the first current unmasked Home
-texture update, after a possible Home-return cue and before default
-idle or sensor-triggered actions. It uses the existing action selector
-and priorities. Changing only the color, changing roles, a revoked
-window, a pause, malformed settings or a declined request do not play
-or replay this cue. No UI setting, media receipt, session policy or
-selected apparel is modified by the notification.
+offers the outfit cue only when the current TextureView has consumed a
+new, provably nontransparent buffer from that replacement. The view's
+first scene must have opened held; capture its consumed timestamp at
+held-frame acceptance, before exposing an unmasked swap. A later update
+needs a strictly newer timestamp and two matching 48×48 copies with
+both clear and nonzero-alpha pixels. Each copy rechecks the exact
+window, texture and timestamp. Producer geometry alone, a delayed
+pre-commit callback, a transparent swap or an opaque fallback cannot
+qualify. Bound proof to three readback attempts during at most eight
+eligible updates. The renderer is never blocked on this cue; if
+verification is late, normal idle has already been allowed to start.
+
+A Home-return cue is offered first. Outfit feedback uses the existing
+action selector and priorities; it requests admission before same-frame
+idle and sensors when a proof exists. Changing only the color, changing
+roles, a revoked window, pause, malformed settings or a declined request
+do not play or replay it. No UI setting, receipt or selected apparel is
+modified by the notification.
 
 The [Home scheduling probe](../../tests/ci/test_classic_home_return_order.py)
 exercises the real action scheduler with synthetic orders and surfaces.
 The old callback emitted `dressup` on a transparent swap; the candidate
-waits for the live update, respects the optional setting and retires
-the cue instead of replaying it. Physical display/audio onset and paired
-official 2.7.6 remain **NOT_RUN**.
+waits for the consumed-layer witness, respects the optional setting and
+retires the cue instead of replaying it. The [displayed-frame probe](../../tests/ci/test_classic_displayed_frame.py)
+uses the actual adapter with Android signature peers to separate draw,
+swap notification and TextureView consumption. Physical display/audio
+onset and paired official 2.7.6 remain **NOT_RUN**.

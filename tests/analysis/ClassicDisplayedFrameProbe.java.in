@@ -1,0 +1,109 @@
+package org.mimikko.launcher.companion;
+import android.graphics.SurfaceTexture;
+import android.view.TextureView;
+import java.util.function.BooleanSupplier;
+
+final class ClassicDisplayedFrameProbe extends TextureView {
+    static class ClassicPerformer { static final class Presentation {} }
+    static class ClassicHomePlayback {}
+    static class Scene {
+        final SurfaceTexture surface;
+        final ClassicDisplayedFrame outfitFrame;
+        Scene(ClassicDisplayedFrameProbe view) {
+            surface = view.texture;
+            outfitFrame = new ClassicDisplayedFrame(view, surface);
+        }
+    }
+    Scene trackingScene;
+    final ClassicPerformer.Presentation target = new ClassicPerformer.Presentation();
+    final ClassicHomePlayback playback = new ClassicHomePlayback();
+    boolean holdPresentation;
+    boolean runLive = true;
+
+    // SURFACE_ADAPTER
+
+    ClassicDisplayedFrame.Result received() {
+        return displayedOutfit(trackingScene, texture, target, playback, () -> runLive);
+    }
+
+    static ClassicDisplayedFrameProbe committed(long stamp) {
+        ClassicDisplayedFrameProbe view = new ClassicDisplayedFrameProbe();
+        view.texture.timestamp = stamp;
+        view.trackingScene = new Scene(view);
+        return view;
+    }
+
+    static int checked;
+    static void check(boolean condition, String report) {
+        if (!condition) throw new AssertionError(report);
+        checked++;
+    }
+
+    public static void main(String[] args) {
+        var display = committed(10);
+        display.kind = 1; // The same texture still consumes an old visible layer.
+        check(display.received() == ClassicDisplayedFrame.Result.WAIT && display.reads == 0, "pre-commit visible buffer");
+        display.kind = 0;
+        display.texture.timestamp = 11; // Old delayed callback after the producer already drew unmasked.
+        check(display.received() == ClassicDisplayedFrame.Result.WAIT && display.reads == 2, "transparent draw accepted");
+        check(display.received() == ClassicDisplayedFrame.Result.WAIT && display.reads == 2, "duplicate latch reread");
+        display.kind = 1;
+        display.texture.timestamp = 12;
+        check(display.received() == ClassicDisplayedFrame.Result.VISIBLE && display.reads == 4
+                && display.last.recycled, "replacement never proved a stable consumed layer");
+        check(display.received() == ClassicDisplayedFrame.Result.UNAVAILABLE && display.reads == 4, "proof replayed");
+
+        var coalesced = committed(50);
+        coalesced.kind = 1;
+        coalesced.texture.timestamp = 51;
+        coalesced.during = () -> {
+            check(coalesced.trackingScene.outfitFrame.reading(), "nested capture not marked busy");
+            coalesced.texture.timestamp = 52;
+        };
+        check(coalesced.received() == ClassicDisplayedFrame.Result.WAIT && coalesced.reads == 1,
+                "latch changed during read, despite matching apparent pixels");
+        coalesced.during = () -> {};
+        check(coalesced.received() == ClassicDisplayedFrame.Result.VISIBLE && coalesced.reads == 3,
+                "current coalesced latch not independently proven");
+
+        for (int kind : new int[]{0, 2, 3}) {
+            var bad = committed(1);
+            bad.kind = kind;
+            for (int attempt = 2; attempt <= 4; attempt++) {
+                bad.texture.timestamp = attempt;
+                check(bad.received() == (attempt == 4 ? ClassicDisplayedFrame.Result.UNAVAILABLE
+                        : ClassicDisplayedFrame.Result.WAIT), "invalid or unsupported bitmap: " + kind);
+            }
+            bad.texture.timestamp = 5;
+            check(bad.received() == ClassicDisplayedFrame.Result.UNAVAILABLE && bad.reads == 6,
+                    "probe kept copying beyond fixed budget");
+        }
+
+        var foreign = committed(1);
+        foreign.kind = 1;
+        foreign.texture.timestamp = 3;
+        Scene retired = foreign.trackingScene;
+        foreign.trackingScene = new Scene(foreign);
+        check(foreign.displayedOutfit(retired, foreign.texture, foreign.target, foreign.playback, () -> true)
+                == ClassicDisplayedFrame.Result.UNAVAILABLE && foreign.reads == 0, "retired scene obtained proof");
+        foreign.texture = new SurfaceTexture();
+        foreign.texture.timestamp = 4;
+        check(foreign.received() == ClassicDisplayedFrame.Result.UNAVAILABLE && foreign.reads == 0,
+                "different SurfaceTexture reused old proof");
+
+        var revoked = committed(2);
+        revoked.kind = 1;
+        revoked.texture.timestamp = 3;
+        revoked.during = () -> revoked.runLive = false;
+        check(revoked.received() == ClassicDisplayedFrame.Result.WAIT && revoked.reads == 1
+                && revoked.last.recycled, "a lost window completed readback");
+        check(revoked.received() == ClassicDisplayedFrame.Result.UNAVAILABLE && revoked.reads == 1,
+                "dead window kept reading");
+
+        var noStamp = committed(0);
+        for (int i = 0; i < 7; i++) check(noStamp.received() == ClassicDisplayedFrame.Result.WAIT, "zero stamp");
+        check(noStamp.received() == ClassicDisplayedFrame.Result.UNAVAILABLE && noStamp.reads == 0,
+                "unsupported stamp did not stop");
+        System.out.println("Consumed frame controls: " + checked);
+    }
+}

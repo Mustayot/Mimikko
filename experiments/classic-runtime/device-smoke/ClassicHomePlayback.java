@@ -33,7 +33,8 @@ final class ClassicHomePlayback {
         return performer.hit(input);
     }
 
-    void activityFrame(BooleanSupplier window, boolean unmasked) {} // This smoke never installs Android activity inputs.
+    void activityFrame(BooleanSupplier window, boolean unmasked,
+            java.util.function.Supplier<ClassicDisplayedFrame.Result> displayed) {} // This smoke never installs Android activity inputs.
 
     ClassicShake.Tilt tilt() { return null; }
 

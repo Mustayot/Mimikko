@@ -23,15 +23,17 @@
 
 L3 [Live2dView.onSingleTapConfirmed](../../reference/source/com/mimikko/live2d/view/Live2dView.java)
 asks the [manager](../../reference/source/com/mimikko/live2d/view/a.java) to hit-test its current
-model, not to replay old poses. The qualified Classic renderer now keeps only the latest
-completed swap's hit geometry waiting for the UI per window. If the face moves or the
-newest frame has no geometry, a queued confirmation no longer triggers the old face.
-This does not skip a graphics draw, shorten an action, or change flicks captured on MOVE.
+model, not to replay old poses. The qualified Classic renderer keeps one latest completed
+swap per window and coalesces UI notifications. Once the live window's first unmasked hit
+frame is published, input reads the exact run's latest immutable snapshot even if its UI
+notification is still queued. A moved or missing hit area cannot react at its old location.
+This does not skip a graphics draw, shorten an action, or re-resolve flicks captured on MOVE.
 A held transparent trial still requires its own acceptance and unmasked publication.
 
 [Host render-loop regressions](../../app/src/test/java/org/mimikko/launcher/companion/ClassicRenderLoopTest.java)
-interleave delayed UI confirmation with moving or absent synthetic face geometry. This
-checks swap-to-input delivery, not what frame a physical compositor presented or whether
+interleave delayed confirmation with moving or absent synthetic face geometry, including
+confirmation queued ahead of frame delivery, and reject stale gestures and masked trials.
+This checks swap-to-input delivery, not what frame a physical compositor presented or whether
 an original motion/voice played. Android latency, paired 2.7.6 and real assets: NOT_RUN.
 
 ## Ended speech on a replacement window

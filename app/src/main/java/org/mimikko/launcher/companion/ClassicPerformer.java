@@ -13,7 +13,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
     /** One resume interval. The graphics owner publishes swaps from the current window on UI. */
     static final class Presentation {
         private final BiConsumer<Presentation, Boolean> windowChanged;
-        private ClassicFrame frame;
+        private Supplier<ClassicFrame> hitFrame;
         private volatile BooleanSupplier window;
 
         Presentation(BiConsumer<Presentation, Boolean> windowChanged) {
@@ -27,15 +27,25 @@ final class ClassicPerformer implements ClassicSession.Backend {
         boolean accepts(int gesture, float x, float y) { return actionAt(gesture, x, y) != null; }
 
         boolean canTrack(float x, float y) {
-            return visible() && frame != null && frame.contains(x, y);
+            ClassicFrame frame = currentHitFrame();
+            return frame != null && frame.contains(x, y);
         }
 
         String actionAt(int gesture, float x, float y) {
-            return visible() && frame != null ? frame.actionAt(gesture, x, y) : null;
+            ClassicFrame frame = currentHitFrame();
+            return frame == null ? null : frame.actionAt(gesture, x, y);
+        }
+
+        private ClassicFrame currentHitFrame() {
+            return visible() && hitFrame != null ? hitFrame.get() : null;
         }
 
         void present(ClassicFrame current, BooleanSupplier live) {
-            frame = current;
+            presentWindow(live, () -> current);
+        }
+
+        void presentWindow(BooleanSupplier live, Supplier<ClassicFrame> pose) {
+            hitFrame = pose;
             if (window == live) return;
             window = live;
             windowChanged.accept(this, true);
@@ -53,7 +63,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
         }
 
         void lost() {
-            frame = null;
+            hitFrame = null;
             if (window == null) return;
             window = null;
             windowChanged.accept(this, false);

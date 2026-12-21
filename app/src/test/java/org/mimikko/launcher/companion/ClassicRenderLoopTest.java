@@ -91,12 +91,7 @@ public final class ClassicRenderLoopTest {
         int[] drawn = {0};
         start(first, new Scene("moving") {
             @Override public ClassicFrame draw() {
-                int x = (++drawn[0] == 1) ? 1 : 10;
-                return new ClassicFrame(new ClassicHitAreas(Collections.singletonList(
-                        ClassicHitAreas.Region.fromVertices(ClassicHitAreas.TAP, "tap_face", 16, 16,
-                                new float[] {x, 2, x + 2, 4}))),
-                        new float[] {.125f, 0, 0, 0, 0, -.125f, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1},
-                        16, 16);
+                return faceAt(++drawn[0] == 1 ? 1 : 10);
             }
         });
         drain(gl); drain(ui);
@@ -115,6 +110,81 @@ public final class ClassicRenderLoopTest {
         int queued = ui.size();
         drain(ui);
         assertEquals(2, queued); // One geometry callback plus the independent confirmation.
+    }
+
+    @Test public void queuedTapBeforePublicationReadsLatestSwappedFaceRatherThanOldGeometry() {
+        int[] faceX = {1};
+        start(first, new Scene("moving") {
+            @Override public ClassicFrame draw() { return faceAt(faceX[0]); }
+        });
+        drain(gl);
+        drain(ui);
+        ClassicGesture.Hit oldPoint = ClassicGesture.begin(first, 2, 3, 8).up(first);
+        ClassicGesture.Hit newPoint = ClassicGesture.begin(first, 11, 3, 8).up(first);
+        assertEquals("tap_face", oldPoint.action(first));
+        assertNull(newPoint.action(first));
+        ui.add(() -> {
+            assertNull(oldPoint.action(first));
+            assertEquals("tap_face", newPoint.action(first));
+        });
+        faceX[0] = 10;
+        for (int i = 0; i < 65; i++) frames.remove().run();
+        assertEquals(2, ui.size());
+        ui.remove().run(); // Confirmation was queued before the geometry delivery.
+        drain(ui);
+    }
+
+    @Test public void queuedTapBeforeNullPublicationCannotReusePreviousFrame() {
+        boolean[] touchable = {true};
+        start(first, new Scene("moving") {
+            @Override public ClassicFrame draw() { return touchable[0] ? faceAt(1) : null; }
+        });
+        drain(gl);
+        drain(ui);
+        ClassicGesture.Hit gesture = ClassicGesture.begin(first, 2, 3, 8).up(first);
+        ui.add(() -> {
+            assertNull(gesture.action(first));
+            assertNull(ClassicGesture.begin(first, 2, 3, 8));
+            assertNull(loop.inputWindow(first));
+        });
+        touchable[0] = false;
+        frames.remove().run();
+        assertEquals(2, ui.size());
+        ui.remove().run();
+        drain(ui);
+    }
+
+    @Test public void replacementAndHeldTrialCannotLendGeometryToAnOldGesture() {
+        start(first, new Scene("old"));
+        drain(gl);
+        drain(ui);
+        ClassicGesture.Hit old = ClassicGesture.begin(first, 2, 3, 8).up(first);
+        frames.remove().run(); // The retired run has its own pending delivery.
+        loop.start(first, new Scene("held"), ignored -> {}, error, true);
+        drain(gl);
+        assertNull(old.action(first));
+        assertNull(ClassicGesture.begin(first, 2, 3, 8));
+        ui.remove().run(); // Stale delivery cannot restore either an old hit or its lease.
+        assertFalse(first.visible());
+        drain(ui);
+        assertTrue(first.visible()); // Trial can still certify its successful masked swap.
+        assertNull(ClassicGesture.begin(first, 2, 3, 8));
+        assertNull(loop.inputWindow(first));
+        assertTrue(loop.accept(first, first.lease()));
+        drain(gl);
+        assertNull(ClassicGesture.begin(first, 2, 3, 8)); // No unmasked UI publication yet.
+        assertNull(loop.inputWindow(first));
+        drain(ui);
+        assertNull(old.action(first));
+        assertEquals("tap_face", ClassicGesture.begin(first, 2, 3, 8).up(first).action(first));
+    }
+
+    private static ClassicFrame faceAt(int x) {
+        return new ClassicFrame(new ClassicHitAreas(Collections.singletonList(
+                ClassicHitAreas.Region.fromVertices(ClassicHitAreas.TAP, "tap_face", 16, 16,
+                        new float[] {x, 2, x + 2, 4}))),
+                new float[] {.125f, 0, 0, 0, 0, -.125f, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1},
+                16, 16);
     }
 
     @Test public void noHitFrameInvalidatesPendingGeometryAndNextLiveFrameCanPublish() {

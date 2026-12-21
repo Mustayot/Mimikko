@@ -8,6 +8,8 @@ import android.util.TypedValue;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.android.launcher3.R;
+
 /** Read-only private classic document. Only local resource text and section indices enter here. */
 final class GuideAgreement {
     private GuideAgreement() {}

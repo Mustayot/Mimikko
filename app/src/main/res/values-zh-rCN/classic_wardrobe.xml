@@ -3,6 +3,7 @@
     <string name="classic_role_chooser_title">助手切换</string>
     <string name="classic_role_current">当前助手</string>
     <string name="classic_role_use">选择</string>
+    <string name="classic_role_preparing">正在准备…</string>
     <string name="classic_role_active">任职中</string>
     <string name="classic_role_status">%1$s，%2$s</string>
     <string name="classic_role_changed">已切换助手</string>

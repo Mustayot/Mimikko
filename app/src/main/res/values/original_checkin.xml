@@ -13,4 +13,7 @@
     <string name="checkin_local_success">Check-in recorded</string>
     <string name="checkin_local_result">Mimikko check-in recorded on this device: %1$s</string>
     <string name="checkin_share_date">Share date</string>
+    <string name="checkin_makeup_checking">Checking the make-up record…</string>
+    <string name="checkin_makeup_unconfirmed">The latest calendar could not be confirmed. Refresh reads the record without submitting again.</string>
+    <string name="checkin_makeup_refresh">Refresh calendar</string>
 </resources>

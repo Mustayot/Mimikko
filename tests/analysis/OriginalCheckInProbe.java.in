@@ -23,7 +23,7 @@ final class OriginalCheckInProbe {
         Clock clock = Clock.fixed(Instant.parse("2026-02-06T12:00:00Z"), ZoneOffset.UTC);
         final Set<Long> stamps = new HashSet<>();
         int writes;
-        boolean hideInRefresh, differentReceipt;
+        boolean hideInRefresh, differentReceipt, rejectMakeup;
         LocalDate localDay() { return LocalDate.now(clock); }
         Journal journal() {
             Journal dates = new Journal(clock, 4, 4, 0, 0);
@@ -40,6 +40,7 @@ final class OriginalCheckInProbe {
             return submit(entry);
         }
         JournalTable.Receipt submit(Journal.Entry entry) {
+            if (rejectMakeup) return null;
             require(entry.kind == Journal.Kind.STAMP && journal().eligible(entry), "duplicate or invented write");
             writes++;
             stamps.add(entry.target);
@@ -56,12 +57,17 @@ final class OriginalCheckInProbe {
         final JournalDialogs journal = new JournalDialogs(context, v -> {}, v -> {});
         AlertDialog dialog;
         OriginalCheckInBoard checkInBoard;
-        boolean idle = true, defer;
+        boolean idle = true, defer, failNextRun;
         Runnable pending;
         boolean idle() { return idle; }
         <T> void run(Supplier<T> work, Consumer<T> ready) { run(work, ready, () -> {}); }
         <T> void run(Supplier<T> work, Consumer<T> ready, Runnable failed) {
-            Runnable send = () -> ready.accept(work.get());
+            Runnable send = () -> {
+                if (failNextRun) {
+                    failNextRun = false;
+                    failed.run();
+                } else ready.accept(work.get());
+            };
             if (defer) pending = send; else send.run();
         }
         /* PANEL ENTRY */
@@ -287,8 +293,238 @@ final class OriginalCheckInProbe {
                 "retired result acted on the replacement board");
     }
 
+    void resumeAfterMakeupFailure() {
+        require(openCheckIn(), "ordinary entry failed");
+        AlertDialog board = panel.dialog;
+        click(button(board, R.string.checkin_makeup));
+        AlertDialog month = AlertDialog.latest;
+        ViewPager pages = pager(month.root);
+        click(find(month.root, "‹"));
+        View january = pages.children.get(0);
+        Button date = find(january.children.get(january.children.size() - 1), "31");
+        require(date != null && date.enabled, "missing actionable January 31");
+        click(date);
+        AlertDialog consent = AlertDialog.latest;
+        panel.defer = true;
+        consent.positive.accept(consent, 0);
+        Runnable write = panel.pending;
+        require(write != null && month.isShowing() && board.isShowing() && pages.getCurrentItem() == 0,
+                "pending makeup lost its January calendar");
+        consent.positive.accept(consent, 0);
+        click(date);
+        require(panel.pending == write, "unanswered makeup accepted another submit");
+        panel.defer = false;
+        panel.failNextRun = true;
+        write.run();
+        require(month.isShowing() && pages.getCurrentItem() == 0 && panel.store.writes == 0,
+                "failed makeup left the browsed month");
+        click(date);
+        AlertDialog retry = AlertDialog.latest;
+        require(retry != consent && retry.isShowing(), "failure cannot be retried from the same month's entry");
+        retry.positive.accept(retry, 0);
+        AlertDialog fresh = AlertDialog.latest;
+        require(fresh != month && fresh.isShowing() && board.isShowing()
+                && pager(fresh.root).getCurrentItem() == 1 && panel.store.writes == 1,
+                "verified success did not refresh to the donor's latest month");
+        back(fresh);
+        require(board.isShowing(), "makeup retry lost the board");
+    }
+
+    void refreshMakeupWithoutWriting() {
+        require(openCheckIn(), "ordinary entry failed");
+        AlertDialog board = panel.dialog;
+        click(button(board, R.string.checkin_makeup));
+        AlertDialog month = AlertDialog.latest;
+        ViewPager pages = pager(month.root);
+        click(find(month.root, "‹"));
+        View january = pages.children.get(0);
+        Button day = find(january.children.get(january.children.size() - 1), "31");
+        click(day);
+        AlertDialog confirm = AlertDialog.latest;
+        panel.defer = true;
+        confirm.positive.accept(confirm, 0);
+        Runnable write = panel.pending;
+        write.run();
+        Runnable oldRead = panel.pending;
+        require(oldRead != write && panel.store.writes == 1, "the accepted stamp did not reach reread");
+        panel.defer = false;
+        panel.failNextRun = true;
+        oldRead.run();
+        Button refresh = button(month, R.string.checkin_makeup_refresh);
+        require(month.isShowing() && refresh.isShown() && pages.getCurrentItem() == 0,
+                "failed reread lost the browsed calendar or its recovery action");
+        click(day);
+        require(!confirm.isShowing() && panel.store.writes == 1 && refresh.isShown(),
+                "unresolved status permitted a second date admission");
+        refresh.focused = false;
+        click(refresh);
+        require(refresh.isShown() && panel.pending == oldRead, "unfocused recovery action was used");
+        refresh.focused = true;
+        panel.defer = true;
+        click(refresh);
+        Runnable readable = panel.pending;
+        require(readable != oldRead && !refresh.isShown(), "Refresh did not start a single new read");
+        click(refresh);
+        oldRead.run();
+        require(panel.pending == readable && month.isShowing() && panel.store.writes == 1,
+                "a duplicated refresh tap or retired read escaped its owner");
+        panel.defer = false;
+        readable.run();
+        AlertDialog updated = AlertDialog.latest;
+        require(updated != month && updated.isShowing() && board.isShowing() && panel.store.writes == 1,
+                "refresh retried the write or failed to update the calendar");
+        click(find(updated.root, "‹"));
+        View seen = pager(updated.root).children.get(0);
+        Button stamped = find(seen.children.get(seen.children.size() - 1), "31✓");
+        require(stamped != null && !stamped.enabled, "the acknowledged date was not shown");
+    }
+
+    void rejectedMakeup() {
+        require(openCheckIn(), "ordinary entry failed");
+        AlertDialog board = panel.dialog;
+        click(button(board, R.string.checkin_makeup));
+        AlertDialog month = AlertDialog.latest;
+        click(find(month.root, "‹"));
+        View january = pager(month.root).children.get(0);
+        Button chosen = find(january.children.get(january.children.size() - 1), "31");
+        chosen.keyboardFocused = true;
+        click(chosen);
+        panel.store.rejectMakeup = true;
+        AlertDialog prompt = AlertDialog.latest;
+        prompt.positive.accept(prompt, 0);
+        AlertDialog updated = AlertDialog.latest;
+        require(updated == prompt && !prompt.isShowing() && month.isShowing()
+                && pager(month.root).getCurrentItem() == 0 && panel.store.writes == 0,
+                "rejected result replaced the mounted calendar or recorded a stamp");
+        Button sameCell = find(january.children.get(january.children.size() - 1), "31");
+        require(sameCell == chosen && sameCell.enabled && chosen.focusRequests == 1,
+                "rejection did not restore the original actionable, focused cell");
+        back(month);
+        require(board.isShowing(), "return after rejected result did not keep board");
+    }
+
+    void retiredMakeup() {
+        require(openCheckIn(), "ordinary entry failed");
+        AlertDialog board = panel.dialog;
+        click(button(board, R.string.checkin_makeup));
+        AlertDialog month = AlertDialog.latest;
+        click(find(month.root, "‹"));
+        View january = pager(month.root).children.get(0);
+        click(find(january.children.get(january.children.size() - 1), "31"));
+        AlertDialog confirm = AlertDialog.latest;
+        panel.defer = true;
+        confirm.positive.accept(confirm, 0);
+        Runnable write = panel.pending;
+        back(month);
+        AlertDialog newest = AlertDialog.latest;
+        write.run();
+        require(AlertDialog.latest == newest && !month.isShowing() && board.isShowing() && panel.pending == write,
+                "closing an old calendar allowed its callbacks to reopen a route");
+        require(panel.store.writes == 1, "Back must not roll back an already accepted write");
+    }
+
+    void mismatchedMakeup() {
+        require(openCheckIn(), "ordinary entry failed");
+        click(button(panel.dialog, R.string.checkin_makeup));
+        AlertDialog month = AlertDialog.latest;
+        click(find(month.root, "‹"));
+        View january = pager(month.root).children.get(0);
+        Button chosen = find(january.children.get(january.children.size() - 1), "31");
+        chosen.keyboardFocused = true;
+        click(chosen);
+        panel.store.differentReceipt = true;
+        AlertDialog prompt = AlertDialog.latest;
+        prompt.positive.accept(prompt, 0);
+        Button nowStamped = find(january.children.get(january.children.size() - 1), "31✓");
+        require(month.isShowing() && !prompt.isShowing() && AlertDialog.latest == prompt
+                && pager(month.root).getCurrentItem() == 0 && nowStamped == chosen
+                && !nowStamped.enabled && chosen.focusRequests == 0 && panel.store.writes == 1,
+                "mismatched acknowledgement replaced the calendar or failed to reflect actual freshness");
+    }
+
+    void revisitUnresolved(boolean readFailed) {
+        require(openCheckIn(), "ordinary entry failed");
+        AlertDialog board = panel.dialog;
+        click(button(board, R.string.checkin_makeup));
+        AlertDialog month = AlertDialog.latest;
+        ViewPager januaryPager = pager(month.root);
+        click(find(month.root, "‹"));
+        View january = januaryPager.children.get(0);
+        Button prior = find(january.children.get(january.children.size() - 1), "31");
+        click(prior);
+        AlertDialog confirm = AlertDialog.latest;
+        panel.defer = true;
+        confirm.positive.accept(confirm, 0);
+        Runnable write = panel.pending;
+        require(write != null, "make-up write was not queued");
+
+        if (readFailed) {
+            write.run();
+            panel.defer = false;
+            panel.failNextRun = true;
+            panel.pending.run();
+            panel.defer = true;
+        }
+        back(month);
+        click(button(board, R.string.checkin_makeup));
+        AlertDialog reopened = AlertDialog.latest;
+        require(reopened != month && reopened.isShowing(), "Back did not reopen ordinary calendar");
+        click(find(reopened.root, "‹"));
+        View januaryAgain = pager(reopened.root).children.get(0);
+        Button guarded = find(januaryAgain.children.get(januaryAgain.children.size() - 1), "31");
+        require(guarded != null && !guarded.enabled, "reopened calendar admitted unresolved January date");
+        click(guarded);
+        require(AlertDialog.latest == reopened, "retained disabled date created a second confirmation");
+
+        Button refresh = button(reopened, R.string.checkin_makeup_refresh);
+        if (!readFailed) {
+            require(!refresh.isShown(), "calendar could refresh before the accepted write returned");
+            write.run();
+            require(refresh.isShown() && panel.pending == write,
+                    "retired write started an automatic reread or lost the refresh action");
+        }
+        require(refresh.isShown() && panel.store.writes == 1, "reopened calendar lost read-only recovery");
+        panel.defer = false;
+        click(refresh);
+        require(panel.store.writes == 1 && board.isShowing(), "read-only recovery submitted the date again");
+        AlertDialog current = AlertDialog.latest;
+        click(find(current.root, "‹"));
+        View verifiedJanuary = pager(current.root).children.get(0);
+        Button done = find(verifiedJanuary.children.get(verifiedJanuary.children.size() - 1), "31✓");
+        require(done != null && !done.enabled, "fresh read did not reflect the recorded date");
+    }
+
+    void disabledWhileWriting() {
+        require(openCheckIn(), "ordinary entry failed");
+        click(button(panel.dialog, R.string.checkin_makeup));
+        AlertDialog month = AlertDialog.latest;
+        click(find(month.root, "‹"));
+        View january = pager(month.root).children.get(0);
+        Button active = find(january.children.get(january.children.size() - 1), "31");
+        click(active);
+        AlertDialog confirm = AlertDialog.latest;
+        panel.defer = true;
+        confirm.positive.accept(confirm, 0);
+        require(!active.enabled && month.isShowing(), "eligible date remained visibly enabled while submitting");
+    }
+
     public static void main(String[] args) {
+        if (args.length != 0) {
+            OriginalCheckInProbe probe = new OriginalCheckInProbe();
+            switch (args[0]) {
+                case "rejected": probe.rejectedMakeup(); return;
+                case "read-failed": probe.revisitUnresolved(true); return;
+                case "retired-write": probe.revisitUnresolved(false); return;
+                case "in-flight": probe.disabledWhileWriting(); return;
+                default: throw new AssertionError(args[0]);
+            }
+        }
         new OriginalCheckInProbe().test();
+        new OriginalCheckInProbe().resumeAfterMakeupFailure();
+        new OriginalCheckInProbe().refreshMakeupWithoutWriting();
+        new OriginalCheckInProbe().rejectedMakeup();
+        new OriginalCheckInProbe().mismatchedMakeup();
+        new OriginalCheckInProbe().retiredMakeup();
         new OriginalCheckInProbe().shareResult(false);
         new OriginalCheckInProbe().shareResult(true);
         new OriginalCheckInProbe().rejectHiddenOrWrongReceipt(false);

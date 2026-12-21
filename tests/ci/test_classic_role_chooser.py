@@ -7,6 +7,8 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
+from test_classic_foreground_input import method
+
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "app/src/main/java/org/mimikko/launcher/companion"
@@ -94,5 +96,17 @@ class ClassicRoleChooserTest(unittest.TestCase):
                   "ClassicAppearance", "ClassicVoiceProfile", "ClassicSelectionStore"]
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "ClassicRoleChooserProbe.java"
-            source.write_text(probe.replace("$OWNERS", "\n".join(map(nested, actors))), encoding="utf-8")
+            home = (SOURCE / "HomeCompanion.java").read_text(encoding="utf-8")
+            switch = "\n".join(method(home, f) for f in (
+                "private void openAssistants(", "private void showWardrobeDialog(",
+                "private boolean startSelection(", "private void cancelWardrobe("))
+            marker = "private boolean startSelection(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option,"
+            first = home.index(marker)
+            later = home.find(marker, first + len(marker))
+            if later >= 0:
+                switch += "\n" + method(home[later:], marker)
+            if "private void rolePreparationFailed(" in home:
+                switch += "\n" + method(home, "private void rolePreparationFailed(")
+            program = probe.replace("$OWNERS", "\n".join(map(nested, actors))).replace("$HOME_SWITCH", switch)
+            source.write_text(program, encoding="utf-8")
             subprocess.run(["java", str(source)], check=True, timeout=30)

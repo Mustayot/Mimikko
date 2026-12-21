@@ -3,6 +3,7 @@
     <string name="classic_role_chooser_title">Switch assistant</string>
     <string name="classic_role_current">Current assistant</string>
     <string name="classic_role_use">Select</string>
+    <string name="classic_role_preparing">Preparing…</string>
     <string name="classic_role_active">In use</string>
     <string name="classic_role_status">%1$s, %2$s</string>
     <string name="classic_role_changed">Assistant changed</string>

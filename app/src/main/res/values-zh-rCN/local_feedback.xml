@@ -26,7 +26,8 @@
     <string name="feedback_discard">丢弃草稿</string>
     <string name="feedback_discard_confirm">删除本机草稿并清除照片预览？</string>
     <string name="feedback_pick_unavailable">没有可用的本机图片选择器。</string>
-    <string name="feedback_pick_failed">无法打开该照片，请选择可读取的图片。</string>
+    <string name="feedback_pick_failed">无法打开全部所选照片，请选择可读取的图片。</string>
+    <string name="feedback_pick_limit">照片太多，请少选几张或移除已有照片。</string>
     <string name="feedback_stale">草稿已有更新，请重新打开反馈建议查看。</string>
     <string name="feedback_save_failed">无法保存草稿，请重试。</string>
     <string name="feedback_save_uncertain">无法确认草稿是否已保存，请重新打开反馈建议查看。</string>

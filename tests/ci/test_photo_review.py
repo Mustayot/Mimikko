@@ -450,12 +450,15 @@ DOUBLES = {
     "Bitmap": """package android.graphics;
         public class Bitmap {
             public final int pixel;
+            private boolean recycled;
             public Bitmap(int pixel) { this.pixel = pixel; }
+            public void recycle() { recycled = true; }
             public enum Config { ARGB_8888 }
             public enum CompressFormat { PNG }
             public int getWidth() { return 1; }
             public int getHeight() { return 1; }
             public void getPixels(int[] out,int start,int stride,int x,int y,int w,int h) {
+                if (recycled) throw new IllegalStateException("recycled image reused");
                 out[0] = pixel;
             }
             public static Bitmap createBitmap(int[] pixels,int w,int h,Config config) {

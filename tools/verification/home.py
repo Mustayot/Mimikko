@@ -98,29 +98,31 @@ def manifest_audit(path):
     provider_audit(app)
     receivers = app.findall("receiver")
     planner = PACKAGE + ".planner.ReminderReceiver"
-    clocks = {PACKAGE + ".assistant.WeatherClock": "@xml/weather_clock",
-              PACKAGE + ".assistant.TallWeatherClock": "@xml/weather_clock_tall"}
-    expected = {planner, *clocks}
+    weather = {PACKAGE + ".assistant.WeatherClock": "@xml/weather_clock",
+               PACKAGE + ".assistant.TallWeatherClock": "@xml/weather_clock_tall",
+               PACKAGE + ".assistant.BottleInWeather": "@xml/weather_bottle_in",
+               PACKAGE + ".assistant.BottleOutWeather": "@xml/weather_bottle_out"}
+    expected = {planner, *weather}
     by_name = {node.get(ANDROID + "name"): node for node in receivers}
     require(len(receivers) == len(expected) and set(by_name) == expected
             and all(node.get(ANDROID + "exported") == "false" for node in receivers),
-            "Expected only the private planner and weather clock receivers")
+            "Expected only the private planner and weather receivers")
     actions = [node.get(ANDROID + "name") for node in by_name[planner].findall("intent-filter/action")]
     require(sorted(actions) == ["android.intent.action." + name for name in
                                 ("BOOT_COMPLETED", "MY_PACKAGE_REPLACED", "TIMEZONE_CHANGED", "TIME_SET")],
             "Unexpected planner trigger")
-    for name, resource in clocks.items():
+    for name, resource in weather.items():
         widget = by_name[name]
         trigger = widget.find("intent-filter")
         metadata = widget.find("meta-data")
         require(len(widget) == 2 and trigger is not None and not trigger.attrib
                 and len(trigger) == 1 and trigger[0].tag == "action" and not len(trigger[0])
                 and trigger[0].attrib == {ANDROID + "name": "android.appwidget.action.APPWIDGET_UPDATE"},
-                "Unexpected weather clock trigger")
+                "Unexpected weather widget trigger")
         require(metadata is not None and not len(metadata) and metadata.attrib == {
             ANDROID + "name": "android.appwidget.provider",
             ANDROID + "resource": resource,
-        }, "Unexpected weather clock metadata")
+        }, "Unexpected weather widget metadata")
     require(not any(app.findall(tag) for tag in ("service", "activity-alias")),
             "Unexpected background or entry component")
     print(f"activities={len(activities)} exported={len(exported)} private_providers=3 "

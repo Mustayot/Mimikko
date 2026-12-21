@@ -2199,10 +2199,10 @@ index 6cb703b43a..1495536e0b 100644
 +import org.mimikko.launcher.assistant.WeatherClock;
 +
 @@ -67,0 +71,8 @@ public class LauncherAppWidgetProviderInfo extends AppWidgetProviderInfo {
-+        // The original vertical Weather widget has a 1 × 3 footprint independent of the
-+        // device cell size. Only this exact app-owned component uses it.
-+        if (WeatherClock.isTallProvider(context, provider)) {
-+            spanX = minSpanX = 1;
++        // Exact L3 tall and Bottle Weather footprints, independent of device cell size.
++        int weatherWidth = WeatherClock.fixedProviderSpanX(context, provider);
++        if (weatherWidth > 0) {
++            spanX = minSpanX = weatherWidth;
 +            spanY = minSpanY = 3;
 +            return;
 +        }

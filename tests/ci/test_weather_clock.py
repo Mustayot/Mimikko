@@ -73,6 +73,39 @@ class WeatherClockTest(unittest.TestCase):
                          [item.get(A + "text") for item in layout.findall(".//TextView")])
         self.assertIsNone(layout.find(".//ImageView"))
 
+    def test_both_ordinary_bottles_are_fixed_widgets_without_clock_or_sample_forecast(self):
+        app = ET.parse(MAIN / "AndroidManifest.xml").find("application")
+        for cls, style, columns in (("BottleInWeather", "in", "2"),
+                                    ("BottleOutWeather", "out", "1")):
+            name = "org.mimikko.launcher.assistant." + cls
+            receiver = app.find("receiver[@" + A + "name='" + name + "']")
+            self.assertIsNotNone(receiver, f"ordinary Widgets does not expose {cls}")
+            self.assertEqual("false", receiver.get(A + "exported"))
+            self.assertEqual("android.appwidget.action.APPWIDGET_UPDATE",
+                             receiver.find("intent-filter/action").get(A + "name"))
+            resource = "weather_bottle_" + style
+            self.assertEqual("@xml/" + resource, receiver.find("meta-data").get(A + "resource"))
+            provider = ET.parse(MAIN / f"res/xml/{resource}.xml").getroot()
+            self.assertEqual((columns, "3", "none", "0"),
+                             tuple(provider.get(A + field) for field in
+                                   ("targetCellWidth", "targetCellHeight", "resizeMode", "updatePeriodMillis")))
+            self.assertEqual("@layout/" + resource, provider.get(A + "initialLayout"))
+            self.assertEqual("@drawable/" + resource + "_preview", provider.get(A + "previewImage"))
+            aliases = ET.parse(MAIN / "res/values/weather_bottles.xml").getroot()
+            preview = aliases.find("item[@name='" + resource + "_preview']")
+            self.assertEqual("@drawable/weather_bottle_outline", preview.text)
+            self.assertEqual("@drawable/weather_bottle_outline",
+                             aliases.find("item[@name='weather_bottle_art']").text)
+            layout = ET.parse(MAIN / f"res/layout/{resource}.xml").getroot()
+            self.assertIsNone(layout.find(".//TextClock"))
+            self.assertEqual(["@string/weather_clock_offline", "@string/weather_select_city"],
+                             [item.get(A + "text") for item in layout.findall(".//TextView")])
+            art = layout.find(".//ImageView")
+            self.assertEqual("@+id/weather_bottle_panel", art.get(A + "id"))
+            self.assertEqual("fitCenter", art.get(A + "scaleType"))
+            holder = next(view for view in layout.iter() if art in list(view))
+            self.assertEqual("FrameLayout" if style == "in" else "LinearLayout", holder.tag)
+
     def test_widget_zh_weekday_matches_original_launcher_label(self):
         original = ROOT / "reference/source"
         weather = original / "com/mimikko/mimikkoui/weather_widget_feature"
@@ -121,7 +154,12 @@ class Weekdays {
         browser = (JAVA / "WeatherCityBrowser.java").read_text()
         start = browser.index("    static String label(")
         probe = probe.replace("$LABEL", browser[start:browser.index("\n    }", start) + 6])
-        for name in ("WeatherClock", "TallWeatherClock", "WeatherClockPicker", "WeatherClockRefresh"):
+        for name in ("WeatherClock", "TallWeatherClock", "WeatherClockPicker", "WeatherClockRefresh",
+                     "BottleInWeather", "BottleOutWeather"):
+            if not (JAVA / (name + ".java")).is_file():
+                # Permit the new controls to run against the previous baseline.
+                probe += f"\nfinal class {name} extends WeatherClock {{}}\n"
+                continue
             source = (JAVA / (name + ".java")).read_text()
             declaration = "public class " if name == "WeatherClock" else "public final class "
             body = source[source.index(declaration):]
@@ -141,6 +179,16 @@ class Weekdays {
         start = hosted.index("    private void advance(")
         advance = hosted[start:hosted.index("\n    }", start) + 6]
         probe = (ROOT / "tests/analysis/WeatherDropProbe.java.in").read_text()
+        clock = (JAVA / "WeatherClock.java").read_text()
+        signatures = ["private enum Form", "public static boolean isLocalProvider("]
+        # Run the true predicate for both baseline and candidate, not a copied allowlist.
+        signatures.append("private static Form providerForm(" if "private static Form providerForm(" in clock
+                          else "public static boolean isTallProvider(")
+        registry = []
+        for signature in signatures:
+            begin = clock.index("    " + signature)
+            registry.append(clock[begin:clock.index("\n    }", begin) + 6])
+        probe = probe.replace("$REGISTRY", "\n".join(registry).replace("SharedPreferences store", "Object store"))
         with tempfile.TemporaryDirectory() as out:
             source = Path(out) / "WeatherDropProbe.java"
             source.write_text(probe.replace("$ADVANCE", advance))

@@ -22,7 +22,10 @@ import android.widget.Toast;
 import com.android.launcher3.R;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
 /** Native port of the ordinary NoteTodoFragment editing path, with no script or JS bridge. */
 final class TodoEditor {
@@ -33,6 +36,7 @@ final class TodoEditor {
     private final EditText title;
     private final LinearLayout entries;
     private final List<EditText> fields = new ArrayList<>();
+    private final Map<TodoDocument.Row, RowView> mounted = new IdentityHashMap<>();
     private final NotebookEditorDialog dialog;
     private TodoDocument saved;
     private final FolderIndex.Folder folder;
@@ -154,8 +158,14 @@ final class TodoEditor {
         return dialog.isShowing() && !activity.isFinishing() && !activity.isDestroyed();
     }
 
-    private boolean current(int index, EditText field) {
-        return active() && index < fields.size() && fields.get(index) == field;
+    private int rowIndex(TodoDocument.Row row) {
+        for (int i = 0; i < draft.rows.size(); i++) if (draft.rows.get(i) == row) return i;
+        return -1;
+    }
+
+    private int currentIndex(TodoDocument.Row row, EditText field) {
+        RowView binding = mounted.get(row);
+        return active() && binding != null && binding.field == field ? rowIndex(row) : -1;
     }
 
     private void insert(int index, boolean keyboard) {
@@ -171,25 +181,61 @@ final class TodoEditor {
     }
 
     private void focus(int index) {
+        boolean retained = mounted.containsKey(draft.rows.get(index));
         bind();
         EditText field = fields.get(index);
         field.requestFocus();
-        field.setSelection(field.getText().length());
+        if (!retained) field.setSelection(field.getText().length());
     }
 
     private void bind() {
+        // The source keys each entry by ID. Local document rows already have
+        // stable object identities; insert/delete never reorder their survivors.
+        Iterator<Map.Entry<TodoDocument.Row, RowView>> old = mounted.entrySet().iterator();
+        while (old.hasNext()) {
+            Map.Entry<TodoDocument.Row, RowView> binding = old.next();
+            if (rowIndex(binding.getKey()) >= 0) continue;
+            RowView retired = binding.getValue();
+            old.remove();
+            entries.removeView(retired.line);
+        }
+
         fields.clear();
-        entries.removeAllViews();
-        for (int i = 0; i < draft.rows.size(); i++) addRow(i, draft.rows.get(i));
+        for (int i = 0; i < draft.rows.size(); i++) {
+            TodoDocument.Row row = draft.rows.get(i);
+            RowView binding = mounted.get(row);
+            if (binding == null) {
+                binding = createRow(row);
+                mounted.put(row, binding);
+                entries.addView(binding.line, i);
+            }
+            binding.checked.setContentDescription(activity.getString(R.string.todo_check, i + 1));
+            binding.field.setHint(activity.getString(R.string.todo_row, i + 1));
+            binding.remove.setContentDescription(activity.getString(R.string.todo_remove_row, i + 1));
+            fields.add(binding.field);
+        }
     }
 
-    private void addRow(int index, TodoDocument.Row row) {
+    private static final class RowView {
+        final LinearLayout line;
+        final CheckBox checked;
+        final EditText field;
+        final Button remove;
+
+        RowView(LinearLayout line, CheckBox checked, EditText field, Button remove) {
+            this.line = line;
+            this.checked = checked;
+            this.field = field;
+            this.remove = remove;
+        }
+    }
+
+    private RowView createRow(TodoDocument.Row row) {
         LinearLayout line = new LinearLayout(activity);
         line.setGravity(Gravity.CENTER_VERTICAL);
         CheckBox checked = new CheckBox(activity);
         checked.setButtonTintList(new ColorStateList(
                 new int[][]{{android.R.attr.state_checked}, {}}, new int[]{0xfff7657c, 0xff888888}));
-        checked.setContentDescription(activity.getString(R.string.todo_check, index + 1));
         checked.setChecked(row.completed);
         EditText field = new EditText(activity) {
             @Override public InputConnection onCreateInputConnection(EditorInfo info) {
@@ -201,7 +247,7 @@ final class TodoEditor {
                 return new InputConnectionWrapper(base, false) {
                     @Override public boolean commitText(CharSequence text, int position) {
                         if (!"\n".contentEquals(text)) return super.commitText(text, position);
-                        return onEditorReturn(index, owner);
+                        return onEditorReturn(row, owner);
                     }
                 };
             }
@@ -211,29 +257,27 @@ final class TodoEditor {
         field.setPadding(dp(4), dp(4), dp(4), dp(4));
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         field.setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        field.setHint(activity.getString(R.string.todo_row, index + 1));
         field.setText(row.content);
         strike(field, row.completed);
         checked.setOnCheckedChangeListener((button, on) -> {
-            if (!current(index, field)) return;
+            if (currentIndex(row, field) < 0) return;
             row.completed = on;
             strike(field, on);
         });
         field.setOnEditorActionListener((v, action, event) -> {
             if (event == null) {
                 if (action != EditorInfo.IME_ACTION_NEXT && action != EditorInfo.IME_ACTION_NONE) return false;
-                return onEditorReturn(index, field);
+                return onEditorReturn(row, field);
             } else {
                 if (event.getKeyCode() != KeyEvent.KEYCODE_ENTER) return false;
                 if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                    return onEditorReturn(index, field);
+                    return onEditorReturn(row, field);
                 }
             }
             return true;
         });
         Button remove = new Button(activity);
         remove.setText(R.string.todo_remove);
-        remove.setContentDescription(activity.getString(R.string.todo_remove_row, index + 1));
         remove.setBackground(null);
         remove.setTextColor(0xff666666);
         remove.setPadding(0, 0, 0, 0);
@@ -248,19 +292,20 @@ final class TodoEditor {
         remove.setVisibility(View.INVISIBLE);
         line.post(visibility);
         remove.setOnClickListener(v -> {
-            if (!current(index, field)) return;
+            int index = currentIndex(row, field);
+            if (index < 0 || v.getVisibility() != View.VISIBLE) return;
             collect();
             focus(draft.remove(index));
         });
-        fields.add(field);
         line.addView(checked, dp(48), dp(48));
         line.addView(field, new LinearLayout.LayoutParams(0, -2, 1));
         line.addView(remove, dp(48), dp(48));
-        entries.addView(line);
+        return new RowView(line, checked, field, remove);
     }
 
-    private boolean onEditorReturn(int index, EditText field) {
-        if (current(index, field) && field.hasFocus()) insert(index, true);
+    private boolean onEditorReturn(TodoDocument.Row row, EditText field) {
+        int index = currentIndex(row, field);
+        if (index >= 0 && field.hasFocus()) insert(index, true);
         return true;
     }
 

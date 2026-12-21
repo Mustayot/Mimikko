@@ -99,8 +99,9 @@ final class FeedbackInspectionProbe {
         final LinearLayout attachments = new LinearLayout();
         final Button manage = new Button(this);
         static final int PHOTO_LIMIT = 5;
-        boolean resumed = true, managing, picking, finishing, destroyed;
-        Object read, pendingPhoto;
+        boolean resumed = true, managing, finishing, destroyed;
+        int pickRequest;
+        Object read, pendingPhotos;
         int exits, picks;
         AlertDialog dialog;
         int dp(int size) { return size; }

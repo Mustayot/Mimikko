@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="drawable" name="weather_bottle_art">@drawable/weather_bottle_outline</item>
+    <item type="drawable" name="weather_bottle_in_preview">@drawable/weather_bottle_outline</item>
+    <item type="drawable" name="weather_bottle_out_preview">@drawable/weather_bottle_outline</item>
+    <string name="weather_bottle_in_title">Weather Bottle (inside)</string>
+    <string name="weather_bottle_out_title">Weather Bottle (below)</string>
+</resources>

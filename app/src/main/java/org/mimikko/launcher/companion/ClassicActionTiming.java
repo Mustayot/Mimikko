@@ -31,10 +31,20 @@ final class ClassicActionTiming {
         }
     }
 
+    /** Elapsed-time observation only. It holds no renderer, action, owner or timer. */
+    static final class NightHistory {
+        private long lastWakeOrEntry;
+    }
+
     private final Band[] schedule;
-    private long lastWakeOrEntry;
+    private final NightHistory night;
 
     ClassicActionTiming(List<Band> schedule) {
+        this(schedule, new NightHistory());
+    }
+
+    ClassicActionTiming(List<Band> schedule, NightHistory night) {
+        this.night = Objects.requireNonNull(night);
         this.schedule = schedule.toArray(new Band[0]);
         for (Band band : this.schedule) Objects.requireNonNull(band);
     }
@@ -62,19 +72,20 @@ final class ClassicActionTiming {
 
     /** Record an L3 wake redirect request even if the action later fails admission. */
     void noteWakeRequest(long elapsedMillis) {
-        lastWakeOrEntry = elapsedMillis;
+        night.lastWakeOrEntry = elapsedMillis;
     }
 
     /** Called by the owner only when choosing a new idle action. Time is elapsed realtime, not UTC. */
     String idleAction(LocalTime local, long elapsedMillis) {
         if (!sleeping(local)) {
-            lastWakeOrEntry = 0;
+            night.lastWakeOrEntry = 0;
             return "idle";
         }
-        if (lastWakeOrEntry != 0 && elapsedMillis - lastWakeOrEntry >= SLEEP_DELAY_MILLIS) {
+        if (night.lastWakeOrEntry != 0
+                && elapsedMillis - night.lastWakeOrEntry >= SLEEP_DELAY_MILLIS) {
             return "sleep_idle";
         }
-        if (lastWakeOrEntry == 0) lastWakeOrEntry = elapsedMillis;
+        if (night.lastWakeOrEntry == 0) night.lastWakeOrEntry = elapsedMillis;
         return "sleeping";
     }
 }

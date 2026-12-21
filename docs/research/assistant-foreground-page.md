@@ -154,6 +154,27 @@ staging and held-frame commit with synthetic workers. Neither includes
 real original media, rendered Android output, audibility, or official
 2.7.6 comparison.
 
+## Nighttime return within the same foreground offer
+
+**PROVISIONAL #11/#33.** In L3,
+[ServantControllerService](../../reference/source/com/mimikko/servant/service/ServantControllerService.java)
+keeps its elapsed-time observation (diI) on the service, not on the visible
+client. A resume goes through ayw; past 20 seconds it requests sleep_idle
+rather than restarting sleeping. A nighttime tap redirected to awake
+updates the observation before looking up an order, even if the role has
+no matching order. Daytime idle clears it.
+
+In the maintained M128 path, opening the Duty roster or another child
+retires the old renderer and its media. Back presents a fresh renderer but
+the same foreground offer now supplies the same elapsed-time observation.
+Only the existing owned action path can change it. The clock does not
+keep media alive, schedule in the background, survive a new offer/process,
+or change Home's independent timing. The selected binding still provides
+its own time bands and only its own validated action rows. Missing rows,
+muted speech, and masked, revoked or failing windows do not get substitute
+tracks or relaxed admission. This is scoped M128 continuity, not the
+original service's timing across every client.
+
 ## Verification and limits
 
 The synthetic foreground probe exercises present/missing/revoked/mismatched bindings, noncommuting affine composition and nonfinite inverse refusal, Start/Resume/actual focus gating, first-frame proof, separate window lifetimes, background/re-entry, timeout, stale frame/failure callbacks, preference changes and release in hide/pause/release/remove order. Existing ordinary navigation tests still exercise tabs, return, repeat entry and Exit; transition-resource checks verify both Android API paths. A scoped real SDK 35 check links the layout, four animations and English/Chinese resources with AAPT2 and compiles the six actual activity/owner/playback and transform classes against Android APIs with companion-side seams. The isolated GLES adapter’s new composition wiring is checked in source; its device output is not tested. None of these checks execute a model or read an owner file.

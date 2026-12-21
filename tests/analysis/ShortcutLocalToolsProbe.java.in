@@ -248,6 +248,31 @@ $ON_CLICK
         if (!value) throw new AssertionError(message);
     }
 
+    private static void lastShortcutJourney() {
+        var home = new Launcher();
+        String key = "home.shortcut-order.v1";
+        home.prefs.values.put(key, "wallpaper\nschedule");
+        var live = pool(home);
+        var first = find(live.pinned(), "wallpaper");
+        var last = find(live.pinned(), "schedule");
+        expect(live.remove(first) == HomeShortcutPool.Removal.SAVED && home.prefs.writes == 1, "two configured slots allow one removal");
+        expect(live.remove(last) == HomeShortcutPool.Removal.LAST && home.prefs.writes == 1, "last configured shortcut was removed");
+        var cold = pool(home);
+        expect(cold.pinned().size() == 1 && find(cold.pinned(), "schedule") != null,
+                "last slot changed after reopen");
+        expect(cold.remove(last) == HomeShortcutPool.Removal.LAST && home.prefs.writes == 1,
+                "repeated rejection wrote after reopening");
+        expect(cold.remove(first) == HomeShortcutPool.Removal.STALE && home.prefs.writes == 1, "stale removal changed remaining slot");
+        home.prefs.values.put(key, "schedule\nqq");
+        expect(cold.remove(last) == HomeShortcutPool.Removal.SAVED && home.prefs.values.get(key).equals("qq"),
+                "unavailable configured slot discarded or treated as an Add tile");
+        expect(cold.releaseUnavailable(cold.unavailable()) && cold.pinned().isEmpty(),
+                "separate explicit unavailable cleanup cannot finish");
+        expect(pool(home).pinned().isEmpty() && home.prefs.values.get(key).isEmpty(),
+                "existing empty storage unexpectedly reseeded");
+        System.out.println("P6 last configured shortcut, reread, stale and unavailable controls passed");
+    }
+
     private static void bangumiJourney() {
         var home = new Launcher();
         var pool = pool(home);
@@ -267,7 +292,7 @@ $ON_CLICK
                 && home.last.owner == home && home.last.panel == null && home.last.flags == 0,
                 "open native All page without forcing Following or replacing task");
         var stale = new Dialog(home, reopened);
-        expect(reopened.remove(selected), "remove exact selected item");
+        expect(reopened.remove(selected) == HomeShortcutPool.Removal.SAVED, "remove exact selected item");
         int count = home.intents;
         stale.openItem(stale.tile(), idx);
         expect(!stale.closing && home.intents == count && home.notices == 1,
@@ -286,6 +311,7 @@ $ON_CLICK
     public static void main(String[] unused) {
         var home = new Launcher();
         var pool = pool(home);
+        lastShortcutJourney();
         wallpaperJourney();
         bangumiJourney();
         // A previously edited pool never acquires Wallpaper implicitly on upgrade.
@@ -332,7 +358,7 @@ $ON_CLICK
         failed.openItem(new View(), 0);
         expect(!failed.closing && home.notices == 1, "unavailable local tool retains New, no fallback");
         home.unavailable = false;
-        expect(reopened.remove(find(reopened.pinned(), "eyeshield")), "remove exact local pin");
+        expect(reopened.remove(find(reopened.pinned(), "eyeshield")) == HomeShortcutPool.Removal.SAVED, "remove exact local pin");
         failed.openItem(new View(), 0);
         expect(!failed.closing && home.notices == 2 && home.planner == 0 && home.last == exactRoster,
                 "stale rendered Eye tile cannot launch next position instead");
@@ -416,10 +442,10 @@ $ON_CLICK
                 stale.dismiss();
                 var swap = list.offer(first);
                 expect(list.exchange(swap, swap.options.stream()
-                        .filter(r -> r.preset.id.equals("my_servant")).findFirst().orElseThrow()), "replace Old slot");
+                        .filter(r -> r.preset.id.equals("my_servant")).findFirst().orElseThrow()) != null, "replace Old slot");
             } else {
                 stale.openItem(stale.tile(), 0);
-                expect(fresh.remove(picture), "remove New tile");
+                expect(fresh.remove(picture) == HomeShortcutPool.Removal.SAVED, "remove New tile");
             }
             home.workspace.focus(true);
             expect(home.intents == 1 && home.prefs.writes == 1 && home.assistantOpens == 0,
@@ -432,7 +458,7 @@ $ON_CLICK
             if (old) {
                 var swap = next.offer(next.rows().get(0));
                 expect(next.exchange(swap, swap.options.stream()
-                        .filter(r -> r.preset.id.equals("wallpaper")).findFirst().orElseThrow()), "restore Old");
+                        .filter(r -> r.preset.id.equals("wallpaper")).findFirst().orElseThrow()) != null, "restore Old");
             } else {
                 var edit = cold.draft(null);
                 edit.stage(find(edit.options, "wallpaper"));
@@ -456,7 +482,7 @@ $ON_CLICK
         var old = oldMenu(home);
         var offer = old.offer(old.rows().get(1));
         var choice = offer.options.stream().filter(r -> r.preset.id.equals("my_servant")).findFirst().orElseThrow();
-        expect(old.exchange(offer, choice), "replace Old roster with My Assistant");
+        expect(old.exchange(offer, choice) != null, "replace Old roster with My Assistant");
         var reopened = oldMenu(home);
         var row = reopened.rows().get(1);
         expect(reopened.title(row).equals(home.getText(R.string.service_grid_mine))
@@ -481,7 +507,7 @@ $ON_CLICK
         pending.dismiss();
         var swap = reopened.offer(row);
         var roster = swap.options.stream().filter(r -> r.preset.id.equals("schedule")).findFirst().orElseThrow();
-        expect(reopened.exchange(swap, roster), "restore original roster before focus returns");
+        expect(reopened.exchange(swap, roster) != null, "restore original roster before focus returns");
         home.workspace.focus(true);
         expect(home.assistantOpens == 1 && home.openAssistant == null && home.last == null
                 && home.starts == 0 && home.prefs.writes == 2, "stale slot opens neither Assistant nor replacement");
@@ -587,7 +613,7 @@ $ON_CLICK
         home.workspace.focus(false);
         var retiredPin = new Dialog(home, reopened);
         retiredPin.openItem(retiredPin.tile(), 1);
-        expect(reopened.remove(find(reopened.pinned(), "my_servant")), "remove the pending exact pin");
+        expect(reopened.remove(find(reopened.pinned(), "my_servant")) == HomeShortcutPool.Removal.SAVED, "remove the pending exact pin");
         home.workspace.focus(true);
         expect(home.assistantOpens == 2 && home.openAssistant == null
                 && home.prefs.writes == 2 && home.last == null && home.starts == 0,

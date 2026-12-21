@@ -5,9 +5,8 @@ import android.animation.PropertyValuesHolder;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
-import android.support.v7.widget.LinearLayoutManager;
-import android.support.v7.widget.PagerSnapHelper;
-import android.support.v7.widget.RecyclerView;
+import android.support.v4.view.PagerAdapter;
+import android.support.v4.view.ViewPager;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -30,17 +29,12 @@ final class PreparationCarousel extends LinearLayout {
         setOrientation(VERTICAL);
         setMinimumHeight(dp(184));
 
-        RecyclerView pages = new RecyclerView(context);
-        LinearLayoutManager layout = new LinearLayoutManager(context, RecyclerView.HORIZONTAL, false);
-        pages.setLayoutManager(layout);
-        // az + ZQ: 6 dp from each edge, a single 6 dp gap between adjacent cards.
-        // The snap helper counts margins as part of a page. Share the padding with them.
+        ViewPager pages = new ViewPager(context);
         int gap = dp(6);
-        int left = gap / 2;
-        int right = gap - left;
-        pages.setPadding(gap - left, gap, gap - right, gap);
+        pages.setPadding(gap, gap, gap, gap);
         pages.setClipToPadding(false);
-        pages.setAdapter(new Cards(left, right));
+        pages.setPageMargin(gap);
+        pages.setAdapter(new Cards());
         LayoutParams preview = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
         preview.bottomMargin = dp(8);
         addView(pages, preview);
@@ -50,23 +44,10 @@ final class PreparationCarousel extends LinearLayout {
         indicator.setMargins(dp(8), 0, dp(8), dp(8));
         addView(dots, indicator);
 
-        PagerSnapHelper snap = new PagerSnapHelper();
-        snap.attachToRecyclerView(pages);
-        pages.addOnScrollListener(new RecyclerView.OnScrollListener() {
-            private void update() {
-                if (!isAttachedToWindow()) return;
-                View visible = snap.findSnapView(layout);
-                if (visible == null) return;
-                int current = pages.getChildAdapterPosition(visible);
-                if (current != RecyclerView.NO_POSITION) dots.select(current);
-            }
-
-            @Override public void onScrollStateChanged(RecyclerView view, int state) {
-                if (state == RecyclerView.SCROLL_STATE_IDLE) update();
-            }
-
-            @Override public void onScrolled(RecyclerView view, int dx, int dy) {
-                if (view.getScrollState() == RecyclerView.SCROLL_STATE_IDLE) update();
+        // CircleIndicator follows the chosen destination, not the end of the scroll.
+        pages.addOnPageChangeListener(new ViewPager.SimpleOnPageChangeListener() {
+            @Override public void onPageSelected(int position) {
+                dots.select(position);
             }
         });
     }
@@ -84,47 +65,27 @@ final class PreparationCarousel extends LinearLayout {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    private static final class Card extends RecyclerView.ViewHolder {
-        final ImageView image;
+    private static final class Cards extends PagerAdapter {
+        @Override public int getCount() { return CARDS.length; }
 
-        Card(ImageView image) {
-            super(image);
-            this.image = image;
-        }
-    }
+        @Override public boolean isViewFromObject(View view, Object object) { return view == object; }
 
-    private static final class Cards extends RecyclerView.Adapter<Card> {
-        final int left;
-        final int right;
-
-        Cards(int left, int right) {
-            this.left = left;
-            this.right = right;
-        }
-
-        @Override public Card onCreateViewHolder(ViewGroup parent, int type) {
+        @Override public Object instantiateItem(ViewGroup parent, int position) {
             ImageView image = new ImageView(parent.getContext());
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
             image.setBackgroundResource(R.drawable.preparation_card_panel);
-            RecyclerView.LayoutParams params = new RecyclerView.LayoutParams(
-                    LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
-            params.setMargins(left, 0, right, 0);
-            image.setLayoutParams(params);
-            return new Card(image);
-        }
-
-        @Override public void onBindViewHolder(Card holder, int position) {
-            holder.image.setImageResource(CARDS[position]);
-            holder.image.setContentDescription(holder.image.getResources().getString(
+            image.setImageResource(CARDS[position]);
+            image.setContentDescription(image.getResources().getString(
                     R.string.preparation_feature_position, position + 1, CARDS.length));
+            parent.addView(image);
+            return image;
         }
 
-        @Override public void onViewRecycled(Card holder) {
-            holder.image.setImageDrawable(null);
-            super.onViewRecycled(holder);
+        @Override public void destroyItem(ViewGroup parent, int position, Object object) {
+            ImageView image = (ImageView) object;
+            parent.removeView(image);
+            image.setImageDrawable(null);
         }
-
-        @Override public int getItemCount() { return CARDS.length; }
     }
 
     // L3 CircleIndicator defaults: ql oval, animator/r, reversed by the outgoing interpolator.

@@ -28,6 +28,8 @@ import com.android.launcher3.ShortcutProjection.Item;
 final class HomeShortcutPool {
     private static final String KEY = "home.shortcut-order.v1";
 
+    enum Removal { SAVED, LAST, STALE }
+
     enum Change { SAVED, FULL, STALE, NO_CHANGE }
 
     static final class ReleasePlan {
@@ -176,13 +178,15 @@ final class HomeShortcutPool {
         return Change.SAVED;
     }
 
-    boolean remove(Item<AppInfo> expected) {
+    Removal remove(Item<AppInfo> expected) {
         ShortcutSelection state = state();
-        if (projection().stillPinned(state, expected) == null || !state.remove(expected.preset.id)) {
-            return false;
-        }
+        if (projection().stillPinned(state, expected) == null) return Removal.STALE;
+        // The donor editor counts configured slots, including catalog entries without a launchable
+        // app. Its virtual Add cell is not itself a shortcut. Do not project or reseed the order.
+        if (state.size() == 1) return Removal.LAST;
+        if (!state.remove(expected.preset.id)) return Removal.STALE;
         save(state);
-        return true;
+        return Removal.SAVED;
     }
 
     boolean move(Item<AppInfo> expected, int step) {

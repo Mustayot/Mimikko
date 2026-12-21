@@ -688,19 +688,7 @@ public final class FirstRun {
         heading.setMarginStart(dp(20));
         heading.topMargin = dp(30);
         body.addView(GuideForm.heading(context, R.string.guide_agreement, 0, 10), heading);
-        TextView notice = new TextView(context);
         boolean historical = context.getResources().getBoolean(R.bool.shell_original_scene);
-        if (historical) {
-            String[] paragraphs = context.getResources().getStringArray(R.array.shell_original_terms);
-            notice.setText(context.getString(R.string.shell_terms_notice)
-                    + "\n\n" + android.text.TextUtils.join("\n\n", paragraphs));
-            notice.setLineSpacing(0, 1.5f);
-            notice.setTextSize(14);
-        } else {
-            notice.setText(R.string.guide_no_terms);
-        }
-        notice.setTextColor(Color.WHITE);
-        notice.setPadding(dp(12), dp(12), dp(12), dp(12));
         GradientDrawable panel = new GradientDrawable();
         panel.setColor(0x34ffffff);
         panel.setCornerRadius(dp(3));
@@ -708,14 +696,16 @@ public final class FirstRun {
                 MATCH_PARENT, historical ? 0 : WRAP_CONTENT, 1);
         content.setMargins(dp(15), dp(10), dp(15), dp(20));
         if (historical) {
-            ScrollView reader = new ScrollView(context);
+            ScrollView reader = (ScrollView) View.inflate(context, R.layout.guide_terms_reader, null);
             agreementScroll = reader;
             reader.setBackground(panel);
-            reader.setOverScrollMode(View.OVER_SCROLL_NEVER);
-            reader.setScrollBarSize(dp(8));
-            reader.addView(notice, MATCH_PARENT, WRAP_CONTENT);
+            reader.addView(GuideAgreement.document(context), MATCH_PARENT, WRAP_CONTENT);
             body.addView(reader, content);
         } else {
+            TextView notice = new TextView(context);
+            notice.setText(R.string.guide_no_terms);
+            notice.setTextColor(Color.WHITE);
+            notice.setPadding(dp(12), dp(12), dp(12), dp(12));
             notice.setBackground(panel);
             body.addView(notice, content);
         }

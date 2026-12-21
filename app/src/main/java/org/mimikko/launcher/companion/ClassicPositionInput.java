@@ -35,8 +35,9 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     private BooleanSupplier window;
     private boolean active;
 
-    ClassicPositionInput(SharedPreferences prefs, ClassicGaze.View original) {
-        this(prefs, original, "classic_home_", CompanionDisplayControls.PLACED);
+    static ClassicPositionInput home(SharedPreferences prefs, ClassicGaze.View original, String role) {
+        String prefix = ClassicAppearance.homePositionPrefix(role);
+        return new ClassicPositionInput(prefs, original, prefix, prefix + "placed");
     }
 
     static ClassicPositionInput foreground(SharedPreferences prefs, ClassicGaze.View original, String role) {

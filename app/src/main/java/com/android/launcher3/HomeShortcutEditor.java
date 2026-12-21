@@ -29,7 +29,8 @@ final class HomeShortcutEditor {
     private final Function<Runnable, AlertDialog> configure;
     private final LinearLayout contents;
     private final ShortcutDragGrid grid;
-    private final TextView dragHint;
+    private final LinearLayout tipRow;
+    private final HomeMenuPreferences prefs;
     private final LinearLayout actions;
     private final LinearLayout footer;
     private Item<AppInfo> selected;
@@ -53,12 +54,22 @@ final class HomeShortcutEditor {
         contents = column();
         int pad = dp(16);
         contents.setPadding(pad, pad, pad, pad);
-        dragHint = new TextView(context);
-        dragHint.setText(R.string.shortcut_pool_drag_hint);
-        contents.addView(dragHint);
+        prefs = new HomeMenuPreferences(Utilities.getPrefs(context));
         grid = new ShortcutDragGrid(context, pool, this::select, this::settle,
                 item -> { if (active()) edited(pool.remove(item)); });
         contents.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+        tipRow = new LinearLayout(context);
+        tipRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView tip = new TextView(context);
+        tip.setText(R.string.shortcut_pool_drag_hint);
+        tip.setTextSize(13);
+        tipRow.addView(tip, new LinearLayout.LayoutParams(0, -2, 1));
+        Button hideTip = new Button(context, null, android.R.attr.borderlessButtonStyle);
+        hideTip.setText(R.string.shortcut_pool_hide_hint);
+        hideTip.setMinHeight(dp(48));
+        hideTip.setOnClickListener(this::dismissTip);
+        tipRow.addView(hideTip, new LinearLayout.LayoutParams(-2, -2));
+        contents.addView(tipRow);
         actions = column();
         contents.addView(actions);
         footer = column();
@@ -157,7 +168,8 @@ final class HomeShortcutEditor {
         selected = index >= 0 ? visible.get(index) : (visible.isEmpty() ? null : visible.get(0));
         boolean add = pool.draft(null) != null;
         grid.setVisibility(visible.isEmpty() && !add ? View.GONE : View.VISIBLE);
-        dragHint.setVisibility(visible.isEmpty() ? View.GONE : View.VISIBLE);
+        tipRow.setVisibility(!visible.isEmpty() && prefs.needsTip(HomeMenuPreferences.Tip.ARRANGE)
+                ? View.VISIBLE : View.GONE);
         grid.show(offer, selected, add ? () -> openDraft(null) : null);
         renderActions();
         footer.removeAllViews();
@@ -173,6 +185,13 @@ final class HomeShortcutEditor {
             footer.addView(status);
             addButton(footer, R.string.shortcut_pool_release, null, true, () -> confirmRelease(unavailable));
         }
+    }
+
+    private void dismissTip(View source) {
+        if (!active() || !source.isAttachedToWindow() || !source.isShown() || !source.hasWindowFocus()
+                || !prefs.needsTip(HomeMenuPreferences.Tip.ARRANGE)) return;
+        prefs.retireTip(HomeMenuPreferences.Tip.ARRANGE);
+        tipRow.setVisibility(View.GONE);
     }
 
     private int selectedIndex() {
@@ -317,6 +336,15 @@ final class HomeShortcutEditor {
             offered.cancel();
         }
         showEdit();
+    }
+
+    private void edited(HomeShortcutPool.Removal result) {
+        if (result == HomeShortcutPool.Removal.LAST) {
+            Toast.makeText(context, R.string.shortcut_pool_min_item, Toast.LENGTH_SHORT).show();
+            render();
+        } else {
+            edited(result == HomeShortcutPool.Removal.SAVED);
+        }
     }
 
     private void edited(boolean saved) {

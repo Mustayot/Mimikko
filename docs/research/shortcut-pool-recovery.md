@@ -14,6 +14,25 @@ New projects the ordered catalog onto visible, enabled exact Android components.
 
 Touch ownership and short-motion qualification stay under #39; New app tiles use #67's measured timing, label and accessible-name rules. The editor restores the L3 logical four-direction reorder for supported single-span tiles, not the original full pool chrome. [Drag and persistence checks](#direct-drag-in-edit-mode) qualify this separately. No multi-span news/banner, original animations for edit modes, original gallery or licensed skin is claimed. Compare actual devices with unavailable/reappearing apps, multiple profiles, Back, repeated save/launch, font scale, and cancellation before accepting official fidelity.
 
+## Last configured shortcut in the New editor
+
+The [L3 edit-mode delete handler](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/ShortcutMenuContainer.java)
+shows the minimum-item notice instead of removing when the adapter has two or fewer rows.
+The [adapter](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/a.java)
+adds a virtual Add row below 16 spans: one real configured shortcut plus Add is protected.
+The [catalog reader](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.java)
+resolves saved IDs against its catalog, not just installed activities. This is an edit-time
+guard, not an instruction to seed defaults into an existing empty choice.
+
+On the maintained single-span route, the tile's remove mark and accessible Remove action
+now keep the last configured item and show the notice. Both recheck the exact shown target
+and current saved order before writing. Unavailable stored slots keep their identities and count;
+the separate explicitly confirmed release of unavailable entries is unchanged. No app list is exposed.
+The [host journey](../../tests/analysis/run-shortcut-local-tools-probe.py) checks deletion from two,
+repeated/stale attempts, a new pool reading the same store, unavailable slots and retained empty orders.
+On the predecessor the last valid shortcut disappeared. Android interaction, actual preferences after a
+process restart, and comparison with official 2.7.6 are **NOT_RUN**.
+
 ## Original local tools in New
 
 The local catalog follows the [archived XML order](../../archived/decoded/res/xml/y.xml)
@@ -114,3 +133,29 @@ inflates [i9](../../archived/decoded/res/layout/i9.xml): a 308 × 308 dp centere
 
 
 [Verified, host] Three focused groups checked static donor linkage, the actual modal against synthetic window and view owners, normal square and narrow/short-window fitting, Edit and backdrop delivery, loss of focus, retiring the overlay, and restoring the prior native window. Both existing Old Quick Menu groups passed unchanged. The two production modal/layout classes compile against Android SDK 35. This does not establish installed window/input behavior or paired rendering.
+
+
+## First-use help in the New menu
+
+The [L3 container](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/ShortcutMenuContainer.java)
+separates the ordinary long-press hint (akX) from the editor's rearrange/replace tip (akY, akR).
+Entering Edit (akN) retires the first hint. Only the second hint's close affordance retires the second.
+The [source preferences](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.java)
+OR independent bits 1 and 2. The [i9 layout](../../archived/decoded/res/layout/i9.xml) supplies the
+13 sp captions and a separate close target for the editor hint. This is static v19 evidence, not a
+paired official interaction.
+
+The ordinary New menu displays the hint above the retained accessible Edit button only when
+there is a tile to long-press and room for a usable row. Reading it, resizing, opening Old or
+viewing the Settings preview does not write. Entering the focused New editor retires that prompt,
+not its independent help below the edit grid. That help explains dragging to reorder and tapping
+to replace; its Dismiss tip action affects only help, not any shortcut, draft or order. The two
+flags are stored in local reconstruction preferences. The accessible buttons and no-animation
+hint presentation remain adaptations; the original shake, styling and exact spacing are not claimed.
+
+[Host checks](../../tests/ci/test_shortcut_edit_tips.py) compile the actual menu entry, editor
+dismissal and preference branches. They cover two new owners reading the same store, unfocused or
+covered routes, malformed private flags, repeat clicks, exact Chinese label resolution and Old.
+The [window checks](../../tests/ci/test_new_shortcut_modal.py) exercise the actual normal modal,
+withdrawing the caption on a short window and restoring it before it is consumed. On-device UI,
+process-cold disk writes, TalkBack and comparison against 2.7.6 remain **NOT_RUN**.

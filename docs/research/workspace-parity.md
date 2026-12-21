@@ -75,6 +75,36 @@
 
 [verified] The candidate patch rejects already-pinned drawer copies by user and component and wraps folder moves, drops and dissolution callbacks in placement batches. [unverified] This does not establish visual timing, naming behavior or crash-atomicity of a whole drag. Use the [paired procedure](../development/build-and-test.md#isolated-reference-passes) and [Home return checks](core-screen-parity.md#home-and-app-return). Use only disposable, permitted inputs; leave unavailable matches blocked rather than installing third-party packages or collecting an app inventory.
 
+### Dissolve a folder after moving an app out (P3.dissolve)
+
+[Verified, L3 static] [Folder.qj](../../reference/source/com/android/launcher3/folder/Folder.java#L1019-L1053)
+runs its final callback after the preview, checks the live folder contents again, and if only
+one child remains moves that child to the same desktop or dock coordinates before replacing
+the folder icon. It requests focus on the remaining icon. If zero remain, it removes only
+the empty folder. Completion, removing an entry, and end-of-close can all arrive at this
+decision. The already preserved move/cancel and native gesture paths keep those entry points.
+
+[Provisional] The ordinary Folder now lets only one pending preview finish the work for
+the still-bound folder icon. Another close/drop callback cannot queue the same removal,
+and a late preview or posted cold-bind cleanup cannot act on a rebound, detached or
+foreign slot. If an app returns before the preview finishes, the existing folder remains
+usable. The native placement writer still groups moving the original remaining shortcut
+and removing its former folder. The native bind places the shortcut at the former
+home cell or dock rank and focuses it, rather than repinning or launching the app.
+There is no new delete route, package uninstall, or change to folder gesture policy.
+
+[Verified, host] The [dissolution probe](../../tests/analysis/run-folder-dissolution-probe.py)
+strictly applies the pinned patch and drives the actual delayed method and posted owner
+logic with synthetic native slot/writer/animation doubles. The preceding patch scheduled
+two callbacks for overlapping terminal triggers. This one schedules one, with positive
+ordinary Home and dock placements, one native writer transaction per removal, retained
+same-slot focus, zero writes on stale bind/window/foreign callbacks, and an empty initial
+bind without a replacement. It does not start Android's drag controller or write an
+actual workspace DB. Installed gestures, cancel/re-entry, storage after a real cold
+start and paired 2.7.6 remain **NOT_RUN**. Repeat with a two-app folder on a normal
+page and in the dock: cancel the drag first, then move one app out, reopen Home after
+a process restart and compare both resulting icons, exact rank and focus.
+
 ### Rename the open folder (P3.rename)
 
 [Verified, L3 static] The [original Folder](../../reference/source/com/android/launcher3/folder/Folder.java#L350-L378)

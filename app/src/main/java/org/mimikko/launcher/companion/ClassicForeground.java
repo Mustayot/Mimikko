@@ -1,22 +1,25 @@
 package org.mimikko.launcher.companion;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 
 import com.android.launcher3.R;
 
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
-/** One scoped M128 foreground attachment. Never prepares, selects, or borrows a Home view. */
+/** One scoped M128 foreground attachment. Never prepares a source or borrows a Home view. */
 public final class ClassicForeground implements View.OnAttachStateChangeListener,
         ViewTreeObserver.OnPreDrawListener {
     private static final class Offer {
         final String token = UUID.randomUUID().toString();
-        final ClassicReadiness.Snapshot snapshot;
+        ClassicReadiness.Snapshot snapshot;
+        ClassicForeground visit;
         Offer(ClassicReadiness.Snapshot snapshot) { this.snapshot = snapshot; }
     }
 
@@ -38,9 +41,23 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     }
 
     private static final class Slot {
+        RoleSwitch change;
         ClassicHomePlayback playback;
         Runnable deadline;
         BooleanSupplier frame;
+    }
+
+    private static final class RoleSwitch {
+        final ClassicReadiness.Snapshot base;
+        final ClassicWardrobeEntry.Owner origin;
+        ClassicReadiness.Request request;
+        ClassicReadiness.Trial trial;
+        boolean departing, returned;
+
+        RoleSwitch(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin) {
+            this.base = base;
+            this.origin = origin;
+        }
     }
 
     private final Activity activity;
@@ -50,6 +67,10 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private final SharedPreferences settings;
     private ViewTreeObserver observer;
     private Slot slot;
+    private ClassicReadiness.Snapshot admitted;
+    private AlertDialog roleChooser;
+    private ClassicWardrobeEntry.Owner chooserOwner;
+    private RoleSwitch selection;
     private boolean started, resumed, focused, closed, failed;
     private final SharedPreferences.OnSharedPreferenceChangeListener policy = (prefs, key) -> {
         update();
@@ -63,12 +84,13 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         source = last != null && last.token.equals(token) ? last : null;
         settings = source == null ? null : CompanionVoiceControls.preferences(activity);
         if (source != null) {
+            source.visit = this;
             mount.addOnAttachStateChangeListener(this);
             if (mount.isAttachedToWindow()) onViewAttachedToWindow(mount);
         }
     }
 
-    /** M128's M122 child may read the accepted Home role, not borrow its chooser. */
+    /** M128's M122 child can switch an admitted roster role, not borrow Home's wardrobe. */
     public ClassicWardrobeEntry profileEntry() {
         return new ClassicWardrobeEntry() {
             @Override public Profile currentProfile() {
@@ -83,9 +105,109 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             }
 
             @Override public boolean offersAppearanceActions() { return false; }
-            @Override public boolean openAppearance(Row row, Owner owner) { return false; }
-            @Override public void closeAppearance(Owner owner) {}
+
+            @Override public boolean offersAppearanceActions(Row row) {
+                return row == Row.ASSISTANT && canSwitchRole();
+            }
+
+            @Override public boolean openAppearance(Row row, Owner owner) {
+                return offersAppearanceActions(row) && openRoles(owner);
+            }
+
+            @Override public void closeAppearance(Owner owner) {
+                if (chooserOwner == owner) dismissRoles();
+                RoleSwitch pending = selection;
+                if (pending != null && pending.origin == owner && !pending.departing && !pending.returned) {
+                    cancelSelection(pending, false);
+                }
+            }
         };
+    }
+
+    private boolean canSwitchRole() {
+        ClassicWardrobe.Binding binding = profileBinding();
+        if (failed || binding == null || admitted != source.snapshot) return false;
+        for (ClassicWardrobe.Role role : binding.roster.roles) {
+            if (binding.canSwitch(role)) return true;
+        }
+        return false;
+    }
+
+    private boolean openRoles(ClassicWardrobeEntry.Owner origin) {
+        if (origin == null || !origin.current() || !origin.source().isAttachedToWindow()
+                || !origin.source().hasWindowFocus() || roleChooser != null || selection != null) return false;
+        ClassicReadiness.Snapshot base = source.snapshot;
+        ClassicWardrobe.Binding binding = base.wardrobe();
+        AlertDialog dialog = ClassicRoleChooser.create(activity, binding, (shown, target) -> {
+            // The chooser checks the specific status button and its focused window.
+            if (shown != roleChooser || chooserOwner != origin || !roleChooser.isShowing()
+                    || !origin.current() || !canSwitchRole() || source.snapshot != base
+                    || selection != null || !binding.canSwitch(target)) return false;
+            RoleSwitch requested = new RoleSwitch(base, origin);
+            selection = requested;
+            requested.request = ClassicReadiness.switchRole(base, target,
+                    trial -> stageRole(requested, trial), () -> cancelSelection(requested, true));
+            return true;
+        });
+        chooserOwner = origin;
+        roleChooser = dialog;
+        dialog.setOnDismissListener(ignored -> {
+            if (roleChooser == dialog) {
+                roleChooser = null;
+                chooserOwner = null;
+            }
+        });
+        dialog.show();
+        return true;
+    }
+
+    private void dismissRoles() {
+        AlertDialog previous = roleChooser;
+        roleChooser = null;
+        chooserOwner = null;
+        if (previous != null) previous.dismiss();
+    }
+
+    private void stageRole(RoleSwitch requested, ClassicReadiness.Trial trial) {
+        if (selection != requested) return;
+        if (!currentSource() || source.snapshot != requested.base || !requested.origin.current()) {
+            cancelSelection(requested, false);
+            return;
+        }
+        if (trial == null) {
+            cancelSelection(requested, true);
+            return;
+        }
+        requested.trial = trial;
+        requested.departing = true;
+        boolean left;
+        try {
+            left = requested.origin.leaveForApply();
+        } catch (RuntimeException | LinkageError unavailable) {
+            cancelSelection(requested, true);
+            return;
+        } finally {
+            requested.departing = false;
+        }
+        if (selection != requested) return;
+        if (!left || !currentSource()) {
+            cancelSelection(requested, false);
+            return;
+        }
+        requested.returned = true;
+        stopSlot();
+        update(); // Only actual foreground focus can start the held replacement.
+    }
+
+    private void cancelSelection(RoleSwitch requested, boolean report) {
+        if (requested == null || selection != requested) return;
+        selection = null;
+        if (requested.request != null) requested.request.cancel();
+        if (slot != null && slot.change == requested) stopSlot();
+        if (report && currentSource()) {
+            Toast.makeText(activity, R.string.classic_wardrobe_failed, Toast.LENGTH_SHORT).show();
+        }
+        mount.invalidate();
     }
 
     /** Capture a reset only from the live admitted surface before opening the profile. */
@@ -94,12 +216,13 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         if (current == null || current.frame == null || !owns(current) || !current.frame.getAsBoolean()) {
             return null;
         }
+        ClassicReadiness.Snapshot exact = source.snapshot;
         Runnable reset = current.playback.foregroundPositionReset();
         if (reset == null) return null;
         return () -> {
             // The original covered view stayed registered. A retired or replaced role cannot
             // receive this action, even though the previous surface no longer draws.
-            if (!failed && currentSource()) reset.run();
+            if (!failed && currentSource() && source.snapshot == exact) reset.run();
         };
     }
 
@@ -112,12 +235,13 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     public void start() { started = true; update(); }
     public void resume() { resumed = true; update(); }
     public void focus(boolean windowFocused) { focused = windowFocused; update(); }
-    public void pause() { resumed = false; stopSlot(); }
-    public void stop() { started = false; stopSlot(); }
+    public void pause() { resumed = false; update(); }
+    public void stop() { started = false; update(); }
 
     public void destroy() {
         closed = true;
-        stopSlot();
+        update();
+        if (source != null && source.visit == this) source.visit = null;
         removeObserver();
         mount.removeOnAttachStateChangeListener(this);
     }
@@ -132,7 +256,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
 
     @Override public void onViewDetachedFromWindow(View view) {
         removeObserver();
-        stopSlot();
+        update();
     }
 
     private void removeObserver() {
@@ -148,6 +272,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             // A new native surface must prove its own frame before suppressing the fallback.
             Slot lost = slot;
             lost.frame = null;
+            admitted = null;
             lost.playback.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             unavailable.setVisibility(View.VISIBLE);
             awaitFrame(lost);
@@ -156,33 +281,42 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     }
 
     private boolean window() {
-        return !failed && focused && activity.hasWindowFocus() && currentSource();
+        return !failed && focused && activity.hasWindowFocus() && mount.isShown() && currentSource();
     }
 
     private boolean currentSource() {
         return !closed && started && resumed && observer != null && !activity.isFinishing()
                 && !activity.isDestroyed() && mount.isAttachedToWindow()
-                && source != null && source == last && source.snapshot == ClassicReadiness.current()
+                && source != null && source == last && source.visit == this
+                && source.snapshot == ClassicReadiness.current()
                 && CompanionDisplayControls.showsCharacter(settings);
     }
 
     private boolean owns(Slot candidate) { return slot == candidate && window(); }
 
     private void update() {
-        if (!window()) {
+        if (!currentSource()) {
+            admitted = null;
+            dismissRoles();
+            cancelSelection(selection, false);
+            stopSlot();
+        } else if (!window()) {
+            if (slot != null && slot.change != null) cancelSelection(slot.change, false);
             stopSlot();
         } else if (slot == null) {
-            mountSlot();
+            RoleSwitch pending = selection;
+            if (pending == null) mountSlot(source.snapshot.prepared, null);
+            else if (pending.returned) mountSlot(pending.trial.prepared(), pending);
         }
     }
 
-    private void mountSlot() {
+    private void mountSlot(ClassicReadiness.Prepared binding, RoleSwitch change) {
         Slot candidate = new Slot();
+        candidate.change = change;
         slot = candidate;
         ClassicHomePlayback.PreparedSurface surface = null;
         boolean ownedSurface = false;
         try {
-            ClassicReadiness.Prepared binding = source.snapshot.prepared;
             surface = binding.createPage(activity, ClassicWindowFailure.defer(
                     mount::post, () -> owns(candidate), () -> fail(candidate)));
             if (surface == null) {
@@ -202,7 +336,8 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                 throw new IllegalArgumentException("Foreground pack does not match the original binding");
             }
             candidate.playback = ClassicHomePlayback.createPage(activity, surface, binding.schedule(),
-                    binding.l3Activities(), () -> owns(candidate), () -> owns(candidate) && CompanionDisplayControls.allowsTouch(settings),
+                    binding.l3Activities(), () -> owns(candidate) && candidate.change == null,
+                    () -> owns(candidate) && candidate.change == null && CompanionDisplayControls.allowsTouch(settings),
                     proof -> visible(candidate, proof), () -> mount.post(() -> fail(candidate)));
             candidate.playback.holdPresentation();
             view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
@@ -223,15 +358,35 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
 
     private void visible(Slot candidate, BooleanSupplier proof) {
         if (!owns(candidate) || !proof.getAsBoolean()) return;
+        RoleSwitch change = candidate.change;
+        if (change != null) {
+            if (selection != change || change.base != source.snapshot) return;
+            ClassicReadiness.Snapshot applied = ClassicReadiness.commit(change.trial,
+                    () -> owns(candidate) && selection == change && proof.getAsBoolean());
+            if (applied == null) {
+                fail(candidate);
+                return;
+            }
+            source.snapshot = applied;
+            selection = null;
+            candidate.change = null;
+        }
+        admitted = source.snapshot;
         clearDeadline(candidate);
         candidate.frame = proof;
         candidate.playback.acceptPresentation(proof);
         candidate.playback.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         unavailable.setVisibility(View.GONE);
+        if (change != null) mount.announceForAccessibility(activity.getString(R.string.classic_role_changed));
     }
 
     private void fail(Slot candidate) {
         if (slot != candidate) return;
+        if (candidate.change != null) {
+            cancelSelection(candidate.change, true);
+            return;
+        }
+        admitted = null;
         failed = true;
         stopSlot(); // Page failure cannot invalidate the admitted Home binding.
     }
@@ -243,6 +398,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             @Override public void run() {
                 if (slot != candidate || candidate.deadline != this) return;
                 if (owns(candidate)) fail(candidate);
+                else if (candidate.change != null) cancelSelection(candidate.change, false);
                 else stopSlot();
             }
         };

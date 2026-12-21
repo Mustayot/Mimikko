@@ -64,6 +64,9 @@ final class ClassicForegroundPageProbe {
         String token;
         ClassicForeground visit;
         Fixture() {
+            ClassicReadiness.pending = null;
+            ClassicReadiness.writes = 0;
+            ClassicReadiness.refuseWrite = false;
             ClassicReadiness.current = new ClassicReadiness.Snapshot(binding);
             ready.snapshot = ClassicReadiness.current;
             home.widget=ready;
@@ -304,6 +307,104 @@ final class ClassicForegroundPageProbe {
         check(renderer.surface.resetWrites == 1, "old callback wrote after finish");
     }
 
+    private static final class Origin implements ClassicWardrobeEntry.Owner {
+        final View row = new View();
+        boolean current = true;
+        int departures;
+        Runnable duringLeave = () -> {};
+        public View source() { return row; }
+        public boolean current() { return current; }
+        public boolean leaveForApply() {
+            if (!current) return false;
+            current = false;
+            departures++;
+            duringLeave.run();
+            return true;
+        }
+    }
+
+    private static void roleSwitch(boolean refuseWrite) {
+        Fixture f = new Fixture();
+        f.open(true); f.present();
+        ClassicWardrobeEntry profile = f.visit.profileEntry();
+        Origin parent = new Origin();
+        check(!profile.openAppearance(ClassicWardrobeEntry.Row.ASSISTANT, parent),
+                "an unproved original window exposed selection");
+        ClassicHomePlayback old = ClassicHomePlayback.last;
+        old.presented.accept(() -> true);
+        Runnable previousReset = f.visit.positionResetAction();
+        f.page.focus = false; f.visit.focus(false);
+        check(!profile.openAppearance(ClassicWardrobeEntry.Row.COLOR, parent),
+                "role-only foreground borrowed Home's color route");
+        check(profile.openAppearance(ClassicWardrobeEntry.Row.ASSISTANT, parent),
+                "proved foreground profile did not open Current assistant");
+        AlertDialog chooser = AlertDialog.last;
+        check(!chooser.choose(f.binding.active) && !chooser.choose(new ClassicWardrobe.Role()),
+                "chooser admitted current or foreign role");
+        chooser.dismiss();
+        check(parent.departures == 0 && ClassicReadiness.pending == null, "Back staged a role");
+        check(profile.openAppearance(ClassicWardrobeEntry.Row.ASSISTANT, parent), "Back broke reopen");
+        chooser = AlertDialog.last;
+        chooser.focus = false;
+        check(!chooser.choose(f.binding.roster.roles.get(1)), "covered window staged a role");
+        chooser.focus = true;
+        check(chooser.choose(f.binding.roster.roles.get(1)), "explicit status action rejected");
+        ClassicReadiness.Snapshot base = ClassicReadiness.current;
+        check(parent.departures == 0 && ClassicReadiness.pending != null && ClassicReadiness.writes == 0,
+                "selection advanced before load");
+        parent.duringLeave = () -> {
+            profile.closeAppearance(parent);
+            f.page.focus = true; f.visit.focus(true);
+            check(f.mount.children.isEmpty(), "mounted before parent confirmed departure");
+        };
+        Binding replacement = new Binding();
+        replacement.name = "Next role";
+        ClassicReadiness.deliver(replacement);
+        ClassicHomePlayback trial = ClassicHomePlayback.last;
+        check(parent.departures == 1 && trial != old && f.mount.children.size() == 1
+                && ClassicReadiness.current == base && ClassicReadiness.writes == 0
+                && !trial.touch.getAsBoolean() && f.fallback.visibility == View.VISIBLE,
+                "candidate became committed or interactive before proof");
+        old.presented.accept(() -> true);
+        trial.presented.accept(() -> false);
+        check(ClassicReadiness.current == base && ClassicReadiness.writes == 0, "stale or rejected frame wrote");
+        ClassicReadiness.refuseWrite = refuseWrite;
+        trial.presented.accept(() -> true);
+        trial.presented.accept(() -> true);
+        if (refuseWrite) {
+            f.visit.onPreDraw();
+            check(ClassicReadiness.writes == 0 && ClassicReadiness.current == base
+                    && trial.surface.released == 1 && ClassicHomePlayback.last != trial
+                    && "Qualified role".equals(profile.currentProfile().name),
+                    "failed persistence displaced the previous committed role");
+        } else {
+            check(ClassicReadiness.writes == 1 && ClassicReadiness.current.wardrobe() == replacement
+                    && "Next role".equals(profile.currentProfile().name) && trial.touch.getAsBoolean()
+                    && f.fallback.visibility == View.GONE, "held frame did not publish one replacement");
+            previousReset.run();
+            check(old.surface.resetWrites == 0, "retired original reset followed replacement offer");
+        }
+        f.done();
+    }
+
+    private static void abandonRoleSwitch() {
+        Fixture f = new Fixture();
+        f.open(true); f.present();
+        ClassicWardrobeEntry profile = f.visit.profileEntry();
+        ClassicHomePlayback.last.presented.accept(() -> true);
+        f.page.focus = false; f.visit.focus(false);
+        Origin owner = new Origin();
+        check(profile.openAppearance(ClassicWardrobeEntry.Row.ASSISTANT, owner)
+                && AlertDialog.last.choose(f.binding.roster.roles.get(1)), "no pending chooser");
+        ClassicReadiness.Trial late = ClassicReadiness.pending;
+        owner.current = false;
+        profile.closeAppearance(owner);
+        late.loaded.accept(late);
+        check(ClassicReadiness.pending == null && ClassicReadiness.writes == 0 && owner.departures == 0,
+                "dismissing the exact profile let a late load stage");
+        f.done();
+    }
+
     public static void main(String... args) {
         placement();
         lifecycle();
@@ -311,6 +412,9 @@ final class ClassicForegroundPageProbe {
         replacementFrames();
         profileProjection();
         originalResetOwnership();
+        roleSwitch(false);
+        roleSwitch(true);
+        abandonRoleSwitch();
         System.out.println("M128 foreground: " + checks + " scoped controls passed");
     }
 }
@@ -323,6 +427,7 @@ class Activity {
     boolean hasWindowFocus() { return focus; }
     boolean isFinishing() { return finishing; }
     boolean isDestroyed() { return destroyed; }
+    String getString(int id) { return "user message"; }
 }
 class HomeCompanion extends View {
     ClassicReadiness.Snapshot snapshot;
@@ -361,7 +466,11 @@ class View {
     final List<String> events=new ArrayList<>();
     final List<Runnable> queued=new ArrayList<>(), deadlines=new ArrayList<>();
     View parent;
-    boolean attached=true;
+    boolean attached=true, focus=true;
+    boolean hasWindowFocus(){return focus;}
+    boolean isShown(){return visibility == VISIBLE;}
+    void invalidate(){}
+    void announceForAccessibility(CharSequence text){}
     int visibility, importance;
     boolean isAttachedToWindow(){return attached;}
     void addOnAttachStateChangeListener(OnAttachStateChangeListener l){}
@@ -386,6 +495,33 @@ class FrameLayout extends View {
 class ClassicReadiness {
     static Snapshot current;
     static Snapshot current(){ return current; }
+    static Trial pending;
+    static int writes;
+    static boolean refuseWrite;
+    interface Request { void cancel(); }
+    static class Trial implements Request {
+        final Snapshot base;
+        final Consumer<Trial> loaded;
+        Prepared prepared;
+        Trial(Snapshot base, Consumer<Trial> loaded){ this.base=base;this.loaded=loaded; }
+        public void cancel(){ if(pending==this)pending=null; }
+        Prepared prepared(){ return prepared; }
+    }
+    static Request switchRole(Snapshot base, ClassicWardrobe.Role role, Consumer<Trial> ready, Runnable aborted) {
+        if (pending != null || base != current || !base.wardrobe().canSwitch(role)) throw new AssertionError();
+        return pending = new Trial(base,ready);
+    }
+    static void deliver(Prepared prepared){
+        pending.prepared=prepared;
+        pending.loaded.accept(pending);
+    }
+    static Snapshot commit(Trial trial, BooleanSupplier live) {
+        if(pending!=trial || trial.base!=current || trial.prepared()==null || !live.getAsBoolean()) return null;
+        pending=null;
+        if (refuseWrite) return null;
+        writes++;
+        return current = new Snapshot(trial.prepared());
+    }
     static class Snapshot {
         final Prepared prepared;
         Snapshot(Prepared p){prepared=p;}
@@ -400,11 +536,44 @@ class ClassicReadiness {
 }
 class VoiceProfile { final int level = 4; }
 class ClassicWardrobe {
+    static class Role {}
+    static class Roster {
+        final List<Role> roles=Arrays.asList(new Role(), new Role());
+    }
     abstract static class Binding implements ClassicReadiness.Prepared {
+        final Roster roster=new Roster();
+        final Role active=roster.roles.get(0);
+        String name="Qualified role";
+        boolean canSwitch(Role who){ return who!=active && roster.roles.contains(who); }
         String currentLabel(ClassicWardrobeEntry.Row row) {
-            return row == ClassicWardrobeEntry.Row.ASSISTANT ? "Qualified role" : "Qualified " + row;
+            return row == ClassicWardrobeEntry.Row.ASSISTANT ? name : "Qualified " + row;
         }
     }
+}
+class AlertDialog {
+    static AlertDialog last;
+    boolean showing, focus=true;
+    Runnable dismissed;
+    BiPredicate<AlertDialog,ClassicWardrobe.Role> selected;
+    boolean isShowing(){return showing;}
+    void show(){showing=true;last=this;}
+    void dismiss(){if(!showing)return;showing=false;if(dismissed!=null)dismissed.run();}
+    void setOnDismissListener(Consumer<AlertDialog> listener){dismissed=()->listener.accept(this);}
+    boolean choose(ClassicWardrobe.Role role){
+        if(!showing || !focus || !selected.test(this,role)) return false;
+        dismiss();return true;
+    }
+}
+class ClassicRoleChooser {
+    static AlertDialog create(Activity owner,ClassicWardrobe.Binding binding,
+            BiPredicate<AlertDialog,ClassicWardrobe.Role> selected){
+        AlertDialog dialog=new AlertDialog();dialog.selected=selected;return dialog;
+    }
+}
+class Toast {
+    static final int LENGTH_SHORT=0;
+    static Toast makeText(Activity owner,int id,int length){return new Toast();}
+    void show(){}
 }
 class Binding extends ClassicWardrobe.Binding {
     static final VoiceProfile VOICE = new VoiceProfile();
@@ -475,4 +644,5 @@ class ClassicSession {
     void release(){surface.release();dropped.run();}
 }
 class ClassicWardrobeStatus { static final int PREPARATION_TIMEOUT_MS=10_000; }
-class R { static class id { static final int classic_home_companion=1; } }
+class R { static class id { static final int classic_home_companion=1; }
+    static class string { static final int classic_wardrobe_failed=2, classic_role_changed=3; } }

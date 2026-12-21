@@ -114,6 +114,36 @@ public final class DesktopRestorePanelProbe {
         require(button(invalid, R.string.snapshot_restore_review) == null, "invalid input got a Review action");
         click(invalid, android.R.string.ok);
         require(exits[0] == 2, "malformed route did not return");
+        DesktopRestorePanel wallpaper = new DesktopRestorePanel(activity, "Wall.mmd", 3_000L,
+                reviews::add, applies::add, () -> exits[0]++);
+        require(wallpaper.state.loaded(DesktopSnapshot.wallpaper(
+                new byte[]{(byte)255, (byte)216, (byte)255, (byte)217})), "wallpaper record rejected");
+        wallpaper.render();
+        require(button(wallpaper, R.string.snapshot_wallpaper).enabled
+                && !button(wallpaper, R.string.snapshot_home).enabled
+                && !button(wallpaper, R.string.snapshot_settings).enabled, "wallpaper leaked into DB scopes");
+        click(wallpaper, R.string.snapshot_restore_review);
+        DesktopRestoreSession.Plan firstWall = wallpaper.state.plan();
+        require(button(wallpaper, R.string.snapshot_device_restore) == null, "unreviewed wallpaper");
+        wallpaper.back();
+        require(!wallpaper.state.reviewedWallpaper(firstWall, 80), "departed review became current");
+        click(wallpaper, R.string.snapshot_restore_review);
+        DesktopRestoreSession.Plan reviewed = wallpaper.state.plan();
+        require(wallpaper.state.reviewedWallpaper(reviewed, 82)
+                && reviewed.wallpaperId() == 82 && !reviewed.needsWidgets(), "wrong wallpaper plan");
+        wallpaper.render();
+        require(wallpaper.content.children.stream().anyMatch(v -> v instanceof android.widget.TextView
+                && ((android.widget.TextView) v).text.equals(String.valueOf(R.string.snapshot_wallpaper_replace))),
+                "no separate wallpaper replacement warning");
+        Button set = button(wallpaper, R.string.snapshot_device_restore);
+        require(set != null && applies.size() == 2, "wallpaper write occurred before explicit restore");
+        set.click();
+        set.forceListener();
+        require(applies.size() == 3 && applies.get(2) == reviewed
+                && wallpaper.state.applied(reviewed, true), "system restore authorization not single-use");
+        wallpaper.render();
+        click(wallpaper, android.R.string.ok);
+        require(exits[0] == 3, "wallpaper restore did not return to owned shelf");
         System.out.println("M160 restore panel: " + checks + " state, retained-choice and callback checks passed");
     }
 }

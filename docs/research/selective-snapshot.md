@@ -1,12 +1,12 @@
 # M159–M161: selective local backup
 
-**PROVISIONAL #14 / #31 / #33.** Select Home, Settings or both when saving. When loading a compatible local snapshot, select only present categories, review the affected items and confirm. Wallpaper remains unavailable. Notes has a [separate Notes-only copy journey](notebook-backup.md) rather than a mixed-scope backup. Neither is a legacy archive importer or a complete backup.
+**PROVISIONAL #14 / #31 / #33.** Select Home, Settings or both when saving. When loading a compatible local snapshot, select only present categories, review the affected items and confirm. Wallpaper has a [separate still-image option](#wallpaper-only-current-home-picture). Notes has a [separate Notes-only copy journey](notebook-backup.md) rather than a mixed-scope backup. Neither is a legacy archive importer or a complete backup.
 
 ## Category evidence
 
 - [L3 NewBackupActivity](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/NewBackupActivity.smali#L919) rejects empty names and selections. The [initial name](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/NewBackupActivity.smali#L1153) uses a local timestamp. [Layout ay](../../archived/decoded/res/layout/ay.xml#L10) initially checks Home, Settings, Wallpaper and Notes. The [save task](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/NewBackupActivity$b.smali#L399) ORs **1, 2, 4, 8** respectively. These bits select categories, not personalization switches.
 - [Layout bb](../../archived/decoded/res/layout/bb.xml#L13) has separate restore controls. [RestoreBackupActivity](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/RestoreBackupActivity.smali#L1933) enables and checks Home, Settings and Wallpaper from the available mask. Notes also has a version-dependent path. The [restore task](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/RestoreBackupActivity$b.smali#L376) combines selected bits again. [Signed resource checks](../../tests/ci/test_reference_resources.py) compare ay and bb independently; they do not verify runtime masks.
-- The [L3 manager](../../reference/source/def/MimikkoBackupManager.java) and [writer](../../reference/source/def/BackupImpl.java#L229) include wider database and preference groups. The local version deliberately does **not** copy service or user preferences, arbitrary databases, images or notes. Do not import an original .shed archive, map classic bits to local switch bits, or assume one settings file contains every launcher control.
+- The [L3 manager](../../reference/source/def/MimikkoBackupManager.java) and [writer](../../reference/source/def/BackupImpl.java#L229) include wider database and preference groups. The local Home and Settings versions deliberately do **not** copy service or user preferences, arbitrary databases, images or notes. Do not import an original .shed archive, map classic bits to local switch bits, or assume one settings file contains every launcher control.
 
 ## Local contract
 
@@ -118,6 +118,41 @@ verify the stream and read grant, cancellation and unmodified source records.
 - Once the output is selected, create and close it, reread through the existing codec and compare it to the expected snapshot before automatic return. Keep the currently running job across configuration changes and report its result only to the attached owner. A retained job takes precedence over an older picker Bundle and keeps the confirmed draft and consumed request code; a failed write releases the stale pending state. If the form returns after process loss without that job, explicitly report the unknown result and do not retry. A provider may leave a partial new file; never delete it automatically. The decoder, category set, backup bytes, restore transaction and grants do not change.
 - [Verified, isolated] The preimage still opens only the category dialog instead of the named child. Candidate: 11 JVM tests and 247 route, SQLite and generated-provider controls through production settings/form/store/codec. Verified each mask, exact typed filename and picker request, cancellation, stale or repeated results, rotation before/during/after write completion, process-cut recovery, refusal/interruption and valid-but-different readback. Restore still requires a separate confirmation and creates no document. A pinned resource link and API 35 compile of the settings/form slice also passed.
 - [NOT_RUN] Full app build/lint, actual Android document providers, device geometry/IME, process behavior and official comparison. Classic replay covers M46 entry, not this settings flow. This historical form probe did not exercise the newer device list. Original provider choice, wallpaper/notes, version metadata and visuals remain gaps.
+
+## Wallpaper-only current Home picture
+
+[Verified, L3 static] M161 contributes a separate Wallpaper bit 4.
+[The original still-image branch](../../reference/source/def/BackupImpl.java#L262-L279)
+includes the current wallpaper; [the restore handoff](../../reference/source/def/BackupImpl.java#L789-L811)
+sets the system Home wallpaper. Original wallpaper preferences and further
+managed files are not included in this port.
+
+[Provisional] **Settings → Backup and restore → Save a local snapshot → Wallpaper**
+saves a named copy **on this device** from Mimikko's own bounded JPEG, and only while
+Android reports the exact still-current public SYSTEM ID acknowledged by Mimikko.
+This is the accepted source image, not a read of Android's rendered or cropped
+pixels. An external wallpaper, old records without that receipt or unsupported
+files do not become backups. A successful app-managed wallpaper write holds at
+most one private source; the backup itself is created only on direct Save.
+
+Open the named shelf row for M160 review. A separate Restore confirmation applies
+the captured image via SYSTEM only, with no LOCK request and no desktop database,
+wallpaper slots, cursor or schedule changes. Platform policy, reviewed SYSTEM ID,
+foreground window and device lock are checked at handoff; an acknowledgement
+already accepted by Android cannot be recalled. Back and Done return to the same
+list. File v3 is Wallpaper-only and bounded; Home/settings v1/v2 are unchanged.
+External document import, export and managed sharing do not admit this scope;
+explicit private deletion still works. No legacy format, remote or media access
+was added.
+
+[Verified, host] The baseline publication had no app-owned backup receipt.
+The [store and connected backup probes](../../tests/ci/test_wallpaper_slots.py)
+run the actual capture, shelf, reopen, codec, stale review, lock and SYSTEM-only
+setter with temporary files and recording Android doubles, alongside the
+[M160 panel](../../tests/ci/test_desktop_restore_panel.py) and
+[M159 no-share shelf](../../tests/ci/test_backup_shelf_actions.py) controls.
+Installed Android effects, process lifecycle, accessibility and paired official
+2.7.6 are **NOT_RUN**.
 
 ## Checks
 

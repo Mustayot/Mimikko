@@ -49,7 +49,7 @@ public final class SquareCropReleaseProbe {
     final boolean releaseBounds;
     SquareCrop crop;
     ValueAnimator correction;
-    boolean trackingInput, tapZooming;
+    boolean trackingInput, tapCorrection;
     float downX, downY;
     final int touchSlop = 8;
     int width = 200;
@@ -221,7 +221,88 @@ public final class SquareCropReleaseProbe {
                 "M202's immediate double-tap path changed");
     }
 
+    static SquareCropReleaseProbe heldEdgeWrap() {
+        SquareCropReleaseProbe view = new SquareCropReleaseProbe(true, new SquareCrop(400, 400));
+        view.width = 240;
+        view.doubleDown(239, 100);
+        ValueAnimator zoom = view.correction;
+        check(zoom != null && zoom.duration == 200, "expected a zoom on second DOWN");
+        zoom.finish(); // The second contact is still held.
+        check(view.correction != null && view.correction != zoom && view.correction.duration == 500,
+                "expected endpoint to start edge correction during the same contact");
+        view.correction.tick(.25f);
+        return view;
+    }
+
+    static void dragDuringTapWrap() {
+        SquareCropReleaseProbe view = heldEdgeWrap();
+        ValueAnimator wrap = view.correction;
+        SquareCrop visible = view.crop;
+        view.event(MotionEvent.ACTION_MOVE, 200);
+        SquareCrop dragged = view.crop;
+        check(Math.abs(dragged.x - visible.x - 39 * visible.span / 200) < .0001
+                        && dragged.span == visible.span,
+                "held drag did not start from the displayed correction frame");
+        wrap.tick(.5f);
+        wrap.finish();
+        check(view.correction == null && view.crop == dragged,
+                "the old tap-edge correction dragged the image away from the finger");
+
+        view.event(MotionEvent.ACTION_UP, 200);
+        ValueAnimator release = view.correction;
+        check(release != null && release != wrap && release.duration == 500,
+                "the real drag's UP did not request new bounds settlement");
+        SquareCrop saved = view.coveredCrop();
+        release.finish();
+        check(view.crop == saved && saved.x + saved.span / 2 <= 400.0001,
+                "Done or a late frame changed the covered drag output");
+    }
+
+    static void pinchDuringTapWrap() {
+        SquareCropReleaseProbe view = heldEdgeWrap();
+        ValueAnimator wrap = view.correction;
+        SquareCrop visible = view.crop;
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 239, 100, 159, 100));
+        wrap.tick(.5f);
+        check(view.correction == null && view.crop == visible,
+                "second pointer did not take ownership from tap-edge correction");
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 239, 100, 119, 100));
+        SquareCrop pinch = view.crop;
+        check(Math.abs(pinch.span - visible.span * 2 / 3) < .0001,
+                "held pinch did not scale from the displayed correction frame");
+        wrap.finish();
+        check(view.crop == pinch, "retired tap-edge correction overwrote the pinch");
+    }
+
+    static void upDuringTapWrap() {
+        SquareCropReleaseProbe view = heldEdgeWrap();
+        ValueAnimator wrap = view.correction;
+        SquareCrop visible = view.crop;
+        view.event(MotionEvent.ACTION_UP, 239);
+        check(view.correction == wrap && view.crop == visible,
+                "ordinary second UP restarted the already-progressing tap correction");
+        wrap.finish();
+        check(view.correction == null && view.crop.x + view.crop.span / 2 <= 400.0001,
+                "continuing tap correction did not cover the edge");
+
+        view = heldEdgeWrap();
+        wrap = view.correction;
+        visible = view.crop;
+        view.event(MotionEvent.ACTION_MOVE, 235);
+        check(view.correction == wrap && view.crop == visible,
+                "below-slop jitter shifted or canceled the held tap-edge correction");
+        view.event(MotionEvent.ACTION_UP, 235);
+        check(view.correction == wrap, "jitter followed by UP restarted tap correction");
+    }
+
     public static void main(String[] args) {
+        if (args.length == 1) {
+            switch (args[0]) {
+                case "wrap-drag": dragDuringTapWrap(); return;
+                case "wrap-pinch": pinchDuringTapWrap(); return;
+                case "wrap-up": upDuringTapWrap(); return;
+            }
+        }
         if (args.length == 1 && "zoom".equals(args[0])) {
             animatedDoubleTap();
             return;

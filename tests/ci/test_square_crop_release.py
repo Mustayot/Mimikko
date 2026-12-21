@@ -33,7 +33,8 @@ class SquareCropReleaseTest(unittest.TestCase):
             file.write_text(probe, encoding="utf-8")
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp,
                             JAVA / "SquareCrop.java", file], check=True)
-            for case in ((), ("center",), ("translate",), ("zoom",), ("cover-zoom",)):
+            for case in ((), ("center",), ("translate",), ("zoom",), ("cover-zoom",),
+                         ("wrap-drag",), ("wrap-pinch",), ("wrap-up",)):
                 with self.subTest(case=case):
                     subprocess.run(["java", "-cp", tmp, "com.android.launcher3.SquareCropReleaseProbe",
                                     *case], check=True)

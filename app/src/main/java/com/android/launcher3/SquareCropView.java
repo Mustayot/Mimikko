@@ -39,7 +39,7 @@ final class SquareCropView extends View {
     private final boolean releaseBounds;
     private final int touchSlop;
     private ValueAnimator correction;
-    private boolean tapZooming;
+    private boolean tapCorrection;
     private float downX, downY;
     private AlertDialog adjustments;
     private final SquareCrop.Drag drag = new SquareCrop.Drag();
@@ -248,7 +248,7 @@ final class SquareCropView extends View {
     private void stopCorrection() {
         ValueAnimator old = correction;
         correction = null;
-        tapZooming = false;
+        tapCorrection = false;
         if (old != null) old.cancel();
     }
 
@@ -274,15 +274,16 @@ final class SquareCropView extends View {
             crop = target.covered();
             invalidate();
         } else if (start != target) {
-            animateCrop(200, true, target, time -> start.zoomTap(x, y, (float) time));
+            animateCrop(200, true, target, time -> start.zoomTap(x, y, (float) time),
+                    () -> settle(true));
         } else {
-            settle();
+            settle(true);
         }
         return true;
     }
 
-    private void settle() {
-        if (!releaseBounds || tapZooming) return;
+    private void settle(boolean fromTap) {
+        if (!releaseBounds || tapCorrection) return;
         stopCorrection();
         SquareCrop start = crop, fit = start.covered();
         if (start == fit) return;
@@ -291,14 +292,14 @@ final class SquareCropView extends View {
             invalidate();
             return;
         }
-        animateCrop(500, false, fit, time -> start.returningTo(fit, (float) time));
+        animateCrop(500, fromTap, fit, time -> start.returningTo(fit, (float) time), null);
     }
 
-    private void animateCrop(int duration, boolean zoom, SquareCrop target,
-            java.util.function.DoubleFunction<SquareCrop> frames) {
+    private void animateCrop(int duration, boolean fromTap, SquareCrop target,
+            java.util.function.DoubleFunction<SquareCrop> frames, Runnable completed) {
         ValueAnimator moving = ValueAnimator.ofFloat(0f, 1f);
         correction = moving;
-        tapZooming = zoom;
+        tapCorrection = fromTap;
         moving.setDuration(duration);
         moving.setInterpolator(time -> time); // SquareCrop applies the original cubic curves.
         moving.addUpdateListener(frame -> {
@@ -310,10 +311,10 @@ final class SquareCropView extends View {
             @Override public void onAnimationEnd(Animator ended) {
                 if (correction != ended) return;
                 correction = null;
-                tapZooming = false;
+                tapCorrection = false;
                 crop = target;
                 invalidate();
-                if (zoom) settle();
+                if (completed != null) completed.run();
             }
         });
         moving.start();
@@ -345,8 +346,8 @@ final class SquareCropView extends View {
         taps.onTouchEvent(event);
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) trackingInput = false;
         int count = event.getPointerCount();
-        if (tapZooming) {
-            // The second tap's UP completes the tap, not the zoom. A real drag or pinch takes over.
+        if (tapCorrection) {
+            // The second tap owns both zoom and edge correction until a real drag or pinch.
             if (count > 1) stopCorrection();
             else if (action == MotionEvent.ACTION_MOVE && count == 1) {
                 if (Math.hypot(event.getX() - downX, event.getY() - downY) <= touchSlop) return true;
@@ -357,7 +358,7 @@ final class SquareCropView extends View {
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
                 || action == MotionEvent.ACTION_POINTER_UP || count < 1 || count > 2) {
             drag.reset();
-            if (action == MotionEvent.ACTION_UP) settle();
+            if (action == MotionEvent.ACTION_UP) settle(false);
             if (releaseBounds && action == MotionEvent.ACTION_CANCEL) coveredCrop();
             return true;
         }

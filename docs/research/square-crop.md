@@ -88,10 +88,11 @@ both posted callbacks.
 [Provisional] In the ordinary **Square crop** gesture surface, the tap's
 source pixel remains anchored while zoom eases into the next step within
 the retained scale range. An already tighter panorama is never zoomed
-out to meet the scale floor. A second-tap release or below-slop motion
-does not cut the zoom short. A new contact, real drag or second pointer
-takes over from the drawn crop. After the zoom, correction is requested
-only if coverage needs it. **Done** stops motion and uses the latest
+out to meet the scale floor. After the zoom, correction is requested
+only if coverage needs it. A new contact, real drag or second pointer
+takes over from the drawn crop during either stage. Below-slop motion
+and the second-tap release do not disturb the zoom or restart the
+already-running correction. **Done** stops motion and uses the latest
 drawn, covered pose. Reduced motion immediately chooses the covered
 target; cancellation, focus loss and viewport retirement ignore queued
 frames. The maintained code applies its exact target on the final frame;
@@ -101,7 +102,8 @@ output limit or separate Save is changed.
 
 [Host callbacks](../../tests/ci/test_square_crop_release.py) replay the
 native double-tap listener and real touch/crop methods using a synthetic
-recognizer and clock. Controls include tap anchoring, both in-flight
-handoffs, margin coverage, cancellation, tight panorama and M202.
+recognizer and clock. Controls include tap anchoring; held drag, pinch
+and release in the follow-on correction; margin coverage; cancellation;
+tight panorama; and M202.
 Installed Android gesture recognition, rendering, accessibility and
 paired official 2.7.6 remain **NOT_RUN**.

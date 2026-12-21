@@ -420,6 +420,15 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         return originalHomeOwner() ? admittedOriginalAttachment() : null;
     }
 
+    boolean permitsHiddenForegroundPreparation() {
+        return !disposed && isAttachedToWindow() && !showCharacter()
+                && ClassicReadiness.hasOriginalSource() && !settings.getBoolean(OMIT, false);
+    }
+
+    boolean mayOfferHiddenForegroundPreparation() {
+        return resumed && permitsHiddenForegroundPreparation();
+    }
+
     /** Service/assistant entry point. Keep the caller's unavailable state when no catalog qualifies. */
     public boolean openClassicWardrobe() {
         if (!hasClassicWardrobe() || wardrobeRequest != null) return false;

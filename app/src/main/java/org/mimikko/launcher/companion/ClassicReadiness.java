@@ -92,6 +92,12 @@ public final class ClassicReadiness {
         return Process.STATE.prepare(() -> ClassicRuntime.load(app), callback);
     }
 
+    /** Verify the persisted selection off UI even when the normal preparation snapshot is cached. */
+    static Request prepareSelectedForeground(Context context, Consumer<Snapshot> callback) {
+        Context app = context.getApplicationContext();
+        return Process.STATE.prepareSelected(() -> ClassicRuntime.load(app), callback);
+    }
+
     static void failed(Snapshot snapshot) { Process.STATE.failed(snapshot); }
 
     static Request select(Snapshot expected, ClassicWardrobe.Choice choice, Consumer<Trial> callback,
@@ -192,6 +198,31 @@ public final class ClassicReadiness {
                 });
             }
             return ticket;
+        }
+
+        Request prepareSelected(Loader loader, Consumer<Snapshot> callback) {
+            Ticket verified = new Ticket(callback::accept);
+            Request preparation = prepare(loader, snapshot -> {
+                ClassicWardrobe.Binding binding = snapshot.wardrobe();
+                if (binding == null) {
+                    verified.deliver(null);
+                    return;
+                }
+                worker.execute(() -> {
+                    boolean retained;
+                    try {
+                        retained = binding.stillStoredSelection();
+                    } catch (IOException | RuntimeException | LinkageError unavailable) {
+                        retained = false;
+                    }
+                    boolean matched = retained;
+                    ui.execute(() -> verified.deliver(matched && current == snapshot ? snapshot : null));
+                });
+            });
+            return () -> {
+                verified.cancel();
+                preparation.cancel();
+            };
         }
 
         private void finish(Batch batch, Snapshot snapshot) {

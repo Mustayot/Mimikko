@@ -393,6 +393,11 @@ final class ClassicWardrobe {
             return new Binding(roster, target, next, store, roster.record(target, next), replacement);
         }
 
+        /** Read-only check for dedicated cold entry; the verified catalog default is not a saved choice. */
+        boolean stillStoredSelection() throws IOException {
+            return expected != null && expected.equals(store.read());
+        }
+
         boolean persist(Binding staged) throws IOException {
             return staged.roster == roster && staged.store == store
                     && store.replace(expected, staged.expected);

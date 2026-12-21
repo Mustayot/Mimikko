@@ -9,7 +9,7 @@
 
 ## Maintained ownership
 
-Only a currently presented, already qualified original Home binding can offer an opaque process-local token through the existing explicit floating-button path. The page never prepares a source, looks up an asset by path, borrows the Home view, writes Home placement, reopens saved content, touches system overlays, or substitutes a fixture. Its scoped role and voice actions use the same qualified selection transaction as Home. A current token grants a separate view under the four tabs; only its own held window proof retires the unavailable message. The renderer requires attached, started, resumed, focused and still-current ownership. Pause, background, finish or detach retires action and frame authority, hides the view, pauses/releases playback, then removes it. Returning from a child on the same current visit creates a fresh surface. A stale readiness snapshot, unsupported provider, missing frame or backend failure never promotes or invalidates the Home attachment.
+The hot floating-button path still requires a previously presented, already qualified original Home binding and an opaque process-local token. A separate cold path is described below. The page never looks up an asset by path, borrows the Home view, writes Home placement, touches system overlays, or substitutes a fixture. Its scoped role and voice actions use the same qualified selection transaction as Home. A current token grants a separate view under the four tabs; only its own held window proof retires the unavailable message. The renderer requires attached, started, resumed, focused and still-current ownership. Pause, background, finish or detach retires action and frame authority, hides the view, pauses/releases playback, then removes it. Returning from a child on the same current visit creates a fresh surface. A stale readiness snapshot, unsupported provider, missing frame or backend failure never promotes or invalidates the Home attachment.
 
 The isolated qualified adapter derives the foreground matrix as `pageView × inverse(homeView) × admittedViewTimesModel`, preserving the admitted model factor and keeping rendering/hit/gaze coordinates on the same view basis. It uses the source fallback for a type-1 role without a saved local placement. It does not import stored historical `viewMatrix1` data. The ordinary provider still has no qualified original binding by default, so normal builds continue to show the existing unavailable notice and offer the same four functional routes. Voice follows the existing exact original action policy when a binding is present; Power and return events belong to Home; [view-owned motion input](#motion-on-the-dedicated-page) follows the qualified foreground view.
 
@@ -31,15 +31,43 @@ and role preparation. The normal floating Assistant entry can use an
 already admitted current original attachment from the same live Home
 owner. The dedicated viewport must prove its own frame on each owned
 window, whether the desktop is shown or hidden; the shared touch and
-voice gates and focus/background/retirement checks are unchanged. A cold
-hidden Home with no proved attachment, debug omission, a missing original,
-a closed renderer or an obsolete selection cannot supply the foreground role.
-This does not make prepared-only or fixture data eligible.
+voice gates and focus/background/retirement checks are unchanged. An unproved Home attachment, debug omission, a missing original, a closed
+renderer or an obsolete selection cannot supply the hot foreground offer.
+The separate cold visit does not make prepared-only defaults or fixture
+data eligible.
 
 The host driver composes the real Home offer with the dedicated owner and
 checks hide → open → cover/return → exit/reopen, along with the negative
 owners. Installed Android display/audio and official 2.7.6 parity are
 **NOT_RUN**.
+
+### Cold entry with the desktop character already hidden
+
+**PROVISIONAL #11/#33; M266 → M128.** The original
+[dedicated activity](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java#L61)
+creates its own type-1 view independently of the desktop display switch.
+The maintained app keeps the existing hot handoff for previously presented
+Home roles. A deliberate floating Assistant tap can also open a cold
+dedicated visit while Home is hidden, for the explicitly configured local
+debug provider only. The existing catalog/receipt checks still prepare the
+selected role; an off-UI comparison with its unchanged private selection
+record rejects the catalog default when there is no saved record and
+rejects stale, changed or malformed records. This does not create a source,
+write a selection, mount Home, or introduce a public provider.
+
+The separate page retains its fallback and exposes no cold role profile
+until its own held first-frame gate succeeds. Cover, detachment, Back or
+timeout retires only this visit's preparation, and obsolete results
+cannot mount a surface. If there is no eligible selection the four
+ordinary routes remain available without a character.
+
+The [native entry and owner probe](../../tests/ci/test_classic_foreground_page.py)
+uses the actual floating launch method and foreground owner with Android
+signatures. The [reviewed roster probe](../../tests/ci/test_reviewed_classic_catalog.py)
+runs the actual private store and preparation state with authored fixtures,
+including missing/default, stale, malformed and canceled input. Installed
+Android window behavior, original render and audio output, and paired
+official 2.7.6 remain **NOT_RUN**.
 
 ## My Assistant profile and Settings return
 

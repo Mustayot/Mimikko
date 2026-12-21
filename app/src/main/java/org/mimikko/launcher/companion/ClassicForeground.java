@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
@@ -11,6 +12,7 @@ import android.widget.Toast;
 
 import com.android.launcher3.R;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -18,14 +20,27 @@ import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
-/** One scoped M128 foreground attachment. Never prepares a source or borrows a Home view. */
+/** One scoped M128 foreground attachment. Never borrows or mounts a Home view. */
 public final class ClassicForeground implements View.OnAttachStateChangeListener,
         ViewTreeObserver.OnPreDrawListener {
     private static final class Offer {
         final String token = UUID.randomUUID().toString();
+        final WeakReference<HomeCompanion> coldHome;
         ClassicReadiness.Snapshot snapshot;
         ClassicForeground visit;
-        Offer(ClassicReadiness.Snapshot snapshot) { this.snapshot = snapshot; }
+        Offer(ClassicReadiness.Snapshot snapshot) {
+            this.snapshot = snapshot;
+            coldHome = null;
+        }
+
+        Offer(HomeCompanion home) { coldHome = new WeakReference<>(home); }
+
+        boolean cold() { return coldHome != null; }
+
+        boolean coldAllowed() {
+            HomeCompanion home = coldHome == null ? null : coldHome.get();
+            return home != null && home.permitsHiddenForegroundPreparation();
+        }
     }
 
     // Main-thread, process-local capability. A restored Activity cannot reload material.
@@ -35,14 +50,25 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         View bound = home.findViewById(R.id.classic_home_companion);
         ClassicReadiness.Snapshot snapshot = bound instanceof HomeCompanion && home.hasWindowFocus()
                 ? ((HomeCompanion) bound).presentedForegroundRole() : null;
-        if (snapshot == null) return null;
-        if (last != null && last.snapshot == snapshot) return last.token;
+        if (snapshot == null) {
+            if (!(bound instanceof HomeCompanion) || !home.hasWindowFocus()
+                    || !((HomeCompanion) bound).mayOfferHiddenForegroundPreparation()) return null;
+            last = new Offer((HomeCompanion) bound);
+            return last.token;
+        }
+        if (last != null && !last.cold() && last.snapshot == snapshot) return last.token;
         last = new Offer(snapshot);
         return last.token;
     }
 
     public static void revoke(String token) {
         if (last != null && last.token.equals(token)) last = null;
+    }
+
+    private static final class ColdLoad {
+        final long startedAt = SystemClock.elapsedRealtime();
+        ClassicReadiness.Request request;
+        Runnable timeout;
     }
 
     private static final class Slot {
@@ -75,6 +101,8 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private ViewTreeObserver observer;
     private Slot slot;
     private ClassicReadiness.Snapshot admitted;
+    private ColdLoad coldLoad;
+    private boolean coldChecked, coldFrameAdmitted;
     private AlertDialog choiceDialog;
     private ClassicWardrobeEntry.Owner chooserOwner;
     private Selection selection;
@@ -326,7 +354,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private ClassicWardrobe.Binding profileBinding() {
         // The child dialog covers this Activity; focus loss retires the GL window, not
         // the admitted role. Stop/detach/destroy and an obsolete snapshot still retire it.
-        return currentSource() ? source.snapshot.wardrobe() : null;
+        return currentSource() && (!source.cold() || coldFrameAdmitted) ? source.snapshot.wardrobe() : null;
     }
 
     public void start() { started = true; update(); }
@@ -381,16 +409,29 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         return !failed && focused && activity.hasWindowFocus() && mount.isShown() && currentSource();
     }
 
-    private boolean currentSource() {
+    private boolean ownsVisit() {
         return !closed && started && resumed && observer != null && !activity.isFinishing()
                 && !activity.isDestroyed() && mount.isAttachedToWindow()
-                && source != null && source == last && source.visit == this
-                && source.snapshot == ClassicReadiness.current();
+                && source != null && source == last && source.visit == this;
+    }
+
+    private boolean currentSource() {
+        return ownsVisit() && source.snapshot != null && source.snapshot == ClassicReadiness.current()
+                && (!source.cold() || coldFrameAdmitted || source.coldAllowed());
     }
 
     private boolean owns(Slot candidate) { return slot == candidate && window(); }
 
     private void update() {
+        if (source != null && source.cold() && !coldFrameAdmitted) {
+            if (!source.coldAllowed()) {
+                cancelColdPreparation(false);
+                coldChecked = true;
+                source.snapshot = null;
+            } else if (source.snapshot == null) {
+                updateColdPreparation();
+            }
+        }
         if (!currentSource()) {
             admitted = null;
             dismissChoice();
@@ -404,6 +445,50 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             if (pending == null) mountSlot(source.snapshot.prepared, null);
             else if (pending.returned) mountSlot(pending.trial.prepared(), pending);
         }
+    }
+
+    private void updateColdPreparation() {
+        if (!coldWindow()) {
+            if (coldLoad != null) cancelColdPreparation(true);
+            return;
+        }
+        if (coldChecked || coldLoad != null) return;
+        coldChecked = true;
+        ColdLoad attempt = new ColdLoad();
+        coldLoad = attempt;
+        attempt.timeout = () -> {
+            if (coldLoad == attempt) cancelColdPreparation(false);
+        };
+        if (!mount.postDelayed(attempt.timeout, ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS)) {
+            cancelColdPreparation(false);
+            return;
+        }
+        ClassicReadiness.Request request = ClassicReadiness.prepareSelectedForeground(activity, snapshot -> {
+            if (coldLoad != attempt) return;
+            boolean live = coldWindow() && SystemClock.elapsedRealtime() - attempt.startedAt
+                    < ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS;
+            cancelColdPreparation(false);
+            if (live && snapshot != null && snapshot.wardrobe() != null
+                    && snapshot == ClassicReadiness.current()) {
+                source.snapshot = snapshot;
+                update();
+            }
+        });
+        if (coldLoad == attempt) attempt.request = request;
+        else request.cancel();
+    }
+
+    private boolean coldWindow() {
+        return ownsVisit() && focused && activity.hasWindowFocus() && mount.isShown() && source.coldAllowed();
+    }
+
+    private void cancelColdPreparation(boolean retryOnFocus) {
+        ColdLoad previous = coldLoad;
+        if (previous == null) return;
+        coldLoad = null;
+        coldChecked = !retryOnFocus;
+        mount.removeCallbacks(previous.timeout);
+        if (previous.request != null) previous.request.cancel();
     }
 
     private void mountSlot(ClassicReadiness.Prepared binding, Selection change) {
@@ -468,6 +553,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             candidate.change = null;
         }
         admitted = source.snapshot;
+        if (source.cold()) coldFrameAdmitted = true;
         clearDeadline(candidate);
         candidate.frame = proof;
         candidate.playback.acceptPresentation(proof);

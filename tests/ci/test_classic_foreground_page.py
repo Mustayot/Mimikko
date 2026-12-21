@@ -54,12 +54,16 @@ class ClassicForegroundPageTest(unittest.TestCase):
         methods = []
         for signature in ("private boolean canPrepareClassic()", "private boolean originalHomeOwner()",
                           "private ClassicReadiness.Snapshot admittedOriginalAttachment()",
-                          "public boolean hasClassicWardrobe()", "ClassicReadiness.Snapshot presentedForegroundRole()"):
+                          "public boolean hasClassicWardrobe()", "ClassicReadiness.Snapshot presentedForegroundRole()",
+                          "boolean permitsHiddenForegroundPreparation()", "boolean mayOfferHiddenForegroundPreparation()"):
             if signature not in home:
                 continue
             start = home.index(signature)
             methods.append(home[start:home.index("\n    }", start) + len("\n    }")])
         probe = probe.replace("// HOME OFFER", "\n".join(methods))
+        proxy = (COM.parent / "proxy/ServantProxyActivity.java").read_text(encoding="utf-8")
+        start = proxy.index("public static void open(Activity home)")
+        probe = probe.replace("// NATIVE OPEN", proxy[start:proxy.index("\n    }", start) + len("\n    }")])
         entry = (COM / "ClassicWardrobeEntry.java").read_text(encoding="utf-8")
         probe += "\n" + entry[entry.index("interface ClassicWardrobeEntry"):]
         with tempfile.TemporaryDirectory(prefix="mimikko-m128-owner-") as scratch:

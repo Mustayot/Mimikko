@@ -104,6 +104,12 @@ final class ReviewedClassicCatalogProbe {
         return state.current();
     }
 
+    private static ClassicReadiness.Snapshot reopenSelected(ClassicReadiness.State state, Context context) {
+        ClassicReadiness.Snapshot[] value = {null};
+        state.prepareSelected(() -> ClassicRuntime.load(context), verified -> value[0] = verified);
+        return value[0];
+    }
+
     private static String sample(Path root) throws IOException {
         Properties values = new Properties();
         values.setProperty("format", "1");
@@ -230,6 +236,8 @@ final class ReviewedClassicCatalogProbe {
                 "Ordinary loader did not prepare the reviewed default");
         check(start.prepared.create(context, ignored -> {}).drawFirstFrame(), "Prepared role did not mount");
         Path selected = root.resolve("classic-selection");
+        check(reopenSelected(first, context) == null && !Files.exists(selected),
+                "the reviewed but unsaved catalog default entered the cold dedicated path");
         ClassicReadiness.Trial cancelled = choose(first, context, start);
         check(first.commit(cancelled, () -> false) == null && !Files.exists(selected),
                 "Trial without qualifying first frame wrote selection");
@@ -246,6 +254,46 @@ final class ReviewedClassicCatalogProbe {
         check(cold != start && cold.isPreparedOriginal() && "role2".equals(cold.wardrobe().appearance().servant)
                 && cold.prepared.create(context, ignored -> {}).drawFirstFrame(), "Cold process missed saved active role");
         check(ClassicGles.mounts == 3, "Unexpected extra mount");
+        String savedChoice = Files.readString(selected);
+        int mountsBeforeCold = ClassicGles.mounts;
+        ClassicReadiness.State dedicated = process();
+        ClassicReadiness.Snapshot coldDedicated = reopenSelected(dedicated, context);
+        check(coldDedicated == dedicated.current() && coldDedicated != null
+                && "role2".equals(coldDedicated.wardrobe().appearance().servant)
+                && ClassicGles.mounts == mountsBeforeCold && Files.readString(selected).equals(savedChoice),
+                "dedicated verifier did not use the exact saved original or mounted/wrote it");
+        Files.delete(selected);
+        check(reopenSelected(dedicated, context) == null && !Files.exists(selected),
+                "cached verified role survived deletion of its exact selected record");
+        Files.writeString(selected, savedChoice.lines().findFirst().orElseThrow().replace(":role2:", ":role1:"));
+        check(reopenSelected(dedicated, context) == null
+                && !Files.readString(selected).equals(savedChoice),
+                "cached role overrode a different present selected record");
+        Files.writeString(selected, "malformed");
+        check(reopenSelected(dedicated, context) == null && "malformed".equals(Files.readString(selected)),
+                "damaged private selection granted an entry or was overwritten");
+        Files.writeString(selected, savedChoice);
+        java.util.ArrayDeque<Runnable> work = new java.util.ArrayDeque<>(), ui = new java.util.ArrayDeque<>();
+        ClassicReadiness.State retired = new ClassicReadiness.State(work::add, ui::add);
+        int[] transferred = {0};
+        ClassicReadiness.Request pending = retired.prepareSelected(() -> ClassicRuntime.load(context),
+                ignored -> transferred[0]++);
+        work.remove().run(); // Existing worker prepares the pinned pack.
+        ui.remove().run(); // Handshake dispatches a separate saved-record check.
+        work.remove().run();
+        pending.cancel();
+        ui.remove().run(); // Completion was already queued before the owner retired.
+        check(transferred[0] == 0 && Files.readString(selected).equals(savedChoice),
+                "retired dedicated request delivered an already verified selection");
+        retired.prepareSelected(() -> ClassicRuntime.load(context), changed -> {
+            check(changed == null, "old verified selection crossed generation retirement");
+            transferred[0]++;
+        });
+        ui.remove().run(); // The cache will send its current snapshot.
+        work.remove().run();
+        retired.failed(retired.current());
+        ui.remove().run(); // The saved record alone cannot make an obsolete snapshot current.
+        check(transferred[0] == 1, "generation change did not finish the owned request");
         Files.writeString(root.resolve("classic-verified-work/classic-2_7_6/role2/default/line.ogg"), "bogus");
         reject(context, "Damaged original media accepted on cold reopen");
         check(Files.readString(selected).startsWith("classic-2_7_6:role2:"), "Bad pack rewrote saved selection");

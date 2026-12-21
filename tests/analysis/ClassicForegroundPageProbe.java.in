@@ -1,4 +1,5 @@
 import java.util.*;
+import java.lang.ref.WeakReference;
 import java.util.function.*;
 
 final class ClassicForegroundPageProbe {
@@ -65,6 +66,8 @@ final class ClassicForegroundPageProbe {
         ClassicForeground visit;
         Fixture() {
             ClassicReadiness.pending = null;
+            ClassicReadiness.configured = false;
+            ClassicReadiness.coldLoad = null;
             ClassicReadiness.lastColor = null;
             ClassicReadiness.lastOutfit = null;
             ClassicReadiness.lastVoice = null;
@@ -649,7 +652,94 @@ final class ClassicForegroundPageProbe {
         f.done();
     }
 
+    private static Fixture cold(boolean configured) {
+        Fixture cold = new Fixture();
+        cold.ready.classic = null;
+        cold.ready.snapshot = null;
+        cold.ready.settings.show = false;
+        ClassicReadiness.configured = configured;
+        ClassicReadiness.current = new ClassicReadiness.Snapshot(null);
+        return cold;
+    }
+
+    private static void launchCold(Fixture cold) {
+        ServantProxyActivity.open(cold.home);
+        check(cold.home.launched != null, "explicit Assistant did not open its native activity");
+        cold.token = cold.home.launched.offer;
+        cold.home.focus = false;
+        cold.ready.resumed = false;
+        cold.visit = new ClassicForeground(cold.page, cold.mount, cold.fallback, cold.token);
+    }
+
+    private static void coldDedicatedRole() {
+        Fixture cold = cold(true);
+        launchCold(cold);
+        check(cold.token != null && ClassicReadiness.coldLoad == null && cold.binding.calls == 0,
+                "configured cold hidden Home could not offer the dedicated visit without mounting");
+        cold.visit.start();
+        cold.visit.resume();
+        cold.visit.focus(true);
+        check(ClassicReadiness.coldLoad == null, "cold read started before actual Assistant focus");
+        cold.page.focus = true;
+        cold.visit.onPreDraw();
+        ClassicReadiness.ColdLoad read = ClassicReadiness.coldLoad;
+        check(read != null && cold.mount.children.isEmpty() && cold.binding.calls == 0,
+                "cold visit did not request the exact persisted original, or mounted too early");
+        ClassicReadiness.current = new ClassicReadiness.Snapshot(cold.binding);
+        read.complete.accept(ClassicReadiness.current);
+        check(cold.binding.calls == 1 && cold.ready.classic == null && cold.mount.children.size() == 1
+                && cold.fallback.visibility == View.VISIBLE && cold.visit.profileEntry().currentProfile() == null,
+                "verified record still requires a dedicated first frame and may not mount Home");
+        ClassicHomePlayback drawn = ClassicHomePlayback.last;
+        drawn.presented.accept(() -> false);
+        check(cold.fallback.visibility == View.VISIBLE && cold.visit.profileEntry().currentProfile() == null,
+                "a non-current frame supplied the cold profile");
+        drawn.presented.accept(() -> true);
+        check(cold.fallback.visibility == View.GONE && cold.visit.profileEntry().currentProfile() != null
+                && ClassicReadiness.writes == 0, "own held first frame did not admit the existing role read-only");
+        cold.done();
+
+        for (int outcome=0; outcome<9; outcome++) {
+            Fixture guard = cold(outcome != 0);
+            if (outcome == 1) guard.ready.settings.omit = true;
+            if (outcome == 2) guard.ready.settings.show = true;
+            launchCold(guard);
+            guard.present();
+            read = ClassicReadiness.coldLoad;
+            if (outcome < 3) {
+                check(guard.token == null && read == null, "ordinary/omitted/visible unadmitted Home gained cold preparation");
+            } else {
+                check(read != null, "could not start guarded cold attempt");
+                ClassicReadiness.Snapshot verified = new ClassicReadiness.Snapshot(guard.binding);
+                if (outcome == 4) guard.cover();
+                if (outcome == 5) guard.mount.expire();
+                if (outcome == 6) guard.ready.attached = false;
+                if (outcome == 7) SystemClock.now += ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS;
+                ClassicReadiness.current = verified;
+                read.complete.accept(outcome == 3 ? null : verified);
+                if (outcome == 8) {
+                    ClassicHomePlayback beforeFrame = ClassicHomePlayback.last;
+                    check(guard.mount.children.size() == 1 && guard.binding.calls == 1,
+                            "could not stage the retired-before-frame control");
+                    guard.ready.attached = false;
+                    guard.visit.onPreDraw();
+                    beforeFrame.presented.accept(() -> true);
+                    check(beforeFrame.surface.released == 1 && guard.mount.children.isEmpty()
+                            && guard.fallback.visibility == View.VISIBLE && guard.visit.profileEntry().currentProfile() == null,
+                            "unadmitted cold owner regained authority after its launcher retired");
+                } else {
+                    check((outcome == 3 || read.cancelled) && guard.binding.calls == 0
+                            && guard.fallback.visibility == View.VISIBLE
+                            && guard.visit.profileEntry().currentProfile() == null && ClassicReadiness.writes == 0,
+                            "missing persisted proof, covered, expired or retired owner mounted the dedicated view");
+                }
+            }
+            guard.done();
+        }
+    }
+
     public static void main(String... args) {
+        coldDedicatedRole();
         placement();
         desktopHideKeepsDedicatedEntry();
         lifecycle();
@@ -671,8 +761,19 @@ final class ClassicForegroundPageProbe {
     }
 }
 
+class Intent {
+    String offer;
+    Intent(Activity activity, Class<?> target) { if (target != ServantProxyActivity.class) throw new AssertionError(); }
+    Intent putExtra(String name, String value) { offer=value; return this; }
+}
+class ServantProxyActivity {
+    private static final String FOREGROUND = "org.mimikko.launcher.foreground.offer";
+    // NATIVE OPEN
+}
 class Activity {
     boolean focus, finishing, destroyed;
+    Intent launched;
+    void startActivity(Intent intent) { launched=intent; }
     View widget;
     final SharedPreferences preferences = new SharedPreferences();
     View findViewById(int id) { return widget; }
@@ -681,6 +782,7 @@ class Activity {
     boolean isDestroyed() { return destroyed; }
     String getString(int id) { return "user message"; }
 }
+class SystemClock { static long now = 1; static long elapsedRealtime() { return now; } }
 class BuildConfig { static final boolean DEBUG=true; }
 class HomeCompanion extends View {
     static final String OMIT="omit";
@@ -766,6 +868,18 @@ class FrameLayout extends View {
 }
 class ClassicReadiness {
     static Snapshot current;
+    static boolean configured;
+    static boolean hasOriginalSource() { return configured; }
+    static ColdLoad coldLoad;
+    static class ColdLoad implements Request {
+        final Consumer<Snapshot> complete;
+        boolean cancelled;
+        ColdLoad(Consumer<Snapshot> complete) { this.complete=complete; }
+        public void cancel() { cancelled=true; }
+    }
+    static Request prepareSelectedForeground(Activity page, Consumer<Snapshot> complete) {
+        return coldLoad = new ColdLoad(complete);
+    }
     static Snapshot current(){ return current; }
     static Trial pending;
     static int writes;

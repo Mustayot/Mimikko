@@ -1,5 +1,6 @@
 """Ordinary M150 icon-pack flow using the actual dialog owner and synthetic installed packs."""
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -24,6 +25,24 @@ class IconPackVisitTest(unittest.TestCase):
             resource = ET.parse(ROOT / "app/src/main/res" / qualifier / "icon_packs.xml")
             self.assertIsNotNone(resource.find("./string[@name='launcher_icon_pack_applied']"))
 
+    def test_alias_families_use_exact_original_rows(self):
+        donor = ET.parse(ROOT / "archived/decoded/res/xml/p.xml").getroot()
+        expected = {}
+        for row in donor.findall("cns"):
+            expected.setdefault(row.get("name"), []).append(row.get("cn"))
+        source = (SRC / "IconPackSystemAliases.java").read_text(encoding="utf-8")
+        families = re.findall(r'private static final String\[\] (\w+) = \{(.*?)\};', source, re.S)
+        maintained = {name: re.findall(r'"([^"]+)"', body) for name, body in families}
+        self.assertEqual(len(donor.findall("cns")), 31)
+        self.assertEqual(maintained, expected)
+        self.assertIn("fillMissing(calendars, CALENDAR);", source)
+        self.assertNotIn("getIdentifier(", source)
+        self.assertNotIn("getPackageManager(", source)
+        session = (SRC / "IconPackSession.java").read_text(encoding="utf-8")
+        self.assertIn('if (!personal || pack == null || !affects(current, component)) return stock;', session)
+        self.assertIn('"|local-iconpack:2:"', session)
+        self.assertIn('current.pack.render(component, current.day, resources, stock) : stock.get();', session)
+
     def test_exact_dialog_and_async_owner(self):
         source = (SRC / "IconPackSettings.java").read_text(encoding="utf-8")
         body = source[source.index("final class IconPackSettings"):]
@@ -38,3 +57,31 @@ class IconPackVisitTest(unittest.TestCase):
                             str(fixture)], check=True)
             subprocess.run(["java", "-cp", temp, "com.android.launcher3.IconPackVisitProbe"],
                            check=True)
+
+    def test_aliases_follow_real_cache_session_on_reopen_and_pack_removal(self):
+        doubles = {
+            "SharedPreferences.java": """package android.content;
+public class SharedPreferences {
+    private String selected = "";
+    public String getString(String key, String fallback) { return selected; }
+    public SharedPreferences edit() { return this; }
+    public SharedPreferences putString(String key, String name) { selected = name; return this; }
+    public void apply() {}
+}""",
+            "PackageManager.java": """package android.content.pm;
+public class PackageManager { public boolean installed = true; }""",
+            "Resources.java": "package android.content.res; public class Resources {}",
+            "Drawable.java": """package android.graphics.drawable;
+public class Drawable { public final int art; public Drawable(int art) { this.art=art; } }""",
+            "IconPackAliasCacheProbe.java": (ROOT / "tests/analysis/IconPackAliasCacheProbe.java.in")
+                .read_text(encoding="utf-8"),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            for name, source in doubles.items():
+                (work / name).write_text(source, encoding="utf-8")
+            subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-source", "8",
+                            "-target", "8", "-Xlint:-options", "-d", work,
+                            SRC / "IconPackSession.java", SRC / "IconPackSystemAliases.java",
+                            *[work / name for name in doubles]], check=True)
+            subprocess.run(["java", "-cp", work, "com.android.launcher3.IconPackAliasCacheProbe"], check=True)

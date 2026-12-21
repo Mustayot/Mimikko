@@ -52,6 +52,7 @@ final class IconPackMapping {
             state.add(parser);
         }
         if (!sawRoot) throw new IOException("Missing appfilter");
+        IconPackSystemAliases.extend(state.icons, state.calendars);
         return new IconPackMapping(state);
     }
 

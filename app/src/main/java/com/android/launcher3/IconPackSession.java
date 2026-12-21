@@ -105,7 +105,8 @@ final class IconPackSession {
         LocalIconPack pack = current.pack;
         if (!personal || pack == null || !affects(current, component)) return stock;
         boolean dynamic = pack.mapping.calendarIcon(component, current.day) != 0;
-        return stock + "|local-iconpack:1:" + pack.packageName + ":" + pack.version
+        // The same pack version can now affect more components than its earlier cache stamp.
+        return stock + "|local-iconpack:2:" + pack.packageName + ":" + pack.version
                 + ":" + pack.lastUpdate + (dynamic ? ":" + current.day : "");
     }
 

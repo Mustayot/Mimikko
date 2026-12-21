@@ -47,6 +47,30 @@ successful local return and a foreign caller. API 35 scoped Java compilation
 covers the exact picker and row code with cache seams. Device pack artwork,
 focus and official paired 2.7.6 remain NOT_RUN.
 
+### Clear derived icons and return
+
+[Verified, L3 static] [LauncherSettingFragment.afs](../../reference/source/def/LauncherSettingFragment.java)
+confirms the clear. [LauncherSettingPresenter.aft and cdH/cdI](../../reference/source/def/LauncherSettingPresenter.java)
+show progress for the clear, then dismiss the progress, acknowledge success
+and finish Settings. The original [loading dialog](../../archived/decoded/smali_classes3/def/bfy.smali)
+is noncancelable once admitted.
+
+[Provisional] **Launcher settings → Icon cache** opens that separate
+confirmation. Cancel or Back there changes nothing. Confirm opens the
+current noncancelable progress dialog while the existing local derived-cache
+operation runs; no pack choice, layout, theme or Android default is changed.
+Success is acknowledged only after the current operation returns true, then
+the existing direct launcher-task owner can return to Home. An unrelated
+Settings entry stays put; failure closes progress and stays in Settings.
+Pause and owner replacement retire presentation rights without replaying or
+canceling an already confirmed worker operation. No original binding,
+permission or service is added.
+
+The [native callback replay](../../tests/ci/test_icon_pack_visit.py) covers
+Cancel, Back, unfocused input, duplicate acknowledgement, current success,
+failure, retired completion and an unrelated caller using Android and cache
+doubles. Installed Android and paired official 2.7.6 remain **NOT_RUN**.
+
 ### Stock icon families
 
 [Verified, L3 static] [The compiled family loop](../../archived/decoded/smali_classes3/def/bfi.smali#L695-L849)

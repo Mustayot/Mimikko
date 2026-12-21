@@ -31,7 +31,9 @@ final class IconPackVisitProbe {
             void onViewDetachedFromWindow(View view);
         }
         final List<OnAttachStateChangeListener> listeners = new ArrayList<>();
-        boolean attached, shown = true;
+        boolean attached, shown = true, focused = true, enabled = true;
+        boolean isEnabled() { return enabled; }
+        boolean hasWindowFocus() { return focused; }
         int visibility;
         CharSequence description;
         boolean isAttachedToWindow() { return attached; }
@@ -74,21 +76,44 @@ final class IconPackVisitProbe {
         interface OnClickListener { void onClick(DialogInterface dialog, int index); }
         void dismiss();
     }
+    static final class ProgressBar extends View {
+        boolean indeterminate;
+        ProgressBar(Activity owner) {}
+        void setIndeterminate(boolean on) { indeterminate = on; }
+    }
+    static final class Button extends View {
+        Consumer<View> click;
+        Button() { attached = true; }
+        void setOnClickListener(Consumer<View> handler) { click = handler; }
+    }
     static final class AlertDialog implements DialogInterface {
+        static final int BUTTON_POSITIVE = -1, BUTTON_NEGATIVE = -2;
+        static final List<Runnable> posted = new ArrayList<>();
         static AlertDialog last;
         DialogInterface.OnClickListener changed, positive;
+        final Button yes = new Button(), no = new Button();
         CharSequence[] choices;
-        int checked;
-        boolean showing;
-        public void dismiss() { showing = false; }
+        int checked, message;
+        boolean showing, cancelable = true;
+        View body;
+        public void dismiss() { showing = false; yes.attached = no.attached = false; }
         boolean isShowing() { return showing; }
         void pick(int index) { changed.onClick(this, index); }
-        void confirm() { positive.onClick(this, -1); }
+        void confirm() {
+            if (yes.click != null) yes.click.accept(yes);
+            else positive.onClick(this, -1);
+        }
+        void cancel() { if (no.click != null) no.click.accept(no); else posted.add(this::dismiss); }
+        void back() { if (cancelable) dismiss(); }
+        Button getButton(int id) { return id == BUTTON_NEGATIVE ? no : yes; }
+        void show() { showing = true; last = this; }
         static final class Builder {
             final AlertDialog dialog = new AlertDialog();
             Builder(Activity ignored) { }
             Builder setTitle(int id) { return this; }
-            Builder setMessage(int id) { return this; }
+            Builder setMessage(int id) { dialog.message = id; return this; }
+            Builder setCancelable(boolean value) { dialog.cancelable = value; return this; }
+            Builder setView(View body) { dialog.body = body; return this; }
             Builder setSingleChoiceItems(CharSequence[] labels, int index, OnClickListener press) {
                 dialog.choices = labels;
                 dialog.checked = index;
@@ -97,7 +122,8 @@ final class IconPackVisitProbe {
             }
             Builder setNegativeButton(int id, OnClickListener button) { return this; }
             Builder setPositiveButton(int id, OnClickListener button) { dialog.positive = button; return this; }
-            AlertDialog show() { dialog.showing = true; last = dialog; return dialog; }
+            AlertDialog create() { return dialog; }
+            AlertDialog show() { dialog.show(); return dialog; }
         }
     }
     static final class R {
@@ -106,7 +132,7 @@ final class IconPackVisitProbe {
                     launcher_icon_pack = 3, launcher_icon_pack_unavailable = 4,
                     launcher_icon_pack_applied = 5, launcher_icon_cache_clear = 6,
                     launcher_icon_cache_confirm = 7, launcher_icon_cache_cleared = 8,
-                    launcher_icon_cache_failed = 9;
+                    launcher_icon_cache_failed = 9, launcher_icon_cache_clearing = 10;
         }
     }
     static final class android {
@@ -140,7 +166,7 @@ final class IconPackVisitProbe {
         final List<Consumer<List<LocalIconPack.Choice>>> reads = new ArrayList<>();
         final List<Consumer<IconPackSession.Result>> applied = new ArrayList<>();
         Consumer<Boolean> afterClear;
-        boolean rejectRead;
+        boolean rejectRead, rejectClear;
         String localIconPackSelection() { return selected; }
         boolean loadLocalIconPackChoices(Consumer<List<LocalIconPack.Choice>> done) {
             if (rejectRead) return false;
@@ -154,7 +180,10 @@ final class IconPackVisitProbe {
             applied.add(done);
             return true;
         }
-        boolean clearLocalIconPackCache(Consumer<Boolean> done) { clears++; afterClear = done; return true; }
+        boolean clearLocalIconPackCache(Consumer<Boolean> done) {
+            if (rejectClear) return false;
+            clears++; afterClear = done; return true;
+        }
         void discover(LocalIconPack.Choice... packs) {
             reads.remove(0).accept(Arrays.asList(packs));
         }
@@ -405,7 +434,103 @@ $NATIVE
         check(owner.finishes == 0, "unverified caller or task tried to route itself");
     }
 
+    private static IconPackSettings openForClear(ReturnOwner owner) {
+        owner.icons.selected = A.packageName;
+        IconPackSettings settings = new IconPackSettings(owner, owner::returnFromIconPack);
+        LinearLayout mounted = row();
+        mounted.attach(true);
+        settings.bind(mounted);
+        settings.resume();
+        owner.icons.discover(A, B);
+        settings.confirmClear();
+        return settings;
+    }
+
+    private static void clearRoundTrip() {
+        ReturnOwner owner = new ReturnOwner();
+        owner.intent.fromHome = true;
+        IconPackSettings settings = openForClear(owner);
+        AlertDialog confirmation = AlertDialog.last;
+        check(owner.icons.clears == 0 && owner.finishes == 0 && owner.toasts.isEmpty(),
+                "opening Icon cache already took action");
+        confirmation.confirm();
+        AlertDialog progress = AlertDialog.last;
+        check(progress != confirmation && progress.showing
+                        && progress.message == R.string.launcher_icon_cache_clearing
+                        && progress.body instanceof ProgressBar && ((ProgressBar) progress.body).indeterminate,
+                "confirmed clear failed to present an owned indeterminate operation");
+        progress.back();
+        settings.confirmClear();
+        check(progress.showing && AlertDialog.last == progress && owner.icons.clears == 1
+                        && owner.finishes == 0 && owner.toasts.isEmpty(),
+                "Back or repeat escaped accepted clear or reported success early");
+        owner.icons.afterClear.accept(true);
+        owner.icons.afterClear.accept(true);
+        check(!progress.showing && owner.finishes == 1
+                        && owner.toasts.equals(Arrays.asList(R.string.launcher_icon_cache_cleared))
+                        && owner.icons.writes == 0 && A.packageName.equals(owner.icons.selected),
+                "true acknowledged clear did not return exactly once or changed selected pack");
+    }
+
+    private static void clearCancelFailureAndRetirement() {
+        ReturnOwner owner = new ReturnOwner();
+        owner.intent.fromHome = true;
+        IconPackSettings settings = openForClear(owner);
+        AlertDialog canceled = AlertDialog.last;
+        canceled.cancel();
+        canceled.confirm();
+        AlertDialog.posted.forEach(Runnable::run);
+        AlertDialog.posted.clear();
+        check(owner.icons.clears == 0 && owner.toasts.isEmpty() && owner.finishes == 0,
+                "queued positive from canceled cache confirmation started a clear");
+        settings.confirmClear();
+        AlertDialog rejected = AlertDialog.last;
+        rejected.back();
+        rejected.confirm();
+        check(owner.icons.clears == 0, "Back before confirmation still cleared cached icons");
+
+        settings.confirmClear();
+        AlertDialog focus = AlertDialog.last;
+        focus.yes.focused = false;
+        focus.confirm();
+        check(focus.showing && owner.icons.clears == 0, "unfocused confirmation cleared cache");
+        focus.yes.focused = true;
+        owner.icons.rejectClear = true;
+        focus.confirm();
+        check(!AlertDialog.last.showing && owner.finishes == 0 && owner.icons.clears == 0
+                        && owner.toasts.equals(Arrays.asList(R.string.launcher_icon_cache_failed)),
+                "worker refusal left busy UI or forged success");
+        owner.icons.rejectClear = false;
+        settings.confirmClear();
+        AlertDialog.last.confirm();
+        AlertDialog wait = AlertDialog.last;
+        Consumer<Boolean> first = owner.icons.afterClear;
+        first.accept(false);
+        check(!wait.showing && owner.toasts.size() == 2 && owner.finishes == 0,
+                "failed clear did not stay in existing Settings");
+        settings.confirmClear();
+        AlertDialog.last.confirm();
+        AlertDialog retired = AlertDialog.last;
+        Consumer<Boolean> late = owner.icons.afterClear;
+        settings.pause();
+        settings.resume();
+        late.accept(true);
+        check(!retired.showing && owner.toasts.size() == 2 && owner.finishes == 0
+                        && owner.icons.writes == 0 && A.packageName.equals(owner.icons.selected),
+                "retired clear moved new Settings or changed selected pack");
+
+        ReturnOwner foreign = new ReturnOwner();
+        openForClear(foreign);
+        AlertDialog.last.confirm();
+        foreign.icons.afterClear.accept(true);
+        check(!AlertDialog.last.showing && foreign.finishes == 0
+                        && foreign.toasts.equals(Arrays.asList(R.string.launcher_icon_cache_cleared)),
+                "a foreign Settings owner acquired Home navigation");
+    }
+
     public static void main(String[] args) {
+        clearRoundTrip();
+        clearCancelFailureAndRetirement();
         chooseAndReturn();
         defaultToInstalledAfterNewOwner();
         installedToMissingAfterRebind();

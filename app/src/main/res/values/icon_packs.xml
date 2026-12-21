@@ -6,6 +6,7 @@
     <string name="launcher_icon_pack_unavailable">That icon pack is unavailable.</string>
     <string name="launcher_icon_cache_clear">Icon cache</string>
     <string name="launcher_icon_cache_confirm">Clear cached icons? Your layout and selected icon pack will not change.</string>
+    <string name="launcher_icon_cache_clearing">Clearing the icon cache…</string>
     <string name="launcher_icon_cache_cleared">Icon cache cleared.</string>
     <string name="launcher_icon_cache_failed">Could not clear the icon cache.</string>
 

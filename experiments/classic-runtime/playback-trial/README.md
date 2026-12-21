@@ -87,9 +87,17 @@ DOWN/UP pair; no display-wide or Launcher injection. The same
 exact window at confirmation. Owning the pointer pair alone is not a
 hit. Unrelated input, pointer cancellation, a miss, focus loss or a
 retired window cannot count as a trial reaction. The original proof
-requirements and expected input fingerprint are unchanged.
+requirements and expected input fingerprint are unchanged. A current
+render failure closes its own session even when the report observer
+does not act or throws; an obsolete failure does not close a replacement.
+Keep elapsed clock, local time and schedule separate. In the awake,
+non-timecoded case the normal selector must choose the exact declared
+idle and tap rows. Time suffix, sleep, insufficient priority or a
+different random row can deny the sample; the trial never changes order,
+eligibility, fade or duration. It cannot qualify an input or issue a
+receipt by itself.
 
-#Run `python3 -B -m unittest discover -s tests/ci -p test_classic_foreground_input.py -v`
+Run `python3 -B -m unittest discover -s tests/ci -p test_classic_foreground_input.py -v`
 for host checks of the real shared surface sampler, gesture, frame
 projection and confirmation, with Android transport/output doubles.
 The trial observes the accepted tap separately from idle-body commands,
@@ -99,7 +107,7 @@ pending gesture rather than requesting voice or motion. Actual Android
 GestureDetector timing, original render and audio remain **NOT_RUN**
 until an authorized disposable pass with the pinned original assets.
 
-## Private runner: fixed handoff, no automatic staging
+### Private runner: fixed handoff, no automatic staging
 
 The separately named debug instrumentation package has one non-exported
 activity and no launcher, HOME filter, permissions, network or microphone.

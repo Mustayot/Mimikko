@@ -70,7 +70,9 @@ Only readable cards from the exact current filter and explicitly granted
 picker sources enter a fixed preview window. A retired or different-folder
 tile cannot open it; if the tapped grant is revoked, it does not open another
 image in its place. A later revocation retires that image's selection and
-requires a fresh Finish. The secure window, prior editor, photo permissions,
+requires a fresh Finish. This includes a checked item from another folder which
+a queued thumbnail callback retires while the parent album is hidden. A
+manual uncheck does not count as a revocation. The secure window, prior editor, photo permissions,
 bounded read mechanics, and final **Use this photo** boundary are unchanged.
 No broad storage scan or new grant is requested.
 

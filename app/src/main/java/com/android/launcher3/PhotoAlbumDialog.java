@@ -106,16 +106,7 @@ final class PhotoAlbumDialog {
             for (Uri item : selection.sources()) {
                 if (closed) return null;
                 Card card = read(item);
-                owner.runOnUiThread(() -> {
-                    if (!owns()) return;
-                    // Permission may change after the worker queues successful pixels/metadata.
-                    if (!cards.publish(item, card, this::granted)) {
-                        lost |= card.thumb != null || selection.order(item) != 0;
-                        selection.drop(item);
-                    }
-                    refreshGrants();
-                    if (canPresent()) render();
-                });
+                owner.runOnUiThread(() -> publishLoadedCard(item, card));
             }
             owner.runOnUiThread(() -> {
                 if (!owns()) return;
@@ -130,6 +121,17 @@ final class PhotoAlbumDialog {
             loaded = true;
             render();
         }
+    }
+
+    private void publishLoadedCard(Uri item, Card card) {
+        if (!owns()) return;
+        // A settled decode can lose permission while its result waits on the UI queue.
+        if (!cards.publish(item, card, this::granted)) {
+            lost |= card.thumb != null || selection.order(item) != 0;
+            selection.drop(item);
+        }
+        refreshGrants();
+        if (canPresent()) render();
     }
 
     private Card read(Uri item) {

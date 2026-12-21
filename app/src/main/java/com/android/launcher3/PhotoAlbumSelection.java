@@ -12,6 +12,7 @@ final class PhotoAlbumSelection<T> {
     private final List<T> sources;
     private final Set<T> chosen = new LinkedHashSet<>();
     private boolean closed;
+    private long grantLossGeneration;
 
     PhotoAlbumSelection(List<T> granted) {
         sources = Collections.unmodifiableList(new ArrayList<>(new LinkedHashSet<>(granted)));
@@ -36,13 +37,19 @@ final class PhotoAlbumSelection<T> {
 
     int count() { return chosen.size(); }
 
-    void drop(T item) { chosen.remove(item); }
+    // Only involuntary removal of a checked item advances this generation.
+    void drop(T item) {
+        if (chosen.remove(item)) grantLossGeneration++;
+    }
 
     List<T> finish(Predicate<T> stillAvailable) {
         if (closed || chosen.isEmpty()) return Collections.emptyList();
         // A revoked item must not cause an implicit commit of the remaining subset.
         // Remove it from the selection and require the user to confirm again.
-        if (chosen.removeIf(item -> !stillAvailable.test(item))) return Collections.emptyList();
+        if (chosen.removeIf(item -> !stillAvailable.test(item))) {
+            grantLossGeneration++;
+            return Collections.emptyList();
+        }
         return Collections.unmodifiableList(new ArrayList<>(chosen));
     }
 
@@ -73,12 +80,14 @@ final class PhotoAlbumSelection<T> {
         private final Predicate<T> granted;
         private final Set<T> acknowledgedLoss = new LinkedHashSet<>();
         private boolean active = true;
+        private long acknowledgedSelectionLoss;
 
         private Preview(PhotoAlbumSelection<T> album, List<T> pages, int start, Predicate<T> granted) {
             this.album = album;
             this.pages = pages;
             this.start = start;
             this.granted = granted;
+            this.acknowledgedSelectionLoss = album.grantLossGeneration;
         }
 
         List<T> pages() { return pages; }
@@ -98,9 +107,15 @@ final class PhotoAlbumSelection<T> {
                     lost |= acknowledgedLoss.add(item);
                 }
             }
-            if (lost) return Finish.GRANT_LOST;
-            if (album.count() == 0) return Finish.EMPTY;
-            return album.finish(granted).isEmpty() ? Finish.GRANT_LOST : Finish.READY;
+            List<T> remaining = album.finish(granted);
+            // A queued parent refresh can drop a checked item outside our fixed pages.
+            // Acknowledge all losses visible to this Finish, but never use the subset yet.
+            long currentLoss = album.grantLossGeneration;
+            if (lost || acknowledgedSelectionLoss != currentLoss) {
+                acknowledgedSelectionLoss = currentLoss;
+                return Finish.GRANT_LOST;
+            }
+            return remaining.isEmpty() ? Finish.EMPTY : Finish.READY;
         }
         void close() { active = false; }
     }

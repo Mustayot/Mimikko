@@ -11,6 +11,8 @@ import android.widget.Toast;
 
 import com.android.launcher3.R;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
@@ -95,7 +97,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         }
     }
 
-    /** M128's M122 child can switch an admitted role or voice, not borrow Home's wardrobe. */
+    /** M128's M122 child can change its own qualified role, outfit, color or voice. */
     public ClassicWardrobeEntry profileEntry() {
         return new ClassicWardrobeEntry() {
             @Override public Profile currentProfile() {
@@ -112,6 +114,8 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             @Override public boolean offersAppearanceActions() { return false; }
 
             @Override public boolean offersAppearanceActions(Row row) {
+                if (row == Row.COLOR) return canChooseColor();
+                if (row == Row.OUTFIT) return canChooseOutfit();
                 return row == Row.ASSISTANT ? canSwitchRole() : hasVoiceChoices(row);
             }
 
@@ -122,6 +126,8 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
 
             @Override public boolean openAppearance(Row row, Owner owner) {
                 if (!offersAppearanceActions(row) || !canOpenChoice(owner)) return false;
+                if (row == Row.COLOR) return openColors(owner);
+                if (row == Row.OUTFIT) return openOutfits(owner);
                 return row == Row.ASSISTANT ? openRoles(owner) : openVoices(row, owner);
             }
 
@@ -152,6 +158,16 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private static boolean voiceRow(ClassicWardrobeEntry.Row row) {
         return row == ClassicWardrobeEntry.Row.LANGUAGE || row == ClassicWardrobeEntry.Row.LEVEL
                 || row == ClassicWardrobeEntry.Row.SALUTATION;
+    }
+
+    private boolean canChooseColor() {
+        ClassicWardrobe.Binding binding = admittedBinding();
+        return binding != null && !binding.catalog.colors(binding.appearance()).isEmpty();
+    }
+
+    private boolean canChooseOutfit() {
+        ClassicWardrobe.Binding binding = admittedBinding();
+        return binding != null && binding.catalog.outfits.size() > 1;
     }
 
     private boolean canOpenChoice(ClassicWardrobeEntry.Owner origin) {
@@ -185,6 +201,40 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                 shown -> ownsChoice(shown, origin, base),
                 (shown, target) -> beginSelection(base, origin, R.string.classic_voice_changed,
                         (ready, aborted) -> ClassicReadiness.switchVoice(base, target, ready, aborted)));
+    }
+
+    private boolean openColors(ClassicWardrobeEntry.Owner origin) {
+        ClassicReadiness.Snapshot base = source.snapshot;
+        ClassicWardrobe.Binding binding = base.wardrobe();
+        List<ClassicWardrobeColorSheet.Row<ClassicWardrobe.Choice>> rows = new ArrayList<>();
+        int checked = -1;
+        for (ClassicWardrobe.Choice color : binding.catalog.colors(binding.appearance())) {
+            if (color.look.equals(binding.appearance())) checked = rows.size();
+            rows.add(new ClassicWardrobeColorSheet.Row<>(color, color.color, color.swatchArgb));
+        }
+        if (checked < 0) return false;
+        // Unlike the outfit grid's Save, the donor's explicit color row can reapply itself.
+        AlertDialog dialog = ClassicWardrobeColorSheet.create(activity, rows, checked,
+                (shown, color) -> ownsChoice(shown, origin, base)
+                        && beginSelection(base, origin, R.string.classic_wardrobe_applied,
+                                (ready, aborted) -> ClassicReadiness.selectFromColorSheet(base, color, ready, aborted)));
+        showChoice(dialog, origin);
+        return dialog.isShowing();
+    }
+
+    private boolean openOutfits(ClassicWardrobeEntry.Owner origin) {
+        ClassicReadiness.Snapshot base = source.snapshot;
+        ClassicWardrobe.Binding binding = base.wardrobe();
+        ClassicWardrobe.OutfitPick draft = new ClassicWardrobe.OutfitPick(binding);
+        AlertDialog dialog = ClassicOutfitChooser.create(activity, draft, shown -> {
+            if (!ownsChoice(shown, origin, base)) return false;
+            ClassicWardrobe.Choice choice = draft.pending(binding);
+            // Save without a different outfit just closes the native draft.
+            return choice == null || beginSelection(base, origin, R.string.classic_wardrobe_applied,
+                    (ready, aborted) -> ClassicReadiness.select(base, choice, ready, aborted));
+        });
+        showChoice(dialog, origin);
+        return dialog.isShowing();
     }
 
     private boolean beginSelection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin,

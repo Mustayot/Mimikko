@@ -8,20 +8,23 @@ final class SquareCrop {
     final double frameX, frameY;
     private final double angle, cos, sin;
 
+    private enum Bounds { RAW, ADJUST, SETTLE }
+
     SquareCrop(int width, int height) {
-        this(width, height, 1, 1, width / 2.0, height / 2.0, Math.min(width, height), 0, 0, 0);
+        this(width, height, 1, 1, width / 2.0, height / 2.0,
+                Math.min(width, height), 0, 0, 0, Bounds.ADJUST);
     }
 
     static SquareCrop screen(int width, int height, int screenWidth, int screenHeight) {
         if (screenWidth <= 0 || screenHeight <= 0) throw new IllegalArgumentException();
         double longest = Math.max(screenWidth, screenHeight);
         return new SquareCrop(width, height, screenWidth / longest, screenHeight / longest,
-                width / 2.0, height / 2.0, Math.max(width, height), 0, 0, 0);
+                width / 2.0, height / 2.0, Math.max(width, height), 0, 0, 0, Bounds.ADJUST);
     }
 
     private SquareCrop(int width, int height, double frameX, double frameY,
             double focusX, double focusY, double requested,
-            double angle, double anchorX, double anchorY) {
+            double angle, double anchorX, double anchorY, Bounds bounds) {
         this.width = width;
         this.height = height;
         this.frameX = frameX;
@@ -33,10 +36,15 @@ final class SquareCrop {
         double extentX = frameX * Math.abs(cos) + frameY * Math.abs(sin);
         double extentY = frameY * Math.abs(cos) + frameX * Math.abs(sin);
         double cover = Math.min(width / extentX, height / extentY);
-        span = Math.min(cover, Math.max(Math.max(width, height) / 10.0, requested));
+        // The adjustment floor limits zoom controls, not release/export of a valid gesture.
+        double wantedSpan = bounds == Bounds.ADJUST
+                ? Math.max(Math.max(width, height) / 10.0, requested) : requested;
+        span = bounds == Bounds.RAW ? wantedSpan : Math.min(cover, wantedSpan);
         double mx = span * extentX / 2, my = span * extentY / 2;
-        x = clamp(focusX - span * (cos * anchorX + sin * anchorY), mx, width - mx);
-        y = clamp(focusY - span * (cos * anchorY - sin * anchorX), my, height - my);
+        double wantedX = focusX - span * (cos * anchorX + sin * anchorY);
+        double wantedY = focusY - span * (cos * anchorY - sin * anchorX);
+        x = bounds == Bounds.RAW ? wantedX : clamp(wantedX, mx, width - mx);
+        y = bounds == Bounds.RAW ? wantedY : clamp(wantedY, my, height - my);
     }
 
     private static double clamp(double value, double low, double high) {
@@ -45,11 +53,51 @@ final class SquareCrop {
 
     // Points are offsets from the frame center in units of the longer frame edge.
     SquareCrop change(double fromX, double fromY, double toX, double toY, double zoom, double turn) {
+        return change(fromX, fromY, toX, toY, zoom, turn, true);
+    }
+
+    private SquareCrop change(double fromX, double fromY, double toX, double toY,
+            double zoom, double turn, boolean covered) {
         if (zoom <= 0 || !Double.isFinite(zoom + turn + fromX + fromY + toX + toY)) return this;
         double focusX = x + span * (cos * fromX + sin * fromY);
         double focusY = y + span * (cos * fromY - sin * fromX);
-        return new SquareCrop(width, height, frameX, frameY, focusX, focusY, span / zoom,
-                angle + turn, toX, toY);
+        if (covered) {
+            return new SquareCrop(width, height, frameX, frameY, focusX, focusY, span / zoom,
+                    angle + turn, toX, toY, Bounds.ADJUST);
+        }
+        double longest = Math.max(width, height);
+        // A portrait panorama may start tighter than the scale floor. A pan
+        // must never change scale merely because its source was already tighter.
+        double nextSpan = clamp(span / zoom, Math.min(span, longest / 10.0), longest);
+        SquareCrop pose = new SquareCrop(width, height, frameX, frameY, focusX, focusY,
+                nextSpan, angle + turn, toX, toY, Bounds.RAW);
+        return new SquareCrop(width, height, frameX, frameY,
+                clamp(pose.x, -longest, width + longest), clamp(pose.y, -longest, height + longest),
+                nextSpan, angle + turn, 0, 0, Bounds.RAW);
+    }
+
+    /** Never publish the transient uncovered gesture pose to an editor or bitmap export. */
+    SquareCrop covered() {
+        SquareCrop fit = new SquareCrop(width, height, frameX, frameY, x, y, span,
+                angle, 0, 0, Bounds.SETTLE);
+        if (fit.span < span) {
+            // When translation alone cannot fill the frame, Durban centers
+            // the image before applying the necessary scale correction.
+            return new SquareCrop(width, height, frameX, frameY, width / 2.0, height / 2.0,
+                    fit.span, angle, 0, 0, Bounds.SETTLE);
+        }
+        return x == fit.x && y == fit.y && span == fit.span ? this : fit;
+    }
+
+    SquareCrop returningTo(SquareCrop fit, float time) {
+        if (time <= 0) return this;
+        if (time >= 1) return fit;
+        double remaining = 1 - time;
+        double translation = 1 - remaining * remaining * remaining;
+        double scale = time < .5 ? 4 * time * time * time : 1 - 4 * remaining * remaining * remaining;
+        double scaledSpan = span == fit.span ? span : 1 / ((1 - scale) / span + scale / fit.span);
+        return new SquareCrop(width, height, frameX, frameY, x + (fit.x - x) * translation,
+                y + (fit.y - y) * translation, scaledSpan, angle, 0, 0, Bounds.RAW);
     }
 
     SquareCrop turn(int degrees) { return change(0, 0, 0, 0, 1, degrees); }
@@ -98,22 +146,31 @@ final class SquareCrop {
         }
 
         SquareCrop move(SquareCrop crop, int id, double x, double y) {
-            return update(crop, id, -1, x, y, 0, 0);
+            return move(crop, id, x, y, true);
+        }
+
+        SquareCrop move(SquareCrop crop, int id, double x, double y, boolean covered) {
+            return update(crop, id, -1, x, y, 0, 0, covered);
         }
 
         SquareCrop move(SquareCrop crop, int a, double ax, double ay, int b, double bx, double by) {
+            return move(crop, a, ax, ay, b, bx, by, true);
+        }
+
+        SquareCrop move(SquareCrop crop, int a, double ax, double ay, int b, double bx, double by,
+                boolean covered) {
             double dx = a < b ? bx - ax : ax - bx;
             double dy = a < b ? by - ay : ay - by;
             return update(crop, Math.min(a, b), Math.max(a, b), (ax + bx) / 2, (ay + by) / 2,
-                    Math.hypot(dx, dy), Math.toDegrees(Math.atan2(dy, dx)));
+                    Math.hypot(dx, dy), Math.toDegrees(Math.atan2(dy, dx)), covered);
         }
 
         private SquareCrop update(SquareCrop crop, int a, int b, double x, double y,
-                double length, double turn) {
+                double length, double turn, boolean covered) {
             if (a == first && b == second) {
                 boolean twist = distance > 0 && length > 0;
                 crop = crop.change(focusX, focusY, x, y, twist ? length / distance : 1,
-                        twist ? turn - angle : 0);
+                        twist ? turn - angle : 0, covered);
             }
             first = a;
             second = b;

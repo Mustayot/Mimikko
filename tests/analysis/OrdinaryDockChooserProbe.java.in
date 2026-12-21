@@ -1,0 +1,297 @@
+package com.android.launcher3;
+
+import com.android.launcher3.DockIcons.Icon;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
+final class OrdinaryDockChooserProbe {
+    private static int checks;
+
+    public static void main(String[] args) {
+        Activity activity = new Activity(new SharedPreferences());
+        TextView liveDock = new TextView(activity);
+        DockButton.bind(liveDock, 51);
+        liveDock.attach();
+        DockChooser chooser = new DockChooser(activity);
+        int[] imports = {0};
+        chooser.open(() -> imports[0]++);
+        AlertDialog first = activity.dialog;
+        check(first.content instanceof ScrollView && imports[0] == 0,
+                "ordinary Settings opened the APK prerequisite instead of the four choices");
+        List<LinearLayout> rows = rows(first);
+        check(rows.size() == 2 && rows.get(0).children.size() == 2 && rows.get(1).children.size() == 2,
+                "original two-by-two choices missing");
+        int[] assets = {R.drawable.launcher_dock_icon_0, R.drawable.launcher_dock_icon_1,
+                R.drawable.launcher_dock_icon_2, R.drawable.launcher_dock_icon_4};
+        for (int i = 0; i < assets.length; i++) {
+            check(art(rows, i).icon.id == assets[i], "wrong source mark or order " + i);
+            check(mark(rows, i).checked == (i == 0), "default selection not type zero");
+        }
+        check(liveDock.top.id == assets[0] && liveDock.top.width == 51 && liveDock.sideChanges == 0,
+                "fresh drawer rank did not get only its top mark");
+        mark(rows, 3).performClick();
+        check(mark(rows, 3).checked && !mark(rows, 0).checked && activity.prefs.writes == 0
+                && liveDock.top.id == assets[0], "preview affected stored or live Home state");
+        first.dismiss();
+        first.positive.run(first, 0);
+        check(activity.prefs.writes == 0 && imports[0] == 0, "Cancel or retired positive wrote");
+
+        chooser.open(() -> imports[0]++);
+        AlertDialog applied = activity.dialog;
+        rows = rows(applied);
+        check(mark(rows, 0).checked && !mark(rows, 3).checked, "canceled selection reopened as saved");
+        mark(rows, 3).performClick();
+        applied.click(applied.positive);
+        applied.positive.run(applied, 0);
+        check(activity.prefs.writes == 1 && activity.prefs.getInt("settings_key_dock_bar", -1) == 4,
+                "OK did not publish type 4 exactly once");
+        check(liveDock.top.id == assets[3] && liveDock.top.width == 51 && liveDock.sideChanges == 0,
+                "live Home mark was not updated independently of the button");
+        Activity reopened = new Activity(activity.prefs);
+        TextView coldDock = new TextView(reopened);
+        DockButton.bind(coldDock, 40);
+        coldDock.attach();
+        DockChooser cold = new DockChooser(reopened);
+        cold.open(() -> imports[0]++);
+        AlertDialog later = reopened.dialog;
+        check(coldDock.top.id == assets[3] && coldDock.top.width == 40
+                && mark(rows(later), 3).checked && activity.prefs.writes == 1, "cold selection did not survive");
+
+        later.click(later.neutral);
+        AlertDialog explain = reopened.dialog;
+        check(explain != later && explain.message == R.string.dock_icon_input
+                && imports[0] == 0 && activity.prefs.writes == 1,
+                "optional local artwork skipped explicit user confirmation");
+        explain.click(explain.positive);
+        explain.positive.run(explain, 0);
+        check(imports[0] == 1 && activity.prefs.writes == 1,
+                "local document handoff from explicit option did not run exactly once");
+        later.positive.run(later, 0);
+        check(activity.prefs.writes == 1, "old chooser took ownership of the document step");
+
+        coldDock.detach();
+        cold.open(() -> imports[0]++);
+        AlertDialog another = reopened.dialog;
+        mark(rows(another), 1).performClick();
+        another.click(another.positive);
+        check(activity.prefs.getInt("settings_key_dock_bar", -1) == 1 && coldDock.top.id == assets[3]
+                && liveDock.top.id == assets[1], "only the attached exact dock may update");
+        coldDock.attach();
+        check(coldDock.top.id == assets[1] && coldDock.sideChanges == 0, "reattached dock did not restore the saved mark");
+        System.out.println("Actual M150 ordinary drawer-icon choice, publication and live/cold native button controls: " + checks);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<LinearLayout> rows(AlertDialog dialog) {
+        ScrollView view = (ScrollView) dialog.content;
+        return (List<LinearLayout>) (List<?>) ((LinearLayout) view.children.get(0)).children;
+    }
+    private static FrameLayout cell(List<LinearLayout> rows, int i) {
+        return (FrameLayout) rows.get(i / 2).children.get(i % 2);
+    }
+    private static CheckBox mark(List<LinearLayout> rows, int i) {
+        return cell(rows, i).indicator;
+    }
+    private static ImageView art(List<LinearLayout> rows, int i) {
+        return cell(rows, i).art;
+    }
+    private static void check(boolean result, String message) {
+        if (!result) throw new AssertionError(message);
+        checks++;
+    }
+}
+
+class SharedPreferences {
+    interface OnSharedPreferenceChangeListener { void onSharedPreferenceChanged(SharedPreferences p, String key); }
+    final Map<String,Object> values = new HashMap<>();
+    final List<OnSharedPreferenceChangeListener> listeners = new ArrayList<>();
+    int writes;
+    String getString(String key, String fallback) { return (String) values.getOrDefault(key, fallback); }
+    int getInt(String key, int fallback) { return (int) values.getOrDefault(key, fallback); }
+    Editor edit() { return new Editor(); }
+    void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { listeners.add(l); }
+    void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { listeners.remove(l); }
+    class Editor {
+        final Map<String,Object> pending = new HashMap<>();
+        Editor putInt(String key, int type) { pending.put(key,type); return this; }
+        Editor putString(String key, String value) { pending.put(key,value); return this; }
+        void apply() {
+            writes++;
+            values.putAll(pending);
+            for (String key : pending.keySet()) for (var listener : List.copyOf(listeners)) {
+                listener.onSharedPreferenceChanged(SharedPreferences.this, key);
+            }
+        }
+    }
+}
+
+class Resources {
+    static class NotFoundException extends RuntimeException {}
+    static class Metrics { float density = 1; }
+    boolean getBoolean(int id) { return false; }
+    Metrics getDisplayMetrics() { return new Metrics(); }
+    InputStream openRawResource(int res) { throw new AssertionError("ordinary mode read source art"); }
+}
+class Context {
+    static final int MODE_PRIVATE = 0;
+    final SharedPreferences prefs;
+    Context(SharedPreferences prefs) { this.prefs = prefs; }
+    Resources getResources() { return new Resources(); }
+    SharedPreferences getSharedPreferences(String name, int mode) { return prefs; }
+    Drawable getDrawable(int id) { return new Drawable(id); }
+}
+class Activity extends Context {
+    AlertDialog dialog;
+    Activity(SharedPreferences prefs) { super(prefs); }
+    boolean isFinishing() { return false; }
+    boolean isDestroyed() { return false; }
+    LayoutInflater getLayoutInflater() { return new LayoutInflater(this); }
+    String getString(int n, Object... args) { return n + " " + args[0]; }
+}
+class Drawable {
+    final int id;
+    int width;
+    Drawable(int id) { this.id = id; }
+    void setBounds(int x, int y, int right, int bottom) { width = right - x; }
+}
+class Bitmap {}
+class BitmapDrawable extends Drawable { BitmapDrawable(Resources r, Bitmap b) { super(-1); } }
+class BitmapFactory {
+    static Bitmap decodeByteArray(byte[] bytes, int start, int size) { throw new AssertionError("no stored art"); }
+}
+class Gravity { static final int CENTER = 1; }
+class View {
+    static final int IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS = 1;
+    interface OnClickListener { void onClick(View view); }
+    interface OnAttachStateChangeListener {
+        void onViewAttachedToWindow(View v);
+        void onViewDetachedFromWindow(View v);
+    }
+    final Context c;
+    final List<OnAttachStateChangeListener> listening = new ArrayList<>();
+    OnClickListener click;
+    boolean attached;
+    View(Context c) { this.c = c; }
+    Context getContext() { return c; }
+    Resources getResources() { return c.getResources(); }
+    void setImportantForAccessibility(int flags) {}
+    void setFocusable(boolean current) {}
+    void setOnClickListener(OnClickListener handler) { click = handler; }
+    boolean performClick() { if (click == null) return false; click.onClick(this); return true; }
+    void addOnAttachStateChangeListener(OnAttachStateChangeListener l) { listening.add(l); }
+    boolean isAttachedToWindow() { return attached; }
+    void attach() { attached = true; for (var l : listening) l.onViewAttachedToWindow(this); }
+    void detach() { attached = false; for (var l : listening) l.onViewDetachedFromWindow(this); }
+    <T extends View> T findViewById(int id) { return null; }
+}
+class TextView extends View {
+    Drawable top;
+    int sideChanges;
+    TextView(Context c) { super(c); }
+    void setCompoundDrawables(Drawable start, Drawable top, Drawable end, Drawable bottom) {
+        this.top = top;
+        if (start != null || end != null || bottom != null) sideChanges++;
+    }
+}
+class CheckBox extends View {
+    interface Listener { void set(CheckBox box, boolean checked); }
+    Listener changed;
+    boolean checked;
+    CheckBox(Context c) { super(c); }
+    void setOnCheckedChangeListener(Listener event) { changed = event; }
+    void setButtonTintList(Object n) {}
+    void setButtonDrawable(Object n) {}
+    void setContentDescription(CharSequence text) {}
+    void setChecked(boolean value) { checked = value; if (changed != null) changed.set(this, value); }
+}
+class ImageView extends View {
+    Drawable icon;
+    ImageView(Context c) { super(c); }
+    void setImageDrawable(Drawable d) { icon = d; }
+    void setImageBitmap(Bitmap b) { icon = new BitmapDrawable(getResources(), b); }
+}
+class Group extends View {
+    final List<View> children = new ArrayList<>();
+    Group(Context c) { super(c); }
+    void addView(View v) { children.add(v); }
+    void addView(View v, int w, int h) { addView(v); }
+    void addView(View v, Object params) { addView(v); }
+}
+class LinearLayout extends Group {
+    static final int VERTICAL = 1;
+    static class LayoutParams { LayoutParams(int w, int h, float weight) {} }
+    LinearLayout(Context c) { super(c); }
+    void setOrientation(int axis) {}
+    void setPadding(int l, int t, int r, int b) {}
+    void setGravity(int g) {}
+}
+class FrameLayout extends Group {
+    final ImageView art;
+    final CheckBox indicator;
+    FrameLayout(Context c) { super(c); art = new ImageView(c); indicator = new CheckBox(c); }
+    @Override @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) {
+        return (T) (id == R.id.launcher_dock_art ? art : indicator);
+    }
+}
+class ScrollView extends Group { ScrollView(Context c) { super(c); } }
+class LayoutInflater {
+    final Context owner;
+    LayoutInflater(Context c) { owner = c; }
+    View inflate(int layout, Group parent, boolean attach) { return new FrameLayout(owner); }
+}
+interface DialogInterface {}
+class AlertDialog implements DialogInterface {
+    interface Action { void run(AlertDialog dialog, int which); }
+    interface Dismissed { void run(AlertDialog dialog); }
+    Action positive, neutral;
+    Dismissed dismissed;
+    View content;
+    boolean showing;
+    int message;
+    boolean isShowing() { return showing; }
+    void dismiss() {
+        if (!showing) return;
+        showing = false;
+        if (dismissed != null) dismissed.run(this);
+    }
+    void click(Action action) { action.run(this, 0); dismiss(); }
+    static class Builder {
+        final Activity owner;
+        final AlertDialog view = new AlertDialog();
+        Builder(Activity a) { owner = a; }
+        Builder setTitle(int title) { return this; }
+        Builder setView(View content) { view.content = content; return this; }
+        Builder setMessage(int message) { view.message = message; return this; }
+        Builder setNegativeButton(int title, Action action) { return this; }
+        Builder setPositiveButton(int title, Action action) { view.positive = action; return this; }
+        Builder setNeutralButton(int title, Action action) { view.neutral = action; return this; }
+        Builder setOnDismissListener(Dismissed listener) { view.dismissed = listener; return this; }
+        AlertDialog show() { view.showing = true; owner.dialog = view; return view; }
+    }
+}
+class Toast {
+    static final int LENGTH_LONG = 1;
+    static Toast makeText(Context owner, int text, int time) { return new Toast(); }
+    void show() { throw new AssertionError("ordinary chooser reported invalid art"); }
+}
+class android { static class R { static class string { static final int cancel=1, ok=2; } } }
+class R {
+    static class id { static final int launcher_dock_art=10, launcher_dock_indicator=11; }
+    static class raw { static final int launcher_dock_icons=12; }
+    static class layout { static final int launcher_dock_choice=13; }
+    static class bool { static final int launcher_settings_original_art=14; }
+    static class drawable {
+        static final int launcher_dock_icon_0=20, launcher_dock_icon_1=21,
+                launcher_dock_icon_2=22, launcher_dock_icon_4=24;
+    }
+    static class string {
+        static final int dock_icon_title=30, dock_icon_input=31, dock_icon_invalid=32,
+                dock_icon_option=33, dock_icon_import=34;
+    }
+}

@@ -2,8 +2,9 @@ package com.android.launcher3;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.SharedPreferences;
-import android.graphics.Bitmap;
+import android.graphics.drawable.Drawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.CheckBox;
@@ -28,26 +29,26 @@ final class DockChooser {
 
     void open(Runnable pickLocalSample) {
         if (!ready()) return;
-        DockIcons images = DockButton.artwork(owner, prefs);
-        if (images != null) {
-            show(images, false);
-            return;
-        }
+        show(DockButton.artwork(owner, prefs), false, pickLocalSample);
+    }
+
+    private void chooseLocalArtwork(Runnable pickLocalSample) {
         visible = new AlertDialog.Builder(owner)
                 .setTitle(R.string.dock_icon_title)
                 .setMessage(R.string.dock_icon_input)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> {
                     if (dialog == visible && alive()) pickLocalSample.run();
-                }).show();
+                })
+                .setOnDismissListener(this::retire).show();
     }
 
     // Only a new document import needs to store the artwork. Opening Settings never does.
     void show(DockIcons images) {
-        show(images, true);
+        show(images, true, null);
     }
 
-    private void show(DockIcons images, boolean importing) {
+    private void show(DockIcons images, boolean importing, Runnable pickLocalSample) {
         if (!ready()) return;
         LinearLayout grid = new LinearLayout(owner);
         grid.setOrientation(LinearLayout.VERTICAL);
@@ -61,12 +62,12 @@ final class DockChooser {
             grid.addView(row);
             for (int j = i; j < i + 2; j++) {
                 Icon icon = choices[j];
-                Bitmap bitmap = DockButton.decode(images, icon);
-                if (bitmap == null) {
+                Drawable mark = DockButton.mark(owner, images, icon);
+                if (mark == null) {
                     Toast.makeText(owner, R.string.dock_icon_invalid, Toast.LENGTH_LONG).show();
                     return;
                 }
-                cells[j] = addOption(row, bitmap, j);
+                cells[j] = addOption(row, mark, j);
                 cells[j].setChecked(draft.current() == icon);
                 cells[j].setOnClickListener(v -> {
                     draft.select(icon);
@@ -78,7 +79,7 @@ final class DockChooser {
         }
         ScrollView scroll = new ScrollView(owner);
         scroll.addView(grid);
-        visible = new AlertDialog.Builder(owner)
+        AlertDialog.Builder chooser = new AlertDialog.Builder(owner)
                 .setTitle(R.string.dock_icon_title)
                 .setView(scroll)
                 .setNegativeButton(android.R.string.cancel, null)
@@ -86,17 +87,30 @@ final class DockChooser {
                     if (dialog == visible && alive()) {
                         draft.confirm(icon -> DockButton.save(prefs, importing ? images : null, icon));
                     }
-                }).setOnDismissListener(dialog -> draft.cancel()).show();
+                }).setOnDismissListener(dialog -> {
+                    draft.cancel();
+                    retire(dialog);
+                });
+        if (images == null && pickLocalSample != null) {
+            chooser.setNeutralButton(R.string.dock_icon_import, (dialog, which) -> {
+                if (dialog == visible && alive()) chooseLocalArtwork(pickLocalSample);
+            });
+        }
+        visible = chooser.show();
     }
 
-    private CheckBox addOption(LinearLayout row, Bitmap bitmap, int index) {
+    private void retire(DialogInterface dialog) {
+        if (dialog == visible) visible = null;
+    }
+
+    private CheckBox addOption(LinearLayout row, Drawable icon, int index) {
         boolean original = owner.getResources().getBoolean(R.bool.launcher_settings_original_art);
         FrameLayout cell = original ? new FrameLayout(owner) : null;
         View visuals = owner.getLayoutInflater().inflate(
                 R.layout.launcher_dock_choice, original ? cell : row, false);
         ImageView art = visuals.findViewById(R.id.launcher_dock_art);
         CheckBox indicator = visuals.findViewById(R.id.launcher_dock_indicator);
-        art.setImageBitmap(bitmap);
+        art.setImageDrawable(icon);
 
         final CheckBox mark;
         if (original) {

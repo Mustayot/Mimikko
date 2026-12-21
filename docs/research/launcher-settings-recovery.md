@@ -71,7 +71,13 @@ classic replay checkpoint covers this path.
 
 [verified, isolated host] An ad hoc Robolectric 4.14.1 native-graphics smoke test (SDK 35, xhdpi) inflated the Settings shell and wired its drawer action to the chooser, and separately attached the production button binder to a TextView. The comparison configuration displayed four distinct nonempty icons and updated the selection mark, retained only the confirmed type across reattach, and discarded cancellation. The ordinary configuration retained the stock drawable and invoked the import callback. This was not the full Launcher process or a device run.
 
-[unverified] M46 replay does not cover this branch. On a matched offline Home profile compare fresh and saved selections, rejected input, Back, OK, restart, rotation, focus, icon sizing and both click and long press on a populated dock. Check neighboring items and ranks before and after. Without the private overlay the candidate retains its platform checkboxes and separate document step. Device behavior, styling and 1:1 acceptance remain NOT_RUN.
+[Provisional, ordinary] [M150 now presents all four drawer marks directly](ordinary-drawer-icon.md)
+without needing an APK. Both the chooser and the native All Apps button
+prefer qualified bundled/imported artwork and otherwise share source-vector
+renditions. Only its confirmed type changes; Cancel, preview, and optional
+local artwork stay separate.
+
+[unverified] M46 replay does not cover this branch. On a matched offline Home profile compare fresh and saved selections, rejected input, Back, OK, restart, rotation, focus, icon sizing and both click and long press on a populated dock. Check neighboring items and ranks before and after. Without the private overlay the candidate uses native checkboxes, contrast plates and the optional document route; ordinary selection does not require it. Device behavior, styling and 1:1 acceptance remain NOT_RUN.
 
 ## Installed version in the App section
 

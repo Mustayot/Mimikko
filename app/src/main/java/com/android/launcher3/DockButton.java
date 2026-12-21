@@ -6,6 +6,7 @@ import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.widget.TextView;
 
@@ -65,9 +66,21 @@ final class DockButton implements View.OnAttachStateChangeListener,
         edit.apply();
     }
 
-    static Bitmap decode(DockIcons images, DockIcons.Icon icon) {
-        byte[] png = images.png(icon);
-        return BitmapFactory.decodeByteArray(png, 0, png.length);
+    /** Share the exact-art preference and the offline vector fallback between Home and the picker. */
+    static Drawable mark(Context context, DockIcons images, DockIcons.Icon icon) {
+        if (images != null) {
+            byte[] png = images.png(icon);
+            Bitmap bitmap = BitmapFactory.decodeByteArray(png, 0, png.length);
+            if (bitmap != null) return new BitmapDrawable(context.getResources(), bitmap);
+        }
+        int fallback;
+        switch (icon) {
+            case ONE: fallback = R.drawable.launcher_dock_icon_1; break;
+            case TWO: fallback = R.drawable.launcher_dock_icon_2; break;
+            case THREE: fallback = R.drawable.launcher_dock_icon_4; break;
+            default: fallback = R.drawable.launcher_dock_icon_0;
+        }
+        return context.getDrawable(fallback);
     }
 
     @Override public void onViewAttachedToWindow(View view) {
@@ -84,11 +97,9 @@ final class DockButton implements View.OnAttachStateChangeListener,
     }
 
     private void refresh() {
-        DockIcons images = artwork(button.getContext(), prefs);
-        if (images == null) return;
-        Bitmap bitmap = decode(images, selected(prefs));
-        if (bitmap == null) return;
-        BitmapDrawable icon = new BitmapDrawable(button.getResources(), bitmap);
+        Context context = button.getContext();
+        Drawable icon = mark(context, artwork(context, prefs), selected(prefs));
+        if (icon == null) return;
         icon.setBounds(0, 0, size, size);
         button.setCompoundDrawables(null, icon, null, null);
     }

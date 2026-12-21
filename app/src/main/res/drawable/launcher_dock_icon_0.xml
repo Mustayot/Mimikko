@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Maintained vector rendition of the L3 type 0 drawer silhouette. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="57.33dp"
+    android:height="55dp"
+    android:viewportWidth="172"
+    android:viewportHeight="165">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M20,14 L58,59 H114 L152,14 V143 H20 Z M47,77 H54 V120 H47 Z M117,77 H124 V120 H117 Z" />
+</vector>

@@ -13,4 +13,5 @@
     <string name="snapshot_restore_writing">正在恢复已确认的内容…</string>
     <string name="snapshot_restore_complete">备份已恢复</string>
     <string name="snapshot_restore_again">无法恢复所选内容，请重新检查当前布局后再试。</string>
+    <string name="snapshot_wallpaper_replace">这将仅替换当前桌面壁纸，不会修改锁屏、壁纸轮播或桌面布局。</string>
 </resources>

@@ -234,6 +234,11 @@ final class PhotoActivity {
     }
 }
 final class WallpaperManager {
+    int getWallpaperId(int flags) {
+        if (flags != FLAG_SYSTEM) throw new AssertionError();
+        return 8;
+    }
+
     static final int FLAG_SYSTEM=1;
     int calls, which, result=82;
     Object crop;

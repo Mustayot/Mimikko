@@ -17,6 +17,7 @@ final class BackupShare {
             long now) throws IOException {
         if (cache == null) throw new IOException("App cache unavailable");
         DesktopSnapshot snapshot = shelf.read(record);
+        if (snapshot.includes(DesktopSnapshot.WALLPAPER)) throw new IOException("Private wallpaper copy");
         Path directory = cache.toPath().resolve("backup-share");
         if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) Files.createDirectory(directory);
         if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) throw new IOException();

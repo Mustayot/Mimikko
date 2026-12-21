@@ -70,6 +70,12 @@ final class WallpaperSlotsPlatform {
         return PhotoActivity.decode(new ByteArrayInputStream(jpeg));
     }
 
+    static int currentSystemId(Context context) {
+        WallpaperManager manager = WallpaperManager.getInstance(context);
+        if (manager == null) throw new IllegalStateException("Wallpaper unavailable");
+        return manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM);
+    }
+
     static int applyHome(Context context, byte[] jpeg, WallpaperSlotStore.MutationFence fence)
             throws IOException {
         WallpaperManager manager = WallpaperManager.getInstance(context);

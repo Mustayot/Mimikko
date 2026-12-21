@@ -65,7 +65,7 @@ final class DesktopRestorePanel {
                 text(owner.getText(R.string.snapshot_restore_scope));
                 CheckBox home = category(R.string.snapshot_home, DesktopSnapshot.HOME);
                 CheckBox settings = category(R.string.snapshot_settings, DesktopSnapshot.SETTINGS);
-                category(R.string.snapshot_wallpaper, 0);
+                CheckBox wallpaper = category(R.string.snapshot_wallpaper, DesktopSnapshot.WALLPAPER);
                 category(R.string.snapshot_notes, 0);
                 Button next = action(R.string.snapshot_restore_review, () -> {
                     DesktopRestoreSession.Plan plan = state.review();
@@ -81,6 +81,11 @@ final class DesktopRestorePanel {
                 });
                 settings.setOnCheckedChangeListener((v, checked) -> {
                     if (owns(v, shown) && state.select(DesktopSnapshot.SETTINGS, checked)) {
+                        next.setEnabled(state.selected() != 0);
+                    }
+                });
+                wallpaper.setOnCheckedChangeListener((v, checked) -> {
+                    if (owns(v, shown) && state.select(DesktopSnapshot.WALLPAPER, checked)) {
                         next.setEnabled(state.selected() != 0);
                     }
                 });
@@ -117,6 +122,9 @@ final class DesktopRestorePanel {
                 if ((state.plan().sections() & DesktopSnapshot.SETTINGS) != 0) {
                     text(owner.getText(R.string.snapshot_settings));
                 }
+                if ((state.plan().sections() & DesktopSnapshot.WALLPAPER) != 0) {
+                    text(owner.getText(R.string.snapshot_wallpaper));
+                }
                 if (state.plan().needsWidgets()) text(owner.getText(R.string.widget_rebind));
                 action(android.R.string.ok, this::back);
                 break;
@@ -134,6 +142,10 @@ final class DesktopRestorePanel {
 
     private void review(DesktopRestoreSession.Plan plan) {
         DesktopSnapshot desired = plan.desired;
+        if (desired.includes(DesktopSnapshot.WALLPAPER)) {
+            text(owner.getText(R.string.snapshot_wallpaper_replace));
+            return;
+        }
         if (plan.sections() != 0) text(owner.getText(R.string.snapshot_confirm));
         if (desired.includes(DesktopSnapshot.HOME)) {
             text((plan.sections() & DesktopSnapshot.HOME) == 0

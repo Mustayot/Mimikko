@@ -202,12 +202,17 @@ final class SettingsThemePanel {
             prompt.show();
             if (defaultPrompt != prompt || !prompt.isShowing()) return;
             prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-                if (defaultPrompt != prompt || !prompt.isShowing() || !owns(question)
-                        || !view.isEnabled() || !view.isAttachedToWindow()
-                        || !view.isShown() || !view.hasWindowFocus()) return;
+                if (!ownsDefaultAction(prompt, question, view)) return;
                 defaultPrompt = null;
                 prompt.dismiss();
                 commit(SettingsTheme.Snapshot.defaults(), null);
+            });
+            prompt.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(view -> {
+                if (!ownsDefaultAction(prompt, question, view)) return;
+                // AlertController's standard Cancel posts dismissal. Revoke this question now.
+                defaultPrompt = null;
+                action++;
+                prompt.dismiss();
             });
         } catch (RuntimeException unavailable) {
             if (defaultPrompt == prompt) {
@@ -217,6 +222,12 @@ final class SettingsThemePanel {
                 toast(R.string.settings_theme_apply_failed);
             }
         }
+    }
+
+    private boolean ownsDefaultAction(AlertDialog prompt, int question, View view) {
+        return defaultPrompt == prompt && prompt.isShowing() && owns(question)
+                && view.isEnabled() && view.isAttachedToWindow()
+                && view.isShown() && view.hasWindowFocus();
     }
 
     private void pick() {

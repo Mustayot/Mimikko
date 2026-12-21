@@ -319,6 +319,15 @@ final class HomeShortcutEditor {
         showEdit();
     }
 
+    private void edited(HomeShortcutPool.Removal result) {
+        if (result == HomeShortcutPool.Removal.LAST) {
+            Toast.makeText(context, R.string.shortcut_pool_min_item, Toast.LENGTH_SHORT).show();
+            render();
+        } else {
+            edited(result == HomeShortcutPool.Removal.SAVED);
+        }
+    }
+
     private void edited(boolean saved) {
         if (!saved) Toast.makeText(context, R.string.shortcut_pool_changed, Toast.LENGTH_SHORT).show();
         render();

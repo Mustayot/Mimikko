@@ -2,6 +2,7 @@
 <resources>
     <string name="shortcut_pool_edit">编辑快捷菜单</string>
     <string name="shortcut_pool_add">添加或更换快捷项</string>
+    <string name="shortcut_pool_min_item">最少保留一个应用图标!</string>
     <string name="shortcut_pool_remove">移除</string>
     <string name="shortcut_pool_up">上移</string>
     <string name="shortcut_pool_down">下移</string>

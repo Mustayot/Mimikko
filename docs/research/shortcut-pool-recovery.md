@@ -14,6 +14,25 @@ New projects the ordered catalog onto visible, enabled exact Android components.
 
 Touch ownership and short-motion qualification stay under #39; New app tiles use #67's measured timing, label and accessible-name rules. The editor restores the L3 logical four-direction reorder for supported single-span tiles, not the original full pool chrome. [Drag and persistence checks](#direct-drag-in-edit-mode) qualify this separately. No multi-span news/banner, original animations for edit modes, original gallery or licensed skin is claimed. Compare actual devices with unavailable/reappearing apps, multiple profiles, Back, repeated save/launch, font scale, and cancellation before accepting official fidelity.
 
+## Last configured shortcut in the New editor
+
+The [L3 edit-mode delete handler](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/ShortcutMenuContainer.java)
+shows the minimum-item notice instead of removing when the adapter has two or fewer rows.
+The [adapter](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/a.java)
+adds a virtual Add row below 16 spans: one real configured shortcut plus Add is protected.
+The [catalog reader](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.java)
+resolves saved IDs against its catalog, not just installed activities. This is an edit-time
+guard, not an instruction to seed defaults into an existing empty choice.
+
+On the maintained single-span route, the tile's remove mark and accessible Remove action
+now keep the last configured item and show the notice. Both recheck the exact shown target
+and current saved order before writing. Unavailable stored slots keep their identities and count;
+the separate explicitly confirmed release of unavailable entries is unchanged. No app list is exposed.
+The [host journey](../../tests/analysis/run-shortcut-local-tools-probe.py) checks deletion from two,
+repeated/stale attempts, a new pool reading the same store, unavailable slots and retained empty orders.
+On the predecessor the last valid shortcut disappeared. Android interaction, actual preferences after a
+process restart, and comparison with official 2.7.6 are **NOT_RUN**.
+
 ## Original local tools in New
 
 The local catalog follows the [archived XML order](../../archived/decoded/res/xml/y.xml)

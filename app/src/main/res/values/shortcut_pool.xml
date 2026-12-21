@@ -2,6 +2,7 @@
 <resources>
     <string name="shortcut_pool_edit">Edit shortcuts</string>
     <string name="shortcut_pool_add">Add or change shortcut</string>
+    <string name="shortcut_pool_min_item">Keep at least one shortcut.</string>
     <string name="shortcut_pool_remove">Remove</string>
     <string name="shortcut_pool_up">Up</string>
     <string name="shortcut_pool_down">Down</string>

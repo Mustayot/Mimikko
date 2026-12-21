@@ -211,11 +211,38 @@ The candidate separates outside-dismiss hit-testing from the recycler's touch de
 
 ## Local phonetic search
 
-[verified, L3 static] `allapps/search/b.aF` (275–370) checks the written title, then the alternate name. `AppInfo` (`com/android/launcher3/e.aw`, 266–294 and `gO`, 401–422) lowercases its alternate name after `def.zb.C` (`Pinyin.java`, 46–60); the conversion preserves unmapped characters (`zb.d`, 218–256) and can use an optional word dictionary in `def.yz.a`. The search alias branch strips ASCII spaces from the query (`b.a`, 80–161) and admits either containment or an ordered subsequence (`b.t/u`, 555–645). It does not apply edit distance.
+[verified, L3 static] [DefaultAppSearchAlgorithm.aF](../../archived/decoded/smali/com/android/launcher3/allapps/search/b.smali#L275-L370)
+scans the visible list once, calling the written-title predicate `b` and then the alternate
+name predicate `a` on each row. It does not collect two result groups. The called
+[title predicate](../../archived/decoded/smali/com/android/launcher3/allapps/search/b.smali#L375-L439)
+uses the primary-strength canonical collator on every query-length substring, even inside
+a word. The same class's word-boundary method is not the method called by `aF`.
+[AppInfo](../../archived/decoded/smali/com/android/launcher3/e.smali) lowercases the
+alternate name returned by Pinyin; [its base engine](../../archived/decoded/smali/def/yz.smali)
+keeps unmapped characters. The [alias predicate](../../archived/decoded/smali/com/android/launcher3/allapps/search/b.smali)
+removes ASCII spaces from the query and accepts containment or ordered subsequence, not fuzzy reorder.
 
-[inferred, candidate] Search still comes from the already filtered `AlphabeticalAppsList.getApps()` supplied by `WorkspaceMenu.publish` and `DrawerCatalog.visible()`. It does not query installed packages, enumerate hidden entries, or retain a title index across searches. Direct results retain their existing relative order and precede appended phonetic matches. Deduplication uses `ComponentKey`, including profile, not label or package alone. Only labels containing Han characters are eligible for the phonetic branch; plain Latin titles keep title-only matching. ASCII spaces are ignored for aliases, printable ASCII punctuation is literal and non-ASCII or control queries keep the direct behavior. Romanized case uses `Locale.ROOT`; L3 used the current locale to lowercase its alias. On Android 10+ the public [ICU Transliterator](https://developer.android.com/reference/android/icu/text/Transliterator) uses `Han-Latin; Latin-ASCII`. On an ordinary build Android 8.1/9 or an unavailable transform keeps the unchanged direct matcher. The optional original base table below precedes platform ICU only in qualified local Classic debug.
+[provisional] The actual drawer consumes one [ordered result pass](../../app/src/main/java/com/android/launcher3/allapps/search/DrawerSearchResults.java)
+over the currently visible `AlphabeticalAppsList.getApps()`. It matches interior titles
+and returns all written and alias matches in the drawer's existing order (including Reverse).
+It de-duplicates exact `ComponentKey` values, not labels or packages, and does not look up
+a hidden or removed app. Native binding still resolves exact keys from the current map.
+For printable ASCII queries, an unchanged Latin part of a title can match as an alias
+even on Android 8.1/9 with no Han table. ASCII spaces are ignored only on the alias
+path; punctuation stays literal there. Non-ASCII and control input stay direct-only;
+candidate alias case folding uses Locale.ROOT. The optional original Han base table and
+the platform ICU fallback keep their existing capability gates. Missing Han sources do
+not infer a Han reading, and no complete phrase dictionary is claimed. The query and
+computed aliases are not persisted or kept between searches.
 
-[verified, host] The pinned search class and real visible catalog passed synthetic exact-identity, title order, whitespace, punctuation, ordinary and quiet/hidden profile, cancellation, and unavailable ICU controls. API 35 compilation and focused Java regression checks passed. Host ICU supplied the expected readings for five synthetic labels. The platform transform is opened once on the first eligible search; Android startup and typing responsiveness are not measured. [unverified] Original dictionary and uncommon/polyphonic readings may differ, original ranking is not claimed, and Android/search behavior in paired official 2.7.6 is NOT_RUN. Classic M46 replay does not type a drawer query.
+[verified, host] The existing [Pinyin probe](../../tests/analysis/run-original-drawer-pinyin-probe.py)
+now runs the actual ordered matcher instead of emulating a prefix. Its preceding implementation
+failed the catalog-order control. The [native drawer probe](../../tests/analysis/run-native-drawer-search-probe.py)
+applies the exact patch to the project's pinned Launcher3 revision, compiles the active
+search class and runs its callbacks plus the native filtered result projection. It controls
+written and phonetic order, two profiles, sorting reversal, removal while a search is pending,
+clear/cancel and reopening with API 28. This uses no Android app inventory.
+Installed IME, recycler/input timing, TalkBack and paired 2.7.6 search remain **NOT_RUN**.
 
 ### Qualified original Pinyin base table
 
@@ -243,18 +270,18 @@ The in-app reader authenticates the exact generated digest
 before enabling it. No new payload or duplicate table is tracked. The
 app-scoped asset hook keeps no activity, drawer titles or query state,
 and loads once on an eligible Han alias request. Missing or unqualified
-runtime data uses the existing platform ICU on API 29+ or written-title
-search alone on API 27/28. The drawer's source filter, exact profile
-keys, user input, sort and clear behavior do not change.
+runtime data uses the existing platform ICU on API 29+ or written and untranslated Latin alias matching on API 27/28. The exact
+profile keys, already filtered input, and native clear action are unchanged.
 
 `python3 -B tests/analysis/run-original-drawer-pinyin-probe.py` validates
 deterministic generation from the exact four inputs, refuses modified
 input, and compares actual Java readings against independently decoded
 records for the entire range. It exercises the launcher-patch ordering
-and alias branches with synthetic direct-match results and the actual
-visible drawer catalog: written results first, exact identities across
+and alias branches with the actual written-title matcher and visible drawer
+catalog: exact identities across
 two profiles, hidden and unavailable exclusions, normalized/subsequence
-matches, punctuation, clear/reopen, and both fallback modes. This is not
+matches, punctuation, clear/reopen, and both phonetic fallback modes. Written
+and alias results follow current drawer order. This is not
 a native UI, installed build or timing benchmark. Android packaging, IME,
 device clear and paired 2.7.6 remain **NOT_RUN**. In a disposable API 28
 and modern emulator compare ordinary and qualified local Classic using

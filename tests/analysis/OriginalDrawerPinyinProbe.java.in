@@ -5,12 +5,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.ArrayList;
@@ -25,16 +22,8 @@ final class OriginalDrawerPinyinProbe {
 
 $CATALOG
 
-    // The direct matcher is a fixture oracle; the result order, alias branch
-    // and component-key handling are copied from the active launcher patch.
-    static List<String> search(DrawerSearchAliases mAliases, String query, List<AppInfo> visible) {
-$BUCKETS
-        for (AppInfo info : visible) {
-            if (info.title.toLowerCase(Locale.ROOT).startsWith(query.toLowerCase(Locale.ROOT)) && !query.isEmpty()) {
-$ADD
-            }
-        }
-$RESULT
+    static List<String> search(DrawerSearchAliases aliases, String query, List<AppInfo> visible) {
+        return DrawerSearchResults.collect(query, visible, app -> app.title, AppInfo::toComponentKey, aliases);
     }
 
     static void expect(boolean value, String note) {
@@ -81,26 +70,42 @@ $RESULT
         catalog.update("12:quiet/.Main", new AppInfo("12:quiet/.Main", "重庆 Quiet"));
         catalog.update("12:quiet/.Main", null);
         expect(search(aliases, "zhongq", catalog.visible())
-                .equals(List.of("0:ascii/.Main", "0:sample/.Main", "10:sample/.Main")),
-                "direct before alias with both observed profile identities; hidden and unavailable excluded");
+                .equals(List.of("0:sample/.Main", "10:sample/.Main", "0:ascii/.Main")),
+                "catalog order across alias and written matches with both profile identities; hidden and unavailable excluded");
         expect(search(aliases, "ZHoNg Q", catalog.visible())
-                .equals(List.of("0:sample/.Main", "10:sample/.Main")), "ASCII spaces in alias branch only");
+                .equals(List.of("0:sample/.Main", "10:sample/.Main", "0:ascii/.Main")), "ASCII spaces are ignored in aliases from both sets of titles");
         expect(search(aliases, "zq", catalog.visible())
-                .equals(List.of("0:sample/.Main", "10:sample/.Main")), "ordered alias subsequence");
+                .equals(List.of("0:sample/.Main", "10:sample/.Main", "0:ascii/.Main")), "ordered alias subsequence");
         expect(search(aliases, "zhongq?", catalog.visible()).isEmpty(), "punctuation remains literal");
         expect(search(aliases, "不见", catalog.visible()).isEmpty(), "non-ASCII query stays direct-only");
         expect(search(aliases, "", catalog.visible()).isEmpty(), "clear resets every alias result");
         catalog.hide("0:sample/.Main", true);
         expect(search(aliases, "zhongq", catalog.visible())
-                .equals(List.of("0:ascii/.Main", "10:sample/.Main")),
+                .equals(List.of("10:sample/.Main", "0:ascii/.Main")),
                 "reopen never uses a stale remembered title");
 
         DrawerSearchAliases oldOrdinary = new DrawerSearchAliases(28, () -> null);
+        List<AppInfo> written = List.of(new AppInfo("0:han/.Main", "春江花月夜"),
+                new AppInfo("0:latin/.Main", "microphysics"),
+                new AppInfo("10:latin/.Main", "microphysics"),
+                new AppInfo("0:latin/.Main", "microphysics"),
+                new AppInfo("0:latin/.Second", "microphysics"),
+                new AppInfo("0:accent/.Main", "Café Tools"));
+        expect(search(oldOrdinary, "江花", written).equals(List.of("0:han/.Main")), "interior Han substring");
+        expect(search(oldOrdinary, "PHYS", written)
+                .equals(List.of("0:latin/.Main", "10:latin/.Main", "0:latin/.Second")),
+                "interior Latin substring, exact profiles and activities, identical keys once");
+        expect(search(oldOrdinary, "cafe", written).equals(List.of("0:accent/.Main")),
+                "qualified primary collator matches the written accent variant");
+        expect(search(oldOrdinary, "m p y", written)
+                .equals(List.of("0:latin/.Main", "10:latin/.Main", "0:latin/.Second")),
+                "preserved Latin-letter alias does not need ICU");
+        expect(search(oldOrdinary, "pmy", written).isEmpty(), "alias is ordered, not edit distance");
         DrawerSearchAliases missing = new DrawerSearchAliases(28, () -> true, () -> null,
                 () -> { throw new AssertionError("API 28 must not open ICU"); });
         for (DrawerSearchAliases fallback : List.of(oldOrdinary, missing)) {
             expect(search(fallback, "zhongq", catalog.visible()).equals(List.of("0:ascii/.Main"))
-                    && !fallback.supportsAliases(), "ordinary or missing-source API 28 is title-only");
+                    && !fallback.supportsAliases(), "ordinary or missing-source API 28 does not infer Han readings");
         }
         DrawerSearchAliases modern = new DrawerSearchAliases(35, () -> true,
                 () -> table::romanize, () -> { throw new AssertionError("original before ICU"); });

@@ -1,0 +1,426 @@
+import java.io.IOException;
+import java.util.*;
+import java.util.function.*;
+
+final class FloatingMemoryProxyProbe {
+    static int checks;
+    static void check(boolean condition, String text) {
+        checks++;
+        if (!condition) throw new AssertionError(text);
+    }
+    static final class R {
+        static class string { $STRINGS }
+        static class drawable {
+            static final int floating_proxy_voice_off = 1, floating_proxy_voice_on = 2;
+        }
+    }
+    static class Context {
+        final ActivityManager am = new ActivityManager();
+        boolean memorySupported = true;
+        <T> T getSystemService(Class<T> kind) {
+            return kind == ActivityManager.class && memorySupported ? kind.cast(am) : null;
+        }
+        String getString(int id, Object... args) { return id + (args.length > 0 ? " " + Arrays.toString(args) : ""); }
+    }
+    static class ActivityManager {
+        static class MemoryInfo { long availMem, totalMem; }
+        long total = 100, available = 57;
+        int reads;
+        boolean denied;
+        void getMemoryInfo(MemoryInfo out) {
+            reads++;
+            if (denied) throw new SecurityException();
+            out.totalMem = total;
+            out.availMem = available;
+        }
+    }
+    static final class Launcher extends Context {
+        final SharedPreferences config = new SharedPreferences(), style = new SharedPreferences(), voice = new SharedPreferences();
+        Assets getAssets() { return new Assets(); }
+        boolean finishing, destroyed, resumed=true;
+        boolean canOpenHomeMenu() { return resumed; }
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+    }
+    static final class Utilities { static SharedPreferences getPrefs(Launcher home) { return home.config; } }
+    static final class DesktopTools { static int opens; static void open(Launcher home) { opens++; } }
+    static final class ServantProxyActivity { static int opens; static void open(Launcher home) { opens++; } }
+    static class ActivityNotFoundException extends RuntimeException {}
+    static class Build { static class VERSION { static int SDK_INT = 35; } }
+    static class BuildConfig { static boolean DEBUG = false; }
+    static class Assets { String[] list(String path) throws IOException { return new String[0]; } }
+    static class Drawable {}
+    interface Animatable { void start(); void stop(); boolean isRunning(); }
+    static class ImageDecoder {
+        static Object createSource(Assets assets, String path) { return null; }
+        static Drawable decodeDrawable(Object source) throws IOException { return null; }
+    }
+    static class Log { static void w(String tag, String message) {} }
+    static class TypedValue { static final int COMPLEX_UNIT_SP = 2; }
+    static class Gravity { static final int TOP = 48, START = 3; }
+    static class ViewConfiguration {
+        static ViewConfiguration get(Launcher home) { return new ViewConfiguration(); }
+        int getScaledTouchSlop() { return 8; }
+    }
+    static class WindowManager { static class BadTokenException extends RuntimeException {} }
+    static class PathInterpolator { PathInterpolator(float... controls) {} }
+    static class Animator {}
+    static class AnimatorListenerAdapter { public void onAnimationEnd(Animator a) {} }
+    static class ValueAnimator extends Animator {
+        static ValueAnimator ofFloat(float a, float b) { return new ValueAnimator(); }
+        void setDuration(long duration) {}
+        void setInterpolator(PathInterpolator curve) {}
+        void addUpdateListener(Consumer<ValueAnimator> update) {}
+        void addListener(AnimatorListenerAdapter listener) {}
+        void start() {}
+        void cancel() {}
+        float getAnimatedFraction() { return 0; }
+    }
+    static class MotionEvent {
+        static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3;
+        int getActionMasked() { return 0; }
+        int getPointerCount() { return 1; }
+        float getX() { return 0; }
+        float getY() { return 0; }
+        float getRawX() { return 0; }
+        float getRawY() { return 0; }
+    }
+    static class Rect {
+        int left, top, right=390, bottom=780;
+        int width() { return right-left; }
+        int height() { return bottom-top; }
+        boolean intersect(int l,int t,int r,int b) { left=l;top=t;right=r;bottom=b;return true; }
+    }
+    static class SharedPreferences {
+        interface OnSharedPreferenceChangeListener { void changed(SharedPreferences prefs, String key); }
+        final List<OnSharedPreferenceChangeListener> listeners = new ArrayList<>();
+        final Map<String,Object> data = new HashMap<>();
+        boolean getBoolean(String key, boolean fallback) { return (Boolean)data.getOrDefault(key, fallback); }
+        int getInt(String key, int fallback) { return (Integer)data.getOrDefault(key, fallback); }
+        Editor edit() { return new Editor(); }
+        int writes;
+        class Editor {
+            final Map<String,Object> next=new HashMap<>();
+            Editor putInt(String key, int value) { next.put(key,value); return this; }
+            Editor putBoolean(String key, boolean value) { next.put(key,value); return this; }
+            Editor remove(String key) { next.put(key,null); return this; }
+            void apply() {
+                writes++;
+                for (Map.Entry<String,Object> entry : next.entrySet()) {
+                    if (entry.getValue() == null) data.remove(entry.getKey());
+                    else data.put(entry.getKey(), entry.getValue());
+                }
+                for (String key : next.keySet()) for (OnSharedPreferenceChangeListener l : new ArrayList<>(listeners)) {
+                    l.changed(SharedPreferences.this,key);
+                }
+            }
+        }
+        void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { listeners.add(l); }
+        void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { listeners.remove(l); }
+    }
+    static class CompanionVoicePreference {
+        static SharedPreferences open(Launcher home) { return home.voice; }
+        static boolean affectsMaster(String key) { return key==null || key.equals("mute"); }
+        static boolean isMuted(SharedPreferences prefs) { return prefs.getBoolean("mute",false); }
+        static void toggle(SharedPreferences prefs) { prefs.edit().putBoolean("mute", !isMuted(prefs)).apply(); }
+    }
+    static class FloatingControlAppearance {
+        static final String TINT="tint", ASSISTANT_ACTIONS="assistant";
+        static SharedPreferences prefs(Launcher home) { return home.style; }
+        static boolean assistantActions(SharedPreferences prefs) { return prefs.getBoolean(ASSISTANT_ACTIONS,false); }
+        static int read(SharedPreferences prefs) { return 1; }
+        static void paint(Button view,int tint) {}
+    }
+    static class View {
+        static final int VISIBLE=0, INVISIBLE=4, GONE=8, IMPORTANT_FOR_ACCESSIBILITY_NO=2;
+        final Context context;
+        final Map<Runnable, Long> posted = new LinkedHashMap<>();
+        final AnimatorView animation = new AnimatorView();
+        boolean attached=true, focused=true;
+        int visibility=VISIBLE, window=VISIBLE;
+        View parent;
+        int width=390, height=780;
+        CharSequence description;
+        Consumer<View> click;
+        Predicate<View> longClick;
+        FrameLayout.LayoutParams lp;
+        View(Context context) { this.context=context; }
+        Context getContext() { return context; }
+        LauncherResources getResources() { return new LauncherResources(); }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return visibility == VISIBLE; }
+        boolean hasWindowFocus() { return focused; }
+        int getWindowVisibility() { return window; }
+        void setVisibility(int value) { visibility=value; }
+        void setContentDescription(CharSequence value) { description=value; }
+        void setImportantForAccessibility(int flag) {}
+        void setFocusable(boolean value) {}
+        void setClickable(boolean value) {}
+        void setEnabled(boolean value) {}
+        void setPressed(boolean value) {}
+        void setAlpha(float value) {}
+        void setX(float x) {}
+        void setY(float y) {}
+        void setLayoutParams(FrameLayout.LayoutParams p) { lp=p; }
+        FrameLayout.LayoutParams getLayoutParams() { return lp; }
+        void setOnClickListener(Consumer<View> listener) { click=listener; }
+        void setOnLongClickListener(Predicate<View> listener) { longClick=listener; }
+        void performClick() { if (click!=null) click.accept(this); }
+        boolean performLongClick() { return longClick!=null && longClick.test(this); }
+        boolean postDelayed(Runnable work,long delay) { posted.put(work,delay); return true; }
+        void removeCallbacks(Runnable work) { posted.remove(work); }
+        void getLocationOnScreen(int[] buffer) {}
+        void getWindowVisibleDisplayFrame(Rect out) {}
+        int getWidth() { return width; }
+        int getHeight() { return height; }
+        View getParent() { return parent; }
+        AnimatorView animate() { return animation; }
+        public void onVisibilityAggregated(boolean visible) {}
+        public void onWindowFocusChanged(boolean focus) {}
+        protected void onWindowVisibilityChanged(int visibility) {}
+        protected void onAttachedToWindow() {}
+        protected void onDetachedFromWindow() {}
+        public boolean onTouchEvent(MotionEvent event) { return false; }
+        public boolean onInterceptTouchEvent(MotionEvent event) { return false; }
+    }
+    static class AnimatorView {
+        AnimatorView alpha(float alpha) { return this; }
+        AnimatorView setDuration(long ms) { return this; }
+        void start() {}
+        void cancel() {}
+    }
+    static class LauncherResources {
+        DisplayMetrics getDisplayMetrics() { return new DisplayMetrics(); }
+        static class DisplayMetrics { float density=1; }
+    }
+    static class FrameLayout extends View {
+        FrameLayout(Context context) { super(context); }
+        static class LayoutParams {
+            final int width, height;
+            LayoutParams(int width,int height,int gravity) { this.width=width;this.height=height; }
+        }
+        void addView(View view, LayoutParams placement) { view.parent=this;view.lp=placement; }
+    }
+    static class Button extends View {
+        CharSequence text;
+        Button(Context context) { super(context); }
+        void setText(int id) { text=context.getString(id); }
+        void setText(CharSequence value) { text=value; }
+        void setPadding(int l,int t,int r,int b) {}
+        void setAllCaps(boolean allCaps) {}
+        void setAutoSizeTextTypeUniformWithConfiguration(int a,int b,int c,int unit) {}
+    }
+    static class ImageView extends View {
+        enum ScaleType { FIT_CENTER, CENTER_INSIDE }
+        ImageView(Context context) { super(context); }
+        Drawable drawn;
+        void setImageDrawable(Drawable image) { drawn=image; }
+        Drawable getDrawable() { return drawn; }
+        void setImageResource(int id) {}
+        void setScaleType(ScaleType type) {}
+    }
+    interface DialogClick { void choice(AlertDialog owner,int which); }
+    interface ItemClick { void choice(ListView owner,View row,int which,long id); }
+    static class ListView extends View {
+        ItemClick onClick;
+        ListView(Context context) { super(context); }
+        void setOnItemClickListener(ItemClick callback) { onClick=callback; }
+    }
+    static class AlertDialog {
+        static AlertDialog last;
+        final ListView list;
+        final CharSequence[] choices;
+        final int checked;
+        final DialogClick choice;
+        boolean showing;
+        Consumer<AlertDialog> dismissed;
+        AlertDialog(Launcher owner, CharSequence[] choices, int checked, DialogClick choice) {
+            this.choices=choices;this.checked=checked;this.choice=choice;list=new ListView(owner);
+        }
+        static class Builder {
+            final Launcher launcher;
+            CharSequence[] choices;
+            int checked;
+            DialogClick selected;
+            Builder(Launcher owner) { launcher=owner; }
+            Builder setTitle(int id) { return this; }
+            Builder setSingleChoiceItems(CharSequence[] choices,int checked,DialogClick selected) {
+                this.choices=choices;this.checked=checked;this.selected=selected;return this;
+            }
+            AlertDialog create() { return last=new AlertDialog(launcher,choices,checked,selected); }
+        }
+        ListView getListView() { return list; }
+        boolean isShowing() { return showing; }
+        void setOnDismissListener(Consumer<AlertDialog> close) { dismissed=close; }
+        void show() { showing=true; }
+        void dismiss() {
+            showing=false;
+            if (dismissed!=null) dismissed.accept(this);
+        }
+        void click(int which, boolean focused) {
+            list.focused=focused;
+            View row=new View(list.context);
+            row.parent=list;row.focused=focused;
+            if (list.onClick!=null) list.onClick.choice(list,row,which,which);
+            else if (choice!=null) choice.choice(this,which);
+        }
+    }
+
+$NATIVE
+
+    static void focus(HomeFloatingButton control, boolean value) {
+        control.focused=value;
+        control.onWindowFocusChanged(value);
+    }
+    static HomeFloatingButton mount(Launcher owner) {
+        HomeFloatingButton control = new HomeFloatingButton(owner, new FrameLayout(owner));
+        control.onAttachedToWindow();
+        control.onVisibilityAggregated(true);
+        control.update(true);
+        focus(control,true);
+        return control;
+    }
+    static Runnable sample(HomeFloatingButton control) {
+        List<Runnable> reads = new ArrayList<>();
+        for (Map.Entry<Runnable,Long> next : control.posted.entrySet()) {
+            if (next.getValue() == 30_000L) reads.add(next.getKey());
+        }
+        check(reads.size() <= 1,"duplicate periodic memory work");
+        return reads.isEmpty() ? null : reads.get(0);
+    }
+    static void runSample(HomeFloatingButton control) {
+        Runnable next=sample(control);
+        check(next!=null,"missing unique periodic memory task");
+        control.posted.remove(next);
+        next.run();
+    }
+
+    private static void disableOrFinishWhileStillAttached() {
+        Launcher owner = new Launcher();
+        owner.style.data.put("assistant", true);
+        HomeFloatingButton control = mount(owner);
+        check(control.performLongClick(), "supplemental selector did not open");
+        DialogClick noChoice = AlertDialog.last.choice;
+        check(noChoice == null, "native default list callback bypasses exact row focus checks");
+        AlertDialog.last.click(2, true);
+        check(owner.am.reads == 1, "visible explicit mode did not sample initially");
+        Runnable stale = sample(control);
+        owner.style.edit().putBoolean("assistant", false).apply();
+        stale.run();
+        check(owner.am.reads == 1 && sample(control) == null
+                && owner.config.getInt("key_float_ball_type", -1) == 1,
+                "disabling actions retained a sample or erased the chosen mode");
+        owner.style.edit().putBoolean("assistant", true).apply();
+        check(owner.am.reads == 2 && sample(control) != null, "return from tools did not refresh Memory once");
+
+        owner.am.total = 3;
+        owner.am.available = 2;
+        runSample(control);
+        check("33%".contentEquals(control.label.text), "L3 integer percent was rounded instead of truncated");
+        owner.am.denied = true;
+        runSample(control);
+        check("—".contentEquals(control.label.text), "platform refusal did not stay unavailable");
+
+        control.onVisibilityAggregated(false);
+        check(sample(control) == null, "aggregated hide retained periodic work");
+        control.onVisibilityAggregated(true);
+        check(owner.am.reads == 5 && sample(control) != null, "aggregated revisit did not refresh exactly once");
+        owner.resumed = false; // Android has not delivered focus/visibility loss to the control yet.
+        runSample(control);
+        check(owner.am.reads == 5 && sample(control) == null, "paused but still focused Home sampled memory");
+        owner.resumed = true;
+        control.update(true); // Same geometry when Launcher resumes.
+        check(owner.am.reads == 6 && sample(control) != null, "same-geometry resumed Home did not refresh");
+        owner.finishing = true;
+        runSample(control);
+        check(owner.am.reads == 6 && sample(control) == null && !control.performLongClick(),
+                "finishing Home stayed eligible while still attached and focused");
+    }
+
+    public static void main(String[] args) {
+        Launcher owner = new Launcher();
+        owner.style.data.put("assistant",true);
+        HomeFloatingButton control = mount(owner);
+        check(owner.am.reads==0 && sample(control)==null, "default Assistant read device memory");
+        check(control.performLongClick(), "settled Assistant did not open its mode chooser");
+        AlertDialog options=AlertDialog.last;
+        check(options.choices.length==3, "ordinary M266 still omits the original Memory proxy");
+        check(options.choices[0].equals(owner.getString(R.string.floating_proxy_assistant))
+                && options.choices[1].equals(owner.getString(R.string.floating_proxy_mute))
+                && options.choices[2].equals(owner.getString(R.string.floating_proxy_memory)),
+                "supported mode order is not original 0, 2, 1");
+        focus(control,false); // The legitimate choice is in the dialog, not in the covered Home window.
+        options.click(2,false);
+        check(options.isShowing() && owner.config.writes==0 && owner.am.reads==0,
+                "covered choice changed mode or sampled device memory");
+        options.click(2,true);
+        check(!options.isShowing() && owner.config.writes==1 && owner.config.getInt("key_float_ball_type",-1)==1
+                && owner.am.reads==0 && sample(control)==null, "selection did not commit exact mode or sampled while covered");
+        focus(control,true);
+        check("43%".contentEquals(control.label.text) && owner.am.reads==1 && sample(control)!=null,
+                "Memory mode did not display exact aggregate after returning");
+        control.performClick();
+        check(owner.am.reads==1 && owner.voice.writes==0 && DesktopTools.opens==0 && ServantProxyActivity.opens==0,
+                "Memory tap performed a different action");
+        owner.am.available=60;
+        runSample(control);
+        check(owner.am.reads==2 && "40%".contentEquals(control.label.text), "active memory label did not update");
+
+        Runnable stale = sample(control);
+        focus(control,false);
+        check(sample(control)==null, "covered Home kept a periodic read");
+        stale.run();
+        check(owner.am.reads==2, "queued old read sampled while covered");
+        focus(control,true);
+        check(owner.am.reads==3 && sample(control)!=null, "focus regain did not refresh exactly once");
+        stale.run();
+        check(owner.am.reads==3, "retired sample joined a later visible owner");
+
+        owner.am.available=101;
+        runSample(control);
+        check("—".contentEquals(control.label.text) && owner.am.reads==4, "invalid OS aggregate became a fabricated percent");
+        owner.memorySupported=false;
+        runSample(control);
+        check("—".contentEquals(control.label.text) && owner.am.reads==4, "missing manager became data");
+        owner.memorySupported=true;
+        owner.am.available=45;
+        control.update(false);
+        check(sample(control)==null, "hidden Workspace kept a memory refresh");
+        control.update(true);
+        check("55%".contentEquals(control.label.text) && owner.am.reads==5, "settled Home did not reacquire aggregate");
+        stale=sample(control);
+        control.attached=false;control.onDetachedFromWindow();
+        stale.run();
+        check(owner.am.reads==5 && sample(control)==null, "detached control continued sampling");
+        HomeFloatingButton reopened=mount(owner);
+        check("55%".contentEquals(reopened.label.text) && owner.am.reads==6, "explicit Memory choice not restored");
+        check(reopened.performLongClick(), "live Memory control could not reopen original choices");
+        AlertDialog old=AlertDialog.last;
+        focus(reopened,false);
+        check(old.checked==2,"reopened mode checked a different row");
+        old.click(1,true);
+        focus(reopened,true);
+        check(owner.config.getInt("key_float_ball_type",-1)==2 && sample(reopened)==null,
+                "voice choice retained a Memory timer or wrote a row index as the mode");
+        reopened.performClick();
+        check(owner.voice.getBoolean("mute",false) && owner.am.reads==6 && DesktopTools.opens==0,
+                "ordinary master voice tap did not remain independent");
+        old.click(2,true);
+        check(owner.config.getInt("key_float_ball_type",-1)==2, "retired dialog replaced a later mode");
+
+        Launcher legacy = new Launcher();
+        legacy.style.data.put("assistant",true);
+        legacy.config.data.put("key_float_ball_type",1);
+        HomeFloatingButton unselected=mount(legacy);
+        unselected.performClick();
+        check(legacy.am.reads==0 && ServantProxyActivity.opens==1,
+                "old unsupported mode started memory collection without its explicit choice");
+        Launcher defaults = new Launcher();
+        HomeFloatingButton tools=mount(defaults);
+        tools.performClick();
+        check(DesktopTools.opens==1 && defaults.am.reads==0,
+                "ordinary Desktop tools entry changed");
+        disableOrFinishWhileStillAttached();
+        System.out.println("M266 memory: " + checks + " production control/ownership checks");
+    }
+}

@@ -17,8 +17,12 @@ final class WeatherClockProbe {
     }
 
     static WeatherClockPicker tap(int id) {
+        return open(AppWidgetManager.views.get(id).tap.intent);
+    }
+
+    static WeatherClockPicker open(Intent intent) {
         WeatherClockPicker owner = new WeatherClockPicker();
-        owner.intent = AppWidgetManager.views.get(id).tap.intent;
+        owner.intent = intent;
         owner.onCreate(null);
         owner.onResume();
         return owner;
@@ -147,6 +151,59 @@ final class WeatherClockProbe {
         }
     }
 
+    static void tallControls(Context context, AppWidgetManager manager) {
+        var tall = new TallWeatherClock();
+        var views = AppWidgetManager.views;
+        var horizontalBefore = new HashMap<>(Context.stored.map);
+        var horizontalTap = views.get(49).tap;
+        check(WeatherClock.isTallProvider(context, new ComponentName(context, TallWeatherClock.class)));
+        check(!WeatherClock.isLocalProvider(context, new ComponentName("foreign", TallWeatherClock.class)));
+        check(!WeatherClock.isLocalProvider(context, new ComponentName(context, String.class)));
+        manager.tallIds = new int[]{81, 82};
+
+        // Add before the provider's first update; cancellation leaves the pending view untouched.
+        var canceled = open(WeatherClock.configuration(context, 81));
+        cancelCity(canceled);
+        check(!views.containsKey(81));
+        var pending = open(WeatherClock.configuration(context, 81));
+        tall.onUpdate(context, manager, new int[]{81, 82, 49});
+        check(views.get(49).tap == horizontalTap);
+        check(views.get(81).kind == R.layout.weather_clock_tall && views.get(81).tap.id == 81);
+        check(views.get(81).colors.isEmpty() && views.get(81).city.equals("Choose city"));
+        pending.view.pick.accept(pending.view.index.find("nanjing"));
+        check(pending.finished && pending.result.getIntExtra("id", 0) == 81);
+        check(views.get(81).city.equals("南京") && views.get(82).city.equals("Choose city"));
+
+        var canceledEdit = tap(81);
+        cancelCity(canceledEdit);
+        new TallWeatherClock().onUpdate(context, manager, manager.tallIds);
+        check(views.get(81).city.equals("南京") && views.get(49).city.equals("西安"));
+
+        int updates = manager.appearanceWrites;
+        WeatherClock.refreshHostedAppearance(context, new int[]{81, 82}, true);
+        check(manager.appearanceWrites == updates && views.get(81).colors.isEmpty());
+
+        var stale = tap(81);
+        manager.tallIds = new int[]{82};
+        tall.onDeleted(context, new int[]{81});
+        manager.tallIds = new int[]{81, 82};
+        tall.onUpdate(context, manager, manager.tallIds);
+        stale.view.pick.accept(stale.view.index.find("tianjin"));
+        check(views.get(81).city.equals("Choose city") && stale.result == null);
+        check(views.get(49).tap == horizontalTap);
+        manager.tallIds = new int[]{49, 81, 82}; // reject inconsistent host identity
+        try {
+            WeatherClock.configuration(context, 49);
+            throw new AssertionError("ambiguous component cannot launch a city picker");
+        } catch (IllegalStateException expected) {
+            check(true);
+        }
+        manager.tallIds = new int[0];
+        tall.onDisabled(context);
+        check(Context.storedTall.map.isEmpty() && Context.stored.map.equals(horizontalBefore));
+        Executors.run();
+    }
+
     public static void main(String[] args) {
         Context context = new Context();
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
@@ -264,6 +321,7 @@ final class WeatherClockProbe {
         retired.intent = stale.intent;
         retired.onCreate(null);
         check(retired.finished && retired.view == null);
+        tallControls(context, manager);
         manager.ids = new int[0];
         provider.onDisabled(context);
         check(Context.stored.map.isEmpty());
@@ -274,10 +332,15 @@ final class WeatherClockProbe {
 class Context {
     static final int MODE_PRIVATE = 0;
     static Locale locale = Locale.US;
-    static SharedPreferences stored = new SharedPreferences();
+    static final SharedPreferences stored = new SharedPreferences();
+    static final SharedPreferences storedTall = new SharedPreferences();
     SharedPreferences getSharedPreferences(String file, int mode) {
-        if (!file.equals("weather_clock.v1") || mode != 0) throw new AssertionError();
-        return stored;
+        if (mode != 0) throw new AssertionError();
+        return switch (file) {
+            case "weather_clock.v1" -> stored;
+            case "weather_clock.tall.v1" -> storedTall;
+            default -> throw new AssertionError("unexpected widget store");
+        };
     }
     static final int RECEIVER_NOT_EXPORTED = 4;
     BroadcastReceiver receiver;
@@ -319,10 +382,14 @@ class AppWidgetManager {
     static final String EXTRA_APPWIDGET_ID = "id";
     static final AppWidgetManager instance = new AppWidgetManager();
     static final Map<Integer, RemoteViews> views = new HashMap<>();
-    int[] ids, lastAffected;
+    int[] ids, tallIds = new int[0], lastAffected;
     int appearanceWrites;
     static AppWidgetManager getInstance(Context c) { return instance; }
-    int[] getAppWidgetIds(ComponentName type) { return ids; }
+    int[] getAppWidgetIds(ComponentName type) {
+        if (type.equals(new ComponentName(new Context(), WeatherClock.class))) return ids;
+        if (type.equals(new ComponentName(new Context(), TallWeatherClock.class))) return tallIds;
+        throw new AssertionError("unexpected provider");
+    }
     void updateAppWidget(int id, RemoteViews view) { views.put(id, view); }
     void partiallyUpdateAppWidget(int[] affected, RemoteViews delta) {
         if (delta.tap != null || delta.city != null || affected.length != 1 || affected[0] != 12) {
@@ -342,10 +409,8 @@ class AppWidgetProvider {
     public void onDeleted(Context c, int[] ids) {}
     public void onDisabled(Context c) {}
 }
-class ComponentName {
-    ComponentName(Context owner, Class<?> type) {
-        if (type != WeatherClock.class) throw new AssertionError();
-    }
+record ComponentName(String packageName, Class<?> type) {
+    ComponentName(Context owner, Class<?> type) { this(owner.getPackageName(), type); }
 }
 class Intent {
     Map<String, Object> extras = new HashMap<>();
@@ -387,6 +452,7 @@ class PendingIntent {
     }
 }
 class RemoteViews {
+    int kind;
     String city;
     PendingIntent tap;
     final Map<Integer, Integer> colors = new HashMap<>();
@@ -397,19 +463,24 @@ class RemoteViews {
         panel = res;
     }
     RemoteViews(String app, int layout) {
-        if (layout != R.layout.weather_clock) throw new AssertionError();
+        if (layout != R.layout.weather_clock && layout != R.layout.weather_clock_tall) {
+            throw new AssertionError();
+        }
+        this.kind = layout;
     }
     void setTextViewText(int id, String label) {
         if (id != R.id.weather_clock_city) throw new AssertionError();
         city = label;
     }
     void setOnClickPendingIntent(int id, PendingIntent action) {
-        if (id != R.id.weather_clock_panel) throw new AssertionError();
+        if (id != (kind == R.layout.weather_clock_tall ? R.id.weather_clock_city
+                : R.id.weather_clock_panel)) throw new AssertionError();
         tap = action;
     }
 }
 class R {
-    static class layout { static final int weather_clock = 1, weather_clock_toolbar = 6; }
+    static class layout { static final int weather_clock = 1, weather_clock_toolbar = 6,
+            weather_clock_tall = 14; }
     static class id { static final int weather_clock_panel = 2, weather_clock_city = 3, weather_clock_back = 7,
             weather_clock_time = 8, weather_clock_calendar = 9, weather_clock_weekday = 10, weather_clock_status = 11; }
     static class drawable { static final int weather_clock_panel = 12, weather_clock_panel_night = 13; }

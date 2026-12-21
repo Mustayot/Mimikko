@@ -1,0 +1,478 @@
+import java.util.*;
+
+final class NativeDrawerGridProbe {
+    record ComponentKey(int profile, String component) {
+        ComponentKey(String component, int profile) { this(profile, component); }
+    }
+    static class AppInfo {
+        final String title;
+        final String componentName;
+        final ComponentKey key;
+        AppInfo(String title, int profile, String component) {
+            this.title = title;
+            componentName = component;
+            key = new ComponentKey(profile, component);
+        }
+    }
+    static class AppDiscoveryAppInfo extends AppInfo {
+        final boolean isRecent;
+        AppDiscoveryAppInfo(String title, boolean recent) {
+            super(title, 0, title);
+            isRecent = recent;
+        }
+    }
+    static final class Process {
+        static int myUserHandle() { return 0; }
+    }
+    record ComponentKeyMapper<T>(ComponentKey key) {
+        T getItem(Map<ComponentKey, T> apps) { return apps.get(key); }
+    }
+    static class GridLayoutManager {
+        static final int VERTICAL = 1;
+        static class LayoutParams extends ViewGroup.LayoutParams {
+            final int pos;
+            LayoutParams(int pos) { this.pos = pos; }
+            int getViewAdapterPosition() { return pos; }
+        }
+        static int physicalRows;
+        GridLayoutManager(Context context, int spans, int orientation, boolean reversed) {}
+        public void onInitializeAccessibilityEvent(AccessibilityEvent event) {}
+        public int getRowCountForAccessibility(RecyclerView.Recycler recycler, RecyclerView.State state) {
+            return physicalRows;
+        }
+        public void onInitializeAccessibilityNodeInfoForItem(RecyclerView.Recycler recycler,
+                RecyclerView.State state, View host, AccessibilityNodeInfoCompat info) {}
+        static class SpanSizeLookup {
+            void setSpanIndexCacheEnabled(boolean value) {}
+            public int getSpanSize(int position) { return 1; }
+        }
+    }
+    static final class android {
+        static final class R {
+            static final class attr { static final int textColorPrimary = 1; }
+        }
+    }
+    static final class R {
+        static final class id { static final int apps_list_view = 100; }
+        static final class dimen {
+            static final int drawer_section_start_gutter = 101, drawer_section_end_gutter = 102;
+        }
+    }
+    record Rect(int bottom) {}
+    static class ViewGroup extends View { static class LayoutParams {} }
+    static class View {
+        static final int LAYOUT_DIRECTION_RTL = 1, IMPORTANT_FOR_ACCESSIBILITY_NO = 2;
+        int top, paddingTop, paddingBottom, importance, direction;
+        int firstPadding, secondPadding;
+        boolean relativePadding;
+        void setPadding(int left, int top, int right, int bottom) {
+            putPadding(left, top, right, bottom, false);
+        }
+        void setPaddingRelative(int start, int top, int end, int bottom) {
+            putPadding(start, top, end, bottom, true);
+        }
+        void putPadding(int first, int top, int second, int bottom, boolean relative) {
+            firstPadding = first; secondPadding = second; paddingTop = top;
+            paddingBottom = bottom; relativePadding = relative;
+        }
+        boolean rtl() { return direction == LAYOUT_DIRECTION_RTL; }
+        int getPaddingLeft() { return relativePadding && rtl() ? secondPadding : firstPadding; }
+        int getPaddingRight() { return relativePadding && rtl() ? firstPadding : secondPadding; }
+        int getPaddingStart() { return rtl() ? getPaddingRight() : getPaddingLeft(); }
+        int getPaddingEnd() { return rtl() ? getPaddingLeft() : getPaddingRight(); }
+        int getPaddingBottom() { return paddingBottom; }
+        float translationY;
+        Object tag;
+        ViewGroup.LayoutParams params;
+        int getTop() { return top; }
+        float getTranslationY() { return translationY; }
+        int getPaddingTop() { return paddingTop; }
+        int getImportantForAccessibility() { return importance; }
+        Object getTag() { return tag; }
+        ViewGroup.LayoutParams getLayoutParams() { return params; }
+    }
+    static final class BubbleTextView extends View {
+        BubbleTextView(AppInfo app, int top) { tag = app; this.top = top; }
+    }
+    static class RecyclerView extends View {
+        static final class State {}
+        static final class Recycler {}
+        static class ItemDecoration {
+            public void onDrawOver(Canvas c, RecyclerView parent, State state) {}
+        }
+        final List<View> children = new ArrayList<>();
+        final Map<View,Integer> positions = new IdentityHashMap<>();
+        int getLayoutDirection() { return direction; }
+        int getWidth() { return 120; }
+        int getHeight() { return 100; }
+        int getChildCount() { return children.size(); }
+        View getChildAt(int index) { return children.get(index); }
+        int getChildAdapterPosition(View child) { return positions.getOrDefault(child, -1); }
+        void add(View child, int position) { children.add(child); positions.put(child, position); }
+    }
+    static final class AllAppsRecyclerView extends RecyclerView {
+        final Resources resources = new Resources();
+        Resources getResources() { return resources; }
+$GUTTER_METHODS
+    }
+    static final class DrawerContainer {
+        final AllAppsRecyclerView mAppsRecyclerView;
+        final View mSectionRail = new View();
+        DrawerContainer(AllAppsRecyclerView drawer) { mAppsRecyclerView = drawer; }
+        void bindDecoration() {
+$ENABLE_GUTTER
+        }
+        void setInsets(Rect insets) {
+$INSET_DRAWER
+        }
+    }
+    static final class Canvas {
+        record Label(String text, float x, float y) {}
+        final List<Label> labels = new ArrayList<>();
+        List<Integer> clip;
+        int save() { return 7; }
+        void clipRect(int left, int top, int right, int bottom) {
+            clip = List.of(left, top, right, bottom);
+        }
+        void drawText(String label, float x, float y, Paint ink) { labels.add(new Label(label, x, y)); }
+        void restoreToCount(int save) { check(save == 7, "restore only own canvas clip"); }
+    }
+    static final class Paint {
+        enum Align { CENTER }
+        static final int ANTI_ALIAS_FLAG = 1;
+        Paint(int flags) {}
+        void setTextAlign(Align alignment) {}
+        void setTextSize(float size) {}
+        void setColor(int color) {}
+        float ascent() { return -9; }
+        float descent() { return 3; }
+    }
+    static final class Color { static final int WHITE = -1; }
+    static class Context {}
+    static final class Launcher extends Context {
+        final DeviceProfile profile = new DeviceProfile();
+        DeviceProfile getDeviceProfile() { return profile; }
+        View layoutTarget;
+        View findViewById(int id) { check(id == R.id.apps_list_view, "only the drawer ID"); return layoutTarget; }
+        Resources getResources() { return new Resources(); }
+        TypedArray obtainStyledAttributes(int[] attrs) { return new TypedArray(); }
+    }
+    static final class DeviceProfile {
+        int allAppsIconSizePx = 20, desiredWorkspaceLeftRightMarginPx = 12;
+        int cellLayoutPaddingLeftRightPx = 7;
+        void layout(Launcher launcher) {
+$LAYOUT_DRAWER
+        }
+    }
+    static final class Resources {
+        float density = 1;
+        Object getDisplayMetrics() { return new Object(); }
+        int getDimensionPixelSize(int resId) {
+            float dp = switch (resId) {
+                case R.dimen.drawer_section_start_gutter -> $RESOURCE_START;
+                case R.dimen.drawer_section_end_gutter -> $RESOURCE_END;
+                default -> throw new AssertionError("unexpected dimension");
+            };
+            check(dp >= 0, "missing drawer padding resource");
+            return Math.round(dp * density);
+        }
+    }
+    static final class TypedValue {
+        static final int COMPLEX_UNIT_SP = 2;
+        static float applyDimension(int units, float value, Object metrics) { return value; }
+    }
+    static final class TypedArray {
+        int getColor(int id, int fallback) { return fallback; }
+        void recycle() {}
+    }
+    static final class AccessibilityEvent { final AccessibilityRecordCompat record = new AccessibilityRecordCompat(); }
+    static final class AccessibilityEventCompat {
+        static AccessibilityRecordCompat asRecord(AccessibilityEvent event) { return event.record; }
+    }
+    static final class AccessibilityRecordCompat {
+        int from, to, count;
+        int getFromIndex() { return from; }
+        int getToIndex() { return to; }
+        void setFromIndex(int value) { from = value; }
+        void setToIndex(int value) { to = value; }
+        void setItemCount(int value) { count = value; }
+    }
+    static final class AccessibilityNodeInfoCompat {
+        record CollectionItemInfoCompat(int row, int col) {
+            static CollectionItemInfoCompat obtain(int row, int rs, int col, int cs,
+                    boolean heading, boolean selected) { return new CollectionItemInfoCompat(row, col); }
+            int getRowIndex() { return row; }
+            int getColumnIndex() { return col; }
+            int getRowSpan() { return 1; }
+            int getColumnSpan() { return 1; }
+            boolean isHeading() { return false; }
+            boolean isSelected() { return false; }
+        }
+        CollectionItemInfoCompat item;
+        CollectionItemInfoCompat getCollectionItemInfo() { return item; }
+        void setCollectionItemInfo(CollectionItemInfoCompat value) { item = value; }
+    }
+
+$DECORATION
+    static class AlphabeticalAppsList {
+$ITEM
+$SECTION
+        static final boolean DEBUG_PREDICTIONS = false;
+        static final int FAST_SCROLL_FRACTION_DISTRIBUTE_BY_ROWS_FRACTION = 0;
+        static final int FAST_SCROLL_FRACTION_DISTRIBUTE_BY_NUM_SECTIONS = 1;
+        int mFastScrollDistributionMode = FAST_SCROLL_FRACTION_DISTRIBUTE_BY_NUM_SECTIONS;
+        final ArrayList<AppInfo> mApps = new ArrayList<>(), mFilteredApps = new ArrayList<>(),
+                mPredictedApps = new ArrayList<>();
+        final ArrayList<AppDiscoveryAppInfo> mDiscoveredApps = new ArrayList<>();
+        final ArrayList<ComponentKeyMapper<AppInfo>> mPredictedAppComponents = new ArrayList<>();
+        final ArrayList<AdapterItem> mAdapterItems = new ArrayList<>();
+        final ArrayList<FastScrollSectionInfo> mFastScrollerSections = new ArrayList<>();
+        final Map<ComponentKey, AppInfo> mComponentToAppMap = new LinkedHashMap<>();
+        final Comparator<AppInfo> mAppNameComparator = Comparator.comparing(app -> app.title);
+        ArrayList<ComponentKey> mSearchResults;
+        int mNumAppsPerRow, mNumAppRowsInAdapter;
+        boolean discoveryRunning;
+        boolean isAppDiscoveryRunning() { return discoveryRunning; }
+        int getNumFilteredApps() { return mFilteredApps.size(); }
+        boolean hasFilter() { return mSearchResults != null; }
+        boolean hasNoFilteredResults() { return hasFilter() && mFilteredApps.isEmpty(); }
+        String getAndUpdateCachedSectionName(String title) { return title.substring(0, 1); }
+        List<AdapterItem> getAdapterItems() { return mAdapterItems; }
+        List<AppInfo> processPredictedAppComponents(List<ComponentKeyMapper<AppInfo>> items) {
+            return items.stream().map(item -> item.getItem(mComponentToAppMap))
+                    .filter(Objects::nonNull).limit(mNumAppsPerRow).toList();
+        }
+$FILTER
+$REFILL
+        void bind(int columns, AppInfo... apps) {
+            mNumAppsPerRow = columns;
+            mApps.clear();
+            mComponentToAppMap.clear();
+            for (AppInfo app : apps) {
+                mApps.add(app);
+                mComponentToAppMap.put(app.key, app);
+            }
+            refillAdapterItems();
+        }
+    }
+    static final class AllAppsGridAdapter {
+$VIEW_TYPES
+        final AlphabeticalAppsList mApps;
+        final int mAppsPerRow;
+        AllAppsGridAdapter(AlphabeticalAppsList apps) {
+            mApps = apps;
+            mAppsPerRow = apps.mNumAppsPerRow;
+        }
+$DIVIDER
+$ICON
+$TYPE
+$ACCESSIBILITY
+$SPANS
+    }
+    static final class SparseIntArray {
+        final Map<Integer, Integer> values = new HashMap<>();
+        int get(int key, int fallback) { return values.getOrDefault(key, fallback); }
+        void put(int key, int value) { values.put(key, value); }
+    }
+    static final class Recycler {
+        final AlphabeticalAppsList mApps;
+        final SparseIntArray mCachedScrollPositions = new SparseIntArray();
+        final SparseIntArray mViewHeights = new SparseIntArray();
+        Recycler(AlphabeticalAppsList apps) {
+            mApps = apps;
+            mViewHeights.put(AllAppsGridAdapter.VIEW_TYPE_ICON, 20);
+            mViewHeights.put(AllAppsGridAdapter.VIEW_TYPE_PREDICTION_ICON, 20);
+            mViewHeights.put(AllAppsGridAdapter.VIEW_TYPE_PREDICTION_DIVIDER, 2);
+            mViewHeights.put(AllAppsGridAdapter.VIEW_TYPE_SEARCH_MARKET_DIVIDER, 3);
+            mViewHeights.put(AllAppsGridAdapter.VIEW_TYPE_SEARCH_MARKET, 11);
+        }
+$OFFSET
+    }
+
+    static void check(boolean passed, String message) {
+        if (!passed) throw new AssertionError(message);
+    }
+
+    // Pack according to the actual adapter span sizes, like the native GridLayoutManager.
+    static void verifyGrid(AlphabeticalAppsList model, int[] columns, int[] offsets) {
+        var spans = new AllAppsGridAdapter(model).new GridSpanSizer();
+        var recycler = new Recycler(model);
+        int cursor = 0, n = 0;
+        for (var item : model.mAdapterItems) {
+            int span = spans.getSpanSize(item.position);
+            if (cursor + span > model.mNumAppsPerRow) cursor = 0;
+            if (AllAppsGridAdapter.isIconViewType(item.viewType)) {
+                check(cursor == columns[n] && item.rowAppIndex == cursor,
+                        item.appInfo.title + " wrong grid/model column " + cursor
+                        + "/" + item.rowAppIndex + " instead of " + columns[n]);
+                check(recycler.getCurrentScrollY(item.position, 0) == offsets[n],
+                        item.appInfo.title + " wrong measured scroll origin");
+                check(item.appIndex == n, "non-app cell changed visible app index");
+                n++;
+            }
+            cursor = (cursor + span) % model.mNumAppsPerRow;
+        }
+        check(n == columns.length, "catalog icon cardinality changed");
+    }
+
+    static void verifyInsets(View view, int left, int top, int right, int bottom, String stage) {
+        var actual = List.of(view.getPaddingLeft(), view.getPaddingTop(), view.getPaddingRight(),
+                view.getPaddingBottom());
+        check(actual.equals(List.of(left, top, right, bottom)), stage + " got " + actual);
+    }
+
+    static AllAppsRecyclerView verifiedDrawer(Launcher launcher) {
+        var view = new AllAppsRecyclerView();
+        // Inflate horizontal values from the real applied layout, if the layout specifies any.
+        view.setPaddingRelative(Math.round($XML_START), 3, Math.round($XML_END), 5);
+        var container = new DrawerContainer(view);
+        container.bindDecoration();
+        launcher.layoutTarget = view;
+        launcher.profile.layout(launcher);
+        verifyInsets(view, 24, 3, 8, 5, "first DeviceProfile layout must preserve the classic gutter");
+        container.setInsets(new Rect(17));
+        view.direction = View.LAYOUT_DIRECTION_RTL;
+        verifyInsets(view, 8, 3, 24, 17, "inset must remain relative before DeviceProfile runs again");
+        view.direction = 0;
+        launcher.profile.desiredWorkspaceLeftRightMarginPx = 32;
+        launcher.profile.layout(launcher);
+        verifyInsets(view, 24, 3, 8, 17, "inset and repeat LTR layout");
+        view.direction = View.LAYOUT_DIRECTION_RTL;
+        verifyInsets(view, 8, 3, 24, 17, "RTL change must mirror without rerunning layout");
+        launcher.profile.layout(launcher);
+        container.setInsets(new Rect(9));
+        verifyInsets(view, 8, 3, 24, 9, "RTL layout and bottom inset must preserve relative padding");
+        view.direction = 0;
+        launcher.profile.layout(launcher);
+        verifyInsets(view, 24, 3, 8, 9, "RTL to LTR with repeat layout");
+        view.resources.density = 1.5f;
+        launcher.profile.layout(launcher);
+        verifyInsets(view, 36, 3, 12, 9, "gutter is dp, not px");
+        view.resources.density = 1;
+        launcher.profile.layout(launcher);
+        return view;
+    }
+
+    static void nonClassicPaddingUnchanged() {
+        var launcher = new Launcher();
+        var stock = new AllAppsRecyclerView();
+        launcher.layoutTarget = stock;
+        stock.setPadding(1, 3, 2, 5);
+        launcher.profile.layout(launcher);
+        verifyInsets(stock, 19, 3, 19, 5, "unowned stock recycler remains symmetric");
+        new DrawerContainer(stock).setInsets(new Rect(9));
+        verifyInsets(stock, 19, 3, 19, 9, "unowned stock recycler keeps original inset routing");
+        var alternate = new View();
+        launcher.layoutTarget = alternate;
+        alternate.setPadding(4, 11, 7, 6);
+        launcher.profile.layout(launcher);
+        verifyInsets(alternate, 19, 11, 19, 6, "plain alternate view keeps stock layout");
+    }
+
+    static void headingAndAccessibility(AlphabeticalAppsList model) {
+        var launcher = new Launcher();
+        var list = verifiedDrawer(launcher);
+        nonClassicPaddingUnchanged();
+        var state = new RecyclerView.State();
+        var decoration = new DrawerGridSectionDecoration(model, launcher);
+        var first = model.mFastScrollerSections.get(0).fastScrollToItem;
+        var next = model.mFastScrollerSections.get(1).fastScrollToItem;
+        var heading = new BubbleTextView(first.appInfo, 20);
+        heading.translationY = 2;
+        heading.paddingTop = 3;
+        list.add(heading, first.position);
+        list.add(new BubbleTextView(model.mAdapterItems.get(first.position + 1).appInfo, 20),
+                first.position + 1);
+        list.add(new BubbleTextView(first.appInfo, 55), next.position); // recycled old binding
+        list.add(new BubbleTextView(next.appInfo, 60), next.position);
+        list.add(new BubbleTextView(first.appInfo, 80), -1);
+        list.add(new BubbleTextView(first.appInfo, 80), model.mAdapterItems.size());
+        list.add(new View(), next.position - 1); // inert tail, not an app
+
+        var canvas = new Canvas();
+        decoration.onDrawOver(canvas, list, state);
+        check(canvas.labels.equals(List.of(new Canvas.Label("A", 12, 38),
+                new Canvas.Label("B", 12, 73))), "only the start icon of a live section gets a heading");
+        check(canvas.clip.equals(List.of(0, 0, 24, 100)), "heading must stay out of native icon cells");
+        list.direction = View.LAYOUT_DIRECTION_RTL;
+        canvas = new Canvas();
+        decoration.onDrawOver(canvas, list, state);
+        check(canvas.labels.equals(List.of(new Canvas.Label("A", 108, 38),
+                new Canvas.Label("B", 108, 73))), "heading must stay in the RTL start gutter");
+        check(canvas.clip.equals(List.of(96, 0, 120, 100)), "RTL gutter clip");
+
+        var grid = new AllAppsGridAdapter(model).new AppsGridLayoutManager(new Context());
+        var ev = new AccessibilityEvent();
+        ev.record.from = next.position;
+        ev.record.to = model.mAdapterItems.size() - 1;
+        grid.onInitializeAccessibilityEvent(ev);
+        check(ev.record.count == 6 && ev.record.from == 4 && ev.record.to == 5,
+                "hidden partial spans must not be reported as accessibility icons");
+        GridLayoutManager.physicalRows = 4;
+        check(grid.getRowCountForAccessibility(null, null) == 4,
+                "hidden partial spans must not subtract actual icon rows");
+        var info = new AccessibilityNodeInfoCompat();
+        info.item = new AccessibilityNodeInfoCompat.CollectionItemInfoCompat(next.rowIndex, 0);
+        heading.params = new GridLayoutManager.LayoutParams(next.position);
+        grid.onInitializeAccessibilityNodeInfoForItem(null, null, heading, info);
+        check(info.item.row() == 2 && info.item.col() == 0,
+                "accessibility metadata must preserve the actual section start row and column");
+        ev.record.from = Integer.MAX_VALUE;
+        ev.record.to = Integer.MAX_VALUE;
+        grid.onInitializeAccessibilityEvent(ev); // Native accessibility transition can report stale positions.
+    }
+
+    public static void main(String[] args) {
+        var apps = new AlphabeticalAppsList();
+        var a = new AppInfo("Alpha", 0, "demo/.A");
+        var work = new AppInfo("Alpha", 10, "demo/.A");
+        var b = new AppInfo("Beta", 0, "demo/.B");
+        var c = new AppInfo("Canvas", 0, "demo/.C");
+        var a2 = new AppInfo("Aster", 0, "demo/.Aster");
+        var a3 = new AppInfo("Atom", 0, "demo/.Atom");
+        apps.bind(3, a, work, a2, a3, b, c);
+        verifyGrid(apps, new int[]{0, 1, 2, 0, 0, 0}, new int[]{0, 0, 0, 20, 40, 60});
+        headingAndAccessibility(apps);
+        check(apps.mNumAppRowsInAdapter == 4, "extra blank row or group was flattened");
+        for (var section : apps.mFastScrollerSections) {
+            var item = section.fastScrollToItem;
+            check(item == apps.mAdapterItems.get(item.position) && item.rowAppIndex == 0,
+                    "rail needs the current first icon at column zero");
+        }
+        check(apps.mFilteredApps.equals(List.of(a, work, a2, a3, b, c)),
+                "normal list must keep exact profiles and order");
+
+        apps.bind(4, a, work, a2, a3, b, c);
+        verifyGrid(apps, new int[]{0, 1, 2, 3, 0, 0}, new int[]{0, 0, 0, 0, 20, 40});
+        check(apps.mNumAppRowsInAdapter == 3, "full section must not add a row");
+        apps.bind(5, a, work, a2, a3, b, c);
+        verifyGrid(apps, new int[]{0, 1, 2, 3, 0, 0}, new int[]{0, 0, 0, 0, 20, 40});
+
+        apps.mSearchResults = new ArrayList<>(List.of(b.key, work.key, c.key));
+        apps.refillAdapterItems();
+        verifyGrid(apps, new int[]{0, 0, 0}, new int[]{0, 20, 40});
+        check(apps.mFilteredApps.equals(List.of(b, work, c)),
+                "ordered search results must not be grouped by sorting or collapsed across profiles");
+        var search = new Recycler(apps);
+        check(search.getCurrentScrollY(apps.mAdapterItems.size(), 0) == 74,
+                "search controls must remain full rows after results");
+
+        apps.mSearchResults = new ArrayList<>();
+        apps.refillAdapterItems();
+        check(apps.mFastScrollerSections.isEmpty() && apps.mNumAppRowsInAdapter == 0
+                && apps.mAdapterItems.size() == 2, "empty search must only show its existing controls");
+        apps.mSearchResults = null;
+        apps.mPredictedAppComponents.add(new ComponentKeyMapper<>(a.key));
+        apps.refillAdapterItems();
+        verifyGrid(apps, new int[]{0, 0, 1, 2, 3, 0, 0}, new int[]{0, 22, 22, 22, 22, 42, 62});
+        apps.mPredictedAppComponents.clear();
+        apps.bind(0, a, b);
+        check(apps.mAdapterItems.size() == 2, "unmeasured catalog must not allocate spans");
+        apps.bind(3, b, c);
+        verifyGrid(apps, new int[]{0, 0}, new int[]{0, 20});
+        apps.bind(3);
+        check(apps.mNumAppRowsInAdapter == 0 && apps.mAdapterItems.isEmpty(),
+                "empty drawer must not retain stale group geometry");
+        System.out.println("Native drawer grid: spans, scroll, heading/gutter, accessibility metadata, exact search, predictions and rebind passed");
+    }
+}

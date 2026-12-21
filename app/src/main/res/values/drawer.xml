@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <dimen name="drawer_section_start_gutter">24dp</dimen>
+    <dimen name="drawer_section_end_gutter">8dp</dimen>
     <string name="drawer_layout_title">Drawer layout</string>
     <string name="drawer_columns_label">Drawer grid columns</string>
     <string name="drawer_choose_columns">Choose the number of columns</string>

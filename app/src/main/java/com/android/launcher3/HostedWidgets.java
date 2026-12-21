@@ -202,7 +202,7 @@ final class HostedWidgets {
             boolean available = provider != null && home.getWorkspace().getWidgetForAppWidgetId(id) == null;
             // L3 awb(): a city belongs to this pending drop, before any Home placement.
             boolean localClock = provider != null && provider.configure == null
-                    && new ComponentName(home, WeatherClock.class).equals(provider.provider);
+                    && WeatherClock.isLocalProvider(home, provider.provider);
             WidgetDrop.Next next = WidgetDrop.afterResult(id, returned, accepted,
                     available, vacant(args), localClock || (provider != null && provider.configure != null),
                     args.getRequestCode() == CONFIGURE);

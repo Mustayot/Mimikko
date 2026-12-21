@@ -143,6 +143,17 @@
                 android:resource="@xml/weather_clock" />
         </receiver>
         <receiver
+            android:name="org.mimikko.launcher.assistant.TallWeatherClock"
+            android:exported="false"
+            android:label="@string/weather_clock_tall_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/weather_clock_tall" />
+        </receiver>
+        <receiver
             android:name="org.mimikko.launcher.planner.ReminderReceiver"
             android:exported="false">
             <intent-filter>

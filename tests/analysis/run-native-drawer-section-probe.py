@@ -38,6 +38,9 @@ def run():
         native = upstream.read_text()
         sections = method(native, "private void refillAdapterItems()")
         start = sections.index("        for (AppInfo info : getFiltersAppInfos())")
+        declaration = "        int appsInSection = 0;\n"
+        if sections[start - len(declaration):start] == declaration:
+            start -= len(declaration)
         end = sections.index("\n\n        if (hasFilter()", start)
         applied = [
             ("$NATIVE_UPDATE", method(native, "private void onAppsUpdated()")

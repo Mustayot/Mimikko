@@ -55,6 +55,24 @@ class WeatherClockTest(unittest.TestCase):
                 self.assertEqual("EEE", day)
             self.assertIsNotNone(strings.find("string[@name='weather_clock_offline']"))
 
+    def test_tall_widget_picker_registration_and_offline_layout(self):
+        app = ET.parse(MAIN / "AndroidManifest.xml").find("application")
+        receiver = app.find("receiver[@" + A + "name='org.mimikko.launcher.assistant.TallWeatherClock']")
+        self.assertEqual("false", receiver.get(A + "exported"))
+        self.assertEqual("@xml/weather_clock_tall", receiver.find("meta-data").get(A + "resource"))
+        provider = ET.parse(MAIN / "res/xml/weather_clock_tall.xml").getroot()
+        self.assertEqual("1", provider.get(A + "targetCellWidth"))
+        self.assertEqual("3", provider.get(A + "targetCellHeight"))
+        self.assertEqual("none", provider.get(A + "resizeMode"))
+        self.assertEqual("0", provider.get(A + "updatePeriodMillis"))
+        self.assertEqual("@layout/weather_clock_tall", provider.get(A + "initialLayout"))
+        layout = ET.parse(MAIN / "res/layout/weather_clock_tall.xml").getroot()
+        self.assertEqual(["HH:mm", "@string/weather_clock_date", "@string/weather_clock_weekday"],
+                         [clock.get(A + "format24Hour") for clock in layout.findall(".//TextClock")])
+        self.assertEqual(["@string/weather_select_city", "@string/weather_clock_offline"],
+                         [item.get(A + "text") for item in layout.findall(".//TextView")])
+        self.assertIsNone(layout.find(".//ImageView"))
+
     def test_widget_zh_weekday_matches_original_launcher_label(self):
         original = ROOT / "reference/source"
         weather = original / "com/mimikko/mimikkoui/weather_widget_feature"
@@ -103,10 +121,11 @@ class Weekdays {
         browser = (JAVA / "WeatherCityBrowser.java").read_text()
         start = browser.index("    static String label(")
         probe = probe.replace("$LABEL", browser[start:browser.index("\n    }", start) + 6])
-        for name in ("WeatherClock", "WeatherClockPicker", "WeatherClockRefresh"):
+        for name in ("WeatherClock", "TallWeatherClock", "WeatherClockPicker", "WeatherClockRefresh"):
             source = (JAVA / (name + ".java")).read_text()
-            body = source[source.index("public final class "):]
-            probe += "\n" + body.replace("public final class ", "final class ", 1)
+            declaration = "public class " if name == "WeatherClock" else "public final class "
+            body = source[source.index(declaration):]
+            probe += "\n" + body.removeprefix("public ")
         with tempfile.TemporaryDirectory() as out:
             path = Path(out) / "WeatherClockProbe.java"
             path.write_text(probe)

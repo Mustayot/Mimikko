@@ -58,9 +58,14 @@ final class NativeDrawerSectionProbe {
     }
     static final class AdapterItem {
         final AppInfo info;
+        boolean startsSection;
         AdapterItem(AppInfo info) { this.info=info; }
         static AdapterItem asApp(int position, String section, AppInfo info, int index) {
             return new AdapterItem(info);
+        }
+        static AdapterItem asSectionTail(int position, int spans) {
+            if (spans < 1 || spans > 3) throw new AssertionError("invalid tail spans");
+            return new AdapterItem(null);
         }
     }
     static final class FastScrollSectionInfo {
@@ -78,6 +83,7 @@ final class NativeDrawerSectionProbe {
     final ArrayList<AdapterItem> mAdapterItems=new ArrayList<>();
     final Comparator<AppInfo> mAppNameComparator=Comparator.comparing(a -> a.title);
     ArrayList<ComponentKey> mSearchResults;
+    final int mNumAppsPerRow = 4;
     AlphabeticIndexCompat mIndexer=new AlphabeticIndexCompat(mLauncher);
     $DRAWER_FIELDS
 
@@ -99,7 +105,8 @@ $NATIVE_SECTIONS
         ArrayList<String> names=new ArrayList<>();
         for (FastScrollSectionInfo item : mFastScrollerSections) {
             names.add(item.sectionName);
-            if (item.fastScrollToItem == null || !mAdapterItems.contains(item.fastScrollToItem)) {
+            if (item.fastScrollToItem == null || item.fastScrollToItem.info == null
+                    || !mAdapterItems.contains(item.fastScrollToItem)) {
                 throw new AssertionError("rail label points outside the current adapter");
             }
         }

@@ -7,6 +7,19 @@ distinguishes file and folder opening from the permanent Unlock operation.
 uses four masked digits, requires matching second input for setup, verifies an
 existing PIN, and dismisses the prompt on Back before changing the list.
 
+In the ordinary Home Notes and Planner journey, the [local PIN prompt](../../app/src/main/java/org/mimikko/launcher/planner/NotebookPinDialog.java)
+now retains the four masked positions and explicit keyboard confirmation from
+[ic](../../archived/decoded/res/layout/ic.xml) and [InputPswdView.mm](../../reference/source/com/mimikko/mimikkoui/note/ui/pswd/InputPswdView.java).
+**Done**, hardware Enter and the visible Confirm follow one window-owned action.
+Filling all four positions does not submit automatically. The real native
+password field owns keyboard and accessibility; decorative slots contain only
+asterisks and are hidden from accessibility. The repeat step and dismissal
+clear the projection along with the editable input. The safe platform dialog,
+flexible spacing, and omission of the original account recovery action are
+intentional adaptations. Host controls exercise the actual prompt with a
+disposable verifier double; device IME, accessibility and official comparison
+are NOT_RUN.
+
 The local implementation keeps one app-private Notebook PIN verifier and typed
 lock instances for existing memo, checklist and ordinary folder rows. Attempting
 to open protected contents requires the PIN; editing does not remove the lock.

@@ -6,6 +6,8 @@ import android.text.InputFilter;
 import android.text.InputType;
 import android.text.Layout;
 import android.text.Spanned;
+import android.text.StaticLayout;
+import android.text.TextDirectionHeuristics;
 import android.text.TextWatcher;
 import android.text.style.AlignmentSpan;
 import android.text.style.CharacterStyle;
@@ -34,6 +36,10 @@ final class NoteField extends EditText {
         setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         setGravity(Gravity.TOP | Gravity.START);
+        // Start is relative to each paragraph, not the interface locale. The stored
+        // controls are physical left/center/right and are mapped per paragraph below.
+        setTextAlignment(TEXT_ALIGNMENT_TEXT_START);
+        setTextDirection(TEXT_DIRECTION_FIRST_STRONG_LTR);
         setBackgroundColor(0x00000000);
         setTextColor(NoteDocument.swatch(0));
         setTextSize(18);
@@ -183,13 +189,29 @@ final class NoteField extends EditText {
             i = end;
         }
         int line = 0;
+        StaticLayout directions = null;
         for (int i = 0; i < draft.text.length(); ) {
             int newline = draft.text.indexOf('\n', i);
             int end = newline == -1 ? draft.text.length() : newline + 1;
-            int align = draft.block(line++);
-            if (align != NoteDocument.LEFT) {
-                Layout.Alignment direction = align == NoteDocument.CENTER
-                        ? Layout.Alignment.ALIGN_CENTER : Layout.Alignment.ALIGN_OPPOSITE;
+            int alignment = draft.block(line++);
+            Layout.Alignment direction = Layout.Alignment.ALIGN_CENTER;
+            if (alignment != NoteDocument.CENTER) {
+                if (directions == null) {
+                    // Measure the same current text as the editable layout, which may not
+                    // have reflowed yet. Do not guess the platform's bidi behavior from
+                    // Java's Bidi or an SDK level (e.g. an embedded CR isn't always a break).
+                    // Width affects wrapping, not the measured paragraph direction.
+                    directions = StaticLayout.Builder.obtain(editable, 0, editable.length(),
+                                    getPaint(), 1 << 20)
+                            .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)
+                            .build();
+                }
+                boolean rtl = directions.getParagraphDirection(directions.getLineForOffset(i))
+                        == Layout.DIR_RIGHT_TO_LEFT;
+                direction = (alignment == NoteDocument.RIGHT) != rtl
+                        ? Layout.Alignment.ALIGN_OPPOSITE : Layout.Alignment.ALIGN_NORMAL;
+            }
+            if (direction != Layout.Alignment.ALIGN_NORMAL) {
                 apply(editable, new AlignmentSpan.Standard(direction), i, end);
             }
             i = end;

@@ -56,9 +56,11 @@ class HomeManifestTest(unittest.TestCase):
         self.check_manifest()
         planner = self.app.find("receiver[@" + A + "name='" + PACKAGE + ".planner.ReminderReceiver']")
         clock = self.app.find("receiver[@" + A + "name='" + PACKAGE + ".assistant.WeatherClock']")
+        tall = self.app.find("receiver[@" + A + "name='" + PACKAGE + ".assistant.TallWeatherClock']")
         self.assertIsNotNone(planner)
         self.assertIsNotNone(clock)
-        for node in (planner, clock):
+        self.assertIsNotNone(tall)
+        for node in (planner, clock, tall):
             self.reject_extra(self.app, copy.deepcopy(node))
             self.app.remove(node)
             with self.assertRaises(SystemExit):
@@ -69,22 +71,23 @@ class HomeManifestTest(unittest.TestCase):
             with patch.dict(action.attrib, {A + "name": "android.intent.action.SCREEN_ON"}):
                 with self.assertRaises(SystemExit):
                     self.check_manifest()
-        for node in [planner, clock] + self.app.findall("activity"):
+        for node in [planner, clock, tall] + self.app.findall("activity"):
             if node.get(A + "exported") == "false":
                 with patch.dict(node.attrib, {A + "exported": "true"}):
                     with self.assertRaises(SystemExit):
                         self.check_manifest()
         for tag in ("service", "activity-alias"):
             self.reject_extra(self.app, ET.Element(tag))
-        self.reject_extra(clock, ET.Element("intent-filter"))
-        metadata = clock.find("meta-data")
-        self.reject_extra(clock, copy.deepcopy(metadata))
-        for key, value in (("resource", "@xml/other"), ("name", "other"), ("value", "1")):
-            with patch.dict(metadata.attrib, {A + key: value}):
-                with self.assertRaises(SystemExit):
-                    self.check_manifest()
-        clock.remove(metadata)
-        with self.assertRaises(SystemExit):
-            self.check_manifest()
-        clock.append(metadata)
+        for widget, other_resource in ((clock, "@xml/weather_clock_tall"), (tall, "@xml/weather_clock")):
+            self.reject_extra(widget, ET.Element("intent-filter"))
+            metadata = widget.find("meta-data")
+            self.reject_extra(widget, copy.deepcopy(metadata))
+            for key, value in (("resource", other_resource), ("name", "other"), ("value", "1")):
+                with patch.dict(metadata.attrib, {A + key: value}):
+                    with self.assertRaises(SystemExit):
+                        self.check_manifest()
+            widget.remove(metadata)
+            with self.assertRaises(SystemExit):
+                self.check_manifest()
+            widget.append(metadata)
         self.check_manifest()

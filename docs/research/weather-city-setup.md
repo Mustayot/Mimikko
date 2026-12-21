@@ -97,6 +97,51 @@ generated resource constants, not the full launcher build.
 choice, locale and timezone changes, rebind after restart and removal on
 Android. Neither host controls nor static L3 evidence establishes L1 parity.
 
+## P8 tall Weather widget
+
+[Verified, L3 static] The ordinary Weather group in [v.xml](../../archived/decoded/res/xml/v.xml)
+lists `PreviousWeatherTimePlugin` alongside the horizontal
+`LauncherWeatherTimePlugin`. [r.xml](../../archived/decoded/res/xml/r.xml)
+sets the old variant's default and minimum footprint to 1 × 3 with no
+resize mode. The picker gates the station variant and the Servant board
+separately in [MimikkoSpecWidgetsProvider](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/widget/appwidgets/c.java).
+The [vertical m3 layout](../../archived/decoded/res/layout/m3.xml) and
+[PreviousWeatherTimePlugin](../../reference/source/def/PreviousWeatherTimePlugin.java#L55-L171)
+bind local time, date, weekday and city in order and open M309 at the city
+label. A zero condition image hides that image. The 86 × 258 dp inner
+graphic and pink ink are static resource evidence, not installed measurements.
+
+[Provisional] **Overview → Widgets → Weather and time (vertical)** exposes
+the tall clock through its own private standard Android AppWidget provider.
+Mimikko keeps the exact 1 × 3 footprint independently of cell dimensions;
+other launchers receive approximate dp size and modern target-cell hints.
+This does not revive the original private plugin container. Horizontal
+and vertical clocks keep separate private stores inside the same
+per-component/provider-ID, installation, revision and foreground city
+selection fences. Mimikko still asks Android for binding, requires an
+owned M309 visit before Home placement, and revalidates the same provider,
+profile, slot and result on return. Dismissing the pending visit does not
+place anything. An existing tall card reopens only from its city label.
+The weekday/date use local time; no forecasts, locations, VIP behavior,
+background polling or role/provider access are added. Weather unavailable
+is a real status, not a dummy temperature. Original backdrop and preview
+art, forecast refresh and actual widget-picker layout are not restored.
+
+[Verified, host] [The original widget/city probes](../../tests/ci/test_weather_clock.py)
+execute the real drop advance hook, provider and picker with API doubles.
+The preceding route did not open the city picker for the tall component.
+Both types now cover grant, cancel, full/missing slot or changed provider,
+foreign IDs and exact successful placement. Additional controls exercise
+two tall instances, a retained horizontal city, cancellation after
+placement, cold provider rebind, deletion, ID reuse and independent
+disable. The [native span probe](../../tests/analysis/run-tall-weather-span-probe.py)
+executes the pinned Launcher3 span initializer on small and tall grids,
+checks the two fixed axes and keeps ordinary/foreign/resizable providers
+on the inherited calculation. The standalone audit admits only these two
+named private clock receivers with their exact update action and each one's
+own metadata; it rejects cross-wiring and export. Android widget display, Android binding/drop
+and cold process behavior, TalkBack and paired official 2.7.6 are **NOT_RUN**.
+
 ## Browse, search and return
 
 [verified, L3 static] The [original layout](../../archived/decoded/res/layout/ag.xml)

@@ -26,7 +26,12 @@ public final class WeatherDropProbe {
     }
     static class WeatherClock {
         static Intent configuration(Object home, int id) { return new Intent(id, null); }
+        static boolean isLocalProvider(Object home, ComponentName provider) {
+            return provider.equals(new ComponentName(home, WeatherClock.class))
+                    || provider.equals(new ComponentName(home, TallWeatherClock.class));
+        }
     }
+    static class TallWeatherClock {}
     class LauncherAppWidgetProviderInfo {
         ComponentName provider = new ComponentName(home, WeatherClock.class);
         Object configure;
@@ -72,15 +77,24 @@ $ADVANCE
         advance(new PendingRequestArgs(BIND, new Intent(9, source.provider)), true, null);
     }
     public static void main(String[] args) {
-        for (String result : new String[] {"ready", "back", "occupied", "removed", "foreign"}) {
-            var p = new WeatherDropProbe();
-            p.bind();
-            check(p.starts == 1 && p.externalStarts == 0 && p.writes == 0 && p.waiting.code == CONFIGURE);
-            if (result.equals("occupied")) p.vacant = false;
-            if (result.equals("removed")) p.source = null;
-            p.advance(p.waiting, !result.equals("back"), new Intent(result.equals("foreign") ? 10 : 9, null));
-            check(p.waiting == null && p.starts == 1 && p.externalStarts == 0);
-            check(result.equals("ready") ? p.placed && p.writes == 1 : p.rejected && p.writes == 0);
+        for (Class<?> style : new Class<?>[]{WeatherClock.class, TallWeatherClock.class}) {
+            for (String result : new String[] {"ready", "back", "occupied", "removed", "foreign", "replaced"}) {
+                var p = new WeatherDropProbe();
+                p.source.provider = new ComponentName(p, style);
+                p.bind();
+                if (!(p.starts == 1 && p.externalStarts == 0 && p.writes == 0 && p.waiting.code == CONFIGURE)) {
+                    throw new AssertionError(style.getSimpleName() + " bypassed its own city picker on ordinary drop");
+                }
+                if (result.equals("occupied")) p.vacant = false;
+                if (result.equals("removed")) p.source = null;
+                if (result.equals("replaced")) {
+                    p.source.provider = new ComponentName(p, style == WeatherClock.class
+                            ? TallWeatherClock.class : WeatherClock.class);
+                }
+                p.advance(p.waiting, !result.equals("back"), new Intent(result.equals("foreign") ? 10 : 9, null));
+                check(p.waiting == null && p.starts == 1 && p.externalStarts == 0);
+                check(result.equals("ready") ? p.placed && p.writes == 1 : p.rejected && p.writes == 0);
+            }
         }
         var ordinary = new WeatherDropProbe();
         ordinary.source.provider = new ComponentName(ordinary, String.class);

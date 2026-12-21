@@ -50,6 +50,24 @@ class LocalMineTest(unittest.TestCase):
         self.assertIn("apply from: 'local-mine-art.gradle'",
                       (ROOT / "app/local-settings-art.gradle").read_text(encoding="utf-8"))
 
+    def test_theme_card_follows_original_mine_route_order(self):
+        donor = (ROOT / "reference/source/com/mimikko/user/function/main/a.java").read_text(encoding="utf-8")
+        self.assertLess(donor.index('"/user/skin/seleted"'), donor.index('"/user/feedback"'))
+        self.assertIn("atr.XL().eA(item.path).o(this.mContext, 300);", donor)
+        mine = ET.parse(MAIN / "res/layout/local_mine.xml")
+        children = [node.get(ANDROID + "id") for node in mine.iter()]
+        self.assertLess(children.index("@+id/local_mine_theme"), children.index("@+id/local_mine_feedback"))
+        card = mine.find(f".//Button[@{ANDROID}id='@+id/local_mine_theme']")
+        self.assertIsNotNone(card)
+        self.assertEqual(card.get(ANDROID + "text"), "@string/service_grid_skin")
+        for locale in ("values", "values-zh-rCN"):
+            strings = ET.parse(MAIN / f"res/{locale}/service_strings.xml")
+            self.assertTrue(strings.findtext("string[@name='service_grid_skin']"))
+        manifest = ET.parse(MAIN / "AndroidManifest.xml")
+        selector = manifest.find(f".//activity[@{ANDROID}name='com.android.launcher3.DesktopTools']")
+        self.assertIsNotNone(selector)
+        self.assertEqual(selector.get(ANDROID + "exported"), "false")
+
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_activity_owner_uses_real_profile_model(self):
         probe = (ROOT / "tests/analysis/LocalMineProbe.java.in").read_text(encoding="utf-8")

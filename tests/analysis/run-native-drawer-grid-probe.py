@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PIN = "51722a312d590cd591ae53a87dcf13c113e8407d"
 NATIVE = "src/com/android/launcher3/allapps/"
 NAMES = ("AlphabeticalAppsList", "AllAppsGridAdapter", "AllAppsRecyclerView")
+DECORATION = ROOT / "app/src/main/java/com/android/launcher3/allapps/DrawerGridSectionDecoration.java"
 
 
 def grab(source, signature, indent=4):
@@ -36,6 +37,7 @@ def run():
         for extra in (("--check",), (), ("-R", "--check")):
             subprocess.run(["git", "apply", "--unidiff-zero", *extra, str(patch)], cwd=work, check=True)
         model, grid, recycler = [(target / (name + ".java")).read_text() for name in NAMES]
+        decoration = DECORATION.read_text()
         replacements = {
             "$ITEM": grab(model, "public static class AdapterItem"),
             "$SECTION": grab(model, "public static class FastScrollSectionInfo"),
@@ -45,6 +47,10 @@ def run():
             "$DIVIDER": grab(grid, "public static boolean isDividerViewType("),
             "$ICON": grab(grid, "public static boolean isIconViewType("),
             "$TYPE": grab(grid, "public static boolean isViewType("),
+            "$ACCESSIBILITY": grab(grid, "public class AppsGridLayoutManager").replace(
+                "List<AdapterItem>", "List<AlphabeticalAppsList.AdapterItem>"),
+            "$DECORATION": decoration[decoration.index("final class "):].replace(
+                "final class ", "static final class ", 1),
             "$SPANS": grab(grid, "public class GridSpanSizer").replace(
                 "AdapterItem item =", "AlphabeticalAppsList.AdapterItem item ="),
             "$OFFSET": grab(recycler, "public int getCurrentScrollY(int"),

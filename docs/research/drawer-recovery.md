@@ -187,6 +187,43 @@ rival scrolling/drag, drawer reset and reduced motion using view
 doubles. Installed recycling, actual frame timing, TalkBack and paired
 official 2.7.6 remain **NOT_RUN**.
 
+### P4 native drawer section rows
+
+[Verified, L3 static] [The original container](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/MimikkoAllAppsContainerView.smali#L446-L488)
+installs a section-level linear adapter. [Its list](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/c.smali#L212-L291)
+slices the live adapter at each section's first app and
+[resets the column count for each section](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/c.smali#L376-L463).
+[The adapter](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/d.smali#L649-L745)
+binds the icons and the heading to that same group. Original
+[j7](../../archived/decoded/res/layout/j7.xml) places the heading beside the
+first icon, in a 24 dp column before the icon grid, with an 8 dp trailing
+inset; [c5](../../archived/decoded/res/values/dimens.xml) is 20 sp. The
+[base list](../../archived/decoded/smali/com/android/launcher3/allapps/e.smali#L1594-L1688)
+builds the same contiguous groups from its filtered or unfiltered catalog.
+
+[Provisional] The native per-icon RecyclerView still owns app focus, drag,
+launch, selection and filtering. A non-interactive span fills only unused
+columns before the next section so its first app begins at column zero,
+without inserting an empty vertical row or another app. The heading
+follows its first current bound icon in the start gutter. Rail and scrollbar
+offsets follow the regrouped icon rows. Search keeps the exact component
+order and still hides the rail; predictions and non-app search controls
+retain their existing dividers. Collection coordinates keep the visual
+icon rows but do not count spare cells as apps. The gutter mirrors for
+RTL and uses the current theme ink; original absolute-right padding,
+font alignment and per-mode color are not asserted by these checks.
+
+[Verified, host] The [native grid probe](../../tests/analysis/run-native-drawer-grid-probe.py)
+reproduces the original port's Beta icon packed into the preceding A
+row. Against the candidate, it runs the pinned list refill, grid span
+sizer, recycler offset, accessibility metadata and the app's heading
+decoration with Android API doubles. It covers 3/4/5-column recomposition,
+full and partial sections, exact rail anchors and component/profile
+order, search transitions, predictions, empty/re-created rows, stale
+bindings and mirrored heading placement. Installed GridLayoutManager
+geometry, TalkBack, drag gestures, theme/font pixels and paired official
+2.7.6 are **NOT_RUN**.
+
 ### Drawer touch dispatch
 
 [verified, isolated] Narrowing the recycler beside the rail changed Launcher3's background-tap bounds. The parent sees DOWN before a rail or search child. A tap in the part of either child beyond the recycler was previously treated as a tap outside the drawer. With touch exploration enabled the label did not intercept, so the parent could return to Home on UP without activating the label. A normal scrub can also prevent the parent from receiving UP.

@@ -29,8 +29,8 @@ Home role's committed name, level and known appearance/voice labels when opened
 from M128. Opening the profile retires foreground drawing on focus loss, not
 the admitted role projection. Back from Settings returns to the same profile.
 An absent, revoked, replaced or hidden source cannot supply labels. The
-projection does not prepare a source. Outfit and color remain read-only from
-this foreground path; Home's wardrobe and tint controls are unchanged.
+projection does not prepare a source. Color remains read-only from this
+foreground path; Home's wardrobe and tint controls are unchanged.
 
 With a proved window and another qualified roster role, **Current assistant**
 opens the same M124 status chooser used from Home. Only an enabled action in
@@ -58,6 +58,18 @@ Host controls exercise the actual foreground action wiring, qualified snapshot
 lifetime and profile/Settings navigation with signature doubles, including both
 missing and stale projections. Android focus and installed paired 2.7.6 behavior
 remain **NOT_RUN**. No profile content is bundled or downloaded.
+
+With at least two qualified outfits in the exact current role and voice
+package, **Outfit** opens the same donor-ordered M127 grid as Home. Checking
+a card is a preview; Back and an unchanged Save do not stage a load. Changed
+Save selects the first approved color in that outfit, without changing the
+role or voice package. The child may return to the type-1 page only after
+successful staging, and only that replacement's own held swap can commit.
+Failed, expired, covered and retired attempts retain the old selection.
+This is an explicit appearance change, not an automatic dressup cue. The
+host tests check the actual profile row and the same owned frame handoff;
+rendered original outfits and the official 2.7.6 comparison are **NOT_RUN**.
+
 
 ## Verification and limits
 

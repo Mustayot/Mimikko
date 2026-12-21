@@ -431,6 +431,16 @@ class MyAssistantEntryTest(unittest.TestCase):
         assignment = re.search(r"(?m)^        voiceControls = new CompanionVoiceControls\([^;]+;", home)
         self.assertIsNotNone(assignment)
         template = (ROOT / "tests/analysis/P9OwnershipProbe.java.in").read_text(encoding="utf-8")
+        # Use the actual card, selected-text catalog and reader, not a route-only stub.
+        daily = ASSISTANT.parent / "discover"
+        sources = []
+        for name in ("Catalog", "Edition", "Postcard", "DailyPostcardCard", "DailyPostcardActivity"):
+            source = (daily / (name + ".java")).read_text(encoding="utf-8")
+            body = re.sub(r"(?m)^(package|import) .*;\n", "", source)
+            if name == "Edition":
+                body = re.sub(r"\b(Item|Page)\b", lambda match: "Catalog." + match[0], body)
+            sources.append(re.sub(r"(?m)^(public )?final class ", r"\1static final class ", body))
+        template = template.replace("$DAILY_SOURCES", "\n".join(sources))
         resource_classes = []
         for kind in ("id", "string", "layout", "drawable"):
             names = sorted(set(re.findall(rf"R\.{kind}\.(\w+)", template + service_methods)))

@@ -6,6 +6,10 @@
     <string name="service_grid_available">Available modules</string>
     <string name="service_grid_user">Mimikko panel</string>
     <string name="service_grid_daily">Daily share</string>
+    <string name="service_daily_cover">Daily share\nReveal a local postcard</string>
+    <string name="service_daily_revealed">Open local postcard\n%1$s</string>
+    <string name="service_daily_source">Offline edition. The original daily articles are unavailable.</string>
+    <string name="service_daily_unavailable">Could not open the local postcard. Try again.</string>
     <string name="service_grid_news">News</string>
     <string name="service_grid_wallpaper">Wallpaper</string>
     <string name="service_grid_bangumi">Anime</string>

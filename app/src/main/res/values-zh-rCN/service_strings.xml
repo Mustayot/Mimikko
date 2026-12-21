@@ -6,6 +6,10 @@
     <string name="service_grid_available">可添加模块</string>
     <string name="service_grid_user">兽耳面板</string>
     <string name="service_grid_daily">每日分享</string>
+    <string name="service_daily_cover">每日分享\n翻开离线明信片</string>
+    <string name="service_daily_revealed">阅读离线明信片\n%1$s</string>
+    <string name="service_daily_source">离线特刊。原版每日文章暂不可用。</string>
+    <string name="service_daily_unavailable">无法打开离线明信片，请重试。</string>
     <string name="service_grid_news">新闻</string>
     <string name="service_grid_wallpaper">壁纸</string>
     <string name="service_grid_bangumi">番剧</string>

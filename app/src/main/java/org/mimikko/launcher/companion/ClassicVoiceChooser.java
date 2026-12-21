@@ -21,6 +21,19 @@ final class ClassicVoiceChooser {
     static boolean open(Context context, ClassicWardrobe.Binding binding, ClassicWardrobeEntry.Row row,
             Consumer<AlertDialog> show, Predicate<DialogInterface> owns,
             BiPredicate<DialogInterface, ClassicWardrobe.Voice> apply) {
+        return open(context, binding, row, show, owns, apply, null);
+    }
+
+    static boolean openPreparing(Context context, ClassicWardrobe.Binding binding, ClassicWardrobeEntry.Row row,
+            Consumer<AlertDialog> show, Predicate<DialogInterface> owns,
+            BiPredicate<Preparation, ClassicWardrobe.Voice> prepare) {
+        return open(context, binding, row, show, owns, null, prepare);
+    }
+
+    private static boolean open(Context context, ClassicWardrobe.Binding binding, ClassicWardrobeEntry.Row row,
+            Consumer<AlertDialog> show, Predicate<DialogInterface> owns,
+            BiPredicate<DialogInterface, ClassicWardrobe.Voice> apply,
+            BiPredicate<Preparation, ClassicWardrobe.Voice> prepare) {
         int title;
         switch (row) {
             case LANGUAGE: title = R.string.classic_voice_language; break;
@@ -40,12 +53,13 @@ final class ClassicVoiceChooser {
         if (committed < 0) return false;
         int initial = committed;
         int[] pending = {initial};
+        Preparation[] waiting = {null};
         AlertDialog dialog = new AlertDialog.Builder(context).setTitle(title)
                 .setSingleChoiceItems(labels, initial, (shown, index) -> {
                     AlertDialog owner = (AlertDialog) shown;
                     ListView list = owner.getListView();
                     if (!attached(owner, list)) return;
-                    if (list.hasWindowFocus() && owns.test(shown)
+                    if (waiting[0] == null && list.hasWindowFocus() && owns.test(shown)
                             && index >= 0 && index < packages.size()) {
                         pending[0] = index;
                     } else {
@@ -62,18 +76,62 @@ final class ClassicVoiceChooser {
         Button ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         Button cancel = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
         ok.setOnClickListener(button -> {
-            if (!focused(dialog, button) || !owns.test(dialog)) return;
+            if (waiting[0] != null || !focused(dialog, button) || !owns.test(dialog)) return;
             if (pending[0] == initial) {
                 dialog.dismiss();
                 return;
             }
             ClassicWardrobe.Voice voice = packages.get(pending[0]);
-            if (binding.canUseVoice(voice) && apply.test(dialog, voice)) dialog.dismiss();
+            if (!binding.canUseVoice(voice)) return;
+            if (prepare == null) {
+                if (apply.test(dialog, voice)) dialog.dismiss();
+            } else {
+                Preparation request = new Preparation(dialog, ok, () -> waiting[0] = null);
+                waiting[0] = request;
+                request.begin();
+                if (!prepare.test(request, voice)) request.retry();
+            }
         });
         cancel.setOnClickListener(button -> {
             if (focused(dialog, button)) dialog.dismiss();
         });
         return true;
+    }
+
+    static final class Preparation {
+        final AlertDialog dialog;
+        private final Button confirm;
+        private final Runnable unblock;
+        private final CharSequence idleLabel;
+        private boolean active = true;
+
+        Preparation(AlertDialog dialog, Button confirm, Runnable unblock) {
+            this.dialog = dialog;
+            this.confirm = confirm;
+            this.unblock = unblock;
+            idleLabel = confirm.getText();
+        }
+
+        void begin() {
+            dialog.getListView().setEnabled(false);
+            confirm.setEnabled(false);
+            confirm.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            confirm.setText(R.string.classic_role_preparing);
+        }
+
+        boolean canLeaveForApply() {
+            return active && confirm.isShown() && focused(dialog, confirm);
+        }
+
+        void retry() {
+            if (!active || !dialog.isShowing()) return;
+            active = false;
+            unblock.run();
+            confirm.setText(idleLabel);
+            confirm.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
+            confirm.setEnabled(true);
+            dialog.getListView().setEnabled(true);
+        }
     }
 
     private static boolean attached(AlertDialog dialog, View view) {

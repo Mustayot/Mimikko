@@ -66,6 +66,10 @@ Installed appearance and touch, and paired 2.7.6 comparison, are NOT_RUN.
 
 ## Ordinary M76 Add picker
 
+The [populated section index](hidden-picker-index.md) restores the mode-8 Add
+browse/jump path without adding search, expanding the eligible catalog, or changing
+secure session ownership and guarded Confirm.
+
 [Verified, L3 static] [AppHiderActivity.bn](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/apphider/AppHiderActivity.java)
 requests drawer mode 8. [MimikkoAppListAdapter](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/allapps/d.java)
 and [RadioContainer](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/allapps/RadioContainer.java)

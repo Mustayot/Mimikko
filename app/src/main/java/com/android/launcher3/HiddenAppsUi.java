@@ -20,6 +20,7 @@ import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -31,6 +32,7 @@ import android.widget.TextView;
 
 import com.android.launcher3.allapps.AppInfoComparator;
 import com.android.launcher3.allapps.DrawerColumns;
+import com.android.launcher3.allapps.HiddenPickerIndex;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -67,6 +69,7 @@ final class HiddenAppsUi {
     private ScrollView scroll;
     private LinearLayout body;
     private HiddenAppPicker picker;
+    private HiddenPickerIndex pickerIndex;
     private HiddenAppSwipeRow currentRow;
     private HiddenAppSession session;
     private boolean busy;
@@ -129,6 +132,7 @@ final class HiddenAppsUi {
     void dismiss() {
         AlertDialog closing = dialog;
         dialog = null;
+        closePickerIndex(false);
         if (picker != null) picker.cancel();
         picker = null;
         currentRow = null;
@@ -341,14 +345,21 @@ final class HiddenAppsUi {
             // enters Launcher3's normal recycler. Narrow or magnified panels keep list rows.
             float density = home.getResources().getDisplayMetrics().density;
             int widthPx = body.getWidth() - body.getPaddingLeft() - body.getPaddingRight();
-            int widthDp = (int) (widthPx / density);
-            int preferred = DrawerColumns.normalize(prefs.getInt(DrawerColumns.KEY, DrawerColumns.DEFAULT));
-            int columns = HiddenAppPresentation.pickerColumns(preferred, widthDp,
-                    home.getResources().getConfiguration().fontScale);
             newSurface();
             int shown = surface;
             Map<String, AppInfo> offered = new LinkedHashMap<>();
             for (AppInfo app : listing(false)) offered.put(exactKey.apply(app), app);
+            Map<String, List<Map.Entry<String, AppInfo>>> sections = HiddenPickerIndex.sections(
+                    home, offered.entrySet(), option -> option.getValue().title);
+            boolean indexed = sections.size() > 1 && widthPx >= dp(176);
+            int railWidth = indexed ? dp(32) : 0;
+            widthPx -= railWidth;
+            int widthDp = (int) (widthPx / density);
+            int preferred = DrawerColumns.normalize(prefs.getInt(DrawerColumns.KEY, DrawerColumns.DEFAULT));
+            int columns = HiddenAppPresentation.pickerColumns(preferred, widthDp,
+                    home.getResources().getConfiguration().fontScale);
+            if (!indexed) sections = java.util.Collections.singletonMap("",
+                    new ArrayList<>(offered.entrySet()));
             HiddenAppPicker selection = new HiddenAppPicker(offered.keySet());
             picker = selection;
             // L3 mode 8: select ordinary visible apps, commit through the confirm action,
@@ -362,47 +373,81 @@ final class HiddenAppsUi {
             updateConfirm(confirm, selection);
             if (offered.isEmpty()) info(R.string.menu_empty);
             HiddenAppPresentation labels = labels();
-            LinearLayout row = null;
-            int used = 0;
-            for (Map.Entry<String, AppInfo> option : offered.entrySet()) {
-                String key = option.getKey();
-                AppInfo app = option.getValue();
-                boolean compact = columns > 1 && !labels.needsDetail(app.title);
-                CheckBox check = pickerCell(app, labels, compact);
-                if (compact && !fitsCompactLabel(check, widthPx / columns)) {
-                    compact = false;
-                    check = pickerCell(app, labels, false);
-                }
-                check.setOnCheckedChangeListener((view, checked) -> {
-                    if (shown != surface || picker != selection) return;
-                    selection.choose(key, checked);
-                    updateConfirm(confirm, selection);
-                });
-
-                // Same count as the normal drawer where it fits. An ambiguous card spans
-                // one row to keep its exact detail readable instead of truncating a badge.
-                if (!compact) {
-                    finishPickerRow(row, used, columns);
-                    row = null;
-                    used = 0;
-                    body.addView(check);
-                    divider();
-                } else {
-                    if (row == null) {
-                        row = new LinearLayout(home);
-                        row.setOrientation(LinearLayout.HORIZONTAL);
-                        body.addView(row);
+            Map<String, View> starts = new LinkedHashMap<>();
+            for (Map.Entry<String, List<Map.Entry<String, AppInfo>>> section : sections.entrySet()) {
+                if (indexed) starts.put(section.getKey(), addPickerSection(section.getKey()));
+                LinearLayout row = null;
+                int used = 0;
+                for (Map.Entry<String, AppInfo> option : section.getValue()) {
+                    String key = option.getKey();
+                    AppInfo app = option.getValue();
+                    boolean compact = columns > 1 && !labels.needsDetail(app.title);
+                    CheckBox check = pickerCell(app, labels, compact);
+                    if (compact && !fitsCompactLabel(check, widthPx / columns)) {
+                        compact = false;
+                        check = pickerCell(app, labels, false);
                     }
-                    row.addView(check, new LinearLayout.LayoutParams(
-                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-                    if (++used == columns) {
+                    check.setOnCheckedChangeListener((view, checked) -> {
+                        if (shown != surface || picker != selection) return;
+                        selection.choose(key, checked);
+                        updateConfirm(confirm, selection);
+                    });
+
+                    // Same count as the normal drawer where it fits. An ambiguous card spans
+                    // one row to keep its exact detail readable instead of truncating a badge.
+                    if (!compact) {
+                        finishPickerRow(row, used, columns);
                         row = null;
                         used = 0;
+                        body.addView(check);
+                        divider();
+                    } else {
+                        if (row == null) {
+                            row = new LinearLayout(home);
+                            row.setOrientation(LinearLayout.HORIZONTAL);
+                            body.addView(row);
+                        }
+                        row.addView(check, new LinearLayout.LayoutParams(
+                                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                        if (++used == columns) {
+                            row = null;
+                            used = 0;
+                        }
                     }
                 }
+                finishPickerRow(row, used, columns);
             }
-            finishPickerRow(row, used, columns);
+            if (indexed) {
+                pickerIndex = HiddenPickerIndex.mount(panel, scroll, railWidth, starts,
+                        () -> ownsPickerIndex(shown, selection));
+            }
         });
+    }
+
+    private View addPickerSection(String section) {
+        TextView heading = new TextView(home);
+        heading.setText(section);
+        heading.setTextSize(13);
+        heading.setTextColor(0xff666666);
+        heading.setPaddingRelative(dp(12), dp(8), dp(8), dp(4));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) heading.setAccessibilityHeading(true);
+        body.addView(heading);
+        return heading;
+    }
+
+    private boolean ownsPickerIndex(int shown, HiddenAppPicker selection) {
+        if (surface != shown || picker != selection || session == null || session.state() != OPEN
+                || dialog == null || !dialog.isShowing()) return false;
+        Window window = dialog.getWindow();
+        return window != null && (window.getAttributes().flags
+                & WindowManager.LayoutParams.FLAG_SECURE) != 0 && window.getDecorView().hasWindowFocus()
+                && scroll != null && scroll.getRootView() == window.getDecorView();
+    }
+
+    private void closePickerIndex(boolean restoreScroll) {
+        HiddenPickerIndex previous = pickerIndex;
+        pickerIndex = null;
+        if (previous != null) previous.close(restoreScroll);
     }
 
     private void finishPickerRow(LinearLayout row, int used, int columns) {
@@ -651,6 +696,7 @@ final class HiddenAppsUi {
     }
 
     private void newSurface() {
+        closePickerIndex(true);
         if (picker != null) picker.cancel();
         picker = null;
         currentRow = null;

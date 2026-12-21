@@ -35,9 +35,14 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
             this.window = window;
         }
     }
+    private static final class FocusLease {
+        AudioFocusRequest platform;
+        boolean granted;
+        boolean lost;
+    }
+
     private MediaPlayer player;
-    private AudioFocusRequest focus;
-    private Object focusLease;
+    private FocusLease focus;
     private Object pendingSeek;
 
     ClassicVoice(ClassicPack pack, AudioManager manager, SharedPreferences settings) {
@@ -197,14 +202,65 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
         long elapsed = liveOffset(ready, request, end);
         if (elapsed < 0) finish(ready);
         else if (!mayCorrect) retire(ready, request);
-        else seek(ready, request, attributes, end, elapsed, false);
+        else {
+            try {
+                seek(ready, request, attributes, end, elapsed, false);
+            } catch (RuntimeException unavailable) {
+                retire(ready, request);
+            }
+        }
+    }
+
+    private boolean acquireFocus(MediaPlayer ready, Request request, AudioAttributes attributes,
+            FocusLease lease) {
+        lease.platform = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(attributes).setWillPauseWhenDucked(true)
+                .setOnAudioFocusChangeListener(change -> {
+                    if (change >= 0 || focus != lease || player != ready || current != request) return;
+                    lease.lost = true;
+                    // The window can return before requestAudioFocus finishes. Retire the
+                    // utterance now, but leave pending platform cleanup to the reply.
+                    request.line.retire();
+                    if (lease.granted) finish(ready);
+                }, worker).build();
+        focus = lease;
+        int result;
+        try {
+            result = manager.requestAudioFocus(lease.platform);
+        } catch (RuntimeException unavailable) {
+            finish(ready);
+            return false;
+        }
+        if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            retire(ready, request);
+            return false;
+        }
+        // A reentrant window replacement can publish another player before the reply. The
+        // pending request was never held by that player; return only this original grant.
+        if (focus != lease) {
+            abandon(lease.platform);
+            return false;
+        }
+        lease.granted = true;
+        if (lease.lost) {
+            finish(ready);
+            return false;
+        }
+        return true;
     }
 
     private void start(MediaPlayer ready, Request request, AudioAttributes attributes,
             long end, boolean mayCorrect) {
-        if (player != ready) return;
+        if (player != ready || focus != null) return;
+        int position;
         try {
-            int position = ready.getCurrentPosition();
+            position = ready.getCurrentPosition();
+        } catch (RuntimeException unavailable) {
+            if (mayCorrect) finish(ready);
+            else retire(ready, request);
+            return;
+        }
+        try {
             long elapsed = liveOffset(ready, request, end);
             long length = end - request.line.start;
             if (elapsed >= 0) {
@@ -214,30 +270,15 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
                     correct(ready, request, attributes, end, mayCorrect);
                     return;
                 }
-                Object lease = new Object();
-                AudioFocusRequest attempted = new AudioFocusRequest.Builder(
-                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                        .setAudioAttributes(attributes).setWillPauseWhenDucked(true)
-                        .setOnAudioFocusChangeListener(change -> {
-                            if (change < 0 && focusLease == lease) retire(ready, request);
-                        }, worker).build();
-                if (manager.requestAudioFocus(attempted) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-                    if (player != ready) {
-                        abandon(attempted);
-                        return;
-                    }
-                    focus = attempted;
-                    focusLease = lease;
-                    // Focus acquisition can also block. The stopped player's sampled position
-                    // hasn't advanced; recheck the clock and the exact lease before start.
-                    elapsed = liveOffset(ready, request, end);
-                    if (elapsed >= 0) {
-                        if (aligned(position, elapsed, length)) ready.start();
-                        else correct(ready, request, attributes, end, mayCorrect);
-                        return;
-                    }
-                } else {
-                    retire(ready, request);
+                FocusLease lease = new FocusLease();
+                if (!acquireFocus(ready, request, attributes, lease)) return;
+                // Focus acquisition can also block. The stopped player's sampled position
+                // hasn't advanced; recheck the clock and the exact lease before start.
+                elapsed = liveOffset(ready, request, end);
+                if (focus != lease || player != ready) return;
+                if (elapsed >= 0) {
+                    if (aligned(position, elapsed, length)) ready.start();
+                    else correct(ready, request, attributes, end, mayCorrect);
                     return;
                 }
             }
@@ -310,10 +351,10 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
     }
 
     private void abandonFocus() {
-        AudioFocusRequest held = focus;
+        FocusLease held = focus;
         focus = null;
-        focusLease = null;
-        if (held != null) abandon(held);
+        // The synchronous request's caller returns a late grant if this lease was pending.
+        if (held != null && held.granted) abandon(held.platform);
     }
 
     private void abandon(AudioFocusRequest held) {

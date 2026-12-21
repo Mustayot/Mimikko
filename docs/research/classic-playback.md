@@ -55,6 +55,10 @@ Release any focus before that seek and accept only its own callback and
 a fresh focus request. If the correction is still out of range, retire
 only the voice; do not restart the body, mouth, order or idle deadline.
 The lease, mute/call policy and clip end remain higher-priority checks.
+A loss for the pending focus request retires that utterance before a
+reentrant window return; a subsequent grant for the lost request is
+only returned to Android. A failing corrective seek or position read
+also retires that utterance, unlike window loss alone.
 
 The [callback replay](../../experiments/classic-runtime/playback-trial/voice-call-host.py)
 runs the actual session, performer and voice classes against controllable

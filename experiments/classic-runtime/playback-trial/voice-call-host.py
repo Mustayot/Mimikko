@@ -28,6 +28,7 @@ public class AudioManager {
     public int mode, requests, drops;
     public boolean denied;
     public Runnable during = () -> {};
+    public java.util.function.Consumer<AudioFocusRequest> requesting = ignored -> {};
     public Runnable reading = () -> {};
     public int getMode() {
         reading.run();
@@ -39,6 +40,7 @@ public class AudioManager {
     public int requestAudioFocus(AudioFocusRequest next) {
         requests++;
         during.run();
+        requesting.accept(next);
         if (denied) return 0;
         if (held != null) throw new AssertionError("leaked focus");
         held = next;
@@ -81,6 +83,7 @@ public class MediaPlayer {
     public Error error;
     public boolean released;
     public int starts, seeks;
+    public boolean brokenPosition, brokenSeek;
     public long position;
     public int length = 70;
     public MediaPlayer() { last = this; }
@@ -92,10 +95,14 @@ public class MediaPlayer {
     public void setDataSource(MediaDataSource source) {}
     public void prepareAsync() {}
     public boolean isPlaying() { return starts > 0 && !released; }
-    public int getCurrentPosition() { return (int) position; }
+    public int getCurrentPosition() {
+        if (brokenPosition) throw new IllegalStateException("position unavailable");
+        return (int) position;
+    }
     public int getDuration() { return length; }
     public void seekTo(long position, int mode) {
         if (released || starts != 0 || mode != SEEK_CLOSEST) throw new AssertionError("bad seek");
+        if (brokenSeek) throw new IllegalStateException("seek unavailable");
         this.position = position;
         seeks++;
     }
@@ -263,6 +270,95 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
         check(next.starts == 1 && !next.released, "late correction disturbed a new tap");
     }
 
+    void checkFocusDuringAcquisition() {
+        for (boolean denied : new boolean[] {false, true}) {
+            MediaPlayer pending = tap(0);
+            int drops = audio.drops, motions = bodies;
+            audio.denied = denied;
+            audio.requesting = candidate -> {
+                candidate.listener.onAudioFocusChange(-2);
+                candidate.listener.onAudioFocusChange(-1);
+                check(!pending.released && audio.held == null, "pending focus cleaned up before reply");
+            };
+            pending.prepared.accept(pending);
+            audio.requesting = ignored -> {};
+            audio.denied = false;
+            check(pending.released && pending.starts == 0 && audio.held == null
+                    && audio.drops == drops + (denied ? 0 : 1) && bodies == motions,
+                    "synchronous focus loss without valid acquisition");
+            silentOnReturn(pending, "synchronous focus loss and result");
+        }
+
+        MediaPlayer lostThenReplaced = tap(0);
+        int returned = audio.drops;
+        audio.requesting = candidate -> {
+            audio.requesting = ignored -> {};
+            candidate.listener.onAudioFocusChange(-1);
+            replaceWindow();
+        };
+        lostThenReplaced.prepared.accept(lostThenReplaced);
+        check(lostThenReplaced.starts == 0 && audio.drops == returned + 1,
+                "revoked pending grant was not returned");
+        silentOnReturn(lostThenReplaced, "focus loss before reentrant window replacement");
+
+        MediaPlayer duringModeCheck = tap(0);
+        int drops = audio.drops;
+        audio.requesting = candidate -> audio.reading = () -> {
+            audio.reading = () -> {};
+            candidate.listener.onAudioFocusChange(-1);
+        };
+        duringModeCheck.prepared.accept(duringModeCheck);
+        audio.requesting = ignored -> {};
+        check(duringModeCheck.released && duringModeCheck.starts == 0 && audio.held == null
+                && audio.drops == drops + 1, "lost granted lease started after reentrant mode check");
+        silentOnReturn(duringModeCheck, "focus loss during post-grant mode check");
+
+        MediaPlayer replaced = tap(0);
+        drops = audio.drops;
+        audio.requesting = superseded -> {
+            audio.requesting = ignored -> {};
+            SystemClock.now += 12;
+            replaceWindow();
+            superseded.listener.onAudioFocusChange(-1);
+        };
+        replaced.prepared.accept(replaced);
+        MediaPlayer resumed = MediaPlayer.last;
+        check(replaced.released && replaced.starts == 0 && resumed != replaced
+                && audio.drops == drops + 1 && audio.held == null, "returned grant leaked on window loss");
+        AudioFocusRequest detached = audio.lastDropped;
+        resumed.prepared.accept(resumed);
+        check(resumed.position == 12, "window-only replacement retired or rewound a valid line");
+        resumed.seeked.accept(resumed);
+        detached.listener.onAudioFocusChange(-1);
+        check(resumed.starts == 1 && !resumed.released && audio.held != null,
+                "stale attempted focus retired resumed line");
+    }
+
+    void checkCorrectionErrors(boolean seekError) {
+        MediaPlayer failed = tap(0);
+        failed.length = 950;
+        int drops = audio.drops, motions = bodies;
+        audio.requesting = candidate -> {
+            audio.requesting = ignored -> {};
+            SystemClock.now += 150;
+            failed.brokenSeek = seekError;
+        };
+        failed.prepared.accept(failed);
+        if (!seekError) {
+            check(failed.seeks == 1 && !failed.released, "no pending corrective seek");
+            failed.brokenPosition = true;
+            failed.seeked.accept(failed);
+        }
+        check(failed.released && failed.starts == 0 && audio.held == null
+                && audio.drops == drops + 1 && bodies == motions && lips == motions,
+                "failed correction touched motion or leaked focus");
+        silentOnReturn(failed, seekError ? "failed corrective seek" : "failed corrective position read");
+        MediaPlayer next = tap(0);
+        next.prepared.accept(next);
+        check(next.starts == 1 && !next.released && audio.held != null,
+                "failed correction affected the next order");
+    }
+
     void run() {
         performer.bind(session);
         session.resume();
@@ -368,6 +464,10 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
         fresh.prepared.accept(fresh);
         check(fresh.starts == 1 && audio.held != null, "fresh order for identical recording refused");
         checkSynchronization();
+        String regression = System.getProperty("classic.test", "all");
+        if ("all".equals(regression) || "focus".equals(regression)) checkFocusDuringAcquisition();
+        if ("all".equals(regression) || "seek".equals(regression)) checkCorrectionErrors(true);
+        if ("all".equals(regression) || "position".equals(regression)) checkCorrectionErrors(false);
         muted = true;
         check(tap(0) == null, "mute");
         session.release();

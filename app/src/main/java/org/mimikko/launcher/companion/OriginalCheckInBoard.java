@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.view.Gravity;
@@ -234,13 +235,18 @@ final class OriginalCheckInBoard {
     private void checkedIn(long ticket, LocalDate recordedDay) {
         String result = context.getString(R.string.checkin_local_result, recordedDay.toString());
         Runnable back = () -> back(ticket);
-        child.show(new AlertDialog.Builder(context)
+        AlertDialog receiptDialog = child.show(new AlertDialog.Builder(context)
                 .setTitle(R.string.checkin_local_success)
                 .setMessage(result)
                 .setPositiveButton(R.string.check_in_understood, (d, i) -> child.click(d, back))
-                .setNeutralButton(R.string.checkin_share_date, (d, i) ->
-                        child.click(d, () -> shareDate(ticket, result)))
+                .setNeutralButton(R.string.checkin_share_date, null)
                 .setOnCancelListener(d -> child.cancel(d, back)).create());
+        // A rejected, queued click must not rely on the dialog's automatic dismissal.
+        receiptDialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener(v -> {
+            if (v.isAttachedToWindow() && v.isShown() && v.hasWindowFocus() && v.isEnabled()) {
+                child.click(receiptDialog, () -> shareDate(ticket, result));
+            }
+        });
     }
 
     private void shareDate(long ticket, String result) {

@@ -15,7 +15,9 @@ SOURCES = ("Journal", "JournalDialogs", "JournalDialogOwner", "CheckInRecords", 
            "OriginalCheckInBoard", "MakeupCalendar", "MakeupDialog")
 DOUBLES = {
     "DialogInterface": """package android.content;
-        public interface DialogInterface { interface OnDismissListener {
+        public interface DialogInterface {
+            int BUTTON_NEUTRAL = -3;
+            interface OnDismissListener {
             void onDismiss(DialogInterface dialog);
         } }""",
     "Context": """package android.content;
@@ -99,6 +101,9 @@ DOUBLES = {
             private android.view.ViewGroup.LayoutParams size = new android.view.ViewGroup.LayoutParams();
             public android.view.ViewGroup.LayoutParams getLayoutParams() { return size; }
             public void setLayoutParams(android.view.ViewGroup.LayoutParams p) { size = p; }
+            public boolean attached = true, focused = true;
+            public boolean isAttachedToWindow() { return attached; }
+            public boolean hasWindowFocus() { return focused; }
             public boolean isShown() { return true; }
             public boolean requestFocus() { return true; }
             public void setContentDescription(String value) {}
@@ -112,6 +117,7 @@ DOUBLES = {
             public void setMinimumHeight(int size) {}
             public void setGravity(int value) {}
             public void setEnabled(boolean value) { enabled = value; }
+            public boolean isEnabled() { return enabled; }
             public java.util.function.Consumer<View> retainedClick;
             public void setOnClickListener(java.util.function.Consumer<View> click) {
                 retainedClick = click;
@@ -221,6 +227,11 @@ DOUBLES = {
         public class AlertDialog implements DialogInterface {
             public View root;
             public Object message;
+            private android.widget.Button shareButton;
+            public android.widget.Button getButton(int which) {
+                if (which != BUTTON_NEUTRAL) throw new AssertionError("not the neutral button");
+                return shareButton;
+            }
             public BiConsumer<AlertDialog, Integer> positive, negative, neutral;
             private Consumer<AlertDialog> cancel;
             private OnDismissListener dismissed;
@@ -260,7 +271,13 @@ DOUBLES = {
                     dialog.negative = click; return this;
                 }
                 public Builder setNeutralButton(int id, BiConsumer<AlertDialog, Integer> click) {
-                    dialog.neutral = click; return this;
+                    dialog.neutral = click;
+                    dialog.shareButton = new android.widget.Button(context);
+                    dialog.shareButton.setText(id);
+                    dialog.shareButton.setOnClickListener(v -> {
+                        if (click != null) click.accept(dialog, DialogInterface.BUTTON_NEUTRAL);
+                    });
+                    return this;
                 }
                 public Builder setOnCancelListener(Consumer<AlertDialog> callback) {
                     dialog.cancel = callback; return this;

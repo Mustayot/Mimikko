@@ -5,7 +5,7 @@ import java.util.function.Consumer;
 public final class SquareCropReleaseProbe {
     static class SystemClock { static long uptimeMillis() { return 0; } }
     static class MotionEvent {
-        static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3, ACTION_POINTER_UP=6;
+        static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3, ACTION_POINTER_DOWN=5, ACTION_POINTER_UP=6;
         final int action;
         final float[] points;
         boolean doubleTap;
@@ -150,6 +150,25 @@ public final class SquareCropReleaseProbe {
         zoom.finish();
         check(view.correction == null && view.crop == drawn,
                 "a real drag waited for, or was replaced by, double-tap zoom");
+
+        view.doubleDown(100, 100);
+        zoom = view.correction;
+        zoom.tick(.5f);
+        drawn = view.crop;
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 80, 100, 120, 100));
+        zoom.finish();
+        check(view.correction == null && view.crop == drawn,
+                "a second pointer did not retire the old zoom sample");
+        view.cancelInput();
+
+        view.doubleDown(100, 100);
+        zoom = view.correction;
+        zoom.tick(.25f);
+        view.cancelInput();
+        drawn = view.crop;
+        zoom.finish();
+        check(view.correction == null && view.crop == drawn,
+                "focus or viewport retirement accepted a late zoom frame");
     }
 
     static void coverDoubleTap() {

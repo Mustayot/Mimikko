@@ -68,9 +68,40 @@ explicit Save.
 
 The native port keeps its existing corner-projection arithmetic, adds a
 finite drag envelope, and does not claim the donor's exact intermediate
-translation/scale, texture sampling, drawing, or double-tap animation.
+translation/scale, texture sampling, drawing or frame timing.
 [Host callback checks](../../tests/ci/test_square_crop_release.py) distinguish
 the old continuous clamp, correction, new-touch takeover, retired frames,
 immediate covered Done, reduced motion, twist coverage, both centered and
 off-center panorama untwist, and the unchanged screen crop. Android
 gesture/animation frames, accessibility and paired official 2.7.6 are **NOT_RUN**.
+
+## Double-tap to frame a square crop
+
+[Verified, L3 static] [GestureCropImageView](../../reference/source/com/mimikko/mimikkoui/photo_process/durban/view/GestureCropImageView.java)
+uses five steps in its scale ratio; its double-tap listener sends the
+tap's pixel coordinates and a 200 ms interval to the [zoom
+runnable](../../reference/source/com/mimikko/mimikkoui/photo_process/durban/view/CropImageView.java).
+The runnable applies [`bdu.k` cubic-in/out](../../archived/decoded/smali_classes3/def/bdu.smali)
+to displayed scale and then wraps the crop bounds. A new DOWN removes
+both posted callbacks.
+
+[Provisional] In the ordinary **Square crop** gesture surface, the tap's
+source pixel remains anchored while zoom eases into the next step within
+the retained scale range. An already tighter panorama is never zoomed
+out to meet the scale floor. A second-tap release or below-slop motion
+does not cut the zoom short. A new contact, real drag or second pointer
+takes over from the drawn crop. After the zoom, correction is requested
+only if coverage needs it. **Done** stops motion and uses the latest
+drawn, covered pose. Reduced motion immediately chooses the covered
+target; cancellation, focus loss and viewport retirement ignore queued
+frames. The maintained code applies its exact target on the final frame;
+this is not a recording of the donor's frame scheduling. **M202**
+screen-aspect crop keeps its immediate zoom, and no source file, access,
+output limit or separate Save is changed.
+
+[Host callbacks](../../tests/ci/test_square_crop_release.py) replay the
+native double-tap listener and real touch/crop methods using a synthetic
+recognizer and clock. Controls include tap anchoring, both in-flight
+handoffs, margin coverage, cancellation, tight panorama and M202.
+Installed Android gesture recognition, rendering, accessibility and
+paired official 2.7.6 remain **NOT_RUN**.

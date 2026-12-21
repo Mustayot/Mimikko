@@ -11,6 +11,14 @@ if (start.projectProperties['localClassic'] != 'true'
 }
 
 def assets = [
+        // e.cqx: Calendar.SUNDAY through Calendar.SATURDAY.
+        today_bangumi_0: ['drawable-xxhdpi/y1.png', 'f24698b8e4e4137c08bdaae4609cd178ab5dac3343b032a6fec1a1d130f476a0'],
+        today_bangumi_1: ['drawable-xxhdpi/xz.png', '01d56dafc9e840a9dd0972e8bfe2236fdfd5ac0563f9fecab9ecf1ef97d70179'],
+        today_bangumi_2: ['drawable-xxhdpi/y3.png', '348e2dca670226fe33cfd0bb7aaf3d7881ca154e15132b753467f51615f20dc6'],
+        today_bangumi_3: ['drawable-xxhdpi/y4.png', '97f04b32d34fd66e5f39ebd4b8e35b38809815dbacc0672b34ca881e54a69ae3'],
+        today_bangumi_4: ['drawable-xxhdpi/y2.png', '91e21e48d6ed7549f5fea9819460590ec7931ff01c7eda340e20eb6d6798e1a2'],
+        today_bangumi_5: ['drawable-xxhdpi/xy.png', 'b70e34718eb20424353d9d7b7cd79e4b6d30d12ca28e7e0203c50ac7c03d4d72'],
+        today_bangumi_6: ['drawable-xxhdpi/y0.png', 'af58d3122f4fb0f1b6e82f97a7564b9a640168c0954077e3e5e2e18b34959874'],
         wallpaper: ['drawable-xxhdpi/xt.png', '6fceb82c70b15dedc0b070821986ff0d4a1c0db94b5a072b5c108cb2137d0f09'],
         schedule: ['drawable-xxhdpi/xq.png', 'b408f0b8b839fc371bc833ff01e724c909b57954ae0a83dc3c08fbf758c1f8f1'],
         bangumi: ['drawable-xxhdpi/xo.png', 'c82ca7eecb331b03c47cce0975ca51e94703018e14fb1c3f54f9efb32a72b92d'],

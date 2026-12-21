@@ -48,6 +48,14 @@ final class HomeShortcutPool {
             this.shown = Collections.unmodifiableList(shown);
             saved = state.pins();
         }
+
+        boolean allows(List<Item<AppInfo>> proposed) {
+            List<String> before = new ArrayList<>(), after = new ArrayList<>();
+            for (Item<AppInfo> item : shown) before.add(item.preset.id);
+            for (Item<AppInfo> item : proposed) after.add(item.preset.id);
+            return before.equals(after)
+                    || ShortcutSelection.read(null, saved).reorderVisible(before, after);
+        }
     }
 
     static final class Picker {

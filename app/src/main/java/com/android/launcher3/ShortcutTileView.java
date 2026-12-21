@@ -12,6 +12,10 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import java.text.DateFormatSymbols;
+import java.util.Calendar;
+import java.util.Locale;
+
 /** Recovered h6 tile presentation; callers retain all navigation and mutation ownership. */
 final class ShortcutTileView extends FrameLayout {
     private final FrameLayout plate;
@@ -21,6 +25,7 @@ final class ShortcutTileView extends FrameLayout {
     private boolean labels;
     private boolean original;
     private boolean adding;
+    private boolean wide;
     private ImageButton remove;
 
     static ShortcutTileView obtain(View recycled, Context context) {
@@ -54,18 +59,28 @@ final class ShortcutTileView extends FrameLayout {
     void bind(String presetId, CharSequence fallbackTitle, CharSequence accessibleName, Drawable fallbackIcon,
             boolean labels, boolean currentProfile) {
         ShortcutTileSpec.Style style = currentProfile ? ShortcutTileSpec.get(presetId) : null;
-        this.labels = labels;
+        wide = ShortcutPresets.span(presetId) == 2;
         adding = "add".equals(presetId);
-        Drawable art = style == null && !adding ? null : original(presetId);
+        Locale locale = getResources().getConfiguration().getLocales().get(0);
+        Drawable art;
+        if (wide) {
+            Calendar local = Calendar.getInstance();
+            int cover = ShortcutTileSpec.todayCover(local);
+            art = original(presetId + "_" + cover);
+            String weekday = DateFormatSymbols.getInstance(locale).getShortWeekdays()[cover + Calendar.SUNDAY];
+            title.setText(fallbackTitle + " · " + weekday);
+        } else {
+            art = style == null && !adding ? null : original(presetId);
+            title.setText(ShortcutTileSpec.label(style, labels, "zh".equals(locale.getLanguage()), fallbackTitle));
+        }
         original = art != null;
+        this.labels = wide ? !original : labels;
         image.setImageDrawable(original ? art : fallbackIcon);
-        String language = getResources().getConfiguration().getLocales().get(0).getLanguage();
-        title.setText(ShortcutTileSpec.label(style, labels, "zh".equals(language), fallbackTitle));
         title.setTextColor(style == null ? 0xffffffff : style.labelColor);
-        title.setVisibility(labels ? VISIBLE : GONE);
+        title.setVisibility(this.labels ? VISIBLE : GONE);
         setContentDescription(accessibleName);
         GradientDrawable fill = new GradientDrawable();
-        fill.setColor(adding ? 0x34ffffff : style == null ? 0xff404044 : style.color);
+        fill.setColor(wide && original ? 0 : adding ? 0x34ffffff : style == null ? 0xff404044 : style.color);
         fill.setCornerRadius(dp(ShortcutTileSpec.CORNER_DP));
         plate.setBackground(fill);
         requestLayout();
@@ -111,14 +126,18 @@ final class ShortcutTileView extends FrameLayout {
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int width = MeasureSpec.getMode(widthSpec) == MeasureSpec.UNSPECIFIED
-                ? dp(ShortcutTileSpec.TILE_DP) : MeasureSpec.getSize(widthSpec);
-        ShortcutTileSpec.Geometry cell = ShortcutTileSpec.geometry(width, density);
+                ? dp(wide ? ShortcutTileSpec.WIDE_TILE_DP : ShortcutTileSpec.TILE_DP)
+                : MeasureSpec.getSize(widthSpec);
+        ShortcutTileSpec.Geometry cell = ShortcutTileSpec.geometry(wide ? width / 2 : width, density);
+        int tileWidth = wide ? Math.min(width, dp(ShortcutTileSpec.WIDE_TILE_DP)) : cell.tile;
+        int plateWidth = Math.max(0, tileWidth - cell.gap);
         LayoutParams box = (LayoutParams) plate.getLayoutParams();
-        box.width = box.height = cell.plate;
+        box.width = plateWidth;
+        box.height = cell.plate;
         box.topMargin = cell.gap;
-        box.setMarginStart((width - cell.tile) / 2);
+        box.setMarginStart((width - tileWidth) / 2);
         if (remove != null) {
-            ((LayoutParams) remove.getLayoutParams()).setMarginEnd((width - cell.tile) / 2);
+            ((LayoutParams) remove.getLayoutParams()).setMarginEnd((width - tileWidth) / 2);
         }
         LayoutParams art = (LayoutParams) image.getLayoutParams();
         art.topMargin = ShortcutTileSpec.artInset(labels, original, density);
@@ -126,7 +145,8 @@ final class ShortcutTileView extends FrameLayout {
             art.topMargin = Math.min(dp(15), cell.plate / 4);
             art.width = art.height = cell.plate - 2 * art.topMargin;
         } else if (original) {
-            art.width = cell.plate;
+            if (wide) art.topMargin = 0;
+            art.width = plateWidth;
             art.height = cell.plate - Math.min(cell.plate, art.topMargin);
         } else {
             int reserve = labels ? Math.min(cell.plate / 2, Math.max(dp(16), title.getLineHeight() + dp(3))) : 0;

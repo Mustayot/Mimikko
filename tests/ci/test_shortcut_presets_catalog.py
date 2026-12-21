@@ -32,6 +32,7 @@ class ShortcutPresetCatalogTests(unittest.TestCase):
 
         local = dict(re.findall(r'local\(catalog, "([A-Za-z0-9_]+)", Local\.([A-Z_]+)\);', source))
         self.assertEqual(local, {
+            "today_bangumi": "TODAY_BANGUMI",
             "wallpaper": "WALLPAPER",
             "schedule": "TASKS",
             "bangumi": "BANGUMI",
@@ -56,7 +57,10 @@ class ShortcutPresetCatalogTests(unittest.TestCase):
         self.assertTrue(original_local["my_servant"].endswith("=/servant/my"))
         self.assertEqual(assistant.get(ATTR + "tf"), "1")
         self.assertIsNone(assistant.get(ATTR + "te"))
-        self.assertTrue({"today_bangumi", "shouer_broadcast"}.isdisjoint(admitted))
+        today = next(row for row in rows if row.get(ATTR + "ta") == "today_bangumi")
+        self.assertEqual(today.get(ATTR + "td"), original_local["bangumi"])
+        self.assertEqual(today.get(ATTR + "tf"), "2")
+        self.assertNotIn("shouer_broadcast", admitted)
 
     def test_stock_sequence_matches_recovery_source_order(self):
         archive = (SUB / "e.smali").read_text(encoding="utf-8")

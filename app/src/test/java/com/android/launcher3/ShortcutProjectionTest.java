@@ -19,13 +19,15 @@ public class ShortcutProjectionTest {
         ShortcutProjection<String> none = new ShortcutProjection<>(Collections.emptyList());
         ShortcutSelection initial = ShortcutSelection.read(null, ShortcutPresets.defaults());
         List<ShortcutProjection.Item<String>> visible = none.pinned(initial);
-        assertEquals(2, visible.size());
-        assertEquals("wallpaper", visible.get(0).preset.id);
-        assertEquals(ShortcutPresets.Local.WALLPAPER, visible.get(0).preset.local);
+        assertEquals(3, visible.size());
+        assertEquals("today_bangumi", visible.get(0).preset.id);
+        assertEquals(ShortcutPresets.Local.TODAY_BANGUMI, visible.get(0).preset.local);
         assertNull(visible.get(0).activity);
-        assertEquals("schedule", visible.get(1).preset.id);
-        assertEquals(ShortcutPresets.Local.TASKS, visible.get(1).preset.local);
-        assertNull(ShortcutPresets.get("today_bangumi"));
+        assertEquals("wallpaper", visible.get(1).preset.id);
+        assertEquals(ShortcutPresets.Local.WALLPAPER, visible.get(1).preset.local);
+        assertNull(visible.get(1).activity);
+        assertEquals("schedule", visible.get(2).preset.id);
+        assertEquals(ShortcutPresets.Local.TASKS, visible.get(2).preset.local);
         assertNull(ShortcutPresets.get("shouer_broadcast"));
         assertEquals(ShortcutPresets.Local.BANGUMI, ShortcutPresets.get("bangumi").local);
     }
@@ -41,11 +43,12 @@ public class ShortcutProjectionTest {
                 app(1, qq, "Main", true, "main")));
         List<ShortcutProjection.Item<String>> visible = projection.pinned(
                 ShortcutSelection.read(null, ShortcutPresets.defaults()));
-        assertEquals(4, visible.size());
-        assertEquals("wallpaper", visible.get(0).preset.id);
-        assertEquals("schedule", visible.get(1).preset.id);
-        assertEquals("main", visible.get(2).activity.value);
-        assertEquals("music", visible.get(3).activity.value);
+        assertEquals(5, visible.size());
+        assertEquals("today_bangumi", visible.get(0).preset.id);
+        assertEquals("wallpaper", visible.get(1).preset.id);
+        assertEquals("schedule", visible.get(2).preset.id);
+        assertEquals("main", visible.get(3).activity.value);
+        assertEquals("music", visible.get(4).activity.value);
     }
 
     @Test public void ambiguousDefaultMustBeExplicitRatherThanGuessAnotherComponentOrProfile() {

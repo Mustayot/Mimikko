@@ -227,6 +227,7 @@ $OLD
         final HomeShortcutPool shortcuts;
         List<Item<AppInfo>> pinned;
         boolean closing;
+        Object editor;
 
         Dialog(Launcher home, HomeShortcutPool shortcuts) {
             this.home = home;
@@ -242,6 +243,7 @@ $OLD
         }
         void dismiss() { closing = true; showing = false; }
 $ON_CLICK
+$ACCEPTS_ENTRY
     }
 
     private static void expect(boolean value, String message) {
@@ -299,6 +301,55 @@ $ON_CLICK
                 "retired pin cannot launch the center or another slot");
     }
 
+    private static void todayJourney() {
+        var home = new Launcher();
+        var live = pool(home);
+        var fresh = new Dialog(home, live);
+        var defaultToday = fresh.pinned.get(0);
+        expect(defaultToday.preset.id.equals("today_bangumi") && defaultToday.activity == null,
+                "ordinary New omitted its first two-cell default");
+        var tile = fresh.tile();
+        tile.attached = false;
+        expect(!fresh.acceptsNewEntry(tile), "detached Today tile could launch");
+        tile.attached = true;
+        tile.focused = false;
+        expect(!fresh.acceptsNewEntry(tile), "unfocused Today tile could launch");
+        tile.focused = true;
+        expect(fresh.acceptsNewEntry(tile), "ordinary Today tile not owned");
+        fresh.openItem(tile, 0);
+        expect(fresh.closing && home.intents == 1 && home.last.activity == BangumiCenterActivity.class
+                && home.last.owner == home && home.last.panel == null && home.last.flags == 0,
+                "Today did not launch exact private M145 on existing task");
+        String key = "home.shortcut-order.v1";
+        home.prefs.values.put(key, "bangumi\nwallpaper");
+        var drawer = pool(home);
+        var draft = drawer.draft(null);
+        expect(draft.stage(find(draft.options, "today_bangumi")) && drawer.finish(draft) == ShortcutDraft.Result.SAVED,
+                "ordinary staged Today picker did not save");
+        var after = pool(home);
+        var today = find(after.pinned(), "today_bangumi");
+        var shortTile = find(after.pinned(), "bangumi");
+        expect(!today.target().equals(shortTile.target()) && after.title(today).equals(
+                home.getText(R.string.shortcut_pool_today_bangumi)), "two Bangumi shortcut identities merged");
+        expect(after.move(today, -1), "accessible Today move did not save");
+        var held = new Dialog(home, pool(home));
+        int index = held.pinned.indexOf(find(held.pinned, "today_bangumi"));
+        expect(index == 1, "moved wide slot did not reopen in its saved position");
+        expect(after.remove(today) == HomeShortcutPool.Removal.SAVED, "remove the exact two-cell shortcut");
+        held.openItem(held.tile(), index);
+        expect(home.intents == 1 && !held.closing && home.notices == 1
+                && pool(home).pinned().get(0).preset.id.equals("bangumi"),
+                "stale Today opened M145 or removed the separate one-cell pin");
+        var replace = after.draft(find(after.pinned(), "wallpaper"));
+        expect(replace.stage(find(replace.options, "today_bangumi"))
+                && home.prefs.values.get(key).equals("bangumi\nwallpaper"),
+                "width-changing replacement escaped staging");
+        expect(after.finish(replace) == ShortcutDraft.Result.SAVED
+                && home.prefs.values.get(key).equals("bangumi\ntoday_bangumi"),
+                "exact wide replacement did not survive");
+        System.out.println("P6 Today exact default, edit/reopen, scoped M145, and retired launch controls passed");
+    }
+
     private static HomeShortcutPool pool(Launcher home) {
         return new HomeShortcutPool(home, Collections::emptyList, app -> null, app -> false,
                 home.ownerMenu::openAssistantShortcut, home.ownerMenu::openWallpaperShortcut);
@@ -314,6 +365,7 @@ $ON_CLICK
         lastShortcutJourney();
         wallpaperJourney();
         bangumiJourney();
+        todayJourney();
         // A previously edited pool never acquires Wallpaper implicitly on upgrade.
         home.prefs.values.put("home.shortcut-order.v1", "schedule");
         expect(pool.pinned().size() == 1 && pool.pinned().get(0).preset.id.equals("schedule"),
@@ -383,12 +435,12 @@ $ON_CLICK
             var fresh = pool(home);
             var list = oldMenu(home);
             var first = list.rows().get(0);
-            var picture = fresh.pinned().get(0);
+            var picture = find(fresh.pinned(), "wallpaper");
             expect(first.available() && first.activity == null && first.preset.id.equals("wallpaper")
                     && list.status(first).equals(home.getText(R.string.desktop_old_menu_wallpaper))
                     && picture.target().equals("local:wallpaper") && picture.explicitPin().target == null
                     && fresh.description(picture).equals(home.getText(R.string.shortcut_pool_wallpaper))
-                    && fresh.pinned().size() == 2 && fresh.pinned().get(1).preset.id.equals("schedule"),
+                    && fresh.pinned().size() == 3 && fresh.pinned().get(2).preset.id.equals("schedule"),
                     "both original defaults exist without any third-party app");
             var foreign = new Dialog(home, fresh);
             var menu = new Dialog(home, fresh);
@@ -397,7 +449,7 @@ $ON_CLICK
             if (old) {
                 menu.version = HomeMenuVersion.QUICK;
                 if (list.launch(menu.tile(), first)) menu.dismiss();
-            } else menu.openItem(menu.tile(), 0);
+            } else menu.openItem(menu.tile(), menu.pinned.indexOf(find(menu.pinned, "wallpaper")));
             expect(menu.closing && home.last == null, "dismiss before opening the activity");
             home.workspace.focus(true);
             home.workspace.focus(true);
@@ -419,7 +471,7 @@ $ON_CLICK
                     blocked.version = HomeMenuVersion.QUICK;
                     expect(list.launch(blocked.tile(), first), "Old Wallpaper handoff");
                     blocked.dismiss();
-                } else blocked.openItem(blocked.tile(), 0);
+                } else blocked.openItem(blocked.tile(), blocked.pinned.indexOf(find(blocked.pinned, "wallpaper")));
                 if (guard == 0) home.ready = false;
                 if (guard == 1) home.custom = true;
                 if (guard == 2) home.workspace.touch = true;
@@ -444,7 +496,7 @@ $ON_CLICK
                 expect(list.exchange(swap, swap.options.stream()
                         .filter(r -> r.preset.id.equals("my_servant")).findFirst().orElseThrow()) != null, "replace Old slot");
             } else {
-                stale.openItem(stale.tile(), 0);
+                stale.openItem(stale.tile(), stale.pinned.indexOf(find(stale.pinned, "wallpaper")));
                 expect(fresh.remove(picture) == HomeShortcutPool.Removal.SAVED, "remove New tile");
             }
             home.workspace.focus(true);
@@ -452,7 +504,8 @@ $ON_CLICK
                     "replacement between click and focus opens neither destination");
             var cold = pool(home);
             var next = oldMenu(home);
-            expect(cold.pinned().get(0).preset.id.equals(old ? "wallpaper" : "schedule")
+            expect(cold.pinned().get(0).preset.id.equals("today_bangumi")
+                    && cold.pinned().get(1).preset.id.equals(old ? "wallpaper" : "schedule")
                     && next.rows().get(0).preset.id.equals(old ? "my_servant" : "wallpaper"),
                     "Old and New keep independent selections");
             if (old) {
@@ -471,7 +524,7 @@ $ON_CLICK
             }
             expect(home.prefs.writes == 2 && oldMenu(home).rows().get(0).available()
                     && oldMenu(home).rows().get(0).preset.id.equals("wallpaper")
-                    && pool(home).pinned().get(old ? 0 : 1).preset.id.equals("wallpaper"),
+                    && pool(home).pinned().get(old ? 1 : 2).preset.id.equals("wallpaper"),
                     "re-add survives cold projection in the exact place");
         }
         System.out.println("P6 Old and New Wallpaper: private route, focus, stale slot, Back and cold order PASS");
@@ -486,7 +539,7 @@ $ON_CLICK
         var reopened = oldMenu(home);
         var row = reopened.rows().get(1);
         expect(reopened.title(row).equals(home.getText(R.string.service_grid_mine))
-                && pool(home).pinned().size() == 2, "Old and New keep separate choices");
+                && pool(home).pinned().size() == 3, "Old and New keep separate choices");
 
         var window = new Dialog(home, pool(home));
         window.version = HomeMenuVersion.QUICK;
@@ -535,7 +588,7 @@ $ON_CLICK
         var reopened = pool(home);
         expect(reopened.pinned().stream().map(item -> item.preset.id).toList().equals(
                 List.of("schedule", "my_servant")), "persist exact optional order on reopen");
-        expect(ShortcutPresets.get("today_bangumi") == null && ShortcutPresets.get("shouer_broadcast") == null,
+        expect(ShortcutPresets.get("shouer_broadcast") == null,
                 "unavailable remote shortcuts stay excluded");
 
         var first = new Dialog(home, reopened);

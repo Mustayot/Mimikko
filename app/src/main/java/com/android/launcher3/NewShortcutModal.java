@@ -11,13 +11,12 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.GridView;
 import android.widget.TextView;
 
 /** Only the ordinary New shortcut mode. The existing window, adapters and routes remain the owner. */
 final class NewShortcutModal {
     private final FrameLayout formerParent;
-    private final GridView grid;
+    private final View grid;
     private final TextView empty;
     private final Runnable edit, dismiss;
     private Overlay overlay;
@@ -29,7 +28,7 @@ final class NewShortcutModal {
     private float oldDim;
     private boolean hadDim;
 
-    NewShortcutModal(FrameLayout formerParent, GridView grid, TextView empty,
+    NewShortcutModal(FrameLayout formerParent, View grid, TextView empty,
             Runnable edit, Runnable dismiss) {
         this.formerParent = formerParent;
         this.grid = grid;
@@ -119,11 +118,6 @@ final class NewShortcutModal {
             board.setClickable(true); // Do not close on unused cells inside the board.
             board.setFocusable(false);
             board.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            int space = dp(5) / 2;
-            grid.setVerticalSpacing(2 * space);
-            grid.setHorizontalSpacing(2 * space);
-            grid.setPadding(space, space, space, space);
-            grid.setOverScrollMode(OVER_SCROLL_NEVER);
             board.addView(grid, new FrameLayout.LayoutParams(-1, -1));
             empty.setTextColor(Color.WHITE);
             board.addView(empty, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
@@ -169,16 +163,16 @@ final class NewShortcutModal {
                 if (!fits) bounds = NewShortcutBounds.fit(width, height, editButton.getMeasuredHeight(),
                         getResources().getDisplayMetrics().density);
             }
-            if (grid.getNumColumns() != bounds.columns) grid.setNumColumns(bounds.columns);
-            int side = MeasureSpec.makeMeasureSpec(bounds.size, MeasureSpec.EXACTLY);
-            board.measure(side, side);
+            board.measure(MeasureSpec.makeMeasureSpec(bounds.width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(bounds.size, MeasureSpec.EXACTLY));
             setMeasuredDimension(width, height);
         }
 
         @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
             int width = right - left;
-            int x = (width - bounds.size) / 2;
-            board.layout(x, bounds.top, x + bounds.size, bounds.top + bounds.size);
+            int boardWidth = board.getMeasuredWidth();
+            int x = (width - boardWidth) / 2;
+            board.layout(x, bounds.top, x + boardWidth, bounds.top + bounds.size);
             int editWidth = editButton.getMeasuredWidth();
             int editX = (width - editWidth) / 2;
             int editTop = bounds.editTop;

@@ -14,6 +14,7 @@ import java.util.function.Function;
 /** Read-only M167 projection. Share menu rows without sharing its launch/edit handlers. */
 final class HomeMenuPreview extends FrameLayout {
     private final GridView grid;
+    private final ShortcutSpanGrid wide;
     private final TextView empty;
     private final Function<HomeMenuVersion, BaseAdapter> source;
     private HomeMenuVersion version;
@@ -23,23 +24,34 @@ final class HomeMenuPreview extends FrameLayout {
         super(context);
         this.source = source;
         grid = new GridView(context);
+        wide = new ShortcutSpanGrid(context);
         grid.setContentDescription(context.getText(R.string.home_menu_preview));
+        wide.setContentDescription(context.getText(R.string.home_menu_preview));
         empty = new TextView(context);
         empty.setGravity(Gravity.CENTER);
         addView(grid, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        addView(wide, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         addView(empty, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER));
-        grid.setEmptyView(empty);
+        wide.setVisibility(GONE);
     }
 
     void bind(HomeMenuVersion selected, boolean showLabels) {
-        if (version == selected && labels == showLabels) return;
+        if (version == selected && labels == showLabels && selected != HomeMenuVersion.SHORTCUT) return;
         version = selected;
         labels = showLabels;
         empty.setText(selected == HomeMenuVersion.SHORTCUT
                 ? R.string.shortcut_pool_empty : R.string.menu_empty);
-        grid.setNumColumns(selected.columns);
-        grid.setAdapter(new ReadOnlyRows(source.apply(selected)));
+        BaseAdapter snapshot = new ReadOnlyRows(source.apply(selected));
+        boolean newMenu = selected == HomeMenuVersion.SHORTCUT;
+        grid.setVisibility(!newMenu && snapshot.getCount() > 0 ? VISIBLE : GONE);
+        wide.setVisibility(newMenu && snapshot.getCount() > 0 ? VISIBLE : GONE);
+        empty.setVisibility(snapshot.getCount() == 0 ? VISIBLE : GONE);
+        if (newMenu) wide.bindRows(snapshot, null, null);
+        else {
+            grid.setNumColumns(selected.columns);
+            grid.setAdapter(snapshot);
+        }
     }
 
     private static final class ReadOnlyRows extends BaseAdapter {

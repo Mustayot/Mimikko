@@ -1,7 +1,6 @@
 # P6 New Quick Menu: two-cell Today Bangumi
 
-Evidence and implementation plan for #12/#14; no production behavior changed
-at this checkpoint. Reference is frozen L3 static source. Installed Android
+Evidence and provisional implementation for #12/#14. Reference is frozen L3 static source. Installed Android
 and paired official 2.7.6 are NOT_RUN.
 
 ## Source contract
@@ -49,7 +48,7 @@ and paired official 2.7.6 are NOT_RUN.
 - [ShortcutSelection](../../app/src/main/java/com/android/launcher3/ShortcutSelection.java),
   [ShortcutDraft](../../app/src/main/java/com/android/launcher3/ShortcutDraft.java)
   and [HomeShortcutPool](../../app/src/main/java/com/android/launcher3/HomeShortcutPool.java)
-  presently admit and stage by item count. Replace those width-sensitive
+  previously admitted and staged by item count. The candidate replaces those width-sensitive
   decisions with packed capacity before confirming Add, either-width
   replacement, adjacent/accessibility move or drag. A rejected proposal
   writes nothing. No app inventory, unrelated storage, migration or new
@@ -67,7 +66,7 @@ and paired official 2.7.6 are NOT_RUN.
   is explicitly provisional. Reading local weekday on a live render/show
   needs no background clock, alarm, receiver, or permission.
 
-## Test-first continuation
+## Acceptance controls
 
 1. On the exact existing saved-selection/entry path, reproduce the missing
    Today entry. Pin `[1, 1, 1, 2] -> 6`, width difference at packed slot 15,
@@ -89,3 +88,25 @@ and paired official 2.7.6 are NOT_RUN.
 4. Run adjacent last-item guard, drag, staged return and local-tool tests,
    then one scoped resource/Java check. Android touch, TalkBack, paired
    screenshots, original listings and official 2.7.6 remain separate gates.
+
+## Candidate and qualification
+
+The ordinary New board, settings preview, inline picker and editor now use
+the same four-column span lookup through the native RecyclerView. The wide
+identity uses one accessible tile/action, gets the original first slot
+only when the candidate has no saved order, and can coexist with the
+independent one-cell Bangumi shortcut. Back/OK can accept a staged change;
+Cancel, stale views, unavailable reserved slots, over-capacity wraps and
+detached owner callbacks cannot commit it. A visible New tile uses the
+existing private M145 launch in the current task. The position of a hidden
+reservation still counts toward admission; its label/icon are not drawn.
+
+The ordinary build uses an offline weekday callout and installed icon.
+Only the guarded local Classic overlay can stage the seven hash-pinned
+weekday images. A new menu visit reads the current device-local weekday
+without a receiver or writes; it does not refresh on a background timer.
+The maintained board stays four logical columns on short windows and
+scrolls when there is not room for all rows. Old Quick Menu, network,
+Broadcast shortcut, M145 data sources and existing stored orders are
+unchanged. Installed gestures, TalkBack/focus, visual fidelity and paired
+2.7.6 remain NOT_RUN.

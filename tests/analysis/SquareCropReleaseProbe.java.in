@@ -8,11 +8,14 @@ public final class SquareCropReleaseProbe {
         static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3, ACTION_POINTER_UP=6;
         final int action;
         final float[] points;
+        boolean doubleTap;
         MotionEvent(int action, float... points) { this.action=action; this.points=points; }
         static MotionEvent obtain(long d,long t,int a,int x,int y,int m) { return new MotionEvent(a,x,y); }
         int getActionMasked() { return action; }
         int getPointerCount() { return points.length / 2; }
         int getPointerId(int i) { return i; }
+        float getX() { return getX(0); }
+        float getY() { return getY(0); }
         float getX(int i) { return points[2 * i]; }
         float getY(int i) { return points[2 * i + 1]; }
         void recycle() {}
@@ -39,24 +42,35 @@ public final class SquareCropReleaseProbe {
         Object getAnimatedValue() { return value; }
         void finish() { tick(1f); listener.onAnimationEnd(this); }
     }
-    static class Taps { void onTouchEvent(MotionEvent e) {} }
+    final class Taps {
+        void onTouchEvent(MotionEvent e) { if (e.doubleTap) onDoubleTap(e); }
+    }
 
     final boolean releaseBounds;
     SquareCrop crop;
     ValueAnimator correction;
-    boolean trackingInput;
+    boolean trackingInput, tapZooming;
+    float downX, downY;
+    final int touchSlop = 8;
+    int width = 200;
     final SquareCrop.Drag drag = new SquareCrop.Drag();
     final Taps taps = new Taps();
     SquareCropReleaseProbe(boolean releaseBounds,SquareCrop crop) {
         this.releaseBounds=releaseBounds; this.crop=crop;
     }
-    int getWidth() { return 200; }
+    int getWidth() { return width; }
     int getHeight() { return 200; }
     float side() { return 200; }
     void invalidate() {}
     void event(int action,float x) { onTouchEvent(new MotionEvent(action,x,100)); }
 
     $ROUTES
+    $TAP_CALLBACK
+    void doubleDown(float x, float y) {
+        MotionEvent down = new MotionEvent(MotionEvent.ACTION_DOWN, x, y);
+        down.doubleTap = true;
+        onTouchEvent(down);
+    }
 
     static void check(boolean ok,String why) { if(!ok) throw new AssertionError(why); }
 
@@ -98,7 +112,105 @@ public final class SquareCropReleaseProbe {
         }
     }
 
+    static void animatedDoubleTap() {
+        SquareCropReleaseProbe view = new SquareCropReleaseProbe(true, new SquareCrop(400, 400));
+        SquareCrop initial = view.crop;
+        view.doubleDown(160, 100);
+        ValueAnimator zoom = view.correction;
+        check(zoom != null && zoom.duration == 200 && view.crop == initial,
+                "M304 double tap jumped instead of starting a 200 ms anchored zoom");
+        view.event(2, 164);
+        view.event(1, 164);
+        check(view.correction == zoom, "second tap UP or below-slop motion canceled zoom");
+        double scaleStep = Math.pow(10, .2);
+        zoom.tick(.25f);
+        double expected = 400 / (1 + (scaleStep - 1) / 16);
+        check(Math.abs(view.crop.span - expected) < .001
+                        && Math.abs(view.crop.x + .3 * view.crop.span - 320) < .001,
+                "zoom did not ease source scale around the touched pixel");
+        zoom.finish();
+        check(view.correction == null && Math.abs(view.crop.span - 400 / scaleStep) < .001,
+                "zoom did not settle exactly at the next valid scale");
+
+        view.doubleDown(100, 100);
+        zoom = view.correction;
+        zoom.tick(.5f);
+        SquareCrop drawn = view.crop;
+        view.event(0, 100);
+        zoom.finish();
+        check(view.correction == null && view.crop == drawn,
+                "a superseded zoom moved a new contact");
+        view.event(3, 100);
+
+        view.doubleDown(100, 100);
+        zoom = view.correction;
+        zoom.tick(.5f);
+        view.event(2, 145);
+        drawn = view.crop;
+        zoom.finish();
+        check(view.correction == null && view.crop == drawn,
+                "a real drag waited for, or was replaced by, double-tap zoom");
+    }
+
+    static void coverDoubleTap() {
+        SquareCropReleaseProbe view = new SquareCropReleaseProbe(true, new SquareCrop(400, 400));
+        view.width = 240; // 20 px from each window edge to its square crop.
+        view.doubleDown(239, 100);
+        view.event(1, 239);
+        ValueAnimator zoom = view.correction;
+        check(zoom != null && zoom.duration == 200, "missing edge zoom");
+        zoom.finish();
+        ValueAnimator settle = view.correction;
+        check(settle != null && settle != zoom && settle.duration == 500 && view.crop.x + view.crop.span/2 > 400,
+                "edge zoom did not hand back to the original release correction");
+        SquareCrop chosen = view.coveredCrop();
+        check(chosen.x + chosen.span/2 <= 400.0001 && view.correction == null,
+                "Done exported the uncovered edge of a double tap");
+        settle.finish();
+        zoom.finish();
+        check(view.crop == chosen, "retired zoom changed Done output");
+
+        view = new SquareCropReleaseProbe(true, new SquareCrop(400, 400));
+        view.width = 240;
+        view.doubleDown(239, 100);
+        ValueAnimator tap = view.correction;
+        tap.tick(.5f);
+        chosen = view.coveredCrop();
+        check(chosen.x + chosen.span/2 <= 400.0001 && view.correction == null,
+                "Done left an uncovered image while the zoom was in progress");
+        tap.finish();
+        check(view.crop == chosen, "old zoom applied after mid-zoom Done");
+
+        ValueAnimator.enabled = false;
+        view = new SquareCropReleaseProbe(true, new SquareCrop(400, 400));
+        view.width = 240;
+        view.doubleDown(239, 100);
+        check(view.correction == null && view.crop.span < 300
+                        && view.crop.x + view.crop.span/2 <= 400.0001,
+                "reduced motion did not choose the covered target directly");
+        ValueAnimator.enabled = true;
+
+        view = new SquareCropReleaseProbe(true, new SquareCrop(1200, 100));
+        chosen = view.crop;
+        view.doubleDown(100, 100);
+        check(view.correction == null && view.crop == chosen,
+                "double tap zoomed an already tighter panorama out");
+        SquareCropReleaseProbe screen = new SquareCropReleaseProbe(false, SquareCrop.screen(400, 500, 200, 300));
+        double expected = screen.crop.doubleTap(0, 0).span;
+        screen.doubleDown(100, 100);
+        check(screen.correction == null && screen.crop.span == expected,
+                "M202's immediate double-tap path changed");
+    }
+
     public static void main(String[] args) {
+        if (args.length == 1 && "zoom".equals(args[0])) {
+            animatedDoubleTap();
+            return;
+        }
+        if (args.length == 1 && "cover-zoom".equals(args[0])) {
+            coverDoubleTap();
+            return;
+        }
         if (args.length > 0) {
             panoramaTwistBack("translate".equals(args[0]));
             return;

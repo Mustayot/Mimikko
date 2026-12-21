@@ -4,7 +4,10 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.Locale;
 import java.util.function.Consumer;
 
@@ -23,10 +26,20 @@ final class RosterReturnViewsProbe {
         final DateTimeFormatter fullDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL);
         final DateTimeFormatter monthLabel = DateTimeFormatter.ofPattern("uuuu,MM月", Locale.CHINA);
         final String[] labels = activity.getResources().getStringArray(R.array.roster_days);
-        final Pages weeks = new Pages(), dayPages = new Pages();
+        final Pages weeks = new Pages();
         final ViewPager days = new ViewPager();
-        boolean live = true;
-        boolean ownsWindow(View child) { return live && child.attached && child.focused && child.shown; }
+        final DayAdapter dayPages = new DayAdapter();
+        AlertDialog dialog = new AlertDialog(activity);
+        String snapshot = "old";
+        final BiConsumer<LinearLayout, LocalDate> rows = (container, date) -> {
+            TextView row = new TextView(activity);
+            row.setText(snapshot + " " + date);
+            container.addView(row);
+        };
+        Calendaring() { NotebookActions.secure(dialog); dialog.show(); }
+        String displayedRow() {
+            return ((TextView) ((ScrollView) days.currentPage).getContent().getChildAt(0)).text;
+        }
 $CALENDAR
     }
 
@@ -35,18 +48,32 @@ $CALENDAR
         void scrollToPosition(int index) { last = index; }
         Pages getAdapter() { return this; }
         void notifyDataSetChanged() { }
-        void refresh() { }
     }
 
-    static final class ViewPager extends View {
-        int current;
+    abstract static class PagerAdapter {
+        public abstract int getCount();
+        public abstract boolean isViewFromObject(View view, Object page);
+        public abstract Object instantiateItem(ViewGroup container, int position);
+        public abstract void destroyItem(ViewGroup container, int position, Object page);
+    }
+
+    static final class ViewPager extends ViewGroup {
+        int current = -1;
+        PagerAdapter adapter;
+        Object currentPage;
         SimpleOnPageChangeListener listener;
         static class SimpleOnPageChangeListener { public void onPageSelected(int index) { } }
-        void setAdapter(Pages adapter) { }
+        void setAdapter(PagerAdapter adapter) { this.adapter = adapter; }
         void addOnPageChangeListener(SimpleOnPageChangeListener listener) { this.listener = listener; }
         int getCurrentItem() { return current; }
         void setCurrentItem(int index, boolean animate) {
+            if (index == current) return;
+            if (index < 0 || index >= adapter.getCount()) throw new AssertionError("wrong day position");
+            if (currentPage != null) adapter.destroyItem(this, current, currentPage);
             current = index;
+            currentPage = adapter.instantiateItem(this, index);
+            if (children.size() != 1 || !adapter.isViewFromObject(children.get(0), currentPage))
+                throw new AssertionError("wrong page identity");
             if (listener != null) listener.onPageSelected(index);
         }
     }
@@ -112,20 +139,30 @@ $CALENDAR
         Calendaring cal = new Calendaring();
         cal.showDate();
         cal.bindDays();
+        require(cal.days.adapter.getCount() == 28);
+        require(cal.displayedRow().equals("old 2026-12-15"));
         require(cal.day.text.equals("15") && cal.month.text.equals("2026,12月") && cal.weekday.text.equals("周二"));
         cal.pages.browse(2);
         cal.today();
         require(cal.pages.week() == 2 && cal.pages.selected() == 2 && cal.days.current == 2);
         // Native ViewPager publishes selection before any scroll-idle notification.
+        Object firstPage = cal.days.currentPage;
         cal.days.setCurrentItem(27, true);
         require(cal.weeks.last == 3 && cal.day.text.equals("09") && cal.month.text.equals("2027,01月")
                 && cal.weekday.text.equals("周六"));
+        require(cal.displayedRow().equals("old 2027-01-09"));
+        Object page = cal.days.currentPage;
+        cal.snapshot = "new";
         cal.refresh();
         require(cal.pages.week() == 3 && cal.pages.selected() == 27);
+        require(cal.days.currentPage == page && cal.displayedRow().equals("new 2027-01-09"));
+        require(((TextView) ((ScrollView) firstPage).getContent().getChildAt(0)).text.equals("old 2026-12-15"));
         cal.today();
         require(cal.weeks.last == 0 && cal.days.current == 2 && cal.day.text.equals("15"));
+        require(cal.displayedRow().equals("new 2026-12-15"));
         cal.select(8, true);
         require(cal.pages.selected() == 8 && cal.days.current == 8 && cal.weeks.last == 1);
+        require(cal.displayedRow().equals("new 2026-12-21"));
         cal.days.listener.onPageSelected(7);
         require(cal.pages.selected() == 8 && cal.day.text.equals("21"));
         cal.days.focused = false;
@@ -135,7 +172,12 @@ $CALENDAR
         cal.days.focused = true;
         cal.restoreDay(true);
         require(cal.pages.selected() == 8 && cal.days.current == 8 && cal.day.text.equals("21"));
-        cal.live = false;
+        require(cal.displayedRow().equals("new 2026-12-21"));
+        cal.days.attached = false;
+        cal.days.setCurrentItem(12, true);
+        require(cal.pages.selected() == 8 && cal.day.text.equals("21"));
+        cal.days.attached = true;
+        cal.dialog.showing = false;
         cal.days.setCurrentItem(10, true);
         require(cal.pages.selected() == 8 && cal.day.text.equals("21"));
         System.out.println("Roster picker and linked date controls: " + assertions + " host checks passed");
@@ -314,9 +356,14 @@ class Button extends TextView {
     void setCompoundDrawablePadding(int value) { pad=value; }
     void setCompoundDrawablesRelative(Drawable left,Drawable top,Drawable right,Drawable bottom) { icon=top; }
 }
-class LinearLayout extends View {
-    static final int VERTICAL=1;
+class ViewGroup extends View {
     final List<View> children = new ArrayList<>();
+    void addView(View view) { children.add(view); }
+    void removeView(View view) { children.remove(view); }
+    void removeAllViews() { children.clear(); }
+}
+class LinearLayout extends ViewGroup {
+    static final int VERTICAL=1;
     static class LayoutParams {
         int left,right;
         LayoutParams(int w, int h, int weight) {}
@@ -330,7 +377,10 @@ class LinearLayout extends View {
     void addView(View view) { children.add(view); }
     void addView(View view, LayoutParams size) { view.layout = size; addView(view); }
 }
-final class ScrollView extends LinearLayout { ScrollView(Activity activity) { super(activity); } }
+final class ScrollView extends LinearLayout {
+    ScrollView(Activity activity) { super(activity); }
+    LinearLayout getContent() { return (LinearLayout) getChildAt(0); }
+}
 final class AlertDialog {
     static final int BUTTON_NEGATIVE=-2;
     final Activity activity;

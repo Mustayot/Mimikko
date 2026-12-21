@@ -83,7 +83,145 @@ final class ClassicHomeReturnOrderProbe {
         if (!pass) throw new AssertionError(message);
     }
 
+    /** Production performer, hit/frame, action selection and session; only output and time are peers. */
+    private static final class NightPage implements ClassicPerformer.Surface, ClassicPerformer.Speaker {
+        final Clock clock = new Clock();
+        final List<String> body = new ArrayList<>(), lip = new ArrayList<>(), voice = new ArrayList<>();
+        final ClassicPerformer performer;
+        final ClassicSession session;
+        ClassicPerformer.Presentation presented;
+        boolean touchSound, current = true;
+
+        NightPage(ClassicActionTiming timing, LocalTime local, long elapsed, boolean hasAwake) {
+            clock.now = elapsed;
+            List<ClassicActions.Row> rows = new ArrayList<>(Arrays.asList(nightRow("sleeping", 1),
+                    nightRow("sleep_idle", 1), nightRow("idle", 1)));
+            if (hasAwake) rows.add(nightRow("awake", 5));
+            ClassicActions actions = new ClassicActions(rows, "role", "zh", 1, "", new Random(1));
+            performer = new ClassicPerformer(actions, timing, clock, () -> local, () -> current,
+                    source -> source != ClassicPerformer.VoiceSource.TOUCH || touchSound, this, this);
+            session = new ClassicSession(performer, clock, () -> {});
+            performer.bind(session);
+        }
+
+        private static ClassicActions.Row nightRow(String name, int priority) {
+            return new ClassicActions.Row(name, "role", "zh", 1, "",
+                    new ClassicSession.Order(priority, 100, name, name, name, 0, 0));
+        }
+
+        void show() {
+            session.resume();
+            require(body.isEmpty() && voice.isEmpty(), "no pose scheduled a nighttime output");
+            ClassicHitAreas.Region face = ClassicHitAreas.Region.fromVertices(
+                    ClassicHitAreas.TAP, "tap_face", 2, 2, new float[]{-.3f, -.2f, .3f, .2f});
+            ClassicFrame owned = new ClassicFrame(new ClassicHitAreas(Collections.singletonList(face)),
+                    new float[]{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}, 200, 200);
+            presented.present(owned, () -> current);
+            clock.advance();
+        }
+
+        ClassicGesture.Hit faceHit() {
+            ClassicGesture gesture = ClassicGesture.begin(presented, 100, 100, 4);
+            return gesture == null ? null : gesture.up(presented);
+        }
+
+        boolean tapFace() {
+            ClassicGesture.Hit hit = faceHit();
+            return hit != null && performer.hit(hit);
+        }
+
+        void retire() {
+            current = false;
+            session.release();
+        }
+
+        @Override public void resume(ClassicPerformer.Presentation p) { presented = p; }
+        @Override public void pause() { }
+        @Override public void release() { }
+        @Override public void idle() { }
+        @Override public void body(String key, int in, int out, long start, int duration) {
+            require(current && start == clock.now, "stale body or reset order clock");
+            body.add(key);
+        }
+        @Override public void lip(String key, long start, int duration) {
+            require(current && start == clock.now, "stale lip or reset order clock");
+            lip.add(key);
+        }
+        @Override public void play(String key, long start, int duration, ClassicPerformer.VoiceSource source,
+                BooleanSupplier live) {
+            require(live.getAsBoolean() && start == clock.now, "speech acquired a retired window or another order clock");
+            voice.add(key);
+        }
+        @Override public void stop() { }
+    }
+
+    private static void nighttimeWakeAndReturn() {
+        ClassicActionTiming.NightHistory offer = new ClassicActionTiming.NightHistory();
+        LocalTime late = LocalTime.of(23, 30);
+        List<ClassicActionTiming.Band> bands = Collections.emptyList();
+        NightPage entry = new NightPage(new ClassicActionTiming(bands, offer), late, 1_000, true);
+        entry.show();
+        require(entry.body.equals(Collections.singletonList("sleeping")), "entry did not use sleeping");
+        entry.clock.now = 25_000;
+        require(entry.tapFace(), "live face hit did not reach the original nighttime route");
+        require(entry.body.equals(Arrays.asList("sleeping", "awake"))
+                && entry.lip.equals(Arrays.asList("sleeping", "awake"))
+                && entry.voice.equals(Collections.singletonList("sleeping")),
+                "touch speech-off did not leave the redirected body and lip independent");
+        entry.touchSound = true;
+        entry.performer.voicePolicyChanged();
+        require(entry.voice.size() == 1, "changing the setting replayed a silent wake");
+        Runnable oldIdle = entry.clock.task;
+        ClassicGesture.Hit oldHit = entry.faceHit();
+        require(oldHit != null, "retired control did not start with a real hit");
+        entry.retire();
+        entry.clock.now = 43_000;
+        require(!entry.performer.hit(oldHit), "queued face hit on a retired renderer was honored");
+        oldIdle.run();
+        require(entry.clock.task == null && entry.body.size() == 2 && entry.voice.size() == 1,
+                "retired activity kept its action queues");
+
+        NightPage inside = new NightPage(new ClassicActionTiming(bands, offer), late, 44_999, true);
+        inside.show();
+        require(inside.body.equals(Collections.singletonList("sleeping")),
+                "new window lost the exact preceding wake observation");
+        inside.retire();
+        NightPage threshold = new NightPage(new ClassicActionTiming(bands, offer), late, 45_000, true);
+        threshold.show();
+        require(threshold.body.equals(Collections.singletonList("sleep_idle")),
+                "sleep-idle boundary moved or stale input overwrote the preceding wake");
+        threshold.retire();
+
+        NightPage separateHome = new NightPage(new ClassicActionTiming(bands), late, 45_000, true);
+        separateHome.show();
+        require(separateHome.body.equals(Collections.singletonList("sleeping")), "an independent clock inherited M128");
+        separateHome.retire();
+
+        NightPage missingAwake = new NightPage(new ClassicActionTiming(bands, offer), late, 60_000, false);
+        missingAwake.show();
+        missingAwake.clock.now = 70_000;
+        require(!missingAwake.tapFace() && missingAwake.body.equals(Collections.singletonList("sleep_idle")),
+                "missing awake was substituted or touched the body");
+        missingAwake.retire();
+        NightPage afterMissing = new NightPage(new ClassicActionTiming(bands, offer), late, 89_999, false);
+        afterMissing.show();
+        require(afterMissing.body.equals(Collections.singletonList("sleeping")),
+                "valid wake request lost its history when no reviewed row was admitted");
+        afterMissing.retire();
+
+        NightPage day = new NightPage(new ClassicActionTiming(bands, offer), LocalTime.of(6, 0), 95_000, true);
+        day.show();
+        require(day.body.equals(Collections.singletonList("idle")), "daytime did not restore ordinary idle");
+        day.retire();
+        NightPage nextNight = new NightPage(new ClassicActionTiming(bands, offer), late, 450_000, true);
+        nextNight.show();
+        require(nextNight.body.equals(Collections.singletonList("sleeping")), "daytime idle did not clear the night history");
+        nextNight.retire();
+        System.out.println("M128 night actions: wake, mute, retired input, missing row, resume bounds and day reset passed");
+    }
+
     public static void main(String[] args) {
+        nighttimeWakeAndReturn();
         ClassicHomeReturnOrderProbe returning = new ClassicHomeReturnOrderProbe(true, "morning_resume");
         returning.show();
         returning.clock.advance(); // Idle can be dequeued before the first actual texture update.

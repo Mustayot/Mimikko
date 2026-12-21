@@ -46,26 +46,25 @@ final class ClassicHomePlayback {
             List<ClassicActionTiming.Band> schedule, boolean l3Activities,
             Consumer<BooleanSupplier> presented, Runnable released) {
         View view = surface.view();
-        return create(home, home.getContext(), surface, schedule, l3Activities,
+        return create(home, home.getContext(), surface, new ClassicActionTiming(schedule), l3Activities,
                 () -> home.canDispatchClassic(view), () -> home.canUseClassicTouch(view),
                 presented, released);
     }
 
     static ClassicHomePlayback createPage(Context context, PreparedSurface surface,
-            List<ClassicActionTiming.Band> schedule, boolean l3Activities, BooleanSupplier canPresent,
+            ClassicActionTiming timing, boolean l3Activities, BooleanSupplier canPresent,
             BooleanSupplier canTouch, Consumer<BooleanSupplier> presented, Runnable released) {
         // The original foreground view owns motion input, but not Home lifecycle or battery cues.
-        return create(null, context, surface, schedule, l3Activities, canPresent, canTouch,
+        return create(null, context, surface, timing, l3Activities, canPresent, canTouch,
                 presented, released);
     }
 
     private static ClassicHomePlayback create(HomeCompanion home, Context context, PreparedSurface surface,
-            List<ClassicActionTiming.Band> schedule, boolean l3Activities, BooleanSupplier canPresent,
+            ClassicActionTiming timing, boolean l3Activities, BooleanSupplier canPresent,
             BooleanSupplier canTouch, Consumer<BooleanSupplier> presented, Runnable released) {
         if (Looper.myLooper() != Looper.getMainLooper()) throw new IllegalStateException("UI only");
         ClassicPack pack = surface.pack();
         View view = surface.view();
-        ClassicActionTiming timing = new ClassicActionTiming(schedule);
         SharedPreferences settings = CompanionVoiceControls.preferences(context);
         Handler ui = new Handler(Looper.getMainLooper());
         ClassicSession.Timer clock = new ClassicSession.Timer() {

@@ -19,33 +19,49 @@ import java.time.YearMonth;
 import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /** Make-up has its own route. Only a confirmed missing date reaches the existing transaction. */
 final class MakeupDialog {
     private final MakeupCalendar calendar;
-    private final Consumer<Journal.Entry> submit;
+    private final BiConsumer<MakeupDialog, Journal.Entry> submit;
     private final AlertDialog dialog;
     private final ViewPager pages;
     private final Button previous, next;
-    private final TextView title;
-    private boolean active;
+    private final TextView title, notice;
+    private final Button refresh;
+    private boolean active, submitting;
+    private Runnable retryRead;
     private AlertDialog confirmation;
 
     MakeupDialog(Context context, Journal journal, String result, Runnable back,
             Consumer<Journal.Entry> submit) {
+        this(context, journal, result, null, back, (page, entry) -> page.leave(() -> submit.accept(entry)));
+    }
+
+    MakeupDialog(Context context, Journal journal, String result, YearMonth month, Runnable back,
+            BiConsumer<MakeupDialog, Journal.Entry> submit) {
         this.submit = submit;
         calendar = new MakeupCalendar(journal);
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
         LinearLayout box = column(builder.getContext());
         ScrollView scroll = new ScrollView(box.getContext());
         scroll.addView(box);
-        if (result != null) {
-            TextView receipt = new TextView(box.getContext());
-            receipt.setText(result);
-            box.addView(receipt);
-        }
         Context themed = box.getContext();
+        notice = new TextView(themed);
+        box.addView(notice);
+        caption(result);
+        refresh = new Button(themed);
+        refresh.setText(R.string.checkin_makeup_refresh);
+        refresh.setVisibility(View.GONE);
+        refresh.setOnClickListener(v -> {
+            if (!live() || retryRead == null || !v.isAttachedToWindow() || !v.hasWindowFocus()) return;
+            Runnable retry = retryRead;
+            checking();
+            retry.run();
+        });
+        box.addView(refresh);
         LinearLayout header = row(box);
         previous = button(header, "‹");
         previous.setContentDescription(themed.getString(R.string.journal_previous_month));
@@ -96,8 +112,10 @@ final class MakeupDialog {
         });
         previous.setOnClickListener(v -> step(-1, count));
         next.setOnClickListener(v -> step(1, count));
-        pages.setCurrentItem(count - 1, false);
-        header(count - 1, count, rowHeight);
+        int initial = month == null ? count - 1 : (int) Math.max(0,
+                Math.min(count - 1, ChronoUnit.MONTHS.between(calendar.first, month)));
+        pages.setCurrentItem(initial, false);
+        header(initial, count, rowHeight);
         dialog = builder.setTitle(R.string.journal_makeup_title).setView(scroll)
                 .setNegativeButton(R.string.check_in_back, (d, i) -> {
                     if (live()) leave(back);
@@ -136,8 +154,40 @@ final class MakeupDialog {
         return active && dialog.isShowing();
     }
 
+    YearMonth month() {
+        return calendar.first.plusMonths(pages.getCurrentItem());
+    }
+
+    void checking() {
+        submitting = true;
+        setRetry(null);
+        caption(notice.getContext().getString(R.string.checkin_makeup_checking));
+    }
+
+    void rejected() {
+        submitting = false;
+        setRetry(null);
+        caption(notice.getContext().getString(R.string.journal_changed));
+    }
+
+    void retryRefresh(Runnable action) {
+        caption(notice.getContext().getString(R.string.checkin_makeup_unconfirmed));
+        setRetry(action);
+    }
+
+    private void caption(String message) {
+        notice.setText(message);
+        notice.setVisibility(message == null ? View.GONE : View.VISIBLE);
+    }
+
+    private void setRetry(Runnable action) {
+        retryRead = action;
+        refresh.setVisibility(action == null ? View.GONE : View.VISIBLE);
+    }
+
     private void retire() {
         active = false;
+        retryRead = null;
         AlertDialog old = confirmation;
         confirmation = null;
         if (old != null) old.dismiss();
@@ -193,7 +243,7 @@ final class MakeupDialog {
     }
 
     private void confirm(LocalDate date, Journal.Entry entry) {
-        if (!live() || confirmation != null) return;
+        if (!live() || submitting || confirmation != null) return;
         Context context = pages.getContext();
         confirmation = new AlertDialog.Builder(context)
                 .setMessage(context.getString(R.string.journal_confirm_makeup,
@@ -201,7 +251,10 @@ final class MakeupDialog {
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d, i) -> {
                     if (live() && confirmation == d && confirmation.isShowing()) {
-                        leave(() -> submit.accept(entry));
+                        AlertDialog accepted = confirmation;
+                        confirmation = null;
+                        accepted.dismiss();
+                        submit.accept(this, entry);
                     }
                 })
                 .setOnDismissListener(d -> {

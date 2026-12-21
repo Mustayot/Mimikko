@@ -104,7 +104,10 @@ DOUBLES = {
             public boolean attached = true, focused = true;
             public boolean isAttachedToWindow() { return attached; }
             public boolean hasWindowFocus() { return focused; }
-            public boolean isShown() { return true; }
+            public static final int VISIBLE = 0, GONE = 8;
+            public int visibility = VISIBLE;
+            public void setVisibility(int visibility) { this.visibility = visibility; }
+            public boolean isShown() { return visibility == VISIBLE; }
             public boolean requestFocus() { return true; }
             public void setContentDescription(String value) {}
             public void measure(int width, int height) {}

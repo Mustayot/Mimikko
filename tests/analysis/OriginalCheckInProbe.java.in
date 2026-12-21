@@ -56,12 +56,17 @@ final class OriginalCheckInProbe {
         final JournalDialogs journal = new JournalDialogs(context, v -> {}, v -> {});
         AlertDialog dialog;
         OriginalCheckInBoard checkInBoard;
-        boolean idle = true, defer;
+        boolean idle = true, defer, failNextRun;
         Runnable pending;
         boolean idle() { return idle; }
         <T> void run(Supplier<T> work, Consumer<T> ready) { run(work, ready, () -> {}); }
         <T> void run(Supplier<T> work, Consumer<T> ready, Runnable failed) {
-            Runnable send = () -> ready.accept(work.get());
+            Runnable send = () -> {
+                if (failNextRun) {
+                    failNextRun = false;
+                    failed.run();
+                } else ready.accept(work.get());
+            };
             if (defer) pending = send; else send.run();
         }
         /* PANEL ENTRY */
@@ -287,8 +292,46 @@ final class OriginalCheckInProbe {
                 "retired result acted on the replacement board");
     }
 
+    void resumeAfterMakeupFailure() {
+        require(openCheckIn(), "ordinary entry failed");
+        AlertDialog board = panel.dialog;
+        click(button(board, R.string.checkin_makeup));
+        AlertDialog month = AlertDialog.latest;
+        ViewPager pages = pager(month.root);
+        click(find(month.root, "‹"));
+        View january = pages.children.get(0);
+        Button date = find(january.children.get(january.children.size() - 1), "31");
+        require(date != null && date.enabled, "missing actionable January 31");
+        click(date);
+        AlertDialog consent = AlertDialog.latest;
+        panel.defer = true;
+        consent.positive.accept(consent, 0);
+        Runnable write = panel.pending;
+        require(write != null && month.isShowing() && board.isShowing() && pages.getCurrentItem() == 0,
+                "pending makeup lost its January calendar");
+        consent.positive.accept(consent, 0);
+        click(date);
+        require(panel.pending == write, "unanswered makeup accepted another submit");
+        panel.defer = false;
+        panel.failNextRun = true;
+        write.run();
+        require(month.isShowing() && pages.getCurrentItem() == 0 && panel.store.writes == 0,
+                "failed makeup left the browsed month");
+        click(date);
+        AlertDialog retry = AlertDialog.latest;
+        require(retry != consent && retry.isShowing(), "failure cannot be retried from the same month's entry");
+        retry.positive.accept(retry, 0);
+        AlertDialog fresh = AlertDialog.latest;
+        require(fresh != month && fresh.isShowing() && board.isShowing()
+                && pager(fresh.root).getCurrentItem() == 1 && panel.store.writes == 1,
+                "verified success did not refresh to the donor's latest month");
+        back(fresh);
+        require(board.isShowing(), "makeup retry lost the board");
+    }
+
     public static void main(String[] args) {
         new OriginalCheckInProbe().test();
+        new OriginalCheckInProbe().resumeAfterMakeupFailure();
         new OriginalCheckInProbe().shareResult(false);
         new OriginalCheckInProbe().shareResult(true);
         new OriginalCheckInProbe().rejectHiddenOrWrongReceipt(false);

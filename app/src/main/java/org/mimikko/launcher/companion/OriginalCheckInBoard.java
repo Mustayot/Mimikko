@@ -18,6 +18,7 @@ import android.widget.Toast;
 import com.android.launcher3.R;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.function.Consumer;
 
 /** M223: the ordinary board remains mounted below its child, unlike the local mission fixture. */
@@ -52,6 +53,7 @@ final class OriginalCheckInBoard {
     };
     private Journal journal;
     private MakeupDialog calendar;
+    private MakeupAttempt makeupAttempt;
     private long generation;
     private boolean busy, observingClock;
     private String receipt;
@@ -123,6 +125,7 @@ final class OriginalCheckInBoard {
         }
         generation++;
         busy = false;
+        makeupAttempt = null;
         child.close();
         if (calendar != null) calendar.close();
         calendar = null;
@@ -139,7 +142,7 @@ final class OriginalCheckInBoard {
         today.setEnabled(available);
         today.setOnClickListener(v -> {
             if (available && journal == snapshot && journal.eligible(entry)) {
-                enter(v, ticket -> stamp(ticket, entry, false));
+                enter(v, ticket -> stampToday(ticket, entry));
             }
         });
         status.setText(receipt == null ? context.getString(R.string.checkin_offline) :
@@ -168,6 +171,7 @@ final class OriginalCheckInBoard {
     private void idle() {
         busy = false;
         generation++;
+        makeupAttempt = null;
         calendar = null;
         if (origin != null) origin.requestFocus();
         origin = null;
@@ -203,24 +207,86 @@ final class OriginalCheckInBoard {
     }
 
     private void makeup(long ticket, String result) {
+        showMakeup(ticket, result, null);
+    }
+
+    private void showMakeup(long ticket, String result, YearMonth month) {
         if (!owns(ticket)) return;
-        calendar = new MakeupDialog(context, journal, result, () -> back(ticket),
-                entry -> stamp(ticket, entry, true));
+        if (calendar != null) calendar.close();
+        calendar = new MakeupDialog(context, journal, result, month, () -> back(ticket),
+                (page, entry) -> startMakeup(ticket, page, entry));
         calendar.show();
     }
 
-    private void stamp(long ticket, Journal.Entry entry, boolean fromCalendar) {
+    private static final class MakeupAttempt {
+        final MakeupDialog page;
+        final Journal.Entry entry;
+        StampResult response;
+        int read;
+
+        MakeupAttempt(MakeupDialog page, Journal.Entry entry) {
+            this.page = page;
+            this.entry = entry;
+        }
+
+        boolean dateMatches() {
+            return response != null && response.entry != null && response.entry.kind == Journal.Kind.STAMP
+                    && response.entry.target == entry.target;
+        }
+    }
+
+    private boolean ownsMakeup(long ticket, MakeupAttempt attempt) {
+        return owns(ticket) && calendar == attempt.page && makeupAttempt == attempt;
+    }
+
+    private void startMakeup(long ticket, MakeupDialog page, Journal.Entry entry) {
+        if (!owns(ticket) || calendar != page || makeupAttempt != null) return;
+        MakeupAttempt attempt = new MakeupAttempt(page, entry);
+        makeupAttempt = attempt;
+        page.checking();
+        data.stamp(entry, false, response -> {
+            if (!ownsMakeup(ticket, attempt) || attempt.response != null) return;
+            attempt.response = response;
+            checkMakeup(ticket, attempt);
+        }, () -> {
+            if (ownsMakeup(ticket, attempt) && attempt.response == null) rejectMakeup(attempt);
+        });
+    }
+
+    private void checkMakeup(long ticket, MakeupAttempt attempt) {
+        if (!ownsMakeup(ticket, attempt)) return;
+        int read = ++attempt.read;
+        data.refresh(updated -> {
+            if (!ownsMakeup(ticket, attempt) || attempt.read != read) return;
+            journal = updated;
+            makeupAttempt = null;
+            boolean recorded = attempt.dateMatches() && updated.stamped.contains(attempt.entry.target);
+            String result = recorded ? attempt.response.description : context.getString(R.string.journal_changed);
+            bind(result);
+            // The reference selects the latest month after a confirmed success, not after failure.
+            showMakeup(ticket, result, recorded ? null : attempt.page.month());
+        }, () -> {
+            if (!ownsMakeup(ticket, attempt) || attempt.read != read) return;
+            ++attempt.read;
+            if (attempt.dateMatches()) attempt.page.retryRefresh(() -> checkMakeup(ticket, attempt));
+            else rejectMakeup(attempt);
+        });
+    }
+
+    private void rejectMakeup(MakeupAttempt attempt) {
+        makeupAttempt = null;
+        attempt.page.rejected();
+    }
+
+    private void stampToday(long ticket, Journal.Entry entry) {
         if (!owns(ticket)) return;
         // A committed write is not rolled back on exit; stale completions cannot reopen a route.
-        data.stamp(entry, !fromCalendar, result -> {
+        data.stamp(entry, true, result -> {
             if (!owns(ticket)) return;
             data.refresh(updated -> {
                 if (!owns(ticket)) return;
                 journal = updated;
-                if (fromCalendar) {
-                    bind(result.description);
-                    makeup(ticket, result.description);
-                } else if (result.entry != null && result.entry.kind == Journal.Kind.STAMP
+                if (result.entry != null && result.entry.kind == Journal.Kind.STAMP
                         && result.entry.target == entry.target && updated.stamped.contains(entry.target)) {
                     bind(result.description);
                     checkedIn(ticket, LocalDate.ofEpochDay(entry.target));

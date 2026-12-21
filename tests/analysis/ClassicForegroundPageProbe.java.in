@@ -726,6 +726,16 @@ final class ClassicForegroundPageProbe {
         for (ClassicWardrobeEntry.Row row : ClassicWardrobeEntry.Row.values()) {
             check(!entry.offersAppearanceActions(row), "private cold role gained a shared selection action " + row);
         }
+        cold.cover();
+        cold.present();
+        ClassicHomePlayback reopened = ClassicHomePlayback.last;
+        check(cold.visit.profileEntry().currentProfile() == null && cold.fallback.visibility == View.VISIBLE,
+                "replacement cold window projected the previous frame before its own checks");
+        reopened.presented.accept(() -> true);
+        ClassicReadiness.frameCheck.result.accept(false);
+        check(cold.visit.profileEntry().currentProfile() == null && cold.fallback.visibility == View.VISIBLE
+                && reopened.surface.released == 1 && ClassicReadiness.current == shared
+                && ClassicReadiness.writes == 0, "a failed replacement record check left stale private profile data");
         cold.done();
 
         for (int outcome=0; outcome<9; outcome++) {

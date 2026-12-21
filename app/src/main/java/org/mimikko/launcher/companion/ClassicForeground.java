@@ -115,7 +115,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private ClassicReadiness.Snapshot admitted;
     private ColdLoad coldLoad;
     private ClassicReadiness.ColdSelection coldSelection;
-    private boolean coldChecked, coldFrameAdmitted;
+    private boolean coldChecked, coldFrameAdmitted, coldProfileVerified;
     private AlertDialog choiceDialog;
     private ClassicWardrobeEntry.Owner chooserOwner;
     private Selection selection;
@@ -369,14 +369,15 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         // The child dialog covers this Activity; focus loss retires the GL window, not
         // the admitted role. Stop/detach/destroy and an obsolete snapshot still retire it.
         if (!currentSource()) return null;
-        return source.cold() ? (coldFrameAdmitted ? coldSelection.binding : null) : source.snapshot.wardrobe();
+        return source.cold() ? (!failed && coldProfileVerified ? coldSelection.binding : null)
+                : source.snapshot.wardrobe();
     }
 
     public void start() { started = true; update(); }
     public void resume() { resumed = true; update(); }
     public void focus(boolean windowFocused) { focused = windowFocused; update(); }
-    public void pause() { resumed = false; update(); }
-    public void stop() { started = false; update(); }
+    public void pause() { resumed = false; coldProfileVerified = false; update(); }
+    public void stop() { started = false; coldProfileVerified = false; update(); }
 
     public void destroy() {
         closed = true;
@@ -413,6 +414,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             Slot lost = slot;
             lost.frame = null;
             admitted = null;
+            coldProfileVerified = false;
             lost.playback.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             unavailable.setVisibility(View.VISIBLE);
             awaitFrame(lost);
@@ -456,6 +458,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         }
         if (!currentSource()) {
             admitted = null;
+            coldProfileVerified = false;
             dismissChoice();
             cancelSelection(selection, false);
             stopSlot();
@@ -513,6 +516,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     }
 
     private void mountSlot(ClassicReadiness.Prepared binding, Selection change) {
+        coldProfileVerified = false; // A new cold window must recheck before projecting this selection.
         Slot candidate = new Slot();
         candidate.change = change;
         slot = candidate;
@@ -596,6 +600,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                 return;
             }
             coldFrameAdmitted = true;
+            coldProfileVerified = true;
             showFrame(candidate, proof);
             candidate.playback.refreshPresentation();
         });

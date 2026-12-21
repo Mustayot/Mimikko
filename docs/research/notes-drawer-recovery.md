@@ -195,7 +195,24 @@ bidirectionally; the fix changes anchors, not character order. Editing,
 splitting and reopening paragraphs retains the existing stored alignment.
 A trailing empty paragraph records the requested style and receives an
 alignment span when text is entered, without inserting visible or hidden
-characters. Native layout, caret motion and paired official 2.7.6 are NOT_RUN.
+characters.
+
+[Verified, platform source + host] The projection uses public
+[StaticLayout paragraph direction](https://developer.android.com/reference/android/text/StaticLayout#getParagraphDirection(int))
+for the current editable content, with the same first-strong LTR fallback
+as the field. It does not guess from Java's bidi base level or an SDK
+threshold. The [API 35 source](https://android.googlesource.com/platform/prebuilts/fullsdk/sources/+/refs/heads/androidx-core-location-altitude-release/android-35/android/text/MeasuredParagraph.java)
+contains both legacy and flagged migrated paths. The migrated path (also
+present in Android 16) neutralizes embedded block separators for bidi
+measurement, so digits + CR or U+2029 + Hebrew can acquire an RTL base;
+the legacy path doesn't do this normalization. The app delegates to the
+platform rather than doing either transformation itself. The
+[host probe](../../tests/ci/test_note_paragraph_alignment.py) models both
+outputs, with both pastes failing against the raw Java bidi projection on
+the migrated path. It checks adjacent LF boundaries, all three alignment
+choices, literal content and save/reopen encoding. Native layout and still
+pending device checks include real paste/IME, caret motion, performance
+on long notes and paired official 2.7.6; all are NOT_RUN.
 
 ### Focus-owned formatting (M252)
 

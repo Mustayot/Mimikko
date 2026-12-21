@@ -6,6 +6,8 @@ import android.text.InputFilter;
 import android.text.InputType;
 import android.text.Layout;
 import android.text.Spanned;
+import android.text.StaticLayout;
+import android.text.TextDirectionHeuristics;
 import android.text.TextWatcher;
 import android.text.style.AlignmentSpan;
 import android.text.style.CharacterStyle;
@@ -18,7 +20,6 @@ import android.widget.EditText;
 
 import com.android.launcher3.R;
 
-import java.text.Bidi;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -188,26 +189,34 @@ final class NoteField extends EditText {
             i = end;
         }
         int line = 0;
+        StaticLayout directions = null;
         for (int i = 0; i < draft.text.length(); ) {
             int newline = draft.text.indexOf('\n', i);
             int end = newline == -1 ? draft.text.length() : newline + 1;
-            Layout.Alignment direction = paragraphAlignment(draft.block(line++), draft.text, i, end);
+            int alignment = draft.block(line++);
+            Layout.Alignment direction = Layout.Alignment.ALIGN_CENTER;
+            if (alignment != NoteDocument.CENTER) {
+                if (directions == null) {
+                    // Measure the same current text as the editable layout, which may not
+                    // have reflowed yet. Do not guess the platform's bidi behavior from
+                    // Java's Bidi or an SDK level (e.g. an embedded CR isn't always a break).
+                    // Width affects wrapping, not the measured paragraph direction.
+                    directions = StaticLayout.Builder.obtain(editable, 0, editable.length(),
+                                    getPaint(), 1 << 20)
+                            .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)
+                            .build();
+                }
+                boolean rtl = directions.getParagraphDirection(directions.getLineForOffset(i))
+                        == Layout.DIR_RIGHT_TO_LEFT;
+                direction = (alignment == NoteDocument.RIGHT) != rtl
+                        ? Layout.Alignment.ALIGN_OPPOSITE : Layout.Alignment.ALIGN_NORMAL;
+            }
             if (direction != Layout.Alignment.ALIGN_NORMAL) {
                 apply(editable, new AlignmentSpan.Standard(direction), i, end);
             }
             i = end;
         }
         if (selectionChanged != null) selectionChanged.run();
-    }
-
-    private static Layout.Alignment paragraphAlignment(int alignment, String text, int start, int end) {
-        if (alignment == NoteDocument.CENTER) return Layout.Alignment.ALIGN_CENTER;
-        // Public AlignmentSpan values are relative. Preserve the donor's physical L/R
-        // without hidden enum constants or rewriting the note with bidi control characters.
-        boolean rightToLeft = !new Bidi(text.substring(start, end),
-                Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).baseIsLeftToRight();
-        boolean physicalRight = alignment == NoteDocument.RIGHT;
-        return physicalRight != rightToLeft ? Layout.Alignment.ALIGN_OPPOSITE : Layout.Alignment.ALIGN_NORMAL;
     }
 
     private void apply(Editable editable, Object span, int start, int end) {

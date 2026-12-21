@@ -204,6 +204,38 @@ Priority 2: P9 and M147, #13. [verified] The L3 service page binds a vertical re
 
 [unverified] L1 defaults and visual fidelity remain open. See [runtime probes and missing content](../../app/README.md#widget-and-card-runtime-record). The separate development controls are not P9 providers.
 
+### Reveal the daily card and open its local reader (P9.1-0 → M242/M249)
+
+[Verified, L3 static] The [type 1 provider](../../reference/source/com/mimikko/mimikkoui/information_feature/function/dailyshare/DailyShareCardProvider.java)
+owns the full-width daily card. [DailyShareView.bi](../../reference/source/com/mimikko/mimikkoui/information_feature/function/dailyshare/DailyShareView.java)
+flips the front on its first tap and requests data; a tap on the back calls
+the [presenter](../../reference/source/com/mimikko/mimikkoui/information_feature/function/dailyshare/b.java).
+Only a resolved article ID opens M242. The presenter compares Shanghai civil
+days on refresh and flips old backs to the front.
+
+[Provisional] From **Services → Daily share**, tap the front to reveal
+today's existing offline-edition passage. Tap the revealed card to read that
+exact passage in a private Activity above the same Services task. Returning
+on the same day keeps a still-bound card revealed; rebind/recycle resets it.
+A later Shanghai day clears the old face on focus or attach. If the day
+changes with Services still visible, a tap reveals the new passage without
+opening the previous one. An open reader does not change at midnight;
+toolbar and system Back return to the calling task. No card-state write.
+
+The reader labels the offline source and requires a separate explicit text
+Share action. It offers only the displayed existing passage through Android's
+chooser; reveal, open, cancel, resume or Back do not share. Original articles,
+character covers, flip animation, web reader, share experience and backend
+remain missing. No new passage, permission, media or account access.
+
+[Verified, host] The [P9 probe](../../tests/ci/test_my_assistant_entry.py) uses
+the real binding, card, catalog, reader and share callbacks with clock and
+Android doubles. The predecessor failed the first-reveal control. The probe
+covers both presentation profiles, denied launch, stale/recycled rows,
+Shanghai midnight, exactly selected passage, owner close/reopen, Back and
+chooser failure/return/one payload. Installed Android task behavior, focus,
+layout, chooser delivery and paired official 2.7.6 are **NOT_RUN**.
+
 ### Customize the current Services page (M147)
 
 **PROVISIONAL #13/#33, L3 static.** The [original entry and activity](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/cardedit/ServiceCardEditActivity.java)

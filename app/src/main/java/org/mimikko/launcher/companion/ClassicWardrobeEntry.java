@@ -28,8 +28,11 @@ public interface ClassicWardrobeEntry {
     /** Display a committed value even when no alternative can be selected. Never an ID or a trial. */
     default String currentLabel(Row row) { return null; }
 
-    /** The originating Home can edit; a read-only foreground projection cannot. */
+    /** Home may additionally offer status and preparation when no original is ready. */
     default boolean offersAppearanceActions() { return true; }
+
+    /** Other owners can authorize an individual role action without borrowing Home. */
+    default boolean offersAppearanceActions(Row row) { return offersAppearanceActions(); }
 
     /** Only offer a voice change with named, prepared alternatives for this look. */
     default boolean hasVoiceChoices(Row row) { return false; }

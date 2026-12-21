@@ -68,6 +68,7 @@ final class ClassicForegroundPageProbe {
             ClassicReadiness.pending = null;
             ClassicReadiness.configured = false;
             ClassicReadiness.coldLoad = null;
+            ClassicReadiness.frameCheck = null;
             ClassicReadiness.lastColor = null;
             ClassicReadiness.lastOutfit = null;
             ClassicReadiness.lastVoice = null;
@@ -695,8 +696,9 @@ final class ClassicForegroundPageProbe {
         ClassicReadiness.ColdLoad read = ClassicReadiness.coldLoad;
         check(read != null && cold.mount.children.isEmpty() && cold.binding.calls == 0,
                 "cold visit did not request the exact persisted original, or mounted too early");
-        ClassicReadiness.current = new ClassicReadiness.Snapshot(cold.binding);
-        read.complete.accept(ClassicReadiness.current);
+        ClassicReadiness.Snapshot shared = ClassicReadiness.current;
+        ClassicReadiness.ColdSelection exact = new ClassicReadiness.ColdSelection(shared, cold.binding);
+        read.complete.accept(exact);
         check(cold.binding.calls == 1 && cold.ready.classic == null && cold.mount.children.size() == 1
                 && cold.fallback.visibility == View.VISIBLE && cold.visit.profileEntry().currentProfile() == null,
                 "verified record still requires a dedicated first frame and may not mount Home");
@@ -704,9 +706,26 @@ final class ClassicForegroundPageProbe {
         drawn.presented.accept(() -> false);
         check(cold.fallback.visibility == View.VISIBLE && cold.visit.profileEntry().currentProfile() == null,
                 "a non-current frame supplied the cold profile");
+        check(!drawn.active.getAsBoolean() && !drawn.touch.getAsBoolean(),
+                "cold role could play or react before the sealed frame");
         drawn.presented.accept(() -> true);
-        check(cold.fallback.visibility == View.GONE && cold.visit.profileEntry().currentProfile() != null
-                && ClassicReadiness.writes == 0, "own held first frame did not admit the existing role read-only");
+        check(ClassicReadiness.frameCheck != null && ClassicReadiness.frameCheck.selection == exact
+                && cold.fallback.visibility == View.VISIBLE && cold.visit.profileEntry().currentProfile() == null
+                && !drawn.active.getAsBoolean() && !drawn.touch.getAsBoolean(),
+                "held proof alone exposed the cold role before its owned selection recheck");
+        ClassicReadiness.frameCheck.result.accept(true);
+        ClassicWardrobeEntry entry = cold.visit.profileEntry();
+        cold.binding.catalog.offered = true;
+        cold.binding.catalog.hasAlternative = true;
+        cold.binding.voiceRow = ClassicWardrobeEntry.Row.LANGUAGE;
+        check(cold.fallback.visibility == View.GONE && entry.currentProfile() != null
+                && ClassicReadiness.current == shared && ClassicReadiness.writes == 0
+                && drawn.active.getAsBoolean() && drawn.touch.getAsBoolean() && drawn.refreshes == 1
+                && cold.visit.positionResetAction() == null,
+                "verified held frame did not admit the private role, or changed Home/reset");
+        for (ClassicWardrobeEntry.Row row : ClassicWardrobeEntry.Row.values()) {
+            check(!entry.offersAppearanceActions(row), "private cold role gained a shared selection action " + row);
+        }
         cold.done();
 
         for (int outcome=0; outcome<9; outcome++) {
@@ -720,12 +739,12 @@ final class ClassicForegroundPageProbe {
                 check(guard.token == null && read == null, "ordinary/omitted/visible unadmitted Home gained cold preparation");
             } else {
                 check(read != null, "could not start guarded cold attempt");
-                ClassicReadiness.Snapshot verified = new ClassicReadiness.Snapshot(guard.binding);
+                ClassicReadiness.ColdSelection verified = new ClassicReadiness.ColdSelection(
+                        ClassicReadiness.current, guard.binding);
                 if (outcome == 4) guard.cover();
                 if (outcome == 5) guard.mount.expire();
                 if (outcome == 6) guard.ready.attached = false;
                 if (outcome == 7) SystemClock.now += ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS;
-                ClassicReadiness.current = verified;
                 read.complete.accept(outcome == 3 ? null : verified);
                 if (outcome == 8) {
                     ClassicHomePlayback beforeFrame = ClassicHomePlayback.last;
@@ -748,7 +767,35 @@ final class ClassicForegroundPageProbe {
         }
     }
 
+    private static void rejectColdHeldHandoff() {
+        for (int outcome=0; outcome<4; outcome++) {
+            Fixture visit = cold(true);
+            launchCold(visit);
+            visit.present();
+            ClassicReadiness.Snapshot shared = ClassicReadiness.current;
+            ClassicReadiness.coldLoad.complete.accept(new ClassicReadiness.ColdSelection(shared, visit.binding));
+            ClassicHomePlayback playback = ClassicHomePlayback.last;
+            boolean[] live = {true};
+            playback.presented.accept(() -> live[0]);
+            ClassicReadiness.FrameCheck checking = ClassicReadiness.frameCheck;
+            check(checking != null && visit.fallback.visibility == View.VISIBLE,
+                    "test missed the private held-frame recheck");
+            if (outcome == 0) visit.cover();
+            if (outcome == 1) live[0] = false;
+            if (outcome == 2) ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
+            ClassicReadiness.Snapshot expectedShared = ClassicReadiness.current;
+            checking.result.accept(outcome != 3);
+            check(checking.cancelled && playback.surface.released == 1 && visit.mount.children.isEmpty()
+                    && visit.fallback.visibility == View.VISIBLE && visit.visit.profileEntry().currentProfile() == null
+                    && !playback.active.getAsBoolean() && !playback.touch.getAsBoolean()
+                    && ClassicReadiness.current == expectedShared && ClassicReadiness.writes == 0,
+                    "old holder, expired frame, concurrent Home or changed record exposed the private presentation");
+            visit.done();
+        }
+    }
+
     public static void main(String... args) {
+        rejectColdHeldHandoff();
         coldDedicatedRole();
         placement();
         desktopHideKeepsDedicatedEntry();
@@ -881,15 +928,32 @@ class ClassicReadiness {
     static boolean configured;
     static boolean hasOriginalSource() { return configured; }
     static ColdLoad coldLoad;
+    static class ColdSelection {
+        final Snapshot epoch;
+        final ClassicWardrobe.Binding binding;
+        ColdSelection(Snapshot epoch, ClassicWardrobe.Binding binding) { this.epoch=epoch; this.binding=binding; }
+    }
     static class ColdLoad implements Request {
-        final Consumer<Snapshot> complete;
+        final Consumer<ColdSelection> complete;
         boolean cancelled;
-        ColdLoad(Consumer<Snapshot> complete) { this.complete=complete; }
+        ColdLoad(Consumer<ColdSelection> complete) { this.complete=complete; }
         public void cancel() { cancelled=true; }
     }
-    static Request prepareSelectedForeground(Activity page, Consumer<Snapshot> complete) {
+    static class FrameCheck implements Request {
+        final ColdSelection selection;
+        final Consumer<Boolean> result;
+        boolean cancelled;
+        FrameCheck(ColdSelection selection, Consumer<Boolean> result) { this.selection=selection; this.result=result; }
+        public void cancel() { cancelled=true; }
+    }
+    static FrameCheck frameCheck;
+    static Request prepareSelectedForeground(Activity page, Consumer<ColdSelection> complete) {
         return coldLoad = new ColdLoad(complete);
     }
+    static Request verifySelectedForeground(ColdSelection selection, Consumer<Boolean> result) {
+        return frameCheck = new FrameCheck(selection,result);
+    }
+    static boolean currentColdSelection(ColdSelection selection) { return selection != null && current == selection.epoch; }
     static Snapshot current(){ return current; }
     static Trial pending;
     static int writes;
@@ -1143,6 +1207,8 @@ class ClassicHomePlayback {
     void holdPresentation(){surface.events.add("hold");}
     void acceptPresentation(BooleanSupplier proof){if(proof.getAsBoolean())surface.events.add("accept");}
     void voicePolicyChanged(){}
+    int refreshes;
+    void refreshPresentation(){refreshes++;}
     Runnable foregroundPositionReset(){return () -> surface.resetWrites++;}
 }
 class ClassicSession {

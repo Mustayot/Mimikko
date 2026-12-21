@@ -92,10 +92,28 @@ public final class ClassicReadiness {
         return Process.STATE.prepare(() -> ClassicRuntime.load(app), callback);
     }
 
-    /** Verify the persisted selection off UI even when the normal preparation snapshot is cached. */
-    static Request prepareSelectedForeground(Context context, Consumer<Snapshot> callback) {
+    /** Local cold preparation never borrows or publishes the shared Home snapshot. */
+    static Request prepareSelectedForeground(Context context, Consumer<ColdSelection> callback) {
         Context app = context.getApplicationContext();
         return Process.STATE.prepareSelected(() -> ClassicRuntime.load(app), callback);
+    }
+
+    static Request verifySelectedForeground(ColdSelection selection, Consumer<Boolean> callback) {
+        return Process.STATE.verifySelected(selection, callback);
+    }
+
+    static boolean currentColdSelection(ColdSelection selection) {
+        return selection != null && selection.epoch == current();
+    }
+
+    static final class ColdSelection {
+        private final Snapshot epoch;
+        final ClassicWardrobe.Binding binding;
+
+        private ColdSelection(Snapshot epoch, ClassicWardrobe.Binding binding) {
+            this.epoch = epoch;
+            this.binding = binding;
+        }
     }
 
     static void failed(Snapshot snapshot) { Process.STATE.failed(snapshot); }
@@ -200,29 +218,46 @@ public final class ClassicReadiness {
             return ticket;
         }
 
-        Request prepareSelected(Loader loader, Consumer<Snapshot> callback) {
-            Ticket verified = new Ticket(callback::accept);
-            Request preparation = prepare(loader, snapshot -> {
-                ClassicWardrobe.Binding binding = snapshot.wardrobe();
-                if (binding == null) {
-                    verified.deliver(null);
-                    return;
-                }
-                worker.execute(() -> {
-                    boolean retained;
-                    try {
-                        retained = binding.stillStoredSelection();
-                    } catch (IOException | RuntimeException | LinkageError unavailable) {
-                        retained = false;
+        Request prepareSelected(Loader loader, Consumer<ColdSelection> callback) {
+            return readSelected(current, loader, callback);
+        }
+
+        Request verifySelected(ColdSelection selection, Consumer<Boolean> callback) {
+            return readSelected(selection.epoch, () -> selection.binding, checked -> callback.accept(checked != null));
+        }
+
+        // A cold read has its own ticket and only observes shared generations. Even a default
+        // returned by the loader, or a valid result after cancellation, cannot publish to Home.
+        private Request readSelected(Snapshot epoch, Loader loader, Consumer<ColdSelection> callback) {
+            ColdReply reply = new ColdReply();
+            if (epoch != current) {
+                ui.execute(() -> { if (!reply.cancelled) callback.accept(null); });
+                return reply;
+            }
+            worker.execute(() -> {
+                if (reply.cancelled) return;
+                ColdSelection result = null;
+                try {
+                    Prepared prepared = loader.load();
+                    if (prepared instanceof ClassicWardrobe.Binding) {
+                        ClassicWardrobe.Binding binding = (ClassicWardrobe.Binding) prepared;
+                        if (binding.stillStoredSelection()) result = new ColdSelection(epoch, binding);
                     }
-                    boolean matched = retained;
-                    ui.execute(() -> verified.deliver(matched && current == snapshot ? snapshot : null));
+                } catch (IOException | RuntimeException | LinkageError unavailable) {
+                    // A verify-only failure grants nothing and does not change shared readiness.
+                }
+                ColdSelection checked = result;
+                ui.execute(() -> {
+                    if (!reply.cancelled) callback.accept(current == epoch ? checked : null);
                 });
             });
-            return () -> {
-                verified.cancel();
-                preparation.cancel();
-            };
+            return reply;
+        }
+
+        private static final class ColdReply implements Request {
+            volatile boolean cancelled;
+
+            @Override public void cancel() { cancelled = true; }
         }
 
         private void finish(Batch batch, Snapshot snapshot) {

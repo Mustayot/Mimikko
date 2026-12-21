@@ -50,16 +50,19 @@ The maintained app keeps the existing hot handoff for previously presented
 Home roles. A deliberate floating Assistant tap can also open a cold
 dedicated visit while Home is hidden, for the explicitly configured local
 debug provider only. The existing catalog/receipt checks still prepare the
-selected role; an off-UI comparison with its unchanged private selection
-record rejects the catalog default when there is no saved record and
-rejects stale, changed or malformed records. This does not create a source,
-write a selection, mount Home, or introduce a public provider.
+selected role privately; an off-UI comparison with its unchanged private
+selection record rejects the catalog default and stale, missing or malformed
+records. No cold result publishes shared Home/Setup readiness, even on
+success. Cold preparation cannot change the role behind Home settings or
+overwrite a concurrently prepared Home binding.
 
-The separate page retains its fallback and exposes no cold role profile
-until its own held first-frame gate succeeds. Cover, detachment, Back or
-timeout retires only this visit's preparation, and obsolete results
-cannot mount a surface. If there is no eligible selection the four
-ordinary routes remain available without a character.
+The dedicated view retains its fallback and exposes no cold role, touch
+or speech until its own held first-window proof and the second off-UI
+exact record check both remain current. Cover, detachment, Back and
+timeouts retire only this visit. A proved cold visit keeps its profile
+read-only and has no role/outfit/voice chooser or role position-reset
+authority. Existing hot visits still have their normal controls. The
+four routes remain available without an eligible saved original.
 
 The [native entry and owner probe](../../tests/ci/test_classic_foreground_page.py)
 uses the actual floating launch method and foreground owner with Android

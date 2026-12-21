@@ -85,7 +85,9 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         Selection change;
         ClassicHomePlayback playback;
         Runnable deadline;
-        BooleanSupplier frame;
+        long frameStartedAt;
+        BooleanSupplier frame, pendingColdFrame;
+        ClassicReadiness.Request coldVerification;
     }
 
     private static final class Selection {
@@ -112,6 +114,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private Slot slot;
     private ClassicReadiness.Snapshot admitted;
     private ColdLoad coldLoad;
+    private ClassicReadiness.ColdSelection coldSelection;
     private boolean coldChecked, coldFrameAdmitted;
     private AlertDialog choiceDialog;
     private ClassicWardrobeEntry.Owner chooserOwner;
@@ -135,7 +138,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         }
     }
 
-    /** M128's M122 child can change its own qualified role, outfit, color or voice. */
+    /** The hot M128 profile owns its qualified choices; the private cold view stays read-only. */
     public ClassicWardrobeEntry profileEntry() {
         return new ClassicWardrobeEntry() {
             @Override public Profile currentProfile() {
@@ -181,7 +184,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
 
     private ClassicWardrobe.Binding admittedBinding() {
         ClassicWardrobe.Binding binding = profileBinding();
-        return !failed && binding != null && admitted == source.snapshot ? binding : null;
+        return !failed && binding != null && !source.cold() && admitted == source.snapshot ? binding : null;
     }
 
     private boolean canSwitchRole() {
@@ -347,6 +350,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
 
     /** Capture a reset only from the live admitted surface before opening the profile. */
     public Runnable positionResetAction() {
+        if (source != null && source.cold()) return null;
         Slot current = slot;
         if (current == null || current.frame == null || !owns(current) || !current.frame.getAsBoolean()) {
             return null;
@@ -364,7 +368,8 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private ClassicWardrobe.Binding profileBinding() {
         // The child dialog covers this Activity; focus loss retires the GL window, not
         // the admitted role. Stop/detach/destroy and an obsolete snapshot still retire it.
-        return currentSource() && (!source.cold() || coldFrameAdmitted) ? source.snapshot.wardrobe() : null;
+        if (!currentSource()) return null;
+        return source.cold() ? (coldFrameAdmitted ? coldSelection.binding : null) : source.snapshot.wardrobe();
     }
 
     public void start() { started = true; update(); }
@@ -426,19 +431,26 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     }
 
     private boolean currentSource() {
-        return ownsVisit() && source.snapshot != null && source.snapshot == ClassicReadiness.current()
-                && (!source.cold() || coldFrameAdmitted || source.coldAllowed());
+        if (!ownsVisit()) return false;
+        if (source.cold()) return ClassicReadiness.currentColdSelection(coldSelection)
+                && (coldFrameAdmitted || source.coldAllowed());
+        return source.snapshot != null && source.snapshot == ClassicReadiness.current();
     }
 
     private boolean owns(Slot candidate) { return slot == candidate && window(); }
+
+    private boolean mayPlay(Slot candidate) {
+        return owns(candidate) && candidate.change == null
+                && (!source.cold() || (candidate.frame != null && candidate.frame.getAsBoolean()));
+    }
 
     private void update() {
         if (source != null && source.cold() && !coldFrameAdmitted) {
             if (!source.coldAllowed()) {
                 cancelColdPreparation(false);
                 coldChecked = true;
-                source.snapshot = null;
-            } else if (source.snapshot == null) {
+                coldSelection = null;
+            } else if (coldSelection == null) {
                 updateColdPreparation();
             }
         }
@@ -452,7 +464,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             stopSlot();
         } else if (slot == null) {
             Selection pending = selection;
-            if (pending == null) mountSlot(source.snapshot.prepared, null);
+            if (pending == null) mountSlot(source.cold() ? coldSelection.binding : source.snapshot.prepared, null);
             else if (pending.returned) mountSlot(pending.trial.prepared(), pending);
         }
     }
@@ -473,14 +485,13 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             cancelColdPreparation(false);
             return;
         }
-        ClassicReadiness.Request request = ClassicReadiness.prepareSelectedForeground(activity, snapshot -> {
+        ClassicReadiness.Request request = ClassicReadiness.prepareSelectedForeground(activity, prepared -> {
             if (coldLoad != attempt) return;
             boolean live = coldWindow() && SystemClock.elapsedRealtime() - attempt.startedAt
                     < ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS;
             cancelColdPreparation(false);
-            if (live && snapshot != null && snapshot.wardrobe() != null
-                    && snapshot == ClassicReadiness.current()) {
-                source.snapshot = snapshot;
+            if (live && ClassicReadiness.currentColdSelection(prepared)) {
+                coldSelection = prepared;
                 update();
             }
         });
@@ -527,8 +538,8 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                 throw new IllegalArgumentException("Foreground pack does not match the original binding");
             }
             candidate.playback = ClassicHomePlayback.createPage(activity, surface, binding.schedule(),
-                    binding.l3Activities(), () -> owns(candidate) && candidate.change == null,
-                    () -> owns(candidate) && candidate.change == null && CompanionDisplayControls.allowsTouch(settings),
+                    binding.l3Activities(), () -> mayPlay(candidate),
+                    () -> mayPlay(candidate) && CompanionDisplayControls.allowsTouch(settings),
                     proof -> visible(candidate, proof), () -> mount.post(() -> fail(candidate)));
             candidate.playback.holdPresentation();
             view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
@@ -549,6 +560,10 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
 
     private void visible(Slot candidate, BooleanSupplier proof) {
         if (!owns(candidate) || !proof.getAsBoolean()) return;
+        if (source.cold()) {
+            verifyColdFrame(candidate, proof);
+            return;
+        }
         Selection change = candidate.change;
         if (change != null) {
             if (selection != change || change.base != source.snapshot) return;
@@ -563,13 +578,44 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             candidate.change = null;
         }
         admitted = source.snapshot;
-        if (source.cold()) coldFrameAdmitted = true;
+        showFrame(candidate, proof);
+        if (change != null) mount.announceForAccessibility(activity.getString(change.announcement));
+    }
+
+    private void verifyColdFrame(Slot candidate, BooleanSupplier proof) {
+        if (candidate.pendingColdFrame != null) return;
+        candidate.pendingColdFrame = proof;
+        ClassicReadiness.ColdSelection exact = coldSelection;
+        ClassicReadiness.Request verification = ClassicReadiness.verifySelectedForeground(exact, matches -> {
+            if (slot != candidate || candidate.pendingColdFrame != proof) return;
+            clearColdVerification(candidate);
+            if (!matches || exact != coldSelection || !owns(candidate) || !proof.getAsBoolean()
+                    || SystemClock.elapsedRealtime() - candidate.frameStartedAt
+                    >= ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS) {
+                fail(candidate);
+                return;
+            }
+            coldFrameAdmitted = true;
+            showFrame(candidate, proof);
+            candidate.playback.refreshPresentation();
+        });
+        if (candidate.pendingColdFrame == proof) candidate.coldVerification = verification;
+        else verification.cancel();
+    }
+
+    private void clearColdVerification(Slot candidate) {
+        ClassicReadiness.Request verification = candidate.coldVerification;
+        candidate.pendingColdFrame = null;
+        candidate.coldVerification = null;
+        if (verification != null) verification.cancel();
+    }
+
+    private void showFrame(Slot candidate, BooleanSupplier proof) {
         clearDeadline(candidate);
         candidate.frame = proof;
         candidate.playback.acceptPresentation(proof);
         candidate.playback.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         unavailable.setVisibility(View.GONE);
-        if (change != null) mount.announceForAccessibility(activity.getString(change.announcement));
     }
 
     private void fail(Slot candidate) {
@@ -586,6 +632,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     // Every native window must produce its own frame. Draws while it is missing do not
     // extend the wait, and a callback retained from an older wait cannot fail a new one.
     private boolean awaitFrame(Slot candidate) {
+        if (source.cold()) candidate.frameStartedAt = SystemClock.elapsedRealtime();
         Runnable expiry = new Runnable() {
             @Override public void run() {
                 if (slot != candidate || candidate.deadline != this) return;
@@ -611,6 +658,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         slot = null;
         unavailable.setVisibility(View.VISIBLE);
         clearDeadline(previous);
+        clearColdVerification(previous);
         if (previous.playback == null) return;
         View view = previous.playback.view;
         view.setVisibility(View.INVISIBLE);

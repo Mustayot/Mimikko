@@ -104,8 +104,8 @@ final class ReviewedClassicCatalogProbe {
         return state.current();
     }
 
-    private static ClassicReadiness.Snapshot reopenSelected(ClassicReadiness.State state, Context context) {
-        ClassicReadiness.Snapshot[] value = {null};
+    private static ClassicReadiness.ColdSelection reopenSelected(ClassicReadiness.State state, Context context) {
+        ClassicReadiness.ColdSelection[] value = {null};
         state.prepareSelected(() -> ClassicRuntime.load(context), verified -> value[0] = verified);
         return value[0];
     }
@@ -238,6 +238,11 @@ final class ReviewedClassicCatalogProbe {
         Path selected = root.resolve("classic-selection");
         check(reopenSelected(first, context) == null && !Files.exists(selected),
                 "the reviewed but unsaved catalog default entered the cold dedicated path");
+        ClassicReadiness.State isolatedDefault = process();
+        ClassicReadiness.Snapshot unprepared = isolatedDefault.current();
+        check(reopenSelected(isolatedDefault, context) == null && isolatedDefault.current() == unprepared
+                && !unprepared.ready && !Files.exists(selected),
+                "refused cold default published a Home readiness/reset target");
         ClassicReadiness.Trial cancelled = choose(first, context, start);
         check(first.commit(cancelled, () -> false) == null && !Files.exists(selected),
                 "Trial without qualifying first frame wrote selection");
@@ -257,43 +262,79 @@ final class ReviewedClassicCatalogProbe {
         String savedChoice = Files.readString(selected);
         int mountsBeforeCold = ClassicGles.mounts;
         ClassicReadiness.State dedicated = process();
-        ClassicReadiness.Snapshot coldDedicated = reopenSelected(dedicated, context);
-        check(coldDedicated == dedicated.current() && coldDedicated != null
-                && "role2".equals(coldDedicated.wardrobe().appearance().servant)
+        ClassicReadiness.Snapshot unchanged = dedicated.current();
+        ClassicReadiness.ColdSelection coldDedicated = reopenSelected(dedicated, context);
+        check(dedicated.current() == unchanged && !unchanged.ready && coldDedicated != null
+                && "role2".equals(coldDedicated.binding.appearance().servant)
                 && ClassicGles.mounts == mountsBeforeCold && Files.readString(selected).equals(savedChoice),
-                "dedicated verifier did not use the exact saved original or mounted/wrote it");
+                "private verified cold role published Home readiness, mounted or wrote state");
+        boolean[] secondProof = {false};
+        dedicated.verifySelected(coldDedicated, matched -> secondProof[0] = matched);
+        check(secondProof[0] && dedicated.current() == unchanged, "exact held-record recheck was not local");
         Files.delete(selected);
-        check(reopenSelected(dedicated, context) == null && !Files.exists(selected),
-                "cached verified role survived deletion of its exact selected record");
+        dedicated.verifySelected(coldDedicated, matched -> secondProof[0] = matched);
+        check(!secondProof[0] && !Files.exists(selected) && dedicated.current() == unchanged,
+                "deleted record let a previously verified cold selection through its held test");
         Files.writeString(selected, savedChoice.lines().findFirst().orElseThrow().replace(":role2:", ":role1:"));
-        check(reopenSelected(dedicated, context) == null
-                && !Files.readString(selected).equals(savedChoice),
-                "cached role overrode a different present selected record");
+        dedicated.verifySelected(coldDedicated, matched -> secondProof[0] = matched);
+        check(!secondProof[0] && dedicated.current() == unchanged && !Files.readString(selected).equals(savedChoice),
+                "a different present record allowed the old held candidate");
         Files.writeString(selected, "malformed");
-        check(reopenSelected(dedicated, context) == null && "malformed".equals(Files.readString(selected)),
-                "damaged private selection granted an entry or was overwritten");
+        check(reopenSelected(dedicated, context) == null && "malformed".equals(Files.readString(selected))
+                && dedicated.current() == unchanged, "damaged private selection affected shared readiness");
         Files.writeString(selected, savedChoice);
+        BuildConfig.DEBUG = false;
+        check(reopenSelected(dedicated, context) == null && dedicated.current() == unchanged,
+                "ordinary build prepared a cold original or changed Home");
+        BuildConfig.DEBUG = true;
+
         java.util.ArrayDeque<Runnable> work = new java.util.ArrayDeque<>(), ui = new java.util.ArrayDeque<>();
         ClassicReadiness.State retired = new ClassicReadiness.State(work::add, ui::add);
-        int[] transferred = {0};
+        ClassicReadiness.Snapshot beforeRetire = retired.current();
+        int[] cancelledCallbacks = {0};
         ClassicReadiness.Request pending = retired.prepareSelected(() -> ClassicRuntime.load(context),
-                ignored -> transferred[0]++);
-        work.remove().run(); // Existing worker prepares the pinned pack.
-        ui.remove().run(); // Handshake dispatches a separate saved-record check.
+                ignored -> cancelledCallbacks[0]++);
         work.remove().run();
         pending.cancel();
-        ui.remove().run(); // Completion was already queued before the owner retired.
-        check(transferred[0] == 0 && Files.readString(selected).equals(savedChoice),
-                "retired dedicated request delivered an already verified selection");
-        retired.prepareSelected(() -> ClassicRuntime.load(context), changed -> {
-            check(changed == null, "old verified selection crossed generation retirement");
-            transferred[0]++;
-        });
-        ui.remove().run(); // The cache will send its current snapshot.
+        ui.remove().run();
+        check(cancelledCallbacks[0] == 0 && retired.current() == beforeRetire && !beforeRetire.ready
+                && Files.readString(selected).equals(savedChoice),
+                "retired cold verification delivered or published an already queued selection");
+
+        ClassicReadiness.ColdSelection[] privateCandidate = {null};
+        retired.prepareSelected(() -> ClassicRuntime.load(context), candidate -> privateCandidate[0] = candidate);
         work.remove().run();
-        retired.failed(retired.current());
-        ui.remove().run(); // The saved record alone cannot make an obsolete snapshot current.
-        check(transferred[0] == 1, "generation change did not finish the owned request");
+        ui.remove().run();
+        check(privateCandidate[0] != null && retired.current() == beforeRetire,
+                "owned cold read could not yield a private candidate");
+        boolean[] coldHeldPassed = {true};
+        retired.verifySelected(privateCandidate[0], matched -> coldHeldPassed[0] = matched);
+        retired.prepare(() -> ClassicRuntime.load(context), original -> {});
+        work.remove().run(); // Cold record check.
+        work.remove().run(); // Legitimate ordinary Home preparation.
+        Runnable heldResult = ui.remove();
+        ui.remove().run(); // Home publishes its own exact result before the delayed cold callback.
+        ClassicReadiness.Snapshot homePublished = retired.current();
+        check(homePublished != beforeRetire && homePublished.isPreparedOriginal()
+                && "role2".equals(homePublished.wardrobe().appearance().servant),
+                "concurrent Home control did not publish independently");
+        heldResult.run();
+        check(!coldHeldPassed[0] && retired.current() == homePublished
+                && Files.readString(selected).equals(savedChoice),
+                "cold held result overwrote/rolled back Home or ignored its new generation");
+
+        ClassicReadiness.State simultaneous = new ClassicReadiness.State(work::add, ui::add);
+        simultaneous.prepareSelected(() -> ClassicRuntime.load(context), candidate -> privateCandidate[0] = candidate);
+        simultaneous.prepare(() -> ClassicRuntime.load(context), prepared -> {});
+        work.remove().run();
+        work.remove().run();
+        Runnable firstColdResult = ui.remove();
+        ui.remove().run();
+        ClassicReadiness.Snapshot otherHome = simultaneous.current();
+        firstColdResult.run();
+        check(privateCandidate[0] == null && otherHome.ready
+                && simultaneous.current() == otherHome && Files.readString(selected).equals(savedChoice),
+                "a concurrent legitimate Home load was replaced or bypassed by stale cold preparation");
         Files.writeString(root.resolve("classic-verified-work/classic-2_7_6/role2/default/line.ogg"), "bogus");
         reject(context, "Damaged original media accepted on cold reopen");
         check(Files.readString(selected).startsWith("classic-2_7_6:role2:"), "Bad pack rewrote saved selection");

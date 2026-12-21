@@ -38,7 +38,8 @@ final class ShortcutSelection {
     }
 
     private void appendDistinct(Pin pin) {
-        if (find(pin.id) < 0 && fits(-1, pin)) ordered.add(pin);
+        // Reading a valid pin is not an edit. Preserve capacity overflow for explicit repair.
+        if (find(pin.id) < 0) ordered.add(pin);
     }
 
     // The slot following this tile; a tile never crosses a four-cell row.
@@ -54,6 +55,20 @@ final class ShortcutSelection {
     }
 
     int occupied() { return packed(ordered); }
+
+    boolean fitsCapacity() { return occupied() <= CAPACITY; }
+
+    /** Only the fitting prefix is mounted. The rest remains reserved in pins() and encode(). */
+    List<Pin> placedPins() {
+        int used = 0;
+        List<Pin> result = new ArrayList<>();
+        for (Pin pin : ordered) {
+            used = nextSlot(used, ShortcutPresets.span(pin.id));
+            if (used > CAPACITY) break;
+            result.add(pin);
+        }
+        return Collections.unmodifiableList(result);
+    }
 
     boolean canPin(Pin pin) { return fits(find(pin.id), pin); }
 

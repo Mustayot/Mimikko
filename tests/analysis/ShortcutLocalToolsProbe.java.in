@@ -350,6 +350,85 @@ $ACCEPTS_ENTRY
         System.out.println("P6 Today exact default, edit/reopen, scoped M145, and retired launch controls passed");
     }
 
+    private static void importedOverflowJourney() {
+        String key = "home.shortcut-order.v1";
+        String imported = String.join("\n", "wallpaper", "schedule", "bangumi", "today_bangumi", "qq",
+                "bilibili", "system_settings", "wangyi_music", "taobao", "weibo", "weixin", "b612",
+                "shouer_settings", "my_servant", "eyeshield");
+        String withoutToday = imported.replace("today_bangumi\n", "");
+        var home = new Launcher();
+        var live = pool(home);
+
+        // An already-rendered, exact local shortcut must not launch from the overflow suffix.
+        home.prefs.values.put(key, "eyeshield");
+        var previousEye = find(live.pinned(), "eyeshield");
+        home.prefs.values.put(key, imported);
+        var panel = new Dialog(home, live);
+        var today = find(panel.pinned, "today_bangumi");
+        expect(panel.pinned.stream().noneMatch(item -> item.preset.id.equals("eyeshield"))
+                && !live.launch(panel.tile(), previousEye) && home.intents == 0,
+                "overflow reservation acquired a visible or launchable fifth-row slot");
+        var edit = live.draft(today);
+        expect(edit != null, "ordinary editor did not open for the admitted Today slot");
+        edit.cancel();
+        expect(live.finish(edit) == ShortcutDraft.Result.NO_CHANGE && home.prefs.writes == 0
+                && imported.equals(home.prefs.values.get(key)), "open or Cancel rewrote imported order");
+        expect(live.draft(null) == null, "an overfull menu offered Add");
+        expect(live.remove(today) == HomeShortcutPool.Removal.SAVED && home.prefs.writes == 1,
+                "explicit removal of the wide tile did not repair the menu");
+        expect(withoutToday.equals(home.prefs.values.get(key)),
+                "wide removal lost the last imported reservation that now fits");
+        var reopened = new Dialog(home, pool(home));
+        expect(find(reopened.pinned, "eyeshield").target().equals("local:eyeshield"),
+                "previously clipped reservation did not return on a cold menu read");
+        expect(reopened.pinned.stream().noneMatch(item -> item.preset.id.equals("today_bangumi")),
+                "repaired import resurrected its removed Today pin");
+        expect(!live.launch(panel.tile(), today) && home.intents == 0,
+                "stale click launched the slot removed in the repair");
+
+        var rejected = new Launcher();
+        String stillInvalid = imported + "\nqq_music\naiqiyi\ntim";
+        rejected.prefs.values.put(key, stillInvalid);
+        var over = pool(rejected);
+        expect(over.remove(find(over.pinned(), "today_bangumi")) != HomeShortcutPool.Removal.SAVED
+                && rejected.prefs.writes == 0 && stillInvalid.equals(rejected.prefs.values.get(key)),
+                "one edit committed an order that still exceeds sixteen packed spans");
+
+        var reordered = new Launcher();
+        reordered.prefs.values.put(key, imported);
+        var repair = pool(reordered);
+        expect(repair.move(find(repair.pinned(), "today_bangumi"), -1)
+                && imported.replace("bangumi\ntoday_bangumi", "today_bangumi\nbangumi")
+                        .equals(reordered.prefs.values.get(key)) && reordered.prefs.writes == 1,
+                "an exact reorder could not repair the wrap while retaining the tail");
+        expect(find(pool(reordered).pinned(), "eyeshield").activity == null,
+                "reorder lost the capacity reservation");
+
+        var release = new Launcher();
+        var cleanup = pool(release);
+        release.prefs.values.put(key, "wallpaper\nqq_music");
+        var oldOffer = cleanup.unavailable();
+        expect(oldOffer.count() == 1, "real unavailable reservation was not offered");
+        String movedToOverflow = imported + "\nqq_music";
+        release.prefs.values.put(key, movedToOverflow);
+        expect(cleanup.unavailable().count() == 8,
+                "overflow local/app reservations appeared in the unavailable removal offer");
+        expect(!cleanup.releaseUnavailable(oldOffer) && movedToOverflow.equals(release.prefs.values.get(key))
+                && release.prefs.writes == 0, "outdated offer removed a now-clipped reservation");
+
+        var modern = new Launcher();
+        String allUnits = withoutToday + "\nqq_music\naiqiyi";
+        modern.prefs.values.put(key, allUnits);
+        var full = pool(modern);
+        expect(full.draft(null) == null && full.remove(find(full.pinned(), "wallpaper"))
+                == HomeShortcutPool.Removal.SAVED, "valid full unit-only edits regressed");
+        expect(allUnits.substring("wallpaper\n".length()).equals(modern.prefs.values.get(key))
+                && find(pool(modern).pinned(), "eyeshield").activity == null,
+                "valid modern order changed beyond the explicit removal");
+        System.out.println("P6 imported overflow: no open/Cancel write, exact remove and reorder repair, "
+                + "oversized save/launch/release rejection, modern full order and cold recovery passed");
+    }
+
     private static HomeShortcutPool pool(Launcher home) {
         return new HomeShortcutPool(home, Collections::emptyList, app -> null, app -> false,
                 home.ownerMenu::openAssistantShortcut, home.ownerMenu::openWallpaperShortcut);
@@ -366,6 +445,7 @@ $ACCEPTS_ENTRY
         wallpaperJourney();
         bangumiJourney();
         todayJourney();
+        importedOverflowJourney();
         // A previously edited pool never acquires Wallpaper implicitly on upgrade.
         home.prefs.values.put("home.shortcut-order.v1", "schedule");
         expect(pool.pinned().size() == 1 && pool.pinned().get(0).preset.id.equals("schedule"),

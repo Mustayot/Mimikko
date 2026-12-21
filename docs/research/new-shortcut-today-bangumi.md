@@ -110,3 +110,16 @@ scrolls when there is not room for all rows. Old Quick Menu, network,
 Broadcast shortcut, M145 data sources and existing stored orders are
 unchanged. Installed gestures, TalkBack/focus, visual fidelity and paired
 2.7.6 remain NOT_RUN.
+
+### Capacity reservations from imported orders
+
+Reading a distinct, valid pin never drops it just because the stored order
+now wraps beyond the fourth row. The fitting prefix alone may be rendered,
+launched or offered for unavailable-app release; a capacity-clipped pin is
+not an unavailable app. The full stored order still owns edit admission.
+Open and Cancel write nothing. A deliberate removal or reorder that makes
+the complete order fit saves every surviving pin; an edit that leaves it
+over capacity does not commit. The ordinary host regression starts with
+the synthetic 15-pin/17-span order and checks both repair paths, unrelated
+pin retention on cold reopen, a larger still-invalid order and unchanged
+launch/release behavior. Device and official evidence remain NOT_RUN.

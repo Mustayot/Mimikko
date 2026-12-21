@@ -192,7 +192,7 @@ final class HomeShortcutPool {
         // The donor editor counts configured slots, including catalog entries without a launchable
         // app. Its virtual Add cell is not itself a shortcut. Do not project or reseed the order.
         if (state.size() == 1) return Removal.LAST;
-        if (!state.remove(expected.preset.id)) return Removal.STALE;
+        if (!state.remove(expected.preset.id) || !state.fitsCapacity()) return Removal.STALE;
         save(state);
         return Removal.SAVED;
     }
@@ -245,7 +245,8 @@ final class HomeShortcutPool {
         ShortcutSelection state = state();
         List<Item<AppInfo>> shown = projection().pinned(state);
         List<ShortcutSelection.Pin> missing = new ArrayList<>();
-        for (ShortcutSelection.Pin pin : state.pins()) {
+        // A clipped, otherwise valid reservation is not an unavailable app.
+        for (ShortcutSelection.Pin pin : state.placedPins()) {
             if (selectedSlot(shown, pin.id) == null) missing.add(pin);
         }
         return new ReleasePlan(missing);
@@ -254,14 +255,16 @@ final class HomeShortcutPool {
     boolean releaseUnavailable(ReleasePlan offer) {
         ShortcutSelection state = state();
         List<Item<AppInfo>> shown = projection().pinned(state);
+        List<ShortcutSelection.Pin> placed = state.placedPins();
         boolean changed = false;
         for (ShortcutSelection.Pin offered : offer.pins) {
-            if (selectedSlot(shown, offered.id) == null) {
+            if (placed.contains(offered) && selectedSlot(shown, offered.id) == null) {
                 changed |= state.removeIfUnchanged(offered);
             }
         }
-        if (changed) save(state);
-        return changed;
+        if (!changed || !state.fitsCapacity()) return false;
+        save(state);
+        return true;
     }
 
     boolean launch(View view, Item<AppInfo> expected) {

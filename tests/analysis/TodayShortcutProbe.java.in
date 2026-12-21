@@ -63,9 +63,9 @@ final class TodayShortcutProbe {
         local.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai"));
         check(ShortcutTileSpec.todayCover(local) == 1, "local midnight/timezone did not change cover");
         var drag = new ShortcutDragOrder<>(new ArrayList<>(nearWrap), 0);
-        check(!drag.move(0, 3, trial -> ShortcutSelection.read(null, trial).size() == trial.size())
+        check(!drag.move(0, 3, trial -> ShortcutSelection.read(null, trial).occupied() <= ShortcutSelection.CAPACITY)
                 && drag.preview().equals(nearWrap), "overfull drag altered its preview");
-        check(drag.move(0, 1, trial -> ShortcutSelection.read(null, trial).size() == trial.size())
+        check(drag.move(0, 1, trial -> ShortcutSelection.read(null, trial).occupied() <= ShortcutSelection.CAPACITY)
                 && drag.finish(true).get(1).equals(WIDE), "valid drag after a rejected move was lost");
         System.out.println("Today selection/draft/cold packing, preview and day controls: " + checks);
     }

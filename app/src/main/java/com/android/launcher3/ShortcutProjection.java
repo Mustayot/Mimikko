@@ -56,7 +56,7 @@ final class ShortcutProjection<T> {
     List<Item<T>> pinned(ShortcutSelection state) {
         List<Item<T>> result = new ArrayList<>();
         Set<String> used = new HashSet<>();
-        for (ShortcutSelection.Pin pin : state.pins()) {
+        for (ShortcutSelection.Pin pin : state.placedPins()) {
             Item<T> item = resolve(pin);
             if (item != null && used.add(item.target())) result.add(item);
         }

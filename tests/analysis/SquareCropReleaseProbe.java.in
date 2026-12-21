@@ -115,10 +115,12 @@ public final class SquareCropReleaseProbe {
         SquareCrop.Drag pair = new SquareCrop.Drag();
         SquareCrop pan = new SquareCrop(900,300);
         pan = pair.move(pan, 0, -.25, 0, 1, .25, 0, false);
-        pan = pair.move(pan, 0, -.15, -.15, 1, .15, .15, false);
+        pan = pair.move(pan, 0, -.05, -.15, 1, .25, .15, false);
         SquareCrop fit = pan.covered();
         check(pan.span > fit.span && Math.abs(fit.span - 300/Math.sqrt(2)) < .001,
                 "pinch/twist must publish only the covered projection");
+        check(Math.abs(pan.x-450) > 10 && Math.abs(fit.x-450) < .001 && Math.abs(fit.y-150) < .001,
+                "undersized rotated picture was not recentered in both axes before scaling");
 
         SquareCropReleaseProbe theme=new SquareCropReleaseProbe(false,SquareCrop.screen(400,400,200,200));
         theme.event(0,100);

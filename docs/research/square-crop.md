@@ -55,7 +55,8 @@ sampling pixels.
 crop from Mine, panning/pinching/twisting now previews the live gesture
 without clamping every pointer step to the crop frame. A released pose that
 does not cover the frame returns to a covered projection using the two
-cubic curves. A new contact continues from the last drawn frame and
+cubic curves. If translation alone can cover the frame it nudges only
+as needed; if the image is too small it centers both axes before scaling. A new contact continues from the last drawn frame and
 retires the old animation. Android's disabled-motion mode, canceled touch,
 lost focus and viewport retirement settle immediately. Done samples only
 the fully covered projection even during motion. The distinct M202

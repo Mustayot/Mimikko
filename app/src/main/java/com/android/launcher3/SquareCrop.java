@@ -74,6 +74,12 @@ final class SquareCrop {
     /** Never publish the transient uncovered gesture pose to an editor or bitmap export. */
     SquareCrop covered() {
         SquareCrop fit = new SquareCrop(width, height, frameX, frameY, x, y, span, angle, 0, 0, true);
+        if (fit.span < span) {
+            // When translation alone cannot fill the frame, Durban centers
+            // the image before applying the necessary scale correction.
+            return new SquareCrop(width, height, frameX, frameY, width / 2.0, height / 2.0,
+                    fit.span, angle, 0, 0, true);
+        }
         return x == fit.x && y == fit.y && span == fit.span ? this : fit;
     }
 

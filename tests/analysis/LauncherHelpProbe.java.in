@@ -6,47 +6,83 @@ final class LauncherHelpProbe {
     static class R {
         static class layout { static int launcher_help = 1; }
         static class id {
-            static int launcher_help_title = 0, launcher_help_back = 1, launcher_help_feedback = 2;
+            static int launcher_help_title = 0, launcher_help_back = 1, launcher_help_feedback = 2,
+                    launcher_help_home = 3, launcher_help_details = 4, launcher_help_use = 5,
+                    launcher_help_default = 6, launcher_help_description = 7, launcher_help_open_tools = 8,
+                    launcher_help_open_home_settings = 9;
         }
-        static class string { static int tool_unavailable; }
+        static class string {
+            static int tool_unavailable=1, home_unavailable=2, desktop_bottom_help=3, discover_guide=4,
+                    discover_default_home=5, discover_guide_body=6, discover_default_body=7;
+        }
     }
-    static class Bundle {}
+    static class Bundle {
+        final java.util.Map<String, Integer> data = new java.util.HashMap<>();
+        int getInt(String key) { return getInt(key, 0); }
+        int getInt(String key, int fallback) { return data.getOrDefault(key, fallback); }
+        void putInt(String key, int value) { data.put(key, value); }
+    }
     static class Context {}
     static final int VISIBLE = 0, INVISIBLE = 4, GONE = 8;
     static class View {
-        boolean shown = true, focus = true;
+        static final int VISIBLE = 0, GONE = 8;
+        boolean shown = true, focus = true, attached = true;
+        boolean isAttachedToWindow() { return attached; }
         int visibility = VISIBLE;
         void setVisibility(int next) { visibility = next; }
         Consumer<View> click;
         void setOnClickListener(Consumer<View> callback) { click = callback; }
         boolean isShown() { return shown && visibility == VISIBLE; }
         boolean hasWindowFocus() { return focus; }
-        void tap() { click.accept(this); }
+        void tap() {
+            if (click == null) throw new AssertionError("offline Help topic/control was not bound");
+            click.accept(this);
+        }
+    }
+    static class TextView extends View {
+        int text;
+        void setText(int res) { text = res; }
+    }
+    static class ScrollView extends View {
+        int y;
+        void scrollTo(int x, int y) { this.y = y; }
+    }
+    static class Settings {
+        static final String ACTION_HOME_SETTINGS = "android.settings.HOME_SETTINGS";
     }
     static class ActivityNotFoundException extends RuntimeException {}
     static class Intent {
         static final int FLAG_ACTIVITY_SINGLE_TOP = 1;
         final Class<?> target;
+        final String action;
         int flags;
-        Intent(Activity owner, Class<?> target) { this.target = target; }
+        Intent(Activity owner, Class<?> target) { this.target = target; this.action = null; }
+        Intent(String action) { this.target = null; this.action = action; }
         Intent addFlags(int value) { flags |= value; return this; }
     }
     static class Activity extends Context {
-        final View[] views = {new View(), new View(), new View()};
+        final View[] views = {new TextView(), new View(), new TextView(), new ScrollView(),
+                new ScrollView(), new View(), new View(), new TextView(), new View(), new View()};
         boolean focused = true, finishing, destroyed, denied;
         int opened;
         Class<?> target;
+        String lastAction;
+        int toolsOpened;
         boolean isFinishing() { return finishing; }
         boolean isDestroyed() { return destroyed; }
         boolean hasWindowFocus() { return focused; }
         void finish() { finishing = true; }
         protected void onCreate(Bundle saved) {}
+        protected void onSaveInstanceState(Bundle saved) {}
+        public void onBackPressed() { finish(); }
         void setContentView(int layout) { check(layout == R.layout.launcher_help); }
-        View findViewById(int id) { return views[id]; }
+        @SuppressWarnings("unchecked")
+        <T extends View> T findViewById(int id) { return (T) views[id]; }
         void startActivity(Intent intent) {
             if (denied) throw new SecurityException();
-            check(intent.flags == Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            check(intent.action == null ? intent.flags == Intent.FLAG_ACTIVITY_SINGLE_TOP : intent.flags == 0);
             target = intent.target;
+            lastAction = intent.action;
             opened++;
         }
         Object getWidgetsButton() { throw new AssertionError(); }
@@ -59,7 +95,12 @@ final class LauncherHelpProbe {
         static Toast makeText(Context owner, int label, int duration) { return new Toast(); }
         void show() { count++; }
     }
-    static class DesktopTools { static void open(Activity owner) { throw new AssertionError(); } }
+    static class DesktopTools {
+        static void open(Activity owner) {
+            if (owner.denied) throw new SecurityException();
+            owner.toolsOpened++;
+        }
+    }
     static class LauncherSettingsMenu { static void markHeading(View view) {} }
     static class FeedbackDraftActivity {
 $FEEDBACK
@@ -125,6 +166,70 @@ $HEADER
 $PANEL
 
     static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+    static void topics() {
+        LauncherHelpActivity screen = new LauncherHelpActivity();
+        screen.onCreate(null);
+        ScrollView home = screen.findViewById(R.id.launcher_help_home);
+        ScrollView article = screen.findViewById(R.id.launcher_help_details);
+        TextView title = screen.findViewById(R.id.launcher_help_title);
+        TextView description = screen.findViewById(R.id.launcher_help_description);
+        View feedback = screen.findViewById(R.id.launcher_help_feedback);
+        View back = screen.findViewById(R.id.launcher_help_back);
+        View use = screen.findViewById(R.id.launcher_help_use);
+        View defaults = screen.findViewById(R.id.launcher_help_default);
+        View tools = screen.findViewById(R.id.launcher_help_open_tools);
+        View os = screen.findViewById(R.id.launcher_help_open_home_settings);
+        home.y = 137;
+        screen.focused = false;
+        use.tap();
+        check(home.isShown());
+        screen.focused = true;
+        use.tap();
+        check(!home.isShown() && article.isShown() && !feedback.isShown()
+                && title.text == R.string.discover_guide && description.text == R.string.discover_guide_body);
+        feedback.tap();
+        defaults.tap();
+        os.tap();
+        check(screen.opened == 0 && title.text == R.string.discover_guide);
+        tools.attached = false;
+        tools.tap();
+        tools.attached = true;
+        tools.tap();
+        check(screen.toolsOpened == 1 && article.isShown());
+        article.y = 55;
+        back.tap();
+        check(home.isShown() && !article.isShown() && feedback.isShown() && home.y == 137 && !screen.finishing);
+        defaults.tap();
+        check(article.y == 0 && description.text == R.string.discover_default_body);
+        tools.tap();
+        check(screen.toolsOpened == 1 && screen.opened == 0);
+        screen.denied = true;
+        int toast = Toast.count;
+        os.tap();
+        check(Toast.count == toast + 1 && article.isShown() && screen.opened == 0);
+        screen.denied = false;
+        os.tap();
+        check(screen.opened == 1 && Settings.ACTION_HOME_SETTINGS.equals(screen.lastAction)
+                && article.isShown() && !screen.finishing);
+
+        Bundle saved = new Bundle();
+        screen.onSaveInstanceState(saved);
+        check(saved.data.size() == 1);
+        LauncherHelpActivity recreated = new LauncherHelpActivity();
+        recreated.onCreate(saved);
+        check(recreated.opened == 0 && ((TextView) recreated.findViewById(R.id.launcher_help_description)).text
+                == R.string.discover_default_body);
+        recreated.onBackPressed();
+        check(recreated.findViewById(R.id.launcher_help_home).isShown() && !recreated.finishing);
+        recreated.onBackPressed();
+        check(recreated.finishing);
+
+        saved.data.replaceAll((key, value) -> 2934);
+        LauncherHelpActivity invalid = new LauncherHelpActivity();
+        invalid.onCreate(saved);
+        check(invalid.findViewById(R.id.launcher_help_home).isShown() && invalid.opened == 0);
+    }
+
     public static void main(String[] ignored) {
         Header header = new Header();
         header.help.tap();
@@ -193,6 +298,7 @@ $PANEL
         panel.home.denied = true;
         check(!panel.openBottomDestination(DesktopBottomPageState.Action.HELP));
         check(!LauncherHelpActivity.open(new Context()));
+        topics();
         for (Bundle saved : new Bundle[]{null, new Bundle()}) {
             LauncherHelpActivity screen = new LauncherHelpActivity();
             screen.onCreate(saved);

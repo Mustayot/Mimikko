@@ -5,10 +5,21 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.view.View;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 /** M154: the toolbar remains usable without the original remote article list. */
 public final class LauncherHelpActivity extends Activity {
+    private static final String TOPIC = "launcher_help_topic";
+    private static final int INDEX = 0, USE = 1, DEFAULT = 2;
+    private int topic;
+    private TextView title, description;
+    private View index, feedback, tools, homeSettings;
+    private ScrollView details;
+
     static boolean open(Context context) {
         if (!(context instanceof Activity)) return false;
         Activity owner = (Activity) context;
@@ -25,15 +36,70 @@ public final class LauncherHelpActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         setContentView(R.layout.launcher_help);
-        LauncherSettingsMenu.markHeading(findViewById(R.id.launcher_help_title));
-        findViewById(R.id.launcher_help_back).setOnClickListener(view -> finish());
-        findViewById(R.id.launcher_help_feedback).setOnClickListener(view -> {
-            if (isFinishing() || isDestroyed() || !hasWindowFocus()) return;
-            try {
-                FeedbackDraftActivity.open(this);
-            } catch (ActivityNotFoundException | SecurityException unavailable) {
-                Toast.makeText(this, R.string.tool_unavailable, Toast.LENGTH_SHORT).show();
-            }
+        title = findViewById(R.id.launcher_help_title);
+        description = findViewById(R.id.launcher_help_description);
+        index = findViewById(R.id.launcher_help_home);
+        details = findViewById(R.id.launcher_help_details);
+        feedback = findViewById(R.id.launcher_help_feedback);
+        tools = findViewById(R.id.launcher_help_open_tools);
+        homeSettings = findViewById(R.id.launcher_help_open_home_settings);
+        LauncherSettingsMenu.markHeading(title);
+        findViewById(R.id.launcher_help_back).setOnClickListener(v -> {
+            if (owns(v)) onBackPressed();
         });
+        findViewById(R.id.launcher_help_use).setOnClickListener(v -> enter(v, USE));
+        findViewById(R.id.launcher_help_default).setOnClickListener(v -> enter(v, DEFAULT));
+        feedback.setOnClickListener(v -> act(v, INDEX, () -> FeedbackDraftActivity.open(this),
+                R.string.tool_unavailable));
+        tools.setOnClickListener(v -> act(v, USE, () -> DesktopTools.open(this),
+                R.string.tool_unavailable));
+        homeSettings.setOnClickListener(v -> act(v, DEFAULT,
+                () -> startActivity(new Intent(Settings.ACTION_HOME_SETTINGS)), R.string.home_unavailable));
+        showTopic(saved == null ? INDEX : saved.getInt(TOPIC, INDEX));
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt(TOPIC, topic);
+    }
+
+    @Override public void onBackPressed() {
+        if (isFinishing() || isDestroyed()) return;
+        if (topic != INDEX) showTopic(INDEX);
+        else finish();
+    }
+
+    private boolean owns(View view) {
+        return !isFinishing() && !isDestroyed() && hasWindowFocus()
+                && view.isAttachedToWindow() && view.isShown() && view.hasWindowFocus();
+    }
+
+    private void enter(View view, int next) {
+        if (topic == INDEX && owns(view)) showTopic(next);
+    }
+
+    private void act(View view, int expected, Runnable action, int error) {
+        if (topic != expected || !owns(view)) return;
+        try {
+            action.run();
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            Toast.makeText(this, error, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showTopic(int next) {
+        topic = next == USE || next == DEFAULT ? next : INDEX;
+        boolean listing = topic == INDEX;
+        title.setText(listing ? R.string.desktop_bottom_help : topic == USE
+                ? R.string.discover_guide : R.string.discover_default_home);
+        index.setVisibility(listing ? View.VISIBLE : View.GONE);
+        feedback.setVisibility(listing ? View.VISIBLE : View.GONE);
+        details.setVisibility(listing ? View.GONE : View.VISIBLE);
+        if (!listing) {
+            description.setText(topic == USE ? R.string.discover_guide_body : R.string.discover_default_body);
+            tools.setVisibility(topic == USE ? View.VISIBLE : View.GONE);
+            homeSettings.setVisibility(topic == DEFAULT ? View.VISIBLE : View.GONE);
+            details.scrollTo(0, 0);
+        }
     }
 }

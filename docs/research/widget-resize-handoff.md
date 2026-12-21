@@ -1,6 +1,6 @@
 # P8: move an existing widget, then resize it
 
-Source scope (#12/#13/#33). This concerns an already placed Home widget
+**Provisional source-backed restoration (#12/#13/#33).** This concerns an already placed Home widget
 moved to an accepted desktop cell. It does not open a provider, change
 Android bind/setup/restore, or issue a new drag from another app.
 
@@ -16,8 +16,21 @@ and slot constraints; frame removal finishes the existing native transaction.
 The inherited delayed callback also runs through pager completion, drop
 animation and spring-loaded return. It does not currently verify that the
 old view still owns its captured widget and page when it finally executes.
-Narrow scope: keep the existing successful Move + Resize sequence and the
-native resize transaction, but never install an obsolete/repeated frame
-after focus loss, replacement or a newer drag. Qualification is via the
-exact pinned Launcher3 callback and synthetic native-owner doubles. Installed
-Android and paired official 2.7.6 remain NOT_RUN.
+The maintained callback now holds the exact moved host view, bound item,
+widget ID and provider object, plus the destination page and screen ID.
+Only the same attached current page and native widget container can open the
+frame, once. A later drag, lost focus/visibility or a page rebind/detach
+retires the handoff. A temporary page transition may finish and deliver the
+same current drop; there is no independent timeout or retry. New installation,
+configure/cancel, accessible drag and the native grips, occupancy and
+commit methods are unchanged.
+
+The [native callback probe](../../tests/analysis/run-widget-resize-handoff-probe.py)
+runs the actual patched successful-drop branch and callback with synthetic
+view/provider owners. The predecessor opened a frame for a removed widget;
+the candidate passes 34 controls including continuous and adjacent-page
+movement, interrupted/rebound widgets, no auto frame for dock or accessible
+drag, duplicate completion, and still-eligible replacement. The pinned
+production source fingerprint and whole patch apply/reverse checks passed.
+Installed Android dragging, handle/occupancy and provider runtime and paired
+official 2.7.6 comparison were not run.

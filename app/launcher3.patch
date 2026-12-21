@@ -5741,30 +5741,72 @@ diff --git a/src/com/android/launcher3/pageindicators/PageIndicatorDots.java b/s
      public void setActiveMarker(int activePage) {
          if (mActivePage != activePage) {
 diff --git a/src/com/android/launcher3/pageindicators/PageIndicatorLineCaret.java b/src/com/android/launcher3/pageindicators/PageIndicatorLineCaret.java
+index 6281fec..245d4bd 100644
 --- a/src/com/android/launcher3/pageindicators/PageIndicatorLineCaret.java
 +++ b/src/com/android/launcher3/pageindicators/PageIndicatorLineCaret.java
-@@ -113,0 +114,2 @@
-+
+@@ -17,0 +18 @@ import android.util.Property;
++import android.view.View;
+@@ -114,0 +116,2 @@ public class PageIndicatorLineCaret extends PageIndicator {
 +    private final ClassicWorkspaceMarkers mClassicPageMarkers = new ClassicWorkspaceMarkers();
-@@ -155,0 +158,15 @@ protected void onDraw(Canvas canvas) {
-+        com.android.launcher3.Workspace workspace = mLauncher.getWorkspace();
-+        if (workspace != null && workspace.getPageIndicator() == this
++
+@@ -153,0 +157,46 @@ public class PageIndicatorLineCaret extends PageIndicator {
++    private boolean usesClassicWorkspaceMarkers(com.android.launcher3.Workspace workspace) {
++        return workspace != null && workspace.getPageIndicator() == this
 +                && getResources().getConfiguration().orientation
 +                        == android.content.res.Configuration.ORIENTATION_PORTRAIT
 +                && workspace.getState() == com.android.launcher3.Workspace.State.NORMAL
 +                && !workspace.isSwitchingState() && !mLauncher.isWorkspaceLoading()
-+                && !mLauncher.isAllAppsVisible() && !mLauncher.getDragController().isDragging()
++                && !mLauncher.isAllAppsVisible() && !mLauncher.getDragController().isDragging();
++    }
++
++    private boolean drawClassicWorkspaceMarkers(Canvas canvas) {
++        com.android.launcher3.Workspace workspace = mLauncher.getWorkspace();
++        if (usesClassicWorkspaceMarkers(workspace)
 +                && mClassicPageMarkers.draw(canvas, getWidth(), getHeight(),
 +                        getResources().getDisplayMetrics().density,
 +                        getLayoutDirection() == LAYOUT_DIRECTION_RTL,
 +                        mLinePaint.getColor(), workspace.getChildCount(), workspace.getCurrentPage(),
-+                        workspace::getScreenIdForPageIndex)) {
-+            return;
++                        workspace::getScreenIdForPageIndex,
++                        workspace.isLaidOut() && !workspace.isLayoutRequested(),
++                        workspace.getScrollX(), workspace::getScrollForPage,
++                        android.animation.ValueAnimator.areAnimatorsEnabled() && hasWindowFocus(),
++                        android.os.SystemClock.uptimeMillis(), this::postInvalidateOnAnimation)) {
++            return true;
 +        }
++        mClassicPageMarkers.reset();
++        return false;
++    }
 +
-@@ -202,0 +220 @@ public void setActiveMarker(int activePage) {
++    @Override
++    protected void onVisibilityChanged(View changedView, int visibility) {
++        super.onVisibilityChanged(changedView, visibility);
++        // View construction can dispatch visibility before our marker helper exists.
++        if (visibility != VISIBLE && mClassicPageMarkers != null) mClassicPageMarkers.reset();
++    }
++
++    @Override
++    public void onWindowFocusChanged(boolean hasWindowFocus) {
++        super.onWindowFocusChanged(hasWindowFocus);
++        if (!hasWindowFocus) mClassicPageMarkers.reset();
++    }
++
++    @Override
++    protected void onDetachedFromWindow() {
++        mClassicPageMarkers.reset();
++        super.onDetachedFromWindow();
++    }
++
+@@ -155,0 +205,2 @@ public class PageIndicatorLineCaret extends PageIndicator {
++        if (drawClassicWorkspaceMarkers(canvas)) return;
++
+@@ -179,0 +231,4 @@ public class PageIndicatorLineCaret extends PageIndicator {
++        if (usesClassicWorkspaceMarkers(mLauncher.getWorkspace())) {
++            // A new pager range may not invalidate the stock line in this callback.
++            postInvalidateOnAnimation();
++        }
+@@ -202,0 +258 @@ public class PageIndicatorLineCaret extends PageIndicator {
 +        invalidate();
-@@ -206,0 +225 @@ protected void onPageCountChanged() {
+@@ -206,0 +263 @@ public class PageIndicatorLineCaret extends PageIndicator {
 +        invalidate();
 diff --git a/src/com/android/launcher3/popup/PopupContainerWithArrow.java b/src/com/android/launcher3/popup/PopupContainerWithArrow.java
 index 8441598..b3f23d5 100644

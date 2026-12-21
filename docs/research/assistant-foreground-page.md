@@ -103,6 +103,28 @@ new colors or media are supplied. The existing native sheet and foreground
 host paths cover the scoped checks; installed pixels, accessibility and
 paired 2.7.6 remain **NOT_RUN**.
 
+### Pending installed role change inside the dedicated Assistant
+
+**PROVISIONAL #11/#33; M128 → M122 → M124.** The
+[dedicated Assistant](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java)
+opens the same My Assistant route, whose original
+[installed-role presenter](../../reference/source/com/mimikko/servant/function/choose/b.java)
+shows a loading prompt when switching. The maintained, already-qualified
+foreground visit now uses the same native preparation status as Home.
+Back retires the exact pending request while the current profile remains.
+A current failed or timed-out attempt can be retried in that chooser;
+closed or covered controls cannot send a late result or failure toast.
+Only a successfully staged choice in the focused chooser leaves its
+exact profile and proceeds to the existing type-1 held first-frame gate.
+An accepted handoff can still report a failure after the picker closes.
+
+The [M128 owner host probe](../../tests/ci/test_classic_foreground_page.py)
+drives the production foreground actions with controllable worker and
+window peers. The [shared native chooser host](../../tests/ci/test_classic_role_chooser.py)
+checks its visible pending control and Back implementation. No Home
+policy, role data/receipt, voice or appearance chooser is changed.
+Android original frame, playback and paired 2.7.6 are **NOT_RUN**.
+
 ## Verification and limits
 
 The synthetic foreground probe exercises present/missing/revoked/mismatched bindings, noncommuting affine composition and nonfinite inverse refusal, Start/Resume/actual focus gating, first-frame proof, separate window lifetimes, background/re-entry, timeout, stale frame/failure callbacks, preference changes and release in hide/pause/release/remove order. Existing ordinary navigation tests still exercise tabs, return, repeat entry and Exit; transition-resource checks verify both Android API paths. A scoped real SDK 35 check links the layout, four animations and English/Chinese resources with AAPT2 and compiles the six actual activity/owner/playback and transform classes against Android APIs with companion-side seams. The isolated GLES adapter’s new composition wiring is checked in source; its device output is not tested. None of these checks execute a model or read an owner file.

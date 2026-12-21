@@ -95,6 +95,28 @@ compare a resize partway through a tap interrupted by shake, another after
 the shorter fade ends, then a full Home pause and re-entry. Actual EGL,
 original media and paired 2.7.6 remain NOT_RUN.
 
+## Body and lip queue start
+
+**PROVISIONAL #11, P2 → C4–C8.** L3 [Live2dModel.c and eS](../../reference/source/def/Live2dModel.java)
+enqueue a body or replace the mouth queue without applying model parameters.
+Its `update` method loads the baseline, samples body then mouth, saves that pose,
+and only then adds gaze, breathing and physics. The candidate used to prime the entire
+queue as soon as a command arrived, so even an older fading body could write into the
+model outside a draw. Recreating a texture also sampled each historical track during
+rebuild. The [local renderer bridge](android/jp/live2d/motion/ClassicMotionStart.java)
+now anchors only the new entry at the shared elapsed order time. Interruption deadlines
+still shorten through the existing L3 queue, and loading the model and drawing its first
+frame are the only pose-writing steps. No voice scheduling or track selection changes.
+
+`python3 -B experiments/classic-runtime/test_motion_enqueue.py` compiles the actual
+body/lip methods with the staged MTN reader and motion queues, using a host model double.
+The old renderer wrote on enqueue; the candidate first writes at draw. The probe covers
+a delayed first frame, layered body fades and part opacity, mouth timing on the same
+clock, recreation, clearing the mouth queue, and a later idle. Separately, 851 restored
+body queue samples match the uninterrupted donor in layer order and weights.
+Original curves, Android rendered pixels and aurally checked playback, and paired
+official 2.7.6 are **NOT_RUN**.
+
 ## Frame timing
 
 PROVISIONAL #11. The L3 [renderer](../../reference/source/com/mimikko/live2d/view/b.java)

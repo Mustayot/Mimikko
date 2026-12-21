@@ -4,6 +4,7 @@
     <string name="my_assistant_done">完成</string>
     <string name="my_assistant_back">返回</string>
     <string name="my_assistant_unprepared">尚未准备好原版助手</string>
+    <string name="my_assistant_source_unconfigured">未配置原版助手</string>
     <string name="my_assistant_profile_level">Lv %1$d</string>
     <string name="my_assistant_guest_affection">好感度: 0</string>
     <string name="my_assistant_guest_energy">能量值: 0</string>

@@ -12,7 +12,8 @@ import java.util.Random;
 /** A pinned local catalog handoff. Not an importer, proof issuer or source of defaults. */
 final class ClassicExport {
     interface Backend {
-        ClassicReadiness.Prepared bind(ClassicPack pack, String witnessedTap, float[] placement, ClassicGaze.View view);
+        ClassicReadiness.Prepared bind(ClassicPack pack, String witnessedTap, float[] placement,
+                ClassicGaze.View view) throws IOException;
     }
 
     static final class Variant {
@@ -117,7 +118,9 @@ final class ClassicExport {
 
     /** Only a privately reviewed provider can call this with independently recorded receipts. */
     static ApprovedCatalog catalog(Path appFiles, String release, ClassicAppearance originalDefault,
-            ClassicVoiceProfile profile, List<Variant> variants) throws IOException {
+            ClassicVoiceProfile profile, List<Variant> variants, String... exportFolders) throws IOException {
+        String[] path = exportFolders.clone();
+        for (String folder : path) ClassicAppearance.checkedId(folder);
         Objects.requireNonNull(profile);
         ClassicAppearance.checkedId(release);
         List<ClassicWardrobe.Choice> choices = new ArrayList<>();
@@ -125,7 +128,7 @@ final class ClassicExport {
             variant.proof.verify(release, variant.look, profile, variant.pins, variant.placement, variant.view);
             choices.add(new ClassicWardrobe.Choice(variant.look, variant.outfit, variant.color,
                     variant.swatchArgb, variant.coverRes, () -> {
-                ClassicVerifiedFiles files = ClassicVerifiedFiles.read(appFiles, release, variant.pins);
+                ClassicVerifiedFiles files = ClassicVerifiedFiles.read(appFiles, release, variant.pins, path);
                 ClassicPack pack = new ClassicPack(files, variant.look.skin, variant.look.color,
                         profile.language, profile.level, profile.salutation, new Random());
                 // Metadata establishes only that the independently witnessed rows can be selected

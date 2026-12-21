@@ -55,6 +55,86 @@ public class IconPackMappingTest {
         assertEquals(0, incomplete.calendarIcon(KEY, 1));
     }
 
+    @Test public void knownPhoneFamilyFillsOnlyMissingExactSiblingsInDonorOrder() throws Exception {
+        String oldDialer = "com.android.dialer/com.android.dialer.DialtactsActivity";
+        String newDialer = "com.android.dialer/com.android.dialer.app.DialtactsActivity";
+        String contactsDialer = "com.android.contacts/com.android.contacts.activities.DialerActivity";
+        images.put("legacy_phone", 14);
+        images.put("current_phone", 15);
+        IconPackMapping mapping = parse(wrap(item(newDialer, "current_phone")
+                + item(oldDialer, "legacy_phone")));
+        assertEquals(14, mapping.staticIcon(contactsDialer));
+        assertEquals(14, mapping.staticIcon(oldDialer));
+        assertEquals(15, mapping.staticIcon(newDialer));
+        assertEquals(0, mapping.staticIcon("com.android.contacts/com.android.contacts.activities.PeopleActivity"));
+        assertEquals(0, mapping.staticIcon("com.android.dialer/com.android.dialer.OtherActivity"));
+        assertEquals(0, mapping.staticIcon("other.example/com.android.dialer.DialtactsActivity"));
+    }
+
+    @Test public void onlyCompleteCalendarFamiliesCarryAcrossExactCalendarAliases() throws Exception {
+        String stock = "com.android.calendar/com.android.calendar.AllInOneActivity";
+        String onePlus = "com.oneplus.calendar/com.android.calendar.AllInOneActivity";
+        String home = "com.android.calendar/com.android.calendar.homepage.AllInOneActivity";
+        for (int day = 1; day <= 31; day++) {
+            images.put("stock_" + day, 100 + day);
+            images.put("custom_" + day, 200 + day);
+        }
+        String calendar = calendar(onePlus, "custom_") + calendar(stock, "stock_");
+        IconPackMapping mapping = parse(wrap(calendar));
+        assertEquals(131, mapping.calendarIcon(home, 31));
+        assertEquals(231, mapping.calendarIcon(onePlus, 31));
+        assertEquals(101, mapping.calendarIcon(stock, 1));
+        assertEquals(0, mapping.calendarIcon(home, 32));
+        assertEquals(0, mapping.calendarIcon("com.android.calendar/com.android.calendar.Other", 1));
+
+        images.remove("stock_29");
+        IconPackMapping onlyComplete = parse(wrap(calendar));
+        assertEquals(229, onlyComplete.calendarIcon(stock, 29));
+        assertEquals(0, onlyComplete.calendarIcon("com.android.dialer/com.android.dialer.DialtactsActivity", 29));
+        images.remove("custom_31");
+        assertFalse(parse(wrap(calendar)).hasCalendars());
+    }
+
+    @Test public void calendarWithoutACompleteDateSetUsesFirstStaticAcrossFamily() throws Exception {
+        String stock = "com.android.calendar/com.android.calendar.AllInOneActivity";
+        String onePlus = "com.oneplus.calendar/com.android.calendar.AllInOneActivity";
+        String home = "com.android.calendar/com.android.calendar.homepage.AllInOneActivity";
+        images.put("classic", 14);
+        images.put("oem", 15);
+        images.put("partial_1", 201);
+        IconPackMapping mapping = parse(wrap(item(onePlus, "oem") + item(stock, "classic")
+                + calendar(stock, "partial_")));
+        assertFalse(mapping.hasCalendars());
+        assertEquals(14, mapping.staticIcon(stock));
+        assertEquals(14, mapping.staticIcon(onePlus));
+        assertEquals(14, mapping.staticIcon(home));
+    }
+
+    @Test public void completeCalendarAliasDoesNotFillStaticFallbackArt() throws Exception {
+        String stock = "com.android.calendar/com.android.calendar.AllInOneActivity";
+        String onePlus = "com.oneplus.calendar/com.android.calendar.AllInOneActivity";
+        String home = "com.android.calendar/com.android.calendar.homepage.AllInOneActivity";
+        images.put("classic", 14);
+        images.put("oem", 15);
+        for (int day = 1; day <= 31; day++) images.put("daily_" + day, 100 + day);
+        IconPackMapping mapping = parse(wrap(item(onePlus, "oem") + item(stock, "classic")
+                + calendar(stock, "daily_")));
+        assertEquals(131, mapping.calendarIcon(stock, 31));
+        assertEquals(131, mapping.calendarIcon(onePlus, 31));
+        assertEquals(131, mapping.calendarIcon(home, 31));
+        assertEquals(14, mapping.staticIcon(stock));
+        assertEquals(15, mapping.staticIcon(onePlus));
+        assertEquals(0, mapping.staticIcon(home));
+    }
+
+    private static String item(String component, String drawable) {
+        return "<item component='ComponentInfo{" + component + "}' drawable='" + drawable + "'/>";
+    }
+
+    private static String calendar(String component, String prefix) {
+        return "<calendar component='ComponentInfo{" + component + "}' prefix='" + prefix + "'/>";
+    }
+
     @Test public void optionalLayersUseFirstAttributeAndRejectNonFiniteScale() throws Exception {
         images.put("background", 1);
         images.put("second", 2);

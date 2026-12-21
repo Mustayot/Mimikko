@@ -4,6 +4,7 @@
     <string name="my_assistant_done">Done</string>
     <string name="my_assistant_back">Back</string>
     <string name="my_assistant_unprepared">No original Assistant is prepared</string>
+    <string name="my_assistant_source_unconfigured">Original assistant not configured</string>
     <string name="my_assistant_profile_level">Lv %1$d</string>
     <string name="my_assistant_guest_affection">Affection: 0</string>
     <string name="my_assistant_guest_energy">Energy: 0</string>

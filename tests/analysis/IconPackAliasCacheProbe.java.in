@@ -1,0 +1,98 @@
+package com.android.launcher3;
+
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.res.Resources;
+import android.graphics.drawable.Drawable;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Supplier;
+
+final class LocalIconPack {
+    final Mapping mapping = new Mapping();
+    final String packageName = "local.pack";
+    final int version = 3;
+    final long lastUpdate = 12L;
+
+    private final PackageManager manager;
+
+    LocalIconPack(PackageManager manager) {
+        this.manager = manager;
+        mapping.icons.put("com.android.dialer/com.android.dialer.DialtactsActivity", 101);
+        mapping.icons.put("com.android.calendar/com.android.calendar.AllInOneActivity", 102);
+        mapping.icons.put("com.oneplus.calendar/com.android.calendar.AllInOneActivity", 103);
+        int[] dates = new int[31];
+        for (int i = 0; i < dates.length; i++) dates[i] = 200 + i;
+        mapping.calendars.put("com.android.calendar/com.android.calendar.AllInOneActivity", dates);
+        IconPackSystemAliases.extend(mapping.icons, mapping.calendars);
+    }
+    boolean hasLayers() { return false; }
+    static LocalIconPack load(PackageManager manager, String name) {
+        return manager.installed && name.equals("local.pack") ? new LocalIconPack(manager) : null;
+    }
+    Drawable render(String component, int day, Resources resources, Supplier<Drawable> stock) {
+        int art = manager.datesReadable ? mapping.calendarIcon(component, day) : 0;
+        if (art == 0) art = mapping.staticIcon(component);
+        return art != 0 ? new Drawable(art) : stock.get();
+    }
+
+    static final class Mapping {
+        final Map<String, Integer> icons = new HashMap<>();
+        final Map<String, int[]> calendars = new HashMap<>();
+        int staticIcon(String name) { return icons.getOrDefault(name, 0); }
+        int calendarIcon(String name, int day) {
+            int[] dates = calendars.get(name);
+            return dates != null && day > 0 && day <= dates.length ? dates[day - 1] : 0;
+        }
+        boolean hasCalendars() { return !calendars.isEmpty(); }
+    }
+}
+
+public final class IconPackAliasCacheProbe {
+    private static void check(boolean ok, String label) {
+        if (!ok) throw new AssertionError(label);
+    }
+
+    public static void main(String[] args) {
+        PackageManager pm = new PackageManager();
+        SharedPreferences preferences = new SharedPreferences();
+        Resources resources = new Resources();
+        int[] date = {3};
+        String phone = "com.android.contacts/com.android.contacts.activities.DialerActivity";
+        String calendar = "com.oneplus.calendar/com.android.calendar.AllInOneActivity";
+        String unrelated = "com.android.contacts/com.android.contacts.activities.PeopleActivity";
+        Supplier<Drawable> stock = () -> new Drawable(7);
+        IconPackSession settings = new IconPackSession(pm, preferences, () -> date[0]);
+        check(settings.choose("", "local.pack") == IconPackSession.Result.APPLIED, "native selection");
+        IconPackSession cold = new IconPackSession(pm, preferences, () -> date[0]);
+        cold.ensurePrepared();
+        check(cold.render(phone, true, resources, stock).art == 101
+                && cold.render(unrelated, true, resources, stock).art == 7,
+                "only live known siblings use the pack on reopen");
+        check(cold.render(phone, false, resources, stock).art == 7
+                && cold.stamp("native", phone, false).equals("native"),
+                "same component in another profile retains native art");
+        check(cold.stamp("native", phone, true).equals("native|local-iconpack:2:local.pack:3:12"),
+                "revised cache no longer accepts the preceding pack stamp");
+        check(cold.stamp("native", calendar, true).endsWith(":3")
+                && cold.render(calendar, true, resources, stock).art == 202, "date for calendar alias");
+        date[0] = 4;
+        check(cold.refreshDate() && cold.stamp("native", calendar, true).endsWith(":4")
+                && cold.render(calendar, true, resources, stock).art == 203, "date revision and render agree");
+        pm.datesReadable = false;
+        check(cold.render(calendar, true, resources, stock).art == 103
+                && cold.render("com.android.calendar/com.android.calendar.homepage.AllInOneActivity",
+                        true, resources, stock).art == 7, "daily decode failure keeps original static fallbacks");
+        pm.datesReadable = true;
+        pm.installed = false;
+        check(cold.refreshPackages("local.pack") && cold.selection().equals("local.pack")
+                && cold.stamp("native", phone, true).equals("native")
+                && cold.render(phone, true, resources, stock).art == 7, "removed pack falls back, choice retained");
+        pm.installed = true;
+        check(cold.refreshPackages("local.pack") && cold.render(phone, true, resources, stock).art == 101,
+                "reappearing same pack restores alias");
+        check(cold.choose("local.pack", "") == IconPackSession.Result.APPLIED
+                && cold.render(phone, true, resources, stock).art == 7, "Default removes all alias art");
+        System.out.println("M150 pack-cache session: exact aliases, reopen, profile, day, removal/reinstall and Default passed");
+    }
+}

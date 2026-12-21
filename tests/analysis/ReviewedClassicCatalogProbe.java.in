@@ -1,0 +1,254 @@
+package org.mimikko.launcher.companion;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.widget.Button;
+import android.widget.LinearLayout;
+
+import com.android.launcher3.BuildConfig;
+import com.android.launcher3.R;
+
+import java.io.IOException;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.Random;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+// Signature peers for actual Android drawing and contents, not substitutes for original playback.
+final class ClassicHomePlayback { interface PreparedSurface { boolean drawFirstFrame(); } }
+
+final class ClassicPack {
+    static final ClassicSession.Order IDLE = new ClassicSession.Order(1, 370, null, null, "idle.mtn", 4, 5);
+    static final ClassicSession.Order TAP = new ClassicSession.Order(3, 345, "line.ogg", "mouth.mtn", "tap.mtn", 6, 7);
+    final ClassicVoiceProfile profile;
+    final Variant variant;
+    final ClassicActions actions;
+    static final class Variant {
+        final ClassicAppearance appearance;
+        Variant(ClassicAppearance appearance) { this.appearance = appearance; }
+    }
+
+    ClassicPack(ClassicVerifiedFiles files, String skin, String color, String language, int level,
+            String salutation, Random random) throws IOException {
+        String role = new String(files.open("meta.json").readAllBytes(), StandardCharsets.UTF_8);
+        variant = new Variant(new ClassicAppearance(role, skin, color));
+        profile = new ClassicVoiceProfile(language, level, salutation);
+        actions = new ClassicActions(Arrays.asList(
+                new ClassicActions.Row("idle", role, language, level, salutation, IDLE),
+                new ClassicActions.Row("tap_face", role, language, level, salutation, TAP)),
+                role, language, level, salutation, random);
+    }
+}
+
+final class ClassicGles {
+    static int binds, mounts;
+    static ClassicExport.Backend exportBackend(List<ClassicActionTiming.Band> schedule, boolean l3) {
+        if (!l3 || schedule.size() != 1 || !"hostBand".equals(new ClassicActionTiming(schedule)
+                .timeCode(java.time.LocalTime.of(8, 5)))) throw new AssertionError("Pinned schedule not preserved");
+        return (pack, tap, placement, view) -> {
+            if (!tap.equals("tap_face") || placement.length != 16) throw new AssertionError("Binding shape");
+            binds++;
+            return new ClassicReadiness.Prepared() {
+                @Override public ClassicAppearance appearance() { return pack.variant.appearance; }
+                @Override public ClassicVoiceProfile voiceProfile() { return pack.profile; }
+                @Override public List<ClassicActionTiming.Band> schedule() { return schedule; }
+                @Override public ClassicHomePlayback.PreparedSurface create(Context context, Consumer<BooleanSupplier> fail) {
+                    mounts++;
+                    return () -> true;
+                }
+            };
+        };
+    }
+}
+
+final class ReviewedClassicCatalogProbe {
+    private static final ClassicVoiceProfile PROFILE = new ClassicVoiceProfile("local", 1, "默认称呼");
+    private static final float[] PLACEMENT = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+    private static final ClassicGaze.View VIEW = new ClassicGaze.View(1,1,0,0);
+    private static int checks;
+    private static final ClassicSession.Timer CLOCK = new ClassicSession.Timer() {
+        @Override public long now() { return 1; }
+        @Override public boolean schedule(Runnable callback, long delay) { return true; }
+        @Override public void cancel(Runnable callback) {}
+    };
+
+    private static void check(boolean condition, String why) {
+        if (!condition) throw new AssertionError(why);
+        checks++;
+    }
+
+    private static String digest(byte[] content) {
+        return ClassicVerifiedFiles.hex(ClassicVerifiedFiles.sha256().digest(content));
+    }
+
+    private static void install(Path file, String manifest) throws IOException {
+        byte[] data = manifest.getBytes(StandardCharsets.UTF_8);
+        Files.write(file, data);
+        BuildConfig.CLASSIC_ORIGINAL_CATALOG_SHA256 = digest(data);
+    }
+
+    private static ClassicReadiness.State process() {
+        return new ClassicReadiness.State(Runnable::run, Runnable::run);
+    }
+
+    private static ClassicReadiness.Snapshot prepare(ClassicReadiness.State state, Context context) {
+        state.prepare(() -> ClassicRuntime.load(context), ignored -> {});
+        return state.current();
+    }
+
+    private static String sample(Path root) throws IOException {
+        Properties values = new Properties();
+        values.setProperty("format", "1");
+        values.setProperty("release", "2.7.6");
+        values.setProperty("runtime", "l3-java-gles-v1");
+        values.setProperty("bands", "1");
+        values.setProperty("band.1.start", "08:00");
+        values.setProperty("band.1.end", "09:00");
+        values.setProperty("band.1.code", "hostBand");
+        values.setProperty("roles", "2");
+        for (int i = 1; i <= 2; i++) {
+            String role = "role" + i;
+            String prefix = "role." + i + ".";
+            values.setProperty(prefix + "id", role);
+            values.setProperty(prefix + "name", "Assistant " + i);
+            values.setProperty(prefix + "voices", "1");
+            String voice = prefix + "voice.1.";
+            values.setProperty(voice + "id", "default");
+            values.setProperty(voice + "language", PROFILE.language);
+            values.setProperty(voice + "languageLabel", "Local");
+            values.setProperty(voice + "level", Integer.toString(PROFILE.level));
+            values.setProperty(voice + "levelLabel", "Level I");
+            values.setProperty(voice + "salutation", PROFILE.salutation);
+            values.setProperty(voice + "defaultSkin", "skin");
+            values.setProperty(voice + "defaultColor", "color");
+            values.setProperty(voice + "variants", "1");
+            String row = voice + "variant.1.";
+            values.setProperty(row + "skin", "skin");
+            values.setProperty(row + "color", "color");
+            values.setProperty(row + "outfit", "Outfit " + i);
+            values.setProperty(row + "colorLabel", "Color " + i);
+            values.setProperty(row + "placement", "1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1");
+            values.setProperty(row + "view", "1,1,0,0");
+            values.setProperty(row + "tapName", "tap_face");
+            Map<String, ClassicVerifiedFiles.Pin> pins = new LinkedHashMap<>();
+            Path pack = Files.createDirectories(root.resolve("classic-verified-work")
+                    .resolve(ClassicReviewedCatalog.RELEASE).resolve(role).resolve("default"));
+            int n = 0;
+            for (String file : new String[]{"meta.json", "idle.mtn", "tap.mtn", "mouth.mtn", "line.ogg"}) {
+                byte[] bytes = role.getBytes(StandardCharsets.UTF_8);
+                Files.write(pack.resolve(file), bytes);
+                pins.put(file, new ClassicVerifiedFiles.Pin(bytes.length, digest(bytes)));
+                values.setProperty(row + "file." + ++n, file + " " + bytes.length + " " + digest(bytes));
+            }
+            values.setProperty(row + "files", Integer.toString(n));
+            order(values, row + "idle.", ClassicPack.IDLE);
+            order(values, row + "tap.", ClassicPack.TAP);
+            values.setProperty(row + "receipt.id", "synthetic-control-" + i);
+            values.setProperty(row + "receipt.digest", ClassicPlaybackProof.fingerprint(
+                    ClassicReviewedCatalog.RELEASE, new ClassicAppearance(role, "skin", "color"), PROFILE,
+                    pins, PLACEMENT, VIEW, ClassicPack.IDLE, "tap_face", ClassicPack.TAP));
+        }
+        StringWriter result = new StringWriter();
+        values.store(result, null);
+        return result.toString();
+    }
+
+    private static void order(Properties props, String key, ClassicSession.Order order) {
+        props.setProperty(key + "priority", Integer.toString(order.priority));
+        props.setProperty(key + "duration", Integer.toString(order.duration));
+        props.setProperty(key + "fadeIn", Integer.toString(order.fadeIn));
+        props.setProperty(key + "fadeOut", Integer.toString(order.fadeOut));
+        props.setProperty(key + "body", order.body);
+        if (order.lip != null) props.setProperty(key + "lip", order.lip);
+        if (order.voice != null) props.setProperty(key + "voice", order.voice);
+    }
+
+    private static ClassicReadiness.Trial choose(ClassicReadiness.State state, Context context,
+            ClassicReadiness.Snapshot base) {
+        ClassicReadiness.Trial[] staged = {null};
+        AlertDialog chooser = ClassicRoleChooser.create(context, base.wardrobe(), (dialog, role) -> {
+            state.switchRole(base, role, replacement -> staged[0] = replacement, CLOCK, () -> {});
+            return true;
+        });
+        chooser.show();
+        LinearLayout rows = chooser.panel.findViewById(R.id.classic_role_candidates);
+        check(rows.rows.size() == 2, "Roster lost its native ordered chooser rows");
+        Button current = rows.rows.get(0).findViewById(R.id.classic_role_choice);
+        Button target = rows.rows.get(1).findViewById(R.id.classic_role_choice);
+        check(!current.isEnabled() && target.isEnabled(), "Wrong current role in native chooser");
+        target.tap();
+        check(staged[0] != null && !chooser.isShowing(), "Explicit chooser action did not stage target");
+        return staged[0];
+    }
+
+    private static void reject(Context context, String reason) {
+        check(!prepare(process(), context).ready, reason);
+    }
+
+    public static void main(String[] args) throws Exception {
+        Context context = new Context();
+        Path root = Files.createDirectory(Path.of(args[0]).resolve("private"));
+        context.files = root.toFile();
+        check(!ClassicReadiness.hasOriginalSource() && ClassicRuntime.load(context) == null
+                && context.fileReads == 0, "Ordinary launch touched private role state");
+        Path index = root.resolve("classic-original-catalog.properties");
+        String trusted = sample(root);
+        BuildConfig.CLASSIC_ORIGINAL_CATALOG_SHA256 = digest(trusted.getBytes(StandardCharsets.UTF_8));
+        ClassicReadiness.Snapshot missing = prepare(process(), context);
+        check(!missing.ready && "missing".equals(missing.reason), "Missing manifest treated as invalid");
+        install(index, trusted);
+        BuildConfig.DEBUG = false;
+        check(!ClassicReadiness.hasOriginalSource() && ClassicRuntime.load(context) == null,
+                "Release accidentally opted into the debug provider");
+        BuildConfig.DEBUG = true;
+        Files.writeString(index, trusted + "unknown=value\n");
+        ClassicReadiness.Snapshot invalid = prepare(process(), context);
+        check(!invalid.ready && "error".equals(invalid.reason), "Changed manifest did not report invalid");
+        install(index, trusted + "format=1\n");
+        reject(context, "Duplicate field with a matching pin accepted");
+        install(index, trusted.replace("release=2.7.6", "release=4.0.1"));
+        reject(context, "Later role release accepted");
+        install(index, trusted.replace("runtime=l3-java-gles-v1", "runtime=modern"));
+        reject(context, "Different renderer flavor accepted");
+        install(index, trusted.replace("band.1.start=08\\:00", "band.1.start=99\\:00"));
+        reject(context, "Malformed reviewed schedule accepted");
+        install(index, trusted.replace("variant.1.tapName=tap_face", "variant.1.tapName=tap_head"));
+        reject(context, "Exact independent playback receipt no longer matched");
+        check(ClassicGles.binds == 0, "Rejected inputs touched renderer binding");
+        install(index, trusted);
+        ClassicReadiness.State first = process();
+        ClassicReadiness.Snapshot start = prepare(first, context);
+        check(start.isPreparedOriginal() && "role1".equals(start.wardrobe().appearance().servant),
+                "Ordinary loader did not prepare the reviewed default");
+        check(start.prepared.create(context, ignored -> {}).drawFirstFrame(), "Prepared role did not mount");
+        Path selected = root.resolve("classic-selection");
+        ClassicReadiness.Trial cancelled = choose(first, context, start);
+        check(first.commit(cancelled, () -> false) == null && !Files.exists(selected),
+                "Trial without qualifying first frame wrote selection");
+        cancelled.cancel();
+        check(first.commit(cancelled, () -> true) == null, "Retired owner reused old frame receipt");
+        ClassicReadiness.Trial chosen = choose(first, context, start);
+        BooleanSupplier rendered = chosen.prepared().create(context, ignored -> {})::drawFirstFrame;
+        ClassicReadiness.Snapshot committed = first.commit(chosen, rendered);
+        check(committed != null && "role2".equals(committed.wardrobe().appearance().servant)
+                && Files.readString(selected).startsWith("classic-2_7_6:role2:"), "First frame did not commit target");
+        first.switchRole(start, start.wardrobe().roster.roles.get(1),
+                stale -> check(stale == null, "Stale selected snapshot staged"), CLOCK, () -> {});
+        ClassicReadiness.Snapshot cold = prepare(process(), context);
+        check(cold != start && cold.isPreparedOriginal() && "role2".equals(cold.wardrobe().appearance().servant)
+                && cold.prepared.create(context, ignored -> {}).drawFirstFrame(), "Cold process missed saved active role");
+        check(ClassicGles.mounts == 3, "Unexpected extra mount");
+        Files.writeString(root.resolve("classic-verified-work/classic-2_7_6/role2/default/line.ogg"), "bogus");
+        reject(context, "Damaged original media accepted on cold reopen");
+        check(Files.readString(selected).startsWith("classic-2_7_6:role2:"), "Bad pack rewrote saved selection");
+        System.out.println("PASS: catalog, native chooser, first-frame commit and cold mount: " + checks);
+    }
+}

@@ -29,6 +29,17 @@ if (flags.containsKey('localClassicGeometrySha256')) {
         throw new GradleException('Use a reviewed geometry digest without a catalog provider.')
     }
 }
+def catalog = flags['localClassicCatalogSha256']
+if (providers.gradleProperty('localClassicCatalogSha256').isPresent() && catalog == null) {
+    throw new GradleException('Pass the reviewed catalog digest explicitly on the command line.')
+}
+if (catalog != null) {
+    if (!(catalog ==~ /[a-f0-9]{64}/) || geometry != null) {
+        throw new GradleException('Use one reviewed catalog digest with no geometry preview.')
+    }
+    // Only the pin enters this debug APK, not the catalog or media.
+    android.buildTypes.debug.buildConfigField 'String', 'CLASSIC_ORIGINAL_CATALOG_SHA256', '"' + catalog + '"'
+}
 def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
 def stage = tasks.register('stageClassicRuntime', Exec) {
     def args = [python, '-B', script, rootProject.projectDir, generated]

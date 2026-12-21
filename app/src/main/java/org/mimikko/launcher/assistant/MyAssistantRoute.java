@@ -125,12 +125,16 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     }
 
     private void renderProfile(View content) {
-        ClassicWardrobeEntry.Profile profile = originalSource() ? wardrobe.currentProfile() : null;
+        boolean source = originalSource();
+        ClassicWardrobeEntry.Profile profile = source ? wardrobe.currentProfile() : null;
         TextView name = content.findViewById(R.id.my_assistant_profile_name);
         if (profile != null && profile.name != null) {
             name.setText(profile.name);
+        } else if (profile != null) {
+            name.setText(R.string.classic_role_current);
         } else {
-            name.setText(profile == null ? R.string.my_assistant_unprepared : R.string.classic_role_current);
+            name.setText(wardrobe != null && !source ? R.string.my_assistant_source_unconfigured
+                    : R.string.my_assistant_unprepared);
         }
         TextView level = content.findViewById(R.id.my_assistant_profile_level);
         boolean levelKnown = profile != null && profile.level > 0;

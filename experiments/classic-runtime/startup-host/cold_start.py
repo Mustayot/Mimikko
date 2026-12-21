@@ -50,6 +50,7 @@ final class ColdStartHomeProbe {
             final Object prepared = new Object();
             Object active = "first";
             String voice = "standard";
+            boolean isPreparedOriginal(){return ready;}
             Snapshot wardrobe(){return this;}
             String voiceProfile(){return voice;}
         }
@@ -71,7 +72,8 @@ final class ColdStartHomeProbe {
         static final long PREPARATION_TIMEOUT_MS=10_000;
         static final class Attempt {}
         Attempt start(boolean ok, Object o, boolean ready){ return ok?new Attempt():null; }
-        boolean finish(Attempt a, boolean failed){return true;}
+        enum Result { PREPARED, ERROR, MISSING }
+        boolean finish(Attempt a, Result result){return true;}
         void markError(){test.errors++;}
     }
     static final class Session {
@@ -143,6 +145,8 @@ final class ColdStartHomeProbe {
     Object getContext(){return context;}
     boolean canPrepareClassic(){return eligible&&!disposed;}
     boolean canPresentCharacter(){return visible&&canPrepareClassic();}
+    void updateGeometryPreview() {} // Separate non-readiness path, not under this probe.
+    void updateGeometryInput() {}
     boolean travel(ClassicAttachment owner){return false;} // Not in edit mode.
     boolean canPresentFixture(){return figureEnabled&&canPresentCharacter();}
     boolean post(Runnable work){queued.add(work);return true;}

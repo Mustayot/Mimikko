@@ -30,7 +30,11 @@ final class ClassicGesture {
 
         String action(ClassicPerformer.Presentation current) {
             if (!live(current)) return null;
-            return kind == ClassicHitAreas.FLICK ? frozenAction : current.actionAt(kind, x, y);
+            if (kind == ClassicHitAreas.FLICK) return frozenAction;
+            String action = current.actionAt(kind, x, y);
+            // An explicit accessible face activation cannot turn into another
+            // tap type if the renderer moves between sampling and dispatch.
+            return frozenAction == null || frozenAction.equals(action) ? action : null;
         }
     }
 

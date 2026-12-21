@@ -1,0 +1,325 @@
+package org.mimikko.launcher.planner;
+
+import java.util.*;
+import java.util.function.*;
+
+public final class NotebookSearchNavigationProbe {
+    static final class R {
+        static final class string {
+            static final int book_title=1, book_memos=2, book_lists=3, book_diary=4, book_back=5,
+                    book_search_title=6, book_search=7, book_folder_new=8, book_paper=9,
+                    book_folder_top=10, book_locked=11, book_files=12;
+        }
+        static final class drawable { static final int notebook_search=1; }
+    }
+    static final class TextUtils { enum TruncateAt { END } }
+    static final class Gravity { static final int CENTER_VERTICAL=1; }
+    static final class InputType { static final int TYPE_CLASS_TEXT=1; }
+    static final class EditorInfo {
+        static final int IME_ACTION_SEARCH=3, IME_FLAG_NO_PERSONALIZED_LEARNING=16777216;
+    }
+    static class InputFilter {
+        static class LengthFilter extends InputFilter { LengthFilter(int cap) { } }
+    }
+    static final class WindowManager { static final class LayoutParams { static final int FLAG_SECURE=1; } }
+    static final class Window {
+        final Object root=new Object();
+        int flags=1;
+        Object peekDecorView() { return root; }
+        Window getAttributes() { return this; }
+    }
+    static final class SystemClock {
+        static long now;
+        static long elapsedRealtime() { return now += 501; }
+    }
+    static class View {
+        static final List<Runnable> queued=new ArrayList<>();
+        static View focused;
+        final List<View> children=new ArrayList<>();
+        final Activity activity;
+        View parent;
+        boolean attached=true, windowFocus=true, enabled=true;
+        Consumer<View> tap;
+        Predicate<View> hold;
+        View(Activity activity) { this.activity=activity; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return attached; }
+        boolean hasWindowFocus() { return windowFocus; }
+        boolean isEnabled() { return enabled; }
+        boolean hasFocus() { return focused==this; }
+        Object getParent() { return parent; }
+        Object getRootView() { return activity.window.root; }
+        Object getWindowToken() { return getRootView(); }
+        Activity getContext() { return activity; }
+        void addView(View child, int... size) {
+            children.add(child); child.parent=this; child.attach(attached);
+        }
+        void attach(boolean value) {
+            attached=value;
+            for (View child : children) child.attach(value);
+        }
+        void removeAllViews() {
+            for (View child : children) { child.attach(false); child.parent=null; }
+            children.clear();
+        }
+        boolean requestFocus() { focused=this; return true; }
+        void clearFocus() { if (hasFocus()) focused=null; }
+        boolean post(Runnable task) { queued.add(task); return true; }
+        void setOnClickListener(Consumer<View> action) { tap=action; }
+        void setOnLongClickListener(Predicate<View> action) { hold=action; }
+        void setBackground(Object value) { }
+        void click() { tap.accept(this); }
+        static void flush() {
+            while (!queued.isEmpty()) queued.remove(0).run();
+        }
+    }
+    static class TextView extends View {
+        String text="";
+        TextView(Activity activity) { super(activity); }
+        void setText(int text) { setText(activity.getString(text)); }
+        void setText(CharSequence text) { this.text=text.toString(); }
+        String getText() { return text; }
+        void setTextColor(int color) { }
+        void setTextSize(int size) { }
+        void setSingleLine(boolean value) { }
+        void setEllipsize(TextUtils.TruncateAt mode) { }
+        void setPaddingRelative(int a, int b, int c, int d) { }
+    }
+    static class Button extends TextView {
+        Button(Activity activity) { super(activity); }
+        void setAllCaps(boolean value) { }
+    }
+    interface ImeAction { boolean run(TextView text, int action, Object event); }
+    static class EditText extends TextView {
+        ImeAction ime;
+        int flags;
+        EditText(Activity activity) { super(activity); }
+        int length() { return text.length(); }
+        void setSelection(int index) { }
+        void setInputType(int kind) { }
+        void setImeOptions(int flags) { this.flags=flags; }
+        void setOnEditorActionListener(ImeAction action) { ime=action; }
+        void setSaveEnabled(boolean value) { check(!value, "private input may not be saved by the OS"); }
+        void setHint(int hint) { }
+        void setHintTextColor(int color) { }
+        void setBackgroundResource(int color) { }
+        void setMinimumHeight(int height) { }
+        void setFilters(InputFilter[] filters) { }
+    }
+    static class LinearLayout extends View {
+        LinearLayout(Activity activity) { super(activity); }
+        static final class LayoutParams { LayoutParams(int w,int h,int weight) { } }
+        void addView(View child, LayoutParams layout) { addView(child); }
+        void setGravity(int gravity) { }
+        void setPaddingRelative(int a, int b, int c, int d) { }
+    }
+    static final class ScrollView extends LinearLayout {
+        int offset;
+        ScrollView(Activity activity) { super(activity); }
+        int getScrollY() { return offset; }
+        void scrollTo(int x, int y) { offset=y; }
+    }
+    static final class HorizontalScrollView extends LinearLayout {
+        HorizontalScrollView(Activity activity) { super(activity); }
+    }
+    static final class FrameLayout extends LinearLayout {
+        FrameLayout(Activity activity) { super(activity); }
+    }
+    static final class Toast {
+        static final int LENGTH_LONG=1;
+        static Toast makeText(Activity a, int text, int duration) { return new Toast(); }
+        void show() { }
+    }
+    static final class InputMethodManager {
+        static final int SHOW_IMPLICIT=1;
+        final List<View> shown=new ArrayList<>();
+        int hidden;
+        boolean fail;
+        boolean showSoftInput(View input,int flags) {
+            if (fail) throw new IllegalStateException();
+            shown.add(input); return true;
+        }
+        boolean hideSoftInputFromWindow(Object token,int flags) { hidden++; return true; }
+    }
+    static final class Activity {
+        final Window window=new Window();
+        final InputMethodManager keyboard=new InputMethodManager();
+        boolean finishing;
+        Window getWindow() { return window; }
+        boolean isDestroyed() { return false; }
+        boolean isFinishing() { return finishing; }
+        String getString(int id) { return String.valueOf(id); }
+        <T> T getSystemService(Class<T> cls) { return cls.cast(keyboard); }
+    }
+    static final class Stationery { void open() { } }
+    static final class NotebookPinDialog { void close() { } }
+    static final class NotebookMenu {
+        boolean back() { return false; }
+        void dismissFromRow() { }
+    }
+    static final class Visit { void close() { } }
+    static final class Actions {
+        void guard(Runnable action) { action.run(); }
+        void closeNotebook() { }
+    }
+    enum Kind { FOLDER }
+    final class Rows {
+        View add(Kind kind, String title, String count) {
+            View row=new View(activity); rows.addView(row); return row;
+        }
+    }
+    final class Dialogs {
+        void name(int parent, Object value) { }
+        void options(FolderIndex.Folder folder, BooleanSupplier current, Runnable move,
+                Runnable lock, boolean locked, boolean parentUnlocked) { }
+    }
+    static final class Planner {
+        static final class StaleEdit extends RuntimeException { }
+        final FolderIndex index=new FolderIndex(Arrays.asList(
+                new FolderIndex.Folder(10, Notebook.MEMOS, 1, "Current folder"),
+                new FolderIndex.Folder(11, Notebook.MEMOS, 1, "Result folder"),
+                new FolderIndex.Folder(12, 11, 1, "Nested folder")));
+        boolean canOpenNotebookFolder(int id, Object visit) { return true; }
+        FolderIndex folderIndex() { return index; }
+        void retainNotebookFolder(int id, Visit visit) { }
+        boolean noteFolderLocked(FolderIndex.Folder folder) { return false; }
+    }
+
+    final Activity activity=new Activity();
+    final Window window=activity.window;
+    final FrameLayout drawer;
+    final BooleanSupplier ownsDrawer;
+    final Actions actions=new Actions();
+    final Planner planner=new Planner();
+    final Notebook book=new Notebook(0);
+    final NotebookViewport viewport=new NotebookViewport();
+    final Visit visit=new Visit();
+    final LinearLayout page=new LinearLayout(activity), rows=new LinearLayout(activity);
+    final ScrollView scroll=new ScrollView(activity);
+    final Rows list=new Rows();
+    final Stationery stationery=new Stationery();
+    final Dialogs dialogs=new Dialogs();
+    final Object originalBackground=new Object();
+    NotebookPinDialog pinPrompt;
+    NotebookMenu menu;
+    FolderMove move;
+    TextView heading;
+    EditText searchInput;
+    boolean released;
+    boolean admit=true;
+    int refreshes;
+
+    NotebookSearchNavigationProbe(boolean home) {
+        drawer=home ? new FrameLayout(activity) : null;
+        ownsDrawer=() -> !released;
+        scroll.addView(rows);
+    }
+    int dp(int n) { return n; }
+    String count(int n) { return ""; }
+    void access(View row, Reminder item, FolderIndex.Folder folder, Runnable accepted) {
+        if (admit) accepted.run();
+    }
+    void startMove(FolderIndex.Folder folder, Reminder file) { }
+    void changeLock(View row, Reminder item, FolderIndex.Folder folder) { }
+    void moveBar(FolderMove move,int destination) { }
+    void removeFloatingMenu() { }
+
+    void refresh() {
+        refreshes++;
+        rows.removeAllViews();
+        if (book.results() && "Result".equals(book.query())) folderRow(planner.index.get(11));
+        if (book.parent()==11) folderRow(planner.index.get(12));
+    }
+
+    $ROUTES
+
+    static void check(boolean ok,String why) { if (!ok) throw new AssertionError(why); }
+    static <T extends View> T find(View root, Class<T> type, Predicate<T> where) {
+        if (type.isInstance(root) && where.test(type.cast(root))) return type.cast(root);
+        for (View child : root.children) {
+            T match=find(child,type,where);
+            if (match!=null) return match;
+        }
+        return null;
+    }
+    Button buttonIn(View host,int id) {
+        Button button=find(host, Button.class, b -> activity.getString(id).equals(b.text));
+        check(button!=null,"missing action "+id);
+        return button;
+    }
+    EditText field() { return find(page, EditText.class, f -> true); }
+
+    void keyboardJourney() {
+        show();
+        buttonIn(page,R.string.book_search).click();
+        EditText first=field();
+        check(first!=null && first.hasFocus(),"Search did not focus current input");
+        check((first.flags & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0,"lost no-learning flag");
+        View.flush();
+        check(activity.keyboard.shown.equals(List.of(first)),"Search did not explicitly show its current keyboard");
+        buttonIn(page,R.string.book_back).click();
+        check(!book.searching() && activity.keyboard.hidden==1 && !first.hasFocus(),
+                "Back did not retire the previous keyboard");
+        buttonIn(page,R.string.book_search).click();
+        EditText retired=field();
+        buttonIn(page,R.string.book_back).click();
+        buttonIn(page,R.string.book_search).click();
+        EditText current=field();
+        View.flush();
+        check(activity.keyboard.shown.equals(List.of(first,current)),"old request showed a retired keyboard");
+        int before=refreshes;
+        retired.text="Result";
+        retired.ime.run(retired,EditorInfo.IME_ACTION_SEARCH,null);
+        check(refreshes==before && "".equals(book.query()),"old field searched the new visit");
+        activity.keyboard.fail=true;
+        buttonIn(page,R.string.book_back).click();
+        buttonIn(page,R.string.book_search).click();
+        View.flush();
+        check(book.results(),"missing input method prevented entering Search");
+    }
+
+    void modeJourney() {
+        book.enter(Notebook.MEMOS);
+        book.open(planner.index.get(10));
+        show();
+        buttonIn(page,R.string.book_search).click();
+        EditText first=field();
+        first.text="  Result  ";
+        first.ime.run(first,EditorInfo.IME_ACTION_SEARCH,null);
+        check("Result".equals(book.query()),"the explicit IME Search did not bind the trimmed title");
+        check(buttonIn(page.children.get(0),R.string.book_files)!=null,
+                "results lack a fixed toolbar File list action");
+        admit=false;
+        rows.children.get(0).click();
+        check(book.results() && book.parent()==10,"search route bypassed the existing access callback");
+        admit=true;
+        rows.children.get(0).click();
+        check(book.searching() && book.parent()==11,"matched folder did not open in search mode");
+        rows.children.get(0).click();
+        check(book.searching() && book.parent()==12,"nested folder did not open in search mode");
+        buttonIn(page,R.string.book_back).click();
+        buttonIn(page,R.string.book_back).click();
+        check(book.results() && book.parent()==10 && "Result".equals(field().text),
+                "nested Back did not return to the current search");
+        check(activity.keyboard.shown.isEmpty(),"restoring results unexpectedly opened the keyboard");
+        rows.children.get(0).click();
+        Button leave=buttonIn(page.children.get(0),R.string.book_files);
+        leave.click();
+        check(!book.searching() && book.parent()==11 && field()==null,
+                "File list escaped the result folder instead of switching its mode");
+        leave.click();
+        check(!book.searching() && book.parent()==11,"detached toggle acted on new list");
+        buttonIn(page.children.get(0),R.string.book_search).click();
+        check(book.results() && "".equals(field().text),"a new search reused the previous query");
+        buttonIn(page.children.get(0),R.string.book_files).click();
+        check(!book.searching() && book.parent()==11,"leaving the search prompt changed folder");
+        View.flush();
+        check(activity.keyboard.shown.isEmpty(),"retired searches opened the keyboard after navigation");
+    }
+
+    public static void main(String[] args) {
+        NotebookSearchNavigationProbe probe=new NotebookSearchNavigationProbe("home".equals(args[0]));
+        if ("keyboard".equals(args[1])) probe.keyboardJourney();
+        else probe.modeJourney();
+    }
+}

@@ -6,17 +6,28 @@ final class LayoutChoicesProbe {
     static class R { $RESOURCES }
     static class WorkspaceMotion { $EFFECT }
     static class SharedPreferences {
+        interface OnSharedPreferenceChangeListener { void onSharedPreferenceChanged(SharedPreferences prefs, String key); }
+        final Set<OnSharedPreferenceChangeListener> listeners = new HashSet<>();
         final Map<String,Object> values = new HashMap<>();
+        String latest;
+        void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) {listeners.add(l);}
+        void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) {listeners.remove(l);}
         int writes;
         int getInt(String key, int def) { return (int) values.getOrDefault(key, def); }
         boolean getBoolean(String key, boolean def) { return (boolean) values.getOrDefault(key, def); }
         SharedPreferences edit() { return this; }
         SharedPreferences putInt(String key, int v) { values.put(key, v); return this; }
-        SharedPreferences putBoolean(String key, boolean v) { values.put(key, v); return this; }
-        void apply() { writes++; }
+        SharedPreferences putBoolean(String key, boolean v) { values.put(key, v); latest = key; return this; }
+        void apply() { writes++; for (var l : List.copyOf(listeners)) l.onSharedPreferenceChanged(this, latest); }
     }
     static class Context {
+        static final int MODE_PRIVATE = 0;
         SharedPreferences prefs = new SharedPreferences();
+        SharedPreferences notes = new SharedPreferences();
+        SharedPreferences getSharedPreferences(String name, int mode) {
+            if (!name.equals("notes-edge-gesture") || mode != 0) throw new AssertionError("not a private setting");
+            return notes;
+        }
         String getString(int id, Object... args) { return "label" + id; }
         Context getResources() { return this; }
         boolean art;
@@ -51,7 +62,16 @@ final class LayoutChoicesProbe {
         void setChecked(boolean b) { checked = b; }
     }
     static class View {
-        static final int VISIBLE = 0, GONE = 8;
+        static final int VISIBLE = 0, GONE = 8, LAYOUT_DIRECTION_RTL = 1;
+        Context context;
+        int width = 480, direction;
+        Runnable scheduled;
+        Context getContext() { return context; }
+        Context getResources() { return context; }
+        int getWidth() { return width; }
+        int getLayoutDirection() { return direction; }
+        void postDelayed(Runnable task, long delay) { scheduled = task; }
+        void removeCallbacks(Runnable task) { if (scheduled == task) scheduled = null; }
         static class AccessibilityDelegate {
             public void onInitializeAccessibilityNodeInfo(View view, AccessibilityNodeInfo info) {}
         }
@@ -147,6 +167,54 @@ final class LayoutChoicesProbe {
         boolean isShowing() { return showing; }
         void dismiss() { showing = false; if (closed != null) closed.accept(this); }
         void choose(int index) { choices().choose(index); }
+    }
+
+    static class SystemClock {
+        static long time;
+        static long uptimeMillis() { return time; }
+    }
+    static class MotionEvent {
+        static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, TOOL_TYPE_FINGER=1;
+        final int action;
+        final float x;
+        final long time;
+        MotionEvent(int action, float x, long time) { this.action=action; this.x=x; this.time=time; }
+        int getActionMasked(){return action;}
+        int getPointerCount(){return 1;}
+        int getToolType(int index){return TOOL_TYPE_FINGER;}
+        int getPointerId(int index){return 0;}
+        float getX(){return x;}
+        float getY(){return 80;}
+        long getEventTime(){return time;}
+    }
+    static class ViewConfiguration {
+        static ViewConfiguration get(Context c){return new ViewConfiguration();}
+        int getScaledTouchSlop(){return 12;}
+        int getScaledMaximumFlingVelocity(){return 6000;}
+    }
+    static class VelocityTracker {
+        static VelocityTracker obtain(){return new VelocityTracker();}
+        void addMovement(MotionEvent event){}
+        void computeCurrentVelocity(int unit,int limit){}
+        float getXVelocity(int id){return 0;}
+        void recycle(){}
+    }
+    interface TouchController {
+        boolean onControllerInterceptTouchEvent(MotionEvent event);
+        boolean onControllerTouchEvent(MotionEvent event);
+    }
+    static class SecureNotesDrawer {
+        int opens, closes;
+        boolean opened;
+        boolean openCommitted(int width, boolean rtl) { opens++; opened=true; return true; }
+        boolean isOpen() {return opened;}
+        void close() {closes++; opened=false;}
+    }
+    static class Peek implements NotesDrawerTouch.Preview {
+        boolean shown;
+        int count;
+        public void show(float offset, boolean rtl) {shown=true;count++;}
+        public void clear() {shown=false;}
     }
 
 $CONTROLLERS
@@ -248,7 +316,105 @@ $CONTROLLERS
                 && dialog.window.height == ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
+    static final String EDGE_KEY = "settings_key_enable_left_drawer";
+
+    private static void swipe(NotesDrawerTouch controller, View page, boolean rtl, long time) {
+        controller.onControllerInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, rtl ? 475 : 5, time));
+        controller.confirmBackground(page, time);
+        controller.onControllerInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, rtl ? 110 : 370, time + 30));
+        controller.onControllerTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, rtl ? 100 : 380, time + 60));
+    }
+
+    private static void notesEdgeJourney() {
+        Activity owner = new Activity();
+        View page = new View(), anchor = new View();
+        anchor.context = owner;
+        SecureNotesDrawer drawer = new SecureNotesDrawer();
+        Peek preview = new Peek();
+        NotesDrawerTouch controller = new NotesDrawerTouch(anchor, () -> page, preview, drawer);
+        owner.notes.edit().putBoolean(EDGE_KEY, false).apply();
+        swipe(controller, page, false, 10);
+        if (drawer.opens != 0 || preview.shown) {
+            throw new AssertionError("saved Notes Edge Off still opened the drawer");
+        }
+        check(controller.openFromMenu() && drawer.opens == 1);
+        drawer.close();
+        owner.notes.values.clear();
+        swipe(controller, page, false, 100);
+        check(drawer.opens == 2);  // The missing key defaults on; no read writes it.
+        drawer.close();
+        controller.onControllerInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 5, 200));
+        controller.confirmBackground(page, 200);
+        Runnable oldPeek = anchor.scheduled;
+        SystemClock.time = 400;
+        oldPeek.run();
+        check(preview.shown);
+        controller.onControllerInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 370, 409));
+        check(preview.shown);
+        owner.notes.edit().putBoolean(EDGE_KEY, false).apply();
+        check(!preview.shown && anchor.scheduled == null);
+        owner.notes.edit().putBoolean(EDGE_KEY, true).apply();
+        oldPeek.run();
+        controller.onControllerTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 380, 420));
+        check(drawer.opens == 2 && !preview.shown);  // Re-enable doesn't revive a retired gesture.
+        anchor.direction = View.LAYOUT_DIRECTION_RTL;
+        swipe(controller, page, true, 500);
+        check(drawer.opens == 3);
+        drawer.close();
+
+        LinearLayout body = new LinearLayout();
+        boolean[] foreground = {true};
+        NotesEdgeSettings.bind(owner, body, () -> foreground[0]);
+        check(body.rows.size() == 1 && owner.notes.writes == 3);
+        View row = body.rows.get(0);
+        row.click();
+        AlertDialog canceled = AlertDialog.last;
+        check(canceled.choices().checked == 0);
+        canceled.cancelButton();
+        canceled.choose(1);
+        check(owner.notes.getBoolean(EDGE_KEY, false) && owner.notes.writes == 3);
+        row.click();
+        AlertDialog backed = AlertDialog.last;
+        backed.dismiss();
+        backed.choose(1);
+        check(owner.notes.writes == 3);
+        row.click();
+        AlertDialog selected = AlertDialog.last;
+        selected.choose(0);
+        check(selected.showing && owner.notes.writes == 3);
+        selected.choose(1);
+        check(!selected.showing && owner.notes.writes == 4 && !owner.notes.getBoolean(EDGE_KEY, true)
+                && owner.prefs.writes == 0);
+        Activity cold = new Activity();
+        cold.notes.values.putAll(owner.notes.values);
+        View coldAnchor = new View();
+        coldAnchor.context = cold;
+        Peek coldPeek = new Peek();
+        SecureNotesDrawer coldDrawer = new SecureNotesDrawer();
+        NotesDrawerTouch next = new NotesDrawerTouch(coldAnchor, () -> page, coldPeek, coldDrawer);
+        swipe(next, page, false, 600);
+        check(coldDrawer.opens == 0 && !coldPeek.shown);
+        check(next.openFromMenu() && coldDrawer.opens == 1);
+        coldDrawer.close();
+        row.click();
+        AlertDialog stale = AlertDialog.last;
+        foreground[0] = false;
+        stale.choose(0);
+        check(owner.notes.writes == 4 && !owner.notes.getBoolean(EDGE_KEY, true));
+        cold.notes.values.put(EDGE_KEY, "mistyped");
+        swipe(next, page, false, 800);
+        check(coldDrawer.opens == 1 && owner.notes.writes == 4);
+        check(owner.notes.listeners.size() == 1 && cold.notes.listeners.size() == 1);
+        coldAnchor.alive = false;
+        coldAnchor.attach.onViewDetachedFromWindow(coldAnchor);
+        check(owner.notes.listeners.size() == 1 && cold.notes.listeners.isEmpty() && !coldPeek.shown);
+
+        check(drawer.closes == 3); // The setting did not close or mount a manual Notes panel.
+        System.out.println("P5 Notes Edge same secure manual route, cold setting, peek/release and owner controls PASS");
+    }
+
     public static void main(String[] args) {
+        notesEdgeJourney();
         Activity owner = new Activity();
         LinearLayout drawer = new LinearLayout();
         DrawerLayoutSettings.addRow(owner, drawer);

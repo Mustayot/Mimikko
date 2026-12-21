@@ -1,5 +1,6 @@
 package com.android.launcher3;
 
+import android.content.SharedPreferences;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
@@ -11,7 +12,7 @@ import com.android.launcher3.util.TouchController;
 import java.util.function.Supplier;
 
 /** P5 arbitration adapter. It has no reference to the notebook or its contents. */
-final class NotesDrawerTouch implements TouchController {
+final class NotesDrawerTouch implements TouchController, View.OnAttachStateChangeListener {
     interface Preview {
         void show(float offset, boolean rtl);
         void clear();
@@ -22,6 +23,10 @@ final class NotesDrawerTouch implements TouchController {
     private final Preview preview;
     private final SecureNotesDrawer drawer;
     private final NotesEdgeSession stream = new NotesEdgeSession();
+    private final SharedPreferences edgeSettings;
+    private final SharedPreferences.OnSharedPreferenceChangeListener preferenceListener =
+            this::edgePreferenceChanged;
+    private boolean observingEdgeSetting;
     private VelocityTracker velocity;
     private Runnable peek;
     private boolean rtl;
@@ -35,6 +40,30 @@ final class NotesDrawerTouch implements TouchController {
         this.eligiblePage = eligiblePage;
         this.preview = preview;
         this.drawer = drawer;
+        edgeSettings = NotesEdgeSettings.preferences(anchor.getContext());
+        anchor.addOnAttachStateChangeListener(this);
+        if (anchor.isAttachedToWindow()) onViewAttachedToWindow(anchor);
+    }
+
+    @Override public void onViewAttachedToWindow(View owner) {
+        if (owner != anchor || observingEdgeSetting) return;
+        observingEdgeSetting = true;
+        edgeSettings.registerOnSharedPreferenceChangeListener(preferenceListener);
+    }
+
+    @Override public void onViewDetachedFromWindow(View owner) {
+        if (owner != anchor) return;
+        if (observingEdgeSetting) {
+            observingEdgeSetting = false;
+            edgeSettings.unregisterOnSharedPreferenceChangeListener(preferenceListener);
+        }
+        cancel();
+    }
+
+    private void edgePreferenceChanged(SharedPreferences changed, String key) {
+        if (observingEdgeSetting && changed == edgeSettings
+                && (key == null || NotesEdgeSettings.KEY.equals(key))
+                && !NotesEdgeSettings.enabled(edgeSettings)) cancel();
     }
 
     @Override public boolean onControllerInterceptTouchEvent(MotionEvent event) {
@@ -63,7 +92,8 @@ final class NotesDrawerTouch implements TouchController {
             int drawerWidth = width;
             boolean drawerRtl = rtl;
             cancel();
-            if (open && releasedPage != null && releasedPage == eligiblePage.get()
+            if (open && NotesEdgeSettings.enabled(edgeSettings)
+                    && releasedPage != null && releasedPage == eligiblePage.get()
                     && drawerWidth == anchor.getWidth()
                     && drawerRtl == (anchor.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL)) {
                 drawer.openCommitted(drawerWidth, drawerRtl);
@@ -111,7 +141,7 @@ final class NotesDrawerTouch implements TouchController {
 
     private void begin(MotionEvent event) {
         cancel();
-        if (!isFinger(event) || drawer.isOpen()) return;
+        if (!NotesEdgeSettings.enabled(edgeSettings) || !isFinger(event) || drawer.isOpen()) return;
         rtl = anchor.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
         width = anchor.getWidth();
         int slop = ViewConfiguration.get(anchor.getContext()).getScaledTouchSlop();
@@ -135,7 +165,8 @@ final class NotesDrawerTouch implements TouchController {
     }
 
     private boolean ownsBackground() {
-        return background && pageAtDown != null && pageAtDown == eligiblePage.get()
+        return NotesEdgeSettings.enabled(edgeSettings) && background
+                && pageAtDown != null && pageAtDown == eligiblePage.get()
                 && width == anchor.getWidth()
                 && rtl == (anchor.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
     }

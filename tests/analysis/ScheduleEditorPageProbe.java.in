@@ -1,0 +1,377 @@
+package org.mimikko.launcher.planner;
+
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
+
+public final class ScheduleEditorPageProbe {
+    static final ArrayDeque<Runnable> WORKER = new ArrayDeque<>(), UI = new ArrayDeque<>();
+    private static int assertions;
+    private static void check(boolean condition, String failure) {
+        assertions++;
+        if (!condition) throw new AssertionError(failure);
+    }
+    static class R {
+        static class string { $STRINGS }
+        static class array { static int roster_templates = 1; }
+    }
+    static class android {
+        static class R {
+            static class string { static int cancel = -99; }
+            static class style { static int Theme_Material_Light_NoActionBar = 1; }
+        }
+        static class text {
+            static class format {
+                static class DateFormat { static boolean is24HourFormat(Activity owner) { return true; } }
+            }
+        }
+    }
+    static class Context { static final String INPUT_METHOD_SERVICE = "ime"; }
+    static class Activity extends Context {
+        boolean finishing, destroyed, art;
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+        Resources getResources() { return new Resources(); }
+        Object getSystemService(String name) { return null; }
+        String getString(int id, Object... args) {
+            return args.length == 0 ? String.valueOf(id) : id + " " + java.util.Arrays.toString(args);
+        }
+    }
+    static class RosterTemplates {
+        static int[] readMarks(Activity activity) {
+            int[] marks = new int[Roster.Template.values().length];
+            if (activity.art) marks[Roster.Template.BREAKFAST.ordinal()] = 147;
+            return marks;
+        }
+    }
+    static class Resources {
+        DisplayMetrics getDisplayMetrics() { return new DisplayMetrics(); }
+        String[] getStringArray(int id) {
+            return java.util.Arrays.stream(Roster.Template.values()).map(Enum::name).toArray(String[]::new);
+        }
+    }
+    static class DisplayMetrics { float density = 1; }
+    static class View {
+        static final int GONE = 8, VISIBLE = 0, ACCESSIBILITY_LIVE_REGION_POLITE = 1,
+                IMPORTANT_FOR_ACCESSIBILITY_NO = 2;
+        boolean attached = true, shown = true, focused = true, enabled = true, fits;
+        int visibility = VISIBLE, id;
+        ViewGroup parent;
+        Consumer<View> click;
+        void setOnClickListener(Consumer<View> action) { click = action; }
+        void click() { if (click != null) click.accept(this); }
+        static int generateViewId() { return 77; }
+        void setId(int value) { id = value; }
+        int getId() { return id; }
+        void setEnabled(boolean enabled) { this.enabled = enabled; }
+        void setVisibility(int visibility) { this.visibility = visibility; }
+        boolean hasWindowFocus() { return focused; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return shown; }
+        boolean requestFocus() { return true; }
+        void setFitsSystemWindows(boolean value) { fits = value; }
+        void setImportantForAccessibility(int mode) { }
+    }
+    static class ViewGroup extends View {
+        static class LayoutParams {
+            static final int MATCH_PARENT = -1, WRAP_CONTENT = -2;
+            LayoutParams(int width, int height) { }
+        }
+        final List<View> children = new ArrayList<>();
+        void addView(View v) { children.add(v); v.parent = this; }
+        void addView(View v, LayoutParams dimensions) { addView(v); }
+        int getChildCount() { return children.size(); }
+        View getChildAt(int i) { return children.get(i); }
+    }
+    static class LinearLayout extends ViewGroup {
+        static final int VERTICAL = 1, HORIZONTAL = 0;
+        static class LayoutParams extends ViewGroup.LayoutParams {
+            LayoutParams(int width, int height) { super(width, height); }
+            LayoutParams(int width, int height, float weight) { this(width, height); }
+            int gravity;
+            void setMargins(int left, int top, int right, int bottom) { }
+        }
+        LinearLayout(Context owner) { }
+        void setOrientation(int orientation) { }
+        void setPadding(int left, int top, int right, int bottom) { }
+        void setGravity(int value) { }
+    }
+    static class ScrollView extends ViewGroup {
+        ScrollView(Context owner) { }
+        void setFillViewport(boolean fill) { }
+    }
+    static class TextView extends View {
+        CharSequence value = "";
+        float textSize;
+        TextView(Context owner) { }
+        void setText(CharSequence value) { this.value = value; }
+        void setText(int value) { this.value = String.valueOf(value); }
+        CharSequence getText() { return value; }
+        void setTextSize(int value) { textSize = value; }
+        void setLabelFor(int id) { }
+        void setAccessibilityLiveRegion(int mode) { }
+        void setPadding(int left, int top, int right, int bottom) { }
+        void setGravity(int value) { }
+    }
+    static class ImageView extends View {
+        int image;
+        ImageView(Context owner) { }
+        void setImageResource(int id) { image = id; }
+    }
+    static class Gravity { static final int CENTER = 17, CENTER_HORIZONTAL = 1, CENTER_VERTICAL = 16, START = 3, END = 5; }
+    static class Button extends TextView {
+        Button(Context owner) { super(owner); }
+        void setMinHeight(int dp) { }
+        void setAllCaps(boolean caps) { }
+    }
+    static class EditText extends TextView {
+        EditText(Context owner) { super(owner); }
+        void setSingleLine(boolean line) { }
+        void setFilters(InputFilter[] filters) { }
+        void setError(CharSequence error) { }
+        void setSelection(int end) { }
+        void addTextChangedListener(TextWatcher watcher) { this.watcher = watcher; }
+        TextWatcher watcher;
+        int length() { return value.length(); }
+        @Override void setText(CharSequence text) {
+            super.setText(text);
+            if (watcher != null) watcher.afterTextChanged(null);
+        }
+    }
+    static class InputFilter { static class LengthFilter extends InputFilter { LengthFilter(int max) { } } }
+    interface TextWatcher {
+        void beforeTextChanged(CharSequence s, int start, int count, int after);
+        void onTextChanged(CharSequence s, int start, int before, int count);
+        void afterTextChanged(Editable text);
+    }
+    static class Editable { }
+    static class InputMethodManager {
+        static final int SHOW_IMPLICIT = 1;
+        void showSoftInput(EditText text, int flags) { }
+    }
+    static class RadioButton extends Button {
+        RadioButton(Context owner) { super(owner); }
+        void setChecked(boolean state) { }
+    }
+    static class RadioGroup extends LinearLayout { RadioGroup(Context owner) { super(owner); } }
+    interface SwitchChange { void changed(Switch control, boolean checked); }
+    static class Switch extends RadioButton {
+        Switch(Context owner) { super(owner); }
+        void setOnCheckedChangeListener(SwitchChange change) { }
+    }
+    static class WeekStrip extends LinearLayout {
+        final int mask;
+        WeekStrip(Context owner, int mask) { super(owner); this.mask = mask; }
+        int committed() { return mask; }
+    }
+    static class Bundle { }
+    static class Intent { }
+    static class WindowManager {
+        static class LayoutParams {
+            static final int FLAG_SECURE = 8192, FLAG_ALT_FOCUSABLE_IM = 131072, SOFT_INPUT_ADJUST_RESIZE = 16, SOFT_INPUT_STATE_HIDDEN = 2;
+        }
+    }
+    static class Window {
+        boolean secure;
+        int width, height, ime;
+        View decor = new View();
+        void addFlags(int flags) { secure = (flags & WindowManager.LayoutParams.FLAG_SECURE) != 0; }
+        void clearFlags(int flags) { }
+        void setLayout(int width, int height) { this.width = width; this.height = height; }
+        void setSoftInputMode(int flags) { ime = flags; }
+        View getDecorView() { return decor; }
+    }
+    interface DialogClick { void click(AlertDialog dialog, int which); }
+    static class AlertDialog {
+        static final int BUTTON_POSITIVE = -1, BUTTON_NEGATIVE = -2;
+        final Button accept = new Button(null), cancel = new Button(null);
+        final Window window = new Window();
+        final Context context;
+        boolean showing, cancelable = true;
+        int theme, buttons;
+        Consumer<AlertDialog> closed;
+        View content, standardBody;
+        AlertDialog(Activity owner) { this(owner, 0); }
+        AlertDialog(Activity owner, int theme) { context = owner; this.theme = theme; }
+        void setTitle(int id) { }
+        void setView(View body) { standardBody = body; }
+        void setContentView(View content) { this.content = content; }
+        Context getContext() { return context; }
+        void setButton(int id, CharSequence text, DialogClick click) { buttons++; getButton(id).setText(text); }
+        Button getButton(int id) { return id == BUTTON_POSITIVE ? accept : cancel; }
+        void setCanceledOnTouchOutside(boolean value) { }
+        boolean isShowing() { return showing; }
+        Window getWindow() { return window; }
+        protected void onCreate(Bundle saved) { }
+        protected void onStop() { }
+        void show() { onCreate(null); showing = true; }
+        void setOnDismissListener(Consumer<AlertDialog> onDismiss) { closed = onDismiss; }
+        void setCancelable(boolean value) { cancelable = value; }
+        void dismiss() { showing = false; if (closed != null) closed.accept(this); }
+        public void onBackPressed() { if (cancelable) dismiss(); }
+    }
+    interface OnTime { void choose(View picker, int hour, int minute); }
+    static class TimePickerDialog extends AlertDialog {
+        TimePickerDialog(Activity owner, OnTime choice, int h, int m, boolean use24) { super(owner); }
+    }
+    interface OnDate { void choose(View picker, int year, int month, int day); }
+    static class DatePickerDialog extends AlertDialog {
+        DatePickerDialog(Activity owner, OnDate choice, int y, int m, int d) { super(owner); }
+    }
+    static class ScheduleDateTimeSheet {
+        final AlertDialog dialog;
+        ScheduleDateTimeSheet(AlertDialog dialog) { this.dialog = dialog; }
+        static ScheduleDateTimeSheet time(Activity owner, LocalTime seed, Consumer<LocalTime> choose) {
+            return new ScheduleDateTimeSheet(new TimePickerDialog(owner, (v,h,m) -> choose.accept(LocalTime.of(h,m)),
+                    seed.getHour(), seed.getMinute(), true));
+        }
+        static ScheduleDateTimeSheet date(Activity owner, LocalDate seed, Consumer<LocalDate> choose) {
+            return new ScheduleDateTimeSheet(new DatePickerDialog(owner, (v,y,m,d) -> choose.accept(LocalDate.of(y,m+1,d)),
+                    seed.getYear(), seed.getMonthValue()-1, seed.getDayOfMonth()));
+        }
+        void position() { check(dialog.isShowing(), "picker placed before show"); }
+    }
+    static class Looper { static Looper getMainLooper() { return new Looper(); } }
+    static class Handler {
+        Handler(Looper ignored) { }
+        void post(Runnable task) { UI.add(task); }
+    }
+    static class Planner { static class StaleEdit extends IllegalStateException { } }
+    static class AlarmToneGrants { static class Unavailable extends RuntimeException { } }
+    static class AlarmToneEditor {
+        AlarmTone chosen;
+        boolean pending;
+        AlarmToneEditor(Activity owner, AlarmTone tone, java.util.function.BooleanSupplier live,
+                Runnable refresh, java.util.function.IntConsumer fail) { chosen = tone; }
+        AlarmTone current() { return chosen; }
+        String incomingGrant() { return null; }
+        boolean waiting() { return pending; }
+        boolean hasMotor() { return true; }
+        int label(AlarmTone.Mode mode) { return mode.code; }
+        void vibration(boolean on) { chosen = chosen.withVibration(on); }
+        void open(Consumer<AlertDialog> show) { }
+        void retire() { }
+        void result(int request, int status, Intent data) { }
+    }
+
+$NATIVE
+
+    static List<View> tree(View root) {
+        List<View> nodes = new ArrayList<>();
+        if (root == null) return nodes;
+        nodes.add(root);
+        if (root instanceof ViewGroup) {
+            for (View child : ((ViewGroup) root).children) nodes.addAll(tree(child));
+        }
+        return nodes;
+    }
+    static Button button(List<View> views, int label) {
+        for (View node : views) {
+            if (node instanceof Button && String.valueOf(label).contentEquals(((Button) node).getText())) {
+                return (Button) node;
+            }
+        }
+        throw new AssertionError("no native button " + label);
+    }
+    static ScheduleEditor create(Activity owner, Roster.Template type, ScheduleEditor.Commit commit) {
+        return new ScheduleEditor(owner, 777,
+                new ScheduleDraft(type, "Test reminder", ZonedDateTime.now().plusDays(3), type == null ? 0 : type.week),
+                AlarmTone.restore(1, null, "test.package"), false, commit);
+    }
+    public static void main(String[] args) {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        Activity host = new Activity();
+        final List<ScheduleDraft.Submit> writes = new ArrayList<>();
+        ScheduleEditor.Commit commit = (result, tone, grant) -> writes.add(result);
+        ScheduleEditor custom = create(host, Roster.Template.CUSTOM, commit);
+        custom.open();
+        check(custom.content instanceof LinearLayout && custom.window.width == -1 && custom.window.height == -1
+                && custom.theme != 0 && custom.buttons == 0 && custom.window.secure,
+                "templated M221 still opens the floating generic alert");
+        List<View> nodes = tree(custom.content);
+        Button back = button(nodes, R.string.schedule_editor_back);
+        Button save = button(nodes, R.string.schedule_form_save);
+        check(back.parent == save.parent && back.parent.parent == custom.content,
+                "page actions are not a common top bar");
+        check(nodes.indexOf(save) < nodes.indexOf(custom.previewTitle)
+                && nodes.indexOf(custom.previewTitle) < nodes.indexOf(custom.previewTime)
+                && custom.previewTime.textSize == 40
+                && nodes.indexOf(custom.previewTime) < nodes.indexOf(custom.title),
+                "page preview is not above the live form in donor order");
+        check(nodes.indexOf(custom.title) < nodes.indexOf(custom.tone)
+                && nodes.indexOf(custom.tone) < nodes.indexOf(custom.vibration)
+                && nodes.indexOf(custom.vibration) < nodes.indexOf(custom.time)
+                && nodes.indexOf(custom.time) < nodes.indexOf(custom.once)
+                && nodes.indexOf(custom.once) < nodes.indexOf(custom.date)
+                && custom.date.visibility == View.GONE && custom.week.visibility == View.VISIBLE,
+                "draft fields not in original order / default visibility");
+        check(nodes.stream().noneMatch(v -> v instanceof ImageView), "ordinary package acquired an art placeholder");
+        custom.title.setText("Edited");
+        check("Edited".contentEquals(custom.previewTitle.getText()), "page lost the original live title");
+        custom.once.click();
+        check(custom.date.visibility == View.VISIBLE && custom.week.visibility == View.GONE && writes.isEmpty(),
+                "draft-only Once did not replace the weekly fields");
+        save.focused = false;
+        back.focused = false;
+        save.click();
+        back.click();
+        check(custom.showing && WORKER.isEmpty(), "covered Back/Save dispatched");
+        save.focused = true;
+        save.attached = false;
+        save.click();
+        check(WORKER.isEmpty(), "detached Save dispatched");
+        save.attached = true;
+        custom.time.click();
+        check(custom.picker != null && custom.picker.window.secure, "native page lost secure time picker");
+        save.click();
+        check(WORKER.isEmpty(), "picker-covered page saved");
+        custom.picker.dismiss();
+        save.click();
+        save.click();
+        back.focused = true;
+        back.click();
+        check(custom.showing && !custom.cancelable && WORKER.size() == 1 && writes.isEmpty(),
+                "Save submitted twice or Back closed a pending command");
+        WORKER.remove().run();
+        UI.remove().run();
+        check(custom.saveConfirmed() && !custom.showing && writes.size() == 1 && writes.get(0).weekdays == 0
+                && "Edited".equals(writes.get(0).label), "native Save did not commit the exact draft and return");
+        save.click();
+        check(WORKER.isEmpty(), "retired Save wrote again");
+
+        host.art = true;
+        ScheduleEditor fixed = create(host, Roster.Template.BREAKFAST, commit);
+        fixed.open();
+        List<View> fixedNodes = tree(fixed.content);
+        check(fixedNodes.stream().anyMatch(v -> v instanceof ImageView && ((ImageView) v).image == 147),
+                "qualified existing mark was not reused");
+        check(!fixedNodes.contains(fixed.title) && !fixedNodes.contains(fixed.once)
+                && fixed.week.visibility == View.VISIBLE && fixed.date.visibility == View.GONE,
+                "fixed repeating template acquired title, recurrence mode or date");
+        button(fixedNodes, R.string.schedule_editor_back).click();
+        check(!fixed.showing && !fixed.saveConfirmed() && writes.size() == 1, "page Back applied a draft");
+
+        ScheduleEditor birthday = create(host, Roster.Template.BIRTHDAY, commit);
+        birthday.open();
+        check(birthday.week.visibility == View.GONE && birthday.date.visibility == View.VISIBLE
+                && !tree(birthday.content).contains(birthday.once), "fixed Once template lost its Date control");
+        birthday.onBackPressed();
+        check(!birthday.showing && !birthday.saveConfirmed(), "system Back applied a draft");
+
+        ScheduleEditor generic = create(host, null, commit);
+        generic.open();
+        List<View> genericNodes = tree(generic.standardBody);
+        check(generic.content == null && generic.buttons == 2 && generic.theme == 0 && generic.window.secure
+                && genericNodes.contains(generic.title) && genericNodes.indexOf(generic.time) < genericNodes.indexOf(generic.tone)
+                && !genericNodes.contains(generic.previewTime), "ordinary generic form changed");
+        generic.cancel.click();
+        check(!generic.showing && !generic.saveConfirmed() && writes.size() == 1, "generic cancel changed");
+        System.out.println("Native schedule editor: " + assertions + " host controls passed");
+    }
+}

@@ -45,21 +45,25 @@ class FeedbackDraftRoute(unittest.TestCase):
         self.assertIn("PhotoActivity.decode(input)", source)
         self.assertIn("FeedbackDraft.allowance(source, start, end,", source)
         self.assertIn("FeedbackDraft.LIMIT - text.length()", source)
-        self.assertNotIn("Uri", method(source, "@Override protected void onSaveInstanceState(Bundle out)"))
+        saved = method(source, "@Override protected void onSaveInstanceState(Bundle out)")
+        for attachment_state in ("Uri", "pendingPhotos", "pickRequest", "pickCapacity"):
+            self.assertNotIn(attachment_state, saved)
         self.assertIn("resumed = false;\n        stopRead();", method(source, "@Override protected void onPause()"))
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_actual_selected_source_and_lifecycle_boundaries(self):
         source = (JAVA / "FeedbackDraftActivity.java").read_text(encoding="utf-8")
-        photo = (JAVA / "PhotoSession.java").read_text(encoding="utf-8")
         names = ("private boolean alive()",
                  "@Override protected void onActivityResult(int request, int result, Intent data)",
-                 "private Uri selectedPhoto(Intent data)",
-                 "private void acceptPhoto(Uri uri, CancellationSignal signal, Bitmap image)",
-                 "private void stopRead()")
+                 "private List<Uri> selectedPhotos(Intent data, int limit)",
+                 "private Uri requirePhotoSource(Uri source)",
+                 "private void preparePhotos()",
+                 "private Bitmap readPhoto(Uri uri, CancellationSignal signal) throws IOException",
+                 "private void acceptPhotos(CancellationSignal signal, Map<Uri, Bitmap> decoded)",
+                 "private void stopRead()",
+                 "private static Bitmap previewSize(Bitmap decoded)")
         code = (ROOT / "tests/analysis/FeedbackPhotoOwnerProbe.java.in").read_text(encoding="utf-8")
         code = code.replace("$ROUTES", "\n".join(method(source, n) for n in names))
-        code = code.replace("$SINGLE", method(photo, "static <S> S singleSource(S data, int count, S item)"))
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "FeedbackPhotoOwnerProbe.java"
             path.write_text(code, encoding="utf-8")

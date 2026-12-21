@@ -35,14 +35,20 @@ import android.window.OnBackInvokedDispatcher;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Local-only M207 draft. The M211-style preview never navigates out of this private owner. */
 public final class FeedbackDraftActivity extends Activity {
-    private static final int PICK = 207;
+    private static final int FIRST_PICK = 0x6200;
+    private static final int LAST_PICK = 0x7fff;
+    private static final AtomicInteger NEXT_PICK = new AtomicInteger(FIRST_PICK);
     private static final int PHOTO_LIMIT = 5; // Keep the original add-footer slot inside six cells.
     private static final int PREVIEW_EDGE = 768;
     private static final Object INVALID = new Object();
@@ -60,8 +66,9 @@ public final class FeedbackDraftActivity extends Activity {
     private Button moduleChoice, manage, leave;
     private LinearLayout attachments;
     private AlertDialog dialog;
-    private boolean resumed, picking, managing;
-    private Uri pendingPhoto;
+    private boolean resumed, managing;
+    private int pickRequest, pickCapacity;
+    private List<Uri> pendingPhotos;
     private CancellationSignal read;
 
     public static void open(Activity owner) {
@@ -76,7 +83,6 @@ public final class FeedbackDraftActivity extends Activity {
         opened = saved == null ? FeedbackDraftStore.read(prefs)
                 : saved.getBoolean("opening_valid") ? saved.getString("opening") : INVALID;
         FeedbackDraft initial = FeedbackDraft.from(saved == null ? opened : saved.getString("editing"));
-        picking = saved != null && saved.getBoolean("picking");
         modules = getResources().getStringArray(R.array.feedback_modules);
         if (modules.length != FeedbackDraft.MODULE_COUNT) throw new IllegalStateException();
         type = initial.type;
@@ -192,7 +198,7 @@ public final class FeedbackDraftActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
-        preparePhoto();
+        preparePhotos();
         displayPhotos();
     }
 
@@ -203,7 +209,9 @@ public final class FeedbackDraftActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        pendingPhoto = null;
+        pickRequest = pickCapacity = 0;
+        pendingPhotos = null;
+        stopRead();
         if (dialog != null) dialog.dismiss();
         dialog = null;
         photos.clear();
@@ -215,7 +223,6 @@ public final class FeedbackDraftActivity extends Activity {
         out.putBoolean("opening_valid", opened == null || opened instanceof String);
         if (opened instanceof String) out.putString("opening", (String) opened);
         out.putString("editing", draft().encode());
-        out.putBoolean("picking", picking);
     }
 
     private FeedbackDraft draft() {
@@ -284,14 +291,22 @@ public final class FeedbackDraftActivity extends Activity {
     }
 
     private void pick() {
-        if (!canShow() || picking || read != null || pendingPhoto != null || photos.size() == PHOTO_LIMIT) return;
+        int remaining = PHOTO_LIMIT - photos.size();
+        if (!canShow() || pickRequest != 0 || read != null || pendingPhotos != null || remaining <= 0) return;
+        int request = NEXT_PICK.getAndIncrement();
+        if (request < FIRST_PICK || request > LAST_PICK) {
+            message(R.string.feedback_pick_unavailable);
+            return;
+        }
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")
-                .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_LOCAL_ONLY, true);
-        picking = true;
+                .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, remaining > 1);
+        pickRequest = request;
+        pickCapacity = remaining;
         try {
-            startActivityForResult(intent, PICK);
+            startActivityForResult(intent, request);
         } catch (ActivityNotFoundException | SecurityException unavailable) {
-            picking = false;
+            pickRequest = pickCapacity = 0;
             message(R.string.feedback_pick_unavailable);
         }
         displayPhotos();
@@ -299,26 +314,50 @@ public final class FeedbackDraftActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != PICK || !picking || isFinishing() || isDestroyed()) return;
-        picking = false;
+        if (pickRequest == 0 || request != pickRequest || isFinishing() || isDestroyed()) return;
+        int limit = pickCapacity;
+        // Consume this exact chooser once. It never crosses Activity recreation.
+        pickRequest = pickCapacity = 0;
         if (result == RESULT_OK) {
             try {
-                Uri uri = selectedPhoto(data);
-                if (!photos.containsKey(uri)) pendingPhoto = uri;
+                List<Uri> selected = selectedPhotos(data, limit);
+                selected.removeAll(photos.keySet());
+                if (!selected.isEmpty()) pendingPhotos = selected;
+            } catch (TooManyPhotos invalid) {
+                message(R.string.feedback_pick_limit);
             } catch (RuntimeException invalid) {
                 message(R.string.feedback_pick_failed);
             }
         }
-        preparePhoto(); // If not resumed, the receipt is consumed in onResume.
+        preparePhotos(); // Android can deliver the receipt before this owner resumes.
         displayPhotos();
     }
 
-    private Uri selectedPhoto(Intent data) {
-        if (data == null) throw new IllegalArgumentException();
+    private static final class TooManyPhotos extends IllegalArgumentException { }
+
+    private List<Uri> selectedPhotos(Intent data, int limit) {
+        if (data == null || limit < 1 || limit > PHOTO_LIMIT) throw new IllegalArgumentException();
         ClipData clip = data.getClipData();
-        int count = clip == null ? 0 : clip.getItemCount();
-        Uri item = count == 1 ? clip.getItemAt(0).getUri() : null;
-        Uri source = PhotoSession.singleSource(data.getData(), count, item);
+        Uri direct = data.getData();
+        LinkedHashSet<Uri> selected = new LinkedHashSet<>();
+        if (clip == null) {
+            selected.add(requirePhotoSource(direct));
+        } else {
+            int count = clip.getItemCount();
+            if (count > limit) throw new TooManyPhotos();
+            if (count <= 0) throw new IllegalArgumentException();
+            for (int i = 0; i < count; i++) {
+                Uri uri = requirePhotoSource(clip.getItemAt(i).getUri());
+                // Some pickers duplicate the first item in the direct data field.
+                if (i == 0 && direct != null && !direct.equals(uri)) throw new IllegalArgumentException();
+                selected.add(uri);
+            }
+        }
+        return new ArrayList<>(selected);
+    }
+
+    private Uri requirePhotoSource(Uri source) {
+        if (source == null) throw new IllegalArgumentException();
         String authority = source.getAuthority();
         if (!"content".equals(source.getScheme()) || authority == null || authority.isEmpty()
                 || authority.contains("@") || authority.equals(getPackageName())
@@ -326,44 +365,49 @@ public final class FeedbackDraftActivity extends Activity {
         return source;
     }
 
-    private void preparePhoto() {
-        if (!alive() || pendingPhoto == null || read != null) return;
-        Uri uri = pendingPhoto;
-        pendingPhoto = null;
-        if (photos.size() == PHOTO_LIMIT) return;
+    private void preparePhotos() {
+        if (!alive() || pendingPhotos == null || read != null) return;
+        List<Uri> sources = pendingPhotos;
+        pendingPhotos = null;
+        if (sources.size() > PHOTO_LIMIT - photos.size()) return;
         CancellationSignal signal = new CancellationSignal();
         read = signal;
         READS.execute(() -> {
-            Bitmap bitmap = null;
+            Map<Uri, Bitmap> decoded = new LinkedHashMap<>();
             try {
-                signal.throwIfCanceled();
-                try (AssetFileDescriptor descriptor = getContentResolver().openAssetFileDescriptor(uri, "r", signal)) {
-                    if (descriptor == null) throw new IOException();
-                    try (InputStream input = new FilterInputStream(descriptor.createInputStream()) {
-                        @Override public int read(byte[] bytes, int offset, int count) throws IOException {
-                            signal.throwIfCanceled();
-                            return super.read(bytes, offset, count);
-                        }
-                    }) {
-                        Bitmap decoded = PhotoActivity.decode(input);
-                        signal.throwIfCanceled();
-                        bitmap = previewSize(decoded);
-                    }
-                }
+                for (Uri source : sources) decoded.put(source, readPhoto(source, signal));
             } catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
+                // Add all selected stills together or leave the prior grid unchanged.
                 // Do not disclose content URIs or provider errors in logs or diagnostics.
+                decoded.clear();
             }
-            Bitmap result = bitmap;
-            runOnUiThread(() -> acceptPhoto(uri, signal, result));
+            runOnUiThread(() -> acceptPhotos(signal, decoded));
         });
         displayPhotos();
     }
 
-    private void acceptPhoto(Uri uri, CancellationSignal signal, Bitmap image) {
-        if (read != signal || !alive()) return;
+    private Bitmap readPhoto(Uri uri, CancellationSignal signal) throws IOException {
+        signal.throwIfCanceled();
+        try (AssetFileDescriptor descriptor = getContentResolver().openAssetFileDescriptor(uri, "r", signal)) {
+            if (descriptor == null) throw new IOException();
+            try (InputStream input = new FilterInputStream(descriptor.createInputStream()) {
+                @Override public int read(byte[] bytes, int offset, int count) throws IOException {
+                    signal.throwIfCanceled();
+                    return super.read(bytes, offset, count);
+                }
+            }) {
+                Bitmap decoded = PhotoActivity.decode(input);
+                signal.throwIfCanceled();
+                return previewSize(decoded);
+            }
+        }
+    }
+
+    private void acceptPhotos(CancellationSignal signal, Map<Uri, Bitmap> decoded) {
+        if (read != signal || !alive() || signal.isCanceled()) return;
         read = null;
-        if (image == null) message(R.string.feedback_pick_failed);
-        else if (photos.size() < PHOTO_LIMIT) photos.put(uri, image);
+        if (decoded.isEmpty()) message(R.string.feedback_pick_failed);
+        else if (decoded.size() <= PHOTO_LIMIT - photos.size()) photos.putAll(decoded);
         displayPhotos();
     }
 
@@ -426,7 +470,7 @@ public final class FeedbackDraftActivity extends Activity {
         add.setAllCaps(false);
         add.setText(R.string.feedback_add);
         add.setContentDescription(getString(R.string.feedback_add_count, index, PHOTO_LIMIT));
-        add.setEnabled(!picking && read == null && pendingPhoto == null && index < PHOTO_LIMIT);
+        add.setEnabled(pickRequest == 0 && read == null && pendingPhotos == null && index < PHOTO_LIMIT);
         add.setOnClickListener(v -> pick());
         photoCell(row).addView(add, new FrameLayout.LayoutParams(-1, -1));
         for (int filled = index % 3 + 1; filled < 3; filled++) {

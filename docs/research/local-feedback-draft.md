@@ -18,9 +18,11 @@ text, a type and a module are retained locally when the user keeps the draft.
   counts UTF-16 units up to 500.
   [The presenter](../../reference/source/com/mimikko/user/function/feedback/edit/d.java#L51-L90)
   defines the ordered 18-module list. Its [attachment branch](../../reference/source/com/mimikko/user/function/feedback/edit/d.java#L94-L153)
-  budgets six cells including the add footer; this offline version accepts at
-  most five stills, in separate single-selection requests. Actual original
-  picker capacities, retries, upload and video behavior are not inferred.
+  budgets six cells including the add footer. The [M207 picker call](../../archived/decoded/smali_classes2/com/mimikko/user/function/feedback/edit/d.smali)
+  passes `6 - list.size()` to [`bbh.mx`](../../archived/decoded/smali_classes3/def/bbh.smali),
+  which stores the remaining selection count. It returns an array. The
+  maintained branch recovers multiple stills in one visit, up to five in
+  total, not the original media scan, video, retries, or upload.
   [On destruction](../../reference/source/com/mimikko/user/function/feedback/edit/FeedbackActivity.java#L355-L369)
   M207 records the draft; the maintained path keeps text on Back or explicit
   Keep. Discard explicitly deletes the local text draft.
@@ -56,14 +58,26 @@ attempts rollback and reports failure or uncertainty; leaving without writing
 is available after an error. A supplementary character uses two units without
 being split at the limit.
 
-An explicit **Add photo** requests one local document. A mismatched, multiple,
-non-content, same-app or cross-user receipt does not open a file. The actual
-read runs only for the current resumed draft with a cancellation signal; leaving
-the foreground aborts old callbacks. Reuse the
-[bounded still decoder](../../app/src/main/java/com/android/launcher3/PhotoActivity.java)
-and a 768 px preview cap. Thumbnail and photo preview exist only in memory.
-The three-column grid reserves the last used cell for Add photo, disabled
-at capacity. Cells can shrink to fit. Hold a photo or choose Manage photos
+An explicit **Add photos** opens one local still-document chooser for the
+current draft. When more than one slot is free, the chooser can return a
+group; the last slot still opens the single-document path. Android owns the
+picker, so the app validates the returned count against the budget from the
+moment Add was tapped. An oversized, contradictory, non-content, same-app,
+cross-user, or malformed receipt opens no files. A single ordinary result
+or a ClipData list with a matching leading data URI is accepted. Existing
+and repeated attachments are not decoded or appended again. The distinct
+new photos are staged in the chooser's returned order, not a claim about
+its tap order.
+
+The actual read runs only for the exact resumed draft using the
+[bounded still decoder](../../app/src/main/java/com/android/launcher3/PhotoActivity.java),
+read-only descriptors, cancellation, and a 768 px preview cap. The selected
+group appends together or not at all; an unreadable still leaves the prior
+grid intact. Leaving the foreground cancels an outstanding read. An old
+picker result cannot enter a new visit or a recreated screen. Thumbnail and
+photo preview exist only in memory. The three-column grid reserves the
+last used cell for Add photos, disabled while choosing, decoding, or at
+capacity. Cells can shrink to fit. Hold a photo or choose Manage photos
 to show removal controls, then confirm a single removal. Back leaves this
 mode before leaving the draft. Picker cancellation retains every prior row.
 
@@ -79,8 +93,9 @@ media or provider details are logged.
 
 [Host source and receipt replay](../../tests/ci/test_feedback_draft.py) and
 [draft tests](../../app/src/test/java/com/android/launcher3/FeedbackDraftTest.java)
-cover labels/ownership, limit boundaries, canceled and rejected picker results,
-late reads, cold text, stale draft, rollback and discard.
+cover labels and current ownership, remaining capacity, ordered batch and
+duplicate handling, malformed/canceled/stale results, partial decode rejection,
+pause/visit retirement, cold text, stale draft, rollback and discard.
 The [attachment probe](../../tests/analysis/FeedbackInspectionProbe.java.in)
 checks the actual grid bindings for zero through five stills, edit mode,
 viewer dismissal, cancellation and owner-bound removal with host doubles. It does not exercise
@@ -89,7 +104,8 @@ with resource and external glue stand-ins and checked EN/ZH resource keys;
 no APK build or resource link was run for this delta.
 On a disposable target use throwaway text and generated stills only: walk from
 P9 to Mine, exercise all three types and module cancellation, 499 units plus a
-supplementary character, picker cancel, fill the grid, inspect and zoom,
+supplementary character, picker cancel, add several stills in one visit, reject excess or an unreadable receipt,
+fill the last slot, inspect and zoom,
 fling at fit and while zoomed, manage and remove, Back and cold reopen,
 recreate during picker/decode, and confirm discard. The app must never send a
 request or display a server result. Android and paired 2.7.6 are **NOT_RUN**.

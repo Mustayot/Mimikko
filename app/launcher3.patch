@@ -277,7 +277,7 @@ index 3ee6e51..859aeb7 100644
 @@ -86,0 +87 @@ public abstract class BaseRecyclerView extends RecyclerView
 +        if (!mScrollbar.isShown()) return false;
 diff --git a/src/com/android/launcher3/BubbleTextView.java b/src/com/android/launcher3/BubbleTextView.java
-index ac842f9..06ffd91 100644
+index ac842f9..9549463 100644
 --- a/src/com/android/launcher3/BubbleTextView.java
 +++ b/src/com/android/launcher3/BubbleTextView.java
 @@ -83 +83,8 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
@@ -303,10 +303,12 @@ index ac842f9..06ffd91 100644
 +        Paint.FontMetrics initialFont = getPaint().getFontMetrics();
 +        mDesktopFontHeight = mDesktopBaseLabel > 0
 +                ? (initialFont.bottom - initialFont.top) / mDesktopBaseLabel : 1f;
-@@ -418,0 +434,17 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
+@@ -418,0 +434,19 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
 +        DesktopIconSizing desktop = isDesktopSizingTarget()
 +                ? mLauncher.desktopIconSizing() : DesktopIconSizing.NORMAL;
-+        boolean fitDesktop = !desktop.equals(DesktopIconSizing.NORMAL);
++        boolean fitDesktop = !desktop.equals(DesktopIconSizing.NORMAL)
++                && (desktop.iconPercent != DesktopIconSizing.NORMAL.iconPercent
++                        || shouldTextBeVisible()); // A label-only change keeps the dock untouched.
 +        if (mDrawerDisplay && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) {
 +            int fitted = com.android.launcher3.allapps.DrawerColumns.fitIcon(mDefaultIconSize,
 +                    MeasureSpec.getSize(widthMeasureSpec), getPaddingLeft() + getPaddingRight());
@@ -321,13 +323,13 @@ index ac842f9..06ffd91 100644
 +            setDesktopMetrics(mDefaultIconSize, mDesktopBaseLabel, mDesktopBasePadding);
 +            mDesktopSizeApplied = false;
 +        }
-@@ -424,2 +456,3 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
+@@ -424,2 +458,3 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
 -            setPadding(getPaddingLeft(), (height - cellHeightPx) / 2, getPaddingRight(),
 -                    getPaddingBottom());
 +            int top = fitDesktop ? Math.max(0, (height - getPaddingBottom() - cellHeightPx) / 2)
 +                    : (height - cellHeightPx) / 2;
 +            setPadding(getPaddingLeft(), top, getPaddingRight(), getPaddingBottom());
-@@ -429,0 +463,98 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
+@@ -429,0 +465,100 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
 +    @Override public boolean performClick() {
 +        DrawerBatchAdd batch = activeDrawerBatch();
 +        if (batch == null) return super.performClick();
@@ -391,7 +393,9 @@ index ac842f9..06ffd91 100644
 +        if (getParent() instanceof FolderIcon || !(tag instanceof ShortcutInfo)) return false;
 +        long container = ((ShortcutInfo) tag).container;
 +        return mDesktopSizingDisplay == DISPLAY_WORKSPACE
-+                ? container == LauncherSettings.Favorites.CONTAINER_DESKTOP : container >= 0;
++                ? container == LauncherSettings.Favorites.CONTAINER_DESKTOP
++                        || container == LauncherSettings.Favorites.CONTAINER_HOTSEAT
++                : container >= 0;
 +    }
 +
 +    private void updateDesktopSizing(DesktopIconSizing sizing, int widthSpec, int heightSpec) {
@@ -485,13 +489,13 @@ index fe7acda..410dc1a 100644
 +                boolean isNextPageFullscreen = nextPage.getShortcutsAndWidgets().getChildCount() > 0
 +                        && ((CellLayout.LayoutParams) nextPage
 diff --git a/src/com/android/launcher3/Hotseat.java b/src/com/android/launcher3/Hotseat.java
-index a6d80e3..a773a2b 100644
+index a6d80e3..4f0d5b0 100644
 --- a/src/com/android/launcher3/Hotseat.java
 +++ b/src/com/android/launcher3/Hotseat.java
 @@ -16,0 +17 @@
 +// Modified to bind the verified local drawer image to the existing All Apps button.
 @@ -146,0 +148 @@ public class Hotseat extends FrameLayout
-+            DockButton.bind(allAppsButton, grid.iconSizePx);
++            DockButton.bind(allAppsButton, mLauncher.desktopIconSizing().scaleIcon(grid.iconSizePx));
 diff --git a/src/com/android/launcher3/IconCache.java b/src/com/android/launcher3/IconCache.java
 index 573e8a2..27204dd 100644
 --- a/src/com/android/launcher3/IconCache.java

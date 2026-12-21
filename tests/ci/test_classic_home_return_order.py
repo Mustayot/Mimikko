@@ -25,14 +25,17 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
         smoke = ROOT / "experiments/classic-runtime/device-smoke/ClassicHomePlayback.java"
         self.assertIn("void activityFrame(BooleanSupplier window, boolean unmasked)",
                       smoke.read_text(encoding="utf-8"))
-        field = "private boolean idleFrameReady;"
+        fields = "\n".join(line for line in playback.splitlines()
+                           if line.strip() in ("private boolean idleFrameReady;", "private Runnable pendingOutfit;"))
+        self.assertIn("private Runnable pendingOutfit;", fields)
         ctor = method(playback, "private ClassicHomePlayback(")
         input_init = ctor[ctor.index("shake ="):ctor.rindex("}")]
         self.assertIn("create(null, context, surface, schedule, l3Activities,", playback)
-        probe = (PROBE.read_text(encoding="utf-8").replace("// PLAYBACK_FIELD", field)
+        probe = (PROBE.read_text(encoding="utf-8").replace("// PLAYBACK_FIELD", fields)
                  .replace("// PLAYBACK_INPUT_INIT", input_init)
                  .replace("// PLAYBACK_METHODS", "\n".join(method(playback, name) for name in
-                          ("boolean usesL3Activities(", "void activityFrame(", "private boolean observesSystemNotices(", "void stopActivities("))))
+                          ("boolean usesL3Activities(", "void outfitApplied(",
+                           "void activityFrame(", "private boolean observesSystemNotices(", "void stopActivities("))))
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / "ClassicHomeReturnOrderProbe.java"
             source.write_text(probe, encoding="utf-8")

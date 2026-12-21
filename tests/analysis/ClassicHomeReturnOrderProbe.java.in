@@ -45,7 +45,7 @@ final class ClassicHomeReturnOrderProbe {
 
     ClassicHomeReturnOrderProbe(boolean home, String cue, boolean l3Activities) {
         ClassicActions actions = new ClassicActions(Arrays.asList(
-                row("idle"), row("morning_resume"), row("shake"), row("wifi_yes"), row("charging")), "role", "zh", 1, "", new Random(1));
+                row("idle"), row("dressup"), row("morning_resume"), row("shake"), row("wifi_yes"), row("charging")), "role", "zh", 1, "", new Random(1));
         ClassicPerformer performer = new ClassicPerformer(actions,
                 new ClassicActionTiming(Collections.emptyList()), clock, () -> LocalTime.NOON,
                 () -> presentable, source -> true, new ClassicPerformer.Surface() {
@@ -98,6 +98,53 @@ final class ClassicHomeReturnOrderProbe {
         returning.clock.advance();
         returning.clock.advance();
         require(returning.voices.equals(Arrays.asList("morning_resume", "idle")), "idle did not follow greeting");
+
+        ClassicReadiness.Snapshot before = new ClassicReadiness.Snapshot("role", "default", "red");
+        ClassicReadiness.Snapshot after = new ClassicReadiness.Snapshot("role", "new", "blue");
+        ClassicHomeReturnOrderProbe changed = new ClassicHomeReturnOrderProbe(true, null);
+        changed.show();
+        changed.playback.outfitApplied(before, after, changed.window.lease());
+        require(changed.voices.isEmpty(), "DRESSUP_ACCEPTED_TRANSPARENT_TRIAL " + changed.voices);
+        changed.playback.activityFrame(() -> true, false);
+        require(changed.voices.isEmpty(), "masked pose played outfit cue");
+        changed.presentable = false;
+        changed.frame();
+        require(changed.voices.isEmpty(), "covered Home played outfit cue");
+        changed.presentable = true;
+        changed.frame();
+        require(changed.voices.equals(Collections.singletonList("dressup")), "visible outfit cue missing");
+        changed.frame();
+        changed.clock.advance();
+        changed.clock.advance();
+        require(changed.voices.equals(Arrays.asList("dressup", "idle")), "outfit replayed or idle missing");
+
+        ClassicHomeReturnOrderProbe priority = new ClassicHomeReturnOrderProbe(true, "morning_resume");
+        priority.show();
+        priority.playback.outfitApplied(before, after, priority.window.lease());
+        priority.frame();
+        priority.clock.advance(); priority.clock.advance();
+        require(priority.voices.equals(Arrays.asList("morning_resume", "idle")),
+                "dressup preempted earlier equal-priority greeting or retried");
+
+        for (int mode = 0; mode < 7; mode++) {
+            ClassicHomeReturnOrderProbe quiet = new ClassicHomeReturnOrderProbe(mode != 6, null);
+            quiet.show();
+            boolean[] live = {true};
+            ClassicReadiness.Snapshot target = mode == 0
+                    ? new ClassicReadiness.Snapshot("role", "default", "blue")
+                    : mode == 1 ? new ClassicReadiness.Snapshot("other", "new", "blue") : after;
+            quiet.playback.outfitApplied(before, target, () -> live[0]);
+            if (mode == 2) quiet.playback.settings.dressup = false;
+            if (mode == 3) quiet.playback.settings.dressup = null;
+            if (mode == 4) live[0] = false;
+            if (mode == 5) quiet.playback.stopActivities();
+            quiet.frame();
+            quiet.playback.settings.dressup = true;
+            quiet.clock.advance();
+            quiet.frame();
+            require(quiet.voices.equals(Collections.singletonList("idle")),
+                    "ineligible outfit admitted or old cue replayed: " + mode + " " + quiet.voices);
+        }
 
         // A held surface can have a current presentation before its first visible pose.
         // Use real action selection and unequal priorities: early charging suppresses the greeting.
@@ -309,9 +356,22 @@ final class ClassicHomePlayback {
     }
 }
 final class CompanionVoiceControls {
-    static final class Settings { Boolean notices = true; }
+    static final class Settings { Boolean notices = true, dressup = true; }
+    static boolean dressUpEnabled(Settings settings) {
+        if (settings.dressup == null) throw new ClassCastException("invalid saved type");
+        return settings.dressup;
+    }
     static boolean systemNoticesEnabled(Settings settings) {
         if (settings.notices == null) throw new ClassCastException("invalid saved type");
         return settings.notices;
+    }
+}
+
+final class ClassicReadiness {
+    static final class Snapshot {
+        private final ClassicAppearance look;
+        Snapshot(String servant, String skin, String color) { look = new ClassicAppearance(servant, skin, color); }
+        Snapshot wardrobe() { return this; }
+        ClassicAppearance appearance() { return look; }
     }
 }

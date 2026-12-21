@@ -38,6 +38,7 @@ final class ClassicHomePlayback {
     private final ClassicNetworkInput network;
     private final SharedPreferences settings;
     private boolean idleFrameReady;
+    private Runnable pendingOutfit;
     final View view;
     final ClassicSession session;
 
@@ -120,9 +121,22 @@ final class ClassicHomePlayback {
 
     void outfitApplied(ClassicReadiness.Snapshot before, ClassicReadiness.Snapshot after,
             BooleanSupplier window) {
-        if (usesL3Activities() && window.getAsBoolean() && CompanionVoiceControls.dressUpEnabled(settings)) {
-            performer.outfitChanged(before.wardrobe().appearance(), after.wardrobe().appearance());
-        }
+        if (!usesL3Activities() || idleFrameReady || pendingOutfit != null || !window.getAsBoolean()) return;
+        ClassicAppearance previous = before.wardrobe().appearance();
+        ClassicAppearance applied = after.wardrobe().appearance();
+        if (!previous.servant.equals(applied.servant) || previous.skin.equals(applied.skin)) return;
+        // The durable choice just committed against a transparent swap. Do not request its
+        // cue until this same presentation has published an unmasked texture update.
+        pendingOutfit = () -> {
+            if (!window.getAsBoolean()) return;
+            boolean enabled;
+            try {
+                enabled = CompanionVoiceControls.dressUpEnabled(settings);
+            } catch (ClassCastException malformed) {
+                return; // Bad optional settings do not undo a committed outfit or stop idle.
+            }
+            if (enabled) performer.outfitChanged(previous, applied);
+        };
     }
 
     void setWorkspaceTouchObserved(boolean observed) { surface.setWorkspaceTouchObserved(observed); }
@@ -175,6 +189,11 @@ final class ClassicHomePlayback {
             // Keep the original resume-before-idle order; the held initial swap is not eligible.
             home.returnInput.frame(home.getContext(), performer);
             if (live.getAsBoolean()) {
+                Runnable outfit = pendingOutfit;
+                pendingOutfit = null;
+                if (outfit != null) outfit.run();
+            }
+            if (live.getAsBoolean()) {
                 idleFrameReady = true;
                 performer.refreshPresentation();
             }
@@ -198,6 +217,7 @@ final class ClassicHomePlayback {
 
     void stopActivities() {
         idleFrameReady = false;
+        pendingOutfit = null;
         if (shake != null) shake.stop();
         if (power != null) power.stop();
         if (network != null) network.stop();

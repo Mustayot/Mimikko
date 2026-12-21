@@ -308,3 +308,30 @@ reload. Existing My Assistant and color sheet probes still pass. No Android
 layout, focus, accessibility, cover rendering, device swap, speech or paired
 selection persisted across official and candidate restarts was tested. The
 entry replay does not exercise this grid.
+
+
+## First visible outfit reaction
+
+**PROVISIONAL M127/P1 → C4–C8.** The original
+[AppearanceListPresenter.axu](../../reference/source/com/mimikko/servant/function/appearance/b.java#L110-L121)
+offers the `dressup` order only when the outfit ID changed, the
+[appearance update and reload request](../../reference/source/com/mimikko/servant/utils/g.java#L574-L587)
+succeeded, and its preference was on. This is source order, not a
+measurement of original display/audio onset.
+
+The native selection path still commits only its exact held trial
+frame, but that buffer is transparent. Its replacement owner now
+offers the outfit cue only after the first current unmasked Home
+texture update, after a possible Home-return cue and before default
+idle or sensor-triggered actions. It uses the existing action selector
+and priorities. Changing only the color, changing roles, a revoked
+window, a pause, malformed settings or a declined request do not play
+or replay this cue. No UI setting, media receipt, session policy or
+selected apparel is modified by the notification.
+
+The [Home scheduling probe](../../tests/ci/test_classic_home_return_order.py)
+exercises the real action scheduler with synthetic orders and surfaces.
+The old callback emitted `dressup` on a transparent swap; the candidate
+waits for the live update, respects the optional setting and retires
+the cue instead of replaying it. Physical display/audio onset and paired
+official 2.7.6 remain **NOT_RUN**.

@@ -14,6 +14,13 @@ prod="$root/app/src/main/java/org/mimikko/launcher/companion"
 mkdir "$out"
 sh "$runtime/device-smoke/compile.sh" "$api" "$out/classes"
 python3 -B "$runtime/stage.py" "$root" "$out/core"
+cat > "$out/BuildConfig.java" <<'JAVA'
+package com.android.launcher3;
+public final class BuildConfig {
+    public static final boolean DEBUG = true;
+    public static final String CLASSIC_ORIGINAL_CATALOG_SHA256 = "";
+}
+JAVA
 python3 -B - "$out" <<'PYTHON'
 from pathlib import Path
 import sys
@@ -24,6 +31,7 @@ with (root / "core.args").open("w", encoding="utf-8") as run:
 PYTHON
 java -m jdk.compiler/com.sun.tools.javac.Main -proc:none -source 8 -target 8 -Xlint:-options \
     -encoding UTF-8 -cp "$api:$out/classes" -d "$out/classes" "@$out/core.args" \
+    "$out/BuildConfig.java" "$prod/ClassicReviewedCatalog.java" \
     "$prod/ClassicExport.java" "$prod/ClassicReadiness.java" "$prod/ClassicRuntime.java" \
     "$prod/ClassicPagePlacement.java" \
     "$prod/ClassicSelectionStore.java" "$prod/ClassicWardrobe.java" "$prod/ClassicWardrobeEntry.java" \

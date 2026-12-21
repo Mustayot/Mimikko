@@ -14,6 +14,7 @@ android {
         resourceConfigurations += ['en', 'zh-rCN']
         versionCode 1
         versionName '0.1.0-dev'
+        buildConfigField 'String', 'CLASSIC_ORIGINAL_CATALOG_SHA256', '""'
     }
 
     buildFeatures { buildConfig true }
@@ -37,8 +38,10 @@ if (previewProperties.containsKey('localServantProxy')
 }
 
 def runtimeRequested = previewProperties.containsKey('localClassicRuntime')
-if (previewProperties.containsKey('localClassicGeometrySha256') && !runtimeRequested) {
-    throw new GradleException('Historical geometry needs the isolated Classic runtime profile.')
+if (['localClassicGeometrySha256', 'localClassicCatalogSha256'].any {
+    previewProperties.containsKey(it) || providers.gradleProperty(it).isPresent()
+} && !runtimeRequested) {
+    throw new GradleException('Classic inputs require the isolated Classic runtime profile.')
 }
 if (runtimeRequested && (previewProperties['localClassicRuntime'] != 'true'
         || previewProperties['localClassic'] != 'true')) {

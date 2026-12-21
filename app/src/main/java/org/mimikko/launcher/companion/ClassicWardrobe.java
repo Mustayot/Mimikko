@@ -270,14 +270,26 @@ final class ClassicWardrobe {
             Map<String, Choice> looks = new LinkedHashMap<>();
             Role active = roles.get(0);
             if (saved != null) {
+                Set<String> seen = new HashSet<>();
                 for (String row : saved.split("\n", -1)) {
                     String[] key = row.split(":", -1);
-                    Role role = (key.length == 4 || key.length == 5) ? byId.get(key[1]) : null;
-                    Choice choice = role == null ? null : role.saved(row, key);
-                    if (choice == null || looks.put(role.id(), choice) != null) {
-                        throw new IOException("Saved Classic appearance unavailable");
+                    if ((key.length != 4 && key.length != 5) || !seen.add(key[1])) {
+                        throw new IOException("Invalid saved Classic appearance");
                     }
-                    if (looks.size() == 1) active = role;
+                    try {
+                        for (String id : key) ClassicAppearance.checkedId(id);
+                    } catch (IllegalArgumentException invalid) {
+                        throw new IOException("Invalid saved Classic appearance", invalid);
+                    }
+                    Role role = byId.get(key[1]);
+                    Choice choice = role == null ? null : role.saved(row, key);
+                    if (seen.size() == 1) {
+                        if (choice == null) throw new IOException("Saved Classic appearance unavailable");
+                        active = role;
+                    }
+                    // Unavailable inactive preferences grant nothing in this catalog; in particular
+                    // they cannot supply a loader or override an installed role's reviewed default.
+                    if (choice != null) looks.put(role.id(), choice);
                 }
             }
             Choice selected = looks.getOrDefault(active.id(), active.wardrobe.defaultChoice);
@@ -286,12 +298,20 @@ final class ClassicWardrobe {
         }
 
         // The first record is active. Legacy catalogs retain the four-field format.
-        private String record(Role target, Map<String, Choice> looks) {
+        private String record(Role target, Map<String, Choice> looks, String previousRecord) {
             StringBuilder result = new StringBuilder(target.record(looks.get(target.id())));
             for (Role role : roles) {
                 Choice previous = looks.get(role.id());
                 if (role != target && previous != null) {
                     result.append('\n').append(role.record(previous));
+                }
+            }
+            // Preserve validated dormant preferences for a later catalog that supports them.
+            // An explicit successful choice for the same role replaces only that role's row.
+            if (previousRecord != null) {
+                for (String row : previousRecord.split("\n", -1)) {
+                    String roleId = row.split(":", -1)[1];
+                    if (!looks.containsKey(roleId)) result.append('\n').append(row);
                 }
             }
             return result.toString();
@@ -390,7 +410,7 @@ final class ClassicWardrobe {
         private Binding withSelection(Role target, Choice choice, ClassicReadiness.Prepared replacement) {
             Map<String, Choice> next = new LinkedHashMap<>(looks);
             next.put(target.id(), choice);
-            return new Binding(roster, target, next, store, roster.record(target, next), replacement);
+            return new Binding(roster, target, next, store, roster.record(target, next, expected), replacement);
         }
 
         boolean persist(Binding staged) throws IOException {

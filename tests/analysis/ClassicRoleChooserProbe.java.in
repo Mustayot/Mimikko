@@ -1,4 +1,8 @@
-import java.io.IOException;
+import java.io.*;
+import java.nio.*;
+import java.nio.channels.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
 import java.util.*;
 import java.util.function.*;
 import java.util.regex.Pattern;
@@ -157,7 +161,82 @@ final class ClassicRoleChooserProbe {
         return label.getText().toString();
     }
 
+    private static void unavailableInactiveRecord() throws IOException {
+        Path directory=Files.createTempDirectory("role-reopen-");
+        Path filename=directory.resolve("classic-selection");
+        try {
+            ClassicWardrobe.Role one=role("one","First"), two=role("two","Previously selected"),
+                    three=role("three","Third");
+            ClassicWardrobe.Roster roster=new ClassicWardrobe.Roster(Arrays.asList(one,two,three));
+            ClassicSelectionStore store=new ClassicSelectionStore(filename);
+            String active="r1:two:skin:color", unknownLook="r0:one:retired:blue:decommissioned",
+                    removedRole="r0:removed:old:old", currentThird="r1:three:skin:color";
+            String original=String.join("\n",active,unknownLook,removedRole,currentThird);
+            check(store.replace(null,original), "could not write a valid historical private record");
+
+            ClassicWardrobe.Binding before=roster.loadSelected(new ClassicSelectionStore(filename));
+            check(before.active==two && before.appearance().servant.equals("two"),
+                    "an older inactive selection stopped the selected role or chose the roster default");
+            check(store.read().equals(original), "cold open rewrote dormant selections");
+
+            List<ClassicWardrobe.Role> attempted=new ArrayList<>();
+            AlertDialog cancel=ClassicRoleChooser.create(new Context(),before,(window,target) -> {
+                attempted.add(target); return false;
+            });
+            cancel.show();
+            check(rows(cancel).rows.size()==3 && !choose(cancel,1).enabled && choose(cancel,0).enabled,
+                    "removed role resurfaced or a currently installed option disappeared");
+            cancel.panel.findViewById(R.id.classic_role_back).tap();
+            choose(cancel,0).tap();
+            check(attempted.isEmpty() && store.read().equals(original), "Back changed an old choice");
+
+            AlertDialog other=ClassicRoleChooser.create(new Context(),before,(window,target) -> {
+                attempted.add(target);
+                try { return before.persist(before.switchRole(target)); }
+                catch (IOException e) { throw new AssertionError(e); }
+            });
+            other.show();
+            choose(other,2).tap();
+            String retained=String.join("\n",currentThird,active,unknownLook,removedRole);
+            ClassicWardrobe.Binding after=roster.loadSelected(new ClassicSelectionStore(filename));
+            check(!other.showing && attempted.equals(Collections.singletonList(three))
+                    && after.active==three && store.read().equals(retained),
+                    "switching another installed role dropped dormant preferences");
+
+            AlertDialog select=ClassicRoleChooser.create(new Context(),after,(window,target) -> {
+                attempted.add(target);
+                try { return after.persist(after.switchRole(target)); }
+                catch (IOException e) { throw new AssertionError(e); }
+            });
+            select.show();
+            choose(select,0).tap();
+            ClassicWardrobe.Binding repaired=roster.loadSelected(new ClassicSelectionStore(filename));
+            check(!select.showing && attempted.equals(Arrays.asList(three,one)) && repaired.active==one
+                    && repaired.appearance().skin.equals("skin")
+                    && store.read().equals(String.join("\n","r1:one:skin:color",active,currentThird,removedRole)),
+                    "explicit switching did not replace only the selected role's retired look");
+
+            for (String invalid : Arrays.asList(unknownLook+"\n"+active, removedRole+"\n"+active,
+                    active+"\nr0:one:missing", active+"\nr0:two:retired:blue",
+                    active+"\nr0:one:../retired:blue")) {
+                Files.writeString(filename,invalid,StandardCharsets.US_ASCII);
+                try {
+                    roster.loadSelected(new ClassicSelectionStore(filename));
+                    throw new AssertionError("invalid record allowed the roster to load");
+                } catch (IOException expected) {
+                    check(Files.readString(filename,StandardCharsets.US_ASCII).equals(invalid),
+                            "a failed cold open rewrote the old record");
+                }
+            }
+            System.out.println("M124 suspended non-current choices: native Back, explicit switch and disk reopen passed");
+        } finally {
+            Files.deleteIfExists(filename);
+            Files.deleteIfExists(directory);
+        }
+    }
+
     public static void main(String[] args) throws IOException {
+        unavailableInactiveRecord();
         Context ctx=new Context();
         Disk disk=new Disk();
         ClassicWardrobe.Role active=role("active","Zeta"), second=role("second","Alpha"), third=role("third","Alpha");

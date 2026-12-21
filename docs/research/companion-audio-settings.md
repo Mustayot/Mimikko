@@ -119,6 +119,32 @@ toolbar Back, failed compare, explicit private commit and reopen. Android UI
 and accessibility, the actual Home first-frame transition and paired official
 2.7.6 verification are **NOT_RUN** for this change.
 
+#### Reopening with an unavailable non-current preference
+
+**PROVISIONAL #11, M124 → cold reopen.** The original
+[role chooser](../../reference/source/com/mimikko/servant/function/choose/ServantChooseActivity.java)
+binds installed status per role; the
+[M122 presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java#L497)
+loads the selected role independently. The local reviewed roster follows
+that separation after a catalog update: if the active record still matches
+its exact reviewed binding, retired preferences for other roles no longer
+block opening the active character or the installed chooser. Such a record
+does not appear as an installed choice or supply a loader. A still-installed
+role whose last look is unavailable can use its own approved default when
+explicitly selected through the existing first-frame transaction.
+
+Read and Back do not write. Successful changes to other roles preserve
+unavailable preferences, so a later reviewed catalog can recognize them
+again. Only an explicit accepted replacement for that role updates its
+record. A missing or invalid active binding or malformed store still fails
+closed, with the same result as before. This is local catalog continuity,
+not a claim about original server-side updates.
+
+The [M124 host probe](../../tests/ci/test_classic_role_chooser.py) runs the
+actual native chooser, roster and atomic private selection store with
+authored data and Android signature peers. Installed first-frame, original
+media and paired 2.7.6 remain **NOT_RUN**.
+
 ### Native outfit color prompt (M122)
 
 **PROVISIONAL #11/#33.** [MyServantActivity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java)

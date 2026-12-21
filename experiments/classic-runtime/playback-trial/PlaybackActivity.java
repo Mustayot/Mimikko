@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.TextureView;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 
@@ -33,7 +34,8 @@ public final class PlaybackActivity extends Activity {
     private boolean resumed, used, closed;
     private int tapCount;
     private long origin, presentedAt = -1, idleAt = -1, tapAt = -1, returnedAt = -1;
-    private boolean idle, tapped, returned;
+    private boolean idle, tapped, returned, focused;
+    private long tapDeadline = -1;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -60,7 +62,7 @@ public final class PlaybackActivity extends Activity {
                 }
             }
             playback = trial.bind(this, prefs, spec.timing, () -> spec.localTime,
-                    () -> resumed && !closed, current -> {
+                    () -> resumed && !closed && hasWindowFocus(), current -> {
                         if (!current.getAsBoolean()) return;
                         if (lease != null) { end("WINDOW_REPLACED"); return; }
                         lease = current;
@@ -79,8 +81,9 @@ public final class PlaybackActivity extends Activity {
             if (closed) return;
             try {
                 if (lease != null && !lease.getAsBoolean()) { end("WINDOW_LOST"); return; }
-                if (lease != null && playback.bodyCommands() != 0) {
-                    if (!tapped) {
+                if (lease != null && hasWindowFocus()) {
+                    playback.refreshPresentation();
+                    if (tapDeadline < 0 && playback.bodyCommands() != 0) {
                         if (view.getWidth() != spec.width || view.getHeight() != spec.height
                                 || host.getWidth() < spec.width || host.getHeight() < spec.height) {
                             end("VIEWPORT_MISMATCH"); return;
@@ -89,25 +92,36 @@ public final class PlaybackActivity extends Activity {
                         idleAt = elapsed();
                         capture(true);
                         int before = playback.bodyCommands();
-                        if (!playback.tap(spec.x, spec.y) || playback.bodyCommands() != before + 1) {
-                            end("COORDINATE_DENIED"); return;
+                        if (!playback.submitTap(spec.x, spec.y) || playback.bodyCommands() != before) {
+                            end("INPUT_DENIED"); return;
                         }
-                        tapped = true;
-                        tapAt = elapsed();
-                        tapCount = before + 1;
-                    } else if (playback.bodyCommands() > tapCount) {
+                        tapDeadline = SystemClock.elapsedRealtime() + ViewConfiguration.getDoubleTapTimeout() + 500L;
+                    }
+                    if (tapDeadline >= 0 && !tapped) {
+                        long confirmed = playback.tapAt();
+                        if (confirmed >= 0 && confirmed <= tapDeadline) {
+                            tapped = true;
+                            tapAt = confirmed - origin;
+                            tapCount = playback.tapBodyCommand();
+                        } else if (SystemClock.elapsedRealtime() >= tapDeadline) {
+                            end("GESTURE_NOT_CONFIRMED"); return;
+                        }
+                    }
+                    // An ordinary idle can repeat while Android decides the tap. Count only a
+                    // later order after the accepted native confirmation, not after synthetic UP.
+                    if (tapped && playback.bodyCommands() > tapCount) {
                         returned = true;
                         returnedAt = elapsed();
                         end("SEQUENCE_OBSERVED");
                         return;
-                    } else {
+                    } else if (tapped) {
                         capture(false);
+                        playback.observeTouchPosition((token, ms) -> ui.post(() -> {
+                            if (!closed && lease.getAsBoolean() && playback.bodyCommands() == tapCount) {
+                                evidence.position(token, ms);
+                            }
+                        }));
                     }
-                    playback.observeTouchPosition((token, ms) -> ui.post(() -> {
-                        if (!closed && tapped && lease.getAsBoolean() && playback.bodyCommands() == tapCount) {
-                            evidence.position(token, ms);
-                        }
-                    }));
                 }
                 ui.postDelayed(this, 24);
             } catch (RuntimeException | LinkageError unavailable) { end("SAMPLE_UNAVAILABLE"); }
@@ -159,6 +173,13 @@ public final class PlaybackActivity extends Activity {
                     + "\ntouch_player_position_advanced=" + evidence.advanced
                     + "\naudible_output=NOT_MEASURED\nlip_sync_fidelity=NOT_MEASURED");
         }
+    }
+
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        boolean lost = focused && !focus;
+        focused = focus;
+        if (used && lost) end("WINDOW_COVERED");
     }
 
     @Override protected void onResume() { super.onResume(); resumed = true; }

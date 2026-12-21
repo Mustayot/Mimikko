@@ -125,6 +125,9 @@ final class ClassicPlaybackTrial {
         private final PlaybackTrialOwner owner;
         private final BodyCounter commands;
         private final ClassicVoice voice;
+        private int tapBodyCommand;
+        private long tapAt = -1;
+        private boolean submitted;
 
         private Playback(ClassicSurface surface, ClassicSession session,
                 ClassicPerformer performer, PlaybackTrialOwner owner, BodyCounter commands, ClassicVoice voice) {
@@ -146,11 +149,25 @@ final class ClassicPlaybackTrial {
         void pause() { owner.assertThread(); session.pause(); }
         void close() { owner.close(); }
 
-        /** Coordinate probe of the actual current frame, not a synthetic MotionEvent or a Home edit. */
-        boolean tap(float x, float y) {
+        void refreshPresentation() { owner.assertThread(); performer.refreshPresentation(); }
+
+        boolean submitTap(float x, float y) {
             owner.assertThread();
-            return !session.closed() && surface.rehearsalTap(performer, x, y);
+            if (session.closed() || submitted) return false;
+            submitted = true;
+            return surface.sendRehearsalTap(x, y);
         }
+
+        private void tapConfirmed() {
+            owner.assertThread();
+            if (tapAt < 0 && submitted && !session.closed()) {
+                tapBodyCommand = commands.count;
+                tapAt = SystemClock.elapsedRealtime();
+            }
+        }
+
+        long tapAt() { owner.assertThread(); return tapAt; }
+        int tapBodyCommand() { owner.assertThread(); return tapBodyCommand; }
     }
 
     // An event is counted only after the real surface received the command. It is not pixel evidence.
@@ -206,6 +223,7 @@ final class ClassicPlaybackTrial {
                 performer.bind(session);
                 performer.onWindowPresented(presented);
                 Playback playback = new Playback(surface, session, performer, owner, commands, voice);
+                surface.bindRehearsalInput(performer, playback::tapConfirmed);
                 owner.transfer(session);
                 claimed = true;
                 return playback;

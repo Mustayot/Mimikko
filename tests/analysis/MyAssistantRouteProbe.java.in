@@ -824,6 +824,43 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 exact voice row passed");
     }
 
+    private static void foregroundColorEntry() {
+        Context context = new Context();
+        View source = new View();
+        ClassicReadiness.configured = true;
+        int[] opens = {0};
+        ClassicWardrobeEntry.Owner[] exact = {null};
+        ClassicWardrobeEntry projection = new ClassicWardrobeEntry() {
+            @Override public String currentLabel(Row row) { return "Committed " + row; }
+            @Override public boolean offersAppearanceActions() { return false; }
+            @Override public boolean offersAppearanceActions(Row row) { return row == Row.COLOR; }
+            @Override public boolean openAppearance(Row row, Owner owner) {
+                check(row == Row.COLOR && owner.current(), "wrong M128 color owner");
+                exact[0] = owner;
+                opens[0]++;
+                return true;
+            }
+            @Override public void closeAppearance(Owner owner) { check(owner == exact[0], "closed another color visit"); }
+        };
+        MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
+        check(entry.open(source, projection, null), "no native M128 profile");
+        AlertDialog parent = AlertDialog.latest;
+        View color = parent.content.findViewById(R.id.my_assistant_color);
+        View outfit = parent.content.findViewById(R.id.my_assistant_outfit);
+        check(color.isEnabled() && !outfit.isEnabled(), "M128 color row enabled the wrong picker");
+        color.focused = false;
+        color.performClick();
+        check(opens[0] == 0, "covered color row opened a sheet");
+        color.focused = true;
+        color.performClick();
+        check(opens[0] == 1 && exact[0].leaveForApply()
+                && !parent.isShowing() && !exact[0].leaveForApply() && context.prefs.writes == 0,
+                "color entry used another owner or wrote without a trial");
+        entry.dispose();
+        ClassicReadiness.configured = false;
+        System.out.println("Assistant M128 Color entry passed");
+    }
+
     public static void main(String[] args) {
         Context context = new Context();
         View service = new View();
@@ -932,5 +969,6 @@ public final class MyAssistantRouteProbe {
         foregroundReadOnlyProfile();
         foregroundCurrentAssistantEntry();
         foregroundVoiceEntry();
+        foregroundColorEntry();
     }
 }

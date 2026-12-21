@@ -15,6 +15,8 @@ $RESOURCES
         static final int FLAG_ACTIVITY_SINGLE_TOP = 1;
         final Class<?> target;
         int flags;
+        final Map<String,Boolean> extras = new HashMap<>();
+        Intent putExtra(String key, boolean value) { extras.put(key,value); return this; }
         Intent(Context owner, Class<?> target) { this.target = target; }
         Intent addFlags(int flags) { this.flags |= flags; return this; }
     }
@@ -50,6 +52,12 @@ $RESOURCES
             return true;
         }
     }
+    static class ActivityNotFoundException extends RuntimeException {}
+    static class Launcher extends Activity {}
+    static class DesktopTools {
+$THEME
+    }
+
     static final class FeedbackDraftActivity {
         static void open(Activity owner) { owner.startActivity(new Intent(owner, FeedbackDraftActivity.class)); }
     }
@@ -74,14 +82,19 @@ $RESOURCES
     static class Activity extends Context {
         boolean finishing;
         Intent launched;
-        int errors;
+        int errors, launches;
+        RuntimeException blocked;
         final Map<Integer, View> views = new HashMap<>();
-        void startActivity(Intent intent) { launched = intent; }
+        void startActivity(Intent intent) {
+            if (blocked != null) throw blocked;
+            launched = intent;
+            launches++;
+        }
         void setContentView(int layout) {
             check(layout == R.layout.local_mine, "wrong window");
             views.put(R.id.local_mine_name, new TextView());
             views.put(R.id.local_mine_avatar, new ImageView());
-            for (int id : new int[]{R.id.local_mine_edit, R.id.local_mine_missing, R.id.local_mine_back, R.id.local_mine_feedback}) {
+            for (int id : new int[]{R.id.local_mine_edit, R.id.local_mine_missing, R.id.local_mine_back, R.id.local_mine_feedback, R.id.local_mine_theme}) {
                 views.put(id, new View());
             }
         }
@@ -89,6 +102,7 @@ $RESOURCES
         protected void onCreate(Bundle saved) {}
         protected void onStart() {}
         protected void onResume() {}
+        protected void onPause() {}
         protected void onStop() {}
         protected void onDestroy() {}
         protected void onSaveInstanceState(Bundle out) {}
@@ -98,7 +112,10 @@ $RESOURCES
     }
     static class View {
         static int VISIBLE = 0, GONE = 8;
-        boolean enabled = true, focused = true;
+        boolean enabled = true, focused = true, attached = true, shown = true;
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return shown; }
+        boolean isEnabled() { return enabled; }
         boolean hasWindowFocus() { return focused; }
         int visibility = GONE;
         Consumer<View> listener;
@@ -161,7 +178,70 @@ $RESOURCES
         return mine;
     }
 
+    static void themeEntry() {
+        SharedPreferences disk = new SharedPreferences();
+        LocalMineActivity mine = enter(disk, null);
+        View skin = mine.findViewById(R.id.local_mine_theme);
+        check(skin.listener != null, "ordinary Mine has no Custom skin action");
+        skin.focused = false;
+        skin.tap();
+        skin.focused = true;
+        skin.attached = false;
+        skin.tap();
+        skin.attached = true;
+        skin.shown = false;
+        skin.tap();
+        skin.shown = true;
+        check(mine.launches == 0, "covered or detached skin control launched out of Mine");
+        mine.onPause();
+        skin.tap();
+        check(mine.launches == 0, "paused Mine opened the theme");
+        mine.onResume();
+
+        mine.blocked = new ActivityNotFoundException();
+        skin.tap();
+        mine.blocked = new SecurityException();
+        skin.tap();
+        check(mine.launches == 0 && mine.errors == 2 && !mine.finishing,
+                "denied target did not keep the same Mine with truthful feedback");
+        mine.blocked = null;
+        skin.tap();
+        check(mine.launches == 1 && mine.launched.target == DesktopTools.class
+                        && mine.launched.flags == 0 && mine.launched.extras.size() == 1
+                        && Boolean.TRUE.equals(mine.launched.extras.get(DesktopTools.SETTINGS_THEME)),
+                "Mine opened another task or anything other than the existing M203 selector");
+        skin.tap();
+        check(mine.launches == 1, "duplicate click opened a second M203 selector");
+        mine.onPause();
+        mine.onResume();
+        check(mine.findViewById(R.id.local_mine_theme) == skin && !mine.finishing,
+                "Back did not return to the same Mine");
+        skin.tap();
+        check(mine.launches == 2 && disk.writes == 0, "reentry failed or wrote to the profile");
+        mine.onPause();
+        mine.onStop();
+        mine.onDestroy();
+
+        disk.memory.put(GuideProfile.INITIALIZED,true);
+        disk.memory.put(GuideProfile.NAME,"Fixture");
+        disk.memory.put(GuideProfile.CAREER,"STUDENT");
+        disk.memory.put(GuideProfile.BIRTHDAY,"2000年02月29日");
+        LocalMineActivity editing = enter(disk, null);
+        editing.profile.tap();
+        LauncherInfoEditor draft = editing.editor;
+        editing.findViewById(R.id.local_mine_theme).tap();
+        check(draft != null && editing.editor == draft && editing.launches == 0,
+                "theme action replaced the owned M188 draft");
+        editing.onPause();
+        editing.onStop();
+        editing.onDestroy();
+    }
+
     public static void main(String[] args) {
+        if (args.length == 1 && "theme".equals(args[0])) {
+            themeEntry();
+            return;
+        }
         SharedPreferences disk = new SharedPreferences();
         Activity p9 = new Activity();
         p9.file = disk;

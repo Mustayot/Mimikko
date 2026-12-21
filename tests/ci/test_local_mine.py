@@ -57,6 +57,12 @@ class LocalMineTest(unittest.TestCase):
                                            ("LocalMineActivity", "public final class ", "$ACTIVITY")):
             source = (JAVA / (name + ".java")).read_text(encoding="utf-8")
             probe = probe.replace(marker, source[source.index(declaration + name):])
+        desktop = (MAIN / "java/com/android/launcher3/DesktopTools.java").read_text(encoding="utf-8")
+        start = desktop.index("    public static boolean openSettingsTheme(")
+        opener = desktop[start:desktop.index("\n    }", start) + len("\n    }")]
+        extra = re.search(r"private static final String SETTINGS_THEME = [^;]+;", desktop)
+        self.assertIsNotNone(extra)
+        probe = probe.replace("$THEME", extra.group(0) + "\n" + opener)
         classes = []
         for kind in ("id", "layout", "string", "drawable"):
             names = sorted(set(re.findall(rf"R\.{kind}\.(\w+)", probe)))
@@ -66,4 +72,6 @@ class LocalMineTest(unittest.TestCase):
             source = Path(work) / "LocalMineProbe.java"
             source.write_text(probe.replace("$RESOURCES", "static class R {" + "".join(classes) + "}"),
                               encoding="utf-8")
-            subprocess.run(["java", str(source)], check=True, timeout=30)
+            for route in ((), ("theme",)):
+                with self.subTest(route=route):
+                    subprocess.run(["java", str(source), *route], check=True, timeout=30)

@@ -9,7 +9,7 @@ import java.util.Map;
 
 /** P6 shortcut identities from L3 xml/y, with no archived art, strings or URLs. */
 final class ShortcutPresets {
-    enum Local { WALLPAPER, TASKS, BANGUMI, TODAY_BANGUMI, DESKTOP_SETTINGS, EYE_COMFORT, MY_ASSISTANT }
+    enum Local { WALLPAPER, TASKS, BANGUMI, TODAY_BANGUMI, BROADCAST, DESKTOP_SETTINGS, EYE_COMFORT, MY_ASSISTANT }
 
     static final class Preset {
         final String id;
@@ -24,9 +24,10 @@ final class ShortcutPresets {
     }
 
     static final String TODAY = "today_bangumi";
+    static final String BROADCAST = "shouer_broadcast";
 
-    // Every admitted tile except the donor Today card uses one cell.
-    static int span(String id) { return TODAY.equals(id) ? 2 : 1; }
+    // The donor first row has two two-cell tiles. Other admitted tiles use one cell.
+    static int span(String id) { return TODAY.equals(id) || BROADCAST.equals(id) ? 2 : 1; }
 
     private static final Map<String, Preset> PRESETS = build();
     // Preserve order from L3 shortcut/e.en; unsupported surfaces have no candidate entries.
@@ -39,6 +40,7 @@ final class ShortcutPresets {
     private static Map<String, Preset> build() {
         Map<String, Preset> catalog = new LinkedHashMap<>();
         local(catalog, "today_bangumi", Local.TODAY_BANGUMI);
+        local(catalog, "shouer_broadcast", Local.BROADCAST);
         local(catalog, "wallpaper", Local.WALLPAPER);
         local(catalog, "schedule", Local.TASKS);
         local(catalog, "bangumi", Local.BANGUMI);

@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -116,7 +117,19 @@ $WORKSPACE_HANDOFF
         String getPackageName() { return "unbound"; }
         String getShortClassName() { return ".Main"; }
     }
+    static class Uri {
+        final String raw;
+        private Uri(String raw) { this.raw = raw; }
+        static Uri parse(String raw) { return new Uri(raw); }
+    }
     static class Intent {
+        static final String ACTION_VIEW = "android.intent.action.VIEW";
+        static final String CATEGORY_BROWSABLE = "android.intent.category.BROWSABLE";
+        String action, wantedPackage, category;
+        Uri data;
+        Intent(String action, Uri data) { this((Context) null, null); this.action = action; this.data = data; }
+        Intent setPackage(String pkg) { wantedPackage = pkg; return this; }
+        Intent addCategory(String value) { category = value; return this; }
         final Context owner;
         final Class<?> activity;
         static final int FLAG_ACTIVITY_SINGLE_TOP = 0x20000000;
@@ -124,15 +137,27 @@ $WORKSPACE_HANDOFF
         Intent addFlags(int mask) { flags |= mask; return this; }
         String panel;
         Intent(Context owner, Class<?> activity) { this.owner = owner; this.activity = activity; }
-        Intent(Intent before) { this(before.owner, before.activity); panel = before.panel; }
+        Intent(Intent before) {
+            this(before.owner, before.activity);
+            panel = before.panel; action = before.action; data = before.data;
+            wantedPackage = before.wantedPackage; category = before.category; flags = before.flags;
+        }
         Intent putExtra(String key, boolean value) { if (value) panel = key; return this; }
         Component getComponent() { return null; }
     }
     static class Context {
         Intent last;
         int planner, intents;
-        boolean unavailable;
+        boolean unavailable, clientMissing, webMissing, clientDenied, webDenied;
+        final List<Intent> external = new ArrayList<>();
         void startActivity(Intent intent) {
+            if (intent.action != null) {
+                external.add(intent);
+                if (intent.wantedPackage != null && clientDenied
+                        || intent.wantedPackage == null && webDenied) throw new SecurityException();
+                if (intent.wantedPackage != null && clientMissing
+                        || intent.wantedPackage == null && webMissing) throw new ActivityNotFoundException();
+            }
             if (unavailable) throw new SecurityException("ordinary handler unavailable");
             intents++;
             last = intent;
@@ -217,6 +242,8 @@ $R
 
 $POOL
 
+$BROADCAST
+
 $OLD
 
     enum HomeMenuVersion { SHORTCUT, QUICK }
@@ -278,6 +305,7 @@ $ACCEPTS_ENTRY
     private static void bangumiJourney() {
         var home = new Launcher();
         var pool = pool(home);
+        home.prefs.values.put("home.shortcut-order.v1", "today_bangumi\nwallpaper\nschedule");
         expect(pool.pinned().stream().noneMatch(i -> i.preset.id.equals("bangumi")),
                 "the optional one-cell center never impersonates the default daily card");
         var offer = pool.picker();
@@ -438,7 +466,125 @@ $ACCEPTS_ENTRY
         return items.stream().filter(item -> item.preset.id.equals(id)).findFirst().orElseThrow();
     }
 
+    private static void broadcastCatalog() {
+        var home = new Launcher();
+        var live = pool(home);
+        var initial = live.pinned().stream().map(i -> i.preset.id).toList();
+        expect(initial.equals(List.of("today_bangumi", "shouer_broadcast", "wallpaper", "schedule")),
+                "New did not restore Broadcast in its second original default slot");
+        var defaults = ShortcutPresets.defaults();
+        var packing = ShortcutSelection.read(null, defaults);
+        expect(defaults.size() == 14 && packing.occupied() == 16 && packing.placedPins().size() == 14,
+                "both source wide tiles and twelve ordinary tiles must fill 16 cells exactly");
+        expect(ShortcutPresets.span("today_bangumi") == 2
+                && ShortcutPresets.span("shouer_broadcast") == 2
+                && ShortcutPresets.span("bilibili") == 1,
+                "tile span is part of the original identity, not its app package");
+        expect(!packing.canPin(ShortcutSelection.Pin.preset("bangumi")),
+                "full default does not admit a fifteenth pin");
+        expect(home.prefs.writes == 0 && home.intents == 0, "rendering the default must not write or launch");
+
+        String key = "home.shortcut-order.v1";
+        home.prefs.values.put(key, "schedule\nwallpaper\nbangumi");
+        expect(pool(home).pinned().stream().map(i -> i.preset.id).toList().equals(
+                List.of("schedule", "wallpaper", "bangumi")) && home.prefs.writes == 0,
+                "upgrade must never prepend Broadcast to a prior custom order");
+        home.prefs.values.put(key, "");
+        expect(pool(home).pinned().isEmpty() && home.prefs.writes == 0,
+                "explicit empty order must not be seeded");
+        String foreign = "shouer_broadcast\t11:com.example/Other";
+        home.prefs.values.put(key, foreign);
+        expect(pool(home).pinned().isEmpty() && home.prefs.values.get(key).equals(foreign)
+                && home.prefs.writes == 0, "imported component cannot reinterpret the fixed public link");
+    }
+
+    private static void exactBroadcastIntent(Intent event, String client) {
+        expect(event != null && Intent.ACTION_VIEW.equals(event.action)
+                && Intent.CATEGORY_BROWSABLE.equals(event.category)
+                && "https://space.bilibili.com/846318".equals(event.data.raw)
+                && Objects.equals(client, event.wantedPackage)
+                && event.flags == 0 && event.panel == null && event.activity == null,
+                "Broadcast attempted anything except the fixed public HTTPS action");
+    }
+
+    private static void broadcastJourney() {
+        String key = "home.shortcut-order.v1", id = "shouer_broadcast";
+        var home = new Launcher();
+        var ordinary = new Dialog(home, pool(home));
+        var otherOwner = new View();
+        ordinary.openItem(otherOwner, 1);
+        var actual = ordinary.tile();
+        actual.focused = false;
+        ordinary.openItem(actual, 1);
+        actual.focused = true;
+        actual.attached = false;
+        ordinary.openItem(actual, 1);
+        actual.attached = true;
+        actual.shown = false;
+        ordinary.openItem(actual, 1);
+        actual.shown = true;
+        expect(home.external.isEmpty() && !ordinary.closing,
+                "foreign, covered, detached or hidden Broadcast started an Android action");
+        ordinary.openItem(actual, 1);
+        expect(ordinary.closing && home.intents == 1 && home.external.size() == 1
+                && home.prefs.writes == 0, "one exact ordinary tap did not dispatch once");
+        exactBroadcastIntent(home.last, "tv.danmaku.bili");
+        ordinary.openItem(actual, 1);
+        expect(home.external.size() == 1, "retired dialog replayed the Broadcast click");
+
+        var none = new Launcher();
+        var dialog = new Dialog(none, pool(none));
+        none.clientMissing = true;
+        dialog.openItem(dialog.tile(), 1);
+        expect(dialog.closing && none.intents == 1 && none.external.size() == 2,
+                "missing Bilibili client must fall back exactly once to standard browsing");
+        exactBroadcastIntent(none.external.get(0), "tv.danmaku.bili");
+        exactBroadcastIntent(none.external.get(1), null);
+
+        for (String denied : List.of("client", "no web handler", "web denied")) {
+            var no = new Launcher();
+            no.clientDenied = denied.equals("client");
+            no.clientMissing = !no.clientDenied;
+            no.webMissing = denied.equals("no web handler");
+            no.webDenied = denied.equals("web denied");
+            var remains = new Dialog(no, pool(no));
+            remains.openItem(remains.tile(), 1);
+            expect(!remains.closing && no.intents == 0 && no.notices == 1
+                    && no.external.size() == (no.clientDenied ? 1 : 2),
+                    "handler failure changed the menu, retried a denial or opened another destination");
+            exactBroadcastIntent(no.external.get(0), "tv.danmaku.bili");
+        }
+
+        var editHome = new Launcher();
+        String saved = "schedule\nwallpaper\nbangumi";
+        editHome.prefs.values.put(key, saved);
+        var editor = pool(editHome);
+        var add = editor.draft(null);
+        expect(add.stage(find(add.options, id)), "Broadcast was not offered as a separate edit option");
+        add.cancel();
+        expect(editor.finish(add) == ShortcutDraft.Result.NO_CHANGE && editHome.prefs.writes == 0
+                && saved.equals(editHome.prefs.values.get(key)), "cancel modified a custom order");
+        var again = editor.draft(null);
+        expect(again.stage(find(again.options, id)) && editor.finish(again) == ShortcutDraft.Result.SAVED,
+                "separate two-span Add did not save");
+        var wide = find(editor.pinned(), id);
+        expect(editor.move(wide, -1), "accessible reorder did not move the two-span tile");
+        var cold = new Dialog(editHome, pool(editHome));
+        expect(cold.pinned.stream().map(i -> i.preset.id).toList().equals(
+                List.of("schedule", "wallpaper", id, "bangumi")), "cold menu lost the explicit wall/row order");
+        var view = cold.tile();
+        expect(editor.remove(wide) == HomeShortcutPool.Removal.SAVED, "cannot remove the exact simple preset");
+        cold.openItem(view, 2);
+        expect(editHome.external.isEmpty() && !cold.closing && editHome.notices == 1,
+                "a retired Broadcast view opened the URL or the new tile in its old slot");
+        expect(saved.equals(editHome.prefs.values.get(key)) && editHome.prefs.writes == 3,
+                "Broadcast editing changed any unrelated saved pin");
+        System.out.println("P6 Broadcast default, native intent branches, owner, edit and cold order PASS");
+    }
+
     public static void main(String[] unused) {
+        broadcastCatalog();
+        broadcastJourney();
         var home = new Launcher();
         var pool = pool(home);
         lastShortcutJourney();
@@ -520,7 +666,7 @@ $ACCEPTS_ENTRY
                     && list.status(first).equals(home.getText(R.string.desktop_old_menu_wallpaper))
                     && picture.target().equals("local:wallpaper") && picture.explicitPin().target == null
                     && fresh.description(picture).equals(home.getText(R.string.shortcut_pool_wallpaper))
-                    && fresh.pinned().size() == 3 && fresh.pinned().get(2).preset.id.equals("schedule"),
+                    && fresh.pinned().size() == 4 && fresh.pinned().get(3).preset.id.equals("schedule"),
                     "both original defaults exist without any third-party app");
             var foreign = new Dialog(home, fresh);
             var menu = new Dialog(home, fresh);
@@ -585,7 +731,8 @@ $ACCEPTS_ENTRY
             var cold = pool(home);
             var next = oldMenu(home);
             expect(cold.pinned().get(0).preset.id.equals("today_bangumi")
-                    && cold.pinned().get(1).preset.id.equals(old ? "wallpaper" : "schedule")
+                    && cold.pinned().get(1).preset.id.equals("shouer_broadcast")
+                    && cold.pinned().get(2).preset.id.equals(old ? "wallpaper" : "schedule")
                     && next.rows().get(0).preset.id.equals(old ? "my_servant" : "wallpaper"),
                     "Old and New keep independent selections");
             if (old) {
@@ -604,7 +751,7 @@ $ACCEPTS_ENTRY
             }
             expect(home.prefs.writes == 2 && oldMenu(home).rows().get(0).available()
                     && oldMenu(home).rows().get(0).preset.id.equals("wallpaper")
-                    && pool(home).pinned().get(old ? 1 : 2).preset.id.equals("wallpaper"),
+                    && pool(home).pinned().get(old ? 2 : 3).preset.id.equals("wallpaper"),
                     "re-add survives cold projection in the exact place");
         }
         System.out.println("P6 Old and New Wallpaper: private route, focus, stale slot, Back and cold order PASS");
@@ -619,7 +766,9 @@ $ACCEPTS_ENTRY
         var reopened = oldMenu(home);
         var row = reopened.rows().get(1);
         expect(reopened.title(row).equals(home.getText(R.string.service_grid_mine))
-                && pool(home).pinned().size() == 3, "Old and New keep separate choices");
+                && pool(home).pinned().stream().map(i -> i.preset.id).toList().equals(
+                        List.of("today_bangumi", "shouer_broadcast", "wallpaper", "schedule")),
+                "Old and New keep separate choices");
 
         var window = new Dialog(home, pool(home));
         window.version = HomeMenuVersion.QUICK;
@@ -668,8 +817,6 @@ $ACCEPTS_ENTRY
         var reopened = pool(home);
         expect(reopened.pinned().stream().map(item -> item.preset.id).toList().equals(
                 List.of("schedule", "my_servant")), "persist exact optional order on reopen");
-        expect(ShortcutPresets.get("shouer_broadcast") == null,
-                "unavailable remote shortcuts stay excluded");
 
         var first = new Dialog(home, reopened);
         first.openItem(first.tile(), 1);

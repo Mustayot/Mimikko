@@ -17,6 +17,8 @@ def method(source, signature):
 
 def run():
     pool = (APP / "HomeShortcutPool.java").read_text()
+    broadcast = (APP / "ShortcutBroadcast.java").read_text()
+    broadcast = broadcast[broadcast.index("final class ShortcutBroadcast"):]
     menu = (APP / "HomeMenuDialog.java").read_text()
     old = (APP / "HomeOldQuickMenu.java").read_text()
     # Keep the actual saved rows, exchange, launch, labels and resolver. Omit Android row rendering.
@@ -57,11 +59,11 @@ def run():
     launch = method(menu, "private void openItem(View view, int index)")
     labels = ("roster_title", "tint_title", "launcher_settings_title", "shortcut_pool_target",
               "shortcut_pool_add_choice", "shortcut_pool_replace_choice", "tool_unavailable",
-              "service_grid_bangumi", "shortcut_pool_today_bangumi", "plan_title", "desktop_tools", "service_grid_mine", "service_grid_schedule",
+              "service_grid_bangumi", "shortcut_pool_today_bangumi", "shortcut_pool_broadcast", "plan_title", "desktop_tools", "service_grid_mine", "service_grid_schedule",
               "desktop_old_menu_system", "service_grid_wallpaper", "desktop_old_menu_empty_slot",
               "service_grid_blocked", "shortcut_pool_wallpaper", "desktop_old_menu_wallpaper")
     shapes = ("ic_menu_agenda", "ic_menu_view", "ic_menu_preferences", "sym_def_app_icon",
-              "ic_menu_myplaces", "ic_menu_slideshow", "ic_menu_gallery")
+              "ic_menu_myplaces", "ic_menu_slideshow", "ic_menu_gallery", "ic_media_play")
     constants = lambda names: "".join(f"static final int {name}={i};" for i, name in enumerate(names))
     resources = ("static class R{static class string{" + constants(labels)
                  + "}} static class android{static class R{static class drawable{" + constants(shapes) + "}}}")
@@ -75,6 +77,7 @@ def run():
                 .replace("$R", resources)
                 .replace("$OLD", "static " + old)
                 .replace("$POOL", "static " + proper)
+                .replace("$BROADCAST", "static " + broadcast)
                 .replace("$ON_CLICK", launch)
                 .replace("$ACCEPTS_ENTRY", method(menu, "private boolean acceptsNewEntry(View view)"))
                 .replace("$WORKSPACE_HANDOFF", handoff)

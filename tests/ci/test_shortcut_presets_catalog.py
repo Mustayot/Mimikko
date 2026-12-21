@@ -13,7 +13,7 @@ ATTR = "{http://schemas.android.com/apk/res-auto}"
 
 
 class ShortcutPresetCatalogTests(unittest.TestCase):
-    def test_presets_preserve_unit_span_package_aliases_and_omit_online_actions(self):
+    def test_presets_preserve_unit_span_aliases_and_exact_fixed_broadcast(self):
         source = SOURCE.read_text(encoding="utf-8")
         rows = ET.parse(BASE / "res/xml/y.xml").getroot()
         expected = {}
@@ -33,6 +33,7 @@ class ShortcutPresetCatalogTests(unittest.TestCase):
         local = dict(re.findall(r'local\(catalog, "([A-Za-z0-9_]+)", Local\.([A-Z_]+)\);', source))
         self.assertEqual(local, {
             "today_bangumi": "TODAY_BANGUMI",
+            "shouer_broadcast": "BROADCAST",
             "wallpaper": "WALLPAPER",
             "schedule": "TASKS",
             "bangumi": "BANGUMI",
@@ -60,7 +61,18 @@ class ShortcutPresetCatalogTests(unittest.TestCase):
         today = next(row for row in rows if row.get(ATTR + "ta") == "today_bangumi")
         self.assertEqual(today.get(ATTR + "td"), original_local["bangumi"])
         self.assertEqual(today.get(ATTR + "tf"), "2")
-        self.assertNotIn("shouer_broadcast", admitted)
+        broadcast = next(row for row in rows if row.get(ATTR + "ta") == "shouer_broadcast")
+        self.assertEqual(broadcast.get(ATTR + "tf"), "2")
+        destination = (SOURCE.with_name("ShortcutBroadcast.java")).read_text()
+        self.assertIn(f'PROFILE = "{broadcast.get(ATTR + "td")}";', destination)
+        self.assertIn(f'CLIENT = "{broadcast.get(ATTR + "te")}";', destination)
+        fixed = re.findall(r'https?://[^"]+', destination)
+        self.assertEqual(fixed, [broadcast.get(ATTR + "td")])
+        self.assertIn("CATEGORY_BROWSABLE", destination)
+        values = ROOT / "app/src/main/res"
+        for locale, label in (("values", "Mimikko Broadcast"), ("values-zh-rCN", "兽耳放送")):
+            tree = ET.parse(values / locale / "shortcut_pool.xml")
+            self.assertEqual(tree.find("./string[@name='shortcut_pool_broadcast']").text, label)
 
     def test_stock_sequence_matches_recovery_source_order(self):
         archive = (SUB / "e.smali").read_text(encoding="utf-8")

@@ -23,4 +23,5 @@
     <string name="shortcut_pool_hide_hint">关闭提示</string>
     <string name="shortcut_pool_reorder_changed">快捷项已变化，请重新排序。</string>
     <string name="shortcut_pool_wallpaper">兽耳壁纸</string>
+    <string name="shortcut_pool_broadcast">兽耳放送</string>
 </resources>

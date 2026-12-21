@@ -63,12 +63,16 @@ final class ShortcutTileView extends FrameLayout {
         adding = "add".equals(presetId);
         Locale locale = getResources().getConfiguration().getLocales().get(0);
         Drawable art;
-        if (wide) {
+        if (ShortcutPresets.TODAY.equals(presetId)) {
             Calendar local = Calendar.getInstance();
             int cover = ShortcutTileSpec.todayCover(local);
             art = original(presetId + "_" + cover);
             String weekday = DateFormatSymbols.getInstance(locale).getShortWeekdays()[cover + Calendar.SUNDAY];
             title.setText(fallbackTitle + " · " + weekday);
+        } else if (wide) {
+            // Broadcast has a fixed cover in L3, not a weekday carousel. Use no imported art.
+            art = null;
+            title.setText(fallbackTitle);
         } else {
             art = style == null && !adding ? null : original(presetId);
             title.setText(ShortcutTileSpec.label(style, labels, "zh".equals(locale.getLanguage()), fallbackTitle));

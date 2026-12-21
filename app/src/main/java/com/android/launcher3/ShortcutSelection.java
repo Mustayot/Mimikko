@@ -9,9 +9,10 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
-/** Ordered unit-span selections, outside the workspace and legacy preferences. */
+/** Ordered packed shortcut selections, outside the workspace and legacy preferences. */
 final class ShortcutSelection {
-    static final int CAPACITY = 16;
+    static final int COLUMNS = 4;
+    static final int CAPACITY = 4 * COLUMNS;
     private static final int MAX_INPUT = 8192;
     private final ArrayList<Pin> ordered = new ArrayList<>();
 
@@ -37,7 +38,36 @@ final class ShortcutSelection {
     }
 
     private void appendDistinct(Pin pin) {
-        if (ordered.size() < CAPACITY && find(pin.id) < 0) ordered.add(pin);
+        if (find(pin.id) < 0 && fits(-1, pin)) ordered.add(pin);
+    }
+
+    // The slot following this tile; a tile never crosses a four-cell row.
+    static int nextSlot(int used, int span) {
+        int column = used % COLUMNS;
+        return used + (column + span <= COLUMNS ? 0 : COLUMNS - column) + span;
+    }
+
+    private static int packed(List<Pin> pins) {
+        int used = 0;
+        for (Pin pin : pins) used = nextSlot(used, ShortcutPresets.span(pin.id));
+        return used;
+    }
+
+    int occupied() { return packed(ordered); }
+
+    boolean canPin(Pin pin) { return fits(find(pin.id), pin); }
+
+    boolean canReplace(String id, Pin pin) {
+        int index = find(id);
+        int duplicate = find(pin.id);
+        return index >= 0 && (duplicate < 0 || duplicate == index) && fits(index, pin);
+    }
+
+    private boolean fits(int replace, Pin proposal) {
+        List<Pin> next = new ArrayList<>(ordered);
+        if (replace < 0) next.add(proposal);
+        else next.set(replace, proposal);
+        return packed(next) <= CAPACITY;
     }
 
     List<Pin> pins() {
@@ -56,8 +86,8 @@ final class ShortcutSelection {
 
     boolean pin(Pin pin) {
         int index = find(pin.id);
+        if (!fits(index, pin)) return false;
         if (index == -1) {
-            if (ordered.size() == CAPACITY) return false;
             return ordered.add(pin);
         }
         if (ordered.get(index).equals(pin)) return false;
@@ -67,9 +97,7 @@ final class ShortcutSelection {
 
     boolean replace(String id, Pin replacement) {
         int index = find(id);
-        int duplicate = find(replacement.id);
-        if (index < 0 || (duplicate >= 0 && duplicate != index)
-                || ordered.get(index).equals(replacement)) return false;
+        if (!canReplace(id, replacement) || ordered.get(index).equals(replacement)) return false;
         ordered.set(index, replacement);
         return true;
     }
@@ -93,6 +121,9 @@ final class ShortcutSelection {
     boolean swapVisible(String firstId, String secondId) {
         int a = find(firstId), b = find(secondId);
         if (a < 0 || b < 0 || a == b) return false;
+        List<Pin> next = new ArrayList<>(ordered);
+        Collections.swap(next, a, b);
+        if (packed(next) > CAPACITY) return false;
         Collections.swap(ordered, a, b);
         return true;
     }
@@ -112,7 +143,11 @@ final class ShortcutSelection {
         if (!current.equals(expected)) return false;
         List<Pin> replacement = new ArrayList<>();
         for (String id : desired) replacement.add(byId(id));
-        for (int i = 0; i < positions.size(); i++) ordered.set(positions.get(i), replacement.get(i));
+        List<Pin> next = new ArrayList<>(ordered);
+        for (int i = 0; i < positions.size(); i++) next.set(positions.get(i), replacement.get(i));
+        if (packed(next) > CAPACITY) return false;
+        ordered.clear();
+        ordered.addAll(next);
         return true;
     }
 

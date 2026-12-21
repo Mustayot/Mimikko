@@ -24,7 +24,7 @@ import java.util.function.Supplier;
 
 import com.android.launcher3.ShortcutProjection.Item;
 
-/** Bind and launch the recovered unit-span subset without using archived artwork or intents. */
+/** Bind and launch the recovered New shortcut catalog without using archived artwork or intents. */
 final class HomeShortcutPool {
     private static final String KEY = "home.shortcut-order.v1";
 
@@ -108,10 +108,9 @@ final class HomeShortcutPool {
         List<Item<AppInfo>> pinned = projection.pinned(state);
         List<Item<AppInfo>> result = new ArrayList<>();
         Map<String, Integer> addTargets = new LinkedHashMap<>();
-        boolean full = state.size() == ShortcutSelection.CAPACITY;
         for (Item<AppInfo> option : projection.options()) {
             int configured = state.find(option.preset.id);
-            if ((configured < 0 && full) || containsTarget(pinned, option.target())) continue;
+            if (!state.canPin(option.explicitPin()) || containsTarget(pinned, option.target())) continue;
             if (selectedSlot(pinned, option.preset.id) != null) {
                 // Replacing a visible slot is a distinct edit from adding the same app.
                 result.add(option);
@@ -135,7 +134,8 @@ final class HomeShortcutPool {
         Map<String, Item<AppInfo>> options = new LinkedHashMap<>();
         if (projection.stillPinned(state, expected) != null) {
             for (Item<AppInfo> option : projection.options()) {
-                if (containsTarget(pinned, option.target())) continue;
+                if (containsTarget(pinned, option.target())
+                        || !state.canReplace(expected.preset.id, option.explicitPin())) continue;
                 boolean samePreset = expected.preset.id.equals(option.preset.id);
                 if (!samePreset && state.find(option.preset.id) >= 0) continue;
                 if (samePreset) options.put(option.target(), option);
@@ -172,7 +172,7 @@ final class HomeShortcutPool {
             return Change.STALE;
         }
         if (containsTarget(now, item.target())) return Change.NO_CHANGE;
-        if (state.find(id) < 0 && state.size() == ShortcutSelection.CAPACITY) return Change.FULL;
+        if (!state.canPin(item.explicitPin())) return Change.FULL;
         if (!state.pin(item.explicitPin())) return Change.NO_CHANGE;
         save(state);
         return Change.SAVED;
@@ -272,6 +272,7 @@ final class HomeShortcutPool {
                 case TASKS:
                     PlannerActivity.openRoster(home);
                     return true;
+                case TODAY_BANGUMI:
                 case BANGUMI:
                     home.startActivity(new Intent(home, BangumiCenterActivity.class));
                     return true;
@@ -298,6 +299,7 @@ final class HomeShortcutPool {
         switch (item.preset.local) {
             case WALLPAPER: return home.getText(R.string.shortcut_pool_wallpaper);
             case TASKS: return home.getText(R.string.roster_title);
+            case TODAY_BANGUMI: return home.getText(R.string.shortcut_pool_today_bangumi);
             case BANGUMI: return home.getText(R.string.service_grid_bangumi);
             case EYE_COMFORT: return home.getText(R.string.tint_title);
             case DESKTOP_SETTINGS: return home.getText(R.string.launcher_settings_title);
@@ -333,6 +335,7 @@ final class HomeShortcutPool {
             switch (item.preset.local) {
                 case WALLPAPER: return home.getDrawable(android.R.drawable.ic_menu_gallery);
                 case TASKS: return home.getDrawable(android.R.drawable.ic_menu_agenda);
+                case TODAY_BANGUMI:
                 case BANGUMI: return home.getDrawable(android.R.drawable.ic_menu_slideshow);
                 case EYE_COMFORT: return home.getDrawable(android.R.drawable.ic_menu_view);
                 case MY_ASSISTANT: return home.getDrawable(android.R.drawable.ic_menu_myplaces);

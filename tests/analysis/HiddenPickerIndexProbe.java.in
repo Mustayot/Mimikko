@@ -1,0 +1,347 @@
+package com.android.launcher3;
+
+import java.util.*;
+import java.util.function.*;
+
+final class HiddenPickerIndexProbe {
+    static int checks;
+    static void check(boolean value, String reason) {
+        if (!value) throw new AssertionError(reason);
+        checks++;
+    }
+
+    static void go(Owner ui, String name, boolean checked) {
+        for (CheckBox box : ui.boxes) {
+            if (box.name.equals(name)) {
+                box.select(checked);
+                return;
+            }
+        }
+        throw new AssertionError("missing selectable tile");
+    }
+
+    public static void main(String[] args) {
+        Owner ui = new Owner();
+        ui.apps.add(new AppInfo("a@main", "Alpha"));
+        ui.apps.add(new AppInfo("x@main", "Xenon"));
+        ui.apps.add(new AppInfo("a@work", "Alpha"));
+        ui.apps.add(new AppInfo("no@hidden", "Never reveal", false));
+        ui.apps.add(new AppInfo("b@main", "Beta"));
+        ui.apps.add(new AppInfo("empty@main", ""));
+        ui.addApps();
+        check(ui.pickerIndex != null, "secure Add did not bind original alphabet rail");
+        DrawerSectionRail old = ui.rail();
+        check(old.labels.equals(List.of("A", "X", "B", "#")), "labels not derived from this eligible list");
+        check(ui.boxes.stream().map(b -> b.name).toList()
+                .equals(List.of("a@main", "a@work", "x@main", "b@main", "empty@main")),
+                "grouping changed duplicate/profile identities or included a hidden app");
+        check(ui.panel.indexOfChild(ui.scroll) == -1 && ui.scroll.isAttachedToWindow(),
+                "picker must share the secure dialog, not the ordinary drawer");
+        check(!ui.confirm.enabled && ui.applied.isEmpty(), "entry or rail committed anything");
+
+        go(ui, "a@work", true);
+        int writes = ui.applied.size();
+        old.choose("B");
+        check(ui.scroll.y > 0 && old.visible.contains("B"),
+                "native rail selection failed to reveal its bound heading");
+        check(ui.picker.selection().equals(Set.of("a@work"))
+                && ui.confirm.enabled && ui.applied.size() == writes,
+                "section jump touched exact app choices");
+        go(ui, "b@main", true);
+        old.choose("A");
+        check(ui.scroll.y == 0 && old.visible.contains("A"), "backward index travel");
+        int y = ui.scroll.y;
+        old.choose("not present");
+        check(ui.scroll.y == y, "unknown section moved the list");
+        ui.dialog.window.decor.focus = false;
+        old.choose("B");
+        check(ui.scroll.y == y, "covered owner accepted navigation");
+        ui.dialog.window.decor.focus = true;
+        ui.dialog.window.attrs.flags = 0;
+        old.choose("B");
+        check(ui.scroll.y == y, "non-secure owner accepted navigation");
+        ui.dialog.window.attrs.flags = WindowManager.LayoutParams.FLAG_SECURE;
+        ui.session.value = State.LOCKED;
+        old.choose("B");
+        check(ui.scroll.y == y, "non-open picker accepted navigation");
+        ui.session.value = State.OPEN;
+        ui.dialog.showing = false;
+        old.choose("B");
+        check(ui.scroll.y == y, "dismissed window accepted navigation");
+        ui.dialog.showing = true;
+        ViewGroup strip = old.getParent();
+        strip.removeView(old);
+        old.choose("B");
+        check(ui.scroll.y == y, "detached rail accepted navigation");
+        strip.addView(old);
+        View anchor = ui.body.children.stream().filter(v -> v.getTop() > 0)
+                .filter(v -> v instanceof TextView && "B".equals(((TextView) v).title))
+                .findFirst().orElseThrow();
+        ui.body.removeView(anchor);
+        old.choose("B");
+        check(ui.scroll.y == y, "detached row accepted navigation");
+        ui.body.addView(anchor);
+
+        Consumer<String> obsolete = old.callback;
+        ui.back.run();
+        check(ui.picker == null && ui.pickerIndex == null && ui.applied.isEmpty()
+                && old.labels.isEmpty() && ui.panel.indexOfChild(ui.scroll) >= 0,
+                "Cancel did not retire the rail, staged choices or restore the manager scroll");
+        obsolete.accept("X");
+        check(ui.scroll.y == 0, "a retired label scrolled the different manager");
+        ui.addApps();
+        DrawerSectionRail fresh = ui.rail();
+        check(fresh != old && ui.picker.selection().isEmpty()
+                && !ui.confirm.enabled, "reopen exposed old choices or rail");
+        go(ui, "b@main", true);
+        fresh.choose("A");
+        go(ui, "a@main", true);
+        ui.accept.run();
+        check(ui.applied.equals(List.of(Set.of("b@main", "a@main")))
+                && ui.pickerIndex == null && ui.picker == null, "Confirm changed a nonselected item");
+
+        ui.body.width = 160;
+        ui.addApps();
+        check(ui.pickerIndex == null && ui.boxes.size() == 5
+                && ui.panel.indexOfChild(ui.scroll) >= 0, "narrow pane lost eligible tiles");
+        ui.back.run();
+        ui.body.width = 380;
+        ui.apps.removeIf(item -> !item.key.startsWith("a"));
+        ui.addApps();
+        check(ui.pickerIndex == null && ui.boxes.size() == 2,
+                "one visible section should keep readable original picker");
+        ui.back.run();
+        ui.apps.clear();
+        ui.addApps();
+        check(ui.pickerIndex == null && !ui.confirm.enabled && ui.info == 1,
+                "empty eligible list gained confirm/index");
+        ui.back.run();
+        System.out.println(checks + " exact Hidden Apps Add/index ownership controls PASS");
+    }
+}
+enum State { OPEN, LOCKED }
+final class Session {
+    State value = State.OPEN;
+    State state() { return value; }
+}
+class AppInfo {
+    final String key, title;
+    final boolean eligible;
+    AppInfo(String key, String title) { this(key, title, true); }
+    AppInfo(String key, String title, boolean eligible) {
+        this.key = key; this.title = title; this.eligible = eligible;
+    }
+}
+final class R {
+    static class string { static final int hider_add=1,desktop_folder_default=2,menu_empty=3; }
+    static class drawable { static final int desktop_batch_confirm=1; }
+}
+class android {
+    static class R {
+        static class style { static final int Theme_Material_Light_NoActionBar=1; }
+        static class string { static final int cancel=1,ok=2; }
+    }
+}
+class Build { static final int VERSION_SDK=35;
+    static class VERSION { static final int SDK_INT=35; }
+    static class VERSION_CODES { static final int P=28; }
+}
+class Color { static final int WHITE=-1; }
+class WindowManager { static class LayoutParams { static final int FLAG_SECURE=0x2000; } }
+class DrawerColumns {
+    static final String KEY="columns";
+    static final int DEFAULT=4;
+    static int normalize(int value){return value;}
+}
+class HiddenAppPresentation {
+    static int pickerColumns(int requested,int width,float scale){return width < 220 ? 1 : requested;}
+    boolean needsDetail(CharSequence title){return title == null || title.length()==0;}
+}
+class Utilities { static String trim(CharSequence s){return s.toString().trim();} }
+class AlphabeticIndexCompat {
+    AlphabeticIndexCompat(Context c){}
+    String computeSectionName(String s){return s.isEmpty()?"":s.substring(0,1).toUpperCase(Locale.ROOT);}
+}
+class DrawerSectionHeadings {
+    String heading(String s, Locale region, Supplier<String> index) {return index.get();}
+}
+class Resources {
+    static class Metrics { float density=1f; }
+    static class Configuration {
+        float fontScale=1f;
+        List<Locale> getLocales(){return List.of(Locale.US);}
+    }
+    Metrics getDisplayMetrics(){return new Metrics();}
+    Configuration getConfiguration(){return new Configuration();}
+}
+class Context { Resources getResources(){return new Resources();} }
+final class ContextThemeWrapper extends Context {
+    ContextThemeWrapper(Context c,int style){}
+}
+class View {
+    final Context context;
+    ViewGroup parent;
+    ViewGroup.LayoutParams params = new ViewGroup.LayoutParams(0, 0);
+    int top, width=380, height=100, left,right;
+    boolean enabled=true, focused=true;
+    interface OnLayoutChangeListener {
+        void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob);
+    }
+    interface OnScrollChangeListener {void onScrollChange(View v,int x,int y,int ox,int oy);}
+    View(Context c){context=c;}
+    Context getContext(){return context;}
+    boolean isLaidOut(){return parent!=null;}
+    boolean isShown(){return isAttachedToWindow();}
+    boolean isAttachedToWindow(){return getRootView() instanceof Decor;}
+    View getRootView(){return parent==null ? this : parent.getRootView();}
+    ViewGroup getParent(){return parent;}
+    ViewGroup.LayoutParams getLayoutParams(){return params;}
+    int getTop(){return top;}
+    int getBottom(){return top+height;}
+    int getWidth(){return width;}
+    int getHeight(){return height;}
+    int getPaddingLeft(){return left;}
+    int getPaddingRight(){return right;}
+    void setEnabled(boolean value){enabled=value;}
+    void setAlpha(float a){}
+    void setBackground(Object ignored){}
+    void setBackgroundColor(int ignored){}
+    boolean hasWindowFocus(){return focused;}
+}
+class ViewGroup extends View {
+    static class LayoutParams {
+        static final int WRAP_CONTENT=-2,MATCH_PARENT=-1;
+        LayoutParams(int w,int h){}
+    }
+    final List<View> children=new ArrayList<>();
+    ViewGroup(Context c){super(c);}
+    void addView(View v){addView(v,children.size(),v.params);}
+    void addView(View v,LayoutParams l){addView(v,children.size(),l);}
+    void addView(View v,int index,LayoutParams l){
+        if(v.parent!=null) throw new AssertionError("already attached");
+        v.parent=this; v.params=l; children.add(index,v);
+        for(int i=0;i<children.size();i++)children.get(i).top=100*i;
+    }
+    void removeView(View v){if(children.remove(v))v.parent=null;}
+    void removeViewAt(int p){removeView(children.get(p));}
+    void removeAllViews(){for(View v:List.copyOf(children))removeView(v);}
+    int indexOfChild(View v){return children.indexOf(v);}
+    int getChildCount(){return children.size();}
+    View getChildAt(int i){return children.get(i);}
+}
+class LinearLayout extends ViewGroup {
+    static final int HORIZONTAL=0;
+    static class LayoutParams extends ViewGroup.LayoutParams {
+        LayoutParams(int w,int h){super(w,h);}
+        LayoutParams(int w,int h,float weight){this(w,h);}
+    }
+    LinearLayout(Context c){super(c);}
+    void setOrientation(int value){}
+    void setPadding(int a,int b,int c,int d){left=a;right=c;}
+    @Override int getBottom(){return top+Math.max(height, children.size()*100);}
+}
+class ScrollView extends ViewGroup {
+    int y;
+    OnScrollChangeListener scrolled;
+    OnLayoutChangeListener layout;
+    ScrollView(Context c){super(c);height=150;}
+    void setOnScrollChangeListener(OnScrollChangeListener action){scrolled=action;}
+    void addOnLayoutChangeListener(OnLayoutChangeListener action){layout=action;}
+    void removeOnLayoutChangeListener(OnLayoutChangeListener action){if(action==layout)layout=null;}
+    int getScrollY(){return y;}
+    void scrollTo(int x,int newY){int old=y;y=newY;if(scrolled!=null)scrolled.onScrollChange(this,0,y,0,old);}
+}
+class TextView extends View {
+    String title;
+    TextView(Context c){super(c);}
+    void setText(String s){title=s;}
+    void setTextSize(int value){}
+    void setTextColor(int value){}
+    void setPaddingRelative(int a,int b,int c,int d){}
+    void setAccessibilityHeading(boolean value){}
+}
+class CheckBox extends TextView {
+    final String name;
+    BiConsumer<CheckBox,Boolean> changed;
+    CheckBox(Context c,String name){super(c);this.name=name;}
+    void setOnCheckedChangeListener(BiConsumer<CheckBox,Boolean> listener){changed=listener;}
+    void select(boolean checked){changed.accept(this,checked);}
+}
+class Space extends View { Space(Context c){super(c);} }
+class Decor extends LinearLayout {
+    boolean focus=true;
+    Decor(Context c){super(c);}
+    @Override boolean hasWindowFocus(){return focus;}
+}
+class Window {
+    final Decor decor;
+    static class Attrs {int flags=WindowManager.LayoutParams.FLAG_SECURE;}
+    final Attrs attrs=new Attrs();
+    Window(Context c){decor=new Decor(c);}
+    Attrs getAttributes(){return attrs;}
+    Decor getDecorView(){return decor;}
+}
+class Dialog {
+    final Window window;
+    boolean showing=true;
+    Dialog(Context c){window=new Window(c);}
+    Window getWindow(){return window;}
+    boolean isShowing(){return showing;}
+}
+class DrawerSectionRail extends LinearLayout {
+    List<String> labels=List.of();
+    Set<String> visible=Set.of();
+    Consumer<String> callback=ignored->{};
+    DrawerSectionRail(Context c,Object attrs){super(c);}
+    void bind(Consumer<String> c){callback=c;}
+    void showSections(List<String> value){labels=List.copyOf(value);}
+    void choose(String key){callback.accept(key);}
+    void highlight(Set<String> set){visible=Set.copyOf(set);}
+}
+final class Owner {
+    final Context home=new Context();
+    final LinearLayout panel=new LinearLayout(home), body=new LinearLayout(home);
+    final ScrollView scroll=new ScrollView(home);
+    final Dialog dialog=new Dialog(home);
+    final Session session=new Session();
+    final List<AppInfo> apps=new ArrayList<>();
+    final List<Set<String>> applied=new ArrayList<>();
+    final List<CheckBox> boxes=new ArrayList<>();
+    final Function<AppInfo,String> exactKey=item->item.key;
+    final Prefs prefs=new Prefs();
+    Object currentRow;
+    HiddenAppPicker picker;
+    HiddenPickerIndex pickerIndex;
+    int surface, info;
+    Runnable accept, back;
+    View confirm;
+    Owner(){
+        dialog.window.decor.addView(panel);
+        panel.addView(scroll);
+        scroll.addView(body);
+    }
+    int dp(int value){return value;}
+    void guarded(Runnable action){if(session.value==State.OPEN)action.run();}
+    List<AppInfo> listing(boolean hidden){return apps.stream().filter(a-> a.eligible!=hidden).toList();}
+    HiddenAppPresentation labels(){return new HiddenAppPresentation();}
+    CheckBox pickerCell(AppInfo app, HiddenAppPresentation labels, boolean compact){
+        CheckBox item=new CheckBox(home,app.key); boxes.add(item); return item;
+    }
+    boolean fitsCompactLabel(CheckBox item,int width){return true;}
+    View header(int title,int backLabel,Runnable onBack,int ok,int icon,boolean picking,Runnable action){
+        panel.addView(new View(home),0,new ViewGroup.LayoutParams(0,0));
+        accept=action;back=onBack;
+        confirm=new View(home);return confirm;
+    }
+    void info(int res){info++;}
+    boolean apply(Set<String> changes, boolean hide){applied.add(Set.copyOf(changes));return true;}
+    void manage(){newSurface();boxes.clear();}
+    DrawerSectionRail rail(){
+        for(View child:panel.children)if(child instanceof LinearLayout)
+            for(View sub:((LinearLayout)child).children)if(sub instanceof DrawerSectionRail)
+                return (DrawerSectionRail)sub;
+        throw new AssertionError("picker rail is not inside the mounted panel");
+    }
+    static class Prefs { int getInt(String key, int fallback){return fallback;} }
+$ACTUAL
+}

@@ -62,4 +62,6 @@
     <string name="roster_birthday_rearm_title">Schedule Birthday again</string>
     <string name="roster_birthday_rearm_review">Schedule “%1$s” for %2$s? This is a one-time reminder.</string>
     <string name="roster_birthday_rearm_apply">Schedule</string>
+    <string name="roster_delay_only">Cancel this snooze only</string>
+    <string name="roster_delay_disable">Disable the repeating reminder and cancel this snooze</string>
 </resources>

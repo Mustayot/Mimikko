@@ -81,6 +81,35 @@ The maintained Planner package compiled against SDK 35 (generated IDs and
 the unrelated backup-share owner stood in); both locale resources compiled
 with AAPT2. No APK, platform alarm delivery or paired official run.
 
+## Stop a snoozed repeating reminder from Duty roster
+
+[PROVISIONAL #14/#33] The [L3 task-list switch](../../reference/source/com/mimikko/schedule/adapters/ScheduleListAdapter.java)
+offers Disable separately from skipping a single occurrence. Its Disable
+branch stops the [scheduled alarm](../../reference/source/com/mimikko/mimikkoui/schedule_library/utils/ScheduleUtils.java)
+and clears that task's delay notice when present. The maintained switch
+previously diverted a snoozed repeat to Cancel Delay, which kept the rule
+enabled and required another trip to the switch to disable it.
+
+From Assistant → Duty roster, turning off a currently snoozed repeat
+now offers **Cancel this snooze only** or **Disable the repeating reminder
+and cancel this snooze**. The first uses the current cancel-delay action
+and preserves the next still-future regular occurrence. The second uses
+the existing disable transaction, leaves the same recurrence, title and
+sound choices stored, and submits no new alarm. Both retire only the old
+generation through the existing transaction; a fresh edit or firing of
+that occurrence defeats the old choice. Cancel, Back, lack of focus and
+old row or dialog callbacks cannot change a reminder. The generic
+Planner cancel button, notification action, nonrepeating alarms and
+read-only Calendar are unchanged. These are local schedule requests, not
+a guarantee of Android delivery or exact timing.
+
+[Host](../../tests/ci/test_roster_delayed_repeat.py) drives the actual
+switch action, same private dialog, and two production Planner
+dispatch/recurrence paths with local journal and Android doubles. A
+[real row binding probe](../../tests/ci/test_roster_row_identity.py)
+exercises the owner at the actual switch. Android timing/delivery and
+paired official 2.7.6 are NOT_RUN.
+
 ## Checks and limits
 
 [verified, host] [Targeted row controls](../../tests/ci/test_roster_row_journey.py)

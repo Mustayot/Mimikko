@@ -45,6 +45,7 @@ public final class PlannerActivity extends Activity {
     private Planner planner;
     private RosterView rosterView;
     private AlertDialog birthdayRearm;
+    private AlertDialog delayedRepeat;
     private NotebookActions actions;
     private NotebookView notebook;
     private AlarmScreen alarmScreen;
@@ -149,6 +150,7 @@ public final class PlannerActivity extends Activity {
         if (alarmScreen != null) alarmScreen.pause();
         if (rosterView != null) rosterView.suspendRows();
         cancelBirthdayRearm();
+        dismissDelayedRepeat();
         actions.save();
         if (notebook != null) notebook.pauseProtection();
         super.onPause();
@@ -177,6 +179,7 @@ public final class PlannerActivity extends Activity {
     @Override protected void onDestroy() {
         if (notesBackup != null) notesBackup.close();
         cancelBirthdayRearm();
+        dismissDelayedRepeat();
         if (rosterView != null) rosterView.dismiss();
         if (scheduleEditor != null) scheduleEditor.dismiss();
         actions.dismiss();
@@ -325,7 +328,8 @@ public final class PlannerActivity extends Activity {
 
     private void toggle(Reminder item) {
         if (item.snoozeUntil != 0) {
-            cancelDelay(item);
+            if (roster && item.week != 0) guard(() -> openDelayedRepeat(item));
+            else cancelDelay(item);
         } else if (item.pending() && item.week != 0) {
             // ScheduleListAdapter: skipping once keeps the switch on. Cancel changes nothing.
             new AlertDialog.Builder(this).setTitle(item.text)
@@ -342,6 +346,51 @@ public final class PlannerActivity extends Activity {
                 render();
             });
         }
+    }
+
+    private void openDelayedRepeat(Reminder item) {
+        if (delayedRepeat != null || isFinishing() || isDestroyed()) return;
+        CharSequence[] choices = {getString(R.string.roster_delay_only), getString(R.string.roster_delay_disable)};
+        AlertDialog prompt = new AlertDialog.Builder(this).setTitle(item.text)
+                .setItems(choices, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        NotebookActions.secure(prompt);
+        delayedRepeat = prompt;
+        prompt.setOnDismissListener(d -> {
+            if (delayedRepeat == prompt) delayedRepeat = null;
+        });
+        try {
+            prompt.show();
+            prompt.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
+                if (ownsDelayedRepeat(prompt, v)) dismissDelayedRepeat();
+            });
+            prompt.getListView().setOnItemClickListener((list, row, which, id) -> {
+                if (!ownsDelayedRepeat(prompt, list) || !ownsDelayedRepeat(prompt, row)
+                        || list != prompt.getListView() || row.getParent() != list
+                        || (which != 0 && which != 1)) return;
+                dismissDelayedRepeat();
+                guard(() -> {
+                    if (which == 0) planner.act(item.id, item.version, AlarmAction.CANCEL_DELAY);
+                    else planner.toggle(item);
+                    render();
+                });
+            });
+        } catch (RuntimeException unavailable) {
+            if (delayedRepeat == prompt) dismissDelayedRepeat();
+            throw unavailable;
+        }
+    }
+
+    private boolean ownsDelayedRepeat(AlertDialog prompt, View action) {
+        return delayedRepeat == prompt && prompt.isShowing() && !isFinishing() && !isDestroyed()
+                && action != null && action.isAttachedToWindow() && action.isShown() && action.hasWindowFocus();
+    }
+
+    private void dismissDelayedRepeat() {
+        AlertDialog prompt = delayedRepeat;
+        delayedRepeat = null;
+        if (prompt != null) prompt.dismiss();
     }
 
     private boolean offerBirthdayRearm(Reminder item) {

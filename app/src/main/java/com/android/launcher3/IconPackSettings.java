@@ -6,6 +6,7 @@ import android.content.DialogInterface;
 import android.text.TextUtils;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -209,25 +210,69 @@ final class IconPackSettings {
 
     void confirmClear() {
         if (!ready()) return;
+        currentReadout = new WeakReference<>(this);
         long stamp = visit;
-        visible = new AlertDialog.Builder(owner)
+        AlertDialog confirmation = new AlertDialog.Builder(owner)
                 .setTitle(R.string.launcher_icon_cache_clear)
                 .setMessage(R.string.launcher_icon_cache_confirm)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    if (!isCurrent(stamp, dialog)) return;
-                    dialog.dismiss();
-                    IconCache icons = LauncherAppState.getInstance(owner).getIconCache();
-                    Object request = new Object();
-                    operation = request;
-                    if (!icons.clearLocalIconPackCache(cleared -> {
-                        if (finish(stamp, request)) {
-                            toast(cleared ? R.string.launcher_icon_cache_cleared : R.string.launcher_icon_cache_failed);
-                        }
-                    }) && finish(stamp, request)) {
-                        toast(R.string.launcher_icon_cache_failed);
-                    }
-                }).show();
+                .setPositiveButton(android.R.string.ok, null).create();
+        visible = confirmation;
+        try {
+            confirmation.show();
+            confirmation.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(view -> {
+                if (!ownsClearChoice(stamp, confirmation, view)) return;
+                // Do not leave this question live until a queued platform dismissal.
+                visible = null;
+                confirmation.dismiss();
+            });
+            confirmation.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+                if (!ownsClearChoice(stamp, confirmation, view)) return;
+                visible = null;
+                confirmation.dismiss();
+                clearCache(stamp);
+            });
+        } catch (RuntimeException unavailable) {
+            if (visible != confirmation) return;
+            visible = null;
+            confirmation.dismiss();
+            if (owns(stamp)) toast(R.string.launcher_icon_cache_failed);
+        }
+    }
+
+    private boolean ownsClearChoice(long stamp, AlertDialog confirmation, View button) {
+        return isCurrent(stamp, confirmation) && button.isEnabled() && button.isAttachedToWindow()
+                && button.isShown() && button.hasWindowFocus();
+    }
+
+    private void clearCache(long stamp) {
+        if (!owns(stamp)) return;
+        ProgressBar indicator = new ProgressBar(owner);
+        indicator.setIndeterminate(true);
+        AlertDialog progress = new AlertDialog.Builder(owner)
+                .setMessage(R.string.launcher_icon_cache_clearing)
+                .setView(indicator).setCancelable(false).create();
+        Object request = new Object();
+        operation = request;
+        visible = progress;
+        try {
+            progress.show();
+            IconCache icons = LauncherAppState.getInstance(owner).getIconCache();
+            if (!icons.clearLocalIconPackCache(cleared -> finishClear(stamp, request, progress, cleared))) {
+                finishClear(stamp, request, progress, false);
+            }
+        } catch (RuntimeException unavailable) {
+            finishClear(stamp, request, progress, false);
+        }
+    }
+
+    private void finishClear(long stamp, Object request, AlertDialog progress, boolean cleared) {
+        if (visible != progress || !finish(stamp, request)) return;
+        visible = null;
+        progress.dismiss();
+        if (currentReadout.get() != this) return;
+        toast(cleared ? R.string.launcher_icon_cache_cleared : R.string.launcher_icon_cache_failed);
+        if (cleared) returnToHome.run();
     }
 
     private void renderValue(CharSequence label) {

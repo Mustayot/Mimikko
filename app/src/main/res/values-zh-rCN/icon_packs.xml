@@ -6,6 +6,7 @@
     <string name="launcher_icon_pack_unavailable">此图标包不可用。</string>
     <string name="launcher_icon_cache_clear">图标缓存</string>
     <string name="launcher_icon_cache_confirm">确认清理图标缓存？桌面布局和选中的图标包不会变化。</string>
+    <string name="launcher_icon_cache_clearing">正在清理图标缓存…</string>
     <string name="launcher_icon_cache_cleared">图标缓存已清理。</string>
     <string name="launcher_icon_cache_failed">无法清理图标缓存。</string>
     <string name="launcher_icon_pack_applied">图标包已应用</string>

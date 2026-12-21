@@ -196,6 +196,29 @@ public final class RosterRowIdentityProbe {
         probe.rows(calendarBirthday, day);
         check(calendarBirthday.rows.get(0).<Switch>findViewById(R.id.roster_switch).listener == null,
                 "Birthday rearm was exposed in the read-only calendar");
+
+        Reminder snoozed = new Reminder(29,3,Reminder.Kind.EVENT,"Recurring homework",due,
+                Reminder.State.REQUESTED,Roster.Template.HOMEWORK,Recurrence.WORK_DAYS,due - 60000,false);
+        probe.items = Collections.singletonList(snoozed);
+        probe.toggle = item -> {
+            check(item == snoozed, "delayed repeat confirmation borrowed a different row");
+            switches[0]++;
+        };
+        LinearLayout delayed = new LinearLayout();
+        probe.rows(delayed, null);
+        Switch toggler = delayed.rows.get(0).findViewById(R.id.roster_switch);
+        toggler.focused = false;
+        toggler.listener.onCheckedChanged(toggler, false);
+        toggler.focused = true;
+        probe.active = false;
+        toggler.listener.onCheckedChanged(toggler, false);
+        probe.active = true;
+        check(switches[0] == 1, "unowned delayed repeat switch dispatched");
+        toggler.listener.onCheckedChanged(toggler, false);
+        check(switches[0] == 2, "current delayed repeating switch did not dispatch");
+        probe.rowsVersion++;
+        toggler.listener.onCheckedChanged(toggler, false);
+        check(switches[0] == 2, "retired delayed repeat switch dispatched");
     }
 }
 """

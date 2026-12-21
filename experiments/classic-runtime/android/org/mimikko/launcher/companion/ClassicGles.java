@@ -170,7 +170,16 @@ final class ClassicGles implements ClassicSurface.Model {
             JSONArray physics = metadata(variant.physics).getJSONArray("physics_hair");
             if (physics.length() > 128) throw new IllegalArgumentException("Unsupported physics count");
             for (int i = 0; i < physics.length(); i++) addHair(physics.getJSONObject(i));
+            // L3 eM saves the model's parameter buffer before Live2dModel applies
+            // the descriptor. The normal aLe/queue/aLf sequence still owns motion
+            // parameters; separate part opacities survive that first restore.
             model.aLf();
+            for (ClassicGeometry.InitialValue initial : variant.initialParameters) {
+                model.d(initial.id, initial.value);
+            }
+            for (ClassicGeometry.InitialValue initial : variant.initialPartOpacities) {
+                model.g(initial.id, initial.value);
+            }
         } catch (IOException | JSONException invalid) {
             throw new IllegalArgumentException("Incomplete classic variant", invalid);
         }

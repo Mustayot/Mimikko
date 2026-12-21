@@ -1,0 +1,180 @@
+package org.mimikko.launcher.companion;
+
+import java.io.*;
+import java.util.*;
+
+public final class ClassicDescriptorInitialProbe {
+    private static void check(boolean okay, String detail) {
+        if(!okay) throw new AssertionError(detail);
+    }
+
+    private static ClassicGeometry geometry(Map<String,Object> extras) {
+        Map<String,Object> descriptor = new HashMap<>();
+        descriptor.put("model", "../one.moc");
+        descriptor.put("textures", Collections.singletonList("textures/atlas.png"));
+        descriptor.putAll(extras);
+        Map<String,Object> approved = new HashMap<>();
+        for(String key:new String[]{"skins/one/one.moc","skins/one/blue/textures/atlas.png",
+                "assets/servants/servant_model.physics.json","assets/servants/servant_model.hitarea.json"}) {
+            approved.put(key, Boolean.TRUE);
+        }
+        approved.put("skins/one/blue/blue.model.json", descriptor);
+        return new ClassicGeometry(approved,"one","blue");
+    }
+
+    private static Map<String,Object> value(String id,Object val) {
+        Map<String,Object> entry=new HashMap<>();
+        entry.put("id",id);
+        entry.put("val",val);
+        return entry;
+    }
+
+    public static void main(String[] args) {
+        ClassicDescriptorInitialProbe initial=new ClassicDescriptorInitialProbe();
+        Map<String,Object> descriptor=new HashMap<>();
+        descriptor.put("init_param",Arrays.asList(value("PARAM_EXACT",.5),value("PARAM_EXACT",.75)));
+        descriptor.put("init_parts_visible",Arrays.asList(value("PART_HIDDEN",0.0),value("PART_LAYER",.25)));
+        initial.loadVisual(new GL10(),new ClassicVisualPack(geometry(descriptor)));
+        check(initial.model.stages.equals(Arrays.asList("save","param:0.5","param:0.75",
+                "part:PART_HIDDEN:0.0","part:PART_LAYER:0.25")),
+                "descriptor values were not applied in donor load order after the default parameter save");
+        check(initial.model.param==.75f && initial.model.opacity.get("PART_LAYER")==.25f,
+                "adapter never loaded the approved descriptor's starting values");
+        initial.draw(320,480);
+        check(initial.model.bodyInput==.2f && initial.model.drawnParam==.4f
+                && initial.model.drawnOpacity.get("PART_HIDDEN")==0f
+                && initial.model.drawnOpacity.get("PART_LAYER")==.25f,
+                "first draw lost part opacity or let descriptor parameters bypass donor restore/motion order");
+        initial.draw(320,480);
+        check(initial.model.bodyInput==.4f && initial.model.drawnOpacity.get("PART_LAYER")==.25f,
+                "next draw changed the normal motion baseline or dropped the loaded part opacity");
+
+        ClassicDescriptorInitialProbe plain=new ClassicDescriptorInitialProbe();
+        plain.loadVisual(new GL10(),new ClassicVisualPack(geometry(Collections.emptyMap())));
+        check(plain.model.stages.equals(Collections.singletonList("save")), "absent fields changed model setup");
+        plain.draw(320,480);
+        check(plain.model.drawnOpacity.get("PART_LAYER")==1f && plain.model.drawnParam==.4f,
+                "absent fields changed the old draw defaults");
+        malformed();
+        System.out.println("Classic descriptor initialization controls passed");
+    }
+
+    private static void malformed() {
+        for(Object bad:new Object[]{null, "not rows", Collections.singletonList(value("PART", "0.1")),
+                Collections.singletonList(value("PART",Double.NaN)), Collections.singletonList(value("PART",1.01)),
+                Collections.singletonList(value("PART",-.01)), Collections.singletonList(value("bad\nname",.5)),
+                Collections.nCopies(257,value("PART",.5)), Collections.singletonList(value("",.5))}) {
+            Map<String,Object> fields=new HashMap<>();
+            fields.put("init_parts_visible",bad);
+            try { geometry(fields); throw new AssertionError("malformed optional part state was accepted"); }
+            catch(IllegalArgumentException expected) { }
+        }
+        Map<String,Object> fields=new HashMap<>();
+        fields.put("init_param",Collections.singletonList(value("PARAM",Double.MAX_VALUE)));
+        try { geometry(fields); throw new AssertionError("overflowed initial parameter was accepted"); }
+        catch(IllegalArgumentException expected) { }
+    }
+
+    private btw model;
+    private GL10 gl;
+    private ClassicVisualPack visual;
+    private long physicsStarted;
+    private final float[] transform={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+    private final ClassicGaze gaze=new ClassicGaze();
+    private final Object baseView=null,currentView=null;
+    private float roll;
+    private final String witnessedTap=null;
+    private final List<Hit> hits=new ArrayList<>();
+    private final List<PhysicsHair> hair=new ArrayList<>();
+    private final Queue body=new Queue(true), lip=new Queue(false);
+    private static boolean dimension(float v){return v>0;}
+    private void upload(int slot,String key){check(slot==0 && key.endsWith("atlas.png"),"atlas changed");}
+    private JSONObject metadata(String key){return new JSONObject();}
+    private void addHair(JSONObject object){throw new AssertionError();}
+    private static final class Hit {
+        final int part=0, gesture=0;
+        final String action="";
+        Hit(int part,int gesture,String action){}
+    }
+$ADAPTER
+
+    static final class ClassicVisualPack {
+        final ClassicGeometry geometry;
+        ClassicVisualPack(ClassicGeometry geometry){this.geometry=geometry;}
+        InputStream open(String key){return new ByteArrayInputStream(new byte[0]);}
+    }
+    static final class Queue {
+        final boolean isBody;
+        Queue(boolean isBody){this.isBody=isBody;}
+        void b(btw model){
+            if(isBody){model.bodyInput=model.param; model.param=.4f;}
+            else model.stages.add("lip");
+        }
+    }
+    // Minimal model peer reproduces donor Cubism's separate saved-param buffer and part alpha state.
+    static final class btw {
+        final List<String> stages=new ArrayList<>();
+        final Map<String,Float> opacity=new HashMap<>(),drawnOpacity=new HashMap<>();
+        float param=.2f,savedParam,bodyInput,drawnParam;
+        btw(){opacity.put("PART_HIDDEN",1f);opacity.put("PART_LAYER",1f);}
+        static btw F(InputStream bytes){return new btw();}
+        float getCanvasWidth(){return 2f;}
+        float getCanvasHeight(){return 2f;}
+        void d(GL10 gl){}
+        void gs(boolean premultiplied){}
+        int mK(String hit){return -1;}
+        float[] qT(int part){return null;}
+        void aLe(){param=savedParam;stages.add("restore");}
+        void aLf(){savedParam=param;stages.add("save");}
+        void d(String id,float val){if(id.equals("PARAM_EXACT")){param=val;stages.add("param:"+val);}}
+        void d(String id,float val,float weight){}
+        void c(String id,float val,float weight){}
+        void g(String part,float alpha){opacity.put(part,alpha);stages.add("part:"+part+":"+alpha);}
+        void update(){}
+        void aLi(){drawnOpacity.putAll(opacity);drawnParam=param;}
+    }
+    static class JSONObject {
+        JSONArray getJSONArray(String key) throws JSONException{return new JSONArray();}
+        String getString(String key){return "";}
+        int getInt(String key){return 0;}
+    }
+    static class JSONArray {
+        int length(){return 0;}
+        JSONObject getJSONObject(int row){return new JSONObject();}
+    }
+    static class JSONException extends Exception {}
+    static class ClassicGaze {
+        void update(long now){}
+        float x(){return 0f;}
+        float y(){return 0f;}
+    }
+    static class ClassicPosition { static void apply(float[] m,Object base,Object current){} }
+    static class PhysicsHair {void a(btw model,long time){}}
+    static class bvl {static long aMt(){return 1234L;}static void di(long time){}static void aMr(){}}
+    static class SystemClock {static long elapsedRealtime(){return 50;}}
+    static class Live2D {static void init(){}static int getError(){return 0;}}
+    static class ClassicHitAreas {
+        static final int TAP=0;
+        static class Region {
+            static Region fromVertices(int gesture,String action,float w,float h,float[] points){return null;}
+        }
+        ClassicHitAreas(List<Region> regions){}
+    }
+    static class ClassicFrame {
+        ClassicFrame(ClassicHitAreas hits,float[] matrix,int w,int h){}
+    }
+    static class GL10 {
+        static final int GL_COLOR_BUFFER_BIT=1,GL_PROJECTION=2,GL_MODELVIEW=3,GL_DEPTH_TEST=4,GL_BLEND=5,
+                GL_ONE=6,GL_ONE_MINUS_SRC_ALPHA=7,GL_NO_ERROR=0;
+        void glViewport(int x,int y,int w,int h){}
+        void glClearColor(int r,int g,int b,int a){}
+        void glClear(int bits){}
+        void glMatrixMode(int mode){}
+        void glLoadIdentity(){}
+        void glLoadMatrixf(float[] matrix,int i){}
+        void glDisable(int cap){}
+        void glEnable(int cap){}
+        void glBlendFunc(int a,int b){}
+        int glGetError(){return 0;}
+    }
+}

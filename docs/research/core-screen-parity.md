@@ -257,7 +257,7 @@ Priority 2: P6, #12 with #10 for competing touches. [verified] The candidate All
 
 | Key | L3 branch [verified] | Compare independently |
 | --- | --- | --- |
-| P6.edit | Eligible workspace long press requests overview and haptic feedback; hardware Menu path excludes 1000 and −1001 from its overview request | Ordinary blank area, icon drag, special pages and edit mode |
+| P6.edit | Eligible workspace long press requests overview and haptic feedback; hardware Menu path excludes 1000 and −1001 from its overview request | [PROVISIONAL hardware Menu → current ordinary Overview](workspace-menu-key.md). Also compare blank-area touch, icon drag and special pages |
 | P6.pinch | Extra two-pointer interception with touch slop excludes negative next-page IDs and 1000. Separate touch handler requests overview below 0.7 distance ratio in normal state off service; above 2.5 requests workspace from overview | [PROVISIONAL candidate path and remaining checks](#p6-pinch-to-overview) |
 | P6.fling | Resize and drag checks precede quick-menu controller in DragLayer; controller rejects service page. Move requires one pointer, vertical travel over 25 dp, absolute vertical speed over density-scaled 400 per second and horizontal travel below half vertical | Slow, diagonal, two-pointer, interrupted stream and open floating view. Test UP and CANCEL separately: same terminal branch |
 | P6.direction | Up maps to callback 0 then slot 2; down to 1 then slot 3. Both slots registered on the same menu manager; an already visible layer can receive dismissal instead | Both directions, opposite direction to dismiss, repeat during opening |

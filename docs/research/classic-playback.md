@@ -19,6 +19,45 @@
 
 [Host tests](../../app/src/test/java/org/mimikko/launcher/companion/ClassicPerformerTest.java) use synthetic schedules, frame, output and clock: accepted-hit preemption, muted lip/body continuity, night wake, stale callbacks and release. [Projection cases](../../app/src/test/java/org/mimikko/launcher/companion/ClassicFrameTest.java) exercise a rotated non-square view, perspective division, clipped planes and geometry retained after the source matrix changes. Android loader, decoder, focus, visual presentation and official paired timing remain NOT_RUN locally. Check off-thread failure before attachment, slow prepare and seek, denial, stale completion during replacement, Home transitions and surface reconstruction on a qualified target.
 
+## Declared initial role state on the first draw
+
+**PROVISIONAL #11/#32, Home and M128.** The L3
+[model setting parser](../../reference/source/def/ModelSettingJson.java)
+reads the ordered `init_param` and `init_parts_visible` lists from the
+selected model descriptor. [Live2dModel](../../reference/source/def/Live2dModel.java)
+applies them in that order after the
+[base model's initial saved parameter snapshot](../../reference/source/com/mimikko/live2d/framework/c.java).
+Its first update restores that saved parameter buffer before the body
+and mouth queues. [Cubism's buffer copy](../../reference/source/jp/live2d/b.java)
+does not restore part opacities.
+
+An already qualified local renderer now honors those two optional fields
+from the **same pinned and decoded color descriptor** at model load.
+Known-model part opacities stay in the model through the first draw. The
+port does not re-save descriptor parameter writes as permanent overrides:
+the existing restore/body/lip/save sequence keeps its precedence.
+A descriptor with no fields issues no additional model operations.
+Malformed declared rows fail closed under the existing load path; lists
+are bounded, model IDs stay exact, number values must fit a finite
+float, and opacity must be within 0 to 1. The change adds no file keys,
+poses, resources, authority, default provider, or first-frame acceptance
+criteria. The original raw render loop does not call its allocated blink
+helper; this change does not introduce auto-blink.
+
+[Host](../../tests/ci/test_classic_descriptor_initial.py) drives the
+production descriptor parser and actual GLES adapter load/draw methods
+with a synthetic model peer and draw recorder. It checks source ordering,
+opacity through two draw states, unchanged absent fields, and rejection
+of malformed optional values. The source-only Android API 35 compile
+also builds the adapter and recovered Cubism. The [synthetic triangle
+smoke](../../experiments/classic-runtime/RuntimeSmoke.java) exercises the
+actual Cubism buffer restore and separate part opacity, with GL calls
+recorded rather than displayed. The tracked checkout supplies no loose
+`.model.json` example; existing historical geometry notes do not record
+whether either optional field was present. No protected payload or new
+asset was opened. Original instance pixels, installed Android frame
+behavior, actual audio, and paired official 2.7.6 remain **NOT_RUN**.
+
 ## Touch confirmation during a UI stall
 
 L3 [Live2dView.onSingleTapConfirmed](../../reference/source/com/mimikko/live2d/view/Live2dView.java)

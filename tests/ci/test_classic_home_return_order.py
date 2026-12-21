@@ -28,7 +28,9 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
         field = "private boolean idleFrameReady;"
         ctor = method(playback, "private ClassicHomePlayback(")
         input_init = ctor[ctor.index("shake ="):ctor.rindex("}")]
-        self.assertIn("create(null, context, surface, schedule, l3Activities,", playback)
+        self.assertIn("create(null, context, surface, timing, l3Activities,", playback)
+        self.assertIn("create(home, home.getContext(), surface, new ClassicActionTiming(schedule), l3Activities,",
+                      playback)
         probe = (PROBE.read_text(encoding="utf-8").replace("// PLAYBACK_FIELD", field)
                  .replace("// PLAYBACK_INPUT_INIT", input_init)
                  .replace("// PLAYBACK_METHODS", "\n".join(method(playback, name) for name in
@@ -45,3 +47,5 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
                 ["java", "-cp", temp, "org.mimikko.launcher.companion.ClassicHomeReturnOrderProbe"],
                 capture_output=True, text=True, timeout=30)
             self.assertEqual(probe_run.returncode, 0, probe_run.stderr)
+            self.assertIn("M128 night actions:", probe_run.stdout)
+            print(probe_run.stdout.strip())

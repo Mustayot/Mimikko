@@ -46,7 +46,8 @@ class ClassicForegroundPageTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_exact_synthetic_foreground_owner_and_matrix(self):
         probe = (ROOT / "tests/analysis/ClassicForegroundPageProbe.java.in").read_text(encoding="utf-8")
-        for name in ("ClassicForeground", "ClassicPagePlacement", "ClassicGaze", "ClassicPosition", "ClassicWindowFailure"):
+        for name in ("ClassicForeground", "ClassicPagePlacement", "ClassicGaze", "ClassicPosition", "ClassicWindowFailure",
+                     "ClassicActionTiming"):
             java = (COM / (name + ".java")).read_text(encoding="utf-8")
             code = java[java.index("class " + name):]
             probe += "\n" + ("final " if name != "ClassicForeground" else "") + code
@@ -68,3 +69,4 @@ class ClassicForegroundPageTest(unittest.TestCase):
             run = subprocess.run(["java", str(fixture)], capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("M128 foreground:", run.stdout)
+            print(run.stdout.strip())

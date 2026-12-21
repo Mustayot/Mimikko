@@ -55,9 +55,11 @@ sampling pixels.
 crop from Mine, panning/pinching/twisting now previews the live gesture
 without clamping every pointer step to the crop frame. A released pose that
 does not cover the frame returns to a covered projection using the two
-cubic curves. If translation alone can cover the frame it nudges only
-as needed; if the image is too small it centers both axes before scaling. A new contact continues from the last drawn frame and
-retires the old animation. Android's disabled-motion mode, canceled touch,
+cubic curves. An already-covered pose keeps its current scale and position,
+even after untwisting a narrow panorama. If translation alone can cover
+the frame it nudges only as needed at the same scale; if the image is too
+small it centers both axes before scaling. A new contact continues from
+the last drawn frame and retires the old animation. Android's disabled-motion mode, canceled touch,
 lost focus and viewport retirement settle immediately. Done samples only
 the fully covered projection even during motion. The distinct M202
 screen-aspect crop retains its existing clamped gesture behavior. No
@@ -69,6 +71,6 @@ finite drag envelope, and does not claim the donor's exact intermediate
 translation/scale, texture sampling, drawing, or double-tap animation.
 [Host callback checks](../../tests/ci/test_square_crop_release.py) distinguish
 the old continuous clamp, correction, new-touch takeover, retired frames,
-immediate covered Done, reduced motion, twist coverage and the unchanged
-screen crop. Android gesture/animation frames, accessibility and paired
-official 2.7.6 are **NOT_RUN**.
+immediate covered Done, reduced motion, twist coverage, both centered and
+off-center panorama untwist, and the unchanged screen crop. Android
+gesture/animation frames, accessibility and paired official 2.7.6 are **NOT_RUN**.

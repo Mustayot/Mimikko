@@ -26,7 +26,7 @@ class NotebookSearchNavigationTest(unittest.TestCase):
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp, test,
                             *(PLANNER / f"{name}.java" for name in names)], check=True, timeout=30)
             for host in ("home", "planner"):
-                for case in ("keyboard", "modes"):
+                for case in ("keyboard", "modes", "folder"):
                     with self.subTest(host=host, case=case):
                         subprocess.run(["java", "-cp", tmp, "org.mimikko.launcher.planner.NotebookSearchNavigationProbe",
                                         host, case], check=True, timeout=30)

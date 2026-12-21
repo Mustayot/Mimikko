@@ -198,8 +198,8 @@ public final class NotebookListProbe {
         void confirmDelete(FolderIndex index, FolderIndex.Folder source, BooleanSupplier current) {
             if (current.getAsBoolean() && index.current(source)) deletes++;
         }
-        void name(int parent, FolderIndex.Folder source) {
-            if (source.parent == parent) renames++;
+        void name(int parent, FolderIndex.Folder source, BooleanSupplier current) {
+            if (source.parent == parent && current.getAsBoolean()) renames++;
         }
         $OPTIONS
     }

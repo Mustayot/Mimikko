@@ -1,6 +1,6 @@
 # P6: native Menu key from workspace to Overview
 
-Source trace and bounded implementation scope. This is the hardware
+**Provisional source-backed restoration (#12/#33).** This is the hardware
 `KEYCODE_MENU` release, not the independent Ctrl+M Home tools shortcut,
 vertical Old/New panels, Android Settings, or either on-screen menu.
 
@@ -14,9 +14,25 @@ existing Overview and switching state. The eligible ordinary page receives
 the original focus-to-workspace then Overview operation. A different key
 delegates to Launcher; Back remains separate.
 
-Keep native Overview and selection, drag cancellation, release, resize
-and focus ownership. Never interpret Menu as authorization to remove or
-move an item. Retain Ctrl+M and all current touch, folder rename, search,
-secure panels and child activity behavior. Do not access installed user
-apps or exercise the listener outside an isolated synthetic fixture.
-Installed Android dispatch and paired official 2.7.6 are NOT_RUN.
+The unmodified current callback inherited from pinned Launcher3 already
+performs cleanup and enters Overview, but it also entered from the
+maintained Companion (ID 0). The maintained route now keeps the existing
+floating-view → widget-resize cleanup order and opens Overview, with its
+existing native button focus, only on the same attached and settled
+ordinary page before and after cleanup/focus. On Companion it cleans up
+without entering Overview; Services preserves current custom-content
+cleanup ownership. A canceled release, locked or transitioning workspace,
+active drag, retired focus or replaced page cannot open Overview.
+Ctrl+M, on-screen gestures, the separate menu, Back and Overview's
+existing actions are unchanged. No new settings, gesture, access or
+storage path is added.
+
+The [callback probe](../../tests/analysis/run-workspace-menu-key-probe.py)
+extracts the real applied native method and runs it with synthetic Android
+window/page delegates. The original inherited method fails on Companion;
+the successor passes 31 controls including ordinary focus, reserved
+pages, resize before entry, current/next disagreement, stale page/focus,
+active drag and other keys. The whole patch applies and reverses with the
+production input fingerprint in the pinned 8.1 tree. Actual keyboard
+dispatch/accessibility, Android rendering and paired official 2.7.6 are
+**NOT_RUN**.

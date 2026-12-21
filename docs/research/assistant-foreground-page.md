@@ -175,6 +175,17 @@ muted speech, and masked, revoked or failing windows do not get substitute
 tracks or relaxed admission. This is scoped M128 continuity, not the
 original service's timing across every client.
 
+
+The [M128 foreground probe](../../tests/ci/test_classic_foreground_page.py)
+reproduces the dialog/child lifecycle against the production owner and
+requires a fresh frame on return. The [scheduler probe](../../tests/ci/test_classic_home_return_order.py)
+uses the actual frame hit, action selection and session with a manual clock:
+disabled touch speech keeps the wake body/lip order, a missing wake row is
+not replaced, the 20-second boundary survives child return, old actions
+do not run, and daytime and independent clocks remain separate.
+Original nighttime audio, rendered motion, Android focus and paired
+2.7.6 remain **NOT_RUN**.
+
 ## Verification and limits
 
 The synthetic foreground probe exercises present/missing/revoked/mismatched bindings, noncommuting affine composition and nonfinite inverse refusal, Start/Resume/actual focus gating, first-frame proof, separate window lifetimes, background/re-entry, timeout, stale frame/failure callbacks, preference changes and release in hide/pause/release/remove order. Existing ordinary navigation tests still exercise tabs, return, repeat entry and Exit; transition-resource checks verify both Android API paths. A scoped real SDK 35 check links the layout, four animations and English/Chinese resources with AAPT2 and compiles the six actual activity/owner/playback and transform classes against Android APIs with companion-side seams. The isolated GLES adapter’s new composition wiring is checked in source; its device output is not tested. None of these checks execute a model or read an owner file.

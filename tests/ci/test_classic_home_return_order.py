@@ -47,3 +47,5 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
                 ["java", "-cp", temp, "org.mimikko.launcher.companion.ClassicHomeReturnOrderProbe"],
                 capture_output=True, text=True, timeout=30)
             self.assertEqual(probe_run.returncode, 0, probe_run.stderr)
+            self.assertIn("M128 night actions:", probe_run.stdout)
+            print(probe_run.stdout.strip())

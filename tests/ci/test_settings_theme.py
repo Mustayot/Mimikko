@@ -59,7 +59,7 @@ class SettingsThemeTest(unittest.TestCase):
                                    "-d", root, probe, JAVA / "SettingsTheme.java", JAVA / "SquareCrop.java"],
                                    capture_output=True, text=True, timeout=30)
             self.assertEqual(build.returncode, 0, build.stderr)
-            for mode in ("ordinary", "frame", "import", "blur", "shell", "cancel_blur", "cancel_ordinary", "cancel_stale"):
+            for mode in ("ordinary", "frame", "import", "blur", "shell", "cancel_blur", "cancel_ordinary", "cancel_stale", "default_confirm"):
                 with self.subTest(mode=mode):
                     exercised = subprocess.run(
                         ["java", "-cp", root, "com.android.launcher3.SettingsThemeProbe", mode],

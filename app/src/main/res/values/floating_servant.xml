@@ -16,4 +16,7 @@
     <string name="floating_servant_exit">Exit</string>
     <string name="floating_servant_mine">Assistant</string>
     <string name="floating_servant_schedule">Roster</string>
+    <string name="floating_proxy_memory">Memory usage</string>
+    <string name="floating_proxy_memory_reading">Memory usage: %1$s</string>
+    <string name="floating_proxy_memory_unavailable">Memory usage unavailable</string>
 </resources>

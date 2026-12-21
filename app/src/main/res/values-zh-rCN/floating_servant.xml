@@ -14,4 +14,7 @@
     <string name="floating_servant_exit">退出</string>
     <string name="floating_servant_mine">助手</string>
     <string name="floating_servant_schedule">执勤表</string>
+    <string name="floating_proxy_memory">内存占用</string>
+    <string name="floating_proxy_memory_reading">内存占用：%1$s</string>
+    <string name="floating_proxy_memory_unavailable">无法读取内存占用</string>
 </resources>

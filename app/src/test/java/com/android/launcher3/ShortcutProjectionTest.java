@@ -19,16 +19,18 @@ public class ShortcutProjectionTest {
         ShortcutProjection<String> none = new ShortcutProjection<>(Collections.emptyList());
         ShortcutSelection initial = ShortcutSelection.read(null, ShortcutPresets.defaults());
         List<ShortcutProjection.Item<String>> visible = none.pinned(initial);
-        assertEquals(3, visible.size());
+        assertEquals(4, visible.size());
         assertEquals("today_bangumi", visible.get(0).preset.id);
         assertEquals(ShortcutPresets.Local.TODAY_BANGUMI, visible.get(0).preset.local);
         assertNull(visible.get(0).activity);
-        assertEquals("wallpaper", visible.get(1).preset.id);
-        assertEquals(ShortcutPresets.Local.WALLPAPER, visible.get(1).preset.local);
+        assertEquals("shouer_broadcast", visible.get(1).preset.id);
+        assertEquals(ShortcutPresets.Local.BROADCAST, visible.get(1).preset.local);
         assertNull(visible.get(1).activity);
-        assertEquals("schedule", visible.get(2).preset.id);
-        assertEquals(ShortcutPresets.Local.TASKS, visible.get(2).preset.local);
-        assertNull(ShortcutPresets.get("shouer_broadcast"));
+        assertEquals("wallpaper", visible.get(2).preset.id);
+        assertEquals(ShortcutPresets.Local.WALLPAPER, visible.get(2).preset.local);
+        assertNull(visible.get(2).activity);
+        assertEquals("schedule", visible.get(3).preset.id);
+        assertEquals(ShortcutPresets.Local.TASKS, visible.get(3).preset.local);
         assertEquals(ShortcutPresets.Local.BANGUMI, ShortcutPresets.get("bangumi").local);
     }
 
@@ -43,12 +45,13 @@ public class ShortcutProjectionTest {
                 app(1, qq, "Main", true, "main")));
         List<ShortcutProjection.Item<String>> visible = projection.pinned(
                 ShortcutSelection.read(null, ShortcutPresets.defaults()));
-        assertEquals(5, visible.size());
+        assertEquals(6, visible.size());
         assertEquals("today_bangumi", visible.get(0).preset.id);
-        assertEquals("wallpaper", visible.get(1).preset.id);
-        assertEquals("schedule", visible.get(2).preset.id);
-        assertEquals("main", visible.get(3).activity.value);
-        assertEquals("music", visible.get(4).activity.value);
+        assertEquals("shouer_broadcast", visible.get(1).preset.id);
+        assertEquals("wallpaper", visible.get(2).preset.id);
+        assertEquals("schedule", visible.get(3).preset.id);
+        assertEquals("main", visible.get(4).activity.value);
+        assertEquals("music", visible.get(5).activity.value);
     }
 
     @Test public void ambiguousDefaultMustBeExplicitRatherThanGuessAnotherComponentOrProfile() {
@@ -90,7 +93,9 @@ public class ShortcutProjectionTest {
         ShortcutProjection<String> projection = new ShortcutProjection<>(Arrays.asList(forged, other));
         assertTrue(projection.pinned(selection(ShortcutSelection.Pin.exact("qq", other.key),
                 ShortcutSelection.Pin.exact("wallpaper", other.key),
-                ShortcutSelection.Pin.exact("schedule", other.key), ShortcutSelection.Pin.preset("unknown")))
+                ShortcutSelection.Pin.exact("schedule", other.key),
+                ShortcutSelection.Pin.exact("shouer_broadcast", other.key),
+                ShortcutSelection.Pin.preset("unknown")))
                 .isEmpty());
         assertTrue(projection.pinned(selection(ShortcutSelection.Pin.preset("qq"))).isEmpty());
     }

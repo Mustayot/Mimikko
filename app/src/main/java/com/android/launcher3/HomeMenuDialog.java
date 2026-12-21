@@ -168,7 +168,11 @@ final class HomeMenuDialog extends AlertDialog {
     private void openItem(View view, int index) {
         if (index < 0 || closing) return;
         if (version != HomeMenuVersion.SHORTCUT || index >= pinned.size()) return;
-        if (shortcuts.launch(view, pinned.get(index))) {
+        Item<AppInfo> selected = pinned.get(index);
+        if (selected.preset.local == ShortcutPresets.Local.BROADCAST
+                && (view == null || !acceptsNewEntry(view) || getWindow() == null
+                || view.getRootView() != getWindow().getDecorView())) return;
+        if (shortcuts.launch(view, selected)) {
             dismiss();
         } else {
             Toast.makeText(home, R.string.tool_unavailable, Toast.LENGTH_SHORT).show();

@@ -8,7 +8,7 @@ and paired official 2.7.6 are NOT_RUN.
 - [y.xml](../../archived/decoded/res/xml/y.xml#L3-L7) declares
   `today_bangumi` as a distinct two-cell shortcut, ordered before Wallpaper.
   It and optional one-cell `bangumi` both route to M145. The two-cell external
-  broadcast shortcut is a different identity and remains out of scope.
+  [Broadcast shortcut](new-shortcut-broadcast.md) is a different identity with its own presentation and exact user-initiated route.
   [e.cqv](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.java#L27-L39)
   places Today first in the source default list.
 - [e.aD Smali](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.smali#L149-L245)

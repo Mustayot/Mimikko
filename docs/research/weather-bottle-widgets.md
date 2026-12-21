@@ -34,8 +34,9 @@ guards. Keep ordinary Android binding and other providers' existing handling.
 
 No weather refresh, remote data, location, account, VIP route, new
 permissions, legacy bridge or existing city migration is in this slice.
-The ordinary Widgets picker lists the two cards through their individual
-private Android provider entries, not the original separate plugin group.
+The ordinary Widgets picker [now groups the two cards in a separate native
+shelf row](widget-families.md) while retaining their individual private Android
+provider entries. It does not use the original plugin loader.
 The visible shape adapts the 120 × 267 dp bottle to the available native
 slot. The ordinary fallback vector also supplies independent native preview
 entries. The isolated local Classic resource overlay validates and uses the

@@ -91,7 +91,7 @@ class ClassicRoleChooserTest(unittest.TestCase):
             return "static " + text
 
         actors = ["ClassicRoleChooser", "ClassicWardrobe", "ClassicWardrobeEntry",
-                  "ClassicAppearance", "ClassicVoiceProfile"]
+                  "ClassicAppearance", "ClassicVoiceProfile", "ClassicSelectionStore"]
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "ClassicRoleChooserProbe.java"
             source.write_text(probe.replace("$OWNERS", "\n".join(map(nested, actors))), encoding="utf-8")

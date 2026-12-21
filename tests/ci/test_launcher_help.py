@@ -33,7 +33,18 @@ class LauncherHelp(unittest.TestCase):
             item = toolbar.find(f".//*[@{A}id='@+id/launcher_help_{view}']")
             self.assertEqual(item.get(A + "text"), "@string/" + key)
             self.assertEqual(zh.findtext(f"string[@name='{key}']"), strings.findtext(f"string[@name='{original}']"))
-        self.assertIsNone(toolbar.find(".//WebView"))
+        self.assertFalse(any(node.tag.rsplit(".", 1)[-1] == "WebView" for node in toolbar.iter()))
+        panes = {node.get(A + "id"): node for node in toolbar.findall("./FrameLayout/ScrollView")}
+        listing, article = (panes["@+id/launcher_help_" + key] for key in ("home", "details"))
+        self.assertEqual(article.get(A + "visibility"), "gone")
+        for topic, label in (("use", "discover_guide"), ("default", "discover_default_home")):
+            control = listing.find(f".//*[@{A}id='@+id/launcher_help_{topic}']")
+            self.assertEqual(control.get(A + "text"), "@string/" + label)
+        self.assertIsNone(article.find(f".//*[@{A}id='@+id/launcher_help_feedback']"))
+        self.assertIsNotNone(article.find(f".//*[@{A}id='@+id/launcher_help_description']"))
+        for folder in ("values", "values-zh-rCN"):
+            local = ET.parse(MAIN / "res" / folder / "desktop_bottom.xml")
+            self.assertTrue(local.findtext("string[@name='launcher_help_local_topics']"))
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_actual_home_routes_and_toolbar_callbacks(self):

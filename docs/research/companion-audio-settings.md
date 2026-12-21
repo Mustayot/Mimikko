@@ -34,9 +34,29 @@ original content. L1 and Android M123 runtime: NOT_RUN.
 
 **PROVISIONAL M122 / #11 / #33.** The [L3 MyServant activity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L119) and [layout ax](../../archived/decoded/res/layout/ax.xml) put the current character, level and exchange rules above affection and energy, then the character/outfit/color/voice/settings data section. The [presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java#L155) refreshes the selection on resume and binds an empty `RewardInfo` for the logged-out branch; the [Smali](../../archived/decoded/smali/com/mimikko/servant/function/myservant/b.smali#L4594) corroborates this. The original exchange guards sign-in before calling its service. The group order, 15dp bars and the rounded pink/blue [qa](../../archived/decoded/res/drawable/qa.xml)/[q9](../../archived/decoded/res/drawable/q9.xml) palette are recovered.
 
-P9 and the existing Home shortcuts still open one owned My Assistant window. Its header reads a **committed original** profile from the existing Home binding, not a development bird, an unready candidate, or the separate historical geometry preview. Unavailable leaves the level and reward view hidden; the supported logged-out presentation of a current profile shows the original empty counters and an offline notice. Rules open a child that returns to the same window; exchange explains that the original account service is unavailable, makes no request and writes nothing. The rules describe the original service, not an implemented local credit formula. The L3 presenter resets the selected level to 1 on logged-out resume. This local port deliberately displays the exact committed original profile level without applying that mutation or claiming guest-level parity. Existing wardrobe and Settings continue to use their current owning callbacks. The current profile refreshes when the attached parent has focus and neither owned child remains. On Settings or Rules dismissal this works in either order of focus restoration and the matching child callback (e.g., hiding the character in Settings cannot leave an old name or level). Clearing the parent also clears its Rules child.
+P9 and the existing Home shortcuts still open one owned My Assistant window. Its header reads a **committed original** profile from the existing Home binding, not a development bird, an unready candidate, or the separate historical geometry preview. Unavailable leaves the level and reward view hidden; the supported logged-out presentation of a current profile shows the original empty counters and an offline notice. Rules open a child that returns to the same window; exchange explains that the original account service is unavailable, makes no request and writes nothing. The rules describe the original service, not an implemented local credit formula. The L3 presenter resets the selected level to 1 on logged-out resume. This local port deliberately displays the exact committed original profile level without applying that mutation or claiming guest-level parity. Existing wardrobe and Settings continue to use their current owning callbacks. The current profile refreshes when the attached parent has focus and neither owned child remains. On Settings or Rules dismissal this works in either order of focus restoration and the matching child callback (e.g., invalidating the binding while Settings is open cannot leave an old name or level). Clearing the parent also clears its Rules child.
 
 [Targeted host controls](../../tests/ci/test_my_assistant_entry.py) exercise the M122 route, source-derived resource order, no unprepared or stale role values, read-only exchange, dialog return and detach. The layout is a native port, not a claim of installed visual parity; original avatar/artwork, authenticated progress totals, accrual/exchange, L1 behavior and Android comparison remain unimplemented or NOT_RUN as applicable. Compare P9/shortcut selection → M122 → Rules/Back → role/Settings → Home under a paired reference and an eligible original variant. Do not expose a vendor sign-in link to compensate for the missing service.
+
+### Keep profile data when the desktop character is hidden
+
+**PROVISIONAL #11/#33, P9 → M122 → M123.** The original
+[M122 presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java#L497)
+refreshes the selected role, appearance and voice values on resume. The
+[Desktop display setting](../../reference/source/def/ServantViewProxy.java#L115-L176)
+belongs to the desktop view, not that profile. On the maintained route,
+hiding a previously admitted original from the desktop no longer blanks
+its name, level or known outfit/color/voice values when returning to or
+reopening My Assistant. This is a display-only projection; the desktop
+still stops and Home's preparation and selection gates are unchanged.
+An unproved, revoked, closed or replaced source cannot supply values; a
+cold start without an admitted Home snapshot still shows unavailable.
+
+The [native route host probe](../../tests/ci/test_my_assistant_entry.py)
+drives actual M123 hide and M122 return/reopen with extracted Home
+projection and gate methods, a synthetic admitted binding, and stale
+owner controls. Installed Android windows, render/playback and paired
+official 2.7.6 are **NOT_RUN**.
 
 ### Ordinary M122 screen and return
 

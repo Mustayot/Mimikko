@@ -14,6 +14,7 @@ import org.mimikko.launcher.companion.ClassicReadiness;
 import org.mimikko.launcher.companion.ClassicWardrobeEntry;
 import org.mimikko.launcher.companion.CompanionDisplayControls;
 import org.mimikko.launcher.companion.CompanionVoiceControls;
+import org.mimikko.launcher.companion.HomeProfilePeer;
 
 public final class MyAssistantRouteProbe {
     private static int checks;
@@ -188,6 +189,77 @@ public final class MyAssistantRouteProbe {
         route.dispose();
         ClassicReadiness.configured = false;
         System.out.println("Assistant profile and offline exchange lifecycle passed");
+    }
+
+    private static void desktopHiddenProfile() {
+        Context context = new Context();
+        View service = new View();
+        HomeProfilePeer home = new HomeProfilePeer(context.prefs);
+        ClassicReadiness.Snapshot first = HomeProfilePeer.prepared("Admitted role");
+        ClassicReadiness.configured = true;
+        ClassicReadiness.snapshot = first;
+        MyAssistantRoute route = new MyAssistantRoute(context, service, home);
+        route.open();
+        AlertDialog parent = AlertDialog.latest;
+        TextView name = parent.content.findViewById(R.id.my_assistant_profile_name);
+        check(!"Admitted role".contentEquals(name.getText()), "prepared-only catalog appeared as committed");
+        parent.dismiss();
+
+        home.bindAdmitted(first);
+        route.open();
+        parent = AlertDialog.latest;
+        name = parent.content.findViewById(R.id.my_assistant_profile_name);
+        check("Admitted role".contentEquals(name.getText()) && home.hasClassicWardrobe(),
+                "shown admitted role was not projected");
+        check(settingsRow(parent).performClick(), "could not open real M123 settings");
+        AlertDialog settings = AlertDialog.latest;
+        parent.content.getViewTreeObserver().focus(false);
+        settings.content.findViewById(R.id.my_assistant_show_character).performClick();
+        check(!context.prefs.getBoolean("key_servant_enable", true) && !home.hasClassicWardrobe(),
+                "desktop hide left the active wardrobe renderer eligible");
+        settings.deferDismiss = true;
+        settings.dismiss();
+        parent.content.getViewTreeObserver().focus(true);
+        settings.deliverDismiss();
+        TextView level = parent.content.findViewById(R.id.my_assistant_profile_level);
+        View color = parent.content.findViewById(R.id.my_assistant_color);
+        TextView colorValue = color.findViewById(R.id.my_assistant_data_value);
+        View language = parent.content.findViewById(R.id.my_assistant_language);
+        check("Admitted role".contentEquals(name.getText()) && level.visibility == View.VISIBLE
+                && level.getText().toString().contains("[3]") && "Ink".contentEquals(colorValue.getText())
+                && language.visibility == View.VISIBLE && !language.isEnabled(),
+                "desktop hide erased the same already-admitted profile or enabled a voice chooser");
+        check(context.prefs.writes == 1 && parent.isShowing(), "profile changed a selection or left M122");
+
+        parent.dismiss();
+        route.open();
+        parent = AlertDialog.latest;
+        name = parent.content.findViewById(R.id.my_assistant_profile_name);
+        check("Admitted role".contentEquals(name.getText()), "hidden role profile lost on a fresh native visit");
+
+        ClassicReadiness.snapshot = HomeProfilePeer.prepared("New but unadmitted role");
+        parent.content.getViewTreeObserver().focus(true);
+        check(name.getText().toString().endsWith(" " + R.string.my_assistant_unprepared),
+                "stale or newly prepared unproved role supplied a profile");
+        ClassicReadiness.snapshot = first;
+        home.resumed = false;
+        check(home.currentProfile() == null, "paused Home supplied a profile");
+        home.resumed = true;
+        home.attach(false);
+        check(home.currentProfile() == null, "detached Home supplied a profile");
+        home.attach(true);
+        home.disposed = true;
+        check(home.currentProfile() == null, "disposed Home supplied a profile");
+        home.disposed = false;
+        home.closePlayback();
+        check(home.currentProfile() == null, "closed playback supplied a profile");
+        home.bindAdmitted(first);
+        home.setDebugOmitted();
+        check(home.currentProfile() == null, "omitted debug role supplied a profile");
+        route.dispose();
+        ClassicReadiness.snapshot = null;
+        ClassicReadiness.configured = false;
+        System.out.println("Assistant desktop-hidden committed profile controls passed");
     }
 
     private static void childCallbackOrder() {
@@ -1000,6 +1072,7 @@ public final class MyAssistantRouteProbe {
         originalOwner(context, service);
         profileAndExchange();
         childCallbackOrder();
+        desktopHiddenProfile();
         supportedReminders();
         homeSettings();
         checkedChangeCases();

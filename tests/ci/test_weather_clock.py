@@ -90,6 +90,12 @@ class WeatherClockTest(unittest.TestCase):
                              tuple(provider.get(A + field) for field in
                                    ("targetCellWidth", "targetCellHeight", "resizeMode", "updatePeriodMillis")))
             self.assertEqual("@layout/" + resource, provider.get(A + "initialLayout"))
+            self.assertEqual("@drawable/" + resource + "_preview", provider.get(A + "previewImage"))
+            aliases = ET.parse(MAIN / "res/values/weather_bottles.xml").getroot()
+            preview = aliases.find("item[@name='" + resource + "_preview']")
+            self.assertEqual("@drawable/weather_bottle_outline", preview.text)
+            self.assertEqual("@drawable/weather_bottle_outline",
+                             aliases.find("item[@name='weather_bottle_art']").text)
             layout = ET.parse(MAIN / f"res/layout/{resource}.xml").getroot()
             self.assertIsNone(layout.find(".//TextClock"))
             self.assertEqual(["@string/weather_clock_offline", "@string/weather_select_city"],

@@ -3,6 +3,7 @@
     android:initialLayout="@layout/weather_bottle_in"
     android:minWidth="112dp"
     android:minHeight="164dp"
+    android:previewImage="@drawable/weather_bottle_in_preview"
     android:targetCellWidth="2"
     android:targetCellHeight="3"
     android:resizeMode="none"

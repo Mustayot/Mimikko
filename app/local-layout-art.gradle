@@ -4,7 +4,9 @@ import java.security.MessageDigest
 
 def frozen = { String path, String digest ->
     def input = rootProject.file('archived/decoded/res/' + path)
-    def maxBytes = path == 'drawable-xxhdpi/to.png' ? 4154 : 4096
+    def exactImageLimits = ['drawable-xxhdpi/to.png': 4154, 'drawable-xxhdpi/tr.png': 12852,
+                            'drawable-xxhdpi/a2l.png': 26184, 'drawable-xxhdpi/a2m.png': 21937]
+    def maxBytes = exactImageLimits.get(path, 4096)
     if (!input.isFile() || input.canonicalFile != input.absoluteFile || input.length() > maxBytes) {
         throw new GradleException('Original layout control resource unavailable: ' + path)
     }
@@ -117,6 +119,30 @@ if (classic || rootProject.file('archived/decoded/res/drawable/gr.xml').exists()
             '<resources><bool name="local_drawer_search_art">true</bool>' +
             '<bool name="desktop_drawer_art">true</bool><bool name="desktop_service_art">true</bool><bool name="desktop_overview_art">true</bool></resources>'
 }
+// Only the original P8 static bottle shell and its two picker previews.
+if (classic) {
+    def bottleArt = [
+        weather_bottle_art: ['tr', 'abf47a76f0e4f2d8202af6b1fbc04ca5be3c0c89c2f9ddab3f6bdab8148c8954'],
+        weather_bottle_in_preview: ['a2l', '88cef724a5e6d080fcad69a2f02cc0b36f521745fcb9d429f568529288feb051'],
+        weather_bottle_out_preview: ['a2m', 'b1d4f1ea1988c5ced053920fc9ded1ef2b0115f308452899d7cc42439b12dfb6']
+    ]
+    if (bottleArt.values().every {
+        rootProject.file('archived/decoded/res/drawable-xxhdpi/' + it[0] + '.png').exists()
+    }) {
+        def images = new File(res, 'drawable-xxhdpi')
+        def values = new File(res, 'values')
+        images.mkdirs()
+        values.mkdirs()
+        def aliases = bottleArt.collect { name, source ->
+            def original = name + '_original'
+            new File(images, original + '.png').bytes =
+                    frozen('drawable-xxhdpi/' + source[0] + '.png', source[1])
+            '<item type="drawable" name="' + name + '">@drawable/' + original + '</item>'
+        }
+        new File(values, 'weather-bottle-art.xml').text = '<resources>' + aliases.join('') + '</resources>'
+    }
+}
+
 // The original P4 table is projected from already frozen Smali only in
 // the explicit local Classic profile. Ordinary builds do not read it.
 if (classic) {

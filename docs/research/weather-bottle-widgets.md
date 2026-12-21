@@ -37,9 +37,15 @@ permissions, legacy bridge or existing city migration is in this slice.
 The ordinary Widgets picker lists the two cards through their individual
 private Android provider entries, not the original separate plugin group.
 The visible shape adapts the 120 × 267 dp bottle to the available native
-slot. Its fallback vector, readable offline labels, distinct widget labels
-and narrow-window scaling are provisional adaptations, not matched
-original rendering.
+slot. The ordinary fallback vector also supplies independent native preview
+entries. The isolated local Classic resource overlay validates and uses the
+three exact frozen [bottle backdrop](../../archived/decoded/res/drawable-xxhdpi/tr.png)
+and [inside](../../archived/decoded/res/drawable-xxhdpi/a2l.png) /
+[below](../../archived/decoded/res/drawable-xxhdpi/a2m.png) picker images.
+Partial input retains all fallbacks; background forecast and emoji
+payloads are not staged. The actual panel's offline labels, distinct
+widget names and narrow-window scaling are provisional adaptations,
+not matched original rendering.
 
 ## Focused controls
 
@@ -53,6 +59,10 @@ after deletion and reuse, stale picker/revision, and horizontal appearance
 limited to its original provider. The drop and native initializer probes
 exercise two fixed sizes, bound-only startup, cancel, vacancy, replaced or
 foreign provider, malformed result and the ordinary/resize fallback.
+SDK 35 AAPT2 linked both the ordinary resource slice and the exact three
+hash-checked local overlay inputs, and compiled R plus the eleven real
+Weather provider/picker Java sources against that SDK. This is not a
+Gradle app build or device rendering check.
 
 On an authorized disposable Android launcher, add each Bottle from Widgets,
 cancel and retry a drop, then choose two independent cities. Revisit both

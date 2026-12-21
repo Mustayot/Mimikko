@@ -17,7 +17,10 @@ class ChecklistEntryTest(unittest.TestCase):
         source = (ROOT / "archived/decoded/assets/note_todo_edit/app.js").read_bytes()
         script = (ROOT / "app/local-classic.gradle").read_text(encoding="utf-8")
         self.assertIn(hashlib.sha256(source).hexdigest(), script)
-        table = source.decode("utf-8").split(",Pe=d([")[1].split("]),Be=")[0]
+        script_text = source.decode("utf-8")
+        self.assertIn('wo=function(n){return w(Et(n.ab),i($o,mo,n))}', script_text)
+        self.assertIn('i(ie,wo,n)', script_text)
+        table = script_text.split(",Pe=d([")[1].split("]),Be=")[0]
         self.assertEqual(re.findall(r"w\((ye|ge|Kr)\(", table), ["ye", "ye", "ge", "Kr", "ge", "Kr"])
         base = ET.parse(ROOT / "app/src/main/res/values/todo_editor.xml")
         self.assertEqual(len(base.find("string-array[@name='todo_enter_rules']")), 0)

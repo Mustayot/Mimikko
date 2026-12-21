@@ -149,6 +149,7 @@ class ChecklistEntryProbe {
         Runnable click;
         BiConsumer<View, Boolean> focus;
         int visibility, id;
+        String description;
         boolean focusableInTouchMode;
         View(Activity context) {}
         void post(Runnable action) { action.run(); }
@@ -170,7 +171,8 @@ class ChecklistEntryProbe {
         void setBackground(Object value) {}
         void setPadding(int a, int b, int c, int d) {}
         void setPaddingRelative(int a, int b, int c, int d) {}
-        void setContentDescription(String value) {}
+        void setContentDescription(String value) { description = value; }
+        int getVisibility() { return visibility; }
         int getWidth() { return 320; }
     }
     static class LinearLayout extends View {
@@ -180,6 +182,8 @@ class ChecklistEntryProbe {
         void setOrientation(int direction) {}
         void setGravity(int gravity) {}
         void addView(View child, Object... params) { children.add(child); }
+        void addView(View child, int index) { children.add(index, child); }
+        void removeView(View child) { children.remove(child); }
         void removeAllViews() { children.clear(); }
         @Override <T extends View> T findViewById(int target) {
             T result = super.findViewById(target);
@@ -226,7 +230,7 @@ class ChecklistEntryProbe {
     interface OnEditor { boolean action(EditText view, int id, KeyEvent event); }
     static class EditText extends TextView {
         OnEditor editor;
-        int flags;
+        int flags, selection;
         EditText(Activity owner) { super(owner); }
         void setInputType(int mode) {}
         void setSingleLine(boolean mode) {}
@@ -235,7 +239,7 @@ class ChecklistEntryProbe {
         void setOnEditorActionListener(OnEditor action) { editor = action; }
         void setError(String text) {}
         int getLineCount() { return 1; }
-        void setSelection(int index) { check(index == text.length()); }
+        void setSelection(int index) { check(index >= 0 && index <= text.length()); selection = index; }
         int getPaintFlags() { return flags; }
         void setPaintFlags(int value) { flags = value; }
         public InputConnection onCreateInputConnection(EditorInfo info) {
@@ -304,7 +308,9 @@ class ChecklistEntryProbe {
         e.fields.get(1).setText("tail");
         check(control(e, 0, 2).visibility == View.INVISIBLE);
         checkBox.setChecked(false);
-        remove.click.run();
+        check(!e.draft.rows.get(0).completed && e.fields.get(0) == first);
+        checkBox.setChecked(true);
+        remove.click.run(); // A surviving but hidden control cannot remove another row.
         check(e.draft.rows.get(0).completed && e.fields.size() == 2);
         EditText origin = e.fields.get(0);
         origin.requestFocus();
@@ -360,7 +366,54 @@ class ChecklistEntryProbe {
         check(e.fields.size() == selected + 3 && journal.writes == 2);
     }
 
+    static void keyedJourney() {
+        NotebookActions owner = new NotebookActions();
+        owner.planner.parent = new FolderIndex.Folder();
+        owner.activity.rules = new String[0];
+        owner.edit(Reminder.Kind.TODO, null, owner.planner.parent);
+        TodoEditor editor = owner.todo;
+        EditText original = editor.fields.get(0);
+        original.requestFocus();
+        original.setText("first row");
+        original.setSelection(2);
+        LinearLayout form = (LinearLayout) ((ScrollView) ((LinearLayout) editor.dialog.body)
+                .children.get(2)).children.get(0);
+        form.children.get(1).click.run();
+        if (editor.fields.get(0) != original || original.selection != 2) {
+            throw new AssertionError("Add replaced a surviving row or its caret");
+        }
+        EditText later = editor.fields.get(1);
+        later.setText("later row");
+        later.setSelection(3);
+        CheckBox retainedCheck = (CheckBox) control(editor, 1, 0);
+        InputConnection beforeShift = later.onCreateInputConnection(new EditorInfo());
+
+        original.requestFocus();
+        original.editor.action(original, 5, null);
+        check(editor.fields.get(0) == original && editor.fields.get(2) == later && later.selection == 3);
+        check(control(editor, 2, 0) == retainedCheck
+                && retainedCheck.description.equals(owner.activity.getString(R.string.todo_check, 3)));
+        retainedCheck.setChecked(true);
+        check(editor.draft.rows.get(2).completed && !editor.draft.rows.get(1).completed);
+        later.requestFocus();
+        beforeShift.commitText("\n", 1);
+        check(editor.fields.get(3).hasFocus() && editor.fields.get(3).text.isEmpty());
+        EditText removed = editor.fields.get(3);
+        InputConnection retired = removed.onCreateInputConnection(new EditorInfo());
+        Button removedAction = (Button) control(editor, 3, 2);
+        removedAction.click.run();
+        check(later.hasFocus() && later.selection == 3);
+        removed.requestFocus(); // A queued detached callback cannot become a new row.
+        retired.commitText("\n", 1);
+        removedAction.click.run();
+        check(editor.fields.size() == 3 && editor.fields.get(2) == later);
+        check(editor.dialog.isShowing() && owner.planner.writes == 0);
+        check(owner.save() && owner.planner.writes == 1 && owner.planner.stored.rows.get(2).completed);
+        check("later row".equals(owner.planner.stored.rows.get(2).content));
+    }
+
     public static void main(String[] args) {
+        keyedJourney();
         if (args.length != 0) {
             // Optionally supply the isolated, locally materialized rules; never print private content.
             check(args.length == 6);

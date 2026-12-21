@@ -258,3 +258,33 @@ the same still-owned surface without reissuing the search or switching folders.
 The previous window and callbacks cannot restore onto a newer visit. A fresh
 Notebook mount starts without old positions or search text. Exact scroll offsets
 and keyboard focus in the official 2.7.6 app are not yet paired or measured.
+
+
+### Stable checklist rows through Enter and Delete (M258)
+
+[Verified, L3 static] The original [checklist script](../../archived/decoded/assets/note_todo_edit/app.js)
+keys every rendered row by its entry ID (`wo` and `Eo`). Its update
+cases 1 and 2 insert new IDs or remove exactly one row, retain the other
+IDs and focus the inserted or adjacent entry. This is separate from the
+checklist's document encoding and from its private optional reply rules.
+
+[Provisional] From Home Notes or Planner, open a checklist, type in two
+rows and use Enter or the row's remove control. Other rows keep the same
+editor view, check control, editable and caret instead of rebuilding the
+whole list. Their displayed ordinal labels rebind. A surviving IME/check
+callback resolves its current row, not the old row number; a removed
+row's callback or hidden remove action cannot affect the replacement.
+Focus moves to the inserted or neighboring row, retaining the neighbor's
+caret when that row already exists. Back/OK, explicit Cancel, pause-save,
+the original row limits, local reply availability, serialized format and
+protected owner do not change.
+
+[Verified, host] The [checklist entry probe](../../tests/ci/test_checklist_entry.py)
+compiles actual shared entry, editor, dialog and document code with an
+in-memory journal. The exact predecessor replaces a surviving row and
+fails the new Add/caret negative. The candidate keeps a later editor
+through a middle insert, sends its existing newline/check callbacks to
+the moved logical row, retires deleted callbacks, and preserves the
+current draft/save/reopen and protected visit controls. Real Android
+IME composition states, focus delivery, scrolling/TalkBack and comparison
+against official 2.7.6 are **NOT_RUN**.

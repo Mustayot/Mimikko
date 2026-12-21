@@ -13,39 +13,66 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:orientation="vertical"
+        android:orientation="horizontal"
         android:gravity="center_vertical"
         android:focusable="true"
         android:minHeight="67dp"
         android:background="?android:attr/selectableItemBackground">
+        <ImageView
+            android:id="@+id/roster_mark"
+            android:layout_width="47dp"
+            android:layout_height="47dp"
+            android:layout_marginEnd="17dp"
+            android:scaleType="fitCenter"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:gravity="bottom">
-            <TextView
-                android:id="@+id/roster_clock"
-                android:layout_width="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingVertical="6dp">
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:includeFontPadding="false"
-                android:textColor="#333333"
-                android:textSize="23sp" />
+                android:baselineAligned="true">
+                <TextView
+                    android:id="@+id/roster_clock"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:textColor="#333333"
+                    android:textSize="23sp" />
+                <TextView
+                    android:id="@+id/roster_label"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="10dp"
+                    android:textColor="#666666"
+                    android:textSize="13sp" />
+            </LinearLayout>
             <TextView
-                android:id="@+id/roster_label"
-                android:layout_width="wrap_content"
+                android:id="@+id/roster_repeat"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginBottom="3dp"
-                android:ellipsize="end"
-                android:maxLines="1"
                 android:textColor="#666666"
-                android:textSize="13sp" />
+                android:textSize="12sp"
+                android:visibility="gone" />
+            <TextView
+                android:id="@+id/roster_doc"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="#333333"
+                android:textSize="13sp"
+                android:visibility="gone" />
+            <TextView
+                android:id="@+id/roster_detail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="#666666"
+                android:textSize="12sp" />
         </LinearLayout>
-        <TextView
-            android:id="@+id/roster_detail"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textColor="#666666"
-            android:textSize="12sp" />
     </LinearLayout>
     <Switch
         android:id="@+id/roster_switch"

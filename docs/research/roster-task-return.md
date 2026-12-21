@@ -166,3 +166,36 @@ platform-control restoration, not the original skin, illustration or animation.
 The [host probe](../../tests/ci/test_schedule_form.py) exercises draft preview,
 retired picker results, cancel and single-write Save. Android IME, rendering,
 rotation and comparison against official 2.7.6 remain **NOT_RUN**.
+
+
+## Task identity from roster to Calendar (M217 / M219)
+
+[Verified, L3 static] [ScheduleListAdapter](../../reference/source/com/mimikko/schedule/adapters/ScheduleListAdapter.java)
+uses the same row for the task list and the Calendar day page. It binds a
+separate time, template label, repeat description and template icon.
+[`item_list_schedule` 0x7f0d0101](../../archived/decoded/smali_classes2/com/mimikko/schedule/c$l.smali)
+is [g9](../../archived/decoded/res/layout/g9.xml): 47 dp mark, 23 sp clock,
+13 sp label and 12 sp repeat description. [bkr.b](../../archived/decoded/smali_classes3/def/bkr.smali)
+distinguishes Once, Every day, Workdays and the selected weekdays. The Calendar
+binds the same read-only row without the toggle or management actions.
+
+[Provisional] Open Duty roster from Services, a Home schedule shortcut or
+Planner. Source-named template rows now show their identity and recurrence
+in both views: for example, a weekly Custom task keeps the visible reminder
+separate from its type, and an Appointment shows Once. Switching from the
+task list to next week's day page retains the same recurring task identity.
+Old untyped journal entries keep their literal labels and do not acquire a
+template; duplicate reminder text is not shown twice. The source does not
+show custom reminder text in this row; keeping distinct local text and
+the truthful scheduler status is an intentional native adaptation.
+The original 47 dp mark uses the existing private, digest-checked M220
+art path. The ordinary package omits it, with no blank placeholder. Rows can
+expand for text and keep the existing switch, edit and swipe hit areas. No
+recurrence, alarm, transaction, permission, or activity ownership changes.
+
+[Verified, host] [Production binding probe](../../tests/ci/test_roster_row_identity.py)
+checks a custom recurring task in both views, a fixed once task and untyped
+legacy reminder, exact private-art mapping, ordinary no-art fallback, and no
+toggle in the Calendar. The original maintained row failed the Custom identity
+and art-containment negatives. Installed layout/accessibility, actual touch and
+paired official 2.7.6 are **NOT_RUN**.

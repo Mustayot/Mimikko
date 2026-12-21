@@ -156,7 +156,7 @@ final class WeatherClockProbe {
         var views = AppWidgetManager.views;
         var horizontalBefore = new HashMap<>(Context.stored.map);
         var horizontalTap = views.get(49).tap;
-        check(WeatherClock.isTallProvider(context, new ComponentName(context, TallWeatherClock.class)));
+        check(WeatherClock.fixedProviderSpanX(context, new ComponentName(context, TallWeatherClock.class)) == 1);
         check(!WeatherClock.isLocalProvider(context, new ComponentName("foreign", TallWeatherClock.class)));
         check(!WeatherClock.isLocalProvider(context, new ComponentName(context, String.class)));
         manager.tallIds = new int[]{81, 82};
@@ -201,6 +201,66 @@ final class WeatherClockProbe {
         manager.tallIds = new int[0];
         tall.onDisabled(context);
         check(Context.storedTall.map.isEmpty() && Context.stored.map.equals(horizontalBefore));
+        Executors.run();
+    }
+
+    static void bottleControls(Context context, AppWidgetManager manager) {
+        var inside = new BottleInWeather();
+        var outside = new BottleOutWeather();
+        var views = AppWidgetManager.views;
+        String horizontal = views.get(49).city;
+        var oldHorizontal = new HashMap<>(Context.stored.map);
+        var oldTall = new HashMap<>(Context.storedTall.map);
+        manager.insideIds = new int[]{91, 92};
+        manager.outsideIds = new int[]{93};
+        try {
+            cancelCity(open(WeatherClock.configuration(context, 91)));
+        } catch (IllegalStateException missing) {
+            throw new AssertionError("bound 2x3 Weather Bottle bypasses ordinary M309 configuration", missing);
+        }
+        check(!views.containsKey(91));
+        var add = open(WeatherClock.configuration(context, 91));
+        inside.onUpdate(context, manager, new int[]{91, 92, 93, 49});
+        outside.onUpdate(context, manager, new int[]{93, 91, 49});
+        check(views.get(91).kind == R.layout.weather_bottle_in && views.get(92).kind == R.layout.weather_bottle_in);
+        check(views.get(93).kind == R.layout.weather_bottle_out);
+        check(views.get(91).tapView == R.id.weather_bottle_panel && views.get(93).tapView == R.id.weather_bottle_panel);
+        check(views.get(91).city.equals("Choose city") && views.get(93).city.equals("Choose city"));
+        add.view.pick.accept(add.view.index.find("nanjing"));
+        var out = tap(93);
+        out.view.pick.accept(out.view.index.find("tianjin"));
+        check(add.finished && add.result.getIntExtra("id", 0) == 91);
+        check(out.finished && out.result.getIntExtra("id", 0) == 93);
+        check(views.get(91).city.equals("南京") && views.get(92).city.equals("Choose city")
+                && views.get(93).city.equals("天津") && views.get(49).city.equals(horizontal));
+        var stale = tap(91);
+        var tmp = tap(93);
+        var saved = new HashMap<>(Context.storedOutside.map);
+        cancelCity(tmp);
+        views.remove(93); // a new provider instance, with only the existing private store retained
+        new BottleOutWeather().onUpdate(new Context(), manager, new int[]{93});
+        check(Context.storedOutside.map.equals(saved) && views.get(93).city.equals("天津"));
+        check(views.get(91).colors.isEmpty() && views.get(93).colors.isEmpty());
+        int updates = manager.appearanceWrites;
+        WeatherClock.refreshHostedAppearance(context, new int[]{91, 92, 93}, true);
+        check(manager.appearanceWrites == updates);
+
+        manager.outsideIds = new int[]{91, 93};
+        try {
+            WeatherClock.configuration(context, 91);
+            throw new AssertionError("ambiguous widget component launched M309");
+        } catch (IllegalStateException expected) { check(true); }
+        manager.outsideIds = new int[]{93};
+        manager.insideIds = new int[]{92};
+        inside.onDeleted(context, new int[]{91});
+        manager.insideIds = new int[]{91, 92};
+        inside.onUpdate(context, manager, new int[]{91});
+        stale.view.pick.accept(stale.view.index.find("wuhan"));
+        check(stale.result == null && views.get(91).city.equals("Choose city"));
+        manager.insideIds = new int[0];
+        inside.onDisabled(context);
+        check(Context.storedInside.map.isEmpty() && Context.storedOutside.map.equals(saved));
+        check(oldHorizontal.equals(Context.stored.map) && oldTall.equals(Context.storedTall.map));
         Executors.run();
     }
 
@@ -322,6 +382,7 @@ final class WeatherClockProbe {
         retired.onCreate(null);
         check(retired.finished && retired.view == null);
         tallControls(context, manager);
+        bottleControls(context, manager);
         manager.ids = new int[0];
         provider.onDisabled(context);
         check(Context.stored.map.isEmpty());
@@ -334,11 +395,15 @@ class Context {
     static Locale locale = Locale.US;
     static final SharedPreferences stored = new SharedPreferences();
     static final SharedPreferences storedTall = new SharedPreferences();
+    static final SharedPreferences storedInside = new SharedPreferences();
+    static final SharedPreferences storedOutside = new SharedPreferences();
     SharedPreferences getSharedPreferences(String file, int mode) {
         if (mode != 0) throw new AssertionError();
         return switch (file) {
             case "weather_clock.v1" -> stored;
             case "weather_clock.tall.v1" -> storedTall;
+            case "weather_bottle.in.v1" -> storedInside;
+            case "weather_bottle.out.v1" -> storedOutside;
             default -> throw new AssertionError("unexpected widget store");
         };
     }
@@ -382,12 +447,14 @@ class AppWidgetManager {
     static final String EXTRA_APPWIDGET_ID = "id";
     static final AppWidgetManager instance = new AppWidgetManager();
     static final Map<Integer, RemoteViews> views = new HashMap<>();
-    int[] ids, tallIds = new int[0], lastAffected;
+    int[] ids, tallIds = {}, insideIds = {}, outsideIds = {}, lastAffected;
     int appearanceWrites;
     static AppWidgetManager getInstance(Context c) { return instance; }
     int[] getAppWidgetIds(ComponentName type) {
         if (type.equals(new ComponentName(new Context(), WeatherClock.class))) return ids;
         if (type.equals(new ComponentName(new Context(), TallWeatherClock.class))) return tallIds;
+        if (type.equals(new ComponentName(new Context(), BottleInWeather.class))) return insideIds;
+        if (type.equals(new ComponentName(new Context(), BottleOutWeather.class))) return outsideIds;
         throw new AssertionError("unexpected provider");
     }
     void updateAppWidget(int id, RemoteViews view) { views.put(id, view); }
@@ -456,14 +523,16 @@ class RemoteViews {
     String city;
     PendingIntent tap;
     final Map<Integer, Integer> colors = new HashMap<>();
-    int panel;
+    int panel, tapView;
+    void setImageViewResource(int view, int drawable) { panel = drawable; }
     void setTextColor(int views, int color) { colors.put(views, color); }
     void setInt(int view, String method, int res) {
         if (view != R.id.weather_clock_panel || !"setBackgroundResource".equals(method)) throw new AssertionError();
         panel = res;
     }
     RemoteViews(String app, int layout) {
-        if (layout != R.layout.weather_clock && layout != R.layout.weather_clock_tall) {
+        if (layout != R.layout.weather_clock && layout != R.layout.weather_clock_tall
+                && layout != R.layout.weather_bottle_in && layout != R.layout.weather_bottle_out) {
             throw new AssertionError();
         }
         this.kind = layout;
@@ -473,16 +542,21 @@ class RemoteViews {
         city = label;
     }
     void setOnClickPendingIntent(int id, PendingIntent action) {
-        if (id != (kind == R.layout.weather_clock_tall ? R.id.weather_clock_city
-                : R.id.weather_clock_panel)) throw new AssertionError();
+        int expected = switch (kind) {
+            case R.layout.weather_clock_tall -> R.id.weather_clock_city;
+            case R.layout.weather_bottle_in, R.layout.weather_bottle_out -> R.id.weather_bottle_panel;
+            default -> R.id.weather_clock_panel;
+        };
+        if (id != expected) throw new AssertionError();
+        tapView = id;
         tap = action;
     }
 }
 class R {
     static class layout { static final int weather_clock = 1, weather_clock_toolbar = 6,
-            weather_clock_tall = 14; }
+            weather_clock_tall = 14, weather_bottle_in = 15, weather_bottle_out = 16; }
     static class id { static final int weather_clock_panel = 2, weather_clock_city = 3, weather_clock_back = 7,
-            weather_clock_time = 8, weather_clock_calendar = 9, weather_clock_weekday = 10, weather_clock_status = 11; }
+            weather_clock_time = 8, weather_clock_calendar = 9, weather_clock_weekday = 10, weather_clock_status = 11, weather_bottle_panel = 17; }
     static class drawable { static final int weather_clock_panel = 12, weather_clock_panel_night = 13; }
     static class string { static final int weather_select_city = 4, weather_clock_setup = 5; }
 }

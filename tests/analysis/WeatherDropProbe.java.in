@@ -12,6 +12,11 @@ public final class WeatherDropProbe {
     LauncherAppWidgetProviderInfo source = new LauncherAppWidgetProviderInfo();
 
     record ComponentName(Object home, Class<?> type) {}
+    static class Context {
+        static final int MODE_PRIVATE = 0;
+        Object getSharedPreferences(String file, int mode) { throw new AssertionError(); }
+    }
+    final Context local = new Context();
     record Intent(int id, ComponentName component) {
         int getIntExtra(String key, int fallback) { return id; }
         ComponentName getComponent() { return component; }
@@ -26,14 +31,16 @@ public final class WeatherDropProbe {
     }
     static class WeatherClock {
         static Intent configuration(Object home, int id) { return new Intent(id, null); }
+$REGISTRY
         static boolean isLocalProvider(Object home, ComponentName provider) {
-            return provider.equals(new ComponentName(home, WeatherClock.class))
-                    || provider.equals(new ComponentName(home, TallWeatherClock.class));
+            return isLocalProvider(((WeatherDropProbe) home).local, provider);
         }
     }
-    static class TallWeatherClock {}
+    static final class TallWeatherClock extends WeatherClock {}
+    static final class BottleInWeather extends WeatherClock {}
+    static final class BottleOutWeather extends WeatherClock {}
     class LauncherAppWidgetProviderInfo {
-        ComponentName provider = new ComponentName(home, WeatherClock.class);
+        ComponentName provider = new ComponentName(local, WeatherClock.class);
         Object configure;
     }
     static class LauncherAppWidgetInfo {
@@ -42,7 +49,13 @@ public final class WeatherDropProbe {
         void copyFrom(PendingRequestArgs args) {}
     }
     static class LauncherSettings { static class Favorites { static final int ITEM_TYPE_APPWIDGET = 4; } }
-    static class R { static class string { static final int item_added_to_workspace = 9; } }
+    static class R {
+        static class string { static final int item_added_to_workspace = 9; }
+        static class layout { static final int weather_clock = 1, weather_clock_tall = 2,
+                weather_bottle_in = 3, weather_bottle_out = 4; }
+        static class id { static final int weather_clock_panel = 5, weather_clock_city = 6,
+                weather_bottle_panel = 7; }
+    }
     static class Log { static void w(String tag, String value) { throw new AssertionError(value); } }
     static class AppWidgetHostView { void announceForAccessibility(String message) {} }
     String getText(int resource) { return ""; }
@@ -77,10 +90,12 @@ $ADVANCE
         advance(new PendingRequestArgs(BIND, new Intent(9, source.provider)), true, null);
     }
     public static void main(String[] args) {
-        for (Class<?> style : new Class<?>[]{WeatherClock.class, TallWeatherClock.class}) {
+        for (Class<?> style :
+                new Class<?>[]{WeatherClock.class, TallWeatherClock.class,
+                        BottleInWeather.class, BottleOutWeather.class}) {
             for (String result : new String[] {"ready", "back", "occupied", "removed", "foreign", "replaced"}) {
                 var p = new WeatherDropProbe();
-                p.source.provider = new ComponentName(p, style);
+                p.source.provider = new ComponentName(p.local, style);
                 p.bind();
                 if (!(p.starts == 1 && p.externalStarts == 0 && p.writes == 0 && p.waiting.code == CONFIGURE)) {
                     throw new AssertionError(style.getSimpleName() + " bypassed its own city picker on ordinary drop");
@@ -88,7 +103,7 @@ $ADVANCE
                 if (result.equals("occupied")) p.vacant = false;
                 if (result.equals("removed")) p.source = null;
                 if (result.equals("replaced")) {
-                    p.source.provider = new ComponentName(p, style == WeatherClock.class
+                    p.source.provider = new ComponentName(p.local, style == WeatherClock.class
                             ? TallWeatherClock.class : WeatherClock.class);
                 }
                 p.advance(p.waiting, !result.equals("back"), new Intent(result.equals("foreign") ? 10 : 9, null));
@@ -96,12 +111,16 @@ $ADVANCE
                 check(result.equals("ready") ? p.placed && p.writes == 1 : p.rejected && p.writes == 0);
             }
         }
+        var foreignBottle = new WeatherDropProbe();
+        foreignBottle.source.provider = new ComponentName(new Context(), BottleInWeather.class);
+        foreignBottle.bind();
+        check(foreignBottle.writes == 1 && foreignBottle.starts == 0 && foreignBottle.externalStarts == 0);
         var ordinary = new WeatherDropProbe();
-        ordinary.source.provider = new ComponentName(ordinary, String.class);
+        ordinary.source.provider = new ComponentName(ordinary.local, String.class);
         ordinary.bind();
         check(ordinary.writes == 1 && ordinary.starts == 0 && ordinary.externalStarts == 0);
         var external = new WeatherDropProbe();
-        external.source.provider = new ComponentName(external, String.class);
+        external.source.provider = new ComponentName(external.local, String.class);
         external.source.configure = new Object();
         external.bind();
         check(external.writes == 0 && external.starts == 0 && external.externalStarts == 1);

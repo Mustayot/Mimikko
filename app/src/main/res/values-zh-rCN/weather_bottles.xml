@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_bottle_in_title">兽耳天气瓶（瓶内）</string>
+    <string name="weather_bottle_out_title">兽耳天气瓶（瓶下）</string>
+</resources>

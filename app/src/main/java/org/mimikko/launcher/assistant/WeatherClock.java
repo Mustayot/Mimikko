@@ -16,21 +16,30 @@ import java.util.Calendar;
 import java.util.TimeZone;
 import java.util.UUID;
 
-/** App-owned P8 clocks. Each installed variant and instance owns its own city. */
+/** App-owned P8 Weather and Weather Bottle widgets. Each installed variant and instance owns its own city. */
 public class WeatherClock extends AppWidgetProvider {
     static final String REVISION = "weather_clock_revision";
     private enum Form {
-        HORIZONTAL(WeatherClock.class, "weather_clock.v1", R.layout.weather_clock),
-        TALL(TallWeatherClock.class, "weather_clock.tall.v1", R.layout.weather_clock_tall);
+        HORIZONTAL(WeatherClock.class, "weather_clock.v1", R.layout.weather_clock,
+                R.id.weather_clock_panel, 0),
+        TALL(TallWeatherClock.class, "weather_clock.tall.v1", R.layout.weather_clock_tall,
+                R.id.weather_clock_city, 1),
+        BOTTLE_IN(BottleInWeather.class, "weather_bottle.in.v1", R.layout.weather_bottle_in,
+                R.id.weather_bottle_panel, 2),
+        BOTTLE_OUT(BottleOutWeather.class, "weather_bottle.out.v1", R.layout.weather_bottle_out,
+                R.id.weather_bottle_panel, 1);
 
         final Class<? extends WeatherClock> receiver;
         final String storage;
-        final int layout;
+        final int layout, pickerView, fixedSpanX;
 
-        Form(Class<? extends WeatherClock> receiver, String storage, int layout) {
+        Form(Class<? extends WeatherClock> receiver, String storage, int layout,
+                int pickerView, int fixedSpanX) {
             this.receiver = receiver;
             this.storage = storage;
             this.layout = layout;
+            this.pickerView = pickerView;
+            this.fixedSpanX = fixedSpanX;
         }
 
         ComponentName component(Context context) {
@@ -42,16 +51,28 @@ public class WeatherClock extends AppWidgetProvider {
         }
     }
 
-    public static boolean isTallProvider(Context context, ComponentName provider) {
-        return Form.TALL.component(context).equals(provider);
+    private static Form providerForm(Context context, ComponentName provider) {
+        for (Form form : Form.values()) {
+            if (form.component(context).equals(provider)) return form;
+        }
+        return null;
+    }
+
+    /** Zero leaves the inherited Android widget sizing in charge. */
+    public static int fixedProviderSpanX(Context context, ComponentName provider) {
+        Form form = providerForm(context, provider);
+        return form == null ? 0 : form.fixedSpanX;
     }
 
     public static boolean isLocalProvider(Context context, ComponentName provider) {
-        return Form.HORIZONTAL.component(context).equals(provider) || isTallProvider(context, provider);
+        return providerForm(context, provider) != null;
     }
 
     private Form receiverForm() {
-        return getClass() == TallWeatherClock.class ? Form.TALL : Form.HORIZONTAL;
+        for (Form form : Form.values()) {
+            if (form.receiver == getClass()) return form;
+        }
+        throw new IllegalStateException("Unknown Weather widget receiver");
     }
 
     private static Form installedForm(Context context, int id) {
@@ -132,8 +153,7 @@ public class WeatherClock extends AppWidgetProvider {
                 city == null ? context.getString(R.string.weather_select_city) : city);
         PendingIntent picker = PendingIntent.getActivity(context, id, picker(context, id, revision),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_CANCEL_CURRENT);
-        layout.setOnClickPendingIntent(form == Form.TALL
-                ? R.id.weather_clock_city : R.id.weather_clock_panel, picker);
+        layout.setOnClickPendingIntent(form.pickerView, picker);
         AppWidgetManager.getInstance(context).updateAppWidget(id, layout);
     }
 

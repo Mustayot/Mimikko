@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/weather_bottle_panel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitCenter"
+        android:src="@drawable/weather_bottle_art"
+        android:contentDescription="@string/weather_clock_setup" />
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="27dp"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:background="@drawable/weather_bottle_labels_light"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp">
+
+        <TextView
+            android:id="@+id/weather_clock_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="@string/weather_clock_offline"
+            android:textColor="#FF333333"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/weather_clock_city"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="@string/weather_select_city"
+            android:textColor="#FF333333"
+            android:textSize="13sp" />
+    </LinearLayout>
+</FrameLayout>

@@ -108,6 +108,32 @@ $RESOURCES
         }
         void approve(LocalDate d) { callback.picked(null, d.getYear(), d.getMonthValue() - 1, d.getDayOfMonth()); dismiss(); }
     }
+    static class ScheduleDateTimeSheet {
+        static class TimeWheel extends TimePickerDialog {
+            final LocalTime seed;
+            TimeWheel(Activity owner, LocalTime seed, Consumer<LocalTime> pick) {
+                super(owner, (v,h,m) -> pick.accept(LocalTime.of(h,m)), seed.getHour(), seed.getMinute(), true);
+                this.seed = seed;
+            }
+        }
+        static class DateWheel extends DatePickerDialog {
+            final LocalDate seed;
+            DateWheel(Activity owner, LocalDate seed, Consumer<LocalDate> pick) {
+                super(owner, (v,y,m,d) -> pick.accept(LocalDate.of(y,m+1,d)), seed.getYear(),
+                        seed.getMonthValue()-1, seed.getDayOfMonth());
+                this.seed = seed;
+            }
+        }
+        final AlertDialog dialog;
+        ScheduleDateTimeSheet(AlertDialog dialog) { this.dialog = dialog; }
+        static ScheduleDateTimeSheet time(Activity owner, LocalTime initial, Consumer<LocalTime> pick) {
+            return new ScheduleDateTimeSheet(new TimeWheel(owner, initial, pick));
+        }
+        static ScheduleDateTimeSheet date(Activity owner, LocalDate initial, Consumer<LocalDate> pick) {
+            return new ScheduleDateTimeSheet(new DateWheel(owner, initial, pick));
+        }
+        void position() { check(dialog.isShowing(), "wheel positioned before exact owning show"); }
+    }
     static class Looper { static Looper getMainLooper() { return new Looper(); } }
     static class Handler {
         static final ArrayDeque<Runnable> MAIN = new ArrayDeque<>();
@@ -205,6 +231,14 @@ $HANDLERS
         generic.clearReminderTitle();
         check("Local reminder".equals(generic.title.getText()) && generic.previewTitle.text == null,
                 "unclassified local reminder acquired an original template");
+        generic.timePicker();
+        check(generic.picker.getClass() == TimePickerDialog.class,
+                "generic reminder lost the native platform clock");
+        generic.picker.dismiss();
+        generic.datePicker();
+        check(generic.picker.getClass() == DatePickerDialog.class,
+                "generic reminder lost the native platform date");
+        generic.picker.dismiss();
         Form preview = new Form();
         preview.title.setText("取快递");
         preview.renderTitle();
@@ -215,11 +249,20 @@ $HANDLERS
                 "clear should change the draft/preview, not write or reset any other field");
         preview.title.setText("下课");
         preview.timePicker();
-        TimePickerDialog retired = (TimePickerDialog) preview.picker;
+        check(preview.picker instanceof ScheduleDateTimeSheet.TimeWheel,
+                "ordinary M221 Time still opens the generic clock");
+        ScheduleDateTimeSheet.TimeWheel retired = (ScheduleDateTimeSheet.TimeWheel) preview.picker;
+        check(retired.seed.equals(preview.draft.time()) && preview.writes == 0,
+                "clock did not seed the owning draft or wrote on open");
         preview.clearReminderTitle();
         check("下课".equals(preview.title.getText()), "a covered editor cleared the draft");
         retired.dismiss();
         preview.datePicker();
+        check(preview.picker instanceof ScheduleDateTimeSheet.DateWheel,
+                "ordinary M221 Date still opens the generic calendar");
+        ScheduleDateTimeSheet.DateWheel activeDate = (ScheduleDateTimeSheet.DateWheel) preview.picker;
+        check(activeDate.seed.equals(preview.draft.date()) && preview.writes == 0,
+                "date did not seed the owning draft or wrote on open");
         LocalTime before = preview.draft.time();
         retired.approve(14, 27);
         check(before.equals(preview.draft.time()) && preview.picker instanceof DatePickerDialog,

@@ -17,6 +17,27 @@ final class ClassicFrame {
         this.height = height;
     }
 
+    static final class Point {
+        final float x, y;
+        Point(float x, float y) { this.x = x; this.y = y; }
+    }
+
+    Point faceTapPoint() {
+        return areas.firstFaceCenter((modelX, modelY) -> {
+            double w = matrix[3] * modelX + matrix[7] * modelY + matrix[15];
+            double z = matrix[2] * modelX + matrix[6] * modelY + matrix[14];
+            if (!Double.isFinite(w) || w <= 0 || !Double.isFinite(z) || Math.abs(z) > w) return null;
+            double u = (matrix[0] * modelX + matrix[4] * modelY + matrix[12]) / w;
+            double v = (matrix[1] * modelX + matrix[5] * modelY + matrix[13]) / w;
+            float x = (float) ((u + 1) * width / 2);
+            float y = (float) ((1 - v) * height / 2);
+            // Round-trip through the existing first-hit rule. An overlapping
+            // earlier region or a clipped/singular projection cannot grant a tap.
+            return ClassicHitAreas.FACE_TAP.equals(actionAt(ClassicHitAreas.TAP, x, y))
+                    ? new Point(x, y) : null;
+        });
+    }
+
     boolean contains(float x, float y) {
         return Float.isFinite(x) && Float.isFinite(y) && x >= 0 && y >= 0 && x < width && y < height;
     }

@@ -180,6 +180,36 @@ production sample and dispatch methods with synthetic Android events, drawn hit 
 recording action sink. It checks the detector configuration, not Android's recognition timing.
 No actual character, emitted sound, EGL frame or official 2.7.6 result was measured.
 
+## Activate the existing face reaction without a touch coordinate
+
+**PROVISIONAL #11/#33; maintained accessibility adaptation.** The donor
+[confirmed tap](../../reference/source/com/mimikko/live2d/view/Live2dView.java)
+uses the [current model hit](../../reference/source/com/mimikko/live2d/view/a.java)
+and its first matching region. It does not establish a donor TalkBack
+action. On the maintained M128 page, the live qualified figure can
+expose a named **Tap the companion’s face** action. The existing
+character visibility, ordinary input, touch setting, focus and playback
+gates still apply. Home and the separate engineering playback probe do
+not receive this action.
+
+The candidate uses only the center of a nondegenerate current
+`tap_face` rectangle. It projects that known model point through the
+same frame’s transform and verifies it by the same first-hit rule.
+A clipped, missing, singular or shadowed target yields no action; it
+never guesses a point or falls back to a different reaction. Activation
+consumes its own offered window lease and takes a fresh current pose
+before dispatch. A changed or retired window needs a fresh offer.
+If the pose changes again before normal dispatch, the point still
+must resolve to the named face action. An accepted dispatch is not a
+claim of rendered motion or audible speech.
+
+The [foreground input probe](../../tests/ci/test_classic_foreground_input.py)
+runs the actual node and dispatch methods plus their ordinary geometry
+and gesture classes. It checks moved poses, first-hit overlap, old
+windows, covered/masked/touch-off views, consumed actions and unmodified
+Home input using Android and playback doubles. Installed screen reader,
+visible original geometry, audio and paired 2.7.6 are **NOT_RUN**.
+
 ## Separate type-1 position and size
 
 **PROVISIONAL M128/#11.** The original

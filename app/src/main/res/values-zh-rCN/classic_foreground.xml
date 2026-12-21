@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="classic_foreground_figure">助手角色</string>
+    <string name="classic_foreground_face_action">轻触助手的脸</string>
+</resources>

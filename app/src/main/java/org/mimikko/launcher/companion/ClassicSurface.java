@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.SurfaceTexture;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -14,6 +15,10 @@ import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+import com.android.launcher3.R;
 
 import org.mimikko.launcher.companion.ClassicPositionInput.LookPoint;
 
@@ -85,6 +90,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private final ClassicMotionState motion = new ClassicMotionState();
     private ClassicGesture stroke;
     private ClassicGesture.Hit singleTap;
+    private ClassicGesture.Hit faceAccessibilityOffer;
+    private BooleanSupplier faceAccessibilityWindow;
     private long tapDownTime;
     private long strokeDownTime;
     private boolean doubleTap;
@@ -216,6 +223,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         // M128 keeps the detector's normal long-press suppression of a confirmed tap;
         // only a Launcher-owned view needs the separate hold-to-edit callback.
         taps.setIsLongpressEnabled(owner.isForegroundPage());
+        if (owner.isForegroundPage()) setContentDescription(getContext().getText(R.string.classic_foreground_figure));
     }
 
     private void open() { open(false); }
@@ -254,6 +262,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     }
 
     private void stop() {
+        faceAccessibilityOffer = null;
+        faceAccessibilityWindow = null;
         if (workspaceWindow != null) workspaceWindow.accept(null);
         cancelGesture();
         trackingScene = null;
@@ -328,10 +338,19 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         if (position != null && position.ownsStream() && !playback.canTrackPose()) cancelGesture();
         if (trackingScene != null && trackingScene.point != null && !playback.canTrackPose()) clearLook();
         Scene scene = trackingScene;
+        ClassicHomePlayback owner = playback;
+        ClassicPerformer.Presentation presentation = target;
         BooleanSupplier inputWindow = Graphics.LOOP.inputWindow(target);
         if (workspaceWindow != null) workspaceWindow.accept(inputWindow);
+        if (owner != playback || presentation != target) return;
         playback.activityFrame(target.lease(), inputWindow != null);
-        if (scene != null && scene == trackingScene && !holdPresentation) scene.tilt = playback.tilt();
+        if (owner != playback || presentation != target) return;
+        if (owner.isForegroundPage() && faceAccessibilityWindow != inputWindow) {
+            faceAccessibilityOffer = null;
+            faceAccessibilityWindow = inputWindow;
+            sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+        }
+        if (scene != null && scene == trackingScene && !holdPresentation) scene.tilt = owner.tilt();
     }
 
     private void clearLook() { if (trackingScene != null) trackingScene.point = null; }
@@ -489,6 +508,36 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         }
         taps.onTouchEvent(event);
         return true;
+    }
+
+    @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        faceAccessibilityOffer = currentForegroundFace();
+        if (faceAccessibilityOffer != null) {
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.classic_foreground_face_action,
+                    getContext().getText(R.string.classic_foreground_face_action)));
+        }
+    }
+
+    @Override public boolean performAccessibilityAction(int action, Bundle args) {
+        if (action != R.id.classic_foreground_face_action) return super.performAccessibilityAction(action, args);
+        ClassicGesture.Hit offered = faceAccessibilityOffer;
+        faceAccessibilityOffer = null;
+        if (offered == null || !offered.live(target)) return false;
+        ClassicGesture.Hit face = currentForegroundFace();
+        return face != null && offered.live(target) && dispatch(face);
+    }
+
+    private ClassicGesture.Hit currentForegroundFace() {
+        if (released || playback == null || !playback.isForegroundPage() || target == null || holdPresentation
+                || !isAttachedToWindow() || !isShown() || !hasWindowFocus() || !acceptsInputReaction()
+                || stroke != null || singleTap != null || (position != null && position.ownsStream())) return null;
+        ClassicPerformer.Presentation owner = target;
+        BooleanSupplier window = owner.lease();
+        ClassicFrame frame = owner.currentHitFrame();
+        ClassicFrame.Point point = frame == null ? null : frame.faceTapPoint();
+        return point == null || !window.getAsBoolean() ? null : new ClassicGesture.Hit(owner, window,
+                ClassicHitAreas.TAP, point.x, point.y, ClassicHitAreas.FACE_TAP);
     }
 
     @Override public boolean performClick() { return super.performClick(); }

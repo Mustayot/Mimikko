@@ -36,7 +36,8 @@ final class ClassicPerformer implements ClassicSession.Backend {
             return frame == null ? null : frame.actionAt(gesture, x, y);
         }
 
-        private ClassicFrame currentHitFrame() {
+        // The foreground accessibility action shares the exact ordinary window/pose.
+        ClassicFrame currentHitFrame() {
             return visible() && hitFrame != null ? hitFrame.get() : null;
         }
 

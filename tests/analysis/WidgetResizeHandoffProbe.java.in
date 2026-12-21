@@ -1,0 +1,317 @@
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+class WidgetResizeHandoffProbe {
+    static int checks;
+    static final long DESKTOP = LauncherSettings.Favorites.CONTAINER_DESKTOP;
+    static final long DOCK = LauncherSettings.Favorites.CONTAINER_HOTSEAT;
+
+    static void equal(int expected, int value, String name) {
+        if (expected != value) {
+            throw new AssertionError(name + ": expected " + expected + ", got " + value);
+        }
+        checks++;
+    }
+
+    static void retired(String desc, Consumer<Workspace> mutation) {
+        Workspace w = new Workspace();
+        w.moved(DESKTOP, w.page, w.widget, w.screen, false);
+        Runnable callback = w.mDelayedResizeRunnable;
+        mutation.accept(w);
+        callback.run();
+        equal(0, w.mLauncher.layer.opened.size(), desc);
+    }
+
+    static Workspace sameCellReturn(Consumer<Workspace> interrupt) {
+        Workspace w = new Workspace();
+        w.mLauncher.mState = Launcher.State.WORKSPACE_SPRING_LOADED;
+        w.mState = Workspace.State.SPRING_LOADED;
+        w.moved(DESKTOP, w.page, w.widget, w.screen, false);
+        w.sameCellDrop(true, w.widget, w.page);
+        w.dropCompleted(false, true);
+        equal(0, w.mDelayedResizeRunnable == null ? 0 : 1, "onDropCompleted cleared native field");
+        equal(0, w.mLauncher.mHandler.pending == null ? 0 : 1, "no native second callback registered");
+        equal(1, w.mIsSwitchingState ? 1 : 0, "native return completed before Workspace state end");
+        w.mDragController.mDragObject.dragView.complete();
+        equal(1, w.mDragController.mDragObject.dragView.deliveries, "drag animation delivers exactly once");
+        equal(0, w.mLauncher.layer.opened.size(), "frame must not open during Workspace transition");
+        interrupt.accept(w);
+        w.onEndStateTransition();
+        return w;
+    }
+
+    public static void main(String[] args) {
+        Workspace same = sameCellReturn(ignored -> {});
+        equal(1, same.mLauncher.layer.opened.size(), "one native return completion opens Resize at settle");
+        same.onEndStateTransition();
+        same.onPageEndTransition();
+        equal(1, same.mLauncher.layer.opened.size(), "a later native settle does not open again");
+        equal(0, sameCellReturn(v -> v.widget.parent = null).mLauncher.layer.opened.size(),
+                "widget removed between return completion and state end");
+        equal(0, sameCellReturn(v -> v.widget.tag = new Object()).mLauncher.layer.opened.size(),
+                "widget rebound between return completion and state end");
+        equal(0, sameCellReturn(v -> {
+            v.onWindowFocusChanged(false);
+            v.onWindowFocusChanged(true);
+        }).mLauncher.layer.opened.size(), "retire deferred work on focus loss and return");
+        equal(0, sameCellReturn(v -> v.mLauncher.destroyed = true).mLauncher.layer.opened.size(),
+                "destroyed owner cannot publish on transition end");
+        equal(0, sameCellReturn(v -> v.screen++).mLauncher.layer.opened.size(),
+                "page switched before state end");
+        equal(0, sameCellReturn(v -> v.onAnimationCancel(new Animator())).mLauncher.layer.opened.size(),
+                "canceled Workspace return cannot publish on its following end event");
+        Workspace stillPaging = sameCellReturn(v -> v.transition = true);
+        equal(0, stillPaging.mLauncher.layer.opened.size(), "state-end before pager settled");
+        stillPaging.onPageEndTransition();
+        equal(1, stillPaging.mLauncher.layer.opened.size(), "last native pager-end drains the same receipt");
+
+        retired("removed widget must not receive a delayed frame", w -> w.widget.parent = null);
+        Workspace w = new Workspace();
+        w.moved(DESKTOP, w.page, w.widget, w.screen, false);
+        Runnable first = w.mDelayedResizeRunnable;
+        w.mDelayedResizeRunnable = null;
+        w.transition = true;
+        first.run();
+        equal(0, w.mLauncher.layer.opened.size(), "pager still settling");
+        w.onPageEndTransition();
+        equal(1, w.mLauncher.layer.opened.size(), "accepted move to settled page opens resize");
+        if (w.mLauncher.layer.opened.get(0) != w.widget || w.mLauncher.layer.dest != w.page) {
+            throw new AssertionError("frame did not preserve exact widget/page");
+        }
+        checks++;
+        first.run();
+        equal(1, w.mLauncher.layer.opened.size(), "drop animation and pager share one frame");
+
+        Workspace adjacent = new Workspace();
+        adjacent.current = adjacent.next = 1;
+        adjacent.other = new CellLayout(adjacent);
+        adjacent.widget.parent = adjacent.other.cells;
+        adjacent.moved(DESKTOP, adjacent.other, adjacent.widget, adjacent.screen + 1, false);
+        Runnable afterPageSnap = adjacent.mDelayedResizeRunnable;
+        adjacent.mDelayedResizeRunnable = null;
+        adjacent.transition = true;
+        adjacent.next = 2;
+        afterPageSnap.run();
+        equal(0, adjacent.mLauncher.layer.opened.size(), "neighbor not current yet");
+        adjacent.current = 2;
+        adjacent.page = adjacent.other;
+        adjacent.screen++;
+        adjacent.onPageEndTransition();
+        equal(1, adjacent.mLauncher.layer.opened.size(), "accepted widget move reaches new page");
+
+        Workspace c = new Workspace();
+        for (boolean accessible : new boolean[]{false, true}) {
+            c.moved(DOCK, c.page, c.widget, c.screen, accessible);
+            equal(0, c.mDelayedResizeRunnable == null ? 0 : 1, "dock has no resize handoff");
+        }
+        c.moved(DESKTOP, c.page, c.widget, c.screen, true);
+        equal(0, c.mDelayedResizeRunnable == null ? 0 : 1, "a11y drag has no auto frame");
+        AppWidgetProviderInfo provider = c.widget.provider;
+        provider.resizeMode = AppWidgetProviderInfo.RESIZE_NONE;
+        c.moved(DESKTOP, c.page, c.widget, c.screen, false);
+        equal(0, c.mDelayedResizeRunnable == null ? 0 : 1, "fixed widget no frame");
+        c.widget.provider = null;
+        c.moved(DESKTOP, c.page, c.widget, c.screen, false);
+        equal(0, c.mDelayedResizeRunnable == null ? 0 : 1, "unavailable provider no frame");
+        c.widget.provider = provider;
+        c.moved(DESKTOP, c.page, new View(), c.screen, false);
+        equal(0, c.mDelayedResizeRunnable == null ? 0 : 1, "ordinary app no handoff");
+
+        retired("stop on detached workspace", a -> a.attached = false);
+        retired("stop on detached destination", a -> a.page.attached = false);
+        retired("stop on widget view detach", a -> a.widget.attached = false);
+        retired("stop on page replacement under the same screen ID", a -> a.page = new CellLayout(a));
+        retired("stop on resized widget reassigned to other page", a -> {
+            a.other = new CellLayout(a);
+            a.widget.parent = a.other.cells;
+        });
+        retired("stop on row rebound into same view", a -> a.widget.tag = new Object());
+        retired("stop on provider rebound into same view", a -> a.widget.provider = new AppWidgetProviderInfo());
+        retired("stop on resize capability disappearing", a -> a.widget.provider.resizeMode = 0);
+        retired("stop on different app widget id", a -> a.widget.id++);
+        retired("stop on page ID changed", a -> a.screen++);
+        retired("stop on unmapped page", a -> a.screen = -1);
+        retired("stop on next page mismatch", a -> a.next++);
+        retired("stop when other foreground route owns UI", a -> a.mLauncher.admit = false);
+        retired("stop on window focus lost", a -> a.focus = false);
+        retired("stop on window focus loss then regain", a -> {
+            a.onWindowFocusChanged(false);
+            a.onWindowFocusChanged(true);
+        });
+        retired("stop a callback carried through native drag replacement", Workspace::retireForTest);
+        retired("stop if current child under the same page id differs", a -> a.foreignChild = true);
+        retired("stop if new parent owns page", a -> a.page.parent = new Workspace());
+        c.widget.provider.resizeMode = 1;
+        c.screen = -301;
+        c.moved(DESKTOP, c.page, c.widget, c.screen, false);
+        if (c.mDelayedResizeRunnable != null) c.mDelayedResizeRunnable.run();
+        equal(0, c.mLauncher.layer.opened.size(), "reserved negative screen is never a resize destination");
+
+        Workspace sequence = new Workspace();
+        sequence.moved(DESKTOP, sequence.page, sequence.widget, sequence.screen, false);
+        Runnable previous = sequence.mDelayedResizeRunnable;
+        sequence.retireForTest();
+        sequence.moved(DESKTOP, sequence.page, sequence.widget, sequence.screen, false);
+        previous.run();
+        equal(0, sequence.mLauncher.layer.opened.size(), "old completion did not use replacement's lease");
+        sequence.mDelayedResizeRunnable.run();
+        equal(1, sequence.mLauncher.layer.opened.size(), "replacement completion still works");
+        System.out.println(checks + " exact widget move-to-resize outcome and ownership controls PASS");
+    }
+}
+
+class LauncherSettings {
+    static class Favorites {
+        static final long CONTAINER_HOTSEAT=-101L, CONTAINER_DESKTOP=-100L;
+    }
+}
+class DragObject {
+    boolean accessibleDrag;
+    DragView dragView = new DragView();
+}
+class DragView {
+    Runnable completion;
+    int deliveries;
+    void animateTo(int x, int y, Runnable action, int duration) {completion=action;}
+    void complete() {
+        Runnable action=completion;
+        completion=null;
+        if (action==null) throw new AssertionError("no native completion registered");
+        deliveries++;
+        action.run();
+    }
+}
+class DragController {
+    final DragObject mDragObject=new DragObject();
+    int mMotionDownX, mMotionDownY;
+    boolean dragging;
+    boolean isDragging(){return dragging;}
+    void forceTouchMove() {}
+@NATIVE_DRAG@
+}
+class Handler {
+    Runnable pending;
+    void removeCallbacks(Runnable task){if(pending==task)pending=null;}
+    void postDelayed(Runnable task, int delay){pending=task;}
+}
+class DropTargetBar { void onDragEnd() {} }
+class StateTransitionAnimation { int mSpringLoadedTransitionTime=200; }
+class AppWidgetProviderInfo {
+    static final int RESIZE_NONE = 0;
+    int resizeMode = 1;
+}
+class View {
+    static final int VISIBLE=0, GONE=8;
+    Object parent, tag;
+    int visibility=VISIBLE;
+    boolean isShown(){return attached;}
+    void setVisibility(int value){visibility=value;}
+    boolean attached = true;
+    Object getParent(){return parent;}
+    Object getTag(){return tag;}
+    boolean isAttachedToWindow(){return attached;}
+}
+class CellLayout extends View {
+    final Object cells = new Object();
+    CellLayout(Workspace host){parent=host;}
+    Object getShortcutsAndWidgets(){return cells;}
+    void onDropChild(View child) {}
+}
+class LauncherAppWidgetHostView extends View {
+    AppWidgetProviderInfo provider = new AppWidgetProviderInfo();
+    int id=5;
+    LauncherAppWidgetHostView(Object owner) {parent=owner;tag=new Object();}
+    AppWidgetProviderInfo getAppWidgetInfo(){return provider;}
+    int getAppWidgetId(){return id;}
+}
+class DragLayer {
+    final List<LauncherAppWidgetHostView> opened = new ArrayList<>();
+    CellLayout dest;
+    void addResizeFrame(LauncherAppWidgetHostView host,CellLayout to){opened.add(host);dest=to;}
+}
+class Launcher {
+    enum State {WORKSPACE, WORKSPACE_SPRING_LOADED, APPS_SPRING_LOADED, WIDGETS_SPRING_LOADED}
+    static final int EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT=200;
+    boolean admit=true, destroyed, finishing;
+    State mState=State.WORKSPACE;
+    final Workspace workspace;
+    final Handler mHandler=new Handler();
+    final View mWidgetsView=new View();
+    Runnable mExitSpringLoadedModeRunnable;
+    final DragLayer layer = new DragLayer();
+    Launcher(Workspace owner){workspace=owner;}
+    boolean canOpenHomeMenu(){return admit && !destroyed && mState==State.WORKSPACE
+            && !workspace.mIsSwitchingState && !workspace.mDragController.isDragging();}
+    boolean isFinishing(){return finishing;}
+    boolean isDestroyed(){return destroyed;}
+    DragLayer getDragLayer(){return layer;}
+    DragController getDragController(){return workspace.mDragController;}
+    DropTargetBar getDropTargetBar(){return new DropTargetBar();}
+    void showAppsView(boolean a, boolean b){}
+    void showWidgetsView(boolean a, boolean b){}
+    void showWorkspace(boolean animated){showWorkspace(animated,null);}
+    void showWorkspace(boolean animated,Runnable complete){
+        mState=State.WORKSPACE;
+        workspace.mState=Workspace.State.NORMAL;
+        workspace.mIsSwitchingState=true;
+        workspace.springComplete=complete;
+    }
+@NATIVE_EXIT@
+}
+class ParentView extends View {
+    boolean focus=true;
+    public void onWindowFocusChanged(boolean focus){this.focus=focus;}
+    boolean hasWindowFocus(){return focus;}
+    protected void onPageEndTransition(){((Workspace)this).transition=false;}
+}
+class Pinch { void stop() {} }
+class Effects { void reset() {} }
+class Animator {}
+class Workspace extends ParentView {
+    enum State {NORMAL, SPRING_LOADED, NORMAL_HIDDEN, OVERVIEW}
+    final DragController mDragController=new DragController();
+    final Launcher mLauncher = new Launcher(this);
+    final StateTransitionAnimation mStateTransitionAnimation=new StateTransitionAnimation();
+    final Effects mPageEffects=new Effects();
+    State mState=State.NORMAL;
+    Runnable springComplete, mDelayedSnapToPageRunnable, mSettlingWidgetResize;
+    boolean mIsSwitchingState, mForceDrawAdjacentPages, mStripScreensOnPageStopMoving;
+    float mTransitionProgress;
+    void invalidate() {}
+    void updateChildrenLayersEnabled(boolean enabled) {}
+    void showCustomContentIfNecessary() {}
+    boolean workspaceInModalState(){return false;}
+    void stripEmptyScreens() {}
+    final Pinch mOverviewPinch = new Pinch();
+    CellLayout page = new CellLayout(this), other;
+    LauncherAppWidgetHostView widget = new LauncherAppWidgetHostView(page.cells);
+    long screen=0;
+    boolean transition, foreignChild;
+    int current=1, next=1;
+    Runnable mDelayedResizeRunnable;
+    long mWidgetResizeHandoffGeneration;
+    boolean isPageInTransition(){return transition;}
+    int getCurrentPage(){return current;}
+    int getNextPage(){return next;}
+    long getScreenIdForPageIndex(int i){return screen;}
+    CellLayout getScreenWithId(long id){return id==screen ? page : id==screen+1 ? other : null;}
+    View getChildAt(int i){return foreignChild ? new CellLayout(this) : page;}
+    void retireForTest(){retireWidgetResizeHandoff();}
+    void moved(long container,CellLayout dropTargetLayout,View cell,long screenId,boolean accessible){
+        DragObject d = new DragObject();
+        d.accessibleDrag=accessible;
+@DROP@
+    }
+    void sameCellDrop(boolean droppedOnOriginalCellDuringTransition, View cell, CellLayout parent) {
+@SAME_CELL@
+    }
+    void dropCompleted(boolean isFlingToDelete, boolean success) {
+@DROP_COMPLETED@
+    }
+@STATE_END@
+@CANCEL_RETURN@
+@PAGE_END@
+@HELPERS@
+@FOCUS@
+}

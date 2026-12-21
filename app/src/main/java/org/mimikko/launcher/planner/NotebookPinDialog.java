@@ -6,6 +6,7 @@ import android.os.Build;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
@@ -33,7 +34,7 @@ final class NotebookPinDialog {
         digits.setHint(setup ? R.string.book_pin_setup : R.string.book_pin_enter);
         digits.setSingleLine(true);
         digits.setSaveEnabled(false);
-        digits.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        digits.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         if (Build.VERSION.SDK_INT >= 26) digits.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         dialog = new AlertDialog.Builder(activity).setTitle(R.string.book_lock_title).setView(digits)
                 .setPositiveButton(android.R.string.ok, null).setNegativeButton(android.R.string.cancel, null)
@@ -46,8 +47,9 @@ final class NotebookPinDialog {
                 }).create();
         NotebookActions.secure(dialog);
         dialog.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-            if (closed || pending || !owns.getAsBoolean()) return;
+        Runnable confirm = () -> {
+            if (closed || pending || !dialog.isShowing() || !digits.isAttachedToWindow()
+                    || !digits.hasWindowFocus() || !owns.getAsBoolean()) return;
             Editable input = digits.getText();
             char[] pin = new char[input.length()];
             input.getChars(0, pin.length, pin, 0);
@@ -93,6 +95,18 @@ final class NotebookPinDialog {
                 close();
                 accepted.accept(null);
             }));
+        };
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> confirm.run());
+        digits.setOnEditorActionListener((view, action, event) -> {
+            if (event == null) {
+                if (action != EditorInfo.IME_ACTION_DONE) return false;
+                confirm.run();
+            } else {
+                int key = event.getKeyCode();
+                if (key != KeyEvent.KEYCODE_ENTER && key != KeyEvent.KEYCODE_NUMPAD_ENTER) return false;
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) confirm.run();
+            }
+            return true;
         });
     }
 

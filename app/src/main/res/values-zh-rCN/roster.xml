@@ -61,4 +61,6 @@
     <string name="roster_birthday_rearm_title">重新安排生日提醒</string>
     <string name="roster_birthday_rearm_review">将“%1$s”安排在 %2$s？仅提醒一次。</string>
     <string name="roster_birthday_rearm_apply">安排</string>
+    <string name="roster_delay_only">仅取消本次稍后提醒</string>
+    <string name="roster_delay_disable">停用重复提醒并取消本次稍后提醒</string>
 </resources>

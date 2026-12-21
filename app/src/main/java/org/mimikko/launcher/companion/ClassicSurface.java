@@ -340,10 +340,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         Scene scene = trackingScene;
         ClassicHomePlayback owner = playback;
         ClassicPerformer.Presentation presentation = target;
-        BooleanSupplier inputWindow = Graphics.LOOP.inputWindow(presentation);
+        BooleanSupplier inputWindow = Graphics.LOOP.inputWindow(target);
         if (workspaceWindow != null) workspaceWindow.accept(inputWindow);
         if (owner != playback || presentation != target) return;
-        owner.activityFrame(presentation.lease(), inputWindow != null);
+        playback.activityFrame(target.lease(), inputWindow != null);
         if (owner != playback || presentation != target) return;
         if (owner.isForegroundPage() && faceAccessibilityWindow != inputWindow) {
             faceAccessibilityOffer = null;

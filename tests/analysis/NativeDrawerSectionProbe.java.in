@@ -1,0 +1,154 @@
+package com.android.launcher3.allapps;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+$EXTRA_IMPORT
+
+final class NativeDrawerSectionProbe {
+    static final class Utilities {
+        static String trim(CharSequence s) { return s.toString().trim(); }
+    }
+    static final class Configuration { Locale locale = Locale.TAIWAN; }
+    static final class Resources {
+        final Configuration config=new Configuration();
+        Configuration getConfiguration() { return config; }
+    }
+    static final class Launcher {
+        final Resources res=new Resources();
+        Resources getResources() { return res; }
+    }
+    static final class WorkspaceMenu {
+        static boolean reversed;
+        static boolean reverse(Launcher ignored) { return reversed; }
+    }
+    static final class AlphabeticIndexCompat {
+        AlphabeticIndexCompat(Launcher launcher) {}
+        String computeSectionName(CharSequence seq) {
+            String text=Utilities.trim(seq);
+            if (text.startsWith("重")) return "重";
+            if (text.startsWith("北")) return "北";
+            if (text.startsWith("@")) return "…";
+            return text.isEmpty() ? "…" : text.substring(0, 1).toUpperCase(Locale.ROOT);
+        }
+    }
+    static final class LabelComparator implements Comparator<String> {
+        @Override public int compare(String a, String b) {
+            if ("#".equals(a)) return "#".equals(b) ? 0 : 1;
+            if ("#".equals(b)) return -1;
+            return a.compareTo(b);
+        }
+    }
+    record ComponentKey(int profile, String component) {}
+    static class AppInfo {
+        final String title;
+        final ComponentKey key;
+        AppInfo(String title, int profile, String component) {
+            this.title=title; key=new ComponentKey(profile, component);
+        }
+    }
+    static class AppDiscoveryAppInfo extends AppInfo {
+        boolean isRecent;
+        AppDiscoveryAppInfo() { super("unused", -1, "unused"); }
+    }
+    static final class AdapterItem {
+        final AppInfo info;
+        AdapterItem(AppInfo info) { this.info=info; }
+        static AdapterItem asApp(int position, String section, AppInfo info, int index) {
+            return new AdapterItem(info);
+        }
+    }
+    static final class FastScrollSectionInfo {
+        final String sectionName;
+        AdapterItem fastScrollToItem;
+        FastScrollSectionInfo(String sectionName) { this.sectionName=sectionName; }
+    }
+
+    final Launcher mLauncher=new Launcher();
+    final ArrayList<AppInfo> mApps=new ArrayList<>(), mFilteredApps=new ArrayList<>();
+    final ArrayList<AppDiscoveryAppInfo> mDiscoveredApps=new ArrayList<>();
+    final Map<ComponentKey, AppInfo> mComponentToAppMap=new LinkedHashMap<>();
+    final Map<CharSequence, String> mCachedSectionNames=new LinkedHashMap<>();
+    final ArrayList<FastScrollSectionInfo> mFastScrollerSections=new ArrayList<>();
+    final ArrayList<AdapterItem> mAdapterItems=new ArrayList<>();
+    final Comparator<AppInfo> mAppNameComparator=Comparator.comparing(a -> a.title);
+    ArrayList<ComponentKey> mSearchResults;
+    AlphabeticIndexCompat mIndexer=new AlphabeticIndexCompat(mLauncher);
+    $DRAWER_FIELDS
+
+$NATIVE_UPDATE
+$NATIVE_HEADING
+$NATIVE_FILTER
+
+    private void updateAdapterItems() {
+        String lastSectionName=null;
+        FastScrollSectionInfo lastFastScrollerSectionInfo=null;
+        int position=0, appIndex=0;
+        mFastScrollerSections.clear();
+        mAdapterItems.clear();
+        mFilteredApps.clear();
+$NATIVE_SECTIONS
+    }
+
+    void expect(String... expected) {
+        ArrayList<String> names=new ArrayList<>();
+        for (FastScrollSectionInfo item : mFastScrollerSections) {
+            names.add(item.sectionName);
+            if (item.fastScrollToItem == null || !mAdapterItems.contains(item.fastScrollToItem)) {
+                throw new AssertionError("rail label points outside the current adapter");
+            }
+        }
+        List<String> shown=DrawerSections.labels(names, mSearchResults != null);
+        if (!shown.equals(List.of(expected))) throw new AssertionError("visible sections " + shown);
+    }
+
+    static void check(boolean value, String label) { if (!value) throw new AssertionError(label); }
+
+    public static void main(String[] args) throws Exception {
+$QUALIFIED
+        var drawer=new NativeDrawerSectionProbe();
+        var chongqing=new AppInfo("重庆", 0, "sample/.Main");
+        var copy=new AppInfo("重庆", 10, "sample/.Main");
+        var beijing=new AppInfo("北京", 0, "two/.Main");
+        var latin=new AppInfo("Zebra", 0, "three/.Main");
+        var zero=new AppInfo("〇记事", 0, "zero/.Main");
+        var miscellaneous=new AppInfo("@Note", 0, "four/.Main");
+        for (AppInfo app : List.of(chongqing, copy, beijing, latin, miscellaneous, zero)) {
+            drawer.mComponentToAppMap.put(app.key, app);
+        }
+        drawer.onAppsUpdated();
+        drawer.expect("B", "L", "Z", "#");
+        check(drawer.mFastScrollerSections.get(2).fastScrollToItem.info == latin,
+                "Z starts on the existing in-section alphabetical order");
+        check(drawer.mFilteredApps.containsAll(List.of(chongqing, copy)),
+                "profile-qualified copies of a title must both survive");
+        for (String country : List.of("CN", "HK", "TW", "MO")) {
+            drawer.mLauncher.res.config.locale=new Locale("zh", country);
+            drawer.onAppsUpdated();
+            drawer.expect("B", "L", "Z", "#");
+        }
+        WorkspaceMenu.reversed=true;
+        drawer.onAppsUpdated(); drawer.expect("#", "Z", "L", "B");
+        WorkspaceMenu.reversed=false;
+        drawer.mLauncher.res.config.locale=Locale.US;
+        drawer.onAppsUpdated(); drawer.expect("#", "Z");
+        drawer.mSearchResults=new ArrayList<>(List.of(copy.key));
+        drawer.onAppsUpdated(); drawer.expect();
+        check(drawer.mFilteredApps.equals(List.of(copy)), "search results do not inherit a sibling identity");
+        drawer.mSearchResults=null;
+        drawer.mComponentToAppMap.remove(copy.key);
+        drawer.mComponentToAppMap.remove(chongqing.key);
+        drawer.mLauncher.res.config.locale=Locale.TAIWAN;
+        drawer.onAppsUpdated(); drawer.expect("B", "L", "Z", "#");
+        check(!drawer.mFilteredApps.contains(copy) && !drawer.mFilteredApps.contains(chongqing),
+                "rail should never include a hidden or removed row");
+        drawer.mComponentToAppMap.put(chongqing.key, chongqing);
+$FALLBACK
+        System.out.println("P4 native localized rail: exact rows, regions, reverse, filter, removal and fallback passed");
+    }
+}

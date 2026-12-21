@@ -79,18 +79,33 @@ real `ClassicSurface` and `ClassicVoice` from the same immutable
 `ClassicPack`, using the same elapsed clock as their normal runtime.
 Attach the returned view only to a private test activity and drive
 resume, pause, tap, and close on the binding UI thread. Wait for the exact
-presented window before exercising the coordinate probe. A current render
-failure closes its own session even if a report observer does not act or
-throws; an obsolete failure does not close a replacement run. It asks that
-frame to resolve a face tap, not a synthetic role flag or forced action
-name. Drive elapsed clock, local time and the schedule as distinct
-inputs: in an awake, non-timecoded run, the normal selector must choose
-the exact declared base rows. A time code, sleep redirect, stock
-priority rule, or alternate random row can deny the sample as it would
-in normal playback. It never changes order, eligibility, fade or duration.
-The isolated runner below can now exercise that boundary. It does not qualify
-an input or issue a playback receipt. **APK build/install, Android playback,
-independently audible output and official paired acceptance: NOT_RUN.**
+presented window before starting the direct native gesture. A focused
+private TextureView receives a single view-local Android MotionEvent
+DOWN/UP pair; no display-wide or Launcher injection. The same
+`ClassicSurface` recognizer that serves normal character touch awaits
+`GestureDetector.onSingleTapConfirmed` and checks the pose from that
+exact window at confirmation. Owning the pointer pair alone is not a
+hit. Unrelated input, pointer cancellation, a miss, focus loss or a
+retired window cannot count as a trial reaction. The original proof
+requirements and expected input fingerprint are unchanged. A current
+render failure closes its own session even when the report observer
+does not act or throws; an obsolete failure does not close a replacement.
+Keep elapsed clock, local time and schedule separate. In the awake,
+non-timecoded case the normal selector must choose the exact declared
+idle and tap rows. Time suffix, sleep, insufficient priority or a
+different random row can deny the sample; the trial never changes order,
+eligibility, fade or duration. It cannot qualify an input or issue a
+receipt by itself.
+
+Run `python3 -B -m unittest discover -s tests/ci -p test_classic_foreground_input.py -v`
+for host checks of the real shared surface sampler, gesture, frame
+projection and confirmation, with Android transport/output doubles.
+The trial observes the accepted tap separately from idle-body commands,
+so an idle repeat during the confirmation wait cannot appear to be a
+tap. In normal Classic input, a matching canceled UP discards the
+pending gesture rather than requesting voice or motion. Actual Android
+GestureDetector timing, original render and audio remain **NOT_RUN**
+until an authorized disposable pass with the pinned original assets.
 
 ### Private runner: fixed handoff, no automatic staging
 

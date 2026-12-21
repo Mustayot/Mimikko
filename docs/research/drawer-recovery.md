@@ -187,6 +187,42 @@ rival scrolling/drag, drawer reset and reduced motion using view
 doubles. Installed recycling, actual frame timing, TalkBack and paired
 official 2.7.6 remain **NOT_RUN**.
 
+### P4 localized Han sections
+
+[Verified, L3 static] The [original catalog rebuild and locale gate](../../archived/decoded/smali/com/android/launcher3/allapps/e.smali#L1135-L1401)
+coalesce the Chinese-region (CN, HK, TW, MO) groups after normal app-title
+sorting. The [original section predicate](../../archived/decoded/smali/com/android/launcher3/compat/a.smali#L143-L278)
+uses the first Pinyin letter for a recognized leading Han character only in those
+locales, or `#` outside that gate. It also normalizes the truncated miscellaneous
+label to `#`. The [custom list](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/allapps/c.java)
+feeds these populated groups to the real rail. This is not a search alias rule.
+
+[Provisional] The maintained All Apps model now builds those localized groups
+from its already-filtered rows. Chinese-region sorting starts each group from the
+same native per-title order. Two app rows can share a title if their exact
+components belong to separate profiles; hidden or removed rows cannot keep a
+section alive. An eligible local Classic setup uses the actual qualified original
+Pinyin table; if it is unavailable, the public Android ICU Chinese index supplies
+candidate leading letters rather than installing a hidden API or claiming the
+same readings. `〇` retains the original `L` heading. Outside those regions,
+mapped Han leaders go to `#`; ordinary native headings still serve other scripts.
+The native Reverse option, prediction entries, active typed filter, selection,
+drop handlers and rail gestures are unchanged. Cached headings are rebuilt when
+the visible list refreshes so an old locale or hidden title does not linger.
+
+[Verified, host] [The localized rail probe](../../tests/analysis/run-native-drawer-section-probe.py)
+strictly applies the pinned launcher patch, compiles the active rebuild,
+cached-heading logic, exact filtered lookup and populated rail-section loop,
+and includes the actual generated/read original base table. It verifies
+CN/HK/TW/MO groups, non-Chinese `#`, Reverse, a search filter, exact profile
+copies, hidden and removed entries, and unavailable/recovered qualified input.
+The previous native grouping exposed `…/Z/〇/北/重` instead of the expected
+populated letter groups on the synthetic Taiwan route. Public ICU and Android view inputs
+in the probe are deterministic host doubles. Installed rail labels, real ICU
+locale variants, rare or multi-character readings, accessibility and paired
+2.7.6 remain **NOT_RUN**.
+
+
 ### Drawer touch dispatch
 
 [verified, isolated] Narrowing the recycler beside the rail changed Launcher3's background-tap bounds. The parent sees DOWN before a rail or search child. A tap in the part of either child beyond the recycler was previously treated as a tap outside the drawer. With touch exploration enabled the label did not intercept, so the parent could return to Home on UP without activating the label. A normal scrub can also prevent the parent from receiving UP.

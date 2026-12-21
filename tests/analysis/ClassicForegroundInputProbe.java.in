@@ -1,3 +1,4 @@
+import java.util.List;
 import java.util.function.BooleanSupplier;
 
 // Only the Android input transport, clock, presented hits and outputs are doubles.
@@ -67,6 +68,11 @@ class ClassicForegroundInputProbe {
         check(home.playback.count == 0, "intercepted Home stream played");
         stroke(home, 0, 300); stroke(home, 2, 170); stroke(home, 1, 170);
         check(home.playback.count == 1, "uninterrupted Home flick missing");
+        Surface palm = open(true, true);
+        stroke(palm, MotionEvent.ACTION_DOWN, 220);
+        check(palm.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 220, 1, MotionEvent.FLAG_CANCELED))
+                && palm.singleTap == null && palm.playback.count == 0,
+                "canceled lift left a pending tap ticket");
         Surface placing = open(true, false);
         placing.position = new Position();
         stroke(placing, MotionEvent.ACTION_DOWN, 40);
@@ -79,16 +85,67 @@ class ClassicForegroundInputProbe {
         check(placing.position.samples == 2 && placing.playback.count == 0
                 && placing.singleTap == null && !placing.holdPosted,
                 "a placement event competed with the original touch reaction or launcher edit");
+        Surface trial = new Surface();
+        trial.target = null;
+        ClassicPerformer performer = new ClassicPerformer();
+        int[] accepted = {0};
+        trial.bindRehearsalInput(performer, () -> accepted[0]++);
+        trial.target = new ClassicPerformer.Presentation();
+        trial.target.frame = faceAt(220);
+        check(!trial.onTouchEvent(new MotionEvent(0, 220)), "foreign contact entered trial");
+        trial.rehearsalDownTime = 1;
+        check(!trial.onTouchEvent(new MotionEvent(0, 220)), "foreign contact reused rehearsal down-time");
+        trial.deliveringRehearsalSample = true;
+        stroke(trial, MotionEvent.ACTION_DOWN, 220);
+        stroke(trial, MotionEvent.ACTION_UP, 220);
+        check(accepted[0] == 0 && !trial.holdPosted, "direct trial skipped pending confirmation");
+        trial.target.frame = faceAt(260);
+        check(!trial.confirmed(new MotionEvent(0, 220)) && accepted[0] == 0,
+                "trial used stale hit geometry");
+        trial.rehearsalDownTime = 1;
+        stroke(trial, 0, 260);
+        stroke(trial, 1, 260);
+        trial.focused = false;
+        check(!trial.confirmed(new MotionEvent(0, 260)) && accepted[0] == 0,
+                "covered trial accepted a gesture");
+        trial.focused = true;
+        trial.rehearsalDownTime = 1;
+        stroke(trial, 0, 260); stroke(trial, 1, 260);
+        check(trial.confirmed(new MotionEvent(0, 260)) && accepted[0] == 1 && trial.click,
+                "matching transformed tap failed through shared confirmation");
+        check(!trial.confirmed(new MotionEvent(0, 260)) && accepted[0] == 1,
+                "trial replayed consumed confirmation");
+        trial.rehearsalDownTime = 1;
+        stroke(trial, 0, 260); stroke(trial, 1, 260);
+        trial.target.revoked = true;
+        check(!trial.confirmed(new MotionEvent(0, 260)) && accepted[0] == 1,
+                "retired window confirmed trial");
         System.out.println("foreground/Home gesture controls passed");
+    }
+
+    private static ClassicFrame faceAt(float x) {
+        return new ClassicFrame(new ClassicHitAreas(List.of(
+                ClassicHitAreas.Region.fromVertices(ClassicHitAreas.TAP, "tap_face", 400, 400,
+                        new float[]{x - 2, 18, x + 2, 22}))),
+                new float[]{.005f, 0, 0, 0, 0, -.005f, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1}, 400, 400);
     }
 }
 
 class Surface {
+    // The Android listener calls this same method after the detector's confirmation.
+    boolean confirmed(MotionEvent event) { return confirmTap(event); }
     final Detector taps = new Detector();
-    final ClassicPerformer.Presentation target = new ClassicPerformer.Presentation();
+    ClassicPerformer.Presentation target = new ClassicPerformer.Presentation();
     final int slop = 8, width = 400, height = 400;
     final Runnable hold = () -> {};
     ClassicHomePlayback playback;
+    ClassicPerformer rehearsal;
+    Runnable rehearsalAccepted;
+    long rehearsalDownTime = -1;
+    boolean deliveringRehearsalSample;
+    boolean released, focused = true;
+    boolean isAttachedToWindow() { return true; }
+    boolean hasWindowFocus() { return focused; }
     Scene trackingScene;
     Position position;
     Object workspaceWindow;
@@ -103,7 +160,7 @@ class Surface {
     void clearLook() {}
     void cancelGesture() {
         if (stroke != null) stroke.cancel();
-        stroke = null; singleTap = null; holdPosted = false;
+        stroke = null; singleTap = null; holdPosted = false; rehearsalDownTime = -1;
     }
     boolean performClick() { click = true; return true; }
     // SURFACE_METHODS
@@ -120,17 +177,18 @@ class ClassicHomePlayback {
 }
 
 class ClassicPerformer {
+    boolean hit(ClassicGesture.Hit hit) { return hit.action(hit.presentation) != null; }
     boolean active = true;
     boolean canDispatch() { return active; }
     static class Presentation {
         boolean revoked, match = true;
+        ClassicFrame frame;
         BooleanSupplier lease() { return () -> !revoked; }
         boolean canTrack(float x, float y) { return !revoked; }
         boolean acceptsTap(float x, float y) { return true; }
-        String actionAt(int kind, float x, float y) { return match ? "fixture" : null; }
+        String actionAt(int kind, float x, float y) { return frame == null ? (match ? "fixture" : null) : frame.actionAt(kind, x, y); }
     }
 }
-class ClassicHitAreas { static final int TAP = 1, FLICK = 2; }
 class ViewConfiguration { static int getLongPressTimeout() { return 500; } }
 class Detector {
     boolean longPress;
@@ -140,9 +198,14 @@ class Detector {
 class MotionEvent {
     static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3, ACTION_POINTER_DOWN=5,
             ACTION_POINTER_UP=6;
-    final int action, points; final float x;
+    static final int FLAG_CANCELED=0x20;
+    final int action, points, flags; final float x;
     MotionEvent(int action, float x) { this(action, x, 1); }
-    MotionEvent(int action, float x, int points) { this.action = action; this.x = x; this.points = points; }
+    MotionEvent(int action, float x, int points) { this(action, x, points, 0); }
+    MotionEvent(int action, float x, int points, int flags) {
+        this.action = action; this.x = x; this.points = points; this.flags = flags;
+    }
+    int getFlags() { return flags; }
     float getX() { return x; } float getY() { return 20; }
     int getActionMasked() { return action; } int getPointerCount() { return points; }
     long getDownTime() { return 1; } int getPointerId(int which) { return 4; }

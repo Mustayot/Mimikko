@@ -3,9 +3,15 @@ package org.mimikko.launcher.companion;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /** Serial GL owner. UI invalidates the token immediately, never waits on a draw. */
 final class ClassicRenderLoop {
+    /** Explicitly reported by EGL swap, never a model, decoder or held-frame error. */
+    static final class ContextLost extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+    }
+
     interface Queue {
         void post(Runnable work);
         long nowMillis();
@@ -41,9 +47,14 @@ final class ClassicRenderLoop {
 
     void start(ClassicPerformer.Presentation target, Scene scene, Consumer<Scene> restore,
             Consumer<BooleanSupplier> onError, boolean held) {
+        start(target, scene, restore, onError, held, ignored -> false);
+    }
+
+    void start(ClassicPerformer.Presentation target, Scene scene, Consumer<Scene> restore,
+            Consumer<BooleanSupplier> onError, boolean held, Predicate<BooleanSupplier> recoverContext) {
         Run last = current;
         if (last != null) stop(last.target);
-        Run run = new Run(target, scene, restore, onError, held);
+        Run run = new Run(target, scene, restore, onError, held, recoverContext);
         current = run;
         gl.post(run);
     }
@@ -82,7 +93,7 @@ final class ClassicRenderLoop {
             try {
                 command.accept(run.scene);
             } catch (RuntimeException | LinkageError failure) {
-                run.fail();
+                run.fail(false);
             }
         });
     }
@@ -102,6 +113,7 @@ final class ClassicRenderLoop {
         final Scene scene;
         final Consumer<Scene> restore;
         final Consumer<BooleanSupplier> onError;
+        final Predicate<BooleanSupplier> recoverContext;
         final BooleanSupplier liveWindow = this::live;
         final AtomicBoolean deliveryQueued = new AtomicBoolean();
         volatile SwappedPose latestPose;
@@ -109,7 +121,8 @@ final class ClassicRenderLoop {
         boolean published, unmaskedPublished; // UI only
 
         Run(ClassicPerformer.Presentation target, Scene scene, Consumer<Scene> restore,
-                Consumer<BooleanSupplier> onError, boolean held) {
+                Consumer<BooleanSupplier> onError, boolean held, Predicate<BooleanSupplier> recoverContext) {
+            this.recoverContext = recoverContext;
             this.held = held;
             this.target = target;
             this.scene = scene;
@@ -141,8 +154,10 @@ final class ClassicRenderLoop {
                     long spent = gl.nowMillis() - started;
                     gl.nextFrame(this, Math.max(0L, 16L - spent));
                 }
+            } catch (ContextLost unavailable) {
+                fail(true);
             } catch (RuntimeException | LinkageError failure) {
-                fail();
+                fail(false);
             }
         }
 
@@ -166,14 +181,23 @@ final class ClassicRenderLoop {
 
         private boolean live() { return this == current && !failed; }
 
-        void fail() {
+        void fail(boolean contextLost) {
             failed = true;
             dispose();
             ui.accept(() -> {
                 if (this != current) return;
-                // Retain the failed run identity until the deferred Home handler or replacement.
+                // Invalidate hits and audio immediately. A later frame must earn a new lease.
                 target.lost();
-                onError.accept(() -> this == current);
+                BooleanSupplier exact = () -> this == current;
+                if (!exact.getAsBoolean()) return;
+                if (contextLost && unmaskedPublished && !held) {
+                    try {
+                        if (recoverContext.test(exact)) return;
+                    } catch (RuntimeException | LinkageError unavailable) {
+                        // A refused restart follows the ordinary failure handling below.
+                    }
+                }
+                if (exact.getAsBoolean()) onError.accept(exact);
             });
         }
 

@@ -95,6 +95,33 @@ compare a resize partway through a tap interrupted by shake, another after
 the shorter fade ends, then a full Home pause and re-entry. Actual EGL,
 original media and paired 2.7.6 remain NOT_RUN.
 
+## Recovering an already shown window after EGL context loss
+
+**PROVISIONAL #11 / C1–C9.** The original
+[Live2dView](../../reference/source/com/mimikko/live2d/view/Live2dView.java)
+uses GLSurfaceView. Android's
+[GLThread](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/opengl/java/android/opengl/GLSurfaceView.java#L1480-L1499)
+treats the swap result EGL_CONTEXT_LOST separately from a bad surface.
+Previously Classic treated both as a terminal renderer failure.
+
+An exact Home or dedicated Assistant window that has already published its
+own unmasked pose now gets at most one context-loss restart per presentation.
+It retires the old gesture, sensor and audio leases before drawing again.
+The new graphics scene uses that same admitted source, still-owned native
+texture and the surviving body/mouth commands at their original elapsed
+start; it does not change the durable choice. Only the new window's own
+swap publishes a new input lease. This does not reapprove a held wardrobe
+or startup trial, retry a missing renderer, or rerun a retired surface.
+Other EGL and asset failures keep the existing failure routes.
+
+The [host driver](../../tests/ci/test_classic_context_return.py) composes the
+actual EGL swap adapter, render loop, TextureView recovery methods and
+motion-state restore with a controllable Android EGL peer. The old path
+treated EGL_CONTEXT_LOST as terminal. The new path tests replacement
+leases, retained track starts, the retry limit, other swap errors,
+held trials and retirement races. Actual device context eviction, audio
+seek/output, visual continuity and paired official 2.7.6 are **NOT_RUN**.
+
 ## Body and lip queue start
 
 **PROVISIONAL #11, P2 → C4–C8.** L3 [Live2dModel.c and eS](../../reference/source/def/Live2dModel.java)

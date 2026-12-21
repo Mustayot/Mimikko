@@ -76,6 +76,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private ClassicPerformer.Presentation target;
     private SurfaceTexture texture;
     private Scene trackingScene;
+    private boolean contextRetried;
     private int width, height;
     private boolean released;
     private Consumer<BooleanSupplier> workspaceWindow;
@@ -220,9 +221,34 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private void open() {
         if (released || texture == null || target == null || width < 1 || height < 1) return;
         if (position != null) position.start();
-        trackingScene = new Scene(texture, width, height);
-        Graphics.LOOP.start(target, trackingScene,
-                motion.restore(SystemClock::elapsedRealtime), failed, holdPresentation);
+        Scene scene = new Scene(texture, width, height);
+        ClassicPerformer.Presentation expected = target;
+        trackingScene = scene;
+        Graphics.LOOP.start(expected, scene, motion.restore(SystemClock::elapsedRealtime),
+                failed, holdPresentation, exact -> recoverContext(scene, expected, exact));
+    }
+
+    private boolean recoverContext(Scene lost, ClassicPerformer.Presentation expected, BooleanSupplier exact) {
+        // This is a new graphics run of an already admitted renderer, never a retry of
+        // the held first frame or an alternate route for the independent playback trial.
+        if (contextRetried || !ownsFailedScene(lost, expected, exact)) return false;
+        contextRetried = true;
+        ClassicHomePlayback owner = playback;
+        cancelGesture();
+        if (!ownsFailedScene(lost, expected, exact)) return false;
+        owner.stopActivities();
+        if (workspaceWindow != null) workspaceWindow.accept(null);
+        if (!ownsFailedScene(lost, expected, exact)) return false;
+        // Keep the UI-owned order timestamps; open() snapshots surviving body and mouth
+        // tracks only now, and the renderer publishes a wholly new window lease.
+        open();
+        return true;
+    }
+
+    private boolean ownsFailedScene(Scene lost, ClassicPerformer.Presentation expected, BooleanSupplier exact) {
+        return !released && playback != null && !holdPresentation && exact.getAsBoolean()
+                && trackingScene == lost && target == expected && texture == lost.surface
+                && isAttachedToWindow() && isAvailable() && getSurfaceTexture() == lost.surface;
     }
 
     private void stop() {
@@ -236,6 +262,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public void resume(ClassicPerformer.Presentation presentation) {
         if (released) throw new IllegalStateException("Released surface");
+        if (target != presentation) contextRetried = false;
         target = presentation;
         open();
     }

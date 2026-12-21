@@ -723,6 +723,14 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         wardrobeOwner = owner;
         Owner origin = wardrobeOrigin;
         wardrobeApplyOrigin = origin;
+        boolean[] handedOff = {false};
+        // Cleanup still runs for a retired picker, but a queued failure belongs only to its
+        // current focused window, or to Home after this request actually left the picker.
+        BooleanSupplier reportsFailure = () -> waiting == null || (wardrobeOwner == owner
+                && (handedOff[0] || (origin != null && origin == wardrobeOrigin
+                && workspace.getCurrentPage() == wardrobeOriginPage
+                && hasClassicWardrobe() && classic.snapshot == base
+                && ownsWardrobeDialog(waiting) && waiting.canLeaveForApply())));
         java.util.function.Consumer<ClassicReadiness.Trial> accept = trial -> {
             if (wardrobeOwner != owner) return;
             if ((origin != null && (!origin.current() || workspace.getCurrentPage() != wardrobeOriginPage))
@@ -732,8 +740,9 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 return;
             }
             if (trial == null) {
+                boolean report = reportsFailure.getAsBoolean();
                 rolePreparationFailed(waiting);
-                wardrobeFailed();
+                if (report) wardrobeFailed();
                 return;
             }
             try {
@@ -757,18 +766,21 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                     cancelWardrobe();
                     return;
                 }
+                handedOff[0] = true;
                 showPage(HomePages.COMPANION);
                 invalidate();
             } catch (RuntimeException | LinkageError unavailable) {
+                boolean report = reportsFailure.getAsBoolean();
                 rolePreparationFailed(waiting);
-                wardrobeFailed();
+                if (report) wardrobeFailed();
             }
         };
         Runnable abort = () -> {
             if (wardrobeOwner != owner) return;
+            boolean report = reportsFailure.getAsBoolean();
             rolePreparationFailed(waiting);
             invalidate();
-            wardrobeFailed();
+            if (report) wardrobeFailed();
         };
         if (waiting != null) {
             ClassicReadiness.Request began = ClassicReadiness.switchRole(base, target, accept, abort);

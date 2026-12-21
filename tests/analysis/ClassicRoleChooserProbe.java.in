@@ -233,7 +233,7 @@ final class ClassicRoleChooserProbe {
         int wardrobeOriginPage = 2;
         boolean disposed, resumed = true;
         int errors, navigations, attached;
-        Runnable duringAttach = () -> {};
+        Runnable duringAttach = () -> {}, duringLeave = () -> {};
         final Workspace workspace = new Workspace();
         static final class Workspace { int current = 2; int getCurrentPage() { return current; } }
         final class Origin implements Owner {
@@ -242,6 +242,7 @@ final class ClassicRoleChooserProbe {
             public View source() { return source; }
             public boolean current() { return current; }
             public boolean leaveForApply() {
+                duringLeave.run();
                 current = false;
                 wardrobeOrigin = null;
                 AlertDialog old = wardrobeDialog;
@@ -371,7 +372,101 @@ final class ClassicRoleChooserProbe {
         System.out.println("M124 exact Home switch preparation, duplicate taps, Back, failure and retry passed");
     }
 
+    static void roleFailureFeedbackOwnership() throws IOException {
+        ClassicWardrobe.Role current=role("current","Current"), other=role("other","Other");
+        Disk disk=new Disk();
+        ClassicWardrobe.Binding binding=new ClassicWardrobe.Roster(Arrays.asList(current,other))
+                .loadSelected(disk);
+
+        HomeSwitch closed=new HomeSwitch(binding);
+        closed.open();
+        AlertDialog chooser=closed.wardrobeDialog;
+        choose(chooser,1).tap();
+        ClassicReadiness.Request closing=ClassicReadiness.last;
+        ArrayDeque<Runnable> posted=new ArrayDeque<>();
+        posted.add(closing.abort);
+        chooser.deferDismiss=true;
+        chooser.systemBack();
+        check(!chooser.showing && chooser.dismissalQueued && closed.wardrobeRequest==closing,
+                "test did not put delayed OnDismiss after the queued abort");
+        posted.remove().run();
+        check(closing.cancelled && closed.errors==0 && closed.navigations==0 && closed.attached==0
+                && disk.writes==0, "abort after Back displayed a failure for a closed chooser");
+        chooser.deliverDismiss();
+        check(closed.wardrobeRequest==null && closed.wardrobeDialog==null && closed.errors==0,
+                "delayed dismiss retained a canceled role ticket or showed feedback");
+
+        for (boolean detach : new boolean[]{false,true}) {
+            HomeSwitch covered=new HomeSwitch(binding);
+            covered.open();
+            chooser=covered.wardrobeDialog;
+            Button selecting=choose(chooser,1);
+            selecting.tap();
+            ClassicReadiness.Request hidden=ClassicReadiness.last;
+            if (detach) selecting.attached=false;
+            else selecting.focused=false;
+            hidden.abort.run();
+            check(chooser.showing && selecting.enabled && covered.wardrobeRequest==null
+                    && hidden.cancelled && covered.errors==0 && covered.navigations==0
+                    && covered.attached==0 && disk.writes==0,
+                    "unavailable status window showed a failure or skipped retry cleanup");
+            selecting.attached=true;
+            selecting.focused=true;
+            selecting.tap();
+            ClassicReadiness.Request next=ClassicReadiness.last;
+            hidden.abort.run();
+            check(next!=hidden && !next.cancelled && covered.errors==0 && covered.wardrobeRequest==next,
+                    "retired abort reached a later focused request");
+            next.abort.run();
+            check(chooser.showing && selecting.enabled && covered.errors==1
+                    && covered.wardrobeRequest==null && disk.writes==0,
+                    "the real focused timeout no longer reports feedback and restores retry");
+        }
+
+        HomeSwitch blockedLeave=new HomeSwitch(binding);
+        blockedLeave.open();
+        chooser=blockedLeave.wardrobeDialog;
+        Button waitingForLeave=choose(chooser,1);
+        waitingForLeave.tap();
+        ClassicReadiness.Request interruptedLeave=ClassicReadiness.last;
+        blockedLeave.duringLeave=() -> {
+            waitingForLeave.focused=false;
+            throw new IllegalStateException("window was covered before leaving My Assistant");
+        };
+        interruptedLeave.succeed(binding);
+        check(blockedLeave.attached==1 && blockedLeave.candidate==null && interruptedLeave.cancelled
+                && blockedLeave.navigations==0 && blockedLeave.errors==0 && disk.writes==0,
+                "a staged but not handed-off candidate bypassed the exact-window feedback gate");
+
+        HomeSwitch refusedLeave=new HomeSwitch(binding);
+        refusedLeave.open();
+        chooser=refusedLeave.wardrobeDialog;
+        choose(chooser,1).tap();
+        refusedLeave.duringLeave=() -> { throw new IllegalStateException("My Assistant could not leave"); };
+        ClassicReadiness.last.succeed(binding);
+        check(refusedLeave.attached==1 && refusedLeave.candidate==null
+                && refusedLeave.navigations==0 && refusedLeave.errors==1 && disk.writes==0,
+                "focused chooser lost feedback for an exception before completed handoff");
+
+        HomeSwitch handedOff=new HomeSwitch(binding);
+        handedOff.open();
+        chooser=handedOff.wardrobeDialog;
+        choose(chooser,1).tap();
+        ClassicReadiness.Request accepted=ClassicReadiness.last;
+        accepted.succeed(binding);
+        ClassicAttachment staged=handedOff.candidate;
+        check(staged!=null && !chooser.showing && handedOff.navigations==1 && handedOff.errors==0,
+                "post-handoff failure control never reached the existing held candidate");
+        accepted.abort.run();
+        accepted.abort.run();
+        check(staged.released && handedOff.candidate==null && accepted.cancelled
+                && handedOff.errors==1 && handedOff.navigations==1 && disk.writes==0,
+                "a legitimate failure after chooser handoff lost feedback or was repeated");
+        System.out.println("M124 failure feedback requires the exact focused chooser before handoff");
+    }
+
     public static void main(String[] args) throws IOException {
+        roleFailureFeedbackOwnership();
         ownedRolePreparation();
         Context ctx=new Context();
         Disk disk=new Disk();

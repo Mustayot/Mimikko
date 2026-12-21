@@ -21,7 +21,8 @@ final class ClassicRuntime {
         Path appFiles = app.getFilesDir().toPath();
         ClassicExport.ApprovedCatalog catalog = ClassicReviewedCatalog.load(appFiles,
                 BuildConfig.CLASSIC_ORIGINAL_CATALOG_SHA256, ClassicRuntime::backend);
-        return catalog.loadSelected(new ClassicSelectionStore(appFiles.resolve("classic-selection")));
+        return catalog == null ? null
+                : catalog.loadSelected(new ClassicSelectionStore(appFiles.resolve("classic-selection")));
     }
 
     private static ClassicExport.Backend backend(List<ClassicActionTiming.Band> schedule) throws IOException {

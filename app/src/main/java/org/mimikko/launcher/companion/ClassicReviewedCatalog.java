@@ -7,6 +7,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.LocalTime;
@@ -37,7 +38,12 @@ final class ClassicReviewedCatalog {
     static ClassicExport.ApprovedCatalog load(Path appFiles, String digest, BackendSource backend)
             throws IOException {
         Path file = appFiles.resolve("classic-original-catalog.properties");
-        BasicFileAttributes attrs = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        BasicFileAttributes attrs;
+        try {
+            attrs = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        } catch (NoSuchFileException absent) {
+            return null; // The configured catalog has not been provisioned on this device.
+        }
         if (!attrs.isRegularFile() || attrs.size() < 1 || attrs.size() > MAX_BYTES
                 || !ClassicVerifiedFiles.validDigest(digest)) throw new IOException("Reviewed catalog unavailable");
         try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
@@ -46,6 +52,8 @@ final class ClassicReviewedCatalog {
             ClassicReviewedCatalog reader = new ClassicReviewedCatalog();
             reader.fields.load(new StringReader(text));
             return reader.catalog(appFiles, backend);
+        } catch (NoSuchFileException removedBeforeOpen) {
+            return null;
         } catch (IllegalArgumentException invalid) {
             throw new IOException("Invalid reviewed catalog", invalid);
         }

@@ -202,14 +202,16 @@ final class ReviewedClassicCatalogProbe {
         Path index = root.resolve("classic-original-catalog.properties");
         String trusted = sample(root);
         BuildConfig.CLASSIC_ORIGINAL_CATALOG_SHA256 = digest(trusted.getBytes(StandardCharsets.UTF_8));
-        reject(context, "Missing reviewed catalog prepared");
+        ClassicReadiness.Snapshot missing = prepare(process(), context);
+        check(!missing.ready && "missing".equals(missing.reason), "Missing manifest treated as invalid");
         install(index, trusted);
         BuildConfig.DEBUG = false;
         check(!ClassicReadiness.hasOriginalSource() && ClassicRuntime.load(context) == null,
                 "Release accidentally opted into the debug provider");
         BuildConfig.DEBUG = true;
         Files.writeString(index, trusted + "unknown=value\n");
-        reject(context, "Catalog changed after independent build pin");
+        ClassicReadiness.Snapshot invalid = prepare(process(), context);
+        check(!invalid.ready && "error".equals(invalid.reason), "Changed manifest did not report invalid");
         install(index, trusted + "format=1\n");
         reject(context, "Duplicate field with a matching pin accepted");
         install(index, trusted.replace("release=2.7.6", "release=4.0.1"));

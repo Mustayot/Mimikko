@@ -143,7 +143,7 @@ public final class MyAssistantRouteProbe {
         View exchange = parent.content.findViewById(R.id.my_assistant_exchange);
         View rules = parent.content.findViewById(R.id.my_assistant_exchange_rules);
         int toasts = Toast.shown;
-        check(name.getText().toString().endsWith(" " + R.string.my_assistant_unprepared)
+        check(name.getText().toString().endsWith(" " + R.string.my_assistant_source_unconfigured)
                 && level.visibility == View.GONE && rewards.visibility == View.GONE
                 && wardrobe.profileReads == 0, "ordinary Home advertised original profile data");
         exchange.performClick();

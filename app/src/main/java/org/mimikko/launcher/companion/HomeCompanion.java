@@ -350,12 +350,16 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 cancelPreparation(attempt, false);
                 return;
             }
-            if (!wardrobeStatus.finish(attempt, "error".equals(snapshot.reason))) {
+            ClassicWardrobeStatus.Result result;
+            if (snapshot.isPreparedOriginal()) result = ClassicWardrobeStatus.Result.PREPARED;
+            else if ("error".equals(snapshot.reason)) result = ClassicWardrobeStatus.Result.ERROR;
+            else result = ClassicWardrobeStatus.Result.MISSING;
+            if (!wardrobeStatus.finish(attempt, result)) {
                 preparationTimedOut(attempt);
                 return;
             }
             clearPreparation(attempt, false);
-            if (canPrepareClassic() && classic == null && startup == null && snapshot.ready
+            if (canPrepareClassic() && classic == null && startup == null && snapshot.isPreparedOriginal()
                     && snapshot == ClassicReadiness.current()) {
                 try {
                     // Preparation proves the files, not the first window. Keep the fallback owner
@@ -474,29 +478,35 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         statusRow = row;
         AlertDialog dialog = new AlertDialog.Builder(getContext())
                 .setTitle(row == Row.ASSISTANT ? R.string.classic_role_current : R.string.classic_wardrobe_title)
-                .setMessage(R.string.classic_wardrobe_unavailable)
+                .setMessage(R.string.classic_wardrobe_unconfigured)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.classic_wardrobe_retry, null).create();
         wardrobeStatusDialog = dialog;
         showWardrobeDialog(dialog);
         View message = dialog.findViewById(android.R.id.message);
         if (message != null) message.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (wardrobeStatusDialog != dialog || !ownsWardrobeDialog(dialog)) return;
-            switch (currentWardrobeStatus()) {
-                case READY:
-                    showClassicWardrobeChoices(row);
-                    break;
-                case ERROR:
-                case UNAVAILABLE:
-                    prepareClassic(dialog);
-                    break;
-                default:
-                    break;
-            }
-        });
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> wardrobeStatusAction(dialog, row));
         refreshWardrobeStatus();
         return true;
+    }
+
+    private void wardrobeStatusAction(AlertDialog dialog, Row row) {
+        if (wardrobeStatusDialog != dialog || !ownsWardrobeDialog(dialog)) return;
+        switch (currentWardrobeStatus()) {
+            case READY:
+                showClassicWardrobeChoices(row);
+                break;
+            case HOME_REQUIRED:
+                returnToClassicHome(dialog);
+                break;
+            case ERROR:
+            case MISSING:
+            case UNCHECKED:
+                prepareClassic(dialog);
+                break;
+            default:
+                break;
+        }
     }
 
     @Override public void closeAppearance(Owner origin) {
@@ -518,9 +528,36 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 && (wardrobeOrigin == null || wardrobeOrigin.current());
     }
 
+    private boolean awaitingRoleHome(ClassicAttachment owner) {
+        return owner != null && startup == owner && owner.snapshot == ClassicReadiness.current()
+                && owner.snapshot.isPreparedOriginal() && !owner.playback.session.closed();
+    }
+
+    private void returnToClassicHome(AlertDialog dialog) {
+        ClassicAttachment owner = startup;
+        Owner origin = wardrobeOrigin;
+        if (dialog != wardrobeStatusDialog || !ownsWardrobeDialog(dialog)
+                || !canPrepareClassic() || !awaitingRoleHome(owner) || origin == null
+                || workspace.getCurrentPage() != wardrobeOriginPage) return;
+        // Only this explicit continuation can leave the covering My Assistant dialog.
+        // Suppress focus restoration into that retiring origin, not into a newer dialog.
+        wardrobeOrigin = null;
+        if (!origin.leaveForApply()) {
+            if (wardrobeDialog == dialog && wardrobeOrigin == null && origin.current()) wardrobeOrigin = origin;
+            return;
+        }
+        if (dialog != wardrobeStatusDialog || dialog != wardrobeDialog || !dialog.isShowing()) return;
+        dialog.dismiss();
+        if ((wardrobeDialog != null && wardrobeDialog != dialog)
+                || !canPrepareClassic() || !awaitingRoleHome(owner)) return;
+        // Mount and readiness are still decided by the existing held first-frame path.
+        showPage(HomePages.COMPANION);
+        invalidate();
+    }
+
     private ClassicWardrobeStatus.Status currentWardrobeStatus() {
         return wardrobeStatus.status(canPrepareClassic(), ClassicReadiness.hasOriginalSource(),
-                hasClassicWardrobe(), wardrobeRequest != null);
+                hasClassicWardrobe(), wardrobeRequest != null, awaitingRoleHome(startup));
     }
 
     private void refreshWardrobeStatus() {
@@ -547,12 +584,21 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 message = choosing ? R.string.classic_role_ready : R.string.classic_wardrobe_ready;
                 action = choosing ? R.string.classic_role_open : R.string.classic_wardrobe_open;
                 break;
-            case UNAVAILABLE:
-                message = R.string.classic_wardrobe_unavailable;
+            case HOME_REQUIRED:
+                message = R.string.classic_wardrobe_home_required;
+                action = R.string.classic_wardrobe_return_home;
+                break;
+            case MISSING:
+                message = R.string.classic_wardrobe_missing;
                 action = R.string.classic_wardrobe_retry;
                 break;
-            default: // No provider is registered. Nothing local can change by retrying.
-                message = R.string.classic_wardrobe_unavailable;
+            case UNCHECKED:
+                message = R.string.classic_wardrobe_unchecked;
+                action = R.string.classic_wardrobe_check;
+                break;
+            case NO_SOURCE:
+            default:
+                message = R.string.classic_wardrobe_unconfigured;
                 break;
         }
         dialog.setMessage(getContext().getText(message));

@@ -57,3 +57,23 @@ damaged cold-start media, and retired owners. The content reader and
 GL surface are host peers, not qualification. Gradle/Android
 packaging, installed gestures and mounted pixels, audible playback,
 and paired official 2.7.6 remain **NOT_RUN**.
+
+## From the status dialog to Home
+
+My Assistant distinguishes an unconfigured build from a catalog that
+was checked and found missing, or could not be verified/displayed.
+A checked local catalog is not a mounted role. When the My Assistant
+dialog covers Home after a successful check, **Return to Home** closes
+only that exact status/parent pair and goes to the Companion page. The
+existing held-window check still decides whether to display the
+original role. An absent or retired dialog, a different page, a
+changed snapshot, or a geometry-only preview cannot accept this
+handoff. There are no file paths, digests, account prompts or error
+internals in the status labels, and no retry for unconfigured builds.
+No status or continuation writes the saved appearance.
+
+`python3 -B -m unittest discover -s tests/ci -p test_classic_role_home_handoff.py -v`
+compiles the production status/action methods with Android signatures.
+The separate cold-Home probe checks actual first-frame admission
+methods. Installed dialogs, pixels, speech and paired 2.7.6 remain
+**NOT_RUN**.

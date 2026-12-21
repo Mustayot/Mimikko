@@ -147,6 +147,7 @@ final class BirthdayProbe {
         boolean isFinishing() { return false; }
         boolean isDestroyed() { return false; }
         void guard(Runnable action) { try { action.run(); } catch (RuntimeException failure) { errors++; } }
+        void openDelayedRepeat(Reminder item) { throw new AssertionError("unexpected repeating delay"); }
         void cancelDelay(Reminder item) { throw new AssertionError("unexpected delay"); }
         void edit(Reminder.Kind kind, Reminder item) { edits++; }
         void render() {}

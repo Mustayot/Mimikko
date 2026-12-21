@@ -1,0 +1,193 @@
+package org.mimikko.launcher.planner;
+
+import static org.mimikko.launcher.planner.Reminder.State.*;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.function.Consumer;
+
+final class RosterDelayedRepeatProbe {
+    private static void check(boolean success, String message) {
+        if (!success) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) throws Exception {
+        Host h = new Host();
+        long now = System.currentTimeMillis();
+        Reminder repeat = new Reminder(31, 8, Reminder.Kind.EVENT, "Morning note", now + 70_000_000,
+                REQUESTED, Roster.Template.GOOD_MORNING, Recurrence.EVERY_DAY, now + 600_000, false);
+        h.planner.current = repeat;
+        h.toggle(repeat);
+        check(h.visible != null && h.visible.secure && h.visible.labels.length == 2
+                && h.visible.labels[0].equals("cancel only") && h.visible.labels[1].equals("disable"),
+                "delayed repeating roster switch did not give distinct Cancel snooze and Disable options");
+        AlertDialog canceled = h.visible;
+        h.toggle(repeat);
+        check(h.visible == canceled, "second switch replaced a live confirmation");
+        canceled.list.click(99);
+        check(h.visible == canceled && h.planner.writes == 0, "invalid choice acted on the reminder");
+        canceled.cancel.focus = false;
+        canceled.cancel.click();
+        check(h.visible == canceled && h.planner.writes == 0, "covered Cancel dismissed the current dialog");
+        canceled.cancel.focus = true;
+        canceled.deferred = true;
+        canceled.dismiss();
+        canceled.list.click(1);
+        canceled.deliverDismiss();
+        check(h.visible == null && h.planner.writes == 0, "Back then posted choice wrote");
+
+        h.toggle(repeat);
+        AlertDialog cancelOnly = h.visible;
+        cancelOnly.list.focus = false;
+        cancelOnly.list.click(1);
+        cancelOnly.list.focus = true;
+        cancelOnly.list.row.attached = false;
+        cancelOnly.list.click(1);
+        cancelOnly.list.row.attached = true;
+        check(h.planner.writes == 0 && h.visible == cancelOnly, "covered or detached selection changed state");
+        cancelOnly.list.click(0);
+        cancelOnly.list.click(1);
+        Reminder kept = h.planner.current;
+        check(kept.id == repeat.id && kept.version == repeat.version + 1 && kept.snoozeUntil == 0
+                && kept.due == repeat.due && kept.week == repeat.week && kept.text.equals(repeat.text)
+                && kept.template == repeat.template && kept.state == WAITING
+                && h.planner.writes == 1 && h.planner.requests == 1 && h.planner.retired == repeat,
+                "Cancel only did not restore the same planned repeat and retire its delayed generation");
+        h.toggle(repeat); // A stale switch event must not affect the now-current row.
+        h.visible.list.click(1);
+        check(h.planner.current == kept && h.planner.writes == 1, "stale Disable touched the replacement");
+
+        h.toggle(repeat);
+        h.visible.list.click(0);
+        check(h.planner.current == kept && h.planner.writes == 1, "stale Cancel snooze touched the replacement");
+
+        h.planner.current = repeat;
+        h.toggle(repeat);
+        h.visible.cancel.click();
+        check(h.visible == null && h.planner.current == repeat && h.planner.writes == 1,
+                "live negative button wrote or failed to close");
+        h.toggle(repeat);
+        AlertDialog pause = h.visible;
+        java.lang.reflect.Method retire = Host.class.getDeclaredMethod("dismissDelayedRepeat");
+        retire.setAccessible(true);
+        retire.invoke(h);
+        pause.list.click(1);
+        check(h.visible == null && h.planner.current == repeat && h.planner.writes == 1,
+                "retired activity left a delayed control active");
+
+        h.toggle(repeat);
+        h.visible.list.click(1);
+        Reminder disabled = h.planner.current;
+        check(disabled.id == repeat.id && disabled.version == repeat.version + 1 && disabled.snoozeUntil == 0
+                && disabled.due == repeat.due && disabled.week == repeat.week && disabled.text.equals(repeat.text)
+                && disabled.template == repeat.template && disabled.state == LOCAL
+                && h.planner.writes == 2 && h.planner.requests == 1 && h.planner.retired == repeat,
+                "Disable did not retire the same delayed generation without requesting any future repeat");
+        h.roster = false;
+        h.toggle(repeat);
+        h.roster = true;
+        h.toggle(new Reminder(31,8,Reminder.Kind.ALARM,"Once", repeat.due, REQUESTED,
+                null,0,repeat.snoozeUntil,false));
+        check(h.originalCancel == 2 && h.planner.writes == 2, "ordinary Planner/once delay scope changed");
+        System.out.println("M217 delayed repeat switch passed");
+    }
+
+    static final class Host {
+        boolean roster = true;
+        AlertDialog visible, delayedRepeat;
+        int originalCancel;
+        final Journal planner = new Journal();
+        boolean isFinishing(){ return false; }
+        boolean isDestroyed(){ return false; }
+        void edit(Reminder.Kind kind, Reminder item){ throw new AssertionError("unexpected edit"); }
+        boolean offerBirthdayRearm(Reminder item){ throw new AssertionError("unexpected birthday"); }
+        void cancelDelay(Reminder item){ originalCancel++; }
+        String getString(int res){ return res == R.string.roster_delay_only ? "cancel only" : "disable"; }
+        void guard(Runnable fn){ try { fn.run(); } catch (IllegalStateException stale) { } }
+        void render(){ }
+$ROUTE
+    }
+
+    static final class Journal {
+        Reminder current, retired;
+        int writes, requests;
+        final Object app=null, notifications=null;
+        static final String CHANNEL="host";
+        enum ActionResult { CLEARED, DELAY_REQUESTED, DELAY_BLOCKED, CANCELLED_DELAY, STALE }
+        List<Reminder> entries(){ return Collections.singletonList(current); }
+        boolean closeAlert(Reminder item,boolean failed){ throw new AssertionError("unexpected Clear"); }
+        void skip(Reminder item){ throw new AssertionError("unexpected Skip"); }
+        void write(Reminder prior, Reminder next){
+            if (prior.id!=current.id || prior.version!=current.version) throw new IllegalStateException("stale");
+            retired=prior;
+            current=next;
+            writes++;
+            if (next.state==WAITING) requests++;
+        }
+$TRANSACTIONS
+    }
+    static final class ReminderNotices {
+        static void reconcile(Object app,Object notices,String channel,List<Reminder> rows){ }
+    }
+    static final class NotebookActions {
+        static void secure(AlertDialog prompt){ prompt.secure=true; }
+    }
+    static final class R {
+        static final class array { static final int roster_stop=3; }
+        static final class string { static final int roster_delay_only=1, roster_delay_disable=2; }
+    }
+    static final class android { static final class R { static final class string { static final int cancel=0; }}}
+    static class View {
+        boolean focus=true, attached=true;
+        Object parent;
+        Object getParent(){ return parent; }
+        boolean hasWindowFocus(){ return focus; }
+        boolean isAttachedToWindow(){ return attached; }
+        boolean isShown(){ return true; }
+        Consumer<View> pressed;
+        void setOnClickListener(Consumer<View> click){pressed=click;}
+        void click(){if(pressed!=null)pressed.accept(this);}
+    }
+    static final class Items extends View {
+        interface Tap { void item(Items list, View row, int which, long id); }
+        final View row=new View();
+        Items(){row.parent=this;}
+        Tap tap;
+        void setOnItemClickListener(Tap tap){ this.tap=tap; }
+        void click(int which){ tap.item(this,row,which,which); }
+    }
+    static final class AlertDialog {
+        static final int BUTTON_NEGATIVE=-2;
+        interface Button { void click(AlertDialog dialog,int which); }
+        final Host owner;
+        final Items list=new Items();
+        final View cancel=new View();
+        CharSequence[] labels;
+        boolean secure, showing, deferred, awaiting;
+        Consumer<AlertDialog> dismissed;
+        AlertDialog(Host owner){this.owner=owner;}
+        Items getListView(){return list;}
+        View getButton(int which){return cancel;}
+        boolean isShowing(){return showing;}
+        void setOnDismissListener(Consumer<AlertDialog> fn){dismissed=fn;}
+        void show(){showing=true;owner.visible=this;}
+        void dismiss(){
+            if(!showing)return;
+            showing=false;
+            if(owner.visible==this)owner.visible=null;
+            awaiting=true;
+            if(!deferred)deliverDismiss();
+        }
+        void deliverDismiss(){ if(awaiting && dismissed!=null){ awaiting=false;dismissed.accept(this); } }
+        static final class Builder {
+            final AlertDialog prompt;
+            Builder(Host owner){prompt=new AlertDialog(owner);}
+            Builder setTitle(CharSequence text){return this;}
+            Builder setNegativeButton(int label,Button click){return this;}
+            Builder setItems(int labels,Button click){return this;}
+            Builder setItems(CharSequence[] labels,Button click){prompt.labels=labels;return this;}
+            AlertDialog create(){return prompt;}
+            AlertDialog show(){prompt.show();return prompt;}
+        }
+    }
+}

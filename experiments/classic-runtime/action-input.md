@@ -109,8 +109,12 @@ own unmasked pose now gets at most one context-loss restart per presentation.
 It retires the old gesture, sensor and audio leases before drawing again.
 The new graphics scene uses that same admitted source, still-owned native
 texture and the surviving body/mouth commands at their original elapsed
-start; it does not change the durable choice. Only the new window's own
-swap publishes a new input lease. This does not reapprove a held wardrobe
+start; it does not change the durable choice. A new unmasked
+swap with a current non-null pose must arrive before the recovering window can
+publish readiness, take input or resume interrupted speech. A swap alone does not
+suffice for this replacement. The original backend returns a frame or throws;
+the null branch is a generic renderer contract, not observed on installed hardware.
+This does not reapprove a held wardrobe
 or startup trial, retry a missing renderer, or rerun a retired surface.
 Other EGL and asset failures keep the existing failure routes.
 
@@ -119,7 +123,8 @@ actual EGL swap adapter, render loop, TextureView recovery methods and
 motion-state restore with a controllable Android EGL peer. The old path
 treated EGL_CONTEXT_LOST as terminal. The new path tests replacement
 leases, retained track starts, the retry limit, other swap errors,
-held trials and retirement races. Actual device context eviction, audio
+held trials, null/coalesced replacement poses, lease-gated performer speech/ready
+callbacks and retirement races. Actual device context eviction, audio
 seek/output, visual continuity and paired official 2.7.6 are **NOT_RUN**.
 
 ## Body and lip queue start

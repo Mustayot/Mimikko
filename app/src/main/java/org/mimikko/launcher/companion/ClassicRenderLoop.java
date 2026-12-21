@@ -47,14 +47,15 @@ final class ClassicRenderLoop {
 
     void start(ClassicPerformer.Presentation target, Scene scene, Consumer<Scene> restore,
             Consumer<BooleanSupplier> onError, boolean held) {
-        start(target, scene, restore, onError, held, ignored -> false);
+        start(target, scene, restore, onError, held, false, ignored -> false);
     }
 
     void start(ClassicPerformer.Presentation target, Scene scene, Consumer<Scene> restore,
-            Consumer<BooleanSupplier> onError, boolean held, Predicate<BooleanSupplier> recoverContext) {
+            Consumer<BooleanSupplier> onError, boolean held, boolean replacement,
+            Predicate<BooleanSupplier> recoverContext) {
         Run last = current;
         if (last != null) stop(last.target);
-        Run run = new Run(target, scene, restore, onError, held, recoverContext);
+        Run run = new Run(target, scene, restore, onError, held, replacement, recoverContext);
         current = run;
         gl.post(run);
     }
@@ -114,6 +115,7 @@ final class ClassicRenderLoop {
         final Consumer<Scene> restore;
         final Consumer<BooleanSupplier> onError;
         final Predicate<BooleanSupplier> recoverContext;
+        final boolean replacement;
         final BooleanSupplier liveWindow = this::live;
         final AtomicBoolean deliveryQueued = new AtomicBoolean();
         volatile SwappedPose latestPose;
@@ -121,7 +123,9 @@ final class ClassicRenderLoop {
         boolean published, unmaskedPublished; // UI only
 
         Run(ClassicPerformer.Presentation target, Scene scene, Consumer<Scene> restore,
-                Consumer<BooleanSupplier> onError, boolean held, Predicate<BooleanSupplier> recoverContext) {
+                Consumer<BooleanSupplier> onError, boolean held, boolean replacement,
+                Predicate<BooleanSupplier> recoverContext) {
+            this.replacement = replacement;
             this.recoverContext = recoverContext;
             this.held = held;
             this.target = target;
@@ -166,6 +170,9 @@ final class ClassicRenderLoop {
             deliveryQueued.set(false);
             if (!live()) return;
             SwappedPose pose = latestPose;
+            // A recovered producer can swap before it has replacement geometry. Do not
+            // make its UI/audio lease observable until a current unmasked pose exists.
+            if (replacement && !published && (pose.masked || pose.frame == null)) return;
             published = true;
             if (!pose.masked && pose.frame != null) unmaskedPublished = true;
             target.presentWindow(liveWindow, this::inputFrame);

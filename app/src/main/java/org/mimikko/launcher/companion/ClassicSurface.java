@@ -218,14 +218,16 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         taps.setIsLongpressEnabled(owner.isForegroundPage());
     }
 
-    private void open() {
+    private void open() { open(false); }
+
+    private void open(boolean replacement) {
         if (released || texture == null || target == null || width < 1 || height < 1) return;
         if (position != null) position.start();
         Scene scene = new Scene(texture, width, height);
         ClassicPerformer.Presentation expected = target;
         trackingScene = scene;
         Graphics.LOOP.start(expected, scene, motion.restore(SystemClock::elapsedRealtime),
-                failed, holdPresentation, exact -> recoverContext(scene, expected, exact));
+                failed, holdPresentation, replacement, exact -> recoverContext(scene, expected, exact));
     }
 
     private boolean recoverContext(Scene lost, ClassicPerformer.Presentation expected, BooleanSupplier exact) {
@@ -240,8 +242,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         if (workspaceWindow != null) workspaceWindow.accept(null);
         if (!ownsFailedScene(lost, expected, exact)) return false;
         // Keep the UI-owned order timestamps; open() snapshots surviving body and mouth
-        // tracks only now, and the renderer publishes a wholly new window lease.
-        open();
+        // tracks only now. The replacement must publish a valid new unmasked pose.
+        open(true);
         return true;
     }
 

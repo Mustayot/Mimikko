@@ -9,7 +9,7 @@
 
 ## Maintained ownership
 
-Only a currently presented, already qualified original Home binding can offer an opaque process-local token through the existing explicit floating-button path. The page never prepares a source, looks up an asset by path, borrows the Home view, writes Home placement, reopens saved content, touches system overlays, or substitutes a fixture. Its scoped Current assistant action uses the same qualified selection transaction as Home. A current token grants a separate view under the four tabs; only its own held window proof retires the unavailable message. The renderer requires attached, started, resumed, focused and still-current ownership. Pause, background, finish or detach retires action and frame authority, hides the view, pauses/releases playback, then removes it. Returning from a child on the same current visit creates a fresh surface. A stale readiness snapshot, unsupported provider, missing frame or backend failure never promotes or invalidates the Home attachment.
+Only a currently presented, already qualified original Home binding can offer an opaque process-local token through the existing explicit floating-button path. The page never prepares a source, looks up an asset by path, borrows the Home view, writes Home placement, reopens saved content, touches system overlays, or substitutes a fixture. Its scoped selection actions use the same qualified transaction as Home. A current token grants a separate view under the four tabs; only its own held window proof retires the unavailable message. The renderer requires attached, started, resumed, focused and still-current ownership. Pause, background, finish or detach retires action and frame authority, hides the view, pauses/releases playback, then removes it. Returning from a child on the same current visit creates a fresh surface. A stale readiness snapshot, unsupported provider, missing frame or backend failure never promotes or invalidates the Home attachment.
 
 The isolated qualified adapter derives the foreground matrix as `pageView × inverse(homeView) × admittedViewTimesModel`, preserving the admitted model factor and keeping rendering/hit/gaze coordinates on the same view basis. It uses the source fallback for a type-1 role without a saved local placement. It does not import stored historical `viewMatrix1` data. The ordinary provider still has no qualified original binding by default, so normal builds continue to show the existing unavailable notice and offer the same four functional routes. Voice follows the existing exact original action policy when a binding is present; Power and return events belong to Home; [view-owned motion input](#motion-on-the-dedicated-page) follows the qualified foreground view.
 
@@ -29,8 +29,8 @@ Home role's committed name, level and known appearance/voice labels when opened
 from M128. Opening the profile retires foreground drawing on focus loss, not
 the admitted role projection. Back from Settings returns to the same profile.
 An absent, revoked, replaced or hidden source cannot supply labels. The
-projection does not prepare a source. Outfit, color and voice remain read-only
-from this foreground path; Home's wardrobe controls are unchanged.
+projection does not prepare a source. The foreground's Color and voice
+rows remain read-only here; Home's wardrobe controls are unchanged.
 
 With a proved window and another qualified roster role, **Current assistant**
 opens the same M124 status chooser used from Home. Only an enabled action in
@@ -43,6 +43,17 @@ foreground offer then follows the newly committed role; an old reset action
 cannot follow it. Unlike the original service-driven reload, this local
 provisional flow returns to the type-1 page at Apply rather than updating a
 covered view. No source, original roster data or media is added.
+
+With at least two qualified outfits in the exact current role and voice
+package, **Outfit** opens the same donor-ordered M127 grid as Home. Checking
+a card is a preview; Back and an unchanged Save do not stage a load. Changed
+Save selects the first approved color in that outfit, without changing the
+role or voice package. The child may return to the type-1 page only after
+successful staging, and only that replacement's own held swap can commit.
+Failed, expired, covered and retired attempts retain the old selection.
+This is an explicit appearance change, not an automatic dressup cue. The
+host tests check the actual profile row and the same owned frame handoff;
+rendered original outfits and the official 2.7.6 comparison are **NOT_RUN**.
 
 Host controls exercise the actual foreground action wiring, qualified snapshot
 lifetime and profile/Settings navigation with signature doubles, including both

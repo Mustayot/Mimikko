@@ -603,6 +603,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant M123 and M126 inflation contexts passed", result.stdout)
             self.assertIn("Assistant M128 read-only profile and settings return passed", result.stdout)
             self.assertIn("Assistant M128 Current assistant entry passed", result.stdout)
+            self.assertIn("Assistant M128 Outfit entry passed", result.stdout)
 
 
 if __name__ == "__main__":

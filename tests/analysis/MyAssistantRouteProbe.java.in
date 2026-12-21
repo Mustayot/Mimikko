@@ -789,6 +789,46 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 Current assistant entry passed");
     }
 
+    private static void foregroundOutfitEntry() {
+        Context context = new Context();
+        View source = new View();
+        ClassicReadiness.configured = true;
+        int[] opens = {0};
+        ClassicWardrobeEntry.Owner[] exact = {null};
+        ClassicWardrobeEntry projection = new ClassicWardrobeEntry() {
+            @Override public String currentLabel(Row row) { return "Committed " + row; }
+            @Override public boolean offersAppearanceActions() { return false; }
+            @Override public boolean offersAppearanceActions(Row row) { return row == Row.OUTFIT; }
+            @Override public boolean openAppearance(Row row, Owner owner) {
+                check(row == Row.OUTFIT && owner.current(), "wrong M128 outfit owner");
+                exact[0] = owner;
+                opens[0]++;
+                return true;
+            }
+            @Override public void closeAppearance(Owner owner) {
+                check(owner == exact[0], "closed another M128 outfit visit");
+            }
+        };
+        MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
+        check(entry.open(source, projection, null), "M128 did not open its real outfit row");
+        AlertDialog parent = AlertDialog.latest;
+        View outfit = parent.content.findViewById(R.id.my_assistant_outfit);
+        View color = parent.content.findViewById(R.id.my_assistant_color);
+        check(outfit.isEnabled() && color.visibility == View.VISIBLE && !color.isEnabled(),
+                "M128 Outfit must be actionable without enabling Color");
+        outfit.focused = false;
+        outfit.performClick();
+        check(opens[0] == 0, "covered M128 outfit row opened a chooser");
+        outfit.focused = true;
+        outfit.performClick();
+        check(opens[0] == 1 && exact[0].leaveForApply() && !parent.isShowing()
+                && !exact[0].leaveForApply() && context.prefs.writes == 0,
+                "exact M128 outfit row left before staging or enabled a second owner");
+        entry.dispose();
+        ClassicReadiness.configured = false;
+        System.out.println("Assistant M128 Outfit entry passed");
+    }
+
     public static void main(String[] args) {
         Context context = new Context();
         View service = new View();
@@ -896,5 +936,6 @@ public final class MyAssistantRouteProbe {
         childInflationThemes();
         foregroundReadOnlyProfile();
         foregroundCurrentAssistantEntry();
+        foregroundOutfitEntry();
     }
 }

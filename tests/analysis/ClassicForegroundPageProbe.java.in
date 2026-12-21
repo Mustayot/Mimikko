@@ -65,6 +65,7 @@ final class ClassicForegroundPageProbe {
         ClassicForeground visit;
         Fixture() {
             ClassicReadiness.pending = null;
+            ClassicReadiness.lastOutfit = null;
             ClassicReadiness.writes = 0;
             ClassicReadiness.refuseWrite = false;
             ClassicReadiness.current = new ClassicReadiness.Snapshot(binding);
@@ -405,6 +406,79 @@ final class ClassicForegroundPageProbe {
         f.done();
     }
 
+    private static void outfitChoice(int outcome) {
+        Fixture f = new Fixture();
+        f.binding.catalog.hasAlternative = true;
+        f.open(true); f.present();
+        ClassicWardrobeEntry profile = f.visit.profileEntry();
+        Origin parent = new Origin();
+        check(!profile.openAppearance(ClassicWardrobeEntry.Row.OUTFIT, parent),
+                "unproved foreground offered an outfit");
+        ClassicHomePlayback old = ClassicHomePlayback.last;
+        old.presented.accept(() -> true);
+        f.page.focus = false; f.visit.focus(false);
+        check(!profile.openAppearance(ClassicWardrobeEntry.Row.COLOR, parent),
+                "foreground outfit offered an unrelated color picker");
+        check(profile.offersAppearanceActions(ClassicWardrobeEntry.Row.OUTFIT)
+                && profile.openAppearance(ClassicWardrobeEntry.Row.OUTFIT, parent),
+                "proved foreground M122 did not open its qualified outfit");
+        AlertDialog dialog = AlertDialog.last;
+        check(dialog.outfit.checked()==0,"initial outfit did not reflect the committed look");
+        dialog.outfit.checkRow(1);
+        check(ClassicReadiness.pending == null && ClassicReadiness.writes == 0,"preview applied without Save");
+        dialog.dismiss();
+        check(ClassicReadiness.pending == null && parent.departures == 0, "outfit Back changed profile");
+        check(profile.openAppearance(ClassicWardrobeEntry.Row.OUTFIT, parent), "could not reopen after Back");
+        dialog = AlertDialog.last;
+        check(dialog.outfit.checked()==0 && dialog.saveOutfit() && ClassicReadiness.pending==null,
+                "unchanged outfit started a trial");
+        check(profile.openAppearance(ClassicWardrobeEntry.Row.OUTFIT, parent), "outfit could not reopen");
+        dialog = AlertDialog.last;
+        dialog.outfit.checkRow(1);
+        dialog.focus = false;
+        check(!dialog.saveOutfit() && ClassicReadiness.pending==null, "covered Save staged a replacement");
+        dialog.focus = true;
+        check(dialog.saveOutfit() && ClassicReadiness.lastOutfit == f.binding.catalog.alternative
+                && ClassicReadiness.writes == 0 && parent.departures == 0, "wrong outfit or premature commit");
+        if (outcome==2) {
+            ClassicReadiness.Trial late = ClassicReadiness.pending;
+            parent.current=false;
+            profile.closeAppearance(parent);
+            late.loaded.accept(late);
+            check(parent.departures==0 && ClassicReadiness.pending==null && ClassicReadiness.writes==0,
+                    "stale load closed the profile or wrote a look");
+            f.done();
+            return;
+        }
+        parent.duringLeave = () -> {
+            profile.closeAppearance(parent);
+            f.page.focus = true; f.visit.focus(true);
+        };
+        Binding replacement = new Binding();
+        replacement.outfitLabel = "Rehearsal coat";
+        ClassicReadiness.Snapshot base = ClassicReadiness.current;
+        ClassicReadiness.deliver(replacement);
+        ClassicHomePlayback trial = ClassicHomePlayback.last;
+        check(trial != old && ClassicReadiness.current == base && !trial.touch.getAsBoolean()
+                && parent.departures==1 && ClassicReadiness.writes==0, "unproved outfit took ownership");
+        trial.presented.accept(() -> false);
+        check(ClassicReadiness.current==base && ClassicReadiness.writes==0,"stale outfit frame wrote");
+        ClassicReadiness.refuseWrite = outcome==1;
+        trial.presented.accept(() -> true);
+        trial.presented.accept(() -> true);
+        if (outcome==1) {
+            f.visit.onPreDraw();
+            check(ClassicReadiness.current==base && ClassicReadiness.writes==0 && trial.surface.released==1
+                    && ClassicHomePlayback.last!=trial, "failed outfit write lost the previous role");
+        } else {
+            check(ClassicReadiness.current.wardrobe()==replacement && ClassicReadiness.writes==1
+                    && "Rehearsal coat".equals(profile.currentLabel(ClassicWardrobeEntry.Row.OUTFIT))
+                    && "Qualified role".equals(profile.currentProfile().name)
+                    && trial.touch.getAsBoolean(), "one held frame did not save the selected outfit");
+        }
+        f.done();
+    }
+
     public static void main(String... args) {
         placement();
         lifecycle();
@@ -415,6 +489,9 @@ final class ClassicForegroundPageProbe {
         roleSwitch(false);
         roleSwitch(true);
         abandonRoleSwitch();
+        outfitChoice(0);
+        outfitChoice(1);
+        outfitChoice(2);
         System.out.println("M128 foreground: " + checks + " scoped controls passed");
     }
 }
@@ -511,6 +588,12 @@ class ClassicReadiness {
         if (pending != null || base != current || !base.wardrobe().canSwitch(role)) throw new AssertionError();
         return pending = new Trial(base,ready);
     }
+    static ClassicWardrobe.Choice lastOutfit;
+    static Request select(Snapshot base, ClassicWardrobe.Choice choice, Consumer<Trial> ready, Runnable aborted) {
+        if (pending != null || base != current || choice != base.wardrobe().catalog.alternative) throw new AssertionError();
+        lastOutfit=choice;
+        return pending = new Trial(base,ready);
+    }
     static void deliver(Prepared prepared){
         pending.prepared=prepared;
         pending.loaded.accept(pending);
@@ -537,27 +620,61 @@ class ClassicReadiness {
 class VoiceProfile { final int level = 4; }
 class ClassicWardrobe {
     static class Role {}
+    static class Choice {}
+    static class Catalog {
+        boolean hasAlternative;
+        final Choice alternative = new Choice();
+        final List<Choice> outfits = new AbstractList<Choice>() {
+            public Choice get(int index){return alternative;}
+            public int size(){return hasAlternative?2:1;}
+        };
+    }
+    static class OutfitPick {
+        final Binding opened;
+        int checked;
+        boolean closed;
+        OutfitPick(Binding opened){this.opened=opened;}
+        int checked(){return checked;}
+        void checkRow(int index){if(!closed)checked=index;}
+        Choice pending(Binding current){
+            return !closed && opened==current && checked==1 ? opened.catalog.alternative : null;
+        }
+        void cancel(){closed=true;}
+    }
     static class Roster {
         final List<Role> roles=Arrays.asList(new Role(), new Role());
     }
     abstract static class Binding implements ClassicReadiness.Prepared {
         final Roster roster=new Roster();
+        final Catalog catalog=new Catalog();
+        String outfitLabel;
         final Role active=roster.roles.get(0);
         String name="Qualified role";
         boolean canSwitch(Role who){ return who!=active && roster.roles.contains(who); }
         String currentLabel(ClassicWardrobeEntry.Row row) {
+            if (row == ClassicWardrobeEntry.Row.OUTFIT && outfitLabel != null) return outfitLabel;
             return row == ClassicWardrobeEntry.Row.ASSISTANT ? name : "Qualified " + row;
         }
     }
 }
-class AlertDialog {
+interface DialogInterface {}
+class AlertDialog implements DialogInterface {
     static AlertDialog last;
     boolean showing, focus=true;
     Runnable dismissed;
     BiPredicate<AlertDialog,ClassicWardrobe.Role> selected;
+    ClassicWardrobe.OutfitPick outfit;
+    Predicate<AlertDialog> outfitSave;
+    boolean saveOutfit(){
+        if (!showing || !focus || !outfitSave.test(this)) return false;
+        dismiss();return true;
+    }
     boolean isShowing(){return showing;}
     void show(){showing=true;last=this;}
-    void dismiss(){if(!showing)return;showing=false;if(dismissed!=null)dismissed.run();}
+    void dismiss(){if(!showing)return;showing=false;
+        if(outfit!=null)outfit.cancel();
+        if(dismissed!=null)dismissed.run();
+    }
     void setOnDismissListener(Consumer<AlertDialog> listener){dismissed=()->listener.accept(this);}
     boolean choose(ClassicWardrobe.Role role){
         if(!showing || !focus || !selected.test(this,role)) return false;
@@ -568,6 +685,12 @@ class ClassicRoleChooser {
     static AlertDialog create(Activity owner,ClassicWardrobe.Binding binding,
             BiPredicate<AlertDialog,ClassicWardrobe.Role> selected){
         AlertDialog dialog=new AlertDialog();dialog.selected=selected;return dialog;
+    }
+}
+class ClassicOutfitChooser {
+    static AlertDialog create(Activity owner, ClassicWardrobe.OutfitPick pick, Predicate<AlertDialog> save) {
+        AlertDialog dialog=new AlertDialog();
+        dialog.outfit=pick;dialog.outfitSave=save;return dialog;
     }
 }
 class Toast {
@@ -645,4 +768,4 @@ class ClassicSession {
 }
 class ClassicWardrobeStatus { static final int PREPARATION_TIMEOUT_MS=10_000; }
 class R { static class id { static final int classic_home_companion=1; }
-    static class string { static final int classic_wardrobe_failed=2, classic_role_changed=3; } }
+    static class string { static final int classic_wardrobe_failed=2, classic_role_changed=3, classic_wardrobe_applied=5; } }

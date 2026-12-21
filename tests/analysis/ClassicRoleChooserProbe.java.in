@@ -6,12 +6,13 @@ import java.util.regex.Pattern;
 // Compile the actual M124 presentation and its roster/binding against narrow UI peers.
 // The callback peer does not execute Home's surface/first-frame transaction or Android input.
 final class ClassicRoleChooserProbe {
+    interface Owner extends ClassicWardrobeEntry.Owner {}
     static class R {
         static class layout { static final int classic_role_chooser=1, classic_role_candidate=2; }
         static class id { static final int classic_role_candidates=3, classic_role_back=4,
                 classic_role_name=5, classic_role_choice=6; }
         static class string { static final int classic_role_current=7, classic_role_active=8,
-                classic_role_use=9, classic_role_status=10; }
+                classic_role_use=9, classic_role_status=10, classic_role_preparing=11; }
     }
     static final class Resources {
         static final class Display { float density=2; }
@@ -24,6 +25,7 @@ final class ClassicRoleChooserProbe {
                 case R.string.classic_role_current: return "Current assistant";
                 case R.string.classic_role_active: return "In use";
                 case R.string.classic_role_use: return "Select";
+                case R.string.classic_role_preparing: return "Preparing…";
                 case R.string.classic_role_status: return args[0] + ", " + args[1];
                 default: throw new AssertionError("unexpected string");
             }
@@ -37,17 +39,31 @@ final class ClassicRoleChooserProbe {
     static class AlertDialog implements DialogInterface {
         View panel;
         final Window window = new Window();
-        boolean showing;
+        boolean showing, deferDismiss, dismissalQueued;
+        Consumer<DialogInterface> onDismiss;
+        void setOnDismissListener(Consumer<DialogInterface> callback) { onDismiss=callback; }
         protected AlertDialog(Context c) {}
         protected void onStart() {}
         void setView(View view) { panel = view; }
         Window getWindow() { return window; }
         void show() { showing = true; onStart(); }
         boolean isShowing() { return showing; }
-        public void dismiss() { showing = false; }
+        public void dismiss() {
+            if (!showing) return;
+            showing=false;
+            dismissalQueued=true;
+            if (!deferDismiss) deliverDismiss();
+        }
+        void deliverDismiss() {
+            if (!dismissalQueued) return;
+            dismissalQueued=false;
+            if (onDismiss!=null) onDismiss.accept(this);
+        }
         void systemBack() { dismiss(); }
     }
     static class View {
+        static final int ACCESSIBILITY_LIVE_REGION_NONE=0, ACCESSIBILITY_LIVE_REGION_POLITE=1;
+        void setAccessibilityLiveRegion(int mode) {}
         boolean attached=true, focused=true;
         Runnable saved;
         final Map<Integer, View> children = new HashMap<>();
@@ -55,6 +71,9 @@ final class ClassicRoleChooserProbe {
         @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) { return (T) children.get(id); }
         ViewGroup.LayoutParams getLayoutParams() { return params; }
         boolean isAttachedToWindow() { return attached; }
+        void post(Runnable callback) { callback.run(); }
+        boolean isShown() { return attached; }
+        boolean requestFocus() { return true; }
         boolean hasWindowFocus() { return focused; }
         void setOnClickListener(Consumer<View> callback) { saved = () -> callback.accept(this); }
         void tap() { if (saved != null) saved.run(); }
@@ -80,6 +99,7 @@ final class ClassicRoleChooserProbe {
         Button(Context c) { context=c; }
         void setText(int key) { setText(context.getString(key)); }
         void setContentDescription(CharSequence value) { description=value; }
+        CharSequence getContentDescription() { return description; }
         void setEnabled(boolean value) { enabled=value; }
         boolean isEnabled() { return enabled; }
     }
@@ -106,6 +126,40 @@ final class ClassicRoleChooserProbe {
     static class ClassicActionTiming { static class Band {} }
     static class ClassicHomePlayback { interface PreparedSurface {} }
     static class ClassicReadiness {
+        static final class Snapshot {
+            private final ClassicWardrobe.Binding binding;
+            Snapshot(ClassicWardrobe.Binding binding) { this.binding=binding; }
+            ClassicWardrobe.Binding wardrobe() { return binding; }
+        }
+        static final class Trial {
+            final Prepared prepared;
+            Trial(Prepared prepared) { this.prepared=prepared; }
+            Prepared prepared() { return prepared; }
+        }
+        static final class Request {
+            final Consumer<Trial> accept;
+            final Runnable abort;
+            boolean cancelled;
+            Request(Consumer<Trial> accept, Runnable abort) { this.accept=accept; this.abort=abort; }
+            void cancel() { cancelled=true; }
+            void fail() { accept.accept(null); }
+            void succeed(Prepared value) { accept.accept(new Trial(value)); }
+        }
+        static Request last;
+        static boolean rejectNextSchedule;
+        static Request switchRole(Snapshot base, ClassicWardrobe.Role role, Consumer<Trial> callback,
+                Runnable abort) {
+            Request request=last=new Request(callback, abort);
+            if (rejectNextSchedule) {
+                rejectNextSchedule=false;
+                abort.run();
+            }
+            return request;
+        }
+        static Request switchVoice(Snapshot base, ClassicWardrobe.Voice voice, Consumer<Trial> callback,
+                Runnable abort) { throw new AssertionError("role used voice switch"); }
+        static Request selectFromColorSheet(Snapshot base, ClassicWardrobe.Choice choice, Consumer<Trial> callback,
+                Runnable abort) { throw new AssertionError("role used color switch"); }
         interface Loader { Prepared load() throws IOException; }
         interface Prepared {
             ClassicAppearance appearance();
@@ -157,7 +211,168 @@ final class ClassicRoleChooserProbe {
         return label.getText().toString();
     }
 
+    static final class ClassicWardrobeStatus { static final class Attempt {} }
+    static final class HomePages { static final int COMPANION = 0; }
+    static class ClassicAttachment {
+        ClassicReadiness.Snapshot snapshot;
+        boolean released;
+        ClassicAttachment(ClassicReadiness.Snapshot snapshot) { this.snapshot = snapshot; }
+        void release() { released = true; }
+    }
+    static final class HomeSwitch {
+        final Context context = new Context();
+        final ClassicAttachment classic;
+        final ClassicReadiness.Snapshot base;
+        AlertDialog wardrobeDialog, wardrobeStatusDialog;
+        ClassicWardrobeStatus.Attempt manualPreparation;
+        ClassicReadiness.Request wardrobeRequest;
+        ClassicAttachment candidate;
+        Object wardrobeOwner;
+        long wardrobeDialogRevision;
+        Owner wardrobeOrigin, wardrobeApplyOrigin;
+        int wardrobeOriginPage = 2;
+        boolean disposed, resumed = true;
+        int errors, navigations, attached;
+        Runnable duringAttach = () -> {};
+        final Workspace workspace = new Workspace();
+        static final class Workspace { int current = 2; int getCurrentPage() { return current; } }
+        final class Origin implements Owner {
+            final View source = new View();
+            boolean current = true;
+            public View source() { return source; }
+            public boolean current() { return current; }
+            public boolean leaveForApply() {
+                current = false;
+                wardrobeOrigin = null;
+                AlertDialog old = wardrobeDialog;
+                wardrobeDialog = null;
+                if (old != null) old.dismiss();
+                return true;
+            }
+        }
+        HomeSwitch(ClassicWardrobe.Binding binding) {
+            base = new ClassicReadiness.Snapshot(binding);
+            classic = new ClassicAttachment(base);
+        }
+        Context getContext() { return context; }
+        boolean hasClassicWardrobe() { return !disposed && resumed; }
+        boolean ownsWardrobeDialog(DialogInterface shown) {
+            return shown == wardrobeDialog && wardrobeDialog != null && wardrobeDialog.isShowing()
+                    && hasClassicWardrobe() && (wardrobeOrigin == null || wardrobeOrigin.current());
+        }
+        void cancelPreparation(ClassicWardrobeStatus.Attempt ticket, boolean retry) {}
+        void showPage(int page) {
+            check(page == HomePages.COMPANION, "unexpected route");
+            navigations++;
+        }
+        void invalidate() {}
+        void wardrobeFailed() { errors++; }
+        ClassicAttachment attachClassic(ClassicReadiness.Prepared prepared,
+                ClassicReadiness.Snapshot ignored, ClassicReadiness.Trial trial) {
+            attached++;
+            duringAttach.run();
+            return new ClassicAttachment(null);
+        }
+        void open() {
+            wardrobeOrigin = new Origin();
+            openAssistants(base, base.wardrobe());
+        }
+        $HOME_SWITCH
+    }
+
+    static void ownedRolePreparation() throws IOException {
+        ClassicWardrobe.Role first=role("first","First"), second=role("second","Second"),
+                third=role("third","Third");
+        Disk disk=new Disk();
+        ClassicWardrobe.Binding binding=new ClassicWardrobe.Roster(Arrays.asList(first,second,third))
+                .loadSelected(disk);
+        HomeSwitch owner=new HomeSwitch(binding);
+        owner.open();
+        AlertDialog chooser=owner.wardrobeDialog;
+        Button chooseSecond=choose(chooser,1), chooseThird=choose(chooser,2);
+        chooseSecond.tap();
+        ClassicReadiness.Request pending=ClassicReadiness.last;
+        check(chooser.showing && !chooseSecond.enabled && !chooseThird.enabled
+                && chooseSecond.text.toString().contains("Preparing")
+                && owner.navigations==0 && owner.attached==0 && disk.writes==0,
+                "the actual installed-role chooser closed or hid the loading state");
+        chooseThird.tap();
+        chooseSecond.tap();
+        check(ClassicReadiness.last==pending, "busy rows started concurrent work");
+        chooser.panel.findViewById(R.id.classic_role_back).tap();
+        pending.succeed(binding);
+        check(pending.cancelled && !chooser.showing && owner.attached==0
+                && owner.navigations==0 && owner.errors==0, "Back allowed a cancelled role to leave the chooser");
+
+        owner.open();
+        chooser=owner.wardrobeDialog;
+        chooseSecond=choose(chooser,1);
+        chooseThird=choose(chooser,2);
+        chooseSecond.tap();
+        ClassicReadiness.Request failed=ClassicReadiness.last;
+        failed.fail();
+        check(chooser.showing && chooseSecond.enabled && chooseThird.enabled
+                && chooseSecond.text.toString().equals("Select")
+                && owner.errors==1 && owner.attached==0, "failure did not leave the exact chooser open for retry");
+        chooseThird.tap();
+        ClassicReadiness.Request retry=ClassicReadiness.last;
+        failed.succeed(binding);
+        check(retry!=failed && owner.attached==0, "stale callback gained a retry's ownership");
+        retry.succeed(binding);
+        check(!chooser.showing && owner.attached==1 && owner.navigations==1
+                && owner.candidate!=null && disk.writes==0, "successful preparation skipped or failed native handoff");
+
+        HomeSwitch covered=new HomeSwitch(binding);
+        covered.open();
+        chooser=covered.wardrobeDialog;
+        chooseSecond=choose(chooser,1);
+        chooseSecond.tap();
+        chooseSecond.focused=false;
+        ClassicReadiness.last.succeed(binding);
+        check(covered.attached==0 && covered.navigations==0 && disk.writes==0,
+                "an unfocused chooser authorized the prepared role");
+        HomeSwitch closing=new HomeSwitch(binding);
+        closing.open();
+        chooser=closing.wardrobeDialog;
+        choose(chooser,1).tap();
+        ClassicReadiness.Request deferred=ClassicReadiness.last;
+        chooser.deferDismiss=true;
+        chooser.systemBack();
+        deferred.succeed(binding);
+        chooser.deliverDismiss();
+        check(deferred.cancelled && closing.attached==0 && closing.navigations==0,
+                "late prepared callback won against delayed system Back dismissal");
+
+        HomeSwitch slow=new HomeSwitch(binding);
+        slow.open();
+        chooser=slow.wardrobeDialog;
+        choose(chooser,1).tap();
+        ClassicReadiness.Request timedOut=ClassicReadiness.last;
+        timedOut.abort.run();
+        check(chooser.showing && choose(chooser,1).enabled && timedOut.cancelled && slow.errors==1,
+                "timeout left the native status stuck");
+        Button afterTimeout=choose(chooser,1);
+        afterTimeout.tap();
+        slow.duringAttach=() -> afterTimeout.focused=false;
+        ClassicReadiness.last.succeed(binding);
+        check(slow.attached==1 && slow.candidate==null && slow.navigations==0 && disk.writes==0,
+                "covered during staging still replaced the old role");
+        HomeSwitch refusedTimer=new HomeSwitch(binding);
+        refusedTimer.open();
+        chooser=refusedTimer.wardrobeDialog;
+        ClassicReadiness.rejectNextSchedule=true;
+        choose(chooser,1).tap();
+        check(chooser.showing && choose(chooser,1).enabled && refusedTimer.wardrobeRequest==null
+                && ClassicReadiness.last.cancelled && refusedTimer.errors==1,
+                "synchronous scheduling rejection reinstalled its dead ticket");
+        choose(chooser,1).tap();
+        check(refusedTimer.wardrobeRequest==ClassicReadiness.last && !ClassicReadiness.last.cancelled
+                && !choose(chooser,1).enabled, "a fresh attempt was blocked after the rejected deadline");
+        System.out.println("M124 exact Home switch preparation, duplicate taps, Back, failure and retry passed");
+    }
+
     public static void main(String[] args) throws IOException {
+        ownedRolePreparation();
         Context ctx=new Context();
         Disk disk=new Disk();
         ClassicWardrobe.Role active=role("active","Zeta"), second=role("second","Alpha"), third=role("third","Alpha");

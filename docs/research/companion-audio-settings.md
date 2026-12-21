@@ -99,6 +99,27 @@ toolbar Back, failed compare, explicit private commit and reopen. Android UI
 and accessibility, the actual Home first-frame transition and paired official
 2.7.6 verification are **NOT_RUN** for this change.
 
+#### Pending installed role switch
+
+**PROVISIONAL #11/#33, P9 → M122 → M124.** The original
+[installed-role presenter](../../reference/source/com/mimikko/servant/function/choose/b.java)
+shows a loading dialog before processing a selected installed role. The
+maintained Home chooser now stays open while its exact selected role is
+prepared. The chosen status says it is preparing; individual status
+actions cannot start duplicate work. Back erases the pending request,
+not the current role. Failure or timeout in the still-owned chooser
+restores the available choices for another explicit try. A late worker
+cannot use a closed or covered chooser to open Home.
+
+Only a focused chooser with a current, successfully staged replacement
+leaves through its existing My Assistant parent. The unchanged held Home
+first-frame transaction still decides the final commit. The dedicated
+M128 chooser, voice, appearance and stored selections are unchanged.
+The [targeted host regression](../../tests/ci/test_classic_role_chooser.py)
+includes the actual native chooser and Home preparation callbacks with
+controlled worker and Android signatures. Android focus timing, rendered
+frame, original audio and paired official 2.7.6 remain **NOT_RUN**.
+
 ### Native outfit color prompt (M122)
 
 **PROVISIONAL #11/#33.** [MyServantActivity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java)

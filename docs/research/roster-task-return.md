@@ -166,3 +166,49 @@ platform-control restoration, not the original skin, illustration or animation.
 The [host probe](../../tests/ci/test_schedule_form.py) exercises draft preview,
 retired picker results, cancel and single-write Save. Android IME, rendering,
 rotation and comparison against official 2.7.6 remain **NOT_RUN**.
+
+
+## M221 date and time picker return
+
+[Verified, L3 static] [ScheduleEditActivity.awY / awZ](../../reference/source/com/mimikko/schedule/activity/ScheduleEditActivity.java)
+opens separate bottom sheets seeded from the current draft. Time uses
+the [lr](../../archived/decoded/res/layout/lr.xml) pair with a colon between
+two noncyclic 150 dp wheels: 00–23 and 00–59. Date uses the
+[lp](../../archived/decoded/res/layout/lp.xml) year/month/day wheel and the
+current year through current year + 20. The
+[bkr factory](../../archived/decoded/smali_classes3/def/bkr.smali) fills their
+values; the date widget updates the day values when the year or month
+changes. The bottom [dialog](../../archived/decoded/smali_classes2/com/mimikko/schedule/view/a.smali)
+sets 300 dp height and the [lq container](../../archived/decoded/res/layout/lq.xml)
+places OK in the fixed order above the wheel. A sheet dismissal is not a
+form Save.
+
+[Provisional] Duty roster → New task → template, or tap an existing roster
+task. Time opens two native 24-hour number wheels regardless of the device's
+12-hour preference. Date for a one-time task uses three wheels, adjusts for
+short months and leap years, and keeps an existing out-of-frame year
+visible instead of changing an already saved date when opened. OK returns
+only that selection to the same draft and refreshes the form. Back or an
+outside tap leaves the draft unchanged; OK is blocked while a wheel
+reports touch-scroll or fling, or when its window is no longer current and
+focused. Returning still requires the existing explicit Save to update the
+journal. Generic untyped Planner reminders keep their usual Android clock
+and calendar. This adds no change to scheduling, date validation, time-zone
+handling, alarm modes, permissions, or the read-only Calendar.
+
+The maintained shell gives the 150 dp wheel area, bottom anchor and
+approximately 300 dp surface with short-window scrolling. Android's
+public NumberPicker wheel rows, fonts, drawing and adjustment animation
+are not the donor's five-curved-row renderer, exact snap timing or skin.
+English/Chinese headings and accessibility labels describe the actual
+controls. Installed rendering, multiwheel gesture timing, narrow screens,
+RTL, TalkBack and comparison against official 2.7.6 are **NOT_RUN**.
+
+[Verified, host] The [editor probe](../../tests/ci/test_schedule_form.py)
+uses the actual time/date callbacks invoked from the opened form. The old
+editor failed the template route while keeping the generic route. The
+[sheet probe](../../tests/ci/test_schedule_date_time_sheet.py) compiles and
+runs the full maintained class with UI doubles: hour/minute bounds, date
+range, leap and shorter-month clamping, multiwheel movement, lost focus,
+stale and dismissed callbacks, and one confirmed result. The existing
+form probe also checks preview, Cancel, and explicit one-time Save.

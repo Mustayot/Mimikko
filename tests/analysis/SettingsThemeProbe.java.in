@@ -38,7 +38,8 @@ final class SettingsThemeProbe {
     static final class Activity extends Context {
         static final int RESULT_OK = 1;
         int picker, picks, reads, notices;
-        boolean pickerUnavailable;
+        boolean pickerUnavailable, cancelBindingUnavailable;
+        AlertDialog lastQuestion;
         final Button apply = new Button(this);
         final TextView heading = new TextView(this);
         java.io.File files;
@@ -79,15 +80,31 @@ final class SettingsThemeProbe {
         }
     }
     static final class AlertDialog {
+        static final int BUTTON_POSITIVE = -1, BUTTON_NEGATIVE = -2;
         static final class Builder {
-            Builder(Activity owner) {}
+            final Activity owner;
+            java.util.function.BiConsumer<AlertDialog, Integer> positive;
+            Builder(Activity owner) { this.owner = owner; }
             Builder setMessage(int id) { return this; }
             Builder setNegativeButton(int id, java.util.function.BiConsumer<AlertDialog, Integer> click) { return this; }
-            Builder setPositiveButton(int id, java.util.function.BiConsumer<AlertDialog, Integer> click) { return this; }
-            void show() {}
+            Builder setPositiveButton(int id, java.util.function.BiConsumer<AlertDialog, Integer> click) {
+                positive = click;
+                return this;
+            }
+            AlertDialog create() {
+                AlertDialog modal = new AlertDialog(null, null);
+                modal.owner = owner;
+                modal.builderPositive = positive;
+                modal.visible = false;
+                return modal;
+            }
+            AlertDialog show() { AlertDialog modal = create(); modal.show(); return modal; }
         }
         final java.util.function.Consumer<SquareCrop> accept;
-        final java.util.function.Consumer<AlertDialog> dismissed;
+        java.util.function.Consumer<AlertDialog> dismissed;
+        java.util.function.BiConsumer<AlertDialog, Integer> builderPositive;
+        final Button positive = new Button(null), negative = new Button(null);
+        Activity owner;
         boolean visible = true;
         AlertDialog(java.util.function.Consumer<SquareCrop> accept,
                 java.util.function.Consumer<AlertDialog> dismissed) {
@@ -95,7 +112,27 @@ final class SettingsThemeProbe {
             this.dismissed = dismissed;
         }
         boolean isShowing() { return visible; }
-        void dismiss() { visible = false; dismissed.accept(this); }
+        void show() {
+            visible = true;
+            owner.lastQuestion = this;
+            // AlertController's default handler posts dismissal even with no negative listener.
+            negative.click = ignored -> Looper.MAIN.queue.add(this::dismiss);
+            negative.refuseClickBinding = owner.cancelBindingUnavailable;
+        }
+        Button getButton(int id) { return id == BUTTON_NEGATIVE ? negative : positive; }
+        void setOnDismissListener(java.util.function.Consumer<AlertDialog> listener) { dismissed = listener; }
+        void dismiss() {
+            if (!visible) return;
+            visible = false;
+            positive.attached = negative.attached = false;
+            if (dismissed != null) dismissed.accept(this);
+        }
+        // Queued callbacks can outlive their dialog. Do not make the double guard for the app.
+        void deliverPositive() {
+            if (positive.click != null) positive.click.accept(positive);
+            else if (builderPositive != null) builderPositive.accept(this, BUTTON_POSITIVE);
+        }
+        void deliverNegative() { negative.click.accept(negative); }
         void confirm() {
             accept.accept(SquareCrop.screen(800, 600, 1080, 2400).change(0, 0, -2, 0, 1, 0));
             dismiss();
@@ -202,7 +239,9 @@ final class SettingsThemeProbe {
         void setOnClickListener(java.util.function.Consumer<View> listener) { click = listener; }
         void setEnabled(boolean value) { enabled = value; }
         boolean isEnabled() { return enabled; }
-        boolean hasWindowFocus() { return attached; }
+        boolean focused = true;
+        boolean hasWindowFocus() { return attached && focused; }
+        boolean isShown() { return visibility == VISIBLE; }
         void setContentDescription(CharSequence s) { description = s.toString(); }
         void setSelected(boolean value) { selected = value; }
         boolean isSelected() { return selected; }
@@ -231,7 +270,12 @@ final class SettingsThemeProbe {
         void setGravity(int gravity) {}
     }
     static class Button extends TextView {
+        boolean refuseClickBinding;
         Button(Context owner) { super(owner); }
+        @Override void setOnClickListener(java.util.function.Consumer<View> listener) {
+            if (refuseClickBinding) throw new IllegalStateException("synthetic Cancel binding failure");
+            super.setOnClickListener(listener);
+        }
         void setBackgroundResource(int id) {}
         void setMinWidth(int width) {}
         void setMinHeight(int height) {}
@@ -290,6 +334,11 @@ final class SettingsThemeProbe {
             open.setEnabled(enabled);
             open.setOnClickListener(view -> edit.run());
             body.addView(open);
+            Button defaults = new Button(null);
+            defaults.setText(R.string.settings_theme_default);
+            defaults.setEnabled(enabled);
+            defaults.setOnClickListener(view -> reset.run());
+            body.addView(defaults);
         }
     }
 
@@ -314,7 +363,8 @@ $ACTUAL_PALETTE
         int action, previewVersion, color = -1, opacity = 79, blur = 0, notices, shellRepaints;
         int previewedRadius;
         boolean editing = true;
-        AlertDialog frame;
+        AlertDialog frame, defaultPrompt;
+        boolean closed;
 
         Panel(SettingsTheme store) throws IOException { this.store = store; saved = store.read(); }
         void render() { renderedPhase = phase; }
@@ -719,6 +769,81 @@ $SURFACE
         e.unchanged();
     }
 
+    static void defaultConfirmation(Path root) throws Exception {
+        RenderedEditor e = new RenderedEditor(root, 0);
+        check(e.panel.back(), "expected the current editor to return to its selector");
+        Button defaults = e.button(R.string.settings_theme_default);
+        defaults.tap();
+        AlertDialog canceled = e.owner.lastQuestion;
+        check(canceled != null && canceled.isShowing(), "Default did not require local confirmation");
+        // The positive input is already queued. Platform Cancel would enqueue dismissal behind it.
+        Looper.MAIN.queue.add(canceled::deliverPositive);
+        canceled.getButton(AlertDialog.BUTTON_NEGATIVE).tap();
+        runUi();
+        while (!Looper.MAIN.queue.isEmpty()) runUi();
+        check(!canceled.isShowing() && ForkJoinPool.work.isEmpty() && e.store.read().same(e.before),
+                "negative button left a reset authorized until posted dismissal");
+
+        defaults.tap();
+        AlertDialog back = e.owner.lastQuestion;
+        check(back != canceled && back.isShowing(), "Cancel did not restore Default action");
+        check(e.panel.back() && !back.isShowing(), "Back escaped the selector instead of closing its question");
+        back.deliverPositive();
+        check(ForkJoinPool.work.isEmpty() && e.store.read().same(e.before),
+                "late positive callback erased a custom theme after Back");
+
+        defaults.tap();
+        AlertDialog current = e.owner.lastQuestion;
+        defaults.tap();
+        check(e.owner.lastQuestion == current, "duplicate Default tap replaced the mounted confirmation");
+        canceled.deliverPositive();
+        canceled.deliverNegative();
+        current.getButton(AlertDialog.BUTTON_NEGATIVE).focused = false;
+        current.deliverNegative();
+        check(current.isShowing(), "an unfocused or retired Cancel closed the exact current prompt");
+        current.getButton(AlertDialog.BUTTON_NEGATIVE).focused = true;
+        current.getButton(AlertDialog.BUTTON_POSITIVE).focused = false;
+        current.deliverPositive();
+        check(current.isShowing() && ForkJoinPool.work.isEmpty() && e.store.read().same(e.before),
+                "an unfocused or retired confirmation reset the theme");
+        current.getButton(AlertDialog.BUTTON_POSITIVE).focused = true;
+        current.deliverPositive();
+        current.deliverPositive();
+        check(ForkJoinPool.work.size() == 1 && e.store.read().same(e.before),
+                "matching confirmation did not queue exactly one write");
+        runWorker();
+        runUi();
+        check(!e.store.read().custom() && e.repaintCount == 1 && !e.panel.editing,
+                "acknowledged explicit reset did not retain selector and restore Default");
+
+        RenderedEditor failedCancel = new RenderedEditor(Files.createDirectory(root.resolve("cancel-bind")), 0);
+        check(failedCancel.panel.back(), "expected selector before the failed Cancel setter");
+        failedCancel.owner.cancelBindingUnavailable = true;
+        failedCancel.button(R.string.settings_theme_default).tap();
+        AlertDialog unbound = failedCancel.owner.lastQuestion;
+        unbound.deliverPositive();
+        check(!unbound.isShowing() && failedCancel.owner.notices == 1 && ForkJoinPool.work.isEmpty()
+                        && failedCancel.store.read().same(failedCancel.before),
+                "failed Cancel binding left its confirmation live or changed saved pixels");
+        failedCancel.owner.cancelBindingUnavailable = false;
+        failedCancel.button(R.string.settings_theme_default).tap();
+        AlertDialog retry = failedCancel.owner.lastQuestion;
+        check(retry != unbound && retry.isShowing(), "failed Cancel binding poisoned a new confirmation");
+        retry.getButton(AlertDialog.BUTTON_NEGATIVE).tap();
+        check(!retry.isShowing() && ForkJoinPool.work.isEmpty()
+                        && failedCancel.store.read().same(failedCancel.before),
+                "current Cancel after a failed attempt did not retire or changed the theme");
+
+        RenderedEditor retiring = new RenderedEditor(Files.createDirectory(root.resolve("retiring")), 0);
+        check(retiring.panel.back(), "expected fresh selector");
+        retiring.button(R.string.settings_theme_default).tap();
+        AlertDialog stale = retiring.owner.lastQuestion;
+        retiring.panel.close();
+        stale.deliverPositive();
+        check(!stale.isShowing() && ForkJoinPool.work.isEmpty() && retiring.store.read().same(retiring.before),
+                "closing the owner left a modal or late reset");
+    }
+
     public static void main(String[] ignored) throws Exception {
         Path root = Files.createTempDirectory(java.nio.file.Paths.get("."), "theme");
         switch (ignored[0]) {
@@ -731,6 +856,7 @@ $SURFACE
             case "cancel_blur": cancelDuringBlurFailure(root); break;
             case "cancel_ordinary": ordinaryAndUnavailableChooser(root); break;
             case "cancel_stale": staleReplacement(root); break;
+            case "default_confirm": defaultConfirmation(root); break;
             default: throw new AssertionError("unknown check");
         }
         System.out.println("Settings theme: " + assertions + " controls passed");

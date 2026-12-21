@@ -174,3 +174,20 @@ and palette were exercised with deterministic executor, picker and decoder
 doubles for a concurrent blur failure, an ordinary cancel, a missing handler,
 and a retired replacement decode. Installed picker and Android focus are
 NOT_RUN.
+
+### Cancel a Default-theme reset
+
+[L3 static] [SelectedSkinActivity.fA](../../reference/source/com/mimikko/user/function/skin/SelectedSkinActivity.java)
+updates both marks from the actual selected mode. Resetting Default in
+this build keeps the separate local confirmation, an intentional safety
+adaptation because it discards the saved custom picture. Cancel and Back
+return to the same selector with its Custom mark and picture unchanged.
+Only the exact current visible, focused confirmation can submit a reset;
+a replaced, dismissed or retired question cannot queue a write. The
+existing local store and successful Default projection are unchanged.
+
+[Host callbacks](../../tests/ci/test_settings_theme.py) use the real
+selector and a disposable custom snapshot, covering Cancel, Back, late
+confirmation, re-entry, focus, duplicate activation and one explicit
+reset. The Android modal, its Back/focus behavior, bitmap rendering and
+paired official 2.7.6 are **NOT_RUN**.

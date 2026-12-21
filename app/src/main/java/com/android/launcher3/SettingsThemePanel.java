@@ -37,13 +37,13 @@ final class SettingsThemePanel {
     private byte[] photo;
     private Bitmap original, rendered;
     private int color, opacity, blur;
-    private boolean editing;
+    private boolean editing, closed;
     private int action, previewVersion, previewedRadius;
     private FrameLayout preview;
     private View accent;
     private final Button apply;
     private SettingsThemePalette palette;
-    private AlertDialog frame;
+    private AlertDialog frame, defaultPrompt;
     private final Runnable drawBlur = this::requestBlur;
 
     SettingsThemePanel(Activity owner, LinearLayout content, Runnable repaintShell) {
@@ -72,10 +72,14 @@ final class SettingsThemePanel {
     }
 
     private boolean owns(int ticket) {
-        return action == ticket && !owner.isFinishing() && !owner.isDestroyed();
+        return !closed && action == ticket && !owner.isFinishing() && !owner.isDestroyed();
     }
 
     boolean back() {
+        if (defaultPrompt != null) {
+            defaultPrompt.dismiss();
+            return true;
+        }
         if (phase == Phase.APPLYING) return true;
         if (!editing) return false;
         if (frame != null) {
@@ -94,7 +98,11 @@ final class SettingsThemePanel {
     }
 
     void close() {
+        closed = true;
         action++;
+        AlertDialog prompt = defaultPrompt;
+        defaultPrompt = null;
+        if (prompt != null) prompt.dismiss();
         if (frame != null) {
             frame.dismiss();
             frame = null;
@@ -162,7 +170,7 @@ final class SettingsThemePanel {
     }
 
     private void edit() {
-        if (phase != Phase.READY || saved == null || !owns(action)) return;
+        if (defaultPrompt != null || phase != Phase.READY || saved == null || !owns(action)) return;
         editing = true;
         color = saved.color;
         opacity = saved.custom() ? saved.opacity : 151;
@@ -176,14 +184,50 @@ final class SettingsThemePanel {
     }
 
     private void selectDefault() {
-        if (phase != Phase.READY || saved == null || !saved.custom() || !owns(action)) return;
+        if (editing || defaultPrompt != null || phase != Phase.READY || saved == null
+                || !saved.custom() || !owns(action)) return;
         int question = ++action;
-        new AlertDialog.Builder(owner).setMessage(R.string.settings_theme_default_confirm)
+        AlertDialog prompt = new AlertDialog.Builder(owner)
+                .setMessage(R.string.settings_theme_default_confirm)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.settings_theme_apply, (dialog, which) -> {
-                    if (owns(question)) commit(SettingsTheme.Snapshot.defaults(), null);
-                })
-                .show();
+                .setPositiveButton(R.string.settings_theme_apply, null).create();
+        defaultPrompt = prompt;
+        prompt.setOnDismissListener(dialog -> {
+            if (defaultPrompt == dialog) {
+                defaultPrompt = null;
+                action++;
+            }
+        });
+        try {
+            prompt.show();
+            if (defaultPrompt != prompt || !prompt.isShowing()) return;
+            prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+                if (!ownsDefaultAction(prompt, question, view)) return;
+                defaultPrompt = null;
+                prompt.dismiss();
+                commit(SettingsTheme.Snapshot.defaults(), null);
+            });
+            prompt.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(view -> {
+                if (!ownsDefaultAction(prompt, question, view)) return;
+                // AlertController's standard Cancel posts dismissal. Revoke this question now.
+                defaultPrompt = null;
+                action++;
+                prompt.dismiss();
+            });
+        } catch (RuntimeException unavailable) {
+            if (defaultPrompt == prompt) {
+                defaultPrompt = null;
+                action++;
+                if (prompt.isShowing()) prompt.dismiss();
+                toast(R.string.settings_theme_apply_failed);
+            }
+        }
+    }
+
+    private boolean ownsDefaultAction(AlertDialog prompt, int question, View view) {
+        return defaultPrompt == prompt && prompt.isShowing() && owns(question)
+                && view.isEnabled() && view.isAttachedToWindow()
+                && view.isShown() && view.hasWindowFocus();
     }
 
     private void pick() {

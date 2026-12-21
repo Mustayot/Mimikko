@@ -18,6 +18,7 @@ import android.widget.EditText;
 
 import com.android.launcher3.R;
 
+import java.text.Bidi;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -34,6 +35,10 @@ final class NoteField extends EditText {
         setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         setGravity(Gravity.TOP | Gravity.START);
+        // Start is relative to each paragraph, not the interface locale. The stored
+        // controls are physical left/center/right and are mapped per paragraph below.
+        setTextAlignment(TEXT_ALIGNMENT_TEXT_START);
+        setTextDirection(TEXT_DIRECTION_FIRST_STRONG_LTR);
         setBackgroundColor(0x00000000);
         setTextColor(NoteDocument.swatch(0));
         setTextSize(18);
@@ -186,15 +191,23 @@ final class NoteField extends EditText {
         for (int i = 0; i < draft.text.length(); ) {
             int newline = draft.text.indexOf('\n', i);
             int end = newline == -1 ? draft.text.length() : newline + 1;
-            int align = draft.block(line++);
-            if (align != NoteDocument.LEFT) {
-                Layout.Alignment direction = align == NoteDocument.CENTER
-                        ? Layout.Alignment.ALIGN_CENTER : Layout.Alignment.ALIGN_OPPOSITE;
+            Layout.Alignment direction = paragraphAlignment(draft.block(line++), draft.text, i, end);
+            if (direction != Layout.Alignment.ALIGN_NORMAL) {
                 apply(editable, new AlignmentSpan.Standard(direction), i, end);
             }
             i = end;
         }
         if (selectionChanged != null) selectionChanged.run();
+    }
+
+    private static Layout.Alignment paragraphAlignment(int alignment, String text, int start, int end) {
+        if (alignment == NoteDocument.CENTER) return Layout.Alignment.ALIGN_CENTER;
+        // Public AlignmentSpan values are relative. Preserve the donor's physical L/R
+        // without hidden enum constants or rewriting the note with bidi control characters.
+        boolean rightToLeft = !new Bidi(text.substring(start, end),
+                Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).baseIsLeftToRight();
+        boolean physicalRight = alignment == NoteDocument.RIGHT;
+        return physicalRight != rightToLeft ? Layout.Alignment.ALIGN_OPPOSITE : Layout.Alignment.ALIGN_NORMAL;
     }
 
     private void apply(Editable editable, Object span, int start, int end) {

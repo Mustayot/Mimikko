@@ -183,6 +183,20 @@ Color, size and alignment still apply through the existing field and save
 through the existing owner. The 48 dp targets, native text actions and existing protected dialog are
 adaptations. Original control icons remain NOT_IMPLEMENTED.
 
+### Physical paragraph alignment (M252)
+
+The bundled [editor JavaScript](../../archived/decoded/assets/note_edit/app.js)
+calls `justifyLeft`, `justifyCenter` and `justifyRight` and the
+[CSS](../../archived/decoded/assets/note_edit/app.css) sets physical
+`text-align:left/center/right`. The Android memo now binds those same
+physical settings per paragraph even when its base direction is RTL or
+differs from the surrounding interface. It allows Android to lay out glyphs
+bidirectionally; the fix changes anchors, not character order. Editing,
+splitting and reopening paragraphs retains the existing stored alignment.
+A trailing empty paragraph records the requested style and receives an
+alignment span when text is entered, without inserting visible or hidden
+characters. Native layout, caret motion and paired official 2.7.6 are NOT_RUN.
+
 ### Focus-owned formatting (M252)
 
 [Verified, L3 static] `f0` starts the function container hidden.

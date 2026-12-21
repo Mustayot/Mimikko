@@ -64,11 +64,11 @@ public class LocalBackupShelfTest {
         Files.write(dir.resolve("Broken.mmd"), new byte[]{0, 1});
         LocalBackupShelf.Entry damaged = record("Broken.mmd");
         LocalBackupShelf.Entry intact = record("Retain.mmd");
-        assertFalse(shelf().isRestorable(damaged));
-        assertTrue(shelf().isRestorable(intact));
+        assertEquals(0, shelf().availableSections(damaged));
+        assertEquals(DesktopSnapshot.HOME, shelf().availableSections(intact));
         shelf().remove(damaged);
         assertEquals(Arrays.asList("Retain.mmd"), shelf().list());
-        assertTrue(shelf().isRestorable(record("Retain.mmd")));
+        assertEquals(DesktopSnapshot.HOME, shelf().availableSections(record("Retain.mmd")));
         assertThrows(IOException.class, () -> shelf().remove(damaged));
     }
 

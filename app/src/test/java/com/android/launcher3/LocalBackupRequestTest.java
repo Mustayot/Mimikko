@@ -23,7 +23,10 @@ public class LocalBackupRequestTest {
         assertEquals(DesktopSnapshot.SETTINGS, first.sections);
         assertEquals("Family.MMD",
                 new LocalBackupRequest("Family.MMD", DesktopSnapshot.BOTH).documentTitle);
-        for (int invalid : new int[]{0, 4, 5, 7, 8, 255, -1}) {
+        int wallpaper = DesktopSnapshot.WALLPAPER;
+        assertEquals(wallpaper, new LocalBackupRequest("Wallpaper", wallpaper).sections);
+        for (int invalid : new int[]{0, wallpaper | DesktopSnapshot.HOME,
+                wallpaper | DesktopSnapshot.SETTINGS, wallpaper | DesktopSnapshot.BOTH, 8, 255, -1}) {
             assertThrows(IllegalArgumentException.class, () -> new LocalBackupRequest("Backup", invalid));
         }
     }

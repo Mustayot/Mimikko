@@ -133,3 +133,29 @@ inflates [i9](../../archived/decoded/res/layout/i9.xml): a 308 × 308 dp centere
 
 
 [Verified, host] Three focused groups checked static donor linkage, the actual modal against synthetic window and view owners, normal square and narrow/short-window fitting, Edit and backdrop delivery, loss of focus, retiring the overlay, and restoring the prior native window. Both existing Old Quick Menu groups passed unchanged. The two production modal/layout classes compile against Android SDK 35. This does not establish installed window/input behavior or paired rendering.
+
+
+## First-use help in the New menu
+
+The [L3 container](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/ShortcutMenuContainer.java)
+separates the ordinary long-press hint (akX) from the editor's rearrange/replace tip (akY, akR).
+Entering Edit (akN) retires the first hint. Only the second hint's close affordance retires the second.
+The [source preferences](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.java)
+OR independent bits 1 and 2. The [i9 layout](../../archived/decoded/res/layout/i9.xml) supplies the
+13 sp captions and a separate close target for the editor hint. This is static v19 evidence, not a
+paired official interaction.
+
+The ordinary New menu displays the hint above the retained accessible Edit button only when
+there is a tile to long-press and room for a usable row. Reading it, resizing, opening Old or
+viewing the Settings preview does not write. Entering the focused New editor retires that prompt,
+not its independent help below the edit grid. That help explains dragging to reorder and tapping
+to replace; its Dismiss tip action affects only help, not any shortcut, draft or order. The two
+flags are stored in local reconstruction preferences. The accessible buttons and no-animation
+hint presentation remain adaptations; the original shake, styling and exact spacing are not claimed.
+
+[Host checks](../../tests/ci/test_shortcut_edit_tips.py) compile the actual menu entry, editor
+dismissal and preference branches. They cover two new owners reading the same store, unfocused or
+covered routes, malformed private flags, repeat clicks, exact Chinese label resolution and Old.
+The [window checks](../../tests/ci/test_new_shortcut_modal.py) exercise the actual normal modal,
+withdrawing the caption on a short window and restoring it before it is consumed. On-device UI,
+process-cold disk writes, TalkBack and comparison against 2.7.6 remain **NOT_RUN**.

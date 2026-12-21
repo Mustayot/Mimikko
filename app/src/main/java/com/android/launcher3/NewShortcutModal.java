@@ -40,8 +40,12 @@ final class NewShortcutModal {
 
     boolean active() { return window != null; }
 
-    void show(Window target) {
-        if (active() || target == null) return;
+    void show(Window target, boolean showTip) {
+        if (target == null) return;
+        if (active()) {
+            if (target == window) overlay.showTip(showTip);
+            return;
+        }
         View container = target.findViewById(android.R.id.content);
         if (!(container instanceof ViewGroup)) return;
         ViewGroup parent = (ViewGroup) container;
@@ -54,6 +58,7 @@ final class NewShortcutModal {
             formerParent.removeView(empty);
             overlay = new Overlay(formerParent.getContext());
         }
+        overlay.showTip(showTip);
         WindowManager.LayoutParams before = target.getAttributes();
         oldWidth = before.width;
         oldHeight = before.height;
@@ -101,6 +106,8 @@ final class NewShortcutModal {
     private final class Overlay extends ViewGroup {
         private final FrameLayout board;
         private final Button editButton;
+        private final TextView tip;
+        private boolean tipRequested;
         private NewShortcutBounds bounds;
 
         Overlay(Context context) {
@@ -127,14 +134,41 @@ final class NewShortcutModal {
             editButton.setMinHeight(dp(48));
             editButton.setOnClickListener(view -> { if (owns(view)) edit.run(); });
             addView(editButton, new LayoutParams(-2, -2));
+            tip = new TextView(context);
+            tip.setText(R.string.shortcut_pool_enter_hint);
+            tip.setTextColor(Color.WHITE);
+            tip.setTextSize(13);
+            tip.setGravity(Gravity.CENTER);
+            tip.setVisibility(View.GONE);
+            addView(tip, new LayoutParams(-2, -2));
+        }
+
+        void showTip(boolean show) {
+            if (tipRequested == show) return;
+            tipRequested = show;
+            tip.setVisibility(show ? View.VISIBLE : View.GONE);
         }
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             int width = MeasureSpec.getSize(widthSpec), height = MeasureSpec.getSize(heightSpec);
             editButton.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST),
                     MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
-            bounds = NewShortcutBounds.fit(width, height, editButton.getMeasuredHeight(),
+            int tipHeight = 0;
+            if (tipRequested) {
+                tip.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST),
+                        MeasureSpec.makeMeasureSpec(Math.max(0, height - editButton.getMeasuredHeight()),
+                                MeasureSpec.AT_MOST));
+                tipHeight = tip.getMeasuredHeight();
+            }
+            bounds = NewShortcutBounds.fit(width, height, editButton.getMeasuredHeight() + tipHeight,
                     getResources().getDisplayMetrics().density);
+            if (tipRequested) {
+                // Keep an actionable row and Edit ahead of an optional caption on short windows.
+                boolean fits = bounds.size >= dp(48) + 2 * (dp(5) / 2);
+                tip.setVisibility(fits ? View.VISIBLE : View.GONE);
+                if (!fits) bounds = NewShortcutBounds.fit(width, height, editButton.getMeasuredHeight(),
+                        getResources().getDisplayMetrics().density);
+            }
             if (grid.getNumColumns() != bounds.columns) grid.setNumColumns(bounds.columns);
             int side = MeasureSpec.makeMeasureSpec(bounds.size, MeasureSpec.EXACTLY);
             board.measure(side, side);
@@ -147,8 +181,14 @@ final class NewShortcutModal {
             board.layout(x, bounds.top, x + bounds.size, bounds.top + bounds.size);
             int editWidth = editButton.getMeasuredWidth();
             int editX = (width - editWidth) / 2;
-            editButton.layout(editX, bounds.editTop, editX + editWidth,
-                    bounds.editTop + editButton.getMeasuredHeight());
+            int editTop = bounds.editTop;
+            if (tip.getVisibility() == View.VISIBLE) {
+                int tipWidth = tip.getMeasuredWidth();
+                int tipX = (width - tipWidth) / 2;
+                tip.layout(tipX, editTop, tipX + tipWidth, editTop + tip.getMeasuredHeight());
+                editTop += tip.getMeasuredHeight();
+            }
+            editButton.layout(editX, editTop, editX + editWidth, editTop + editButton.getMeasuredHeight());
         }
 
         private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }

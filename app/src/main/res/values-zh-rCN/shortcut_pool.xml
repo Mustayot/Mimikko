@@ -18,7 +18,9 @@
     <string name="shortcut_pool_replace_slot">替换%1$s</string>
     <string name="shortcut_pool_no_replacement">暂无可用于替换的快捷项。</string>
     <string name="shortcut_pool_changed">快捷项已变化，请重新打开选择列表。</string>
-    <string name="shortcut_pool_drag_hint">长按快捷项可拖动。选中快捷项可查看更多选项。</string>
+    <string name="shortcut_pool_enter_hint">长按进入编辑模式</string>
+    <string name="shortcut_pool_drag_hint">拖动卡片可调整顺序\n点击卡片可替换快捷应用哦</string>
+    <string name="shortcut_pool_hide_hint">关闭提示</string>
     <string name="shortcut_pool_reorder_changed">快捷项已变化，请重新排序。</string>
     <string name="shortcut_pool_wallpaper">兽耳壁纸</string>
 </resources>

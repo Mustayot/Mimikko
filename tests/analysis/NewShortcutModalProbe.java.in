@@ -30,10 +30,10 @@ final class NewShortcutModalProbe {
         int[] calls = {0,0};
         NewShortcutModal modal = new NewShortcutModal(original, grid, empty,
                 () -> calls[0]++, () -> calls[1]++);
-        modal.show(null);
+        modal.show(null, true);
         check(!modal.active() && original.getChildCount() == 2, "null owner moved old children");
-        modal.show(window);
-        modal.show(window);
+        modal.show(window, true);
+        modal.show(window, true);
         ViewGroup layer = (ViewGroup) host.getChildAt(1);
         WindowManager.LayoutParams area = window.getAttributes();
         check(area.width == -1 && area.height == -1 && area.dimAmount == .6f
@@ -42,6 +42,16 @@ final class NewShortcutModalProbe {
         check(host.getChildCount() == 2 && original.getVisibility() == View.INVISIBLE
                 && original.getChildCount() == 0 && grid.requested, "board and initial focus");
         View edit = layer.getChildAt(1);
+        View hint = layer.getChildAt(2);
+        check(hint.getVisibility() == View.VISIBLE && hint.click == null, "first-use caption is not inert");
+        layer.measure(390, 110);
+        check(hint.getVisibility() == View.GONE && layer.getChildAt(0).getMeasuredHeight() >= 48,
+                "optional hint displaced the only actionable row");
+        layer.measure(390, 600);
+        check(hint.getVisibility() == View.VISIBLE, "larger window did not restore the unconsumed hint");
+        modal.show(window, false);
+        check(hint.getVisibility() == View.GONE && edit.getVisibility() == View.VISIBLE,
+                "retiring the caption removed the accessible Edit route");
         edit.focus = false;
         edit.click.accept(edit);
         check(calls[0] == 0, "unfocused edit accepted");
@@ -57,7 +67,7 @@ final class NewShortcutModalProbe {
                 && area.width == 319 && area.height == 371 && area.dimAmount == .30f
                 && area.flags == 0 && host.background == background, "dialog wasn't fully restored");
         grid.setVisibility(View.INVISIBLE);
-        modal.show(window);
+        modal.show(window, false);
         check(edit.requested && host.getChildCount() == 2, "empty board lacks Edit focus");
         modal.hide();
         modal.hide();

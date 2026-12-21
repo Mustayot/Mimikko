@@ -175,8 +175,11 @@ final class HomeMenuDialog extends AlertDialog {
     }
 
     private void syncNewModal() {
-        if (version == HomeMenuVersion.SHORTCUT && !closing && editor == null) newModal.show(getWindow());
-        else newModal.hide();
+        if (version == HomeMenuVersion.SHORTCUT && !closing && editor == null) {
+            newModal.show(getWindow(), !pinned.isEmpty() && prefs.needsTip(HomeMenuPreferences.Tip.ENTER_EDIT));
+        } else {
+            newModal.hide();
+        }
     }
 
     private void openItem(View view, int index) {
@@ -334,7 +337,8 @@ final class HomeMenuDialog extends AlertDialog {
     }
 
     private boolean openEditor() {
-        if (closing || version != HomeMenuVersion.SHORTCUT) return false;
+        if (closing || version != HomeMenuVersion.SHORTCUT || !isShowing() || getWindow() == null
+                || !getWindow().getDecorView().hasWindowFocus()) return false;
         if (editor != null) return true;
         stopWaitingForLayout();
         tiles.cancel();
@@ -343,6 +347,7 @@ final class HomeMenuDialog extends AlertDialog {
         normal.setVisibility(View.GONE);
         editor = new HomeShortcutEditor(this, content, shortcuts, this::leaveEditor, this::openEditorSettings);
         editor.show();
+        prefs.retireTip(HomeMenuPreferences.Tip.ENTER_EDIT);
         return true;
     }
 

@@ -55,7 +55,7 @@ class NewShortcutModalTest(unittest.TestCase):
                     public static class attr { public static final int borderlessButtonStyle = 2; }
                 }""",
                 "StringR.java": """package com.android.launcher3; final class R {
-                    static class string { static final int shortcut_pool_edit = 3; }
+                    static class string { static final int shortcut_pool_edit = 3, shortcut_pool_enter_hint = 4; }
                 }""",
                 "Context.java": """package android.content; public class Context {}""",
                 "Resources.java": """package android.content.res;
@@ -76,7 +76,7 @@ class NewShortcutModalTest(unittest.TestCase):
                     import android.graphics.drawable.Drawable;
                     import java.util.function.Consumer;
                     public class View {
-                        public static final int INVISIBLE=4, VISIBLE=0, OVER_SCROLL_NEVER=2,
+                        public static final int INVISIBLE=4, GONE=8, VISIBLE=0, OVER_SCROLL_NEVER=2,
                                 IMPORTANT_FOR_ACCESSIBILITY_NO=2;
                         final Context context;
                         ViewGroup parent;
@@ -171,10 +171,15 @@ class NewShortcutModalTest(unittest.TestCase):
                 }""",
                 "TextView.java": """package android.widget; public class TextView extends android.view.View {
                     public TextView(android.content.Context c){ super(c); }
+                    protected void onMeasure(int w,int h){ setMeasuredDimension(Math.min(w,150), Math.min(h,18)); }
                     public void setTextColor(int color){}
+                    public void setText(int id){}
+                    public void setTextSize(float sp){}
+                    public void setGravity(int gravity){}
                 }""",
                 "Button.java": """package android.widget; public class Button extends TextView {
                     public Button(android.content.Context c,Object attrs,int style){ super(c); }
+                    protected void onMeasure(int w,int h){ setMeasuredDimension(Math.min(w,100), Math.min(h,48)); }
                     public void setText(int id){}
                     public void setMinHeight(int n){}
                 }""",

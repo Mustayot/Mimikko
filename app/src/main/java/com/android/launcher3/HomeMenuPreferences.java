@@ -6,6 +6,13 @@ import android.content.SharedPreferences;
 final class HomeMenuPreferences {
     private static final String SPEED = "home.menu.speed.v1";
     private static final String LABELS = "home.menu.labels.v1";
+    // Private flags for the two New editor tips; never import or modify the archived store.
+    private static final String TIPS = "home.menu.edit-tips.v1";
+    enum Tip {
+        ENTER_EDIT(1), ARRANGE(2);
+        final int bit;
+        Tip(int bit) { this.bit = bit; }
+    }
     private final SharedPreferences prefs;
 
     HomeMenuPreferences(SharedPreferences prefs) {
@@ -18,6 +25,24 @@ final class HomeMenuPreferences {
 
     boolean hasShortcutOptions() {
         return version() == HomeMenuVersion.SHORTCUT;
+    }
+
+    private int seenTips() {
+        try {
+            return prefs.getInt(TIPS, 0);
+        } catch (ClassCastException invalid) {
+            return 0;
+        }
+    }
+
+    boolean needsTip(Tip tip) {
+        return hasShortcutOptions() && (seenTips() & tip.bit) == 0;
+    }
+
+    void retireTip(Tip tip) {
+        if (!hasShortcutOptions()) return;
+        int old = seenTips();
+        if ((old & tip.bit) == 0) prefs.edit().putInt(TIPS, old | tip.bit).apply();
     }
 
     boolean showsLabels() {

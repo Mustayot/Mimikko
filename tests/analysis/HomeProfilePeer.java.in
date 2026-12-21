@@ -1,0 +1,61 @@
+package org.mimikko.launcher.companion;
+
+import android.content.SharedPreferences;
+import android.view.View;
+
+/** Only Android/renderer seams; Home's exact projection and admission predicates are inserted. */
+public final class HomeProfilePeer extends View implements ClassicWardrobeEntry {
+    private static final String OMIT = "test_only_omit";
+    private static final class BuildConfig { static final boolean DEBUG = true; }
+    private static final class Playback {
+        final Playback session = this;
+        boolean closed;
+        boolean closed() { return closed; }
+    }
+    private static final class ClassicAttachment {
+        final Playback playback = new Playback();
+        final ClassicReadiness.Snapshot snapshot;
+        ClassicAttachment(ClassicReadiness.Snapshot snapshot) { this.snapshot = snapshot; }
+    }
+
+    private ClassicAttachment classic;
+    private final SharedPreferences settings;
+    public boolean resumed = true, disposed;
+
+    public HomeProfilePeer(SharedPreferences settings) { this.settings = settings; }
+
+    public static ClassicReadiness.Snapshot prepared(String name) {
+        return new ClassicReadiness.Snapshot(new ClassicWardrobe.Binding(name));
+    }
+
+    public void bindAdmitted(ClassicReadiness.Snapshot snapshot) { classic = new ClassicAttachment(snapshot); }
+    public void closePlayback() { classic.playback.closed = true; }
+    public void setDebugOmitted() { settings.edit().putBoolean(OMIT, true).apply(); }
+
+    @Override public boolean openAppearance(Row row, Owner owner) { return false; }
+    @Override public void closeAppearance(Owner owner) {}
+
+    // EXACT_HOME_PROFILE
+}
+
+final class ClassicWardrobe {
+    static final class Binding {
+        private final String name;
+        Binding(String name) { this.name = name; }
+        String currentLabel(ClassicWardrobeEntry.Row row) {
+            switch (row) {
+                case ASSISTANT: return name;
+                case OUTFIT: return "Current dress";
+                case COLOR: return "Ink";
+                case LANGUAGE: return "Japanese";
+                case SALUTATION: return "Default salutation";
+                default: return null;
+            }
+        }
+        Binding voiceProfile() { return this; }
+        final int level = 3;
+        java.util.List<Binding> voices(ClassicWardrobeEntry.Row row) {
+            return java.util.Collections.singletonList(this);
+        }
+    }
+}

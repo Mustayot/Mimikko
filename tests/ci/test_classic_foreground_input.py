@@ -31,6 +31,11 @@ class ClassicForegroundInputTest(unittest.TestCase):
             "public void bind(", "public boolean onTouchEvent(", "private boolean sampleTouch(",
             "private boolean dispatch(", "void bindRehearsalInput(", "private boolean rehearsalCanTrack(",
             "private boolean canSampleInput(", "private boolean acceptsInputReaction(", "private boolean confirmTap(")))
+        probe = probe.replace("// ACCESSIBILITY_METHODS", "\n".join(method(surface, start)
+                              for start in ("public void onInitializeAccessibilityNodeInfo(",
+                                            "public boolean performAccessibilityAction(",
+                                            "private ClassicGesture.Hit currentForegroundFace(")
+                              if start in surface))
         probe = probe.replace("// PLAYBACK_METHODS", "\n".join(method(playback, start) for start in (
             "boolean isForegroundPage(", "boolean canTrackPose(", "boolean touchable(")))
         probe += "\n" + gesture[gesture.index("final class ClassicGesture"):]

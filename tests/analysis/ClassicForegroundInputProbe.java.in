@@ -120,18 +120,101 @@ class ClassicForegroundInputProbe {
         trial.target.revoked = true;
         check(!trial.confirmed(new MotionEvent(0, 260)) && accepted[0] == 1,
                 "retired window confirmed trial");
+        accessibleFace();
         System.out.println("foreground/Home gesture controls passed");
     }
 
-    private static ClassicFrame faceAt(float x) {
-        return new ClassicFrame(new ClassicHitAreas(List.of(
-                ClassicHitAreas.Region.fromVertices(ClassicHitAreas.TAP, "tap_face", 400, 400,
-                        new float[]{x - 2, 18, x + 2, 22}))),
+    private static void accessibleFace() {
+        Surface page = open(true, true);
+        page.target.frame = faceAt(220);
+        int action = R.id.classic_foreground_face_action;
+        AccessibilityNodeInfo node = new AccessibilityNodeInfo();
+        page.onInitializeAccessibilityNodeInfo(node);
+        check(node.action == action && node.label.equals("Tap companion face"),
+                "qualified foreground face has no named accessibility action");
+        check(page.performAccessibilityAction(action, null) && page.playback.count == 1 && page.click,
+                "named face activation missed the normal one-tap dispatch");
+        check(!page.performAccessibilityAction(action, null) && page.playback.count == 1,
+                "a consumed node activation replayed");
+        check("Companion".equals(page.description) && "tap_face".equals(page.playback.lastAction),
+                "foreground node was not named or activated a different reaction");
+
+        page.onInitializeAccessibilityNodeInfo(new AccessibilityNodeInfo());
+        page.target.frame = faceAt(270);
+        check(page.performAccessibilityAction(action, null) && page.playback.count == 2
+                && Math.abs(page.playback.x - 270) < .001f,
+                "live face action used the old pose coordinate");
+        page.onInitializeAccessibilityNodeInfo(new AccessibilityNodeInfo());
+        page.playback.swapBeforeHit = orderedAt(270, ClassicHitAreas.TAP, "tap_body");
+        check(!page.performAccessibilityAction(action, null) && page.playback.count == 2,
+                "new non-face action at the old point bypassed the normal first-hit check");
+
+        page.target.frame = faceAt(210);
+        page.onInitializeAccessibilityNodeInfo(new AccessibilityNodeInfo());
+        page.target.windowTag = new Object();
+        check(!page.performAccessibilityAction(action, null) && page.playback.count == 2,
+                "a still-live view's old offer followed its replaced surface window");
+        page.onInitializeAccessibilityNodeInfo(new AccessibilityNodeInfo());
+        page.target.frame = null;
+        check(!page.performAccessibilityAction(action, null) && page.playback.count == 2,
+                "missing latest geometry consumed stale face bounds");
+
+        page.target.frame = faceAt(220);
+        page.onInitializeAccessibilityNodeInfo(new AccessibilityNodeInfo());
+        page.focused = false;
+        check(!page.performAccessibilityAction(action, null) && page.playback.count == 2,
+                "covered foreground action delivered a touch");
+        page.focused = true;
+        page.onInitializeAccessibilityNodeInfo(new AccessibilityNodeInfo());
+        page.allowed = false;
+        check(!page.performAccessibilityAction(action, null) && page.playback.count == 2,
+                "changed touch permission was not checked at act time");
+
+        page.allowed = true;
+        page.holdPresentation = true;
+        assertFaceUnavailable(page);
+        page.holdPresentation = false;
+        page.showing = false;
+        assertFaceUnavailable(page);
+        page.showing = true;
+        page.target.frame = orderedAt(220, ClassicHitAreas.FLICK, "flick_face");
+        assertFaceUnavailable(page);
+        page.target.frame = faceAt(450);
+        assertFaceUnavailable(page);
+        page.target.frame = faceAt(220);
+        page.playback.performer.active = false;
+        assertFaceUnavailable(page);
+        page.playback.performer.active = true;
+        stroke(page, MotionEvent.ACTION_DOWN, 220);
+        assertFaceUnavailable(page);
+        check(page.playback.count == 2, "accessibility probes dispatched extra gestures");
+        Surface home = open(false, true);
+        home.target.frame = faceAt(220);
+        assertFaceUnavailable(home);
+        check(home.description == null, "nonforeground figure acquired an unrelated label");
+    }
+
+    private static void assertFaceUnavailable(Surface page) {
+        AccessibilityNodeInfo none = new AccessibilityNodeInfo();
+        page.onInitializeAccessibilityNodeInfo(none);
+        check(none.action == 0 && !page.performAccessibilityAction(R.id.classic_foreground_face_action, null),
+                "uncertain face or unavailable owner advertised an accessibility action");
+    }
+
+    private static ClassicFrame faceAt(float x) { return orderedAt(x, 0, null); }
+
+    private static ClassicFrame orderedAt(float x, int leadKind, String leadAction) {
+        float[] points = {x - 2, 18, x + 2, 22};
+        ClassicHitAreas.Region face = ClassicHitAreas.Region.fromVertices(
+                ClassicHitAreas.TAP, "tap_face", 400, 400, points);
+        List<ClassicHitAreas.Region> ordered = leadAction == null ? List.of(face)
+                : List.of(ClassicHitAreas.Region.fromVertices(leadKind, leadAction, 400, 400, points), face);
+        return new ClassicFrame(new ClassicHitAreas(ordered),
                 new float[]{.005f, 0, 0, 0, 0, -.005f, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1}, 400, 400);
     }
 }
 
-class Surface {
+class Surface extends AccessibleView {
     // The Android listener calls this same method after the detector's confirmation.
     boolean confirmed(MotionEvent event) { return confirmTap(event); }
     final Detector taps = new Detector();
@@ -163,7 +246,9 @@ class Surface {
         stroke = null; singleTap = null; holdPosted = false; rehearsalDownTime = -1;
     }
     boolean performClick() { click = true; return true; }
+    private ClassicGesture.Hit faceAccessibilityOffer;
     // SURFACE_METHODS
+    // ACCESSIBILITY_METHODS
 }
 
 class ClassicHomePlayback {
@@ -171,8 +256,21 @@ class ClassicHomePlayback {
     BooleanSupplier canTouch;
     ClassicPerformer performer = new ClassicPerformer();
     int count; float x;
+    String lastAction;
+    ClassicFrame swapBeforeHit;
     boolean usesL3Activities() { return home != null; }
-    boolean hit(ClassicGesture.Hit hit) { count++; x = hit.x; return true; }
+    boolean hit(ClassicGesture.Hit hit) {
+        if (swapBeforeHit != null) {
+            hit.presentation.frame = swapBeforeHit;
+            swapBeforeHit = null;
+        }
+        String action = hit.action(hit.presentation);
+        if (action == null) return false;
+        lastAction = action;
+        count++;
+        x = hit.x;
+        return true;
+    }
     // PLAYBACK_METHODS
 }
 
@@ -183,7 +281,12 @@ class ClassicPerformer {
     static class Presentation {
         boolean revoked, match = true;
         ClassicFrame frame;
-        BooleanSupplier lease() { return () -> !revoked; }
+        ClassicFrame currentHitFrame(){ return revoked ? null : frame; }
+        Object windowTag = new Object();
+        BooleanSupplier lease() {
+            Object exact = windowTag;
+            return () -> !revoked && exact == windowTag;
+        }
         boolean canTrack(float x, float y) { return !revoked; }
         boolean acceptsTap(float x, float y) { return true; }
         String actionAt(int kind, float x, float y) { return frame == null ? (match ? "fixture" : null) : frame.actionAt(kind, x, y); }
@@ -221,3 +324,29 @@ class Position {
 }
 class Scene { LookPoint point; }
 class LookPoint {}
+
+class AccessibleView {
+    String description;
+    boolean showing = true;
+    boolean isShown() { return showing; }
+    AccessibleView getContext() { return this; }
+    CharSequence getText(int resource) { return resource == R.string.classic_foreground_face_action
+            ? "Tap companion face" : "Companion"; }
+    void setContentDescription(CharSequence label) { description = label.toString(); }
+    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {}
+    public boolean performAccessibilityAction(int action, Bundle args) { return false; }
+}
+class AccessibilityNodeInfo {
+    int action = 0;
+    String label;
+    static class AccessibilityAction {
+        final int id; final CharSequence label;
+        AccessibilityAction(int id, CharSequence label){ this.id=id; this.label=label; }
+    }
+    void addAction(AccessibilityAction added) { action=added.id; label=added.label.toString(); }
+}
+class Bundle {}
+class R {
+    static class id { static final int classic_foreground_face_action=101; }
+    static class string { static final int classic_foreground_face_action=102, classic_foreground_figure=103; }
+}

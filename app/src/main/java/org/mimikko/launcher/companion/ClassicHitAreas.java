@@ -6,6 +6,7 @@ import java.util.List;
 final class ClassicHitAreas {
     static final int TAP = 1;
     static final int FLICK = 2;
+    static final String FACE_TAP = "tap_face";
 
     static final class Region {
         private final int gesture;
@@ -49,6 +50,23 @@ final class ClassicHitAreas {
 
     ClassicHitAreas(List<Region> ordered) {
         this.ordered = ordered.toArray(new Region[0]);
+    }
+
+    interface CenterQuery<T> {
+        T at(double modelX, double modelY);
+    }
+
+    <T> T firstFaceCenter(CenterQuery<T> visible) {
+        for (Region region : ordered) {
+            if (region == null || region.gesture != TAP || !FACE_TAP.equals(region.action)
+                    || region.left >= region.right || region.top >= region.bottom) continue;
+            // Use the donor's actual hit rectangle. Do not guess at a face from
+            // the whole viewport or a different reaction region.
+            T point = visible.at(((double) region.left + region.right) / 2,
+                    ((double) region.top + region.bottom) / 2);
+            if (point != null) return point;
+        }
+        return null;
     }
 
     /**

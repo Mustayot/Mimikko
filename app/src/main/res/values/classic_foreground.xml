@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="classic_home_companion" type="id" />
+    <item name="classic_foreground_face_action" type="id" />
+    <string name="classic_foreground_figure">Companion</string>
+    <string name="classic_foreground_face_action">Tap the companion’s face</string>
 </resources>

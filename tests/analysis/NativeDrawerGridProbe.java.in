@@ -52,10 +52,35 @@ final class NativeDrawerGridProbe {
             static final class attr { static final int textColorPrimary = 1; }
         }
     }
+    static final class R {
+        static final class id { static final int apps_list_view = 100; }
+        static final class dimen {
+            static final int drawer_section_start_gutter = 101, drawer_section_end_gutter = 102;
+        }
+    }
+    record Rect(int bottom) {}
     static class ViewGroup extends View { static class LayoutParams {} }
     static class View {
         static final int LAYOUT_DIRECTION_RTL = 1, IMPORTANT_FOR_ACCESSIBILITY_NO = 2;
-        int top, paddingTop, importance;
+        int top, paddingTop, paddingBottom, importance, direction;
+        int firstPadding, secondPadding;
+        boolean relativePadding;
+        void setPadding(int left, int top, int right, int bottom) {
+            putPadding(left, top, right, bottom, false);
+        }
+        void setPaddingRelative(int start, int top, int end, int bottom) {
+            putPadding(start, top, end, bottom, true);
+        }
+        void putPadding(int first, int top, int second, int bottom, boolean relative) {
+            firstPadding = first; secondPadding = second; paddingTop = top;
+            paddingBottom = bottom; relativePadding = relative;
+        }
+        boolean rtl() { return direction == LAYOUT_DIRECTION_RTL; }
+        int getPaddingLeft() { return relativePadding && rtl() ? secondPadding : firstPadding; }
+        int getPaddingRight() { return relativePadding && rtl() ? firstPadding : secondPadding; }
+        int getPaddingStart() { return rtl() ? getPaddingRight() : getPaddingLeft(); }
+        int getPaddingEnd() { return rtl() ? getPaddingLeft() : getPaddingRight(); }
+        int getPaddingBottom() { return paddingBottom; }
         float translationY;
         Object tag;
         ViewGroup.LayoutParams params;
@@ -69,7 +94,7 @@ final class NativeDrawerGridProbe {
     static final class BubbleTextView extends View {
         BubbleTextView(AppInfo app, int top) { tag = app; this.top = top; }
     }
-    static final class RecyclerView {
+    static class RecyclerView extends View {
         static final class State {}
         static final class Recycler {}
         static class ItemDecoration {
@@ -77,8 +102,6 @@ final class NativeDrawerGridProbe {
         }
         final List<View> children = new ArrayList<>();
         final Map<View,Integer> positions = new IdentityHashMap<>();
-        int direction;
-        int getPaddingStart() { return 24; }
         int getLayoutDirection() { return direction; }
         int getWidth() { return 120; }
         int getHeight() { return 100; }
@@ -86,6 +109,22 @@ final class NativeDrawerGridProbe {
         View getChildAt(int index) { return children.get(index); }
         int getChildAdapterPosition(View child) { return positions.getOrDefault(child, -1); }
         void add(View child, int position) { children.add(child); positions.put(child, position); }
+    }
+    static final class AllAppsRecyclerView extends RecyclerView {
+        final Resources resources = new Resources();
+        Resources getResources() { return resources; }
+$GUTTER_METHODS
+    }
+    static final class DrawerContainer {
+        final AllAppsRecyclerView mAppsRecyclerView;
+        final View mSectionRail = new View();
+        DrawerContainer(AllAppsRecyclerView drawer) { mAppsRecyclerView = drawer; }
+        void bindDecoration() {
+$ENABLE_GUTTER
+        }
+        void setInsets(Rect insets) {
+$INSET_DRAWER
+        }
     }
     static final class Canvas {
         record Label(String text, float x, float y) {}
@@ -113,11 +152,31 @@ final class NativeDrawerGridProbe {
     static final class Launcher extends Context {
         final DeviceProfile profile = new DeviceProfile();
         DeviceProfile getDeviceProfile() { return profile; }
+        View layoutTarget;
+        View findViewById(int id) { check(id == R.id.apps_list_view, "only the drawer ID"); return layoutTarget; }
         Resources getResources() { return new Resources(); }
         TypedArray obtainStyledAttributes(int[] attrs) { return new TypedArray(); }
     }
-    static final class DeviceProfile { int allAppsIconSizePx = 20; }
-    static final class Resources { Object getDisplayMetrics() { return new Object(); } }
+    static final class DeviceProfile {
+        int allAppsIconSizePx = 20, desiredWorkspaceLeftRightMarginPx = 12;
+        int cellLayoutPaddingLeftRightPx = 7;
+        void layout(Launcher launcher) {
+$LAYOUT_DRAWER
+        }
+    }
+    static final class Resources {
+        float density = 1;
+        Object getDisplayMetrics() { return new Object(); }
+        int getDimensionPixelSize(int resId) {
+            float dp = switch (resId) {
+                case R.dimen.drawer_section_start_gutter -> $RESOURCE_START;
+                case R.dimen.drawer_section_end_gutter -> $RESOURCE_END;
+                default -> throw new AssertionError("unexpected dimension");
+            };
+            check(dp >= 0, "missing drawer padding resource");
+            return Math.round(dp * density);
+        }
+    }
     static final class TypedValue {
         static final int COMPLEX_UNIT_SP = 2;
         static float applyDimension(int units, float value, Object metrics) { return value; }
@@ -256,10 +315,63 @@ $OFFSET
         check(n == columns.length, "catalog icon cardinality changed");
     }
 
+    static void verifyInsets(View view, int left, int top, int right, int bottom, String stage) {
+        var actual = List.of(view.getPaddingLeft(), view.getPaddingTop(), view.getPaddingRight(),
+                view.getPaddingBottom());
+        check(actual.equals(List.of(left, top, right, bottom)), stage + " got " + actual);
+    }
+
+    static AllAppsRecyclerView verifiedDrawer(Launcher launcher) {
+        var view = new AllAppsRecyclerView();
+        // Inflate horizontal values from the real applied layout, if the layout specifies any.
+        view.setPaddingRelative(Math.round($XML_START), 3, Math.round($XML_END), 5);
+        var container = new DrawerContainer(view);
+        container.bindDecoration();
+        launcher.layoutTarget = view;
+        launcher.profile.layout(launcher);
+        verifyInsets(view, 24, 3, 8, 5, "first DeviceProfile layout must preserve the classic gutter");
+        container.setInsets(new Rect(17));
+        launcher.profile.desiredWorkspaceLeftRightMarginPx = 32;
+        launcher.profile.layout(launcher);
+        verifyInsets(view, 24, 3, 8, 17, "inset and repeat LTR layout");
+        view.direction = View.LAYOUT_DIRECTION_RTL;
+        verifyInsets(view, 8, 3, 24, 17, "RTL change must mirror without rerunning layout");
+        launcher.profile.layout(launcher);
+        container.setInsets(new Rect(9));
+        verifyInsets(view, 8, 3, 24, 9, "RTL layout and bottom inset must preserve relative padding");
+        view.direction = 0;
+        launcher.profile.layout(launcher);
+        verifyInsets(view, 24, 3, 8, 9, "RTL to LTR with repeat layout");
+        view.resources.density = 1.5f;
+        launcher.profile.layout(launcher);
+        verifyInsets(view, 36, 3, 12, 9, "gutter is dp, not px");
+        view.resources.density = 1;
+        launcher.profile.layout(launcher);
+        return view;
+    }
+
+    static void nonClassicPaddingUnchanged() {
+        var launcher = new Launcher();
+        var stock = new AllAppsRecyclerView();
+        launcher.layoutTarget = stock;
+        stock.setPadding(1, 3, 2, 5);
+        launcher.profile.layout(launcher);
+        verifyInsets(stock, 19, 3, 19, 5, "unowned stock recycler remains symmetric");
+        new DrawerContainer(stock).setInsets(new Rect(9));
+        verifyInsets(stock, 19, 3, 19, 9, "unowned stock recycler keeps original inset routing");
+        var alternate = new View();
+        launcher.layoutTarget = alternate;
+        alternate.setPadding(4, 11, 7, 6);
+        launcher.profile.layout(launcher);
+        verifyInsets(alternate, 19, 11, 19, 6, "plain alternate view keeps stock layout");
+    }
+
     static void headingAndAccessibility(AlphabeticalAppsList model) {
-        var list = new RecyclerView();
+        var launcher = new Launcher();
+        var list = verifiedDrawer(launcher);
+        nonClassicPaddingUnchanged();
         var state = new RecyclerView.State();
-        var decoration = new DrawerGridSectionDecoration(model, new Launcher());
+        var decoration = new DrawerGridSectionDecoration(model, launcher);
         var first = model.mFastScrollerSections.get(0).fastScrollToItem;
         var next = model.mFastScrollerSections.get(1).fastScrollToItem;
         var heading = new BubbleTextView(first.appInfo, 20);

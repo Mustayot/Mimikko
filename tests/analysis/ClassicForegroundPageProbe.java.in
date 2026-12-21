@@ -69,7 +69,7 @@ final class ClassicForegroundPageProbe {
             ClassicReadiness.writes = 0;
             ClassicReadiness.refuseWrite = false;
             ClassicReadiness.current = new ClassicReadiness.Snapshot(binding);
-            ready.snapshot = ClassicReadiness.current;
+            ready.accept(ClassicReadiness.current);
             home.widget=ready;
             home.focus=true;
         }
@@ -134,13 +134,14 @@ final class ClassicForegroundPageProbe {
         check(!current.touch.getAsBoolean() && current.active.getAsBoolean(), "touch policy split lost");
         f.page.preferences.show = false;
         f.page.preferences.changed();
-        check(current.surface.released == 1 && f.mount.children.isEmpty(), "hidden policy left stale foreground");
+        check(current.surface.released == 0 && f.mount.children.size() == 1
+                && current.active.getAsBoolean(), "desktop preference killed the dedicated viewport");
         f.page.preferences.show = true;
         f.page.preferences.changed();
         ClassicHomePlayback third = ClassicHomePlayback.last;
         ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
         f.visit.onPreDraw();
-        check(third.surface.released == 1 && f.binding.calls == 3 && f.mount.children.isEmpty(),
+        check(third.surface.released == 1 && f.binding.calls == 2 && f.mount.children.isEmpty(),
                 "stale Home snapshot admitted or replaced foreground");
         f.done();
         check(f.mount.observer.listener == null && f.page.preferences.listener == null, "destroy leaked listeners");
@@ -236,6 +237,55 @@ final class ClassicForegroundPageProbe {
         back.done();
     }
 
+    private static void desktopHideKeepsDedicatedEntry() {
+        Fixture f = new Fixture();
+        f.ready.settings.show = false;
+        f.page.preferences.show = false;
+        check(!f.ready.hasClassicWardrobe(), "hidden Home became a wardrobe origin");
+        f.open(true);
+        check(f.token != null, "desktop hide prevented a proved dedicated Assistant offer");
+        f.present();
+        ClassicHomePlayback page = ClassicHomePlayback.last;
+        check(f.binding.calls == 1 && f.fallback.visibility == View.VISIBLE && !page.view.accessible(),
+                "dedicated owner skipped its held window proof");
+        page.presented.accept(() -> true);
+        check(f.fallback.visibility == View.GONE && page.active.getAsBoolean()
+                && f.visit.profileEntry().currentProfile() != null && !f.ready.hasClassicWardrobe(),
+                "dedicated window was not independent of the hidden Home setting");
+        f.cover();
+        check(page.surface.released == 1, "hidden Home widened the dedicated lease when covered");
+        f.present();
+        check(f.binding.calls == 2 && f.fallback.visibility == View.VISIBLE,
+                "same live visit re-entered without its own frame");
+        ClassicHomePlayback last = ClassicHomePlayback.last;
+        last.presented.accept(() -> true);
+        f.done();
+        f.open(true); f.present();
+        check(f.token != null && f.binding.calls == 3 && f.fallback.visibility == View.VISIBLE,
+                "a new dedicated visit could not reopen the same proved hidden Home binding");
+        f.done();
+
+        Fixture refused = new Fixture();
+        refused.ready.settings.show = false;
+        refused.ready.classic = null; // Prepared snapshot alone is not a shown attachment.
+        check(ClassicForeground.offer(refused.home) == null, "hidden prepared-only Home granted a role");
+        refused.ready.accept(ClassicReadiness.current);
+        refused.ready.classic.playback.session.closed = true;
+        check(ClassicForeground.offer(refused.home) == null, "closed Home renderer granted a role");
+        refused.ready.classic.playback.session.closed = false;
+        refused.ready.settings.omit = true;
+        check(ClassicForeground.offer(refused.home) == null, "debug omission granted a role");
+        refused.ready.settings.omit = false;
+        refused.ready.resumed = false;
+        check(ClassicForeground.offer(refused.home) == null, "paused Home granted a role");
+        refused.ready.resumed = true;
+        refused.home.focus = false;
+        check(ClassicForeground.offer(refused.home) == null, "covered normal entry granted a role");
+        refused.home.focus = true;
+        ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
+        check(ClassicForeground.offer(refused.home) == null, "obsolete binding granted a role");
+    }
+
     private static void profileProjection() {
         Fixture active = new Fixture();
         active.open(true);
@@ -255,7 +305,7 @@ final class ClassicForegroundPageProbe {
         check(active.mount.children.isEmpty() && profile.currentProfile() != null,
                 "My Assistant covering the viewport lost its own committed role");
         active.page.preferences.show = false;
-        check(profile.currentProfile() == null, "hidden role leaked a live profile");
+        check(profile.currentProfile() != null, "desktop preference erased the dedicated profile");
         active.page.preferences.show = true;
         active.cover();
         check(profile.currentProfile() == null, "stopped activity retained the profile");
@@ -452,6 +502,7 @@ final class ClassicForegroundPageProbe {
 
     public static void main(String... args) {
         placement();
+        desktopHideKeepsDedicatedEntry();
         lifecycle();
         invalidAndDeadline();
         replacementFrames();
@@ -477,14 +528,34 @@ class Activity {
     boolean isDestroyed() { return destroyed; }
     String getString(int id) { return "user message"; }
 }
+class BuildConfig { static final boolean DEBUG=true; }
 class HomeCompanion extends View {
+    static final String OMIT="omit";
+    static final class ClassicAttachment {
+        final ClassicReadiness.Snapshot snapshot;
+        final Playback playback=new Playback();
+        ClassicAttachment(ClassicReadiness.Snapshot snapshot){this.snapshot=snapshot;}
+    }
+    static final class Playback {
+        final Session session=new Session();
+    }
+    static final class Session {
+        boolean closed;
+        boolean closed(){return closed;}
+    }
     ClassicReadiness.Snapshot snapshot;
-    ClassicReadiness.Snapshot presentedForegroundRole() { return snapshot; }
+    ClassicAttachment classic;
+    final SharedPreferences settings=new SharedPreferences();
+    boolean disposed, resumed=true;
+    boolean showCharacter(){return settings.show;}
+    void accept(ClassicReadiness.Snapshot proof){snapshot=proof;classic=new ClassicAttachment(proof);}
+    // HOME OFFER
 }
 class SharedPreferences {
     interface OnSharedPreferenceChangeListener { void changed(SharedPreferences prefs,String key); }
     OnSharedPreferenceChangeListener listener;
-    boolean show=true, touch=true;
+    boolean show=true, touch=true, omit;
+    boolean getBoolean(String name,boolean fallback){return omit;}
     void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l){ listener=l; }
     void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l){ if(listener==l) listener=null; }
     void changed() { if(listener!=null) listener.changed(this,null); }

@@ -50,6 +50,16 @@ class ClassicForegroundPageTest(unittest.TestCase):
             java = (COM / (name + ".java")).read_text(encoding="utf-8")
             code = java[java.index("class " + name):]
             probe += "\n" + ("final " if name != "ClassicForeground" else "") + code
+        home = (COM / "HomeCompanion.java").read_text(encoding="utf-8")
+        methods = []
+        for signature in ("private boolean canPrepareClassic()", "private boolean originalHomeOwner()",
+                          "private ClassicReadiness.Snapshot admittedOriginalAttachment()",
+                          "public boolean hasClassicWardrobe()", "ClassicReadiness.Snapshot presentedForegroundRole()"):
+            if signature not in home:
+                continue
+            start = home.index(signature)
+            methods.append(home[start:home.index("\n    }", start) + len("\n    }")])
+        probe = probe.replace("// HOME OFFER", "\n".join(methods))
         entry = (COM / "ClassicWardrobeEntry.java").read_text(encoding="utf-8")
         probe += "\n" + entry[entry.index("interface ClassicWardrobeEntry"):]
         with tempfile.TemporaryDirectory(prefix="mimikko-m128-owner-") as scratch:

@@ -19,6 +19,28 @@ A previously drawn surface can be lost without leaving M128. When its proof expi
 
 The [foreground owner probe](../../tests/analysis/ClassicForegroundPageProbe.java.in) exercises loss after acceptance, a valid replacement, a second loss with no frame, and leaving/returning during the wait. These are synthetic lifecycle callbacks; installed Android surface loss, accessibility and paired 2.7.6 remain **NOT_RUN**.
 
+## Desktop display and the dedicated Assistant
+
+The original M123 Desktop display preference is read by the Home
+[ServantViewProxy](../../reference/source/def/ServantViewProxy.java#L115-L176).
+The separate [M128 Activity](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java#L61-L69)
+mounts type 1 and does not use that Home display setting.
+
+In this port, hiding the desktop character still stops Home input, graphics
+and role preparation. The normal floating Assistant entry can use an
+already admitted current original attachment from the same live Home
+owner. The dedicated viewport must prove its own frame on each owned
+window, whether the desktop is shown or hidden; the shared touch and
+voice gates and focus/background/retirement checks are unchanged. A cold
+hidden Home with no proved attachment, debug omission, a missing original,
+a closed renderer or an obsolete selection cannot supply the foreground role.
+This does not make prepared-only or fixture data eligible.
+
+The host driver composes the real Home offer with the dedicated owner and
+checks hide → open → cover/return → exit/reopen, along with the negative
+owners. Installed Android display/audio and official 2.7.6 parity are
+**NOT_RUN**.
+
 ## My Assistant profile and Settings return
 
 The original [ServantPageActivity.aE](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java)

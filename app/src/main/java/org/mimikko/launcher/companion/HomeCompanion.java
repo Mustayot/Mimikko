@@ -623,10 +623,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         // A row click requests the existing trial; only the eligible first frame can commit it.
         showWardrobeDialog(ClassicWardrobeColorSheet.create(getContext(), rows, checked,
                 (shown, choice) -> {
-                    if (!ownsWardrobeDialog(shown)) return false;
-                    if (hasClassicWardrobe() && base == classic.snapshot) selectClassic(base, choice);
-                    // Only this owned sheet closes, even if Home lost the catalog before the tap.
-                    return true;
+                    return ownsWardrobeDialog(shown) && hasClassicWardrobe()
+                            && base == classic.snapshot && base.wardrobe() == binding
+                            && (wardrobeOrigin == null || workspace.getCurrentPage() == wardrobeOriginPage)
+                            && selectClassic(base, choice);
                 }));
     }
 

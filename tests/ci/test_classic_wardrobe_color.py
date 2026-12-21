@@ -121,7 +121,13 @@ import android.content.Context;
 import android.widget.CheckedTextView;
 import java.util.*;
 class ColorProbe {
-    static class ClassicReadiness { static class Snapshot {} }
+    static class ClassicReadiness {
+        static class Snapshot {
+            final ClassicWardrobe.Binding wardrobe;
+            Snapshot(ClassicWardrobe.Binding wardrobe) { this.wardrobe=wardrobe; }
+            ClassicWardrobe.Binding wardrobe() { return wardrobe; }
+        }
+    }
     static class ClassicWardrobe {
         static class Look {}
         static class Binding {
@@ -139,31 +145,63 @@ class ColorProbe {
     static class Home {
         AlertDialog shown;
         ClassicWardrobe.Choice selection;
-        boolean owned=true, qualified=true;
-        static class Session { ClassicReadiness.Snapshot snapshot=new ClassicReadiness.Snapshot(); }
+        boolean owned=true, qualified=true, admit=false;
+        int requests;
+        Object wardrobeOrigin=new Object();
+        final int wardrobeOriginPage=3;
+        static class Workspace {
+            int page=3;
+            int getCurrentPage() { return page; }
+        }
+        final Workspace workspace=new Workspace();
+        static class Session { ClassicReadiness.Snapshot snapshot; }
         final Session classic=new Session();
         Context getContext() { return new Context(); }
         void showWardrobeDialog(AlertDialog dialog) { shown=dialog; shown.shown=true; }
         boolean ownsWardrobeDialog(android.content.DialogInterface d) { return owned && shown==d; }
         boolean hasClassicWardrobe() { return qualified; }
-        void selectClassic(ClassicReadiness.Snapshot s,ClassicWardrobe.Choice c) { selection=c; }
+        boolean selectClassic(ClassicReadiness.Snapshot s,ClassicWardrobe.Choice c) {
+            requests++;
+            if (!admit) return false;
+            selection=c;
+            return true;
+        }
         /* PRODUCTION ENTRY */
     }
     static void check(boolean ok, String why) { if (!ok) throw new AssertionError(why); }
+    static void preflightRefusal(Home home, String why) {
+        home.shown.click(0);
+        check(home.shown.list.checked==1 && home.requests==0 && home.shown.shown,why);
+    }
     public static void main(String[] args) {
         Home home=new Home();
         ClassicWardrobe.Choice first=new ClassicWardrobe.Choice(0xff223344);
         ClassicWardrobe.Choice second=new ClassicWardrobe.Choice(0xff334455);
         List<ClassicWardrobe.Choice> palette=Arrays.asList(first,second);
         ClassicWardrobe.Binding current=new ClassicWardrobe.Binding(second.look);
-        home.openColors(home.classic.snapshot,current,palette);
+        ClassicReadiness.Snapshot base=new ClassicReadiness.Snapshot(current);
+        home.classic.snapshot=base;
+        home.openColors(base,current,palette);
         check(home.shown.list.checked==1,"Home must project the exact committed appearance");
         home.owned=false;
-        home.shown.click(0);
-        check(home.shown.list.checked==1 && home.selection==null,"stale Home owner");
+        preflightRefusal(home,"stale Home owner");
         home.owned=true;
+        home.qualified=false;
+        preflightRefusal(home,"lost qualification");
+        home.qualified=true;
+        home.classic.snapshot=new ClassicReadiness.Snapshot(current);
+        preflightRefusal(home,"replaced catalog");
+        home.classic.snapshot=base;
+        home.workspace.page=4;
+        preflightRefusal(home,"left source page");
+        home.workspace.page=3;
         home.shown.click(0);
-        check(home.selection==first && !home.shown.shown,"real Home route did not hand off exact row");
+        check(home.requests==1 && home.selection==null && home.shown.shown && home.shown.list.checked==1,
+                "false admission closed the owned sheet or changed its mark");
+        home.admit=true;
+        home.shown.click(0);
+        check(home.requests==2 && home.selection==first && !home.shown.shown,
+                "real Home route did not hand off exact row");
 
         Object a = new Object(), b = new Object(), c = new Object();
         List<ClassicWardrobeColorSheet.Row<Object>> rows = new ArrayList<>(Arrays.asList(

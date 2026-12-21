@@ -87,6 +87,54 @@ public final class ClassicRenderLoopTest {
         assertEquals(5, delays.size());
     }
 
+    @Test public void confirmedTapUsesLatestPoseAfterUiStallWithoutReplayingOldHitRegions() {
+        int[] drawn = {0};
+        start(first, new Scene("moving") {
+            @Override public ClassicFrame draw() {
+                int x = (++drawn[0] == 1) ? 1 : 10;
+                return new ClassicFrame(new ClassicHitAreas(Collections.singletonList(
+                        ClassicHitAreas.Region.fromVertices(ClassicHitAreas.TAP, "tap_face", 16, 16,
+                                new float[] {x, 2, x + 2, 4}))),
+                        new float[] {.125f, 0, 0, 0, 0, -.125f, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1},
+                        16, 16);
+            }
+        });
+        drain(gl); drain(ui);
+        ClassicGesture old = ClassicGesture.begin(first, 2, 3, 8);
+        ClassicGesture.Hit tap = old.up(first);
+        assertEquals("tap_face", tap.action(first));
+        // Start a new delivery with the face still at the old point. While UI confirmation
+        // waits behind that delivery, GL swaps later poses with the face at its new point.
+        drawn[0] = 0;
+        frames.remove().run();
+        ui.add(() -> {
+            assertNull(tap.action(first));
+            assertEquals("tap_face", first.actionAt(ClassicHitAreas.TAP, 11, 3));
+        });
+        for (int i = 0; i < 64; i++) frames.remove().run();
+        int queued = ui.size();
+        drain(ui);
+        assertEquals(2, queued); // One geometry callback plus the independent confirmation.
+    }
+
+    @Test public void noHitFrameInvalidatesPendingGeometryAndNextLiveFrameCanPublish() {
+        boolean[] touchable = {true};
+        start(first, new Scene("moving") {
+            @Override public ClassicFrame draw() { return touchable[0] ? super.draw() : null; }
+        });
+        drain(gl);
+        touchable[0] = false;
+        frames.remove().run();
+        ui.remove().run();
+        assertNull(loop.inputWindow(first));
+        assertFalse(first.acceptsTap(2, 3));
+        assertTrue(ui.isEmpty());
+        touchable[0] = true;
+        frames.remove().run(); drain(ui);
+        assertTrue(first.acceptsTap(2, 3));
+        assertNotNull(loop.inputWindow(first));
+    }
+
     @Test public void inboundHomeOwnsOnlyContextAndRejectsRetiredCommands() {
         start(first, new Scene("a"));
         drain(gl);

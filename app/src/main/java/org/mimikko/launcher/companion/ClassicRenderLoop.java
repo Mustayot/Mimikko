@@ -1,5 +1,6 @@
 package org.mimikko.launcher.companion;
 
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -86,12 +87,23 @@ final class ClassicRenderLoop {
         });
     }
 
+    private static final class SwappedPose {
+        final ClassicFrame frame; // Null is a real publication removing hit geometry.
+        final boolean masked;
+
+        SwappedPose(ClassicFrame frame, boolean masked) {
+            this.frame = frame;
+            this.masked = masked;
+        }
+    }
+
     private final class Run implements Runnable {
         final ClassicPerformer.Presentation target;
         final Scene scene;
         final Consumer<Scene> restore;
         final Consumer<BooleanSupplier> onError;
         final BooleanSupplier liveWindow = this::live;
+        final AtomicReference<SwappedPose> pendingPose = new AtomicReference<>();
         volatile boolean held;
         boolean published, inputReady; // UI only
 
@@ -119,14 +131,11 @@ final class ClassicRenderLoop {
                 // Read before publishing. If the UI accepts immediately, accept() alone schedules
                 // the follow-up frame; no autonomous GL work may invalidate the sealed trial.
                 boolean sealed = held;
-                // Publish on UI so a concurrent resize/pause cannot be undone by this draw.
-                ui.accept(() -> {
-                    if (live()) {
-                        published = true;
-                        inputReady = !sealed && frame != null;
-                        target.present(frame, liveWindow);
-                    }
-                });
+                // An input confirmation waiting on the UI must not see a backlog of old hit areas.
+                // The first swap posts a delivery; later swaps replace only its geometry.
+                if (pendingPose.getAndSet(new SwappedPose(frame, sealed)) == null) {
+                    ui.accept(this::deliverPose);
+                }
                 // L3 Live2dRenderer waits only the remainder of a 16 ms frame. Even
                 // an overrun posts one queued frame, never a synchronous catch-up loop.
                 if (!sealed && live()) {
@@ -136,6 +145,16 @@ final class ClassicRenderLoop {
             } catch (RuntimeException | LinkageError failure) {
                 fail();
             }
+        }
+
+        private void deliverPose() {
+            // Clearing before the callback lets a concurrent draw queue the next delivery,
+            // including when presentation synchronously accepts a held trial or retires this run.
+            SwappedPose pose = pendingPose.getAndSet(null);
+            if (!live()) return;
+            published = true;
+            inputReady = !pose.masked && pose.frame != null;
+            target.present(pose.frame, liveWindow);
         }
 
         private volatile boolean failed;

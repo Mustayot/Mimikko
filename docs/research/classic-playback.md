@@ -19,6 +19,21 @@
 
 [Host tests](../../app/src/test/java/org/mimikko/launcher/companion/ClassicPerformerTest.java) use synthetic schedules, frame, output and clock: accepted-hit preemption, muted lip/body continuity, night wake, stale callbacks and release. [Projection cases](../../app/src/test/java/org/mimikko/launcher/companion/ClassicFrameTest.java) exercise a rotated non-square view, perspective division, clipped planes and geometry retained after the source matrix changes. Android loader, decoder, focus, visual presentation and official paired timing remain NOT_RUN locally. Check off-thread failure before attachment, slow prepare and seek, denial, stale completion during replacement, Home transitions and surface reconstruction on a qualified target.
 
+## Touch confirmation during a UI stall
+
+L3 [Live2dView.onSingleTapConfirmed](../../reference/source/com/mimikko/live2d/view/Live2dView.java)
+asks the [manager](../../reference/source/com/mimikko/live2d/view/a.java) to hit-test its current
+model, not to replay old poses. The qualified Classic renderer now keeps only the latest
+completed swap's hit geometry waiting for the UI per window. If the face moves or the
+newest frame has no geometry, a queued confirmation no longer triggers the old face.
+This does not skip a graphics draw, shorten an action, or change flicks captured on MOVE.
+A held transparent trial still requires its own acceptance and unmasked publication.
+
+[Host render-loop regressions](../../app/src/test/java/org/mimikko/launcher/companion/ClassicRenderLoopTest.java)
+interleave delayed UI confirmation with moving or absent synthetic face geometry. This
+checks swap-to-input delivery, not what frame a physical compositor presented or whether
+an original motion/voice played. Android latency, paired 2.7.6 and real assets: NOT_RUN.
+
 ## Ended speech on a replacement window
 
 **PROVISIONAL #11; same-order surface recreation.** The [L3 sound dispatch](../../reference/source/com/mimikko/servant/utils/g.java#L718) issues the recording for the selected order; Android focus, the media player and a replacement texture are separate lifetimes in the local adapter. For a qualified voice, losing *only* the texture may re-seek the unfinished recording at the original body/lip clock. Receiving a negative focus notification, focus denial, decoder error callback or natural completion ends that speech order even if another texture appears before the action deadline. The next admitted order can use the same recording. Stale callbacks from a superseded player do not retire its replacement. This is a local playback lifecycle correction, not an observed L1 focus policy.

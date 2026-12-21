@@ -1,6 +1,6 @@
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Objects;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.Executor;
 
 final class FeedbackPhotoOwnerProbe {
     static class Uri {
@@ -17,83 +17,281 @@ final class FeedbackPhotoOwnerProbe {
         ClipData getClipData() { return clip; }
     }
     static class ClipData {
-        final int count;
-        final Uri uri;
-        ClipData(int count, Uri uri) { this.count = count; this.uri = uri; }
-        int getItemCount() { return count; }
-        ClipData getItemAt(int ignored) { return this; }
-        Uri getUri() { return uri; }
+        final Uri[] items;
+        ClipData(Uri... items) { this.items = items; }
+        int getItemCount() { return items.length; }
+        ClipData getItemAt(int which) { return new ClipData(items[which]); }
+        Uri getUri() { return items[0]; }
     }
     static class CancellationSignal {
         boolean canceled;
-        void cancel() { canceled = true; }
+        void cancel() { canceled=true; }
+        boolean isCanceled() { return canceled; }
+        void throwIfCanceled() { if (canceled) throw new IllegalStateException("stopped"); }
     }
-    static class Bitmap {}
+    static class Bitmap {
+        static final List<Bitmap> made=new ArrayList<>();
+        static boolean failScaling;
+        final int width,height;
+        int recycleCalls;
+        Bitmap() { this(1280,960); }
+        Bitmap(int width,int height) { this.width=width; this.height=height; made.add(this); }
+        void recycle() { recycleCalls++; }
+        boolean isRecycled() { return recycleCalls != 0; }
+        int getWidth() { return width; }
+        int getHeight() { return height; }
+        static Bitmap createScaledBitmap(Bitmap input,int width,int height,boolean smooth) {
+            if (failScaling) throw new IllegalStateException("synthetic scaling failure");
+            return new Bitmap(width,height);
+        }
+    }
+    static class PhotoActivity {
+        static Runnable afterAlloc;
+        static int edge=1280;
+        static Bitmap decode(InputStream input) throws IOException {
+            if (input.read()<0) throw new IOException("empty fixture");
+            Bitmap decoded = new Bitmap(edge, Math.min(960, edge));
+            if (afterAlloc!=null) afterAlloc.run();
+            return decoded;
+        }
+    }
+    static class AssetFileDescriptor implements AutoCloseable {
+        InputStream createInputStream() { return new ByteArrayInputStream(new byte[]{42}); }
+        public void close() {}
+    }
+    static class Resolver {
+        final List<Uri> calls=new ArrayList<>();
+        Uri unreadable;
+        Runnable duringOpen;
+        AssetFileDescriptor openAssetFileDescriptor(Uri source, String mode, CancellationSignal signal)
+                throws IOException {
+            check("r".equals(mode) && !signal.isCanceled(), "non-current or writing descriptor");
+            calls.add(source);
+            if (duringOpen!=null) duringOpen.run();
+            if (source==unreadable) throw new IOException("unreadable fixture");
+            return new AssetFileDescriptor();
+        }
+    }
     static class R {
-        static class string { static int feedback_pick_failed; }
+        static class string { static int feedback_pick_failed = 1, feedback_pick_limit = 2; }
     }
     static class Parent {
         void onActivityResult(int request, int result, Intent data) {}
     }
-    static class PhotoSession {
-        $SINGLE
-    }
+    static final class TooManyPhotos extends IllegalArgumentException { }
     static class Screen extends Parent {
-        static final int PICK = 207, PHOTO_LIMIT = 5, RESULT_OK = -1;
-        boolean resumed = true, picking, destroyed, finishing;
+        static final int PHOTO_LIMIT=5, PREVIEW_EDGE=768, RESULT_OK=-1;
+        boolean resumed=true, destroyed, finishing;
         final Map<Uri, Bitmap> photos = new LinkedHashMap<>();
-        Uri pendingPhoto;
-        CancellationSignal read;
-        int failures, attempts;
+        List<Uri> pendingPhotos;
+        int pickRequest,pickCapacity,lastFailure;
+        PhotoRead read;
+        final Resolver resolver=new Resolver();
+        final Queue<Runnable> workers=new ArrayDeque<>(), ui=new ArrayDeque<>();
+        final Executor READS=workers::add;
         boolean isFinishing() { return finishing; }
         boolean isDestroyed() { return destroyed; }
         String getPackageName() { return "org.mimikko.launcher"; }
         void displayPhotos() {}
-        void message(int t) { failures++; }
-        void preparePhoto() { if (alive() && pendingPhoto != null) attempts++; }
+        void message(int t) { lastFailure=t; }
+        Resolver getContentResolver() { return resolver; }
+        void runOnUiThread(Runnable callback) { ui.add(callback); }
+        void begin(int request,int capacity) { pickRequest=request; pickCapacity=capacity; }
+        void drain() {
+            while (!workers.isEmpty()) workers.remove().run();
+            while (!ui.isEmpty()) ui.remove().run();
+        }
+        void pause() { resumed=false; stopRead(); }
         $ROUTES
     }
-    static void check(boolean good) { if (!good) throw new AssertionError(); }
+    static void check(boolean good,String detail) { if (!good) throw new AssertionError(detail); }
+    static Uri still() { return new Uri("content","offline.fixture"); }
 
+    static void duplicateMarker() {
+        Screen owner = new Screen();
+        Uri kept=still(), a=still(), b=still();
+        Bitmap displayed=new Bitmap();
+        owner.photos.put(kept,displayed);
+        owner.begin(211,4);
+        owner.onActivityResult(211,-1,new Intent(a,new ClipData(a,b,a)));
+        check(owner.lastFailure==R.string.feedback_pick_failed && owner.workers.isEmpty()
+                && owner.photos.get(kept)==displayed && !displayed.isRecycled(),
+                "a duplicate ClipData selection admitted a partial batch");
+        owner.lastFailure=0;
+        owner.begin(212,4);
+        owner.onActivityResult(212,-1,new Intent(null,new ClipData(a,kept)));
+        check(owner.lastFailure==R.string.feedback_pick_failed && owner.workers.isEmpty()
+                && owner.photos.size()==1 && owner.photos.get(kept)==displayed,
+                "an already shown URI admitted a different new attachment");
+        owner.begin(213,4);
+        owner.onActivityResult(213,-1,new Intent(a,new ClipData(a,b)));
+        owner.drain();
+        check(new ArrayList<>(owner.photos.keySet()).equals(Arrays.asList(kept,a,b))
+                && !displayed.isRecycled(),"matching direct data is redundant, not a selected duplicate");
+    }
+    static void disposeMarker() {
+        Screen owner=new Screen();
+        Uri kept=still(), a=still(), bad=still();
+        Bitmap displayed=new Bitmap();
+        owner.photos.put(kept,displayed);
+        Bitmap.made.clear();
+        owner.resolver.unreadable=bad;
+        owner.begin(221,4);
+        owner.onActivityResult(221,-1,new Intent(null,new ClipData(a,bad)));
+        owner.drain();
+        check(owner.photos.get(kept)==displayed && owner.photos.size()==1 && !displayed.isRecycled(),
+                "failed batch altered the grid or recycled a visible image");
+        check(Bitmap.made.size()==2 && Bitmap.made.stream().allMatch(b -> b.recycleCalls==1),
+                "failed batch leaked its unpublished preview or scaled source");
+
+        // A decoded offer waiting in the main queue is still unowned after pause.
+        Bitmap.made.clear();
+        owner.resolver.unreadable=null;
+        owner.begin(222,4);
+        owner.onActivityResult(222,-1,new Intent(null,new ClipData(a,bad)));
+        owner.workers.remove().run();
+        Runnable oldDelivery=owner.ui.remove();
+        check(Bitmap.made.size()==4 && Bitmap.made.get(0).recycleCalls==1
+                && Bitmap.made.get(1).recycleCalls==0 && Bitmap.made.get(2).recycleCalls==1
+                && Bitmap.made.get(3).recycleCalls==0 && owner.photos.size()==1,
+                "unpublished previews were not distinct from recycled source images");
+        owner.pause();
+        check(Bitmap.made.stream().allMatch(b -> b.recycleCalls==1) && !displayed.isRecycled(),
+                "pause did not immediately retire the queued offer");
+        owner.resumed=true;
+        owner.begin(223,4);
+        owner.onActivityResult(223,-1,new Intent(bad,null));
+        oldDelivery.run();
+        check(owner.read!=null && owner.photos.size()==1, "old delivery retired the next visit");
+        owner.workers.remove().run();
+        Runnable adoptedDelivery=owner.ui.remove();
+        adoptedDelivery.run();
+        Bitmap adopted=owner.photos.get(bad);
+        adoptedDelivery.run();
+        check(adopted!=null && !adopted.isRecycled() && !displayed.isRecycled(),
+                "duplicate delivery recycled a current attachment");
+
+        Bitmap.made.clear();
+        owner.begin(224,3);
+        PhotoActivity.afterAlloc=owner::pause;
+        owner.onActivityResult(224,-1,new Intent(a,null));
+        owner.drain();
+        PhotoActivity.afterAlloc=null;
+        check(Bitmap.made.size()==1 && Bitmap.made.get(0).recycleCalls==1 && !adopted.isRecycled(),
+                "cancellation after decode but before scale leaked the raw bitmap");
+
+        Bitmap.made.clear();
+        owner.resumed=true;
+        owner.begin(225,3);
+        Bitmap.failScaling=true;
+        owner.onActivityResult(225,-1,new Intent(a,null));
+        owner.drain();
+        Bitmap.failScaling=false;
+        check(Bitmap.made.size()==1 && Bitmap.made.get(0).recycleCalls==1 && !owner.photos.containsKey(a),
+                "a rejected scale retained its private source");
+
+        Bitmap.made.clear();
+        owner.begin(226,3);
+        PhotoActivity.edge=640;
+        owner.onActivityResult(226,-1,new Intent(a,null));
+        owner.drain();
+        PhotoActivity.edge=1280;
+        check(Bitmap.made.size()==1 && Bitmap.made.get(0)==owner.photos.get(a)
+                && !owner.photos.get(a).isRecycled() && !adopted.isRecycled(),
+                "source aliased as a preview was recycled while adopted");
+    }
     public static void main(String[] args) {
-        Screen screen = new Screen();
-        Uri local = new Uri("content", "offline.fixture");
-        screen.onActivityResult(207, -1, new Intent(local, null));
-        check(screen.pendingPhoto == null && screen.attempts == 0);
-        screen.picking = true;
-        screen.onActivityResult(207, 0, null);
-        check(!screen.picking && screen.pendingPhoto == null && screen.attempts == 0);
-        for (Intent bad : new Intent[]{null, new Intent(new Uri("file", "local"), null),
-                new Intent(new Uri("content", "org.mimikko.launcher.capture"), null),
-                new Intent(new Uri("content", "10@provider"), null),
-                new Intent(new Uri("content", null), null),
-                new Intent(local, new ClipData(2, local)),
-                new Intent(local, new ClipData(1, new Uri("content", "another.fixture")))}) {
-            screen.picking = true;
-            screen.onActivityResult(207, -1, bad);
-            check(screen.pendingPhoto == null && screen.attempts == 0);
+        if (args.length > 0) {
+            if ("duplicate".equals(args[0])) duplicateMarker();
+            else if ("dispose".equals(args[0])) disposeMarker();
+            else throw new AssertionError("unknown marker");
+            return;
         }
-        check(screen.failures == 7);
-        screen.resumed = false;
-        screen.picking = true;
-        screen.onActivityResult(207, -1, new Intent(null, new ClipData(1, local)));
-        check(screen.pendingPhoto == local && screen.attempts == 0);
-        screen.resumed = true;
-        screen.preparePhoto();
-        check(screen.attempts == 1);
-        CancellationSignal previous = screen.read = new CancellationSignal();
-        screen.stopRead();
-        check(previous.canceled);
-        screen.acceptPhoto(local, previous, new Bitmap());
-        check(screen.photos.isEmpty());
-        CancellationSignal current = screen.read = new CancellationSignal();
-        screen.resumed = false;
-        screen.acceptPhoto(local, current, new Bitmap());
-        check(screen.photos.isEmpty());
-        screen.resumed = true;
-        screen.acceptPhoto(local, current, new Bitmap());
-        check(screen.photos.size() == 1 && screen.photos.containsKey(local) && screen.read == null);
-        screen.acceptPhoto(local, current, new Bitmap());
-        check(screen.photos.size() == 1);
+        Screen screen=new Screen();
+        Uri kept=still(), a=still(), b=still(), c=still(), d=still();
+        int request=0x6200;
+        Intent selection=new Intent(a,new ClipData(a,b,c,d));
+        screen.onActivityResult(request, -1, selection);
+        check(screen.pendingPhotos==null && screen.workers.isEmpty(),"unowned receipt was staged");
+        screen.photos.put(kept,new Bitmap());
+        screen.begin(request,4);
+        screen.onActivityResult(request+1,-1,selection);
+        check(screen.pickRequest==request && screen.workers.isEmpty(),"wrong result retired the real request");
+        screen.onActivityResult(request,0,null);
+        check(screen.pickRequest==0 && screen.photos.size()==1 && screen.workers.isEmpty(),"cancel altered grid");
+        for (Intent bad : new Intent[]{null,new Intent(new Uri("file","local"),null),
+                new Intent(null,new ClipData(a,new Uri("content","org.mimikko.launcher.capture"))),
+                new Intent(null,new ClipData(a,new Uri("content","10@provider"))),
+                new Intent(null,new ClipData(a,new Uri("content",null))),
+                new Intent(null,new ClipData(a,null)),
+                new Intent(b,new ClipData(a,b)),
+                new Intent(null,new ClipData())}) {
+            screen.begin(++request,4);
+            screen.onActivityResult(request,-1,bad);
+            check(screen.lastFailure==R.string.feedback_pick_failed && screen.workers.isEmpty(),
+                    "malformed or unsafe batch scheduled a read");
+            screen.lastFailure=0;
+        }
+        screen.begin(++request,3);
+        screen.onActivityResult(request,-1,selection);
+        check(screen.lastFailure==R.string.feedback_pick_limit && screen.workers.isEmpty(),
+                "too many items should reject the whole receipt");
+        screen.lastFailure=0;
+
+        // Android may deliver before onResume. No read until that exact owner resumes.
+        screen.resumed=false;
+        screen.begin(++request,4);
+        screen.onActivityResult(request,-1,selection);
+        check(screen.pendingPhotos.equals(Arrays.asList(a,b,c,d)) && screen.workers.isEmpty(),
+                "pre-resume result was read or reordered");
+        screen.resumed=true;
+        screen.preparePhotos();
+        screen.onActivityResult(request,-1,new Intent(kept,null));
+        check(screen.workers.size()==1 && screen.photos.size()==1,
+                "repeat result or staging changed the committed grid");
+        screen.workers.remove().run();
+        check(screen.photos.size()==1 && screen.resolver.calls.equals(Arrays.asList(a,b,c,d)),
+                "reads were not ordered, bounded and still unpublished");
+        screen.ui.remove().run();
+        check(new ArrayList<>(screen.photos.keySet()).equals(Arrays.asList(kept,a,b,c,d))
+                && screen.photos.get(d).getWidth()==768 && screen.read==null,
+                "one atomic ordered batch did not arrive at the footer");
+        screen.resolver.calls.clear();
+
+        Screen failed=new Screen();
+        failed.photos.put(kept,new Bitmap());
+        failed.begin(++request,4);
+        failed.resolver.unreadable=b;
+        failed.onActivityResult(request,-1,selection);
+        failed.drain();
+        check(failed.photos.size()==1 && failed.photos.containsKey(kept)
+                && failed.resolver.calls.equals(Arrays.asList(a,b))
+                && failed.lastFailure==R.string.feedback_pick_failed,"partial batch leaked on read failure");
+
+        Screen resumed=new Screen();
+        resumed.photos.put(kept,new Bitmap());
+        resumed.begin(++request,4);
+        resumed.resolver.duringOpen=resumed::pause;
+        resumed.onActivityResult(request,-1,selection);
+        CancellationSignal old=resumed.read.signal;
+        resumed.workers.remove().run();
+        resumed.resumed=true;
+        resumed.resolver.duringOpen=null;
+        resumed.begin(++request,4);
+        resumed.onActivityResult(request,-1,new Intent(null,new ClipData(c)));
+        check(resumed.ui.isEmpty() && old.isCanceled() && resumed.photos.size()==1 && resumed.read!=null
+                && resumed.resolver.calls.equals(Collections.singletonList(a)),
+                "retired worker touched more photos or retired a newer read");
+        resumed.drain();
+        check(new ArrayList<>(resumed.photos.keySet()).equals(Arrays.asList(kept,c))
+                && resumed.resolver.calls.equals(Arrays.asList(a,c)), "late cancellation interfered with the next accepted receipt");
+
+        Screen recreated=new Screen();
+        recreated.onActivityResult(request,-1,new Intent(a,null));
+        check(recreated.workers.isEmpty() && recreated.photos.isEmpty(),"recreated owner admitted a late picker result");
+        recreated.begin(++request,1);
+        recreated.onActivityResult(request,-1,new Intent(a,null));
+        recreated.drain();
+        check(recreated.photos.containsKey(a), "plain single-image receipt no longer works");
     }
 }

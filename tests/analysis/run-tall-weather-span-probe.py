@@ -21,6 +21,7 @@ def main():
     arg = argparse.ArgumentParser(description=__doc__)
     arg.add_argument("launcher3", type=Path)
     arg.add_argument("--patch", type=Path, default=ROOT / "app/launcher3.patch")
+    arg.add_argument("--clock", type=Path, default=WEATHER)
     opts = arg.parse_args()
     with tempfile.TemporaryDirectory(prefix="mimikko-tall-weather-span-") as work:
         root = Path(work)
@@ -35,9 +36,13 @@ def main():
         for flags in (("--check",), (), ("-R", "--check")):
             subprocess.run(["git", "apply", "--unidiff-zero", *flags, str(patch)], cwd=root, check=True)
         controls = (ROOT / "tests/analysis/TallWeatherSpanProbe.java.in").read_text()
-        clock = WEATHER.read_text()
+        clock = opts.clock.read_text()
         controls = controls.replace("$SPANS", method(destination.read_text(), "public void initSpans("))
-        controls = controls.replace("$EXACT_PROVIDER", method(clock, "public static boolean isTallProvider("))
+        signatures = (("private static Form providerForm(", "public static int fixedProviderSpanX(")
+                      if "public static int fixedProviderSpanX(" in clock
+                      else ("public static boolean isTallProvider(",))
+        registry = "\n".join(method(clock, signature) for signature in signatures)
+        controls = controls.replace("$EXACT_PROVIDER", registry)
         form = method(clock, "private enum Form").replace("SharedPreferences store", "Object store")
         controls = controls.replace("$FORM", form)
         candidate = root / "TallWeatherSpanProbe.java"

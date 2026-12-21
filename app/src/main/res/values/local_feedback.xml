@@ -10,8 +10,8 @@
     <string name="feedback_counter">%1$d remaining</string>
     <string name="feedback_attachments">Add attachments</string>
     <string name="feedback_temporary">Photo previews stay in memory for this screen only. They aren’t saved, uploaded, or restored.</string>
-    <string name="feedback_add">Add photo</string>
-    <string name="feedback_add_count">Add photo (%1$d/%2$d)</string>
+    <string name="feedback_add">Add photos</string>
+    <string name="feedback_add_count">Add photos (%1$d/%2$d)</string>
     <string name="feedback_photo">Preview photo %1$d</string>
     <string name="feedback_manage">Manage photos</string>
     <string name="feedback_done">Done</string>
@@ -26,7 +26,8 @@
     <string name="feedback_discard">Discard draft</string>
     <string name="feedback_discard_confirm">Delete this saved draft and clear the photo previews?</string>
     <string name="feedback_pick_unavailable">No local photo picker is available.</string>
-    <string name="feedback_pick_failed">Could not open that photo. Select a readable image.</string>
+    <string name="feedback_pick_failed">Could not open all selected photos. Choose readable still images.</string>
+    <string name="feedback_pick_limit">Too many photos. Choose fewer or remove an existing photo.</string>
     <string name="feedback_stale">The saved draft changed. Reopen Feedback to see the current version.</string>
     <string name="feedback_save_failed">Could not save the draft. Try again.</string>
     <string name="feedback_save_uncertain">Could not verify draft storage. Reopen Feedback to check what was saved.</string>

@@ -48,7 +48,11 @@ helper; this change does not introduce auto-blink.
 production descriptor parser and actual GLES adapter load/draw methods
 with a synthetic model peer and draw recorder. It checks source ordering,
 opacity through two draw states, unchanged absent fields, and rejection
-of malformed optional values. The tracked checkout supplies no loose
+of malformed optional values. The source-only Android API 35 compile
+also builds the adapter and recovered Cubism. The [synthetic triangle
+smoke](../../experiments/classic-runtime/RuntimeSmoke.java) exercises the
+actual Cubism buffer restore and separate part opacity, with GL calls
+recorded rather than displayed. The tracked checkout supplies no loose
 `.model.json` example; existing historical geometry notes do not record
 whether either optional field was present. No protected payload or new
 asset was opened. Original instance pixels, installed Android frame

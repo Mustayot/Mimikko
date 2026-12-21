@@ -2,6 +2,7 @@ package org.mimikko.launcher.companion;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.view.View;
 import android.view.ViewTreeObserver;
@@ -11,7 +12,9 @@ import android.widget.Toast;
 import com.android.launcher3.R;
 
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /** One scoped M128 foreground attachment. Never prepares a source or borrows a Home view. */
 public final class ClassicForeground implements View.OnAttachStateChangeListener,
@@ -41,22 +44,24 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     }
 
     private static final class Slot {
-        RoleSwitch change;
+        Selection change;
         ClassicHomePlayback playback;
         Runnable deadline;
         BooleanSupplier frame;
     }
 
-    private static final class RoleSwitch {
+    private static final class Selection {
         final ClassicReadiness.Snapshot base;
         final ClassicWardrobeEntry.Owner origin;
+        final int announcement;
         ClassicReadiness.Request request;
         ClassicReadiness.Trial trial;
         boolean departing, returned;
 
-        RoleSwitch(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin) {
+        Selection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin, int announcement) {
             this.base = base;
             this.origin = origin;
+            this.announcement = announcement;
         }
     }
 
@@ -68,9 +73,9 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private ViewTreeObserver observer;
     private Slot slot;
     private ClassicReadiness.Snapshot admitted;
-    private AlertDialog roleChooser;
+    private AlertDialog choiceDialog;
     private ClassicWardrobeEntry.Owner chooserOwner;
-    private RoleSwitch selection;
+    private Selection selection;
     private boolean started, resumed, focused, closed, failed;
     private final SharedPreferences.OnSharedPreferenceChangeListener policy = (prefs, key) -> {
         update();
@@ -90,7 +95,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         }
     }
 
-    /** M128's M122 child can switch an admitted roster role, not borrow Home's wardrobe. */
+    /** M128's M122 child can switch an admitted role or voice, not borrow Home's wardrobe. */
     public ClassicWardrobeEntry profileEntry() {
         return new ClassicWardrobeEntry() {
             @Override public Profile currentProfile() {
@@ -107,16 +112,22 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             @Override public boolean offersAppearanceActions() { return false; }
 
             @Override public boolean offersAppearanceActions(Row row) {
-                return row == Row.ASSISTANT && canSwitchRole();
+                return row == Row.ASSISTANT ? canSwitchRole() : hasVoiceChoices(row);
+            }
+
+            @Override public boolean hasVoiceChoices(Row row) {
+                ClassicWardrobe.Binding binding = admittedBinding();
+                return binding != null && voiceRow(row) && binding.voices(row).size() > 1;
             }
 
             @Override public boolean openAppearance(Row row, Owner owner) {
-                return offersAppearanceActions(row) && openRoles(owner);
+                if (!offersAppearanceActions(row) || !canOpenChoice(owner)) return false;
+                return row == Row.ASSISTANT ? openRoles(owner) : openVoices(row, owner);
             }
 
             @Override public void closeAppearance(Owner owner) {
-                if (chooserOwner == owner) dismissRoles();
-                RoleSwitch pending = selection;
+                if (chooserOwner == owner) dismissChoice();
+                Selection pending = selection;
                 if (pending != null && pending.origin == owner && !pending.departing && !pending.returned) {
                     cancelSelection(pending, false);
                 }
@@ -124,51 +135,87 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         };
     }
 
-    private boolean canSwitchRole() {
+    private ClassicWardrobe.Binding admittedBinding() {
         ClassicWardrobe.Binding binding = profileBinding();
-        if (failed || binding == null || admitted != source.snapshot) return false;
+        return !failed && binding != null && admitted == source.snapshot ? binding : null;
+    }
+
+    private boolean canSwitchRole() {
+        ClassicWardrobe.Binding binding = admittedBinding();
+        if (binding == null) return false;
         for (ClassicWardrobe.Role role : binding.roster.roles) {
             if (binding.canSwitch(role)) return true;
         }
         return false;
     }
 
+    private static boolean voiceRow(ClassicWardrobeEntry.Row row) {
+        return row == ClassicWardrobeEntry.Row.LANGUAGE || row == ClassicWardrobeEntry.Row.LEVEL
+                || row == ClassicWardrobeEntry.Row.SALUTATION;
+    }
+
+    private boolean canOpenChoice(ClassicWardrobeEntry.Owner origin) {
+        return origin != null && origin.current() && origin.source().isAttachedToWindow()
+                && origin.source().hasWindowFocus() && choiceDialog == null && selection == null;
+    }
+
+    private boolean ownsChoice(DialogInterface shown, ClassicWardrobeEntry.Owner origin,
+            ClassicReadiness.Snapshot base) {
+        // Both dialogs enforce focus on their own exact button, not on the covered profile.
+        return choiceDialog != null && shown == choiceDialog && choiceDialog.isShowing()
+                && chooserOwner == origin && origin.current() && admittedBinding() != null
+                && source.snapshot == base && selection == null;
+    }
+
     private boolean openRoles(ClassicWardrobeEntry.Owner origin) {
-        if (origin == null || !origin.current() || !origin.source().isAttachedToWindow()
-                || !origin.source().hasWindowFocus() || roleChooser != null || selection != null) return false;
         ClassicReadiness.Snapshot base = source.snapshot;
         ClassicWardrobe.Binding binding = base.wardrobe();
-        AlertDialog dialog = ClassicRoleChooser.create(activity, binding, (shown, target) -> {
-            // The chooser checks the specific status button and its focused window.
-            if (shown != roleChooser || chooserOwner != origin || !roleChooser.isShowing()
-                    || !origin.current() || !canSwitchRole() || source.snapshot != base
-                    || selection != null || !binding.canSwitch(target)) return false;
-            RoleSwitch requested = new RoleSwitch(base, origin);
-            selection = requested;
-            requested.request = ClassicReadiness.switchRole(base, target,
-                    trial -> stageRole(requested, trial), () -> cancelSelection(requested, true));
-            return true;
-        });
+        AlertDialog dialog = ClassicRoleChooser.create(activity, binding, (shown, target) ->
+                ownsChoice(shown, origin, base) && binding.canSwitch(target)
+                        && beginSelection(base, origin, R.string.classic_role_changed,
+                                (ready, aborted) -> ClassicReadiness.switchRole(base, target, ready, aborted)));
+        showChoice(dialog, origin);
+        return dialog.isShowing();
+    }
+
+    private boolean openVoices(ClassicWardrobeEntry.Row row, ClassicWardrobeEntry.Owner origin) {
+        ClassicReadiness.Snapshot base = source.snapshot;
+        ClassicWardrobe.Binding binding = base.wardrobe();
+        return ClassicVoiceChooser.open(activity, binding, row, dialog -> showChoice(dialog, origin),
+                shown -> ownsChoice(shown, origin, base),
+                (shown, target) -> beginSelection(base, origin, R.string.classic_voice_changed,
+                        (ready, aborted) -> ClassicReadiness.switchVoice(base, target, ready, aborted)));
+    }
+
+    private boolean beginSelection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin,
+            int announcement, BiFunction<Consumer<ClassicReadiness.Trial>, Runnable, ClassicReadiness.Request> stage) {
+        Selection requested = new Selection(base, origin, announcement);
+        selection = requested;
+        requested.request = stage.apply(trial -> stageSelection(requested, trial),
+                () -> cancelSelection(requested, true));
+        return true;
+    }
+
+    private void showChoice(AlertDialog dialog, ClassicWardrobeEntry.Owner origin) {
         chooserOwner = origin;
-        roleChooser = dialog;
+        choiceDialog = dialog;
         dialog.setOnDismissListener(ignored -> {
-            if (roleChooser == dialog) {
-                roleChooser = null;
+            if (choiceDialog == dialog) {
+                choiceDialog = null;
                 chooserOwner = null;
             }
         });
         dialog.show();
-        return true;
     }
 
-    private void dismissRoles() {
-        AlertDialog previous = roleChooser;
-        roleChooser = null;
+    private void dismissChoice() {
+        AlertDialog previous = choiceDialog;
+        choiceDialog = null;
         chooserOwner = null;
         if (previous != null) previous.dismiss();
     }
 
-    private void stageRole(RoleSwitch requested, ClassicReadiness.Trial trial) {
+    private void stageSelection(Selection requested, ClassicReadiness.Trial trial) {
         if (selection != requested) return;
         if (!currentSource() || source.snapshot != requested.base || !requested.origin.current()) {
             cancelSelection(requested, false);
@@ -199,7 +246,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         update(); // Only actual foreground focus can start the held replacement.
     }
 
-    private void cancelSelection(RoleSwitch requested, boolean report) {
+    private void cancelSelection(Selection requested, boolean report) {
         if (requested == null || selection != requested) return;
         selection = null;
         if (requested.request != null) requested.request.cancel();
@@ -297,20 +344,20 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private void update() {
         if (!currentSource()) {
             admitted = null;
-            dismissRoles();
+            dismissChoice();
             cancelSelection(selection, false);
             stopSlot();
         } else if (!window()) {
             if (slot != null && slot.change != null) cancelSelection(slot.change, false);
             stopSlot();
         } else if (slot == null) {
-            RoleSwitch pending = selection;
+            Selection pending = selection;
             if (pending == null) mountSlot(source.snapshot.prepared, null);
             else if (pending.returned) mountSlot(pending.trial.prepared(), pending);
         }
     }
 
-    private void mountSlot(ClassicReadiness.Prepared binding, RoleSwitch change) {
+    private void mountSlot(ClassicReadiness.Prepared binding, Selection change) {
         Slot candidate = new Slot();
         candidate.change = change;
         slot = candidate;
@@ -358,7 +405,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
 
     private void visible(Slot candidate, BooleanSupplier proof) {
         if (!owns(candidate) || !proof.getAsBoolean()) return;
-        RoleSwitch change = candidate.change;
+        Selection change = candidate.change;
         if (change != null) {
             if (selection != change || change.base != source.snapshot) return;
             ClassicReadiness.Snapshot applied = ClassicReadiness.commit(change.trial,
@@ -377,7 +424,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         candidate.playback.acceptPresentation(proof);
         candidate.playback.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         unavailable.setVisibility(View.GONE);
-        if (change != null) mount.announceForAccessibility(activity.getString(R.string.classic_role_changed));
+        if (change != null) mount.announceForAccessibility(activity.getString(change.announcement));
     }
 
     private void fail(Slot candidate) {

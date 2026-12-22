@@ -2,4 +2,6 @@
 <resources>
     <!-- L3 bc/gq base c_, before an original user skin is applied. -->
     <color name="roster_calendar_accent">#FFF7657C</color>
+    <array name="roster_calendar_hint_art"><item>@null</item></array>
+    <string name="roster_calendar_hint_text">Tap the date to return to today. Tap anywhere to dismiss this guide.</string>
 </resources>

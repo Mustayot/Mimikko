@@ -14,6 +14,36 @@
 
 Without opting into Assistant actions, tap opens local Desktop tools and hold (300 ms) or an accessible long-click switches sides without dragging. The [native M266 route](#m266-assistant-page) is separate. Neither the text control nor the local modes request overlay permission, capture the screen, or change device-wide audio.
 
+## Original read-only Memory mode (M266)
+
+**PROVISIONAL #14/#31/#33.** The [L3 floating-mode menu](../../reference/source/com/mimikko/mimikkoui/float_ball/menu/FloatMenuView.java)
+orders Assistant (0), Screenshot (3 when supported), Voice (2) and Memory (1).
+[MemoryInfoProxy](../../reference/source/def/MemoryInfoProxy.java) reads
+Android's aggregate available and total RAM, displays the truncated used
+percent, refreshes at 30 seconds and does nothing on tap.
+
+In **Desktop tools → Floating control**, enable the control and **Use
+Assistant actions**. Hold the control and choose **Memory usage** after
+Assistant and Voice. Selection changes only the stored proxy mode. Reading
+starts when the same Home control is again attached, shown and focused.
+The label shows that device aggregate, not this app's consumption or a
+running-app count. When Android does not return a valid aggregate the label
+is unavailable, not zero. A new visible visit reads afresh; focus loss,
+another mode, hidden Home and retirement cancel pending work. Tapping in
+Memory mode is neutral. A separate authorized choice is required before an
+old unsupported value 1 can enable the mode; previously saved modes 0 and 2
+continue to work. Ordinary Desktop tools behavior stays the default.
+
+No process/package lookup or changes, cleanup, permission, cross-app
+overlay, service, background collection, reading persistence, vendor font
+or historical art is added. Screenshot and the original floating menu
+appearance remain outside scope. [The JVM probe](../../tests/ci/test_floating_memory_proxy.py)
+drives the real control with local Android/memory doubles, including a still-
+focused view after Launcher pauses, retired samples, invalid/denied readings
+and the same-size settled return. Actual device readings, physical gestures,
+TalkBack and paired official 2.7.6 are NOT_RUN.
+
+
 ## M164 local appearance
 
 **PROVISIONAL #14 / #31 / #33.** The [M164 settings activity](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/FloatBallSettingActivity.smali#L245-L388) builds a preview and an ordered strip from [array `k`](../../archived/decoded/res/values/arrays.xml). [A different color](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/FloatBallSettingActivity.smali#L401-L442) updates the checked swatch, stores the tint and recolors the preview. [L3 Utils](../../reference/source/com/mimikko/mimikkoui/float_ball/g.java#L17-L47) reads `key_float_ball_tint_color` with default `#313737` and saves on selection. The [ball](../../reference/source/com/mimikko/mimikkoui/float_ball/ball/FloatBallView.java#L222-L237) tints separate drawables; [am](../../archived/decoded/res/drawable/am.xml) gives the rounded 7 dp outer layer and 6 dp inset oval, and [bgr.nV](../../archived/decoded/smali_classes3/def/bgr.smali#L329-L340) subtracts `0x141e00` from packed color for the center.

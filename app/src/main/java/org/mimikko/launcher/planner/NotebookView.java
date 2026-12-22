@@ -560,18 +560,25 @@ final class NotebookView {
     }
 
     private void createFromFloatingMenu() {
+        if (!ownsPage() || !page.hasWindowFocus() || displayedFolders == null
+                || move != null || book.searching()) return;
         Reminder.Kind kind = book.createKind();
         int parent = book.parent();
+        int destination = FolderIndex.rootOf(kind);
         FolderIndex.Folder folder = null;
         if (parent > 0) {
             FolderIndex current = planner.folderIndex();
-            if (displayedFolders == null || !current.contains(parent)
-                    || !current.unchangedPath(displayedFolders, parent)) throw new Planner.StaleEdit();
-            if (current.root(parent) != FolderIndex.rootOf(kind)) {
-                Toast.makeText(activity, R.string.book_fab_folder_kind, Toast.LENGTH_LONG).show();
-                return;
-            }
-            folder = current.get(parent);
+            if (!current.contains(parent) || !current.unchangedPath(displayedFolders, parent)
+                    || !planner.canOpenNotebookFolder(parent, visit)) throw new Planner.StaleEdit();
+            // A different editor starts at its own category root, not in this folder.
+            destination = current.forEditor(parent, kind);
+            if (destination == parent) folder = current.get(parent);
+        } else if (parent != Notebook.ROOT && parent != Notebook.MEMOS
+                && parent != Notebook.CHECKLISTS && parent != Notebook.DIARY) {
+            return;
+        }
+        if (folder == null && !planner.canOpenNotebookFolder(destination, null)) {
+            throw new Planner.StaleEdit();
         }
         openEditor(kind, null, folder);
     }

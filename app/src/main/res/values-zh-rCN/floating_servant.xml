@@ -4,7 +4,7 @@
     <string name="floating_proxy_mute">一键静音</string>
     <string name="floating_proxy_unmute">取消静音</string>
     <string name="floating_assistant_actions">启用助手操作</string>
-    <string name="floating_assistant_actions_hint">长按悬浮球可选择助手或一键静音，轻点执行当前选中的操作。关闭后仍打开桌面工具。</string>
+    <string name="floating_assistant_actions_hint">长按悬浮球选择助手、一键静音或内存占用。轻点可打开助手或切换静音。关闭后仍打开桌面工具。</string>
     <string name="floating_actions_sample">功能</string>
     <string name="floating_mute_short">静音</string>
     <string name="floating_unmute_short">出声</string>
@@ -14,4 +14,7 @@
     <string name="floating_servant_exit">退出</string>
     <string name="floating_servant_mine">助手</string>
     <string name="floating_servant_schedule">执勤表</string>
+    <string name="floating_proxy_memory">内存占用</string>
+    <string name="floating_proxy_memory_reading">内存占用：%1$s</string>
+    <string name="floating_proxy_memory_unavailable">无法读取内存占用</string>
 </resources>

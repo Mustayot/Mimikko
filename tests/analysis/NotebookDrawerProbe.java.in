@@ -1,5 +1,8 @@
 package org.mimikko.launcher.planner;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
@@ -16,9 +19,10 @@ public final class NotebookDrawerProbe {
     }
     static class FrameLayout {
         Object root;
-        boolean attached = true;
+        boolean attached = true, focused = true;
         FrameLayout(Object root) { this.root = root; }
         Object getRootView() { return root; }
+        boolean hasWindowFocus() { return focused; }
         boolean isAttachedToWindow() { return attached; }
     }
     static class Activity {
@@ -31,8 +35,13 @@ public final class NotebookDrawerProbe {
     static class PlannerActivity extends Activity {}
     static class Planner {
         static class StaleEdit extends RuntimeException {}
-        FolderIndex index = new FolderIndex(List.of(new FolderIndex.Folder(8, Notebook.MEMOS, 1, "test")));
+        FolderIndex index = new FolderIndex(List.of(
+                new FolderIndex.Folder(7, Notebook.MEMOS, 1, "Memo container"),
+                new FolderIndex.Folder(8, 7, 1, "Memo folder"),
+                new FolderIndex.Folder(9, Notebook.CHECKLISTS, 1, "Checklist folder")));
+        int deny = Integer.MAX_VALUE;
         FolderIndex folderIndex() { return index; }
+        boolean canOpenNotebookFolder(int id, Object visit) { return id != deny; }
     }
     static class R { static class string { static int book_fab_folder_kind; } }
     static class Toast {
@@ -40,14 +49,29 @@ public final class NotebookDrawerProbe {
         static Toast makeText(Activity a, int id, int duration) { return new Toast(); }
         void show() {}
     }
+    static class FolderStore {
+        final FolderIndex index;
+        FolderStore(FolderIndex index) { this.index = index; }
+        FolderIndex index() { return index; }
+        int parent(Reminder item, boolean absent) { throw new AssertionError("not a new record"); }
+$FolderStore
+    }
+
     static class Actions {
-        int writes;
-        int parent;
+        int opened;
+        FolderIndex.Folder folder;
         Reminder.Kind editor;
         void edit(Reminder.Kind kind, Reminder item, FolderIndex.Folder folder) {
-            writes++;
+            check(item == null, "Add never edits or moves any existing record");
+            opened++;
             editor = kind;
-            parent = folder == null ? 0 : folder.id;
+            this.folder = folder;
+        }
+        void save(FolderIndex index, Path file, String text) throws Exception {
+            int parent = new FolderStore(index).editorParent(null, editor, folder);
+            List<String> rows = Files.exists(file) ? new ArrayList<>(Files.readAllLines(file)) : new ArrayList<>();
+            rows.add(parent + ":" + editor + ":" + text);
+            Files.write(file, rows);
         }
     }
 
@@ -56,7 +80,12 @@ public final class NotebookDrawerProbe {
         boolean fading;
         Menu other = this;
         NotebookChoice choice;
-        Menu(Notebook book) { choice = new NotebookChoice(book); }
+        Runnable add;
+        Menu(Notebook book, Runnable create) {
+            choice = new NotebookChoice(book);
+$ADD
+        }
+        Runnable action(Menu owner, Runnable callback) { return callback; }
         int getVisibility() { return fading ? VISIBLE : 8; }
         void collapse() { choice.reset(); fading = false; }
 $NotebookMenu
@@ -67,12 +96,13 @@ $NotebookMenu
         FrameLayout drawer, page;
         final Notebook book = new Notebook(0);
         final Planner planner = new Planner();
+        final Object visit = new Object();
         final Actions actions = new Actions();
         BooleanSupplier ownsDrawer;
         FolderIndex displayedFolders = planner.index;
         Object move, pinPrompt;
         boolean released;
-        Menu menu = new Menu(book);
+        Menu menu = new Menu(book, this::createFromFloatingMenu);
         void back() { if (!menu.back()) book.back(planner.index); }
         void openEditor(Reminder.Kind kind, Reminder item, FolderIndex.Folder folder) {
             actions.edit(kind, item, folder);
@@ -132,7 +162,7 @@ $NotebookPane
         check(!ordinary.canFloat(ordinary.page), "replaced Planner window");
     }
 
-    void journey() {
+    void chooserBack() {
         Surface ui = notebook;
         var choice = ui.menu.choice;
         check(!handleBack(), "root dismissal belongs to host");
@@ -143,33 +173,133 @@ $NotebookPane
         check(handleBack() && !choice.complete(swap) && !handleBack(), "Back cancels pending switch");
         ui.menu.fading = true;
         check(handleBack() && !handleBack(), "closing control still consumes one Back");
-        ui.createFromFloatingMenu();
+        ui.menu.add.run();
         check(ui.actions.editor == Reminder.Kind.NOTE, "default New Note");
-        choice.complete(choice.begin(false));
-        check(choice.complete(choice.begin(true)) && ui.actions.writes == 1, "choice is not Add");
-        ui.createFromFloatingMenu();
-        check(ui.actions.editor == Reminder.Kind.TODO && ui.actions.writes == 2, "New To-do");
-        ui.book.enter(Notebook.MEMOS);
-        ui.book.open(ui.planner.index.get(8));
-        ui.createFromFloatingMenu();
-        check(ui.actions.writes == 2, "wrong folder kind cannot redirect");
-        choice.complete(choice.begin(false));
-        choice.complete(choice.begin(true));
-        ui.createFromFloatingMenu();
-        check(ui.actions.writes == 3 && ui.actions.parent == 8, "typed creation retains folder");
-        ui.planner.index = new FolderIndex(List.of(new FolderIndex.Folder(8, Notebook.MEMOS, 2, "new")));
-        try {
-            ui.createFromFloatingMenu();
-            throw new AssertionError("stale folder");
-        } catch (Planner.StaleEdit expected) {
-            check(ui.actions.writes == 3, "no stale editor");
-        }
-        check(handleBack() && handleBack() && !handleBack(), "folder, category, root");
+        select(ui, Reminder.Kind.TODO);
+        check(ui.actions.opened == 1, "choice is not Add");
     }
 
-    public static void main(String[] args) {
+    static void select(Surface ui, Reminder.Kind kind) {
+        if (ui.book.createKind() == kind) return;
+        NotebookChoice choice = ui.menu.choice;
+        choice.complete(choice.begin(false));
+        check(choice.complete(choice.begin(true)), "selected alternate editor");
+    }
+
+    void journey(boolean home, Path file) throws Exception {
+        Surface ui = home ? notebook : new Surface();
+        if (!home) {
+            ui.activity = new PlannerActivity();
+            ui.window = ui.activity.home;
+            ui.page = new FrameLayout(ui.window.root);
+        }
+        check(ui.canFloat(home ? shell : ui.page), "eligible exact host");
+        ui.book.enter(Notebook.MEMOS);
+        ui.book.open(ui.planner.index.get(7));
+        ui.book.open(ui.planner.index.get(8));
+        select(ui, Reminder.Kind.TODO);
+        ui.menu.add.run();
+        check(ui.actions.editor == Reminder.Kind.TODO && ui.actions.opened == 1,
+                "Checklist Add from Memo folder did not open its editor");
+        check(ui.book.parent() == 8 && ui.actions.folder == null && !Files.exists(file),
+                "root fallback must keep the visible folder and perform no write on Add");
+        ui.actions.save(ui.planner.index, file, "checklist");
+        ui.menu.add.run(); // empty / canceled editor never calls save
+        check(Files.readAllLines(file).equals(List.of("-101:TODO:checklist")),
+                "Checklist did not reopen in its root, or empty Add wrote");
+
+        select(ui, Reminder.Kind.NOTE);
+        ui.menu.add.run();
+        check(ui.actions.editor == Reminder.Kind.NOTE && ui.actions.folder.id == 8,
+                "same kind must stay in the exact nested folder");
+        ui.actions.save(ui.planner.index, file, "nested memo");
+        while (ui.book.back(ui.planner.index)) {}
+        ui.book.enter(Notebook.CHECKLISTS);
+        ui.book.open(ui.planner.index.get(9));
+        ui.menu.add.run();
+        check(ui.book.parent() == 9 && ui.actions.editor == Reminder.Kind.NOTE && ui.actions.folder == null,
+                "Memo Add from Checklist folder must keep the displayed folder and target Memo root");
+        ui.actions.save(ui.planner.index, file, "root memo");
+        check(Files.readAllLines(file).equals(List.of(
+                "-101:TODO:checklist", "8:NOTE:nested memo", "-100:NOTE:root memo")),
+                "both categories and original nested folder must remain readable after reopening the fixture");
+
+        select(ui, Reminder.Kind.TODO);
+        ui.menu.add.run();
+        check(ui.actions.editor == Reminder.Kind.TODO && ui.actions.folder.id == 9,
+                "same checklist keeps its folder");
+        while (ui.book.back(ui.planner.index)) {}
+        for (int parent : new int[]{Notebook.ROOT, Notebook.MEMOS, Notebook.CHECKLISTS, Notebook.DIARY}) {
+            if (parent != Notebook.ROOT) ui.book.enter(parent);
+            for (Reminder.Kind kind : new Reminder.Kind[]{Reminder.Kind.NOTE, Reminder.Kind.TODO}) {
+                select(ui, kind);
+                ui.menu.add.run();
+                check(ui.actions.editor == kind && ui.book.parent() == parent && ui.actions.folder == null,
+                         "logical root Add " + parent + ":" + kind);
+                int destination = new FolderStore(ui.planner.index).editorParent(null, kind, ui.actions.folder);
+                check(destination == (kind == Reminder.Kind.NOTE ? Notebook.MEMOS : Notebook.CHECKLISTS),
+                        "root destination matches selected category");
+            }
+            while (ui.book.back(ui.planner.index)) {}
+        }
+    }
+
+    void retired() {
+        Surface ui = notebook;
+        ui.book.enter(Notebook.MEMOS);
+        ui.book.open(ui.planner.index.get(7));
+        ui.book.open(ui.planner.index.get(8));
+        select(ui, Reminder.Kind.TODO); // the new fallback must not bypass source checks
+        FolderIndex original = ui.planner.index;
+        ui.planner.index = new FolderIndex(List.of(
+                new FolderIndex.Folder(7, Notebook.MEMOS, 2, "Renamed ancestor"),
+                new FolderIndex.Folder(8, 7, 1, "Memo folder")));
+        expectStale(ui);
+        ui.planner.index = new FolderIndex(List.of());
+        expectStale(ui);
+        ui.planner.index = original;
+        ui.planner.deny = 8;
+        expectStale(ui);
+        ui.planner.deny = Notebook.CHECKLISTS;
+        expectStale(ui);
+        ui.planner.deny = Integer.MAX_VALUE;
+
+        ui.page.focused = false;
+        ui.menu.add.run();
+        ui.page.focused = true;
+        surface.flags = 0;
+        ui.menu.add.run();
+        surface.flags = WindowManager.LayoutParams.FLAG_SECURE;
+        ui.displayedFolders = null;
+        ui.menu.add.run();
+        ui.displayedFolders = original;
+        ui.book.search();
+        ui.menu.add.run();
+        ui.book.back(original);
+        ui.move = new Object();
+        ui.menu.add.run();
+        ui.move = null;
+        mount.close();
+        ui.menu.add.run();
+        check(ui.actions.opened == 0, "retired, background, unsecured, search or move cannot open an editor");
+    }
+
+    static void expectStale(Surface ui) {
+        try {
+            ui.menu.add.run();
+            throw new AssertionError("stale or unauthorized source/destination must refuse");
+        } catch (Planner.StaleEdit expected) {
+            check(ui.book.parent() == 8 && ui.actions.opened == 0, "no redirect on refusal");
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
         new NotebookDrawerProbe().ownership();
-        new NotebookDrawerProbe().journey();
-        System.out.println("P5 secured ownership, two typed handoffs and nested Back passed");
+        new NotebookDrawerProbe().chooserBack();
+        new NotebookDrawerProbe().journey(true, Path.of(args[0], "synthetic-home"));
+        new NotebookDrawerProbe().journey(false, Path.of(args[0], "synthetic-planner"));
+        new NotebookDrawerProbe().retired();
+        System.out.println("P5 Home and Planner Add: retained nested and alternate-root save/reopen, "
+                + "category roots, write-free cancellation and stale-owner refusal passed");
     }
 }

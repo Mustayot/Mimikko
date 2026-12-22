@@ -1,0 +1,118 @@
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+class WorkspaceBackAnchorProbe {
+    static int n;
+    static void check(String name, Consumer<Launcher> setup, String... expected) {
+        Launcher h = new Launcher();
+        setup.accept(h);
+        h.onBackPressed();
+        if (!h.events.equals(List.of(expected)))
+            throw new AssertionError(name + ": " + h.events + " != " + List.of(expected));
+        n++;
+    }
+
+    public static void main(String[] args) {
+        check("physical index, not saved Home or Companion", h -> {}, "resize", "snap 1:41");
+        check("role genuinely bound at index 1", h -> {h.mWorkspace.ids[0]=-301;h.mWorkspace.ids[1]=0;}, "resize", "snap 1:0");
+        check("clamp one page", h -> {h.mWorkspace.count=1; h.mWorkspace.current=h.mWorkspace.next=0;},
+                "resize", "snap 0:0");
+        check("already there", h -> h.mWorkspace.current=h.mWorkspace.next=1, "resize", "snap 1:41");
+        check("resize rebinds: use resulting layout", h -> h.onResize=() -> h.mWorkspace.ids[1]=52,
+                "resize", "snap 1:52");
+        check("resize loses window ownership", h -> h.onResize=() -> h.ready=false, "resize");
+        check("empty", h -> h.mWorkspace.count=0, "resize");
+        check("touch", h -> h.mWorkspace.touch=true, "resize");
+        check("free scroll", h -> h.mWorkspace.free=true, "resize");
+        check("pending page", h -> h.mWorkspace.next=1, "resize");
+        check("reorder", h -> h.mWorkspace.reordering=true, "resize");
+        check("temporary target", h -> h.mWorkspace.ids[1]=-201, "resize");
+        check("temporary source", h -> h.mWorkspace.ids[2]=-201, "resize");
+        check("service is a real binding", h -> h.mWorkspace.ids[2]=-301, "resize", "snap 1:41");
+        check("detached target", h -> h.mWorkspace.children[1].attached=false, "resize");
+        check("retired map", h -> h.mWorkspace.foreign=1, "resize");
+        check("finishing", h -> h.finishing=true, "resize");
+        check("callback", h -> h.mLauncherCallbacks=()->true);
+        check("active drag", h -> h.mDragController.drag=true, "cancel drag");
+        check("popup", h -> h.top=new PopupContainerWithArrow(h), "close");
+        check("folder", h -> h.top=new Folder(h), "close");
+        check("editor", h -> {h.top=new Folder(h); h.top.edit=()->h.events.add("ime");}, "ime");
+        check("drawer", h -> h.apps=true, "workspace");
+        check("drawer batch", h -> {h.apps=true;h.batch=()->true;});
+        check("widgets", h -> h.widgets=true, "overview");
+        check("overview", h -> h.mWorkspace.overview=true, "workspace");
+        System.out.println(n + " Back callback controls passed");
+    }
+}
+class CellLayout {
+    final Workspace parent;
+    boolean attached=true;
+    CellLayout(Workspace w){parent=w;}
+    Workspace getParent(){return parent;}
+    boolean isAttachedToWindow(){return attached;}
+}
+class Workspace {
+    Launcher mLauncher;
+    long[] ids={0,41,79};
+    CellLayout[] children={new CellLayout(this),new CellLayout(this),new CellLayout(this)};
+    int count=3, current=2, next=2, foreign=-1;
+    boolean touch,free,reordering,overview;
+    @ANCHOR@
+    int getCurrentPage(){return current;}
+    int getNextPage(){return next;}
+    int getChildCount(){return count;}
+    CellLayout getChildAt(int i){return i>=0 && i<count?children[i]:null;}
+    long getScreenIdForPageIndex(int i){return i>=0 && i<count?ids[i]:-1;}
+    CellLayout getScreenWithId(long id){for(int i=0;i<count;i++) if(ids[i]==id)
+        return i==foreign?new CellLayout(this):children[i];return null;}
+    boolean isFreeScrollEnabled(){return free;}
+    boolean isTouchActive(){return touch;}
+    boolean isReordering(boolean test){return reordering;}
+    void snapToPage(int i){mLauncher.events.add("snap "+i+":"+ids[i]);}
+    void exitWidgetResizeMode(){mLauncher.events.add("resize");mLauncher.onResize.run();}
+    void showOutlinesTemporarily(){snapToPage(current);}
+    boolean isInOverviewMode(){return overview;}
+}
+class HomePages {static final long SERVICE=-301;}
+interface Callback {boolean handleBackPressed();}
+interface Edit {void dispatchBackKey();}
+interface DrawerBatchAdd {boolean cancelFromUser();}
+class Controller {
+    final Launcher h;boolean drag;
+    Controller(Launcher h){this.h=h;}
+    boolean isDragging(){return drag;}
+    void cancelDrag(){h.events.add("cancel drag");}
+}
+class Menu {static class Touch {void cancel(){}} Touch touch=new Touch();}
+class UserEventDispatcher {void logActionCommand(Object...args){}}
+class Action {static class Command {static final int BACK=1;}}
+class ContainerType {static final int DEEPSHORTCUTS=1,FOLDER=2,ALLAPPS=3,WIDGETS=4,OVERVIEW=5;}
+class AbstractFloatingView {
+    Launcher h;Edit edit;
+    AbstractFloatingView(Launcher h){this.h=h;}
+    static AbstractFloatingView getTopOpenView(Launcher h){return h.top;}
+    Edit getActiveTextView(){return edit;} Object getExtendedTouchView(){return this;}
+    void close(boolean animate){h.events.add("close");}
+}
+class PopupContainerWithArrow extends AbstractFloatingView {PopupContainerWithArrow(Launcher h){super(h);}}
+class Folder extends AbstractFloatingView {Folder(Launcher h){super(h);} Object getFolderIcon(){return this;}}
+class Launcher {
+    List<String> events=new ArrayList<>();
+    final Workspace mWorkspace=new Workspace();
+    Launcher(){mWorkspace.mLauncher=this;}
+    final Menu mWorkspaceMenu=new Menu();
+    final Controller mDragController=new Controller(this);
+    Callback mLauncherCallbacks; AbstractFloatingView top; DrawerBatchAdd batch;
+    boolean apps,widgets,finishing,ready=true;
+    Runnable onResize=()->{};
+    void cancelNotesDrawerTouch(){} void cancelCompanionWorkspaceTouch(){}
+    UserEventDispatcher getUserEventDispatcher(){return new UserEventDispatcher();}
+    boolean isAppsViewVisible(){return apps;} boolean isWidgetsViewVisible(){return widgets;}
+    boolean isFinishing(){return finishing;} boolean isDestroyed(){return false;}
+    boolean canOpenHomeMenu(){return ready;}
+    void showWorkspace(boolean animate){events.add("workspace");}
+    void showOverviewMode(boolean animate){events.add("overview");}
+    DrawerBatchAdd drawerBatchAdd(){return batch;}
+    @CALLBACK@
+}

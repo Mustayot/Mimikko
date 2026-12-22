@@ -30,6 +30,12 @@ class NotebookDrawerChoiceTest(unittest.TestCase):
         self.assertNotIn("inlineChoices", source("NotebookView"))
         self.assertIn("if (loaded) syncFloatingMenu()", source("NotebookView"))
         self.assertIn("if (menu != null && menu.back()) return;", source("NotebookView"))
+        self.assertIn("() -> actions.guard(this::createFromFloatingMenu)",
+                      method("NotebookView", "private void syncFloatingMenu()"))
+        for kind in ("Note", "Todo"):
+            self.assertIn(f"planner.save{kind}(item, draft, folder)", source(f"{kind}Editor"))
+            self.assertIn(f"store.editorParent(old, Reminder.Kind.{kind.upper()}, folder)",
+                          source("Planner"))
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_secured_menu_back_and_editor_ownership(self):
@@ -37,11 +43,18 @@ class NotebookDrawerChoiceTest(unittest.TestCase):
         groups = {
             "NotebookPane": ["private boolean valid()", "public boolean handleBack()"],
             "NotebookView": ["private boolean canFloat(", "boolean atRoot()",
-                             "private void createFromFloatingMenu()"],
+                             "private void createFromFloatingMenu()", "private boolean ownsPage()"],
             "NotebookMenu": ["boolean handlesBack()", "boolean back()"],
+            "FolderStore": ["int editorParent("],
         }
         for name, signatures in groups.items():
             probe = probe.replace("$" + name, "\n".join(method(name, sig) for sig in signatures))
+        # The extracted Add action preserves its real collapse/dispatch order;
+        # non-Android view initialization and persistence are fixture boundaries.
+        menu = source("NotebookMenu")
+        start = menu.index("        add = action(this, () -> {")
+        end = menu.index("\n        });", start) + len("\n        });")
+        probe = probe.replace("$ADD", menu[start:end])
         with tempfile.TemporaryDirectory() as path:
             test = Path(path) / "NotebookDrawerProbe.java"
             test.write_text(probe)
@@ -50,5 +63,5 @@ class NotebookDrawerChoiceTest(unittest.TestCase):
                         "Reminder", "Roster", "Recurrence")]
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", path,
                             test, *sources], check=True, timeout=30)
-            subprocess.run(["java", "-cp", path, "org.mimikko.launcher.planner.NotebookDrawerProbe"],
+            subprocess.run(["java", "-cp", path, "org.mimikko.launcher.planner.NotebookDrawerProbe", path],
                            check=True, timeout=30)

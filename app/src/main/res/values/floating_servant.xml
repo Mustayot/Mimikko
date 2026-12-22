@@ -6,7 +6,7 @@
     <item type="drawable" name="floating_proxy_voice_on">@null</item>
     <item type="drawable" name="floating_proxy_voice_off">@null</item>
     <string name="floating_assistant_actions">Use Assistant actions</string>
-    <string name="floating_assistant_actions_hint">Hold the floating control to choose Assistant or one-tap mute, then tap to use the selected action. Turn this off to keep Desktop tools.</string>
+    <string name="floating_assistant_actions_hint">Hold the floating control to choose Assistant, one-tap mute or memory usage. Tap to open Assistant or toggle mute. Turn this off to keep Desktop tools.</string>
     <string name="floating_actions_sample">Actions</string>
     <string name="floating_mute_short">Mute</string>
     <string name="floating_unmute_short">Unmute</string>
@@ -16,4 +16,7 @@
     <string name="floating_servant_exit">Exit</string>
     <string name="floating_servant_mine">Assistant</string>
     <string name="floating_servant_schedule">Roster</string>
+    <string name="floating_proxy_memory">Memory usage</string>
+    <string name="floating_proxy_memory_reading">Memory usage: %1$s</string>
+    <string name="floating_proxy_memory_unavailable">Memory usage unavailable</string>
 </resources>

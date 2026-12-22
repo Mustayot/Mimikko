@@ -1,0 +1,28 @@
+package org.mimikko.launcher.planner;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+final class MemoVisitProbe {
+    static void ok(boolean value) { if (!value) throw new AssertionError(); }
+    public static void main(String[] args) {
+        AtomicBoolean owns=new AtomicBoolean(true),reject=new AtomicBoolean(true);
+        AtomicInteger saves=new AtomicInteger(); AtomicReference<String> store=new AtomicReference<>("");
+        NoteDocument initial=NoteDocument.plain(""), typed=NoteDocument.plain("literal <b>\n猫😀\n").color(0,4,3).size(0,4,6).cycle(0,1);
+        MemoVisit a=new MemoVisit(initial,owns::get,d -> {
+            if (reject.get()) throw new IllegalStateException("stale");
+            store.set(d.encode()); saves.incrementAndGet();
+        });
+        ok(a.request("memo:finish",typed.encode()).isEmpty());
+        owns.set(false);ok(a.request("memo:load","").isEmpty());owns.set(true);
+        ok(a.request("memo:load","").equals(initial.encode()));ok(a.request("memo:load","").isEmpty());
+        ok(a.request("memo:finish","<span>raw HTML</span>").isEmpty());
+        ok(a.request("memo:finish",NoteDocument.plain("\n ").encode()).isEmpty());
+        ok(a.request("memo:finish",typed.encode()).isEmpty() && !a.accepted() && saves.get()==0);
+        reject.set(false); owns.set(false); ok(a.request("memo:finish",typed.encode()).isEmpty()); owns.set(true);
+        ok(a.request("memo:finish",typed.encode()).equals("ok") && a.accepted());
+        ok(a.request("memo:finish",typed.encode()).isEmpty() && saves.get()==1);
+        MemoVisit b=new MemoVisit(NoteDocument.decode(store.get()),owns::get,d -> {throw new AssertionError();});
+        ok(b.request("memo:load","").equals(typed.encode()));b.retire();ok(b.request("memo:finish",typed.encode()).isEmpty());
+        System.out.println("PASS guarded open, invalid/stale/retry, exact typed cold reopen, duplicate and retired callbacks");
+    }
+}

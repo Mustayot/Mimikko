@@ -2,6 +2,7 @@ package com.android.launcher3;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
@@ -68,7 +69,7 @@ public final class FeedbackDraftActivity extends Activity {
     private TextView counter;
     private Button moduleChoice, manage, leave;
     private LinearLayout attachments;
-    private AlertDialog dialog;
+    private Dialog dialog;
     private boolean resumed, managing;
     private int pickRequest, pickCapacity;
     private List<Uri> pendingPhotos;
@@ -614,17 +615,17 @@ public final class FeedbackDraftActivity extends Activity {
 
     private void preview(Uri uri, Bitmap snapshot) {
         if (!canShow() || photos.get(uri) != snapshot) return;
-        PhotoReviewImage image = new PhotoReviewImage(this, ignored -> {});
-        image.setMinimumHeight(dp(240));
+        PhotoReviewImage image = new PhotoReviewImage(this, ignored -> {}, .6f);
         image.setBackgroundColor(0x88000000);
         image.setContentDescription(getString(R.string.feedback_inspect));
         image.display(snapshot);
-        AlertDialog viewer = new AlertDialog.Builder(this).setTitle(R.string.feedback_preview).setView(image)
-                .setNegativeButton(android.R.string.cancel, null).create();
+        Dialog viewer = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen);
+        viewer.setContentView(image);
         FeedbackInspection.bind(image, () -> {
             if (dialog == viewer && alive() && photos.get(uri) == snapshot) viewer.dismiss();
         });
         show(viewer);
+        if (viewer.isShowing()) viewer.getWindow().setLayout(-1, -1);
     }
 
     private void confirmRemove(Uri uri, Bitmap snapshot) {
@@ -646,7 +647,7 @@ public final class FeedbackDraftActivity extends Activity {
         return alive() && (dialog == null || !dialog.isShowing());
     }
 
-    private void show(AlertDialog owner) {
+    private void show(Dialog owner) {
         if (owner.getWindow() == null) return;
         owner.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog = owner;

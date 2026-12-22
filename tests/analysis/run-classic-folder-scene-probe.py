@@ -25,11 +25,43 @@ def method(source, name):
 
 
 DOUBLES = {
+    "android/animation/ValueAnimator.java": """
+        package android.animation;
+        public final class ValueAnimator {
+            public interface Update { void onAnimationUpdate(ValueAnimator a); }
+            public static boolean manual;
+            public static ValueAnimator last;
+            private Update listener;
+            private float fraction;
+            public long duration;
+            public static ValueAnimator ofFloat(float... values) { return new ValueAnimator(); }
+            public void setDuration(long ms) { duration = ms; }
+            public void setInterpolator(Object linear) { if (linear != null) throw new AssertionError(); }
+            public void addUpdateListener(Update update) { listener = update; }
+            public Object getAnimatedValue() { return fraction; }
+            public void start() { last = this; tick(manual ? 0f : 1f); }
+            public void cancel() {}
+            public void tick(float next) { fraction = next; listener.onAnimationUpdate(this); }
+        }
+    """,
+    "android/view/animation/Transformation.java": """
+        package android.view.animation;
+        public final class Transformation {
+            public float alpha = 1f;
+            public void setAlpha(float value) { alpha = value; }
+        }
+    """,
     "android/view/animation/Animation.java": """
         package android.view.animation;
         public class Animation {
             public long duration = -1;
             public boolean fillAfter;
+            protected void applyTransformation(float time, Transformation transform) {}
+            public float sample() {
+                Transformation transform = new Transformation();
+                applyTransformation(1f, transform);
+                return transform.alpha;
+            }
             public void setDuration(long d) { duration = d; }
             public void setFillAfter(boolean fill) { fillAfter = fill; }
         }
@@ -39,6 +71,7 @@ DOUBLES = {
         public class AlphaAnimation extends Animation {
             public final float from, to;
             public AlphaAnimation(float from, float to) { this.from = from; this.to = to; }
+            protected void applyTransformation(float time, Transformation transform) { transform.setAlpha(to); }
         }
     """,
     "android/view/ViewTreeObserver.java": """

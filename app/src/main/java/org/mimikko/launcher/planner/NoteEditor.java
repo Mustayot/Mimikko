@@ -89,6 +89,8 @@ final class NoteEditor {
         if (item == null || item.text.isEmpty()) heading.setText(R.string.note_editor_new_heading);
         else heading.setText(item.text);
         dialog.bindToolbar(toolbar, toolbar.findViewById(R.id.todo_editor_back));
+        NotePreviewEntry.bind(heading, activity, planner, folder, () -> this.item, visit,
+                () -> dialog.isShowing() && field.document().same(saved), dialog::dismiss);
     }
 
     private void fillColors(LinearLayout row) {

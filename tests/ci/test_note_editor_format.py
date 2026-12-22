@@ -67,6 +67,12 @@ class NoteEditorFormatTest(unittest.TestCase):
         source = (MAIN / "java/org/mimikko/launcher/planner/NoteEditor.java").read_text(encoding="utf-8")
         probe = (ROOT / "tests/analysis/NoteEditorFormatProbe.java.in").read_text(encoding="utf-8")
         probe += source[source.index("final class NoteEditor"):]
+        # Mirror the ordinary Gradle source set; the opt-in preview has a separate harness.
+        default_memo = ROOT / "app/src/nativeMemo/java/org/mimikko/launcher/planner"
+        preview = (default_memo / "NotePreviewEntry.java").read_text(encoding="utf-8")
+        imports = "".join(line for line in preview.splitlines(keepends=True)
+                          if line.startswith("import java."))
+        probe = imports + probe + preview[preview.index("final class NotePreviewEntry"):]
         dock = (MAIN / "java/org/mimikko/launcher/planner/NoteFormattingDock.java").read_text(encoding="utf-8")
         probe += dock[dock.index("final class NoteFormattingDock"):]
         locks = (MAIN / "java/org/mimikko/launcher/planner/NotebookLockIndex.java").read_text(encoding="utf-8")

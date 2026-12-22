@@ -1,0 +1,28 @@
+// Isolated debug source set. No vendor payload is copied to the maintained tree.
+// Normal builds continue to use the working native editor.
+def sourceDir = rootProject.file('archived/decoded/assets/note_edit')
+def out = layout.buildDirectory.dir('generated/memoPreview/assets')
+def shell = tasks.register('generateLocalMemoShell') {
+    inputs.files new File(sourceDir, 'index.html'), new File(sourceDir, 'app.css')
+    outputs.dir out
+    doLast {
+        def dest = new File(out.get().asFile, 'm252')
+        dest.mkdirs()
+        def pins = ['index.html':'6ca4867b89f981231c3ee611e3f3c2550ccc14231ace4b55e70456ff166223e1',
+                    'app.css':'7ec207cc87d455922c77d8c526a90bfef230abccf7fb17eafb2123c77411be97']
+        pins.each { name, pin ->
+            def digest = java.security.MessageDigest.getInstance('SHA-256').digest(new File(sourceDir,name).bytes)
+            if (digest.encodeHex().toString() != pin) throw new GradleException("Unexpected archived memo ${name}")
+        }
+        def index = new File(sourceDir, 'index.html').getText('UTF-8')
+        if (!index.contains('<head>') || !index.contains('src="./app.js"'))
+            throw new GradleException('Unrecognized archived memo shell')
+        def policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-src 'none'; connect-src 'none'"
+        new File(dest, 'index.html').setText(index.replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="'+policy+'">'), 'UTF-8')
+        new File(dest, 'app.css').bytes = new File(sourceDir, 'app.css').bytes
+    }
+}
+android.sourceSets.debug.assets.srcDir('src/memoPreview/assets')
+android.sourceSets.debug.assets.srcDir(files(out).builtBy(shell))
+android.sourceSets.debug.java.srcDirs += ['src/memoPreview/java']
+tasks.matching { it.name == 'mergeDebugAssets' }.configureEach { dependsOn(shell) }

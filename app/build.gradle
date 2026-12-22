@@ -94,3 +94,10 @@ dependencies {
     implementation 'com.google.protobuf.nano:protobuf-javanano:3.0.0-alpha-7'
     testImplementation 'junit:junit:4.13.2'
 }
+
+if (previewProperties["localMemoPreview"] == "true") {
+    apply from: "local-memo-preview.gradle"
+    android.sourceSets.release.java.srcDirs += ['src/nativeMemo/java']
+} else {
+    android.sourceSets.main.java.srcDirs += ['src/nativeMemo/java']
+}

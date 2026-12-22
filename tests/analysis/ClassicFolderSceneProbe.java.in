@@ -34,6 +34,7 @@ public final class ClassicFolderSceneProbe {
         require(folder.lp.width == 112 && folder.lp.height == 118, "legacy size changed");
         System.out.println("PASS pinned centered placement and source pivot; fallback preserves native bounds");
         /* SCENE_BEGIN */
+        timedOpening();
         underlayLifecycle(l, folder);
         coveredOpenSettles();
         canceledDetachedAndReplacedOpenCannotSettle();
@@ -41,6 +42,73 @@ public final class ClassicFolderSceneProbe {
     }
 
     /* SCENE_BEGIN */
+    private static float opacity(View view) {
+        Animation mask = view.getAnimation();
+        return mask == null ? 1f : mask.sample();
+    }
+
+    private static void timedOpening() {
+        Launcher l = new Launcher();
+        Scene folder = new Scene(l);
+        ClassicFolderPreviewLayoutRule.enabled = true;
+        l.top = folder;
+        View icons = l.workspace.pages.get(0).shortcuts;
+        android.animation.ValueAnimator.manual = true;
+        try {
+            AnimatorSet reveal = folder.startNativeOpening();
+            android.animation.ValueAnimator fade = android.animation.ValueAnimator.last;
+            require(fade != null, "no workspace fade while native folder reveal is running");
+            require(fade.duration == 100, "not using the all-apps transition resource");
+            folder.getViewTreeObserver().frame();
+            require(opacity(icons) == 1f && opacity(l.dock) == 1f, "opening starts hidden");
+            fade.tick(.5f);
+            float center = opacity(icons);
+            require(center > 0f && center < 1f && Math.abs(opacity(l.dock) - .5f) < .0001f
+                    && Math.abs(opacity(l.workspace.indicator) - .5f) < .0001f
+                    && Math.abs(center - (float) Math.pow(27f / 34f, 6)) < .0001f && !folder.isDropEnabled(),
+                    "mid-reveal channels must partially fade without enabling drops");
+            // A late target shares the same playhead. An overlay/rival must never lose its animation.
+            CellLayout added = new CellLayout();
+            l.workspace.pages.set(0, added);
+            folder.getViewTreeObserver().frame();
+            require(icons.getAnimation() == null && opacity(added.shortcuts) == center, "target fade restarted");
+            Animation rival = new Animation();
+            added.shortcuts.startAnimation(rival);
+            folder.getViewTreeObserver().frame();
+            require(added.shortcuts.getAnimation() == rival, "competing animation was replaced");
+            folder.mDragController.dragging = true;
+            folder.getViewTreeObserver().frame();
+            require(l.dock.getAnimation() == null, "drag did not release moving mask");
+            folder.mDragController.dragging = false;
+            folder.getViewTreeObserver().frame();
+            require(Math.abs(opacity(l.dock) - .5f) < .0001f, "same folder lost clock on return");
+            // Native completion is independent of the workspace clock in either order.
+            reveal.end();
+            require(folder.isDropEnabled() && !masked(l.dock), "folder end truncated workspace timing");
+            fade.tick(1f);
+            require(masked(l.dock) && added.shortcuts.getAnimation() == rival, "settled ownership");
+            folder.handleClose(false);
+            require(l.dock.getAnimation() == null && added.shortcuts.getAnimation() == rival,
+                    "Back damaged the existing animator");
+            Scene reopened = new Scene(l);
+            l.top = reopened;
+            AnimatorSet second = reopened.startNativeOpening();
+            android.animation.ValueAnimator current = android.animation.ValueAnimator.last;
+            current.tick(.25f);
+            reopened.getViewTreeObserver().frame();
+            float start = opacity(l.dock);
+            fade.tick(1f);
+            require(opacity(l.dock) == start, "stale clock finished replacement");
+            second.cancel();
+            current.tick(1f);
+            require(l.dock.getAnimation() == null && reopened.getViewTreeObserver().listeners.isEmpty(),
+                    "cancel left an opening watcher");
+        } finally {
+            android.animation.ValueAnimator.manual = false;
+        }
+        System.out.println("PASS donor-timed two-channel opening; settled, drag, Back, rebind, rival and stale clocks");
+    }
+
     private static boolean masked(View v) {
         Animation a = v.getAnimation();
         return a instanceof AlphaAnimation && a.fillAfter && a.duration == 0
@@ -241,6 +309,8 @@ public final class ClassicFolderSceneProbe {
         static final Rect sTempRect = new Rect();
         final Name mFolderName = new Name(this);
 
+        Scene getResources() { return this; }
+        int getInteger(int id) { if (id != R.integer.config_allAppsTransitionTime) throw new AssertionError(); return 100; }
         Scene(Launcher launcher) { mLauncher = launcher; parent = launcher.dragLayer; }
         Object getLayoutParams() { return lp; }
         int getFolderWidth() { return 112; }
@@ -350,6 +420,7 @@ public final class ClassicFolderSceneProbe {
     }
 
     static final class R {
+        static final class integer { static final int config_allAppsTransitionTime = 8; }
         static final class id { static final int drag_layer = 1; }
     }
 

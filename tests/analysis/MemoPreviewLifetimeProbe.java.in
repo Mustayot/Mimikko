@@ -1,0 +1,33 @@
+package org.mimikko.launcher.planner;
+
+final class MemoPreviewLifetimeProbe {
+    static void ok(boolean result) { if (!result) throw new AssertionError(); }
+
+    static void launch(int failAt, boolean throwsOnDismiss) {
+        int[] released={0}, unsubscribed={0}, dismissals={0};
+        boolean[] shown={false};
+        MemoPreviewLifetime state=new MemoPreviewLifetime(() -> released[0]++);
+        boolean started=state.start(() -> {
+            if (failAt==0) throw new IllegalStateException("bad token");
+            shown[0]=true;
+            if (failAt==1) throw new IllegalStateException("load failed");
+        }, () -> {
+            if (shown[0]) dismissals[0]++;
+            if (throwsOnDismiss) throw new IllegalStateException("window gone");
+        }, () -> unsubscribed[0]++);
+        ok(started==(failAt==2));
+        ok(dismissals[0]==(failAt==1?1:0));
+        ok(released[0]==(started?0:1) && released[0]==unsubscribed[0]);
+        state.dispose(); state.dispose(); // late Android dismiss / parent detachment
+        ok(released[0]==1 && unsubscribed[0]==1);
+    }
+
+    public static void main(String[] args) {
+        launch(0,false); launch(1,false); launch(1,true); launch(2,false);
+        int[] removed={0};
+        MemoPreviewLifetime lostRenderer=new MemoPreviewLifetime(() -> { throw new IllegalStateException("renderer gone"); });
+        ok(!lostRenderer.start(() -> { throw new IllegalStateException("show failed"); }, () -> {}, () -> removed[0]++));
+        ok(removed[0]==1);
+        System.out.println("PASS pre-attach failure, post-show failure, lost Window, successful launch; exactly-once cleanup");
+    }
+}

@@ -1,0 +1,254 @@
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+final class LocalNewsProbe {
+$SOURCES
+
+    static int checks;
+    static void check(boolean value, String message) {
+        checks++;
+        if (!value) throw new AssertionError(message);
+    }
+
+    static class Context {
+        String getString(int id) { return "r" + id; }
+        Drawable getDrawable(int id) { return null; }
+    }
+    static class Resources {
+        static class NotFoundException extends RuntimeException {}
+    }
+    static class Drawable {}
+    static class ActivityNotFoundException extends RuntimeException {}
+    static class Intent {
+        Class<?> target;
+        Map<String, Object> extras = new HashMap<>();
+        Intent(Context owner, Class<?> destination) { target = destination; }
+        Intent putExtra(String key, String value) { extras.put(key, value); return this; }
+        Intent putExtra(String key, boolean value) { extras.put(key, value); return this; }
+        String getStringExtra(String key) { return (String) extras.get(key); }
+        boolean getBooleanExtra(String key, boolean def) { return (boolean) extras.getOrDefault(key, def); }
+    }
+    static class Bundle {
+        final Map<String, Object> state = new HashMap<>();
+        void putBoolean(String key, boolean value) { state.put(key, value); }
+        void putString(String key, String value) { state.put(key, value); }
+        boolean getBoolean(String key, boolean def) { return (boolean) state.getOrDefault(key, def); }
+        String getString(String key) { return (String) state.get(key); }
+    }
+    static class View {
+        static final int VISIBLE = 0, GONE = 8;
+        int visibility = VISIBLE, requests;
+        boolean attached = true, focused = true;
+        interface Click { void onClick(View source); }
+        Click click;
+        void setOnClickListener(Click cb) { click = cb; }
+        void tap() { if (click != null) click.onClick(this); }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return visibility == VISIBLE; }
+        boolean hasWindowFocus() { return focused; }
+        void setVisibility(int value) { visibility = value; }
+        int getVisibility() { return visibility; }
+        void requestFocus() { requests++; }
+        Object getWindowToken() { return this; }
+    }
+    static class TextView extends View {
+        final Context context;
+        String text = "";
+        TextView(Context owner) { context = owner; }
+        void setText(int res) { text = context.getString(res); }
+        void setText(String value) { text = value; }
+        String getText() { return text; }
+        void setTextSize(int size) {}
+    }
+    static class Button extends TextView {
+        Button(Context owner) { super(owner); }
+        void setAllCaps(boolean value) {}
+    }
+    static class EditText extends TextView {
+        interface Action { boolean onEditorAction(EditText field, int action, Object event); }
+        Action listener;
+        EditText(Context owner) { super(owner); }
+        void setOnEditorActionListener(Action value) { listener = value; }
+        boolean action(int id) { return listener.onEditorAction(this, id, null); }
+    }
+    static class RadioGroup extends View {
+        interface Checked { void changed(RadioGroup group, int id); }
+        int checked;
+        Checked change;
+        void check(int id) { checked = id; if (change != null) change.changed(this, id); }
+        void setOnCheckedChangeListener(Checked cb) { change = cb; }
+    }
+    static class LinearLayout extends View {
+        List<View> children = new ArrayList<>();
+        void removeAllViews() {
+            for (View child : children) child.attached = false;
+            children.clear();
+        }
+        void addView(View view) { children.add(view); }
+    }
+    static class Toast {
+        static final int LENGTH_SHORT = 0;
+        final Activity owner;
+        Toast(Activity owner) { this.owner = owner; }
+        static Toast makeText(Activity owner, int label, int length) { return new Toast(owner); }
+        void show() { owner.toasts++; }
+    }
+    static class EditorInfo { static final int IME_ACTION_SEARCH = 3; }
+    static class InputMethodManager {
+        int hides;
+        void hideSoftInputFromWindow(Object token, int flags) { hides++; }
+    }
+    static class WindowManager {
+        static class LayoutParams { static final int SOFT_INPUT_STATE_VISIBLE = 4, SOFT_INPUT_STATE_ALWAYS_VISIBLE = 5; }
+    }
+    static class Window {
+        int inputMode;
+        void setSoftInputMode(int mode) { inputMode = mode; }
+    }
+    static class Activity extends Context {
+        final Map<Integer, View> controls = new HashMap<>();
+        final InputMethodManager ime = new InputMethodManager();
+        final Window window = new Window();
+        final List<Intent> children = new ArrayList<>();
+        Intent incoming;
+        boolean focused = true, finishing, destroyed, deny;
+        int toasts;
+        protected void onCreate(Bundle saved) {}
+        protected void onSaveInstanceState(Bundle saved) {}
+        public void onWindowFocusChanged(boolean current) { focused = current; }
+        void finish() { finishing = true; }
+        void onBackPressed() { finish(); }
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+        boolean hasWindowFocus() { return focused; }
+        Intent getIntent() { return incoming; }
+        Window getWindow() { return window; }
+        <T> T getSystemService(Class<T> type) { return type.cast(ime); }
+        void startActivity(Intent intent) {
+            if (deny) throw new ActivityNotFoundException();
+            children.add(intent);
+        }
+        void setContentView(int layout) {
+            check(layout == R.layout.local_news, "native News content mounted");
+            controls.put(R.id.news_local_root, new View());
+            controls.put(R.id.news_local_back, new View());
+            controls.put(R.id.news_local_rows, new LinearLayout());
+            controls.put(R.id.news_local_query, hidden(new EditText(this)));
+            controls.put(R.id.news_local_heading, new TextView(this));
+            controls.put(R.id.news_local_tabs, hidden(new RadioGroup()));
+            controls.put(R.id.news_local_search, hidden(new Button(this)));
+            controls.put(R.id.news_local_submit, hidden(new Button(this)));
+        }
+        <T extends View> T hidden(T view) { view.visibility = View.GONE; return view; }
+        @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) { return (T) controls.get(id); }
+    }
+
+    static LocalNewsActivity launch(Intent intent, Bundle saved) {
+        LocalNewsActivity page = new LocalNewsActivity();
+        page.incoming = intent;
+        page.onCreate(saved);
+        return page;
+    }
+
+    static TextView row(Activity owner, int i) {
+        return (TextView) ((LinearLayout) owner.findViewById(R.id.news_local_rows)).children.get(i);
+    }
+    static int rows(Activity owner) {
+        return ((LinearLayout) owner.findViewById(R.id.news_local_rows)).children.size();
+    }
+
+    public static void main(String[] args) {
+        Intent center = new Intent(new Context(), LocalNewsActivity.class);
+        LocalNewsActivity root = launch(center, null);
+        Catalog catalog = new Edition(root).load();
+        Catalog.Page picks = catalog.get(Catalog.Item.PICK), news = catalog.get(Catalog.Item.NEWS);
+        RadioGroup tabs = root.findViewById(R.id.news_local_tabs);
+        check(tabs.isShown() && tabs.checked == R.id.news_local_picks && rows(root) == 1
+                && picks.title.equals(row(root, 0).text), "Daily Picks is the default exact local list");
+        TextView stale = row(root, 0);
+        tabs.check(R.id.news_local_discover);
+        check(rows(root) == 1 && news.title.equals(row(root, 0).text),
+                "Discover is the other authored article, not the original feed or Picks");
+        stale.attached = true;
+        stale.tap();
+        check(root.children.isEmpty(), "old tab callback must not open an article");
+        root.deny = true;
+        row(root, 0).tap();
+        check(root.children.isEmpty() && root.toasts == 1 && !root.finishing,
+                "denied explicit detail launch left the current tab available");
+        root.deny = false;
+        row(root, 0).tap();
+        row(root, 0).tap();
+        check(root.children.size() == 1
+                && root.children.get(0).extras.equals(Collections.singletonMap("local_news_detail", news.item.id)),
+                "one local child opens the exact current article, not another activity or task");
+        LocalNewsActivity detail = launch(root.children.get(0), null);
+        check(!detail.findViewById(R.id.news_local_tabs).isShown() && rows(detail) == 1
+                && news.text.equals(row(detail, 0).text) && detail.children.isEmpty(),
+                "detail projects only the selected text");
+        detail.findViewById(R.id.news_local_back).tap();
+        check(detail.finishing && !root.finishing && news.title.equals(row(root, 0).text),
+                "Back from detail leaves the original tab and content intact");
+
+        root.onWindowFocusChanged(false);
+        View searchControl = root.findViewById(R.id.news_local_search);
+        searchControl.tap();
+        check(root.children.size() == 1, "unfocused center cannot open search");
+        root.onWindowFocusChanged(true);
+        searchControl.tap();
+        check(root.children.size() == 2
+                && root.children.get(1).extras.equals(Collections.singletonMap("local_news_search", true)),
+                "only exact local search child may open");
+        LocalNewsActivity search = launch(root.children.get(1), null);
+        EditText field = search.findViewById(R.id.news_local_query);
+        check(field.isShown() && field.requests == 1 && rows(search) == 0
+                && search.window.inputMode == WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE,
+                "Search starts editing; no made-up hot terms or automatic results");
+        field.setText("  " + news.text.toUpperCase(Locale.ROOT) + "  ");
+        check(!field.action(0) && rows(search) == 0, "non-submit hiding/typing must not query");
+        check(field.action(EditorInfo.IME_ACTION_SEARCH) && search.ime.hides == 1
+                && row(search, 0).text.equals(news.title), "explicit IME Search matches only the selected article");
+        TextView oldResult = row(search, 0);
+        field.setText("no article matches this phrase");
+        search.findViewById(R.id.news_local_submit).tap();
+        check(rows(search) == 1 && row(search, 0).text.equals(search.getString(R.string.news_local_no_results)),
+                "miss is explicitly limited to the local edition");
+        oldResult.attached = true;
+        oldResult.tap();
+        check(search.children.isEmpty(), "stale search result opened after replacement");
+        field.setText(news.title);
+        search.findViewById(R.id.news_local_submit).tap();
+        row(search, 0).tap();
+        check(search.children.size() == 1, "explicit local result opens exact detail");
+        LocalNewsActivity result = launch(search.children.get(0), null);
+        check(news.text.equals(row(result, 0).text), "result detail must be the displayed exact article");
+        result.onBackPressed();
+        check(result.finishing && !search.finishing && row(search, 0).text.equals(news.title),
+                "Back from result preserves the original search results");
+
+        Bundle restored = new Bundle();
+        search.onSaveInstanceState(restored);
+        LocalNewsActivity reentry = launch(search.incoming, restored);
+        check(rows(reentry) == 1 && news.title.equals(row(reentry, 0).text) && reentry.children.isEmpty(),
+                "recreation restores the projected query without redispatching anything");
+        search.onBackPressed();
+        check(search.finishing && !root.finishing && tabs.checked == R.id.news_local_discover,
+                "Back from search restores the same News Center");
+        root.findViewById(R.id.news_local_back).tap();
+        searchControl.tap();
+        check(root.finishing && root.children.size() == 2, "retired center cannot open another child");
+        check(launch(new Intent(root, LocalNewsActivity.class)
+                .putExtra("local_news_detail", "post.tide"), null).finishing,
+                "News reader must reject a valid non-News corpus item");
+        check(launch(new Intent(root, LocalNewsActivity.class)
+                .putExtra("local_news_detail", "https.invalid/arbitrary"), null).finishing,
+                "News reader must reject arbitrary IDs");
+        System.out.println("Local News: " + checks + " host controls passed");
+    }
+}

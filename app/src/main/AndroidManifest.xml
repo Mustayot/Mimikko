@@ -82,6 +82,11 @@
             android:exported="false" android:label="@string/floating_servant_bangumi"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity
+            android:name="org.mimikko.launcher.discover.LocalNewsActivity"
+            android:taskAffinity="${applicationId}.news"
+            android:exported="false" android:label="@string/service_grid_news"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <activity
             android:name="org.mimikko.launcher.discover.DailyPostcardActivity"
             android:exported="false" android:label="@string/discover_daily"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
@@ -120,6 +125,11 @@
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity
             android:name="com.android.launcher3.WallpaperSlotsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <activity
+            android:name="com.android.launcher3.ServiceWallpaperActivity"
+            android:taskAffinity="${applicationId}.service_wallpaper"
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity

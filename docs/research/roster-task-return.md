@@ -305,3 +305,18 @@ runs the full maintained class with UI doubles: hour/minute bounds, date
 range, leap and shorter-month clamping, multiwheel movement, lost focus,
 stale and dismissed callbacks, and one confirmed result. The existing
 form probe also checks preview, Cancel, and explicit one-time Save.
+
+## M219 first calendar visit
+
+The L3 ScheduleActivity.abY call passes `has_showed_hot_area`, the calendar
+frame and `schedule_hot_area_bg` to bkr.a(Activity, String, int, int, int).
+That method checks a boolean, inflates the otherwise empty lt frame, mounts
+the full-size background and only then persists the flag. The guide's tap
+removes the overlay rather than selecting Today or a task. The separate date
+control retains its existing meaning after dismissal.
+
+The isolated local classic build stages the pinned a2p nine-patch. The
+ordinary build uses an explicit instructional label without reproducing the
+art. The dialog mounts the guide in the visible calendar content area;
+status-bar tint, device insets, accessibility focus, pixels and paired
+official 2.7.6 behavior are NOT_RUN. No date, reminder or alarm is written.

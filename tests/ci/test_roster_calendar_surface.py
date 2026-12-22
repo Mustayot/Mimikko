@@ -112,7 +112,11 @@ class RosterCalendarSurfaceTest(unittest.TestCase):
     def test_return_and_read_only_keep_distinct_owners(self):
         java = (PLANNER / "ScheduleCalendar.java").read_text(encoding="utf-8")
         owner = (PLANNER / "RosterView.java").read_text(encoding="utf-8")
-        self.assertIn("setView(body).create()", java)
+        hint = (PLANNER / "ScheduleCalendarHint.java").read_text(encoding="utf-8")
+        self.assertIn("new ScheduleCalendarHint(activity, (ViewGroup) body)", java)
+        self.assertIn("surface.addView(calendar, -1, -1);", hint)
+        self.assertIn("FrameLayout surface() { return surface; }", hint)
+        self.assertIn("setView(hint.surface()).create()", java)
         self.assertIn("NotebookActions.secure(window);", java)
         self.assertRegex(java, r"taskList\.setOnClickListener\(v -> \{\s+if \(ownsWindow\(v\)\) close\(\);")
         self.assertIn("if (pages.selected() != pages.today()) select(pages.today(), true);", java)

@@ -63,4 +63,5 @@
     <string name="roster_birthday_rearm_apply">安排</string>
     <string name="roster_delay_only">仅取消本次稍后提醒</string>
     <string name="roster_delay_disable">停用重复提醒并取消本次稍后提醒</string>
+    <string name="roster_calendar_hint_text">点击日期可回到今天，点击任意位置关闭提示。</string>
 </resources>

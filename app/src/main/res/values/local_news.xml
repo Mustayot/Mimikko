@@ -1,0 +1,9 @@
+<resources>
+    <string name="news_local_picks">Daily Picks</string>
+    <string name="news_local_discover">Discover</string>
+    <string name="news_local_search">Search</string>
+    <string name="news_local_search_hint">Search the offline edition</string>
+    <string name="news_local_source">Offline edition only. The original feeds, articles and web reader are unavailable.</string>
+    <string name="news_local_no_results">No matching articles in the offline edition.</string>
+    <string name="news_local_unavailable">Could not open this local News page.</string>
+</resources>

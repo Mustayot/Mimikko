@@ -1,0 +1,9 @@
+<resources>
+    <string name="news_local_picks">每日精选</string>
+    <string name="news_local_discover">发现</string>
+    <string name="news_local_search">搜索</string>
+    <string name="news_local_search_hint">搜索离线特刊</string>
+    <string name="news_local_source">这里只展示离线特刊，原版资讯、文章和网页阅读器暂不可用。</string>
+    <string name="news_local_no_results">离线特刊中没有匹配的文章。</string>
+    <string name="news_local_unavailable">无法打开这个离线资讯页面。</string>
+</resources>

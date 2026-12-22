@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -35,12 +36,8 @@ final class VisualProbeSpec {
     /** Signed built-in historical geometry in the explicit local Home debug profile only. */
     static VisualProbeSpec fromAssets(ClassicVerifiedFiles.OpenGeometry source) throws IOException {
         try (InputStream input = source.open("classic-visual-manifest.txt")) {
-            return read(input, (release, pins) -> {
-                if (!release.equals("historical-formula-geometry-v1")) {
-                    throw new IOException("Unexpected historical geometry release");
-                }
-                return ClassicVerifiedFiles.historicalGeometry(pins, source);
-            });
+            return read(input, (release, pins) ->
+                    ClassicVerifiedFiles.historicalGeometry(release, pins, source));
         }
     }
 
@@ -72,6 +69,11 @@ final class VisualProbeSpec {
         ClassicGaze.View view = new ClassicGaze.View(gaze[0], gaze[1], gaze[2], gaze[3]);
         ClassicVisualPack geometry = ClassicVisualPack.prepare(
                 files.read(release, pins), skin, color);
+        if (ClassicVerifiedFiles.FOUR_ATLAS.equals(release)
+                && (geometry.geometry.textures.size() != 4
+                || new HashSet<>(geometry.geometry.textures).size() != 4)) {
+            throw new IOException("Expected four distinct historical atlases");
+        }
         return new VisualProbeSpec(geometry, placement, view);
     }
 

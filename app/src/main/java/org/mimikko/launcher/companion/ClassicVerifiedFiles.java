@@ -93,11 +93,18 @@ final class ClassicVerifiedFiles {
         return new ClassicVerifiedFiles(Collections.unmodifiableMap(bytes));
     }
 
+    static final String FOUR_ATLAS = "historical-four-atlas-geometry-v1";
+
     /** Load only signed debug geometry assets, without persistent staging or readiness. */
-    static ClassicVerifiedFiles historicalGeometry(Map<String, Pin> declared, OpenGeometry source)
+    static ClassicVerifiedFiles historicalGeometry(String release, Map<String, Pin> declared,
+            OpenGeometry source)
             throws IOException {
         Map<String, Pin> files = pins(declared);
-        if (files.size() != 7) throw new IOException("Historical geometry file count");
+        int count;
+        if ("historical-formula-geometry-v1".equals(release)) count = 7;
+        else if (FOUR_ATLAS.equals(release)) count = 8;
+        else throw new IOException("Unexpected historical geometry release");
+        if (files.size() != count) throw new IOException("Historical geometry file count");
         Map<String, byte[]> bytes = new LinkedHashMap<>();
         for (Map.Entry<String, Pin> entry : files.entrySet()) {
             String key = entry.getKey();

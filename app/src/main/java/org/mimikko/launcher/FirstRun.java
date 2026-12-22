@@ -776,9 +776,21 @@ public final class FirstRun {
             group.addView(item, new RadioGroup.LayoutParams(fixed ? referenceWidth : WRAP_CONTENT, WRAP_CONTENT));
         }
         group.check(group.getChildAt(selected).getId());
+        GuideViewport.Visit owner = viewportVisit;
+        int[] accepted = {selected};
         group.setOnCheckedChangeListener((view, id) -> {
+            if (!viewport.owns(owner)) return;
             int index = view.indexOfChild(view.findViewById(id));
-            if (index >= 0) choose.accept(index);
+            if (index < 0 || index == accepted[0]) return;
+            if (!resumed || guide.pickerPending() || !view.isEnabled()
+                    || !view.isAttachedToWindow() || !view.hasWindowFocus()) {
+                // A queued native click can outlive focus. Keep the visible choice in
+                // sync with this visit's answer without reapplying it to the presenter.
+                view.check(view.getChildAt(accepted[0]).getId());
+                return;
+            }
+            accepted[0] = index;
+            choose.accept(index);
         });
         form(body, label, detail, group, outside);
     }

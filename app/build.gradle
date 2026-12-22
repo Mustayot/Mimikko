@@ -2,6 +2,15 @@ plugins {
     id 'com.android.application' version '8.9.2'
 }
 
+// Enable the synthetic bird only in the explicitly requested diagnostic debug APK.
+def requested = gradle.startParameter.projectProperties
+def companionFixture = requested['companionFixture'] == 'true'
+if (companionFixture && ['localClassic', 'localClassicRuntime', 'localSettingsArt', 'localServantProxy'].any {
+    requested.containsKey(it) || providers.gradleProperty(it).isPresent()
+}) {
+    throw new GradleException('The synthetic companion fixture must be built separately.')
+}
+
 android {
     namespace 'com.android.launcher3'
     compileSdk 35
@@ -17,6 +26,10 @@ android {
         buildConfigField 'String', 'CLASSIC_ORIGINAL_CATALOG_SHA256', '""'
     }
 
+    buildTypes {
+        debug { buildConfigField 'boolean', 'COMPANION_FIXTURE', companionFixture.toString() }
+        release { buildConfigField 'boolean', 'COMPANION_FIXTURE', 'false' }
+    }
     buildFeatures { buildConfig true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8

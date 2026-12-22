@@ -80,7 +80,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         View controls = launcher.getLayoutInflater().inflate(R.layout.home_services, this, false);
         controls.setSaveFromParentEnabled(false); // Preferences, not stale hierarchy snapshots.
         panel = new CompanionPanel(this, controls);
-        controls.findViewById(R.id.bird_missing_clip).setVisibility(BuildConfig.DEBUG ? VISIBLE : GONE);
+        controls.findViewById(R.id.bird_missing_clip).setVisibility(BuildConfig.COMPANION_FIXTURE ? VISIBLE : GONE);
         CheckBox voice = controls.findViewById(R.id.bird_mute);
         CheckBox touchVoice = controls.findViewById(R.id.bird_touch_voice);
         CheckBox show = controls.findViewById(R.id.companion_show_character);
@@ -93,9 +93,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         displayControls = new CompanionDisplayControls(settings, show, touch,
                 () -> !disposed && isAttachedToWindow(), this::displayPolicyChanged);
         CheckBox omit = controls.findViewById(R.id.bird_omit);
-        omit.setVisibility(BuildConfig.DEBUG ? VISIBLE : GONE);
-        omit.setChecked(BuildConfig.DEBUG && settings.getBoolean(OMIT, false));
+        omit.setVisibility(BuildConfig.COMPANION_FIXTURE ? VISIBLE : GONE);
+        omit.setChecked(BuildConfig.COMPANION_FIXTURE && settings.getBoolean(OMIT, false));
         omit.setOnCheckedChangeListener((button, checked) -> {
+            if (!BuildConfig.COMPANION_FIXTURE) return;
             settings.edit().putBoolean(OMIT, checked).apply();
             if (checked) {
                 cancelStartup();
@@ -187,6 +188,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     void reacted(ReactionController.Motion motion) { panel.reacted(motion); }
 
     private void bindFigure(boolean available) {
+        available = available && BuildConfig.COMPANION_FIXTURE;
         if (disposed || available == (figure != null)) return;
         if (!available) {
             if (classic == null) stop();
@@ -329,7 +331,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     private boolean originalHomeOwner() {
         return !disposed && isAttachedToWindow() && resumed
-                && !(BuildConfig.DEBUG && settings.getBoolean(OMIT, false));
+                && !(BuildConfig.COMPANION_FIXTURE && settings.getBoolean(OMIT, false));
     }
 
     private boolean canPrepareClassic() {
@@ -443,7 +445,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         // Only the admitted Home snapshot can supply that data; a startup or candidate cannot.
         ClassicAttachment accepted = classic;
         if (disposed || !resumed || !isAttachedToWindow()
-                || (BuildConfig.DEBUG && settings.getBoolean(OMIT, false))
+                || (BuildConfig.COMPANION_FIXTURE && settings.getBoolean(OMIT, false))
                 || accepted == null || accepted.playback.session.closed()
                 || accepted.snapshot != ClassicReadiness.current()) return null;
         return accepted.snapshot.wardrobe();

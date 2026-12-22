@@ -92,6 +92,14 @@ if (layout.buildDirectory.get().asFile != expectedBuild || expectedBuild.canonic
 }
 
 def archive = rootProject.file('archived/decoded/res')
+// The Old six-slot catalog uses different monochrome marks from the New shortcut tiles.
+project.file('old-quick-menu-art.tsv').readLines('UTF-8').each { line ->
+    def fields = line.split('\t', -1)
+    if (fields.size() != 3 || !(fields[0] ==~ /[a-z0-9_]+/) ||
+            !(fields[1] ==~ /drawable-xxhdpi\/[a-z0-9_]+\.png/) || !(fields[2] ==~ /[0-9a-f]{64}/) ||
+            assets.containsKey('old_' + fields[0])) throw new GradleException('Invalid Old menu art pin')
+    assets['old_' + fields[0]] = [fields[1], fields[2]]
+}
 def verified = assets.collectEntries { id, pin ->
     def input = new File(archive, pin[0])
     if (!input.isFile() || input.canonicalFile != input.absoluteFile || input.length() > 65536) {

@@ -200,4 +200,4 @@ class OldQuickMenuWheelTest(unittest.TestCase):
         self.assertIn("wheel.attach(optionsView, anchor, owns, select)", dialog)
         bridge = (SRC / "HomeOldQuickMenu.java").read_text()
         self.assertIn("return preview.get(wheel.index(position));", bridge)
-        self.assertIn("bindLabel(view, getItem(position), readOnly)", bridge)
+        self.assertIn("bindLabel(view, getItem(position), readOnly, !readOnly)", bridge)

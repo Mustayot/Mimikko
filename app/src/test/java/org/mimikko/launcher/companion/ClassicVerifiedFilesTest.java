@@ -44,6 +44,25 @@ public final class ClassicVerifiedFilesTest {
         }
     }
 
+    @Test public void signedHistoricalProfilesDoNotInterchangeOrAcceptUnknownRelease() throws Exception {
+        Map<String, ClassicVerifiedFiles.Pin> pins = new LinkedHashMap<>();
+        for (String key : new String[]{"a.moc", "a.physics.json", "a.hitarea.json",
+                "b/b.model.json", "b/textures/c.png", "b/textures/a.png", "b/textures/d.png"}) {
+            pins.put("skins/a/" + key, PIN);
+        }
+        String formula = "historical-formula-geometry-v1";
+        String four = "historical-four-atlas-geometry-v1";
+        ClassicVerifiedFiles.OpenGeometry bytes = key -> new java.io.ByteArrayInputStream(new byte[]{97,98,99});
+        assertEquals(7, ClassicVerifiedFiles.historicalGeometry(formula, pins, bytes).keys().size());
+        assertThrows(IOException.class, () -> ClassicVerifiedFiles.historicalGeometry(four, pins, bytes));
+        pins.put("skins/a/b/textures/b.png", PIN);
+        assertEquals(8, ClassicVerifiedFiles.historicalGeometry(four, pins, bytes).keys().size());
+        assertThrows(IOException.class, () -> ClassicVerifiedFiles.historicalGeometry(formula, pins, bytes));
+        assertThrows(IOException.class, () -> ClassicVerifiedFiles.historicalGeometry("other", pins, bytes));
+        assertThrows(IOException.class, () -> ClassicVerifiedFiles.historicalGeometry(four, pins,
+                key -> new java.io.ByteArrayInputStream(new byte[]{97,98,100})));
+    }
+
     @Test public void refusesUnscopedKeysAndUnsupportedPayloadKinds() {
         for (String key : new String[] {"../meta.json", "/meta.json", "skins//x.png", "skins/./x.png",
                 "skins/../x.png", "skins\\x.png", "anything.zip", "nested/a/b/c/d/x.png"}) {

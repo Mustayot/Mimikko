@@ -102,6 +102,8 @@ final class HomeOldQuickMenu {
     }
 
     CharSequence title(Row<AppInfo> row) {
+        if (row.visibleCatalogId() != null && "zh".equals(home.getResources()
+                .getConfiguration().getLocales().get(0).getLanguage())) return row.preset.label;
         switch (row.preset.destination) {
             case ROSTER: return home.getText(R.string.service_grid_schedule);
             case SYSTEM_SETTINGS: return home.getText(R.string.desktop_old_menu_system);
@@ -142,7 +144,7 @@ final class HomeOldQuickMenu {
             @Override public View getView(int position, View convert, ViewGroup parent) {
                 TextView view = convert instanceof TextView ? (TextView) convert
                         : new TextView(parent.getContext());
-                bindLabel(view, getItem(position), readOnly);
+                bindLabel(view, getItem(position), readOnly, !readOnly);
                 view.setClickable(false);
                 view.setLongClickable(false);
                 view.setFocusable(false);
@@ -152,31 +154,53 @@ final class HomeOldQuickMenu {
     }
 
     void bindLabel(TextView text, Row<AppInfo> row, boolean preview) {
+        bindLabel(text, row, preview, false);
+    }
+
+    private void bindLabel(TextView text, Row<AppInfo> row, boolean preview, boolean pool) {
         int gap = dp(6);
         int iconSize = dp(preview ? 52 : 56);
+        int vertical = dp(pool ? 6 : preview ? 4 : 8);
         text.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        text.setPaddingRelative(gap, dp(preview ? 4 : 8), gap, dp(preview ? 4 : 8));
-        text.setMinHeight(iconSize + dp(preview ? 8 : 16));
+        text.setPaddingRelative(dp(pool ? 6 : 48), vertical, gap, vertical);
+        text.setMinHeight(iconSize + 2 * vertical);
         text.setCompoundDrawablePadding(gap);
         text.setTextColor(row.available() ? Color.WHITE : 0xffd2d2d2);
         text.setBackgroundColor(SCRIM);
         text.setText(status(row));
         text.setContentDescription(status(row));
 
-        GradientDrawable plate = new GradientDrawable();
-        plate.setShape(GradientDrawable.OVAL);
-        plate.setColor(0xffd2d2d2);
-        Drawable mark = icon(row);
-        if (mark == null) {
-            plate.setBounds(0, 0, iconSize, iconSize);
-            text.setCompoundDrawablesRelative(plate, null, null, null);
-            return;
-        }
-        LayerDrawable layered = new LayerDrawable(new Drawable[] {plate, mark.mutate()});
+        // The original g8 is two translucent white ovals, not an opaque app-icon disk.
+        GradientDrawable outside = oval();
+        GradientDrawable inside = oval();
+        Drawable mark = catalogMark(row.visibleCatalogId());
+        if (mark == null) mark = icon(row);
+        LayerDrawable layered = new LayerDrawable(mark == null
+                ? new Drawable[] {outside, inside} : new Drawable[] {outside, inside, mark.mutate()});
+        int ring = dp(4);
+        layered.setLayerInset(1, ring, ring, ring, ring);
         int inset = dp(12);
-        layered.setLayerInset(1, inset, inset, inset, inset);
+        if (mark != null) layered.setLayerInset(2, inset, inset, inset, inset);
         layered.setBounds(0, 0, iconSize, iconSize);
         text.setCompoundDrawablesRelative(layered, null, null, null);
+    }
+
+    private static GradientDrawable oval() {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setShape(GradientDrawable.OVAL);
+        shape.setColor(0x66ffffff);
+        return shape;
+    }
+
+    private Drawable catalogMark(String id) {
+        if (id == null || !BuildConfig.DEBUG || !home.getResources()
+                .getBoolean(R.bool.shortcut_tile_original_art)) return null;
+        int res = home.getResources().getIdentifier("classic_shortcut_old_" + id, "drawable",
+                home.getPackageName());
+        if (res == 0) return null;
+        Drawable mark = home.getDrawable(res).mutate();
+        mark.setTint(0xff333333); // L3 gm/gn @color/dn.
+        return mark;
     }
 
     private int dp(int value) {

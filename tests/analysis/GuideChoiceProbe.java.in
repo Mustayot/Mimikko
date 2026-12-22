@@ -1,0 +1,85 @@
+package org.mimikko.launcher;
+
+import java.util.GregorianCalendar;
+import java.util.function.IntConsumer;
+
+final class GuideChoiceProbe {
+    // Android has already queued a click. Invocation models its listener delivery, not touch routing.
+    interface Change { void accept(Group view, int id); }
+    static final class Cell {
+        final int id;
+        Cell(int id) { this.id = id; }
+        int getId() { return id; }
+    }
+    static final class Group {
+        Change listener;
+        int displayed;
+        boolean enabled = true, attached = true, focused = true;
+        Cell getChildAt(int position) { return new Cell(position + 1); }
+        Cell findViewById(int id) { return id < 1 ? null : new Cell(id); }
+        int indexOfChild(Cell cell) { return cell == null ? -1 : cell.id - 1; }
+        boolean isEnabled() { return enabled; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return focused; }
+        void check(int id) { displayed = id; if (listener != null) listener.accept(this, id); }
+        void setOnCheckedChangeListener(Change callback) { listener = callback; }
+    }
+    final GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2024, 2, 11), "Alice");
+    final GuideViewport viewport = new GuideViewport();
+    GuideViewport.Visit viewportVisit;
+    boolean resumed = true;
+    void enter() { viewportVisit = viewport.enter(guide.page(), 0, 0); }
+    void next(boolean held) { guide.next("Alice", held, 0); enter(); }
+    Group bind(int selected, IntConsumer choose) {
+        Group group = new Group();
+$BIND
+        return group;
+    }
+    static void expect(boolean ok, String why) { if (!ok) throw new AssertionError(why); }
+    void run() {
+        enter(); next(false); next(false);
+        expect(guide.page() == GuidePresenter.Page.CAREER, "fixture must reach Career");
+        Group retired = bind(0, i -> guide.select(GuidePresenter.Career.values()[i]));
+        retired.check(2);
+        expect(guide.career() == GuidePresenter.Career.OFFICE, "live Career");
+        next(false);
+        retired.enabled = false;
+        retired.check(3);
+        expect(guide.career() == GuidePresenter.Career.OFFICE, "departed Career changed profile");
+        guide.back(); enter();
+        Group live = bind(1, i -> guide.select(GuidePresenter.Career.values()[i]));
+        retired.enabled = true; retired.check(3);
+        expect(guide.career() == GuidePresenter.Career.OFFICE, "prior visit regained same-page ownership");
+        live.focused = false; live.check(1);
+        expect(guide.career() == GuidePresenter.Career.OFFICE && live.displayed == 2, "covered owner");
+        live.focused = true; resumed = false; live.check(1);
+        expect(guide.career() == GuidePresenter.Career.OFFICE && live.displayed == 2, "paused owner");
+        resumed = true; live.check(3);
+        expect(guide.career() == GuidePresenter.Career.SOHO, "restored foreground");
+        next(false); next(false); next(false);
+        expect(guide.page() == GuidePresenter.Page.DEFAULT, "fixture must reach Home choice");
+        Group choice = bind(0, i -> guide.select(i == 0));
+        choice.check(2); next(false);
+        expect(guide.page() == GuidePresenter.Page.CONFIRM && !guide.wantsHome(), "declined Home");
+        choice.check(1);
+        expect(!guide.wantsHome(), "late Home choice overwrote sampled system state");
+        guide.back(); enter();
+        Group again = bind(1, i -> guide.select(i == 0));
+        again.attached = false; again.check(1);
+        expect(!guide.wantsHome(), "detached owner");
+        again.attached = true; again.check(1);
+        expect(guide.next("Alice", false, 0) == GuidePresenter.Action.ASK_HOME, "explicit OS picker");
+        again.check(2);
+        expect(guide.wantsHome() && again.displayed == 1, "pending picker changed requested choice");
+        guide.pickerReturned(); next(false);
+        expect(!guide.wantsHome(), "actual denied OS result on explicit Next");
+        next(false);
+        String[] saved = {null};
+        expect(guide.finish(GuidePresenter.FINISH_MS,
+                (name, career, day) -> saved[0] = name + "/" + career.name()), "finish");
+        expect("Alice/SOHO".equals(saved[0]), "save accepted Career, not a retired callback");
+        viewport.clear(); again.check(1);
+        expect(!guide.wantsHome(), "disposed visit");
+    }
+    public static void main(String[] args) { new GuideChoiceProbe().run(); }
+}

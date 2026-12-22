@@ -220,7 +220,24 @@ final class HomeMenuDialog extends AlertDialog {
     private void bindOldLabel(Row<AppInfo> slot) {
         TextView label = oldLabels[slot.index];
         oldMenu.bindLabel(label, slot, false);
-        label.setFocusable(slot.available());
+        if (exchange != null) label.setTextColor(android.graphics.Color.TRANSPARENT);
+        label.setFocusable(slot.available() && exchange == null);
+    }
+
+    // The L3 replacement wheel hides main-row labels, not the icon-bearing row itself.
+    // Rebind the current visible projection when returning, never a cached app or label.
+    private void showOldSlotCaptions(boolean show) {
+        if (closing || version != HomeMenuVersion.QUICK || !isShowing()) return;
+        if (show) oldSlots = oldMenu.rows();
+        for (Row<AppInfo> row : oldSlots) {
+            TextView label = oldLabels[row.index];
+            if (label == null) continue;
+            if (show) bindOldLabel(row);
+            else {
+                label.setTextColor(android.graphics.Color.TRANSPARENT);
+                label.setFocusable(false);
+            }
+        }
     }
 
     private void clearOldReveal() {
@@ -262,6 +279,7 @@ final class HomeMenuDialog extends AlertDialog {
             if (exchange != picker) return;
             exchange = null;
             clearOldReveal();
+            showOldSlotCaptions(true);
             if (!returnFocus || closing || version != HomeMenuVersion.QUICK) return;
             Button target = exchangeButtons[slot.index];
             target.post(() -> {
@@ -272,7 +290,14 @@ final class HomeMenuDialog extends AlertDialog {
                 }
             });
         });
-        picker.show();
+        try {
+            picker.show();
+        } catch (RuntimeException unavailable) {
+            if (exchange == picker) exchange = null;
+            throw unavailable;
+        }
+        if (exchange != picker || !picker.isShowing()) return;
+        showOldSlotCaptions(false);
         Window popup = picker.getWindow();
         int screen = home.getResources().getDisplayMetrics().widthPixels;
         int maximum = Math.round(340 * home.getResources().getDisplayMetrics().density);

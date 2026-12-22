@@ -54,11 +54,9 @@ explicit action without swiping. Back clears a revealed row; canceling the
 actual picker preserves the saved position, and selecting a visible allowed
 replacement changes exactly that slot. The maintained picker opens
 toward the logical end and preserves inherited focus and dialog ownership.
-The live/picker plates use already visible installed icons or the existing
-native fallbacks, and the static preview shares the independently sized row
-geometry without interactive content. Old is a solid dark surface, not a
-snapshot of the desktop. Touch browsing now follows the [replacement wheel](#old-replacement-wheel); original artwork, live
-backdrop and swipe motion on Android remain unimplemented or untested, respectively. Native timing, keyboard/TalkBack and paired 2.7.6 are NOT_RUN.
+The ordinary build keeps already visible installed icons or native fallbacks. The explicit local Classic profile now uses [the original Old catalog marks](#six-slot-catalog-faces-and-replacement-return). The static preview shares the row geometry without interactive content. Old is a solid dark surface, not a
+snapshot of the desktop. Touch browsing now follows the [replacement wheel](#old-replacement-wheel); the optional original marks do not restore the live desktop backdrop or pointer artwork.
+Swipe motion on Android remains untested. Native timing, keyboard/TalkBack and paired 2.7.6 are NOT_RUN.
 
 ## My Assistant in Old
 
@@ -115,3 +113,11 @@ probe covers exact replacement, stale candidates and reopen. On Android,
 open Replace for the first and last slots, fling across the boundary,
 cancel, replace, cold reopen and compare keyboard/TalkBack separately.
 Installed Android, native scroll physics and paired 2.7.6: **NOT_RUN**.
+
+## Six-slot catalog faces and replacement return
+
+[Verified L3] The [live / M167 preview adapter](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/quickmenu/a.java) and [pool adapter](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/quickmenu/e.java) read each row's **Old** symbol and label from [x.xml](../../archived/decoded/res/xml/x.xml), not the active launcher icon pack or the similarly named New tile. The 38 catalog marks each resolve to a separate 132×132 PNG. Live/preview use [gm](../../archived/decoded/res/layout/gm.xml); replacement uses [gn](../../archived/decoded/res/layout/gn.xml). Both use a dark mark on a double translucent white plate. Starting replacement calls `dM(true)`, which hides the underlying captions without removing the icons. Both pool exit paths call `dM(false)`.
+
+[Provisional] The local Classic debug build stages only the [38 pinned original inputs](../../app/old-quick-menu-art.tsv) using the existing isolated build path. No image is added a second time to the repository. The ordinary build keeps its existing fallback icons. Both use the recovered plate, slot vs. pool spacing, Chinese catalog labels, and caption hide/return. The focused or touched picker remains the only active choice surface. A wheel selection updates its underlying slot icon with the six captions still hidden. On return, all six rebind from current visible rows, so losing an explicitly selected app cannot expose its former name or mark. Public default placeholders remain named and unlaunchable; launch authorization, reordering, preference writes and access to installed packages did not change. Large-text wrapping, explicit accessible Replace, non-Chinese fallback labels and the solid backdrop remain adaptations.
+
+Host controls: `python3 -B tests/analysis/run-old-quick-menu-probe.py` plus unittest discovery in `tests/ci` for `test_old_menu_catalog_face.py` and `test_old_quick_menu_*.py`. They check all 38 inputs against the donor catalog/digests, the actual caption methods against six row doubles, successive replacement while covered, return after source loss, stale owners, native touch callback doubles and noninteractive preview. No claim of installed APK, pixel, timing, TalkBack or paired official 2.7.6 parity.

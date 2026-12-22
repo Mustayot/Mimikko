@@ -57,7 +57,14 @@ adb -e shell am start -a android.intent.action.VIEW -n org.mimikko.launcher/.Set
 
 ## Offline test bird
 
-[Independent substitute](https://github.com/Mustayot/Mimikko/issues/9), **not a restored character**. Use the debug installation above, but leave the existing Home in place. From Setup choose **Offline test bird** (离线测试小鸟). This opens a private [test activity](src/main/java/org/mimikko/launcher/companion/FixtureActivity.java), not a workspace page. The button is hidden in non-debug builds.
+The ordinary Debug and Release APKs do not put the diagnostic Finch/Owl on Home when
+the original character cannot be prepared. The original runtime and reviewed historical
+preview remain separate. For the following *development-only* bird/Services walkthroughs,
+assemble Debug with `-PcompanionFixture=true`; do not combine this with a local Classic
+profile. The dedicated bird activity and expandable fixture deck use the same opt-in.
+The local check-in and planner paths are not disabled by this switch.
+
+[Independent substitute](https://github.com/Mustayot/Mimikko/issues/9), **not a restored character**. Use the opt-in fixture APK described above, leaving the existing Home in place. From Setup choose **Offline test bird** (离线测试小鸟). This opens a private [test activity](src/main/java/org/mimikko/launcher/companion/FixtureActivity.java), not a workspace page. The button is hidden outside the diagnostic build.
 
 1. On a fresh offline profile with no account, services or AI, enable audible system effects. Tap the head. Expect one short chirp, a brief beak opening and a longer bob, then stillness. After the motion finishes, repeat for a sideways shift. Touch empty space and try an immediate second head tap: neither should start another cue.
 2. Flick sideways from the bird to hop. Try it during a head tap: the hop replaces the previous motion, not vice versa. Tap the belly for silent sleep; flicking does nothing asleep. Tap either region to wake. A second pointer, cancellation, a long hold or a drag out and back should not trigger a tap.

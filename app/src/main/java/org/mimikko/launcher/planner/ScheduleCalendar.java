@@ -41,6 +41,7 @@ final class ScheduleCalendar {
     private final ViewTreeObserver.OnWindowFocusChangeListener dayFocus = this::restoreDay;
     private final View body;
     private final View dateArea;
+    private final ScheduleCalendarHint hint;
     private final TextView day, month, weekday;
     private final DateTimeFormatter monthLabel;
     private final int accent;
@@ -58,6 +59,7 @@ final class ScheduleCalendar {
         monthLabel = DateTimeFormatter.ofPattern(activity.getString(R.string.roster_calendar_month_pattern),
                 Locale.getDefault());
         body = activity.getLayoutInflater().inflate(R.layout.roster_calendar, null);
+        hint = new ScheduleCalendarHint(activity, (ViewGroup) body);
         dateArea = body.findViewById(R.id.roster_calendar_date);
         dateArea.setOnClickListener(v -> {
             if (ownsWindow(v)) today();
@@ -78,9 +80,10 @@ final class ScheduleCalendar {
         taskList.setOnClickListener(v -> {
             if (ownsWindow(v)) close();
         });
-        AlertDialog window = new AlertDialog.Builder(activity).setView(body).create();
+        AlertDialog window = new AlertDialog.Builder(activity).setView(hint.surface()).create();
         window.setOnDismissListener(d -> {
             if (dialog != null && dialog != window) return;
+            hint.stop();
             stopDayFocus();
             dialog = null;
             dismiss.run();
@@ -94,6 +97,7 @@ final class ScheduleCalendar {
                 dayFocusTree = days.getViewTreeObserver();
                 dayFocusTree.addOnWindowFocusChangeListener(dayFocus);
                 restoreDay(days.hasWindowFocus());
+                hint.start(() -> dialog == window && window.isShowing() && ownsWindow(body));
             }
         } catch (RuntimeException unavailable) {
             close();
@@ -104,6 +108,7 @@ final class ScheduleCalendar {
     void close() {
         AlertDialog window = dialog;
         dialog = null;
+        hint.stop();
         stopDayFocus();
         if (window != null) window.dismiss();
     }

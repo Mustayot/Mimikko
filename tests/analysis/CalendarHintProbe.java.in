@@ -1,0 +1,125 @@
+package org.mimikko.launcher.planner;
+
+import java.util.ArrayList;
+import java.util.function.Consumer;
+
+class Activity {
+    static final int MODE_PRIVATE = 0;
+    final SharedPreferences prefs = new SharedPreferences();
+    final Resources res = new Resources();
+    SharedPreferences getSharedPreferences(String k, int mode) { return prefs; }
+    Resources getResources() { return res; }
+    String getText(int x) { return "guide"; }
+}
+class Resources {
+    TypedArray art = new TypedArray();
+    TypedArray obtainTypedArray(int x) { return art; }
+}
+class TypedArray {
+    int id;
+    int getResourceId(int i,int d) { return id; }
+    void recycle() { }
+}
+class SharedPreferences {
+    boolean seen;
+    int writes;
+    Runnable atWrite = () -> {};
+    boolean getBoolean(String k, boolean d) { assert k.equals("has_showed_hot_area"); return seen; }
+    SharedPreferences edit() { return this; }
+    SharedPreferences putBoolean(String k, boolean v) { atWrite.run(); seen = v; ++writes; return this; }
+    void apply() {}
+}
+class ViewTreeObserver {
+    interface OnPreDrawListener { boolean onPreDraw(); }
+    OnPreDrawListener listener;
+    void addOnPreDrawListener(OnPreDrawListener l) { listener = l; }
+    void removeOnPreDrawListener(OnPreDrawListener l) { if (listener == l) listener = null; }
+    boolean isAlive() { return true; }
+}
+class View {
+    static final int IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS = 4;
+    int acc = 1;
+    boolean shown = true, focus = true;
+    int getImportantForAccessibility() { return acc; }
+    void setImportantForAccessibility(int a) { acc = a; }
+    boolean isShown() { return shown; }
+    boolean hasWindowFocus() { return focus; }
+}
+class ViewGroup extends View {
+    static final int FOCUS_BLOCK_DESCENDANTS = 6;
+    int descendant = 2;
+    int getDescendantFocusability() { return descendant; }
+    void setDescendantFocusability(int d) { descendant = d; }
+}
+class FrameLayout extends ViewGroup {
+    final ArrayList<View> children = new ArrayList<>();
+    final ViewTreeObserver observer = new ViewTreeObserver();
+    int width=100, height=200;
+    FrameLayout(Activity a) {}
+    void addView(View v,int w,int h) { assert w == -1 && h == -1; children.add(v); }
+    void removeView(View v) { children.remove(v); }
+    int getWidth() { return width; }
+    int getHeight() { return height; }
+    ViewTreeObserver getViewTreeObserver() { return observer; }
+    void invalidate() {}
+}
+class TextView extends View {
+    Consumer<View> click;
+    int text, art;
+    TextView(Activity a) {}
+    void setText(int t) { text = t; }
+    void setBackgroundResource(int id) { art = id; }
+    void setBackgroundColor(int a) {}
+    void setTextColor(int a) {}
+    void setGravity(int a) {}
+    void setContentDescription(String s) {}
+    void setFocusable(boolean b) {}
+    void setOnClickListener(Consumer<View> l) { click = l; }
+    boolean requestFocus() { return true; }
+}
+class Color { static final int WHITE = -1; }
+class Gravity { static final int CENTER = 17; }
+class R {
+    static class array { static int roster_calendar_hint_art = 11; }
+    static class string { static int roster_calendar_hint_text = 12; }
+}
+public class CalendarHintProbe {
+    public static void main(String[] args) {
+        for (int image : new int[]{0, 99}) {
+            Activity a = new Activity();
+            a.res.art.id = image;
+            ViewGroup calendar = new ViewGroup();
+            ScheduleCalendarHint hint = new ScheduleCalendarHint(a, calendar);
+            FrameLayout frame = hint.surface();
+            boolean[] owner = { false };
+            hint.start(() -> owner[0]);
+            frame.observer.listener.onPreDraw();
+            assert !a.prefs.seen && frame.children.size() == 1;
+            hint.stop();
+            assert frame.observer.listener == null && !a.prefs.seen;
+            owner[0] = true;
+            hint.start(() -> owner[0]);
+            frame.width = 0;
+            frame.observer.listener.onPreDraw();
+            assert !a.prefs.seen;
+            frame.width = 90;
+            a.prefs.atWrite = () -> { assert frame.children.size() == 2; };
+            frame.observer.listener.onPreDraw();
+            assert a.prefs.writes == 1 && frame.observer.listener == null;
+            TextView guide = (TextView) frame.children.get(1);
+            assert guide.art == image && guide.text == (image == 0 ? 12 : 0);
+            assert calendar.acc == 4 && calendar.descendant == 6;
+            guide.focus = false; guide.click.accept(guide);
+            assert frame.children.size() == 2;
+            guide.focus = true; guide.click.accept(guide);
+            assert frame.children.size() == 1 && frame.children.get(0) == calendar;
+            assert calendar.acc == 1 && calendar.descendant == 2;
+            guide.click.accept(guide);
+            hint.stop();
+            ScheduleCalendarHint reopened = new ScheduleCalendarHint(a, new ViewGroup());
+            reopened.start(() -> true);
+            assert reopened.surface().observer.listener == null && a.prefs.writes == 1;
+        }
+        System.out.println("CALENDAR_HINT_OK");
+    }
+}

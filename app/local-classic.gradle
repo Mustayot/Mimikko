@@ -241,4 +241,10 @@ rosterArt.each { name, digest ->
 new File(values, 'roster_art.xml').setText(
         rosterValues.append('</array></resources>').toString(), 'UTF-8')
 
+// M219 / lt uses this full-surface nine-patch. No archived image in ordinary builds.
+new File(png, 'classic_calendar_hot_area.9.png').bytes =
+        read('res/drawable-xxhdpi/a2p.9.png', 'a31cec7a326b474f226e6bd165c49ff0013d0c3d0762bdf71c374176e2d358fd')
+new File(values, 'roster_calendar_hint_art.xml').setText(
+        '<resources><array name="roster_calendar_hint_art"><item>@drawable/classic_calendar_hot_area</item></array></resources>', 'UTF-8')
+
 android.sourceSets.debug.res.srcDir(res)

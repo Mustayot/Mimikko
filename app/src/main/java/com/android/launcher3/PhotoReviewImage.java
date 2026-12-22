@@ -19,6 +19,7 @@ final class PhotoReviewImage extends ImageView {
     private final Matrix matrix = new Matrix();
     private final IntConsumer turn;
     private final int threshold;
+    private final float minimum;
     private GestureDetector taps;
     private ScaleGestureDetector pinch;
     private PhotoReviewViewport viewport;
@@ -29,7 +30,12 @@ final class PhotoReviewImage extends ImageView {
     private float lastX, lastY;
 
     PhotoReviewImage(Context context, IntConsumer turn) {
+        this(context, turn, 1f);
+    }
+
+    PhotoReviewImage(Context context, IntConsumer turn, float minimum) {
         super(context);
+        this.minimum = minimum;
         this.turn = turn;
         threshold = ViewConfiguration.get(context).getScaledPagingTouchSlop();
         setScaleType(ScaleType.MATRIX);
@@ -86,7 +92,7 @@ final class PhotoReviewImage extends ImageView {
                 || getWidth() <= 0 || getHeight() <= 0) return;
         bindGestures(getContext());
         viewport = new PhotoReviewViewport(getWidth(), getHeight(),
-                image.getIntrinsicWidth(), image.getIntrinsicHeight());
+                image.getIntrinsicWidth(), image.getIntrinsicHeight(), minimum);
         render();
     }
 

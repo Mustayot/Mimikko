@@ -51,6 +51,16 @@ final class PhotoReviewViewportProbe {
         v.drag(-500, 0);
         v.zoom(v.nextZoom(), 80, 40);
         expect(v.release(44) == 0 && near(v.scale(), 2) && near(v.left(), 50));
+        PhotoReviewViewport feedback = new PhotoReviewViewport(300, 200, 100, 100, .6f);
+        expect(feedback.zoom() == 1f && feedback.nextZoom() == 1.75f);
+        feedback.zoom(1.75f, 150, 100);
+        expect(feedback.nextZoom() == 3f);
+        feedback.zoom(3f, 150, 100);
+        expect(feedback.nextZoom() == .6f);
+        feedback.zoom(feedback.nextZoom(), 150, 100);
+        expect(near(feedback.scale(), 1.2f) && near(feedback.left(), 90) && near(feedback.top(), 40));
+        feedback.zoom(.25f, 150, 100);
+        expect(feedback.zoom() == .6f && feedback.nextZoom() == 1.75f);
         java.util.Random r = new java.util.Random(301);
         for (int i = 0; i < 300; i++) {
             int w = r.nextInt(2048)+1, h = r.nextInt(2048)+1;

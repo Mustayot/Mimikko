@@ -111,7 +111,7 @@ capacity. Cells can shrink to fit. Hold a photo or choose Manage photos
 to show removal controls, then confirm a single removal. Back leaves this
 mode before leaving the draft. Picker cancellation retains every prior row.
 
-Tap to inspect the in-memory still. Pinch, double-tap or drag via the
+Tap to inspect the in-memory still in a full-window, translucent, screen-secure viewer. The M211 minimum is 0.6 times fit; the sequence from fit is 1.75, 3, then 0.6, distinct from the regular gallery's 1.0 minimum. Pinch, double-tap or drag via the
 [shared photo control](photo-review.md). Tap outside the transformed image
 or fling at fit scale to dismiss; multi-touch is not a dismissal. There
 is no adjacent photo navigation or read. The viewer is read-only. Only the

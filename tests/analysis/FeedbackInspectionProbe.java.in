@@ -12,6 +12,7 @@ final class FeedbackInspectionProbe {
     }
     static class android {
         static class R {
+            static class style { static final int Theme_Translucent_NoTitleBar_Fullscreen = 1; }
             static class drawable { static int ic_menu_close_clear_cancel; }
             static class string { static int cancel; }
         }
@@ -19,38 +20,45 @@ final class FeedbackInspectionProbe {
     static class WindowManager { static class LayoutParams { static int FLAG_SECURE = 1; } }
     static class PhotoReviewImage extends ImageView {
         Bitmap inspected;
-        PhotoReviewImage(Object owner, IntConsumer turn) { super(owner); }
+        final float minimum;
+        PhotoReviewImage(Object owner, IntConsumer turn, float min) { super(owner); minimum = min; }
         void setMinimumHeight(int height) {}
         void setBackgroundColor(int color) {}
         void display(Bitmap image) { inspected = image; }
     }
-    static class AlertDialog {
+    static class AlertDialog extends Dialog {}
+    static class Dialog {
+        int theme, w, h;
+        Dialog() {}
+        Dialog(Object unused, int theme) { this.theme = theme; }
+        void setContentView(PhotoReviewImage image) { this.image = image; }
+        void setLayout(int w, int h) { this.w = w; this.h = h; }
         PhotoReviewImage image;
         boolean showing, secure;
-        Consumer<AlertDialog> dismissed;
-        BiConsumer<AlertDialog, Integer> positive, neutral, negative;
+        Consumer<Dialog> dismissed;
+        BiConsumer<Dialog, Integer> positive, neutral, negative;
         static class Builder {
             final AlertDialog d = new AlertDialog();
             Builder(Object owner) {}
             Builder setTitle(int title) { return this; }
             Builder setView(PhotoReviewImage image) { d.image = image; return this; }
             Builder setMessage(int message) { return this; }
-            Builder setNegativeButton(int id, BiConsumer<AlertDialog, Integer> action) {
+            Builder setNegativeButton(int id, BiConsumer<Dialog, Integer> action) {
                 d.negative = action;
                 return this;
             }
-            Builder setNeutralButton(int id, BiConsumer<AlertDialog, Integer> action) {
+            Builder setNeutralButton(int id, BiConsumer<Dialog, Integer> action) {
                 d.neutral = action;
                 return this;
             }
-            Builder setPositiveButton(int id, BiConsumer<AlertDialog, Integer> action) {
+            Builder setPositiveButton(int id, BiConsumer<Dialog, Integer> action) {
                 d.positive = action;
                 return this;
             }
             AlertDialog create() { return d; }
         }
-        void setOnDismissListener(Consumer<AlertDialog> action) { dismissed = action; }
-        AlertDialog getWindow() { return this; }
+        void setOnDismissListener(Consumer<Dialog> action) { dismissed = action; }
+        Dialog getWindow() { return this; }
         void addFlags(int flags) { secure = (flags & WindowManager.LayoutParams.FLAG_SECURE) != 0; }
         void show() { showing = true; }
         boolean isShowing() { return showing; }
@@ -103,7 +111,7 @@ final class FeedbackInspectionProbe {
         int pickRequest;
         Object read, pendingPhotos;
         int exits, picks;
-        AlertDialog dialog;
+        Dialog dialog;
         int dp(int size) { return size; }
         String getString(int id, int... ints) { return "fixture"; }
         boolean isFinishing() { return finishing; }
@@ -196,8 +204,10 @@ $GRID
         }
         View old = s.child(0, 0);
         old.tap.accept(old);
-        AlertDialog viewer = s.dialog;
+        Dialog viewer = s.dialog;
         check(viewer.secure && viewer.image.inspected == original && !s.managing);
+        check(viewer.theme == android.R.style.Theme_Translucent_NoTitleBar_Fullscreen);
+        check(viewer.w == -1 && viewer.h == -1 && viewer.negative == null && viewer.image.minimum == .6f);
         if (viewer.neutral != null) viewer.neutral.accept(viewer, -3);
         if (s.photos.get(first) != original) throw new AssertionError("viewer removed attachment");
         check(viewer.neutral == null && viewer.positive == null);
@@ -209,7 +219,7 @@ $GRID
         check(old.hold.test(old) && s.managing);
         for (int n = 0; n < 5; n++) check(s.child(n, 1) instanceof ImageButton);
         s.child(0, 1).tap.accept(s.child(0, 1));
-        AlertDialog pending = s.dialog;
+        Dialog pending = s.dialog;
         check(pending.secure && pending.positive != null && s.photos.size() == 5);
         pending.cancel();
         check(s.dialog == null && s.photos.size() == 5);
@@ -243,7 +253,7 @@ $GRID
         for (Uri key : new ArrayList<>(s.photos.keySet())) {
             int before = s.photos.size();
             s.child(0, 1).tap.accept(s.child(0, 1));
-            AlertDialog active = s.dialog;
+            Dialog active = s.dialog;
             active.positive.accept(active, -1);
             active.dismiss();
             check(s.photos.size() == before - 1 && !s.photos.containsKey(key));

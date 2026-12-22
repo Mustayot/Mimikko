@@ -3,11 +3,16 @@ package com.android.launcher3;
 /** M301: fit first; only horizontal motion beyond the photo edge belongs to the pager. */
 final class PhotoReviewViewport {
     private final int width, height, imageWidth, imageHeight;
-    private final float fit;
+    private final float fit, minimum;
     private float zoom = 1, left, top, overflow, vertical;
     private boolean dragging;
 
     PhotoReviewViewport(int width, int height, int imageWidth, int imageHeight) {
+        this(width, height, imageWidth, imageHeight, 1f);
+    }
+
+    PhotoReviewViewport(int width, int height, int imageWidth, int imageHeight, float minimum) {
+        this.minimum = minimum;
         this.width = width;
         this.height = height;
         this.imageWidth = imageWidth;
@@ -20,12 +25,12 @@ final class PhotoReviewViewport {
     float scale() { return fit * zoom; }
     float left() { return left; }
     float top() { return top; }
-    float nextZoom() { return zoom < 1.75f ? 1.75f : zoom < 3 ? 3 : 1; }
+    float nextZoom() { return zoom < 1.75f ? 1.75f : zoom < 3 ? 3 : minimum; }
 
     void zoom(float target, float x, float y) {
         cancel();
         if (!Float.isFinite(target) || !Float.isFinite(x) || !Float.isFinite(y)) return;
-        float next = Math.min(3, Math.max(1, target));
+        float next = Math.min(3, Math.max(minimum, target));
         left = x + (left - x) * (next / zoom);
         top = y + (top - y) * (next / zoom);
         zoom = next;

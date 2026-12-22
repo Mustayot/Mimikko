@@ -4531,7 +4531,7 @@ index cc0e0be..b0fd8c5 100644
 -    }
 -
 diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/launcher3/folder/Folder.java
-index 85792d4..caf2663 100644
+index 85792d4..2b94f6b 100644
 --- a/src/com/android/launcher3/folder/Folder.java
 +++ b/src/com/android/launcher3/folder/Folder.java
 @@ -14,6 +14,7 @@
@@ -4762,7 +4762,7 @@ index 85792d4..caf2663 100644
          centerAboutIcon();
 
          AnimatorSet anim = FeatureFlags.LAUNCHER3_NEW_FOLDER_ANIMATION
-@@ -631,6 +681,13 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -631,6 +681,15 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
              }
          };
          anim.addListener(new AnimatorListenerAdapter() {
@@ -4771,12 +4771,14 @@ index 85792d4..caf2663 100644
 +            @Override
 +            public void onAnimationCancel(Animator animation) {
 +                canceled = true;
++                if (mCurrentAnimator == animation) mClassicUnderlay.stop();
 +            }
 +
              @Override
              public void onAnimationStart(Animator animation) {
++                startClassicUnderlay(ordinaryOpen);
                  if (FeatureFlags.LAUNCHER3_NEW_FOLDER_ANIMATION) {
-@@ -647,10 +704,19 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -647,10 +706,17 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
              }
              @Override
              public void onAnimationEnd(Animator animation) {
@@ -4793,12 +4795,10 @@ index 85792d4..caf2663 100644
 +                if (!classicOpen || getTopOpenView(mLauncher) == Folder.this) {
 +                    mContent.setFocusOnFirstChild();
 +                }
-+                // The passive watcher masks only while this folder is actually on top.
-+                startClassicUnderlay(ordinaryOpen);
              }
          });
 
-@@ -704,6 +770,43 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -704,6 +770,46 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
          dragLayer.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
      }
 
@@ -4815,7 +4815,8 @@ index 85792d4..caf2663 100644
 +    }
 +
 +    private List<View> classicUnderlayTargets() {
-+        if (!mIsOpen || mState != STATE_OPEN || !canUseClassicFolderUnderlay()
++        if (!mIsOpen || (mState != STATE_OPEN && mState != STATE_ANIMATING)
++                || !canUseClassicFolderUnderlay()
 +                || getTopOpenView(mLauncher) != this) {
 +            return Collections.emptyList();
 +        }
@@ -4835,14 +4836,16 @@ index 85792d4..caf2663 100644
 +
 +    private void startClassicUnderlay(boolean ordinaryOpen) {
 +        if (ordinaryOpen && isAttachedToWindow() && getParent() == mLauncher.getDragLayer()) {
-+            mClassicUnderlay.start(this, this::classicUnderlayTargets);
++            mClassicUnderlay.start(this, this::classicUnderlayTargets,
++                    view -> view == mLauncher.getHotseat() || view == mLauncher.getWorkspace().getPageIndicator(),
++                    getResources().getInteger(R.integer.config_allAppsTransitionTime));
 +        }
 +    }
 +
      public void beginExternalDrag() {
          mEmptyCellRank = mContent.allocateRankForNewItem();
          mIsExternalDrag = true;
-@@ -722,6 +825,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -722,6 +828,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
      @Override
      protected void handleClose(boolean animate) {
          mIsOpen = false;
@@ -4850,7 +4853,7 @@ index 85792d4..caf2663 100644
 
          if (isEditingName()) {
              mFolderName.dispatchBackKey();
-@@ -825,6 +929,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -825,6 +932,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
      }
 
      public boolean acceptDrop(DragObject d) {
@@ -4858,7 +4861,7 @@ index 85792d4..caf2663 100644
          final ItemInfo item = d.dragInfo;
          final int itemType = item.itemType;
          return ((itemType == LauncherSettings.Favorites.ITEM_TYPE_APPLICATION ||
-@@ -878,7 +983,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -878,7 +986,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 
              if (d.stateAnnouncer != null) {
                  d.stateAnnouncer.announce(getContext().getString(R.string.move_to_position,
@@ -4867,7 +4870,7 @@ index 85792d4..caf2663 100644
              }
          }
 
-@@ -1085,7 +1190,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -1085,7 +1193,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
              items.add(info);
          }
 
@@ -4877,7 +4880,7 @@ index 85792d4..caf2663 100644
      }
 
      public void notifyDrop() {
-@@ -1119,33 +1225,41 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -1119,33 +1228,41 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
          int centeredLeft = centerX - width / 2;
          int centeredTop = centerY - height / 2;
 
@@ -4945,7 +4948,7 @@ index 85792d4..caf2663 100644
          }
 
          int folderPivotX = width / 2 + (centeredLeft - left);
-@@ -1244,51 +1358,65 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -1244,51 +1361,65 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
          return mContent.getItemCount();
      }
 
@@ -5048,7 +5051,7 @@ index 85792d4..caf2663 100644
      }
 
      public boolean isDestroyed() {
-@@ -1330,6 +1458,10 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -1330,6 +1461,10 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
      }
 
      public void onDrop(DragObject d) {
@@ -5059,7 +5062,7 @@ index 85792d4..caf2663 100644
          Runnable cleanUpRunnable = null;
 
          // If we are coming from All Apps space, we defer removing the extra empty screen
-@@ -1545,7 +1677,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -1545,7 +1680,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
          if (v == mFolderName) {
              if (hasFocus) {
                  startEditingFolderName();

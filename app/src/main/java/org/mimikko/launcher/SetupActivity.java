@@ -31,7 +31,7 @@ public final class SetupActivity extends Activity {
             return;
         }
         setContentView(R.layout.home_setup);
-        if (BuildConfig.DEBUG) {
+        if (BuildConfig.COMPANION_FIXTURE) {
             Button preview = findViewById(R.id.fixture_open);
             preview.setVisibility(Button.VISIBLE);
             preview.setOnClickListener(view -> open(new Intent(this, FixtureActivity.class)));

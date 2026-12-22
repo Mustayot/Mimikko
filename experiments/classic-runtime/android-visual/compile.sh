@@ -18,6 +18,7 @@ cat > "$out/BuildConfig.java" <<'JAVA'
 package com.android.launcher3;
 public final class BuildConfig {
     public static final boolean DEBUG = true;
+    public static final boolean COMPANION_FIXTURE = false;
     public static final String CLASSIC_ORIGINAL_CATALOG_SHA256 = "";
 }
 JAVA

@@ -1,6 +1,7 @@
 """Targeted controls for private Home geometry staging, not Android evidence."""
 import hashlib
 import importlib.util
+import json
 from pathlib import Path
 import re
 import shutil
@@ -34,11 +35,14 @@ class GeometryStageTest(unittest.TestCase):
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(self.content)
 
-    def index(self, names=None):
-        before = ("classic-visual-v1\nrelease=historical-formula-geometry-v1\nskin=a\ncolor=b\n"
+    def index(self, names=None, release="historical-formula-geometry-v1"):
+        before = (f"classic-visual-v1\nrelease={release}\nskin=a\ncolor=b\n"
                   "placement=1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1\nview=1,1,0,0\n")
-        content = (before + "".join(f"{k} {len(self.content)} {self.sha}\n"
-                                     for k in (names or self.names))).encode("ascii")
+        def entry(k):
+            p = self.source / k
+            data = p.read_bytes() if p.is_file() else self.content
+            return f"{k} {len(data)} {hashlib.sha256(data).hexdigest()}\n"
+        content = (before + "".join(entry(k) for k in names or self.names)).encode("ascii")
         (self.source / "classic-visual-manifest.txt").write_bytes(content)
         return hashlib.sha256(content).hexdigest()
 
@@ -51,6 +55,37 @@ class GeometryStageTest(unittest.TestCase):
         self.assertTrue(all((packed / k).read_bytes() == self.content for k in self.names))
         with self.assertRaises(FileExistsError):
             STAGE.stage_geometry(self.root, self.output, digest)
+
+    def test_explicit_four_atlas_is_exact_not_an_extension_of_formula(self):
+        extra = "skins/a/b/textures/four.png"
+        (self.source / extra).write_bytes(b"synthetic fourth slot")
+        names = self.names + (extra,)
+        portrait = self.names[3]
+        slots = ["textures/four.png", "textures/one.png", "textures/three.png", "textures/two.png"]
+        four = "historical-four-atlas-geometry-v1"
+        desc = json.dumps({"textures": slots}).encode()
+        for release, keys, data in (
+            ("historical-formula-geometry-v1", names, desc), (four, self.names, desc),
+            ("unknown", names, desc), (four, names, b"[]"),
+            (four, names, json.dumps({"textures": slots[:-1]}).encode()),
+            (four, names, json.dumps({"textures": slots[:-1] + slots[:1]}).encode()),
+            (four, names, json.dumps({"textures": slots[:-1] + ["textures/absent.png"]}).encode()),
+            (four, names, json.dumps({"textures": slots[:-1] + ["../textures/two.png"]}).encode()),
+            (four, names, b'{"textures":[],' + desc[1:]),
+            (four, names[:7] + ("unapproved.ogg",), desc),
+        ):
+            (self.source / portrait).write_bytes(data)
+            digest = self.index(keys, release)
+            with self.subTest(release=release, keys=keys, data=data), self.assertRaises(ValueError):
+                STAGE.stage_geometry(self.root, self.output, digest)
+            self.assertFalse(self.output.exists())
+        (self.source / portrait).write_bytes(desc)
+        digest = self.index(names, four)
+        STAGE.stage_geometry(self.root, self.output, digest)
+        packed = self.output / "historical-geometry"
+        self.assertEqual((packed / portrait).read_bytes(), desc)
+        self.assertEqual({p.relative_to(packed).as_posix() for p in packed.rglob("*") if p.is_file()},
+                         set(names) | {"classic-visual-manifest.txt"})
 
     def test_bad_input_never_stages(self):
         for names in (self.names[:-1] + ("unapproved.ogg",),

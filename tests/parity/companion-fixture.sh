@@ -23,7 +23,7 @@ if [[ ! -x "$sdk/emulator/emulator" ]]; then
     sdkmanager emulator > "$work/emulator-sdk.log"
 fi
 sudo chown "$(id -un)" /dev/kvm
-if ! ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug > "$work/build.log" 2>&1; then
+if ! ./gradlew --no-daemon --dependency-verification strict -PcompanionFixture=true :app:assembleDebug > "$work/build.log" 2>&1; then
     python3 -B tools/verification/home_failure.py gradle 1 "$work/build.log" || true
     exit 1
 fi

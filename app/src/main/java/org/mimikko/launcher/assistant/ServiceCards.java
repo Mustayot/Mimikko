@@ -54,8 +54,8 @@ public final class ServiceCards {
         weatherSettings = new WeatherSettingsEntry(launcher, page);
         View fixtures = page.findViewById(R.id.service_fixtures);
         View toggle = page.findViewById(R.id.service_fixture_toggle);
-        // The local classic build and non-debug Home never expose the separate demo deck.
-        boolean development = BuildConfig.DEBUG && !page.getResources().getBoolean(R.bool.shell_original_scene);
+        // A missing original is not a request to offer the synthetic character/demo deck.
+        boolean development = BuildConfig.COMPANION_FIXTURE;
         toggle.setVisibility(development ? View.VISIBLE : View.GONE);
         if (!development) {
             fixtures.setVisibility(View.GONE);

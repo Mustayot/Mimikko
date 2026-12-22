@@ -521,3 +521,12 @@ git diff --exit-code -- data/mappings/symbol-map.json
 
 - [Restoration pilot](https://github.com/Mustayot/Mimikko/issues/40), [recovery decision](../decisions/0012-source-recovery-first.md), [material rules](../development/third-party-material.md).
 - [L3 core comparison](core-screen-parity.md), [guide unit tests](../../app/src/test/java/org/mimikko/launcher/GuidePresenterTest.java), [profile unit test](../../app/src/test/java/org/mimikko/launcher/GuideProfileTest.java).
+
+### Career and Home answers across page changes
+
+**M143.2→3 and M143.5→6, provisional.** The original [Career fragment](../../archived/decoded/smali_classes3/def/awk.smali)
+owns its answer, while the [Default fragment](../../archived/decoded/smali_classes3/def/awp.smali) returns from the chooser and the [confirmation fragment](../../archived/decoded/smali_classes3/def/awl.smali) samples the actual Home role. This is a correction to the maintained overlay, not a claim about a defect in the original.
+
+A radio callback delivered after its page departs must not overwrite the current answer, even when Back has reopened the same page. A covered, detached or paused current group, or one waiting on the system chooser, keeps its accepted selection. This preserves the user's career through the final profile write and does not turn a stale Home choice into a role grant.
+
+The [host replay](../../tests/ci/test_guide_choice_ownership.py) drives the actual listener, guide presenter and visit ownership with Android control doubles. The old listener overwrote Career after departure; the corrected path also exercises same-page return, background/foreground, pending picker, denial, confirmation and terminal profile save. Native queued click timing, installed device and paired official 2.7.6 comparison: **NOT_RUN**.

@@ -819,7 +819,7 @@ class Activity {
     boolean isDestroyed() { return destroyed; }
     String getString(int id) { return "user message"; }
 }
-class BuildConfig { static final boolean DEBUG=true; }
+class BuildConfig { static final boolean DEBUG=true; static final boolean COMPANION_FIXTURE = true; }
 class HomeCompanion extends View {
     static final String OMIT="omit";
     static final class ClassicAttachment {

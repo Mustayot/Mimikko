@@ -1,6 +1,7 @@
 """Check and locally stage only the L3 Java/GLES dependency closure, never pack contents."""
 import argparse
 import hashlib
+import json
 import re
 from pathlib import Path
 
@@ -279,7 +280,7 @@ def stage(root, dest):
 
 
 def stage_geometry(root, dest, digest):
-    """Stage an exact reviewed seven-file geometry input into the private debug build."""
+    """Stage an exact reviewed geometry input into the private debug build."""
     if not re.fullmatch(r"[a-f0-9]{64}", digest):
         raise ValueError("Invalid historical geometry digest")
     source = root.absolute() / "build/private-classic-runtime/local-inputs/geometry"
@@ -297,8 +298,11 @@ def stage_geometry(root, dest, digest):
 
     manifest = read(index, 32768)
     lines = manifest.decode("ascii").splitlines()
-    if (hashlib.sha256(manifest).hexdigest() != digest or len(lines) != 13
-            or lines[:2] != ["classic-visual-v1", "release=historical-formula-geometry-v1"]
+    four = lines[1:2] == ["release=historical-four-atlas-geometry-v1"]
+    expected_size = 14 if four else 13
+    if (hashlib.sha256(manifest).hexdigest() != digest or len(lines) != expected_size
+            or lines[0] != "classic-visual-v1"
+            or not (four or lines[1] == "release=historical-formula-geometry-v1")
             or [line.partition("=")[0] for line in lines[2:6]]
             != ["skin", "color", "placement", "view"]):
         raise ValueError("Unexpected historical geometry manifest")
@@ -324,6 +328,25 @@ def stage_geometry(root, dest, digest):
         inputs[key] = content
     if not required.issubset(inputs):
         raise ValueError("Incomplete historical geometry")
+
+    if four:
+        def unique_keys(pairs):
+            obj = dict(pairs)
+            if len(obj) != len(pairs):
+                raise ValueError("Duplicate historical descriptor key")
+            return obj
+
+        setting = json.loads(inputs[f"{stem}/{color}/{color}.model.json"].decode("utf-8"),
+                             object_pairs_hook=unique_keys)
+        slots = setting.get("textures") if isinstance(setting, dict) else None
+        if not isinstance(slots, list) or len(slots) != 4 \
+                or not all(isinstance(s, str) for s in slots):
+            raise ValueError("Expected four declared historical atlases")
+        # Keep descriptor order; never rewrite/sort/guess the fourth atlas.
+        ordered = [f"{stem}/{color}/{s}" for s in slots]
+        if len(set(ordered)) != 4 or not all(atlas.fullmatch(k) for k in ordered) \
+                or set(ordered) != inputs.keys() - required:
+            raise ValueError("Historical descriptor does not match exact reviewed atlas inventory")
 
     stage = dest / "historical-geometry"
     stage.mkdir(parents=True, exist_ok=False)

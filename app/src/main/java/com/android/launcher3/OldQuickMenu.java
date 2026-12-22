@@ -101,6 +101,12 @@ final class OldQuickMenu<T> {
                     || preset.destination == Destination.MY_ASSISTANT;
         }
 
+        // Default slots are publicly named catalog entries, even when no app is installed.
+        // An unavailable *exact* selection must lose both its label and identifying artwork.
+        String visibleCatalogId() {
+            return slot.exact == null || activity != null ? preset.id : null;
+        }
+
         private String target() {
             return activity == null ? null : activity.exact;
         }

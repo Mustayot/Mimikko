@@ -74,6 +74,13 @@ final class OldQuickMenuProbe {
         var hidden = new OldQuickMenu<String>(Collections.emptyList());
         check(hidden.resolve(restored, projected.rows(restored).get(0)) == null,
                 "hidden or unavailable projection cannot reopen the prior app");
+        check("baidu".equals(projected.rows(restored).get(0).visibleCatalogId())
+                && hidden.rows(restored).get(0).visibleCatalogId() == null
+                && changed.rows(restored).get(0).visibleCatalogId() == null,
+                "an unavailable or replaced exact target loses its catalog title AND mark");
+        check("bilibili".equals(hidden.rows(stored).get(3).visibleCatalogId())
+                && !hidden.rows(stored).get(3).available(),
+                "public default remains identifiable without implying it is launchable");
         var ambiguous = new OldQuickMenu<>(List.of(MUSIC, BAIDU, aliasChanged, QQ));
         check(ambiguous.rows(restored).get(0).activity == BAIDU
                 && ambiguous.offer(stored, rows.get(0)).options.stream()

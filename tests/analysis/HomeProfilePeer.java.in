@@ -6,7 +6,7 @@ import android.view.View;
 /** Only Android/renderer seams; Home's exact projection and admission predicates are inserted. */
 public final class HomeProfilePeer extends View implements ClassicWardrobeEntry {
     private static final String OMIT = "test_only_omit";
-    private static final class BuildConfig { static final boolean DEBUG = true; }
+    private static final class BuildConfig { static final boolean DEBUG = true; static final boolean COMPANION_FIXTURE = true; }
     private static final class Playback {
         final Playback session = this;
         boolean closed;

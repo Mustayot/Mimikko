@@ -30,8 +30,8 @@ def run():
     workspace = (APP / "WorkspaceMenu.java").read_text()
     assert workspace.count("this::openAssistantShortcut, this::openWallpaperShortcut);") == 2
     wallpaper = (APP / "WallpaperSlotsActivity.java").read_text()
-    assert "WallpaperSlotsActivity.open(launcher)" in (
-        ROOT / "app/src/main/java/org/mimikko/launcher/assistant/ServicePage.java").read_text()
+    assert "WallpaperSlotsActivity.open(home);" in method(
+        workspace, "private boolean openWallpaperShortcut(View source, BooleanSupplier stillPinned)")
     adapter = (ROOT / "app/src/main/java/org/mimikko/launcher/assistant/MyAssistantWorkspaceEntry.java").read_text()
     adapter = "static " + adapter[adapter.index("final class MyAssistantWorkspaceEntry"):]
     handoff = "\n".join(method(workspace, signature) for signature in (

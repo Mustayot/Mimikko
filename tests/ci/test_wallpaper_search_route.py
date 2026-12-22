@@ -3,6 +3,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,6 +23,19 @@ class WallpaperSearchRoute(unittest.TestCase):
         self.assertIn("R.string.discover_search_wallpapers, this::openSearch", current,
                       "P6/P9's maintained Wallpaper entry is missing the original Search action")
         self.assertIn("R.string.local_wallpaper_settings", current)
+
+    def test_services_task_is_private_and_not_shared_with_home_or_settings(self):
+        android = "{http://schemas.android.com/apk/res/android}"
+        nodes = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").findall("./application/*")
+        target = [n for n in nodes if n.get(android + "name") ==
+                  "com.android.launcher3.ServiceWallpaperActivity"]
+        self.assertEqual(len(target), 1)
+        self.assertEqual(target[0].get(android + "exported"), "false")
+        self.assertEqual(list(target[0]), [])
+        self.assertEqual([n for n in nodes if n.get(android + "taskAffinity") ==
+                          "${applicationId}.service_wallpaper"], target)
+        entry = (APP / "com/android/launcher3/ServiceWallpaperActivity.java").read_text()
+        self.assertIn("extends WallpaperSlotsActivity", entry)
 
     def test_visible_native_path_and_real_private_history(self):
         activity = (APP / "com/android/launcher3/WallpaperSlotsActivity.java").read_text()

@@ -22,7 +22,7 @@ import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
 
 import org.mimikko.launcher.companion.ClassicWardrobeEntry;
-import com.android.launcher3.WallpaperSlotsActivity;
+import com.android.launcher3.ServiceWallpaperActivity;
 
 import org.mimikko.launcher.GuestAvatarDisplay;
 import org.mimikko.launcher.LocalMineActivity;
@@ -257,8 +257,14 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
                             Toast.LENGTH_SHORT).show();
                 }
             } else if (schedule) PlannerActivity.openRoster(launcher);
-            else if (card == Card.WALLPAPER) WallpaperSlotsActivity.open(launcher);
-            else if (card == Card.BANGUMI) {
+            else if (card == Card.WALLPAPER) {
+                try {
+                    launcher.startActivity(new Intent(launcher, ServiceWallpaperActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+                } catch (ActivityNotFoundException | SecurityException missing) {
+                    unavailable(title);
+                }
+            } else if (card == Card.BANGUMI) {
                 // L3 P9.2-2: fresh Bangumi task; never clear the Home or settings task.
                 try {
                     launcher.startActivity(new Intent(launcher, BangumiCenterActivity.class)

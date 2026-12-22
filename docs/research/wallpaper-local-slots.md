@@ -34,6 +34,18 @@ and does not replace wallpaper scrolling, contrast or workspace settings.
   with the last applied path and ignores absent slots. The legacy tips also describe midnight
   and rotating gestures, which are outside the foreground weekly recovery below.
 
+## Services task entry
+
+The [original quick-card provider](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/quickmenu/QuickMenuCardProvider.java)
+marks the Wallpaper tile as a fresh-task entry: its click passes 268468224
+(NEW_TASK | CLEAR_TASK). The archived manifest assigns M235 its own task
+affinity. Services uses a private task root with a unique application affinity
+and the same native screen as P6. Each explicit tile tap clears only a previous
+Services wallpaper task. P6 keeps its ordinary caller and SINGLE_TOP dispatch.
+Opening either route does not open M234 or apply wallpaper. The task-stack
+transition, Recents and paired official Back behavior need device comparison;
+process identity, transition art and the official catalog are not established.
+
 ## Home shortcuts
 
 [verified, static] Both P6 shortcuts resolve to the same `/wallpaper/main`

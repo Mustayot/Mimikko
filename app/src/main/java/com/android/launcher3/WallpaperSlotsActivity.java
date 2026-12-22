@@ -34,7 +34,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /** Private M235 with offline M233 search and M234 Wallpaper Settings. */
-public final class WallpaperSlotsActivity extends Activity {
+public class WallpaperSlotsActivity extends Activity {
     private static final String SETTINGS = "local_wallpaper_settings";
     private static final String INTERRUPTED = "local_wallpaper_interrupted";
     private static final AtomicInteger NEXT_PICK = new AtomicInteger(0x6300);

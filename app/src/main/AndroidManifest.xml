@@ -123,6 +123,11 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity
+            android:name="com.android.launcher3.ServiceWallpaperActivity"
+            android:taskAffinity="${applicationId}.service_wallpaper"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <activity
             android:name="com.android.launcher3.PhotoActivity"
             android:configChanges="keyboardHidden|orientation|screenSize"
             android:exported="false"

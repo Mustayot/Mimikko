@@ -149,6 +149,30 @@ body queue samples match the uninterrupted donor in layer order and weights.
 Original curves, Android rendered pixels and aurally checked playback, and paired
 official 2.7.6 are **NOT_RUN**.
 
+## Original MTN text rows
+
+**PROVISIONAL #11, body and lip.** The original Cubism 2
+[MTN scanner](../../archived/decoded/smali_classes2/jp/live2d/motion/b.smali#L243-L294)
+advances over ASCII indentation before classifying a row, as shown by the
+[parameter dispatch](../../archived/decoded/smali_classes2/jp/live2d/motion/b.smali#L684-L707)
+and [cursor increment](../../archived/decoded/smali_classes2/jp/live2d/motion/b.smali#L1005-L1013). The
+[metadata loop](../../archived/decoded/smali_classes2/jp/live2d/motion/b.smali#L354-L415)
+retains the last scalar separated by commas, spaces or tabs before the
+line ends. The staged loader now matches these two cases. Indentation
+no longer turns the FPS header into a model parameter, alters an
+authored parameter ID, or removes the discrete meaning of a
+`VISIBLE:` track. Per-parameter fade names stay exact. Non-finite
+or otherwise malformed numeric values still fail closed; this does
+not add new file kinds or change placement, admission or audio.
+
+The [same host runner](test_motion_enqueue.py) dispatches synthetic
+10 fps body and lip files through the production parser and real
+staged queues. It checks indented CRLF and numeric-list LF headers,
+the half-frame pose, the next authored sample, named fade override,
+discrete visibility, excluded layout and invalid numeric input.
+Actual role media, Android output and paired official 2.7.6
+remain **NOT_RUN**.
+
 ## Frame timing
 
 PROVISIONAL #11. The L3 [renderer](../../reference/source/com/mimikko/live2d/view/b.java)

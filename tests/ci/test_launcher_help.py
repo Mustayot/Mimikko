@@ -64,6 +64,7 @@ class LauncherHelp(unittest.TestCase):
         probe = probe.replace("$HEADER", "\n".join(method(header, signature) for signature in (
             "private void bindActions(Runnable chooseHome, Runnable openSystemSettings)",
             "private boolean canActivate(View action)", "private void openHelp()",
+            "void setCompanionAction(int label, Runnable action)", "private void bindCompanionAction()",
             "void showTarget(boolean dragging)", "private boolean update()")))
         probe = probe.replace("$PANEL", method(workspace,
                               "private boolean openBottomDestination(DesktopBottomPageState.Action action)"))

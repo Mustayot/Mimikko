@@ -43,6 +43,33 @@ final class LauncherHelpProbe {
         int text;
         void setText(int res) { text = res; }
     }
+    static class android {
+        static class R { static class attr { static final int borderlessButtonStyle = 1; } }
+    }
+    static class Button extends TextView {
+        private final Object colors = new Object();
+        Button(Context context, Object attributes, int style) {
+            check(context != null && attributes == null && style == android.R.attr.borderlessButtonStyle);
+        }
+        void setTextSize(int size) {}
+        void setAllCaps(boolean enabled) {}
+        void setTextColor(Object color) { check(color != null); }
+        Object getTextColors() { return colors; }
+    }
+    static class ViewGroup extends View {
+        static class LayoutParams {
+            static final int WRAP_CONTENT = -2, MATCH_PARENT = -1;
+        }
+    }
+    static class LinearLayout extends ViewGroup {
+        static class LayoutParams extends ViewGroup.LayoutParams {
+            LayoutParams(int width, int height) { check(width == WRAP_CONTENT && height == MATCH_PARENT); }
+        }
+        final java.util.List<View> children = new java.util.ArrayList<>();
+        int indexOfChild(View child) { return children.indexOf(child); }
+        void addView(View child, int index, LayoutParams params) { children.add(index, child); }
+        void removeView(View child) { check(children.remove(child)); }
+    }
     static class ScrollView extends View {
         int y;
         void scrollTo(int x, int y) { this.y = y; }
@@ -117,8 +144,13 @@ $FEEDBACK
 
     static class Header {
         final Activity context = new Activity();
-        final View help = new View(), home = new View(), settings = new View();
-        final View normal = new View(), remove = new View();
+        final View help = new View(), settings = new View(), remove = new View();
+        final Button home = new Button(context, null, android.R.attr.borderlessButtonStyle);
+        final LinearLayout normal = new LinearLayout();
+        final View roleInsertBefore = settings;
+        Button role;
+        int roleLabel;
+        Runnable roleAction;
         boolean visible, shown, validOwner = true, approachedFromBelow;
         final BooleanSupplier overview = () -> visible, actionsAvailable = () -> validOwner;
         Object dropPage;
@@ -145,7 +177,10 @@ $FEEDBACK
             }
         }
 
-        Header() { bindActions(() -> homes++, () -> systems++); }
+        Header() {
+            normal.children.add(settings);
+            bindActions(() -> homes++, () -> systems++);
+        }
         float getAlpha() { return alpha; }
         void setAlpha(float value) { alpha = value; }
         void setTranslationY(float value) { y = value; }
@@ -230,7 +265,38 @@ $PANEL
         check(invalid.findViewById(R.id.launcher_help_home).isShown() && invalid.opened == 0);
     }
 
+    private static void checkCompanionControl() {
+        Header header = new Header();
+        int[] count = {0};
+        header.setCompanionAction(41, () -> count[0]++);
+        check(header.role == null);
+        header.visible = true;
+        header.update();
+        Button before = header.role;
+        check(before.text == 41 && header.normal.indexOfChild(before) == 0);
+        before.tap();
+        check(count[0] == 0); // Same fade/ownership guard as Help.
+        header.animator.settle();
+        before.tap();
+        check(count[0] == 1);
+        header.setCompanionAction(42, () -> count[0] += 10);
+        Button replacement = header.role;
+        check(replacement != before && replacement.text == 42 && header.normal.indexOfChild(before) == -1);
+        before.tap();
+        check(count[0] == 1);
+        header.dropPage = new Object();
+        replacement.tap();
+        check(count[0] == 1);
+        header.showTarget(false);
+        replacement.tap();
+        check(count[0] == 11);
+        header.setCompanionAction(0, null);
+        replacement.tap();
+        check(header.role == null && count[0] == 11 && header.normal.indexOfChild(replacement) == -1);
+    }
+
     public static void main(String[] ignored) {
+        checkCompanionControl();
         Header header = new Header();
         header.help.tap();
         check(header.context.opened == 0);

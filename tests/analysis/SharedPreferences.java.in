@@ -2,7 +2,7 @@ package android.content;
 
 import java.util.*;
 
-// In-memory API double. Only the calls made by GuideProfile are available.
+// In-memory API double. Only the calls made by the guide and profile probes are available.
 public final class SharedPreferences {
     public final Map<String, Object> data = new LinkedHashMap<>();
     public final List<String> writes = new ArrayList<>();
@@ -16,11 +16,16 @@ public final class SharedPreferences {
         public Editor putString(String k, String v) { changes.put(k, v); return this; }
         public Editor putInt(String k, int v) { changes.put(k, v); return this; }
         public Editor putBoolean(String k, boolean v) { changes.put(k, v); return this; }
+        // Stage removals just like puts: the last operation on each key wins.
+        public Editor remove(String k) { changes.put(k, this); return this; }
         public boolean commit() { apply(); return true; }
         public void apply() {
             applies++;
-            data.putAll(changes);
-            changes.forEach((k, v) -> writes.add(k + ":" + v));
+            changes.forEach((k, v) -> {
+                if (v == this) data.remove(k);
+                else data.put(k, v);
+                writes.add(k + ":" + (v == this ? "<removed>" : v));
+            });
         }
     }
 }

@@ -26,6 +26,7 @@ final class WorkspaceStore {
     private final SQLiteDatabase db;
     private final Context context;
     private int nextRank;
+    private boolean createdWorkspace;
 
     WorkspaceStore(Context context, LauncherProvider.DatabaseHelper helper) {
         this.context = context;
@@ -40,6 +41,7 @@ final class WorkspaceStore {
         StarterLayout defaults = firstUse && isEmpty() ? HomeDefaults.load(context, owner, profile)
                 : null;
 
+        boolean createdHere = false;
         db.beginTransaction();
         try {
             List<Long> pages = new ArrayList<>();
@@ -55,6 +57,7 @@ final class WorkspaceStore {
             // even a zero-match bootstrap has a durable companion screen.
             boolean bootstrap = defaults != null && pages.isEmpty() && isEmpty();
             if (bootstrap) {
+                createdHere = true;
                 insertScreen(COMPANION);
                 pages.add(COMPANION);
                 for (Map.Entry<Integer, String> pin : defaults.dock.entrySet()) {
@@ -104,6 +107,11 @@ final class WorkspaceStore {
         } finally {
             db.endTransaction();
         }
+        createdWorkspace = createdHere;
+    }
+
+    boolean createdWorkspace() {
+        return createdWorkspace;
     }
 
     List<Item> readItems() {

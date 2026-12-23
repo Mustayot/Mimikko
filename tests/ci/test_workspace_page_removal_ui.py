@@ -113,6 +113,12 @@ public class Context {
     "android/content/ContentResolver.java": r'''package android.content;
 public interface ContentResolver { ContentProviderClient acquireContentProviderClient(String name); }
 ''',
+    "android/database/sqlite/SQLiteDatabase.java": r'''package android.database.sqlite;
+public final class SQLiteDatabase {
+    public final com.android.launcher3.Launcher owner;
+    public SQLiteDatabase(com.android.launcher3.Launcher owner) { this.owner = owner; }
+}
+''',
     "android/os/Handler.java": r'''package android.os;
 public final class Handler {
     public static Runnable queue;
@@ -197,7 +203,11 @@ public final class Launcher extends Context implements LauncherModel.Callbacks {
     final Workspace workspace=new Workspace(this);
     final LauncherModel model=new LauncherModel(this);
     WorkspacePageRemovalStore.Outcome storeResult;
+    CompanionTopologyRuntime.Binding mCompanionBindOwner;
+    CompanionTopologyRuntime.Binding companionBindOwner() { return mCompanionBindOwner; }
     long screen=2;
+    long selectedByStore;
+    CompanionPageTopology.Snapshot authorizedTopology;
     boolean focused=true, loading, holdUiResult;
     Runnable uiResult;
     public boolean hasWindowFocus() { return focused; }
@@ -234,6 +244,7 @@ public final class Launcher extends Context implements LauncherModel.Callbacks {
     "com/android/launcher3/Models.java": r'''package com.android.launcher3;
 import android.view.View;
 import android.view.ViewGroup;
+import android.database.sqlite.SQLiteDatabase;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -298,13 +309,43 @@ final class LauncherProvider {
     static final class Helper {
         final Launcher owner;
         Helper(Launcher owner) { this.owner=owner; }
-        Launcher getWritableDatabase() { return owner; }
+        SQLiteDatabase getWritableDatabase() { return new SQLiteDatabase(owner); }
     }
 }
-final class WorkspacePageRemovalStore {
+// Disposable SQL peer. The file-backed store suite owns real transaction and row semantics.
+final class CompanionPageTopologyStore {
     final Launcher owner;
-    WorkspacePageRemovalStore(Launcher owner) { this.owner=owner; }
-    Outcome remove(long screen,long selected,Map<Long,Row> expected) { owner.events.add("store"); return owner.storeResult; }
+    CompanionPageTopologyStore(SQLiteDatabase db) { owner = db.owner; }
+    boolean canRemoveInCallerTransaction(CompanionPageTopology.Snapshot expected, long target) {
+        return expected != null && expected == owner.authorizedTopology && target != expected.defaultHome;
+    }
+    void recordOrdinaryRemovalInCallerTransaction(CompanionPageTopology.Snapshot expected, List<Long> removed) {
+        if (!canRemoveInCallerTransaction(expected, removed.get(0))) throw new AssertionError("unauthorized write");
+    }
+}
+final class CompanionTopologyActivation { static boolean ENABLED; }
+final class WorkspacePageRemovalStore {
+    interface Fence {
+        boolean permit(long screen);
+        long reveal(long candidate, List<Long> order);
+        void beforeCommit(List<Long> removed);
+        Fence LEGACY = new Fence() {
+            public boolean permit(long screen) { return true; }
+            public long reveal(long candidate, List<Long> order) { return candidate; }
+            public void beforeCommit(List<Long> removed) {}
+        };
+    }
+    final Launcher owner;
+    final Fence fence;
+    WorkspacePageRemovalStore(SQLiteDatabase db, Fence fence) { owner = db.owner; this.fence = fence; }
+    Outcome remove(long screen,long selected,Map<Long,Row> expected) {
+        owner.events.add("store");
+        owner.selectedByStore = selected;
+        if (owner.storeResult == null || !fence.permit(screen)) return null;
+        fence.beforeCommit(java.util.Collections.singletonList(screen));
+        return new Outcome(fence.reveal(owner.storeResult.revealScreen, owner.storeResult.previousOrder),
+                owner.storeResult.widgets);
+    }
     static final class Row {
         final long id,container;
         final int type,widget;
@@ -366,6 +407,25 @@ class WorkspaceRemovalUiControls(unittest.TestCase):
                 ROOT / CONTROLLER).with_name("WorkspaceRemovalModel.java").read_text(encoding="utf-8")
             sources[PACKAGE + "WorkspaceOrderProjection.java"] = (
                 ROOT / CONTROLLER).with_name("WorkspaceOrderProjection.java").read_text(encoding="utf-8")
+            package_dir = (ROOT / CONTROLLER).parent
+            sources[PACKAGE + "CompanionPageTopology.java"] = (
+                package_dir / "CompanionPageTopology.java").read_text(encoding="utf-8")
+            runtime = (package_dir / "CompanionTopologyRuntime.java").read_text(encoding="utf-8")
+            start = runtime.index("    static WorkspacePageRemovalStore.Fence removalFence(")
+            end = runtime.index("\n    }", start) + len("\n    }")
+            sources[PACKAGE + "CompanionTopologyRuntime.java"] = r'''package com.android.launcher3;
+import android.database.sqlite.SQLiteDatabase;
+import java.util.List;
+final class CompanionTopologyRuntime {
+    static final class Binding {
+        final CompanionPageTopology.Snapshot snapshot;
+        private boolean active = true;
+        Binding(CompanionPageTopology.Snapshot snapshot) { this.snapshot = snapshot; }
+        boolean active() { return active; }
+        void retire() { active = false; }
+        long defaultHome() { return snapshot.defaultHome; }
+    }
+''' + runtime[start:end] + "\n}\n"
             sources[PACKAGE + "WorkspacePageRemovalUiProbe.java"] = (ROOT / PROBE).read_text(
                 encoding="utf-8")
             for name, content in sources.items():
@@ -379,7 +439,7 @@ class WorkspaceRemovalUiControls(unittest.TestCase):
                  *(str(p) for p in sorted(work.rglob("*.java")))],
                 cwd=work, capture_output=True, text=True, timeout=30)
             self.assertEqual(compile_result.returncode, 0, compile_result.stderr)
-            for scenario in ("ordinary", "pause-before-worker", "resume-before-outcome"):
+            for scenario in ("ordinary", "pause-before-worker", "resume-before-outcome", "typed-owner"):
                 with self.subTest(scenario=scenario):
                     completed = subprocess.run(
                         [java, "-cp", "classes", "com.android.launcher3.WorkspacePageRemovalUiProbe",

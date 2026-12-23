@@ -93,6 +93,8 @@ def registration_and_touch(launcher):
         "$POPULATE", method("protected void populateCustomContentContainer()"))
     for marker, signature in (
         ("$RECONCILE", "private void reconcileOptionalCompanion()"),
+        ("$PRESENTS", "private boolean presentsCompanion()"),
+        ("$ROLE_SCREEN", "public long companionScreenId()"),
         ("$RETIRE", "private void retireOptionalCompanion()"),
         ("$ACTION", "private void updateOptionalCompanionAction()"),
         ("$CHANGE", "private void changeOptionalCompanion("),
@@ -162,7 +164,9 @@ class ParseNativeLauncher {
 }
 """, encoding="utf-8")
         subprocess.run(["java", str(scanner), *(str(patched / name) for name in (
-            "Launcher.java", "CellLayout.java", "Workspace.java"
+            "Launcher.java", "CellLayout.java", "Workspace.java", "LauncherProvider.java", "LauncherModel.java",
+            "model/BgDataModel.java", "model/LoaderTask.java", "model/LoaderResults.java", "util/PendingRequestArgs.java",
+            "model/ModelWriter.java", "model/AddWorkspaceItemsTask.java"
         ))], check=True)
     print("WorkspaceCompanionTouchProbe: full generated native syntax parsed")
 

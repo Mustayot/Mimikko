@@ -17,7 +17,10 @@ def main():
     entry = (launcher / "allapps/DrawerBatchEntry.java").read_text()
     native = "\n".join(line[1:] for line in Path("app/launcher3.patch").read_text().splitlines()
                        if line.startswith("+") and not line.startswith("+++"))
-    ownership = method(native, "long drawerBatchScreen()")
+    ownership = "\n\n".join(method(native, signature) for signature in (
+        "public long companionScreenId()", "private boolean presentsCompanion()",
+        "long drawerBatchScreen()",
+    ))
     with tempfile.TemporaryDirectory(prefix="mimikko-drawer-modes-") as directory:
         compiled = Path(directory)
         probe = (Path(__file__).with_name("DrawerBatchModesProbe.java.in")).read_text()
@@ -41,8 +44,13 @@ def main():
         (compiled / "DrawerBatchSelection.java").write_text(
             selection.removeprefix("package com.android.launcher3;\n")
         )
+        (compiled / "CompanionPageTopology.java").write_text(
+            (launcher / "CompanionPageTopology.java").read_text()
+            .removeprefix("package com.android.launcher3;\n")
+        )
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main",
-                        "DrawerBatchModesProbe.java", "DrawerBatchSelection.java"],
+                        "DrawerBatchModesProbe.java", "DrawerBatchSelection.java",
+                        "CompanionPageTopology.java"],
                        cwd=compiled, check=True)
         subprocess.run(["java", "-cp", str(compiled), "DrawerBatchModesProbe"], check=True)
 

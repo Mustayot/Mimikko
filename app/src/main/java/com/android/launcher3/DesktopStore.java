@@ -23,6 +23,8 @@ import java.io.IOException;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,10 +34,40 @@ public final class DesktopStore {
     private final Context context;
     private final LauncherProvider.DatabaseHelper helper;
     private final SQLiteDatabase db;
+    private final TopologyReader topologyReader;
     private static volatile int current = -1;
 
+    interface TopologyReader {
+        // Called under the same transaction as the rank and favorite reads.
+        BackupTopology read(SQLiteDatabase db) throws IOException;
+    }
+
+    static final class BackupTopology {
+        final long rolePage, revision;
+        final List<Long> ordinaryPages;
+
+        BackupTopology(long rolePage, long revision, List<Long> legacyBackupOrder)
+                throws IOException {
+            if (rolePage <= 0 || revision <= 0 || legacyBackupOrder == null
+                    || legacyBackupOrder.isEmpty() || !Long.valueOf(0).equals(legacyBackupOrder.get(0))
+                    || legacyBackupOrder.contains(rolePage)
+                    || new HashSet<>(legacyBackupOrder).size() != legacyBackupOrder.size()
+                    || legacyBackupOrder.stream().anyMatch(id -> id == null || id < 0)) {
+                throw new IOException("Invalid desktop backup topology");
+            }
+            this.rolePage = rolePage;
+            this.revision = revision;
+            this.ordinaryPages = Collections.unmodifiableList(new ArrayList<>(legacyBackupOrder));
+        }
+    }
+
     DesktopStore(Context context) {
+        this(context, CompanionBackupTopology::read);
+    }
+
+    DesktopStore(Context context, TopologyReader topologyReader) {
         this.context = context;
+        this.topologyReader = topologyReader;
         try (ContentProviderClient client = context.getContentResolver()
                 .acquireContentProviderClient(LauncherProvider.AUTHORITY)) {
             if (client == null) throw new IllegalStateException();
@@ -115,11 +147,29 @@ public final class DesktopStore {
         final DesktopSnapshot local;
         final Map<String, Long> matches;
         final List<Long> pages;
+        final BackupTopology topology;
 
-        Preview(DesktopSnapshot local, Map<String, Long> matches, List<Long> pages) {
+        Preview(DesktopSnapshot local, Map<String, Long> matches, List<Long> pages,
+                BackupTopology topology) {
             this.local = local;
             this.matches = matches;
             this.pages = pages;
+            this.topology = topology;
+        }
+
+        boolean sameTopology(Preview other) {
+            if (topology == null || other.topology == null) return topology == other.topology;
+            return topology.rolePage == other.topology.rolePage
+                    && topology.revision == other.topology.revision;
+        }
+
+        void checkDestinations(DesktopSnapshot desired) throws IOException {
+            if (topology == null) return; // Keep the explicit legacy placement fallback.
+            for (Spot spot : desired.spots.values()) {
+                if (spot.page >= pages.size() && matches.containsKey(spot.fingerprint)) {
+                    throw new IOException("Ordinary backup page is no longer available");
+                }
+            }
         }
 
         int count(DesktopSnapshot desired) {
@@ -129,17 +179,44 @@ public final class DesktopStore {
         }
     }
 
+    Preview previewRestore(DesktopSnapshot desired) throws IOException {
+        Preview result = scan(desired.sections);
+        result.checkDestinations(desired);
+        return result;
+    }
+
     Preview scan(int sections) throws IOException {
-        List<Long> pages = new ArrayList<>();
+        if (sections == DesktopSnapshot.SETTINGS || db.inTransaction()) return scanInside(sections);
+        db.beginTransactionNonExclusive();
+        try {
+            Preview result = scanInside(sections);
+            db.setTransactionSuccessful();
+            return result;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    private Preview scanInside(int sections) throws IOException {
         int flags = (sections & DesktopSnapshot.SETTINGS) != 0 ? readFlags() : 0;
         if (sections == DesktopSnapshot.SETTINGS) {
-            return new Preview(new DesktopSnapshot(flags, false).select(sections), new LinkedHashMap<>(), pages);
+            return new Preview(new DesktopSnapshot(flags, false).select(sections),
+                    new LinkedHashMap<>(), Collections.emptyList(), null);
         }
         if (sections != DesktopSnapshot.HOME && sections != DesktopSnapshot.BOTH) throw new IOException();
-        pages.add(0L);
-        try (Cursor c = db.rawQuery("SELECT _id FROM workspaceScreens WHERE _id>0 ORDER BY screenRank,_id",
-                null)) {
-            while (c.moveToNext()) pages.add(c.getLong(0));
+        BackupTopology topology = topologyReader.read(db);
+        List<Long> pages;
+        if (topology != null) {
+            pages = topology.ordinaryPages;
+        } else {
+            // A numeric 1000 without a typed record is an ordinary legacy page.
+            List<Long> legacy = new ArrayList<>();
+            legacy.add(0L);
+            try (Cursor c = db.rawQuery("SELECT _id FROM workspaceScreens WHERE _id>0 ORDER BY screenRank,_id",
+                    null)) {
+                while (c.moveToNext()) legacy.add(c.getLong(0));
+            }
+            pages = Collections.unmodifiableList(legacy);
         }
         UserHandle user = Process.myUserHandle();
         UserManager users = context.getSystemService(UserManager.class);
@@ -157,10 +234,11 @@ public final class DesktopStore {
                 String.valueOf(CONTAINER_DESKTOP), String.valueOf(CONTAINER_HOTSEAT),
                 String.valueOf(ITEM_TYPE_APPLICATION)})) {
             while (c.moveToNext()) {
-                if (c.isNull(6)) continue;
+                boolean dock = c.getInt(2) == CONTAINER_HOTSEAT;
+                if ((!dock && topology != null && c.getLong(3) == topology.rolePage)
+                        || c.isNull(6)) continue;
                 ComponentName name = Intent.parseUri(c.getString(6), 0).getComponent();
                 if (name == null || !available(apps, user, name)) continue;
-                boolean dock = c.getInt(2) == CONTAINER_HOTSEAT;
                 int page = dock ? DesktopSnapshot.DOCK : pages.indexOf(c.getLong(3));
                 if (!dock && page < 0) throw new IOException();
                 Spot spot = new Spot(name.flattenToString(), page, dock ? c.getInt(3) : c.getInt(4),
@@ -171,13 +249,19 @@ public final class DesktopStore {
         } catch (URISyntaxException badRow) {
             throw new IOException(badRow);
         }
-        try (Cursor c = db.rawQuery("SELECT 1 FROM favorites WHERE profileId=? AND itemType=? LIMIT 1",
-                new String[]{String.valueOf(owner), String.valueOf(ITEM_TYPE_APPWIDGET)})) {
+        String widgetQuery = "SELECT 1 FROM favorites WHERE profileId=? AND itemType=?";
+        String[] widgetArgs = {String.valueOf(owner), String.valueOf(ITEM_TYPE_APPWIDGET)};
+        if (topology != null) {
+            widgetQuery += " AND NOT (container IS ? AND screen IS ?)";
+            widgetArgs = new String[]{widgetArgs[0], widgetArgs[1], String.valueOf(CONTAINER_DESKTOP),
+                    String.valueOf(topology.rolePage)};
+        }
+        try (Cursor c = db.rawQuery(widgetQuery + " LIMIT 1", widgetArgs)) {
             widgets = c.moveToFirst();
         }
         DesktopSnapshot local = new DesktopSnapshot(flags, widgets).select(sections);
         for (Spot spot : spots) local.add(spot);
-        return new Preview(local, matches, pages);
+        return new Preview(local, matches, pages, topology);
     }
 
     private boolean available(LauncherApps apps, UserHandle user, ComponentName name) {
@@ -194,11 +278,12 @@ public final class DesktopStore {
                 ? LauncherAppState.getIDP(context) : null;
         db.beginTransaction();
         try {
-            Preview now = scan(desired.sections);
-            if (!Arrays.equals(prior.local.encode(), now.local.encode())
+            Preview now = scanInside(desired.sections);
+            if (!prior.sameTopology(now) || !Arrays.equals(prior.local.encode(), now.local.encode())
                     || !prior.matches.equals(now.matches) || !prior.pages.equals(now.pages)) {
                 throw new IOException("Reopen preview");
             }
+            now.checkDestinations(desired);
             int sections = desired.restorableSections(now.matches.keySet());
             if (sections == 0) throw new IOException("No matching pins");
             if ((sections & DesktopSnapshot.HOME) != 0) movePins(desired, now, profile);
@@ -213,10 +298,18 @@ public final class DesktopStore {
     private void movePins(DesktopSnapshot desired, Preview now, InvariantDeviceProfile profile)
             throws IOException {
         WorkspaceStore workspace = new WorkspaceStore(context, helper);
-        List<Item> moves = DesktopLayout.plan(desired, workspace.readItems(), now.matches,
+        List<Item> occupied = workspace.readItems();
+        if (now.topology != null) {
+            // Leave typed role cells/widgets at their exact existing IDs and positions.
+            occupied.removeIf(item -> !item.dock && item.page == now.topology.rolePage);
+        }
+        List<Item> moves = DesktopLayout.plan(desired, occupied, now.matches,
                 now.pages, profile.numColumns, profile.numRows, profile.numHotseatIcons,
                 profile.getAllAppsButtonRank(), () -> {
                     long page = helper.generateNewScreenId();
+                    if (now.topology != null && page == now.topology.rolePage) {
+                        throw new IllegalStateException("Not an ordinary screen");
+                    }
                     ContentValues values = new ContentValues();
                     values.put(WorkspaceScreens._ID, page);
                     values.put(WorkspaceScreens.SCREEN_RANK, android.database.DatabaseUtils

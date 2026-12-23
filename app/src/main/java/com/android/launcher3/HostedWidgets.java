@@ -424,6 +424,17 @@ final class HostedWidgets {
         finish(id, placed);
     }
 
+    /**
+     * The role may be parked, not deleted. Use the same serialized favorite check as a rebind
+     * discard before releasing any ID, including an ordinary bind/configure allocation.
+     */
+    void abandonForCompanionEpoch(PendingRequestArgs args) {
+        if (args.getRequestCode() == CONFIGURE_EXISTING || !Process.myUserHandle().equals(args.user)) return;
+        Intent identity = args.getPendingIntent();
+        if (identity != null) discardRebindAllocation(
+                identity.getIntExtra(EXTRA_APPWIDGET_ID, INVALID_APPWIDGET_ID));
+    }
+
     void abandon(PendingRequestArgs args) {
         if (args.getRequestCode() == CONFIGURE_EXISTING) return;
         int id = args.getPendingIntent().getIntExtra(EXTRA_APPWIDGET_ID, INVALID_APPWIDGET_ID);

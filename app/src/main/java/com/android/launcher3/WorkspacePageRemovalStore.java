@@ -18,9 +18,27 @@ import java.util.Objects;
 /** Removes one fully bound ordinary page from the existing Launcher3 database. */
 final class WorkspacePageRemovalStore {
     private final SQLiteDatabase db;
+    private final Fence fence;
+
+    /** A typed caller can validate or update ownership inside the exact removal transaction. */
+    interface Fence {
+        Fence LEGACY = new Fence() {
+            @Override public boolean permit(long screen) { return true; }
+            @Override public long reveal(long candidate, List<Long> order) { return candidate; }
+            @Override public void beforeCommit(List<Long> removed) {}
+        };
+        boolean permit(long screen);
+        long reveal(long candidate, List<Long> order);
+        void beforeCommit(List<Long> removed);
+    }
 
     WorkspacePageRemovalStore(SQLiteDatabase db) {
+        this(db, Fence.LEGACY);
+    }
+
+    WorkspacePageRemovalStore(SQLiteDatabase db, Fence fence) {
         this.db = db;
+        this.fence = fence;
     }
 
     static final class Row {
@@ -70,8 +88,8 @@ final class WorkspacePageRemovalStore {
             try {
                 List<Long> order = screenOrder();
                 int index = order.indexOf(screen);
-                if (index < 0 || order.size() < 2) return null;
-                long reveal = order.get(index + 1 < order.size() ? index + 1 : index - 1);
+                if (index < 0 || order.size() < 2 || !fence.permit(screen)) return null;
+                long reveal = fence.reveal(order.get(index + 1 < order.size() ? index + 1 : index - 1), order);
                 Map<Long, Row> actual = pageRows(screen);
                 if (!actual.equals(expected)) return null; // Includes deferred/unbound children.
 
@@ -93,6 +111,7 @@ final class WorkspacePageRemovalStore {
                 }
                 requireOne(db.delete(WorkspaceScreens.TABLE_NAME, WorkspaceScreens._ID + "=?",
                         new String[]{Long.toString(screen)}));
+                fence.beforeCommit(Collections.singletonList(screen));
                 db.setTransactionSuccessful();
                 return new Outcome(reveal, widgets, order);
             } finally {
@@ -119,16 +138,21 @@ final class WorkspacePageRemovalStore {
         try {
             List<Long> latest = screenOrder();
             boolean retained = false;
-            for (long screen : requested) {
+            List<Long> allowed = new ArrayList<>();
+            for (long screen : new java.util.LinkedHashSet<>(requested)) {
                 if (screen <= 0 || !latest.contains(screen)) continue;
-                if (screen == selectedHome || !isEmptyScreen(screen)) {
+                if (screen == selectedHome || !fence.permit(screen) || !isEmptyScreen(screen)) {
                     retained = true;
                     continue;
                 }
+                allowed.add(screen);
+            }
+            for (long screen : allowed) {
                 requireOne(db.delete(WorkspaceScreens.TABLE_NAME, WorkspaceScreens._ID + "=?",
                         new String[]{Long.toString(screen)}));
                 latest.remove(Long.valueOf(screen));
             }
+            fence.beforeCommit(allowed);
             db.setTransactionSuccessful();
             return new PruneOutcome(latest, retained);
         } finally {

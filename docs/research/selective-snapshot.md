@@ -14,6 +14,26 @@
 - [Format](../../app/src/main/java/com/android/launcher3/DesktopSnapshot.java): both sections retain v1 byte-for-byte. Single-section v2 changes the version word to 0x4d4d4402 and adds one category byte before the v1 flags byte. Only **1** (Home, flags zero) and **2** (Settings, widget bit and pin count zero) are valid. Both retain the existing bounded fixed-width positions, duplicate checks and SHA-256 trailer. No category widening. A settings-only file is 41 bytes. The checksum cannot authenticate a file. Component fingerprints can reveal which apps are pinned.
 - [Apply](../../app/src/main/java/com/android/launcher3/DesktopStore.java): only Home resolves the current profile's individually pinned apps and reads a widget reminder. Still-pinned matches use the existing allocator. With no matches, Home alone shows a notice without an apply action. A widget reminder is shown only for a restorable Home scope. A mixed restore can still apply Settings without planning moves. No import of raw widget IDs, intents, folder contents, credentials or app data. Only Settings reads and writes the eight personalization switches. It does not change newer icon sizes, drawer or shortcut pool preferences. Compare selected local state again inside the existing launcher transaction, update only the selected rows and publish changed flags after commit. No new table or preference key. Changes outside the selected scope are not overwritten.
 
+### Ordinary Home ranks and a typed Companion page
+
+This compatibility path is dormant independently of native Companion topology.
+When the native reader is attached, its authoritative typed record supplies the
+ordinary rank view: structural page 0 first, other ordinary pages in durable
+rank order, and the typed role page excluded even when visible. A missing
+typed record keeps the old behavior, including a numeric 1000 used by an
+ordinary page. A malformed record must not fall back to this legacy path.
+
+V1 (Home and Settings) and v2 (selected scope) keep their existing wire bytes
+and ordinary-ordinal meaning; wallpaper v3 is unrelated. There is no new
+record type or role-page export. Scan and placement leave typed role pins and
+widgets untouched; ordinary widgets still occupy their cells and can trigger
+the existing reminder, without transferring a widget ID. Preview and restore
+use committed, transaction-consistent topology. The restore rechecks the
+ordinary screen list and typed revision before writing. A matched record whose
+ordinal no longer has an ordinary destination is refused on a typed desktop
+rather than being placed on the role or guessed onto another page. Legacy
+desktops keep their existing missing-page placement fallback.
+
 ## Device backup list
 
 [verified, static] The [pinned L1 reference](classic-reference.md#reference-pins) DEX confirms the [M159 list loader](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/BackupListActivity.smali#L631-L714), [record selection](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/BackupListActivity.smali#L1173-L1296) and separate [OPEN_DOCUMENT](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/BackupListActivity.smali#L1075-L1142) flow. It enumerates its managed backup directory, not every document provider. The [M161 save](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/NewBackupActivity.smali#L800-L919) can use the app's managed location or Android's document destination.

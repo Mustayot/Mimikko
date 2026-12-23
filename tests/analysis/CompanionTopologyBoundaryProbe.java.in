@@ -1,0 +1,345 @@
+package com.android.launcher3;
+
+import android.content.SharedPreferences;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Set;
+import org.mimikko.launcher.HomePageChoice;
+import org.mimikko.launcher.companion.HomePages;
+
+final class CompanionTopologyBoundaryProbe {
+    static final int CONTAINER_DESKTOP = -100, CONTAINER_HOTSEAT = -101;
+    static final int MARKED_WIDGET = 701;
+    static final long OPTIONAL = 1000;
+    static final List<Long> ORDINARY = List.of(0L, 7L, 5L);
+
+    private static void check(boolean condition, String failure) {
+        if (!condition) throw new AssertionError(failure);
+    }
+
+
+
+    static class Prefs implements SharedPreferences {
+        long home;
+        final Editor editor = new Editor() {
+            public Editor putLong(String key, long value) { home = value; return this; }
+            public Editor remove(String key) { home = 0; return this; }
+            public void apply() {}
+        };
+        public long getLong(String key, long fallback) { return home; }
+        public Editor edit() { return editor; }
+    }
+
+    static class Utilities {
+        static SharedPreferences getPrefs(Prefs context) { return context; }
+        static int longCompare(long lhs, long rhs) { return Long.compare(lhs, rhs); }
+    }
+
+    static class LauncherModel {
+        static List<Long> published;
+        static void updateWorkspaceScreenOrderFromLoader(Prefs context, List<Long> ids, Set<Long> admitted) {
+            published = List.copyOf(ids);
+        }
+        static void updateWorkspaceScreenOrderWithNewScreens(Launcher context, List<Long> ids, Set<Long> admitted) {
+            published = List.copyOf(ids);
+        }
+    }
+
+
+
+    static class Model {
+        final ArrayList<Long> workspaceScreens = new ArrayList<>();
+        final List<ItemInfo> itemsIdMap = new ArrayList<>();
+    }
+
+    static class CompanionTopologyRuntime {
+        static class Binding {
+            final CompanionPageTopology.Snapshot snapshot;
+            Binding(CompanionPageTopology.Snapshot snapshot) { this.snapshot = snapshot; }
+            boolean active() { return true; }
+            void retire() {}
+        }
+    }
+
+    static class LoaderPeer {
+        CompanionTopologyRuntime.Binding topology;
+        final Model mBgDataModel = new Model();
+        final Prefs context = new Prefs();
+        final Rows rows = new Rows();
+        final boolean prepared = true;
+        static class Rows { boolean complete() { return true; } }
+
+        void prune() {
+$LOADER_PRUNE
+        }
+
+$LOADER_FILTER
+    }
+
+    static class CellLayout {
+        boolean isRegionVacant(int x, int y, int w, int h) { return true; }
+    }
+
+    static class Workspace {
+        static final long FIRST_SCREEN_ID = 0;
+        static final long SERVICE = -301;
+        static final long NEW_SCREEN_FROM_LATE_DROP = 1003;
+        final LinkedHashMap<Long, CellLayout> physical = new LinkedHashMap<>();
+        Workspace() { insertNewWorkspaceScreenBeforeEmptyScreen(0); }
+        void addExtraEmptyScreen() {}
+        long commitExtraEmptyScreen() {
+            insertNewWorkspaceScreenBeforeEmptyScreen(NEW_SCREEN_FROM_LATE_DROP);
+            return NEW_SCREEN_FROM_LATE_DROP;
+        }
+        void insertNewWorkspaceScreenBeforeEmptyScreen(long id) { physical.put(id, new CellLayout()); }
+        void insertNewWorkspaceScreen(long id, int index) {
+            List<Long> ids = new ArrayList<>(physical.keySet());
+            ids.add(index, id);
+            LinkedHashMap<Long, CellLayout> next = new LinkedHashMap<>();
+            for (long each : ids) next.put(each, each == id ? new CellLayout() : physical.get(each));
+            physical.clear();
+            physical.putAll(next);
+        }
+        void createCustomContentContainer() { insertNewWorkspaceScreenBeforeEmptyScreen(SERVICE); }
+        CellLayout getScreenWithId(long id) { return physical.get(id); }
+        int getPageIndexForScreenId(long id) { return new ArrayList<>(physical.keySet()).indexOf(id); }
+        long getScreenIdForPageIndex(int index) { return new ArrayList<>(physical.keySet()).get(index); }
+        int numCustomPages() { return physical.containsKey(SERVICE) ? 1 : 0; }
+        void setCurrentPage(int index) {}
+        void unlockWallpaperFromDefaultPageOnNextLayout() {}
+    }
+
+    static class FeatureFlags {
+        static final boolean QSB_ON_FIRST_SCREEN = true;
+    }
+
+    static class Launcher {
+        final Workspace mWorkspace = new Workspace();
+        final Prefs mSharedPrefs = new Prefs();
+        long mHomePageId = 0;
+        CompanionTopologyRuntime.Binding mCompanionBindOwner;
+        CompanionPageTopology.Snapshot mBoundCompanionTopology;
+        boolean hasCustomContentToLeft() { return true; }
+        void populateCustomContentContainer() {}
+        Workspace getWorkspace() { return mWorkspace; }
+        boolean isWorkspaceLoading() { return false; }
+
+$BINDERS
+    }
+
+    static class ScreenAllocator {
+        long mMaxScreenId = OPTIONAL - 1;
+        final CompanionScreenReservation mCompanionScreenReservation = new CompanionScreenReservation();
+$ALLOCATOR
+    }
+
+    static class Process {
+        static String myUserHandle() { return "owner"; }
+    }
+
+    static class HostedWidgetPeer {
+        final Launcher home;
+        HostedWidgetPeer(Launcher home) { this.home = home; }
+$VACANT
+    }
+
+    private static void checkDormantTypedSlice(CompanionPageTopology.Snapshot initial,
+            CompanionPageTopology.Snapshot parked) {
+        ItemInfo roleShortcut = new ItemInfo(11, OPTIONAL, CONTAINER_DESKTOP);
+        ItemInfo roleFolder = new ItemInfo(12, OPTIONAL, CONTAINER_DESKTOP);
+        ItemInfo roleChild = new ItemInfo(13, 0, 12);
+        ItemInfo roleGrandchild = new ItemInfo(14, 0, 13);
+        ItemInfo ordinaryFolder = new ItemInfo(15, 7, CONTAINER_DESKTOP);
+        ItemInfo ordinaryChild = new ItemInfo(16, OPTIONAL, 15); // Ownership comes from the folder.
+        ItemInfo dock = new ItemInfo(17, 1, CONTAINER_HOTSEAT);
+        LauncherAppWidgetInfo parkedWidget = new LauncherAppWidgetInfo(701, OPTIONAL);
+        LauncherAppWidgetInfo liveWidget = new LauncherAppWidgetInfo(702, 7);
+        List<ItemInfo> inventory = List.of(roleShortcut, roleFolder, roleChild, roleGrandchild,
+                ordinaryFolder, ordinaryChild, dock, parkedWidget, liveWidget);
+        List<ItemInfo> items = List.of(roleShortcut, roleFolder, roleChild, roleGrandchild,
+                ordinaryFolder, ordinaryChild, dock);
+        List<LauncherAppWidgetInfo> widgets = List.of(parkedWidget, liveWidget);
+        Object ticket = new Object();
+        CompanionWorkspaceProjection.Slice slice = CompanionWorkspaceProjection.capture(
+                parked, parked, ticket, ticket, parked.durableOrder, inventory, items, widgets);
+        check(slice != null && slice.screens.equals(ORDINARY)
+                && slice.items.equals(List.of(ordinaryFolder, ordinaryChild, dock))
+                && slice.widgets.equals(List.of(liveWidget)), "park exactly the owned desktop and folder closure");
+        check(inventory.size() == 9 && items.size() == 7 && widgets.size() == 2, "no source mutation");
+
+        Launcher projected = new Launcher();
+        projected.bindScreens(new ArrayList<>(slice.screens), 0);
+        check(projected.mWorkspace.getScreenWithId(OPTIONAL) == null
+                && projected.mWorkspace.getScreenWithId(Workspace.SERVICE) != null, "existing binder sees safe slice");
+
+        ArrayList<ItemInfo> current = new ArrayList<>(), deferred = new ArrayList<>();
+        LoaderPeer loader = new LoaderPeer();
+        loader.filterCurrentWorkspaceItems(0, new ArrayList<>(slice.items), current, deferred);
+        loader.filterCurrentWorkspaceItems(0, new ArrayList<>(slice.widgets), current, deferred);
+        check(current.equals(List.of(dock)) && deferred.equals(List.of(ordinaryFolder, ordinaryChild, liveWidget)),
+                "native deferred filter receives no parked shortcut, descendant or widget");
+
+        CompanionPageTopology.Snapshot restored = CompanionPageTopology.changeVisibility(parked, parked, true);
+        check(!slice.belongsTo(restored, ticket) && !slice.belongsTo(parked, new Object())
+                && slice.belongsTo(parked, ticket), "old role or old binder owner cannot publish");
+        check(CompanionWorkspaceProjection.capture(parked, initial, ticket, ticket,
+                parked.durableOrder, inventory, items, widgets) == null, "stale input generation denied");
+        check(CompanionWorkspaceProjection.capture(parked, parked, ticket, ticket,
+                ORDINARY, inventory, items, widgets) == null, "already filtered or stale order denied");
+        check(CompanionWorkspaceProjection.capture(parked, parked, new Object(), ticket,
+                parked.durableOrder, inventory, items, widgets) == null, "retired loader ticket denied");
+        check(CompanionWorkspaceProjection.capture(null, parked, ticket, ticket,
+                parked.durableOrder, inventory, items, widgets) == null, "no authority, no typed projection");
+        check(CompanionWorkspaceProjection.capture(parked, parked, ticket, ticket,
+                parked.durableOrder, inventory, List.of(new ItemInfo(11, OPTIONAL, CONTAINER_DESKTOP)),
+                widgets) == null, "independent copy of an item is not the captured row");
+        check(CompanionWorkspaceProjection.capture(parked, parked, ticket, ticket,
+                parked.durableOrder, inventory, List.of(liveWidget), widgets) == null,
+                "same item cannot be bound twice across lists");
+        List<ItemInfo> incomplete = new ArrayList<>(inventory);
+        incomplete.remove(roleFolder);
+        check(CompanionWorkspaceProjection.capture(parked, parked, ticket, ticket,
+                parked.durableOrder, incomplete, items, widgets) == null, "missing folder owner denied");
+        List<ItemInfo> cyclic = new ArrayList<>(inventory);
+        cyclic.add(new ItemInfo(99, 0, 100));
+        cyclic.add(new ItemInfo(100, 0, 99));
+        check(CompanionWorkspaceProjection.capture(parked, parked, ticket, ticket,
+                parked.durableOrder, cyclic, items, widgets) == null, "cyclic container chain denied");
+        CompanionWorkspaceProjection.Slice add = CompanionWorkspaceProjection.capture(
+                restored, restored, ticket, ticket, restored.durableOrder, inventory, items, widgets);
+        check(add != null && add.widgets.equals(widgets) && add.items.equals(items)
+                && add.screens.contains(OPTIONAL), "fresh re-add makes the exact preserved cells eligible again");
+        Launcher typedPresent = new Launcher();
+        typedPresent.bindScreens(new ArrayList<>(initial.visibleDesktop()), OPTIONAL,
+                new CompanionTopologyRuntime.Binding(initial));
+        check(new ArrayList<>(typedPresent.mWorkspace.physical.keySet()).equals(
+                List.of(OPTIONAL, 0L, 7L, 5L, Workspace.SERVICE)), "typed native path preserves donor rank plus Services");
+        Launcher typedAbsent = new Launcher();
+        typedAbsent.bindScreens(new ArrayList<>(slice.screens), 0, new CompanionTopologyRuntime.Binding(parked));
+        check(new ArrayList<>(typedAbsent.mWorkspace.physical.keySet()).equals(
+                List.of(0L, 7L, 5L, Workspace.SERVICE)), "typed native path never creates parked role");
+        LoaderPeer typedPrune = new LoaderPeer();
+        typedPrune.topology = new CompanionTopologyRuntime.Binding(parked);
+        typedPrune.mBgDataModel.workspaceScreens.addAll(parked.durableOrder);
+        typedPrune.prune();
+        check(typedPrune.mBgDataModel.workspaceScreens.equals(parked.durableOrder),
+                "typed native load preserves parked rank even for empty role and ordinary pages");
+        System.out.println("Dormant typed slice: native typed binder preserves donor rank and Services, filters exact parked cells");
+    }
+
+    public static void main(String[] args) {
+        CompanionPageTopology.Snapshot initial = CompanionPageTopology.claim(
+                ORDINARY, Set.of(), true, true, 0, 0);
+        check(initial.visibleDesktop().equals(List.of(OPTIONAL, 0L, 7L, 5L)), "donor intended first topology");
+        CompanionPageTopology.Snapshot parked = CompanionPageTopology.changeVisibility(initial, initial, false);
+
+        LoaderPeer empty = new LoaderPeer();
+        empty.mBgDataModel.workspaceScreens.addAll(parked.durableOrder);
+        empty.mBgDataModel.itemsIdMap.addAll(List.of(
+                new ItemInfo(2, 7, CONTAINER_DESKTOP), new ItemInfo(3, 5, CONTAINER_DESKTOP)));
+        empty.prune();
+        check(LauncherModel.published.equals(List.of(0L, 7L, 5L)), "native prune must expose parking-row loss");
+
+        LoaderPeer occupied = new LoaderPeer();
+        occupied.mBgDataModel.workspaceScreens.addAll(parked.durableOrder);
+        ItemInfo shortcut = new ItemInfo(11, OPTIONAL, CONTAINER_DESKTOP);
+        ItemInfo widget = new ItemInfo(MARKED_WIDGET, OPTIONAL, CONTAINER_DESKTOP);
+        occupied.mBgDataModel.itemsIdMap.addAll(empty.mBgDataModel.itemsIdMap);
+        occupied.mBgDataModel.itemsIdMap.addAll(List.of(shortcut, widget));
+        LauncherModel.published = null;
+        occupied.prune();
+        check(LauncherModel.published == null && occupied.mBgDataModel.workspaceScreens.contains(OPTIONAL),
+                "native retains occupied role row pending bind");
+
+        Launcher leaky = new Launcher();
+        leaky.bindScreens(new ArrayList<>(occupied.mBgDataModel.workspaceScreens), 0);
+        check(leaky.mWorkspace.physical.keySet().iterator().next() == 0L
+                && leaky.mWorkspace.getScreenWithId(OPTIONAL) != null
+                && leaky.mWorkspace.getScreenWithId(Workspace.SERVICE) != null,
+                "native moves structural 0 to first and exposes the parked page with Services still mounted");
+
+        ArrayList<ItemInfo> current = new ArrayList<>(), deferred = new ArrayList<>();
+        occupied.filterCurrentWorkspaceItems(0, new ArrayList<>(List.of(shortcut)), current, deferred);
+        occupied.filterCurrentWorkspaceItems(0, new ArrayList<>(List.of(widget)), current, deferred);
+        check(current.isEmpty() && deferred.equals(List.of(shortcut, widget)),
+                "an absent screen is still a deferred shortcut/widget target if only ranks are gated");
+
+        Launcher hidden = new Launcher();
+        hidden.bindScreens(new ArrayList<>(parked.visibleDesktop()), 0);
+        check(hidden.mWorkspace.getScreenWithId(OPTIONAL) == null
+                && hidden.mWorkspace.getScreenWithId(Workspace.SERVICE) != null, "visible projection only");
+        check(hidden.ensurePendingDropLayoutExists(OPTIONAL) == Workspace.NEW_SCREEN_FROM_LATE_DROP,
+                "stale shortcut would redirect when optional screen is hidden");
+        check(leaky.ensurePendingDropLayoutExists(OPTIONAL) == OPTIONAL,
+                "same numeric ID behind stale shortcut may be a different role instance");
+        check(WidgetDrop.afterResult(MARKED_WIDGET, MARKED_WIDGET, true, true,
+                new HostedWidgetPeer(hidden).vacant(widget), false, false) == WidgetDrop.Next.CANCEL,
+                "hidden pending widget cancels, not a compatible preserved configuration flow");
+        check(WidgetDrop.afterResult(MARKED_WIDGET, MARKED_WIDGET, true, true,
+                new HostedWidgetPeer(leaky).vacant(widget), false, false) == WidgetDrop.Next.PLACE,
+                "old pending widget can place on a numerically identical fresh role");
+        ScreenAllocator allocator = new ScreenAllocator();
+        long pendingId = allocator.generateNewScreenId();
+        check(pendingId == OPTIONAL && CompanionPageTopology.claim(ORDINARY,
+                Collections.singleton(pendingId), true, false, 0, 0) == null,
+                "a native pending reservation can name 1000 before any DB cell or row exists");
+        System.out.println("BLOCK reproduced: native prune drops an empty parked row");
+        System.out.println("BLOCK reproduced: occupied parked row binds; rank-only omission leaves deferred items");
+        System.out.println("BLOCK reproduced: pending shortcut/widget destinations and native ID allocation need the same ownership fence");
+        check(allocator.beginCompanionScreenReservation() == null, "already issued ordinary ID blocks late claim");
+        ScreenAllocator reserved = new ScreenAllocator();
+        Object reservation = reserved.beginCompanionScreenReservation();
+        check(reservation != null && reserved.beginCompanionScreenReservation() == null,
+                "only one in-memory reservation owns the optional ID");
+        check(reserved.generateNewScreenId() == OPTIONAL + 1, "actual native generation skips pending 1000");
+        reserved.finishCompanionScreenReservation(reservation, true);
+        check(reserved.generateNewScreenId() == OPTIONAL + 2, "committed typed role is not an ordinary allocation");
+        ScreenAllocator aborted = new ScreenAllocator();
+        Object rolledBack = aborted.beginCompanionScreenReservation();
+        aborted.finishCompanionScreenReservation(rolledBack, false);
+        check(aborted.generateNewScreenId() == OPTIONAL, "rollback releases the unissued ID");
+        long pendingRole = CompanionPendingDestination.capture(initial, OPTIONAL);
+        check(pendingRole == initial.revision
+                && !CompanionPendingDestination.stale(initial, OPTIONAL, pendingRole),
+                "exact current role destination is admissible");
+        CompanionPageTopology.Snapshot added = CompanionPageTopology.changeVisibility(parked, parked, true);
+        check(CompanionPendingDestination.stale(parked, OPTIONAL, pendingRole)
+                && CompanionPendingDestination.stale(added, OPTIONAL, pendingRole)
+                && CompanionPendingDestination.stale(added, OPTIONAL, -1),
+                "parked, same-ID successor and unclassified old requests are not role owners");
+        check(!CompanionPendingDestination.stale(null, OPTIONAL, -1)
+                && !CompanionPendingDestination.stale(added, 7, -1),
+                "untyped 1000 and unrelated ordinary results retain their old semantics");
+        System.out.println("Native allocator fence and typed pending destination generation PASS");
+        checkDormantTypedSlice(initial, parked);
+    }
+}
+
+class LauncherSettings {
+    static class Favorites {
+        static final int CONTAINER_DESKTOP = CompanionTopologyBoundaryProbe.CONTAINER_DESKTOP;
+        static final int CONTAINER_HOTSEAT = CompanionTopologyBoundaryProbe.CONTAINER_HOTSEAT;
+    }
+}
+
+class ItemInfo {
+    final long id, screenId, container;
+    final int cellX = 0, cellY = 0, spanX = 1, spanY = 1;
+    final String user = "owner";
+    ItemInfo(long id, long screenId, long container) {
+        this.id = id;
+        this.screenId = screenId;
+        this.container = container;
+    }
+}
+
+class LauncherAppWidgetInfo extends ItemInfo {
+    LauncherAppWidgetInfo(long id, long screenId) {
+        super(id, screenId, LauncherSettings.Favorites.CONTAINER_DESKTOP);
+    }
+}

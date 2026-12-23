@@ -102,7 +102,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             bindFigure(!checked);
             if (!checked) prepareClassic();
         });
-        fixtureControls.findViewById(R.id.bird_return).setOnClickListener(v -> showPage(HomePages.COMPANION));
+        fixtureControls.findViewById(R.id.bird_return).setOnClickListener(v -> showPage(launcher.companionScreenId()));
         bindFigure(!omit.isChecked());
         panel.start();
     }
@@ -208,7 +208,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     void editPage() {
-        CellLayout page = workspace.getScreenWithId(HomePages.COMPANION);
+        CellLayout page = workspace.getScreenWithId(launcher.companionScreenId());
         if ((canReact() || (classic != null && canUseClassicTouch(classic.view()))) && page != null) page.performLongClick();
     }
 
@@ -609,7 +609,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         if ((wardrobeDialog != null && wardrobeDialog != dialog)
                 || !canPrepareClassic() || !awaitingRoleHome(owner)) return;
         // Mount and readiness are still decided by the existing held first-frame path.
-        showPage(HomePages.COMPANION);
+        showPage(launcher.companionScreenId());
         invalidate();
     }
 
@@ -805,7 +805,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                     return;
                 }
                 handedOff[0] = true;
-                showPage(HomePages.COMPANION);
+                showPage(launcher.companionScreenId());
                 invalidate();
             } catch (RuntimeException | LinkageError unavailable) {
                 boolean report = reportsFailure.getAsBoolean();

@@ -35,6 +35,9 @@ public final class WorkspacePageRemovalUiProbe {
         LauncherModel.sBgDataModel.workspaceScreens.clear();
         LauncherModel.sBgDataModel.workspaceScreens.addAll(Arrays.asList(0L, 2L, 3L));
         launcher.screen = 2;
+        launcher.selectedByStore = -1;
+        launcher.mCompanionBindOwner = null;
+        launcher.authorizedTopology = null;
         launcher.storeResult = new WorkspacePageRemovalStore.Outcome(3, Collections.singletonList(701));
     }
     private static void checkRetiredVisit(boolean resumeBeforeOutcome) {
@@ -159,7 +162,44 @@ public final class WorkspacePageRemovalUiProbe {
                 "structural first-page repair does not admit an unrelated ID");
     }
 
+    private static void checkTypedOwner() {
+        CompanionTopologyActivation.ENABLED = true; // This generated host twin only.
+        Launcher home = new Launcher();
+        WorkspacePageRemoval action = new WorkspacePageRemoval(home);
+        reset(home);
+        CompanionPageTopology.Snapshot topology = CompanionPageTopology.Snapshot.fromRecord(
+                1, false, 0, 0, Arrays.asList(0L, 2L, 3L, CompanionPageTopology.COMPANION));
+        CompanionTopologyRuntime.Binding owner = new CompanionTopologyRuntime.Binding(topology);
+        home.mCompanionBindOwner = owner;
+        home.authorizedTopology = topology;
+        home.workspace.add(10);
+        ValueAnimator.enabled = true;
+        action.request(2);
+        AlertDialog.last.confirm();
+        Handler.drain();
+        require(home.selectedByStore == 0 && !owner.active() && ObjectAnimator.last == null,
+                "Typed commit uses the typed home and retires the captured owner without an old fade");
+        require(home.events.equals(Arrays.asList("store","widget701","reload"))
+                && home.workspace.page.parent == home.workspace && !WorkspacePageRemoval.pending(),
+                "Typed commit reloads normal binding without partially detaching the parked-era workspace");
+
+        reset(home);
+        owner = new CompanionTopologyRuntime.Binding(topology);
+        home.mCompanionBindOwner = owner;
+        home.authorizedTopology = topology;
+        action.request(2);
+        owner.retire();
+        Handler.drain();
+        require(home.events.equals(Arrays.asList("store")) && !WorkspacePageRemoval.pending(),
+                "Retired typed owner cannot publish deletion or release a widget");
+    }
+
     public static void main(String[] args) {
+        if (args[0].equals("typed-owner")) {
+            checkTypedOwner();
+            System.out.println("workspace page UI controls PASS");
+            return;
+        }
         if (!args[0].equals("ordinary")) {
             require(args[0].equals("pause-before-worker") || args[0].equals("resume-before-outcome"),
                     "unrecognized test mode");

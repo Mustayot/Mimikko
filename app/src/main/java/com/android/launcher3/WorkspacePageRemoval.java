@@ -96,9 +96,11 @@ final class WorkspacePageRemoval {
         Context context = home.getApplicationContext();
         HomePageChoice selected = new HomePageChoice(home.getSharedPrefs());
         LauncherModel model = home.getModel();
+        CompanionTopologyRuntime.Binding topology = home.companionBindOwner();
         if (!worker.post(() -> {
-            WorkspacePageRemovalStore.Outcome outcome = remove(context, screen, selected, rows);
-            boolean retained = outcome != null && WorkspaceRemovalModel.apply(
+            WorkspacePageRemovalStore.Outcome outcome = remove(context, screen, selected, rows, topology);
+            if (outcome != null && topology != null) topology.retire();
+            boolean retained = topology == null && outcome != null && WorkspaceRemovalModel.apply(
                     model, home, context, screen, rows, outcome.previousOrder);
             home.runOnUiThread(() -> presentCommittedRemoval(
                     screen, page, rows, outcome, submittedVisit, retained));
@@ -106,7 +108,8 @@ final class WorkspacePageRemoval {
     }
 
     private static WorkspacePageRemovalStore.Outcome remove(Context context, long screen,
-            HomePageChoice selected, Map<Long, WorkspacePageRemovalStore.Row> rows) {
+            HomePageChoice selected, Map<Long, WorkspacePageRemovalStore.Row> rows,
+            CompanionTopologyRuntime.Binding topology) {
         try (ContentProviderClient client = context.getContentResolver()
                 .acquireContentProviderClient(LauncherProvider.AUTHORITY)) {
             if (client == null || !(client.getLocalContentProvider() instanceof LauncherProvider)) {
@@ -114,8 +117,9 @@ final class WorkspacePageRemoval {
             }
             LauncherProvider provider = (LauncherProvider) client.getLocalContentProvider();
             provider.createDbIfNotExists();
-            return new WorkspacePageRemovalStore(provider.mOpenHelper.getWritableDatabase())
-                    .remove(screen, selected.preferred(), rows);
+            android.database.sqlite.SQLiteDatabase db = provider.mOpenHelper.getWritableDatabase();
+            return new WorkspacePageRemovalStore(db, CompanionTopologyRuntime.removalFence(db, topology))
+                    .remove(screen, topology == null ? selected.preferred() : topology.defaultHome(), rows);
         } catch (RuntimeException unavailable) {
             return null;
         }

@@ -27,6 +27,13 @@ public final class WorkspacePageRemovalUiProbe {
         Handler.queue = null;
         launcher.events.clear();
         launcher.workspace.rows.removeAllViews();
+        launcher.model.loaded = true;
+        launcher.model.mIsLoaderTaskRunning = false;
+        launcher.model.callback = null;
+        LauncherModel.sBgDataModel.itemsIdMap.clear();
+        LauncherModel.sBgDataModel.removed.clear();
+        LauncherModel.sBgDataModel.workspaceScreens.clear();
+        LauncherModel.sBgDataModel.workspaceScreens.addAll(Arrays.asList(0L, 2L, 3L));
         launcher.screen = 2;
         launcher.storeResult = new WorkspacePageRemovalStore.Outcome(3, Collections.singletonList(701));
     }
@@ -56,7 +63,7 @@ public final class WorkspacePageRemovalUiProbe {
         require(ObjectAnimator.last == null, resumeBeforeOutcome
                 ? "refocused same page inherited the retired visit's fade"
                 : "pause before worker started a stale fade despite apparent focus");
-        require(home.events.equals(Arrays.asList("store","reveal","widget701","reload"))
+        require(home.events.equals(Arrays.asList("store","reveal","widget701"))
                 && !WorkspacePageRemoval.pending() && Handler.queue == null && home.uiResult == null,
                 "retired visit must still publish its durable outcome exactly once and unlock");
 
@@ -67,8 +74,89 @@ public final class WorkspacePageRemovalUiProbe {
         require(ObjectAnimator.last != null, "a new visit's removal lost its normal fade");
         ObjectAnimator.last.end();
         Handler.drain();
-        require(home.events.equals(Arrays.asList("store","reveal","widget701","reload"))
+        require(home.events.equals(Arrays.asList("store","reveal","widget701"))
                 && !WorkspacePageRemoval.pending(), "new visit did not publish normally");
+    }
+
+    private static void checkRetainedWorkspace(Launcher home, WorkspacePageRemoval action) {
+        reset(home);
+        FolderInfo folder = new FolderInfo();
+        folder.id = 20;
+        folder.itemType = 2;
+        ShortcutInfo inside = new ShortcutInfo();
+        inside.id = 11;
+        inside.container = 20;
+        folder.contents.add(inside);
+        home.workspace.add(folder);
+        LauncherModel.sBgDataModel.itemsIdMap.add(inside);
+        LauncherAppWidgetInfo widget = new LauncherAppWidgetInfo();
+        widget.id = 15;
+        widget.itemType = 4;
+        widget.appWidgetId = 701;
+        home.workspace.add(widget);
+        ShortcutInfo companionTile = new ShortcutInfo();
+        companionTile.id = 16;
+        companionTile.screenId = 0;
+        LauncherModel.sBgDataModel.itemsIdMap.add(companionTile);
+        action.request(2);
+        AlertDialog.last.confirm();
+        Handler.drain();
+        require(LauncherModel.sBgDataModel.itemsIdMap.equals(Arrays.asList(companionTile))
+                && LauncherModel.sBgDataModel.workspaceScreens.equals(Arrays.asList(0L, 3L))
+                && LauncherModel.sBgDataModel.removed.equals(Arrays.asList(11L, 20L, 15L)),
+                "only the committed owner's closure is removed, children before roots");
+        require(home.events.equals(Arrays.asList("store","unbind15","unbind20","reveal","widget701"))
+                && !WorkspacePageRemoval.pending(), "ordinary page alone is detached and Services/Home are not rebound");
+    }
+
+    private static void checkFallback(Launcher home, WorkspacePageRemoval action, boolean loading) {
+        reset(home);
+        if (loading) home.model.mIsLoaderTaskRunning = true;
+        else {
+            ShortcutInfo unexpected = new ShortcutInfo();
+            unexpected.id = 75;
+            LauncherModel.sBgDataModel.itemsIdMap.add(unexpected);
+        }
+        action.request(2);
+        Handler.drain();
+        require(LauncherModel.sBgDataModel.workspaceScreens.equals(Arrays.asList(0L, 2L, 3L))
+                && LauncherModel.sBgDataModel.removed.isEmpty(),
+                "loading or extra model row declines partial in-memory removal");
+        require(home.events.equals(Arrays.asList("store","widget701","reload"))
+                && home.workspace.page.parent == home.workspace && !WorkspacePageRemoval.pending(),
+                "committed mismatch reloads from disk without touching the exact live page");
+    }
+
+    private static void checkQueuedPrune(Launcher home, WorkspacePageRemoval action) {
+        reset(home);
+        // A package callback removes the neighbor from this captured UI order, while
+        // the explicitly deleted page can still remain on-screen for its fade.
+        java.util.List<Long> queued = Arrays.asList(-301L, 0L, 2L, 4L, -200L, 4L);
+        ValueAnimator.enabled = true;
+        action.request(2);
+        Handler.drain();
+        require(WorkspacePageRemoval.ownsPendingScreen(2)
+                && !WorkspacePageRemoval.ownsPendingScreen(0)
+                && !WorkspacePageRemoval.ownsPendingScreen(3)
+                && !WorkspacePageRemoval.ownsPendingScreen(-301),
+                "only the exact removed page is protected from a second visual prune");
+        require(WorkspaceOrderProjection.resolve(queued, Arrays.asList(0L, 4L, 5L),
+                        Collections.emptyList()).equals(Arrays.asList(0L, 4L, 5L)),
+                "an order snapshot can neither restore the target nor drop an unobserved new page");
+        ObjectAnimator.last.end();
+        Handler.drain();
+        require(!WorkspacePageRemoval.ownsPendingScreen(2),
+                "visual publication releases the page-specific guard");
+        require(WorkspaceOrderProjection.resolve(queued, Arrays.asList(0L, 4L, 5L),
+                        Collections.emptyList()).equals(Arrays.asList(0L, 4L, 5L)),
+                "a queued stale snapshot cannot resurrect the page after the fade");
+        require(WorkspaceOrderProjection.resolve(Arrays.asList(4L, 0L, 2L, 8L, 9L, -301L),
+                        Arrays.asList(0L, 4L, 5L), Arrays.asList(8L, 9L, 10L))
+                        .equals(Arrays.asList(4L, 0L, 8L, 9L, 5L)),
+                "an explicit creation batch admits precisely its own newly allocated pages");
+        require(WorkspaceOrderProjection.resolve(Arrays.asList(0L, 8L), Collections.emptyList(),
+                        Collections.singletonList(0L)).equals(Collections.singletonList(0L)),
+                "structural first-page repair does not admit an unrelated ID");
     }
 
     public static void main(String[] args) {
@@ -86,8 +174,8 @@ public final class WorkspacePageRemovalUiProbe {
         require(Handler.queue != null && AlertDialog.last == null, "empty page proceeds without a dialog");
         require(WorkspacePageRemoval.pending() && home.events.isEmpty(), "no mutation before worker");
         Handler.drain();
-        require(home.events.toString().equals("[store, reveal, widget701, reload]"),
-                "commit before focus, exact widget cleanup and reload");
+        require(home.events.toString().equals("[store, reveal, widget701]"),
+                "commit before focus and widget cleanup without reloading unrelated Home surfaces");
         require(!WorkspacePageRemoval.pending(), "unlock after commit");
 
         reset(home);
@@ -155,7 +243,7 @@ public final class WorkspacePageRemovalUiProbe {
         action.cancel();
         require(Handler.queue == publish, "reentrant End/cancel scheduled a second publication");
         Handler.drain();
-        require(home.events.equals(Arrays.asList("store","reveal","widget701","reload"))
+        require(home.events.equals(Arrays.asList("store","unbind10","reveal","widget701"))
                 && home.workspace.page.parent == null && !WorkspacePageRemoval.pending(),
                 "publication after fade did not retire the page and release the existing lock");
         old.onAnimationEnd(exit);
@@ -181,7 +269,9 @@ public final class WorkspacePageRemovalUiProbe {
             require(exit.cancelled && Handler.queue != null, loss + " stalled durable publication");
             old.onAnimationEnd(exit);
             Handler.drain();
-            require(home.events.equals(Arrays.asList("store","reveal","widget701","reload"))
+            require(home.events.equals(loss.equals("detach")
+                            ? Arrays.asList("store","widget701","reload")
+                            : Arrays.asList("store","reveal","widget701"))
                     && !WorkspacePageRemoval.pending(), loss + " did not settle exactly once");
         }
 
@@ -191,8 +281,9 @@ public final class WorkspacePageRemovalUiProbe {
         home.workspace.current = new CellLayout(home.workspace.rows);
         home.workspace.current.parent = home.workspace;
         Handler.drain();
-        require(ObjectAnimator.last == null && home.events.equals(Arrays.asList("store","reveal","widget701","reload")),
-                "a replacement page must not inherit the submitted page's fade");
+        require(ObjectAnimator.last == null && home.events.equals(Arrays.asList("store","widget701","reload"))
+                && home.workspace.current.parent == home.workspace,
+                "a replacement page is not detached by an old commit callback");
 
         reset(home);
         ValueAnimator.enabled = true;
@@ -201,6 +292,10 @@ public final class WorkspacePageRemovalUiProbe {
         Handler.drain();
         require(ObjectAnimator.last == null && home.events.equals(Arrays.asList("store"))
                 && !WorkspacePageRemoval.pending(), "failed atomic removal started fade");
+        checkQueuedPrune(home, action);
+        checkRetainedWorkspace(home, action);
+        checkFallback(home, action, false);
+        checkFallback(home, action, true);
         System.out.println("workspace page UI controls PASS");
     }
 }

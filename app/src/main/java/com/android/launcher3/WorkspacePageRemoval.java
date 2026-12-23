@@ -26,7 +26,7 @@ import java.util.Map;
 /** Owns the Overview request, while the Launcher model worker owns durable removal. */
 final class WorkspacePageRemoval {
     private static final long REMOVE_FADE_MS = 150;
-    private static volatile boolean pending;
+    private static volatile long pendingScreen = -1L;
     private final Launcher home;
     private final Handler worker = new Handler(LauncherModel.getWorkerLooper());
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -39,7 +39,11 @@ final class WorkspacePageRemoval {
     }
 
     static boolean pending() {
-        return pending;
+        return pendingScreen > 0;
+    }
+
+    static boolean ownsPendingScreen(long screen) {
+        return screen > 0 && screen == pendingScreen;
     }
 
     void request(long screen) {
@@ -78,7 +82,7 @@ final class WorkspacePageRemoval {
     }
 
     private void submit(long screen, CellLayout page, Map<Long, WorkspacePageRemovalStore.Row> rows) {
-        if (pending || home.removableOverviewPage() != screen
+        if (pending() || home.removableOverviewPage() != screen
                 || home.getWorkspace().getScreenWithId(screen) != page
                 || !rows.equals(snapshot(page, screen))) {
             showFailure();
@@ -87,14 +91,18 @@ final class WorkspacePageRemoval {
 
         Object submittedVisit = presentationVisit;
         // The workspace lock also blocks a competing Set as Home or drag in a recreated activity.
-        pending = true;
+        pendingScreen = screen;
         home.updateOverviewHomePage();
         Context context = home.getApplicationContext();
         HomePageChoice selected = new HomePageChoice(home.getSharedPrefs());
+        LauncherModel model = home.getModel();
         if (!worker.post(() -> {
             WorkspacePageRemovalStore.Outcome outcome = remove(context, screen, selected, rows);
-            home.runOnUiThread(() -> presentCommittedRemoval(screen, page, outcome, submittedVisit));
-        })) complete(screen, null);
+            boolean retained = outcome != null && WorkspaceRemovalModel.apply(
+                    model, home, context, screen, rows, outcome.previousOrder);
+            home.runOnUiThread(() -> presentCommittedRemoval(
+                    screen, page, rows, outcome, submittedVisit, retained));
+        })) complete(screen, page, rows, null, false);
     }
 
     private static WorkspacePageRemovalStore.Outcome remove(Context context, long screen,
@@ -114,15 +122,17 @@ final class WorkspacePageRemoval {
     }
 
     private void presentCommittedRemoval(long screen, CellLayout page,
-            WorkspacePageRemovalStore.Outcome outcome, Object submittedVisit) {
-        if (outcome == null || submittedVisit != presentationVisit || !canFade(screen, page)
+            Map<Long, WorkspacePageRemovalStore.Row> rows,
+            WorkspacePageRemovalStore.Outcome outcome, Object submittedVisit, boolean retained) {
+        if (outcome == null || !retained || submittedVisit != presentationVisit
+                || !canFade(screen, page) || !rows.equals(snapshot(page, screen))
                 || !ValueAnimator.areAnimatorsEnabled()) {
-            complete(screen, outcome);
+            complete(screen, page, rows, outcome, retained);
             return;
         }
         // Donor TopMenuBar fades both properties before detaching the view. Our transaction
         // must already be durable; a visual callback never decides whether to delete data.
-        ExitFade exit = new ExitFade(screen, page, outcome);
+        ExitFade exit = new ExitFade(screen, page, rows, outcome);
         fading = exit;
         exit.start();
     }
@@ -141,12 +151,15 @@ final class WorkspacePageRemoval {
             implements View.OnAttachStateChangeListener {
         private final long screen;
         private final CellLayout page;
+        private final Map<Long, WorkspacePageRemovalStore.Row> rows;
         private final WorkspacePageRemovalStore.Outcome outcome;
         private ObjectAnimator animation;
 
-        ExitFade(long screen, CellLayout page, WorkspacePageRemovalStore.Outcome outcome) {
+        ExitFade(long screen, CellLayout page, Map<Long, WorkspacePageRemovalStore.Row> rows,
+                WorkspacePageRemovalStore.Outcome outcome) {
             this.screen = screen;
             this.page = page;
+            this.rows = rows;
             this.outcome = outcome;
         }
 
@@ -181,11 +194,13 @@ final class WorkspacePageRemoval {
                 if (interrupted) animation.cancel();
             }
             // Detach may arrive from inside a Workspace rebind. Publish after that stack exits.
-            if (!ui.post(() -> complete(screen, outcome))) complete(screen, outcome);
+            Runnable publish = () -> complete(screen, page, rows, outcome, true);
+            if (!ui.post(publish)) publish.run();
         }
     }
 
-    private void complete(long screen, WorkspacePageRemovalStore.Outcome outcome) {
+    private void complete(long screen, CellLayout page, Map<Long, WorkspacePageRemovalStore.Row> rows,
+            WorkspacePageRemovalStore.Outcome outcome, boolean retained) {
         LauncherModel model = home.getModel();
         LauncherModel.Callbacks callbacks = model.getCallback();
         Launcher live = callbacks instanceof Launcher ? (Launcher) callbacks : null;
@@ -195,22 +210,44 @@ final class WorkspacePageRemoval {
                 showFailure();
                 return;
             }
+            boolean published = false;
             try {
                 if (live != null) {
-                    if (!live.isWorkspaceLoading()) {
-                        live.getWorkspace().applyCommittedPageRemoval(screen, outcome.revealScreen);
+                    if (retained && live == home && model.isModelLoaded() && !live.isWorkspaceLoading()
+                            && live.getWorkspace().getScreenWithId(screen) == page
+                            && page.getParent() == live.getWorkspace() && page.isAttachedToWindow()
+                            && rows.equals(snapshot(page, screen))) {
+                        published = detachPageViews(screen, page, outcome.revealScreen);
                     }
-                    releaseWidgets(live.getAppWidgetHost(), outcome);
                 }
             } catch (RuntimeException staleView) {
                 Log.w("Workspace", "Rebinding after committed page removal");
             } finally {
-                model.forceReload();
+                try {
+                    if (live != null) releaseWidgets(live.getAppWidgetHost(), outcome);
+                } finally {
+                    if (!published) model.forceReload();
+                }
             }
         } finally {
-            pending = false;
+            pendingScreen = -1L;
             if (live != null) live.updateOverviewHomePage();
         }
+    }
+
+    private boolean detachPageViews(long screen, CellLayout page, long reveal) {
+        ViewGroup group = page.getShortcutsAndWidgets();
+        // Native item teardown removes only this page's folder listeners and drop targets.
+        // The transaction already removed the rows; do not send another write.
+        while (group.getChildCount() > 0) {
+            int before = group.getChildCount();
+            View item = group.getChildAt(before - 1);
+            if (!home.removeItem(item, (ItemInfo) item.getTag(), false)
+                    || group.getChildCount() != before - 1) return false;
+        }
+        Workspace workspace = home.getWorkspace();
+        workspace.applyCommittedPageRemoval(screen, reveal);
+        return workspace.getScreenWithId(screen) == null;
     }
 
     private static void releaseWidgets(LauncherAppWidgetHost host, WorkspacePageRemovalStore.Outcome outcome) {
@@ -257,14 +294,19 @@ final class WorkspacePageRemoval {
     }
 
     private static boolean add(Map<Long, WorkspacePageRemovalStore.Row> rows, ItemInfo item) {
+        WorkspacePageRemovalStore.Row row = row(item);
+        return row != null && rows.put(item.id, row) == null;
+    }
+
+    static WorkspacePageRemovalStore.Row row(ItemInfo item) {
+        if (item.id <= 0) return null;
         int widget = -1;
         if (item.itemType == Favorites.ITEM_TYPE_APPWIDGET) {
-            if (!(item instanceof LauncherAppWidgetInfo)) return false;
+            if (!(item instanceof LauncherAppWidgetInfo)) return null;
             widget = ((LauncherAppWidgetInfo) item).appWidgetId;
         } else if (item instanceof LauncherAppWidgetInfo) {
-            return false;
+            return null;
         }
-        return item.id > 0 && rows.put(item.id, new WorkspacePageRemovalStore.Row(
-                item.id, item.container, item.itemType, widget)) == null;
+        return new WorkspacePageRemovalStore.Row(item.id, item.container, item.itemType, widget);
     }
 }

@@ -129,7 +129,8 @@ import subprocess
 import sys
 
 root = Path(__file__).resolve().parent
-for case in ("occupied", "empty", "selected", "stale", "descendant", "shared", "rollback"):
+for case in ("occupied", "empty", "selected", "stale", "descendant", "shared", "rollback",
+             "prune-delta", "prune-protected", "prune-rollback"):
     path = root / (case + ".sqlite3")
     path.unlink(missing_ok=True)
     with sqlite3.connect(path) as db:
@@ -150,6 +151,13 @@ for case in ("occupied", "empty", "selected", "stale", "descendant", "shared", "
         if case == "rollback":
             db.execute("CREATE TRIGGER deny_page BEFORE DELETE ON workspaceScreens "
                        "WHEN old._id=2 BEGIN SELECT RAISE(ABORT, 'synthetic rollback'); END")
+        if case in ("prune-delta", "prune-rollback"):
+            db.execute("INSERT INTO workspaceScreens VALUES (5,5)")
+        if case == "prune-delta":
+            db.execute("INSERT INTO favorites VALUES (50,-100,5,0,-1)")
+        if case == "prune-rollback":
+            db.execute("CREATE TRIGGER deny_prune BEFORE DELETE ON workspaceScreens "
+                       "WHEN old._id=5 BEGIN SELECT RAISE(ABORT, 'synthetic rollback'); END")
         before = (db.execute("SELECT * FROM workspaceScreens ORDER BY _id").fetchall(),
                   db.execute("SELECT * FROM favorites ORDER BY _id").fetchall())
     subprocess.run([sys.argv[1], "-cp", str(root / "classes"),
@@ -162,7 +170,7 @@ for case in ("occupied", "empty", "selected", "stale", "descendant", "shared", "
     if case == "occupied":
         assert after == ([r for r in before[0] if r[0] != 2],
                          [r for r in before[1] if r[0] not in (10, 11, 12)])
-    elif case == "empty":
+    elif case in ("empty", "prune-delta"):
         assert after == ([r for r in before[0] if r[0] != 4], before[1])
     else:
         assert after == before
@@ -200,4 +208,5 @@ class WorkspacePageRemovalControls(unittest.TestCase):
             self.assertEqual(result.stdout.splitlines(), [
                 "occupied PASS", "empty PASS", "selected PASS", "stale PASS",
                 "descendant PASS", "shared PASS", "rollback PASS",
+                "prune-delta PASS", "prune-protected PASS", "prune-rollback PASS",
             ])

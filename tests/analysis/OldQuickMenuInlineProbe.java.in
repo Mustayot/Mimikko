@@ -1,0 +1,494 @@
+import java.util.ArrayList;
+import java.util.List;
+
+public final class OldQuickMenuInlineProbe {
+    static void check(boolean value, String reason) {
+        if (!value) throw new AssertionError(reason);
+    }
+
+    public static void main(String[] args) {
+        if (args.length > 0) {
+            if ("turnover".equals(args[0])) turnover();
+            else outside();
+            return;
+        }
+        Context context = new Context();
+        FrameLayout menu = new FrameLayout(context);
+        menu.root = true;
+        FrameLayout rows = new FrameLayout(context);
+        menu.addView(rows, new FrameLayout.LayoutParams(-1,-1,0));
+        View settings = new View(context);
+        rows.setImportantForAccessibility(7);
+        rows.setDescendantFocusability(8);
+        LauncherMenu dialog = new LauncherMenu();
+        ListAdapter rowsAdapter = new ListAdapter() {};
+        OldQuickMenuPanel first = new OldQuickMenuPanel(menu, rows, settings, "Slot 3", rowsAdapter, true);
+        dialog.exchange = first;
+        int[] closes = {0};
+        first.setOnDismissListener(() -> {
+            if (dialog.exchange == first) dialog.exchange = null;
+            closes[0]++;
+        });
+        first.show();
+        first.show();
+        FrameLayout.LayoutParams location = (FrameLayout.LayoutParams) menu.lastLayout;
+        check(location.width == 300 && location.height == 420,
+              "side list must not resize the active wrap-content row scene");
+        check(first.getParent() == menu && rows.getParent() == menu && menu.children.size() == 2
+                && first.isShowing() && first.getListView().adapter == rowsAdapter,
+              "same live window, same rows and existing native list");
+        check(rows.getImportantForAccessibility() == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                && rows.getDescendantFocusability() == ViewGroup.FOCUS_BLOCK_DESCENDANTS && !settings.enabled,
+              "covered content retained keyboard or accessibility authority");
+        LinearLayout side = (LinearLayout) first.children.get(0);
+        Button cancel = (Button) side.children.get(side.children.size()-1);
+        check(cancel.focus && side.animator.duration == 200L, "explicit keyboard exit or original motion missing");
+        dialog.onBackPressed();
+        check(!first.isShowing() && dialog.rootBacks == 0 && first.getParent() == menu && closes[0] == 0
+                && first.dispatchTouchEvent(new MotionEvent()),
+              "first Back must retire only the pool, with exit in control of input");
+        Runnable late = side.animator.end;
+        side.animator.finish();
+        check(first.getParent() == null && rows.getParent() == menu && dialog.exchange == null
+                && rows.getImportantForAccessibility() == 7 && rows.getDescendantFocusability() == 8
+                && settings.enabled && closes[0] == 1, "pool removal must expose the exact still-live rows");
+        dialog.onBackPressed();
+        check(dialog.rootBacks == 1, "next Back must reach the original menu owner");
+
+        OldQuickMenuPanel newer = new OldQuickMenuPanel(menu, rows, settings, "Slot 3", rowsAdapter, false);
+        dialog.exchange = newer;
+        newer.show();
+        late.run();
+        check(newer.isShowing() && !settings.enabled && closes[0] == 1,
+              "late old exit interfered with the replacement");
+        menu.resizeFrom(300,420,280,390);
+        check(newer.getParent() == null && settings.enabled && menu.layout.isEmpty(),
+                "resized native scene leaked its retired panel, layout listener, or focus");
+
+        ValueAnimator.enabled = false;
+        OldQuickMenuPanel empty = new OldQuickMenuPanel(menu, rows, settings, "Empty", null, false);
+        empty.show();
+        check(empty.getListView().visibility == View.GONE && empty.isShowing(),
+              "empty pool must keep an explicit same-scene exit");
+        empty.tap();
+        check(empty.getParent() == null && settings.enabled,
+              "outside or reduced-motion exit must close just this pool");
+        System.out.println("Old Quick Menu inline ownership PASS");
+    }
+    static final class Scene {
+        final LauncherMenu dialog = new LauncherMenu();
+        final Context context = dialog.getContext();
+        final FrameLayout menu = new FrameLayout(context);
+        final FrameLayout rows = new FrameLayout(context);
+        final View settings = new View(context);
+
+        Scene(boolean legacy) {
+            dialog.legacy = legacy;
+            menu.root = true;
+            menu.addView(rows, new FrameLayout.LayoutParams(-1, -1));
+            dialog.pool = () -> dialog.exchange;
+        }
+        OldQuickMenuPanel open(long time) {
+            SystemClock.now = time;
+            OldQuickMenuPanel panel =
+                    new OldQuickMenuPanel(menu, rows, settings, "Slot 3", new ListAdapter() {}, false);
+            panel.setOnDismissListener(() -> {
+                if (dialog.exchange == panel) dialog.switchScene(null);
+            });
+            dialog.switchScene(panel);
+            panel.show();
+            return panel;
+        }
+        void touch(int action, long down, long time, int x, int y) {
+            dialog.dispatchTouchEvent(new MotionEvent(action, down, time, x, y, 3));
+        }
+        void onlyPoolClosed(String reason) {
+            check(dialog.exchange == null && dialog.rootCancels == 0
+                    && rows.getParent() == menu && settings.enabled, reason);
+        }
+    }
+
+    private static void turnover() {
+        boolean originalAnimations = ValueAnimator.enabled;
+        final int down = MotionEvent.ACTION_DOWN, up = MotionEvent.ACTION_UP;
+        final int move = MotionEvent.ACTION_MOVE, cancel = MotionEvent.ACTION_CANCEL;
+        for (boolean animated : new boolean[]{false, true}) {
+            ValueAnimator.enabled = animated;
+            Scene s = new Scene(false);
+            s.touch(down, 20, 20, 240, 40);
+            check(s.dialog.childPressed, "native Old row did not receive its DOWN");
+            OldQuickMenuPanel picker = s.open(20); // Explicit non-touch Replace; even equal timestamps.
+            check(s.dialog.childCancels == 1 && !s.dialog.childPressed,
+                    "covering Old did not retire the still-attached native child");
+            s.dialog.onBackPressed();
+            if (animated) {
+                check(picker.getParent() == s.menu, "Back unexpectedly detached during animation");
+                s.touch(move, 20, 23, 240, 40);
+                ((LinearLayout) picker.children.get(0)).animator.finish();
+            }
+            s.onlyPoolClosed("Back did not return from the inline panel to the same Old scene");
+            s.touch(move, 20, 25, 240, 40);
+            s.touch(up, 20, 26, 240, 40);
+            check(s.dialog.childCancels == 1 && s.dialog.ordinaryClicks == 0
+                    && s.dialog.poolClicks == 0, "held stream clicked after a complete round trip");
+            s.touch(down, 30, 30, 240, 40);
+            s.touch(up, 30, 31, 240, 40);
+            check(s.dialog.ordinaryClicks == 1, "fresh deliberate Old row tap did not route");
+        }
+        ValueAnimator.enabled = false;
+        Scene canceled = new Scene(false);
+        canceled.touch(down, 40, 40, 240, 40);
+        canceled.open(41);
+        canceled.touch(cancel, 40, 42, 240, 40);
+        check(canceled.dialog.childCancels == 1, "terminal CANCEL repeated the native child cancel");
+        canceled.touch(down, 45, 45, 240, 40);
+        canceled.touch(up, 45, 46, 240, 40);
+        check(canceled.dialog.poolClicks == 1, "fresh Replace choice did not reach the current panel");
+        canceled.dialog.onBackPressed();
+        canceled.onlyPoolClosed("first Back after the deliberate choice did not close only Replace");
+        ValueAnimator.enabled = originalAnimations;
+        System.out.println("Old Quick Menu scene turnover PASS");
+    }
+
+    private static void outside() {
+        ValueAnimator.enabled = false;
+        final int down = MotionEvent.ACTION_DOWN, up = MotionEvent.ACTION_UP;
+        final int move = MotionEvent.ACTION_MOVE, noHit = MotionEvent.ACTION_OUTSIDE;
+
+        Scene standalone = new Scene(false);
+        standalone.open(10);
+        standalone.touch(noHit, 0, 20, 31, 13); // Real OUTSIDE may carry no useful coordinates.
+        standalone.onlyPoolClosed("standalone ACTION_OUTSIDE cancelled the Old window");
+        standalone.touch(noHit, 0, 21, 31, 13);
+        check(standalone.dialog.rootCancels == 1, "no-pool native ACTION_OUTSIDE changed");
+
+        Scene legacy = new Scene(true);
+        legacy.open(10);
+        legacy.touch(down, 20, 20, -30, 40);
+        legacy.onlyPoolClosed("legacy native coordinate DOWN did not close only Replace");
+        OldQuickMenuPanel second = legacy.open(30);
+        legacy.touch(move, 20, 35, 250, 40);
+        legacy.touch(up, 20, 36, 250, 40);
+        legacy.touch(noHit, 0, 29, 250, 40); // Already queued before the new pool opened.
+        legacy.touch(noHit, 20, 39, 250, 40); // Old native gesture with a late dispatch.
+        legacy.touch(up, 20, 40, -30, 40); // Orphan tail cannot close the new pool either.
+        check(legacy.dialog.exchange == second && second.isShowing()
+                && legacy.dialog.poolClicks == 0 && legacy.dialog.ordinaryClicks == 0,
+                "old stream reached or closed the renewed pool");
+        legacy.touch(down, 45, 45, 250, 40);
+        legacy.touch(up, 45, 46, 250, 40);
+        check(legacy.dialog.poolClicks == 1, "fresh current pool row tap stopped working");
+        legacy.dialog.onBackPressed();
+        legacy.touch(down, 50, 50, -30, 40);
+        check(legacy.dialog.rootCancels == 1, "legacy native outside without a pool changed");
+
+        Scene legacyRetreat = new Scene(true);
+        OldQuickMenuPanel same = legacyRetreat.open(10);
+        legacyRetreat.touch(down, 20, 20, 250, 40);
+        legacyRetreat.touch(up, 20, 21, 250, 450);
+        check(legacyRetreat.dialog.exchange == same && legacyRetreat.dialog.childCancels == 1
+                && legacyRetreat.dialog.poolClicks == 0,
+                "legacy inside DOWN/outside UP must not invent a native close or click");
+
+        Scene modern = new Scene(false);
+        OldQuickMenuPanel current = modern.open(10);
+        modern.touch(down, 20, 20, 40, 450);
+        check(modern.dialog.exchange == current, "newer native rule must wait for outside UP");
+        modern.touch(move, 20, 21, 250, 40);
+        modern.touch(up, 20, 22, 250, 40);
+        check(modern.dialog.exchange == current && modern.dialog.poolClicks == 0,
+                "outside-start stream leaked through to the covered row");
+        modern.touch(down, 30, 30, 40, 450);
+        modern.touch(up, 30, 31, 40, 450);
+        modern.onlyPoolClosed("modern native outside UP cancelled the root or missed Replace");
+        modern.touch(down, 35, 35, -30, 40);
+        check(modern.dialog.rootCancels == 0, "no-pool newer DOWN changed");
+        modern.touch(up, 35, 36, -30, 40);
+        check(modern.dialog.rootCancels == 1, "no-pool newer UP changed");
+
+        Scene inward = new Scene(false);
+        inward.open(10);
+        inward.touch(down, 20, 20, 250, 40);
+        inward.touch(up, 20, 21, 320, 40);
+        inward.onlyPoolClosed("current inside DOWN/outside UP missed scoped native close");
+        check(inward.dialog.childCancels == 1 && inward.dialog.poolClicks == 0,
+                "outside UP did not cancel the pressed list child before retiring the pool");
+
+        Scene reentry = new Scene(false);
+        reentry.open(10);
+        reentry.touch(down, 20, 20, 250, 40);
+        reentry.dialog.onChildCancel = () -> { reentry.dialog.onBackPressed(); reentry.open(22); };
+        reentry.touch(up, 20, 23, 320, 40);
+        check(reentry.dialog.exchange != null && reentry.dialog.exchange.isShowing()
+                && reentry.dialog.rootCancels == 0 && reentry.dialog.poolClicks == 0,
+                "callback retiring the old child closed the renewed pool");
+        reentry.touch(down, 25, 25, 250, 40);
+        reentry.touch(up, 25, 26, 250, 40);
+        check(reentry.dialog.poolClicks == 1, "retired terminal suppressed next current tap");
+
+        Scene ordinary = new Scene(false);
+        OldQuickMenuPanel scrim = ordinary.open(10);
+        ordinary.touch(down, 20, 20, 100, 40);
+        ordinary.touch(up, 20, 21, 100, 40);
+        ordinary.onlyPoolClosed("in-content scrim no longer closes only Replace");
+        check(!scrim.isShowing() && ordinary.dialog.poolClicks == 0, "scrim tapped another row");
+        ordinary.touch(down, 25, 25, 250, 40);
+        ordinary.touch(up, 25, 26, 250, 40);
+        check(ordinary.dialog.ordinaryClicks == 1, "fresh no-pool row activation changed");
+
+        Scene slop = new Scene(false);
+        OldQuickMenuPanel near = slop.open(10);
+        slop.touch(down, 20, 20, 308, 40);
+        slop.touch(up, 20, 21, 308, 40);
+        check(slop.dialog.exchange == near && slop.dialog.rootCancels == 0,
+                "decor touch slop changed native close predicate");
+        slop.dialog.cancel();
+        check(slop.dialog.rootCancels == 1 && slop.dialog.exchange == near,
+                "programmatic Dialog.cancel incorrectly became pool-owned");
+        System.out.println("Old Quick Menu outside delivery PASS");
+    }
+
+}
+class MenuBase {
+    private final Context context = new Context();
+    private final Window window = new Window(new View(context));
+    int rootBacks, rootCancels, childCancels, poolClicks, ordinaryClicks;
+    boolean legacy;
+    boolean childPressed;
+    Runnable onChildCancel;
+    java.util.function.Supplier<OldQuickMenuPanel> pool = () -> null;
+    Context getContext() { return context; }
+    Window getWindow() { return window; }
+    public void onBackPressed() { rootBacks++; }
+    public void cancel() { rootCancels++; }
+    public boolean onTouchEvent(MotionEvent event) {
+        if (event.action == MotionEvent.ACTION_OUTSIDE
+                || (event.action == (legacy ? MotionEvent.ACTION_DOWN : MotionEvent.ACTION_UP)
+                        && window.outOfBounds(event))) {
+            cancel(); // Dialog invokes a virtual cancel() after the platform Window predicate.
+            return true;
+        }
+        return false;
+    }
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.action == MotionEvent.ACTION_CANCEL) {
+            if (childPressed) childCancels++;
+            childPressed = false;
+            if (onChildCancel != null) onChildCancel.run();
+            return true;
+        }
+        // A decor dispatch offers in-content coordinates to its children before Dialog fallback.
+        if (event.action == MotionEvent.ACTION_DOWN) {
+            childPressed = event.x >= 0 && event.x < 300 && event.y >= 0 && event.y < 420;
+            if (childPressed) return true;
+        } else if (event.action == MotionEvent.ACTION_UP) {
+            boolean wasPressed = childPressed;
+            childPressed = false;
+            if (wasPressed && event.x >= 0 && event.x < 300 && event.y >= 0 && event.y < 420) {
+                OldQuickMenuPanel active = pool.get();
+                if (active == null) ordinaryClicks++;
+                else if (event.x < 200) active.tap();
+                else poolClicks++;
+                return true;
+            }
+        }
+        return onTouchEvent(event);
+    }
+}
+class LauncherMenu extends MenuBase {
+    OldQuickMenuPanel exchange, outsideCancelOwner;
+    long exchangeOpenedAt;
+    MotionEvent replaceTouchDown;
+    boolean replaceTouchOutside, replaceTouchRetired;
+    Object revealedOldRow;
+    HomeMenuVersion version = HomeMenuVersion.QUICK;
+    View oldScroll = new View(getContext()), grid = new View(getContext());
+    boolean closing, captured, oldTouchStream, dropOldTouch;
+    HomeShortcutEditor editor;
+    HomeMenuMotion motion = new HomeMenuMotion();
+    void switchScene(OldQuickMenuPanel panel) { setReplaceScene(panel); }
+    void clearOldReveal() { revealedOldRow=null; }
+    void closeFromSwipe(Decision direction) { closing = true; }
+    /* CALLBACKS */
+}
+class HomeShortcutEditor {
+    void beforeTouch(MotionEvent e) {}
+    void afterTouch(MotionEvent e) {}
+}
+class HomeMenuMotion {
+    void start(MotionEvent e) {}
+    void cancel() {}
+    Decision next(MotionEvent e) { return Decision.NONE; }
+}
+enum Decision { NONE, UP, DOWN, CAPTURE }
+class SystemClock {
+    static long now;
+    static long uptimeMillis() { return now; }
+}
+class Window {
+    final View decor;
+    Window(View decor) { this.decor = decor; }
+    View peekDecorView() { return decor; }
+    boolean outOfBounds(MotionEvent event) {
+        int x = (int) event.x, y = (int) event.y;
+        int slop = 8;
+        return x < -slop || y < -slop || x > decor.getWidth() + slop
+                || y > decor.getHeight() + slop;
+    }
+}
+class ViewConfiguration {
+    static ViewConfiguration get(Context context) { return new ViewConfiguration(); }
+    int getScaledWindowTouchSlop() { return 8; }
+}
+enum HomeMenuVersion { QUICK, SHORTCUT }
+class HomeOldQuickMenu { static final int SCRIM = 0xff000000; }
+class android {
+    static class R {
+        static class attr { static final int borderlessButtonStyle=1; }
+        static class string { static final int cancel=2; }
+    }
+}
+class R { static class string { static final int desktop_old_menu_no_choices=3; } }
+class Gravity { static final int END=1; }
+class Color { static final int WHITE=-1; }
+class Context {}
+class MotionEvent {
+    static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3, ACTION_OUTSIDE=4;
+    int action;
+    final long down, time;
+    final float x, y;
+    final int device;
+    MotionEvent() { this(0, 0, 0, 0, 0, 0); }
+    MotionEvent(int action, long down, long time, float x, float y, int device) {
+        this.action=action; this.down=down; this.time=time; this.x=x; this.y=y; this.device=device;
+    }
+    static MotionEvent obtain(MotionEvent original) {
+        return new MotionEvent(original.action, original.down, original.time, original.x,
+                original.y, original.device);
+    }
+    int getActionMasked() { return action; }
+    int getPointerCount() { return 1; }
+    int getDeviceId() { return device; }
+    long getDownTime() { return down; }
+    long getEventTime() { return time; }
+    float getX() { return x; }
+    float getY() { return y; }
+    float getRawY() { return y; }
+    void setAction(int action) { this.action = action; }
+    void recycle() {}
+}
+class ValueAnimator {
+    static boolean enabled=true;
+    static boolean areAnimatorsEnabled() { return enabled; }
+}
+class DisplayMetrics { float density=1f; }
+class Resources { DisplayMetrics getDisplayMetrics() { return new DisplayMetrics(); } }
+interface Click { void onClick(View view); }
+class Motion {
+    long duration;
+    Runnable end;
+    Motion translationX(float x) { return this; }
+    Motion alpha(float x) { return this; }
+    Motion setDuration(long d) { duration=d; return this; }
+    Motion withEndAction(Runnable done) { end=done; return this; }
+    void start() {}
+    void cancel() { end=null; }
+    void finish() { Runnable done=end; end=null; if (done!=null) done.run(); }
+}
+class View {
+    static final int GONE=8, IMPORTANT_FOR_ACCESSIBILITY_NO=2,
+            IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS=4, LAYOUT_DIRECTION_RTL=1;
+    final Context context;
+    ViewGroup parent;
+    boolean enabled=true, root, focus;
+    int visibility;
+    float alpha=1, translationX;
+    int accessibility;
+    Click click;
+    interface OnLayoutChangeListener {
+        void onLayout(View view, int l, int t, int r, int b, int oldL, int oldT, int oldR, int oldB);
+    }
+    final List<OnLayoutChangeListener> layout = new ArrayList<>();
+    final Motion animator = new Motion();
+    View(Context t) { context=t; }
+    Context getContext() { return context; }
+    Resources getResources() { return new Resources(); }
+    void setOnClickListener(Click value) { click=value; }
+    void tap() { if (click != null) click.onClick(this); }
+    void setImportantForAccessibility(int value) { accessibility=value; }
+    int getImportantForAccessibility() { return accessibility; }
+    void setEnabled(boolean next) { enabled=next; }
+    boolean isEnabled() { return enabled; }
+    int getWidth() { return 300; }
+    int getHeight() { return 420; }
+    void getLocationOnScreen(int[] result) {}
+    boolean canScrollVertically(int direction) { return false; }
+    void addOnLayoutChangeListener(OnLayoutChangeListener l) { layout.add(l); }
+    void removeOnLayoutChangeListener(OnLayoutChangeListener l) { layout.remove(l); }
+    void resizeFrom(int oldWidth,int oldHeight,int width,int height) {
+        for (OnLayoutChangeListener l : new ArrayList<>(layout))
+            l.onLayout(this,0,0,width,height,0,0,oldWidth,oldHeight);
+    }
+    int getLayoutDirection() { return 0; }
+    void setTranslationX(float x) { translationX=x; }
+    void setAlpha(float next) { alpha=next; }
+    Motion animate() { return animator; }
+    ViewGroup getParent() { return parent; }
+    boolean isAttachedToWindow() { return root || (parent!=null && parent.isAttachedToWindow()); }
+    boolean isShown() { return visibility==0; }
+    void setVisibility(int value) { visibility=value; }
+    boolean requestFocus() { focus=true; return true; }
+    public boolean dispatchTouchEvent(MotionEvent event) { return false; }
+}
+class ViewGroup extends View {
+    static final int FOCUS_BLOCK_DESCENDANTS=0x60000;
+    final List<View> children = new ArrayList<>();
+    int focusability;
+    Object lastLayout;
+    ViewGroup(Context c) { super(c); }
+    void setDescendantFocusability(int value) { focusability=value; }
+    int getDescendantFocusability() { return focusability; }
+    void addView(View v, Object params) { children.add(v); v.parent=this; lastLayout=params; }
+    void removeView(View v) { children.remove(v); v.parent=null; }
+}
+class FrameLayout extends ViewGroup {
+    FrameLayout(Context c) { super(c); }
+    static final class LayoutParams {
+        final int width,height;
+        LayoutParams(int w,int h) { this(w,h,0); }
+        LayoutParams(int w,int h,int g) { width=w; height=h; }
+    }
+}
+class LinearLayout extends ViewGroup {
+    static final int VERTICAL=1;
+    LinearLayout(Context c) { super(c); }
+    void setOrientation(int v) {}
+    void setBackgroundColor(int c) {}
+    void setClickable(boolean c) {}
+    void setElevation(float x) {}
+    void setPadding(int a,int b,int c,int d) {}
+    static final class LayoutParams {
+        LayoutParams(int w,int h) {}
+        LayoutParams(int w,int h,float f) {}
+    }
+}
+class TextView extends View {
+    TextView(Context c) { super(c); }
+    void setText(CharSequence text) {}
+    void setText(int text) {}
+    void setTextColor(int color) {}
+    void setTextSize(float size) {}
+    void setPadding(int a,int b,int c,int d) {}
+}
+class Button extends TextView {
+    Button(Context c,Object attrs,int style) { super(c); }
+    void setMinHeight(int height) {}
+}
+interface ListAdapter {}
+class ListView extends View {
+    ListAdapter adapter;
+    ListView(Context c) { super(c); }
+    void setDividerHeight(int n) {}
+    void setAdapter(ListAdapter value) { adapter=value; }
+}
+/* PANEL */

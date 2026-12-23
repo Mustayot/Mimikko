@@ -96,6 +96,6 @@ class FaceProbe {
             subprocess.run(['java', '-m', 'jdk.compiler/com.sun.tools.javac.Main', '-d', tmp,
                             d / 'FaceProbe.java', d / 'Color.java'], check=True, timeout=30)
             subprocess.run(['java', '-cp', tmp, 'FaceProbe'], check=True, timeout=15)
-        close = src[src.index('picker.setOnDismissListener'):src.index('Window popup = picker.getWindow()')]
+        close = src[src.index('picker.setOnDismissListener'):src.index('ListView optionsView = picker.getListView()')]
         self.assertLess(close.index('if (exchange != picker) return'), close.index('showOldSlotCaptions(true)'))
         self.assertLess(close.index('picker.show()'), close.index('showOldSlotCaptions(false)'))

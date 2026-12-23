@@ -3,10 +3,12 @@ package com.android.launcher3;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.support.v7.widget.RecyclerView;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
@@ -51,7 +53,11 @@ final class HomeMenuDialog extends AlertDialog {
     private final FrameLayout normal;
     private final NewShortcutModal newModal;
     private HomeShortcutEditor editor;
-    private AlertDialog exchange;
+    private OldQuickMenuPanel exchange;
+    private long exchangeOpenedAt;
+    private OldQuickMenuPanel outsideCancelOwner;
+    private MotionEvent replaceTouchDown;
+    private boolean replaceTouchOutside, replaceTouchRetired;
     private OldQuickMenuSlotView revealedOldRow;
     private final Button[] exchangeButtons = new Button[OldQuickMenuCatalog.DEFAULTS.size()];
     private final TextView[] oldLabels = new TextView[OldQuickMenuCatalog.DEFAULTS.size()];
@@ -252,7 +258,8 @@ final class HomeMenuDialog extends AlertDialog {
     }
 
     private void openOldExchange(Row<AppInfo> slot, View anchor) {
-        if (!oldMenuOwns(anchor) || exchange != null) return;
+        if (!oldMenuOwns(anchor) || !anchor.hasWindowFocus() || exchange != null
+                || content.getWidth() <= 0 || content.getHeight() <= 0) return;
         Picker<AppInfo> offer = oldMenu.offer(slot);
         if (offer == null) {
             showOldUnavailable();
@@ -260,24 +267,17 @@ final class HomeMenuDialog extends AlertDialog {
         }
         motion.cancel();
         boolean returnFocus = anchor.hasFocus() && !oldScroll.isInTouchMode();
-        AlertDialog.Builder options = new AlertDialog.Builder(getContext())
-                .setTitle(home.getString(R.string.desktop_old_menu_exchange_title, oldMenu.title(slot)))
-                .setNegativeButton(android.R.string.cancel, null);
         AccessibilityManager accessibility = (AccessibilityManager)
                 getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);
         // A finite, once-through list remains available to keyboard and accessibility users.
         OldQuickMenuWheel wheel = new OldQuickMenuWheel(offer.options.size(),
                 anchor.isInTouchMode() && accessibility != null && !accessibility.isEnabled());
-        if (offer.options.isEmpty()) {
-            options.setMessage(R.string.desktop_old_menu_no_choices);
-        } else {
-            options.setAdapter(oldMenu.poolRows(offer.options, wheel), null);
-        }
-        AlertDialog picker = options.create();
-        exchange = picker;
-        picker.setOnDismissListener(dialog -> {
+        OldQuickMenuPanel picker = new OldQuickMenuPanel(content, normal, getButton(BUTTON_NEUTRAL),
+                home.getString(R.string.desktop_old_menu_exchange_title, oldMenu.title(slot)),
+                offer.options.isEmpty() ? null : oldMenu.poolRows(offer.options, wheel), returnFocus);
+        picker.setOnDismissListener(() -> {
             if (exchange != picker) return;
-            exchange = null;
+            setReplaceScene(null);
             clearOldReveal();
             showOldSlotCaptions(true);
             if (!returnFocus || closing || version != HomeMenuVersion.QUICK) return;
@@ -291,24 +291,16 @@ final class HomeMenuDialog extends AlertDialog {
             });
         });
         try {
+            setReplaceScene(picker);
             picker.show();
         } catch (RuntimeException unavailable) {
-            if (exchange == picker) exchange = null;
+            if (exchange == picker) setReplaceScene(null);
             throw unavailable;
         }
         if (exchange != picker || !picker.isShowing()) return;
         showOldSlotCaptions(false);
-        Window popup = picker.getWindow();
-        int screen = home.getResources().getDisplayMetrics().widthPixels;
-        int maximum = Math.round(340 * home.getResources().getDisplayMetrics().density);
-        boolean largeText = home.getResources().getConfiguration().fontScale > 1.3f;
-        int panelWidth = largeText ? screen : Math.min(maximum, Math.round(screen * .72f));
-        if (popup != null) {
-            popup.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-            popup.setLayout(panelWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
         ListView optionsView = picker.getListView();
-        if (optionsView != null) {
+        if (!offer.options.isEmpty()) {
             BooleanSupplier owns = () -> exchange == picker && picker.isShowing()
                     && exchangeButtons[slot.index] == anchor && oldMenuOwns(anchor);
             IntConsumer select = new IntConsumer() {
@@ -334,13 +326,6 @@ final class HomeMenuDialog extends AlertDialog {
                 picker.dismiss();
             });
             wheel.attach(optionsView, anchor, owns, select);
-            optionsView.setAlpha(0);
-            optionsView.post(() -> {
-                if (exchange != picker || !optionsView.isAttachedToWindow()) return;
-                float edge = optionsView.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? -1 : 1;
-                optionsView.setTranslationX(panelWidth * edge);
-                optionsView.animate().translationX(0).alpha(1).setDuration(200).start();
-            });
         }
     }
 
@@ -392,7 +377,10 @@ final class HomeMenuDialog extends AlertDialog {
     private void normalButtons() {
         setCanceledOnTouchOutside(true);
         getButton(BUTTON_NEGATIVE).setVisibility(View.VISIBLE);
-        getButton(BUTTON_NEGATIVE).setOnClickListener(v -> dismiss());
+        getButton(BUTTON_NEGATIVE).setOnClickListener(v -> {
+            if (exchange != null) exchange.dismiss();
+            else dismiss();
+        });
         getButton(BUTTON_NEUTRAL).setVisibility(View.VISIBLE);
         getButton(BUTTON_POSITIVE).setText(R.string.shortcut_pool_edit);
         getButton(BUTTON_POSITIVE).setVisibility(
@@ -409,6 +397,10 @@ final class HomeMenuDialog extends AlertDialog {
 
     @Override @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        if (exchange != null) {
+            exchange.dismiss();
+            return;
+        }
         if (version == HomeMenuVersion.QUICK && revealedOldRow != null) {
             clearOldReveal();
             return;
@@ -449,9 +441,10 @@ final class HomeMenuDialog extends AlertDialog {
             editor.close();
             editor = null;
         }
-        AlertDialog oldExchange = exchange;
+        OldQuickMenuPanel oldExchange = exchange;
         exchange = null;
-        if (oldExchange != null) oldExchange.dismiss();
+        if (oldExchange != null) oldExchange.remove();
+        clearReplaceTouch();
         clearOldReveal();
         motion.cancel();
         super.onStop();
@@ -467,7 +460,8 @@ final class HomeMenuDialog extends AlertDialog {
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
-        if (closing) return true;
+        if (closing || dispatchReplaceOutside(event)) return true;
+        if (exchange != null) return super.dispatchTouchEvent(event);
         HomeShortcutEditor editing = editor;
         if (editing != null) {
             editing.beforeTouch(event);
@@ -522,6 +516,107 @@ final class HomeMenuDialog extends AlertDialog {
             if (captured) return true;
         }
         return super.dispatchTouchEvent(event);
+    }
+
+    private void setReplaceScene(OldQuickMenuPanel panel) {
+        if (exchange == panel) return;
+        boolean coveringOldRows = exchange == null;
+        exchange = panel;
+        if (panel != null) exchangeOpenedAt = SystemClock.uptimeMillis();
+        if (replaceTouchDown == null || replaceTouchRetired) return;
+        // Returning to the same Old rows does not restore an earlier press. The
+        // panel's removal cancels its own target; mounting leaves Old attached.
+        replaceTouchRetired = true;
+        if (coveringOldRows && !captured && !dropOldTouch) cancelChildren(replaceTouchDown);
+    }
+
+    private void clearReplaceTouch() {
+        if (replaceTouchDown != null) {
+            replaceTouchDown.recycle();
+            replaceTouchDown = null;
+        }
+        replaceTouchOutside = false;
+        replaceTouchRetired = false;
+    }
+
+    private boolean dispatchReplaceOutside(MotionEvent event) {
+        int action = event.getActionMasked();
+        OldQuickMenuPanel panel = exchange;
+        if (action == MotionEvent.ACTION_OUTSIDE) {
+            if (panel == null) return false; // Leave ordinary outside dismissal to Dialog.
+            if (!precedesReplace(event)) dispatchReplaceNativeOutside(event, panel);
+            return true;
+        }
+
+        if (action == MotionEvent.ACTION_DOWN) {
+            clearReplaceTouch();
+            if (panel != null || version == HomeMenuVersion.QUICK) {
+                replaceTouchDown = MotionEvent.obtain(event);
+            }
+        }
+        MotionEvent down = replaceTouchDown;
+        if (down == null || down.getDownTime() != event.getDownTime()
+                || down.getDeviceId() != event.getDeviceId()) {
+            if (panel == null) return false;
+            if (precedesReplace(event)) return true;
+            if (action != MotionEvent.ACTION_UP || !isOutsideDecor(event)) return false;
+            dispatchReplaceNativeOutside(event, panel);
+            return true;
+        }
+
+        // A stream originating outside or in a retired scene cannot hit a later row.
+        boolean onlyOutside = replaceTouchOutside;
+        boolean retired = replaceTouchRetired || (panel != null && precedesReplace(event));
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            clearReplaceTouch();
+        }
+        if (retired) return true;
+        if (panel != null && (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP)
+                && isOutsideDecor(event)) {
+            if (action == MotionEvent.ACTION_DOWN) replaceTouchOutside = true;
+            else if (!onlyOutside) cancelChildren(event);
+            if (exchange == panel) dispatchReplaceNativeOutside(event, panel);
+            return true;
+        }
+        return onlyOutside;
+    }
+
+    private boolean precedesReplace(MotionEvent event) {
+        long downTime = event.getDownTime();
+        return event.getEventTime() < exchangeOpenedAt
+                || (downTime != 0 && downTime < exchangeOpenedAt);
+    }
+
+    private boolean isOutsideDecor(MotionEvent event) {
+        Window window = getWindow();
+        View decor = window == null ? null : window.peekDecorView();
+        if (decor == null) return false;
+        int slop = ViewConfiguration.get(getContext()).getScaledWindowTouchSlop();
+        int x = (int) event.getX(), y = (int) event.getY();
+        return x < -slop || y < -slop || x > decor.getWidth() + slop
+                || y > decor.getHeight() + slop;
+    }
+
+    private void dispatchReplaceNativeOutside(MotionEvent event, OldQuickMenuPanel panel) {
+        OldQuickMenuPanel previous = outsideCancelOwner;
+        outsideCancelOwner = panel;
+        try {
+            // Let Dialog/Window make the native close decision (OUTSIDE or the
+            // platform's coordinate event). Only its synchronous cancel is redirected.
+            super.onTouchEvent(event);
+        } finally {
+            outsideCancelOwner = previous;
+        }
+    }
+
+    @Override public void cancel() {
+        OldQuickMenuPanel panel = outsideCancelOwner;
+        if (panel == null) {
+            super.cancel();
+            return;
+        }
+        outsideCancelOwner = null;
+        if (exchange == panel) panel.dismiss();
     }
 
     private void cancelChildren(MotionEvent event) {

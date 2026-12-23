@@ -286,8 +286,19 @@ reads the birthday only in the birthday branch and the career and category
 mask only for optional reminders. The valid time, priority and category rules
 are unchanged.
 
-The maintained Home consumes the event only on the first currently qualified
-owned frame, not on guide finish, focus alone, or an M128 view. The same
+The Launcher Activity records one return event at its real resume, even
+if grid restoration defers the first binding. Unlike the original
+ResumeUtils, which checks mute before consulting its calendar, the
+maintained route captures both clocks at the Activity receipt before
+the master-mute preference lookup can block. The observed mute bit still
+gates eligibility; neither history nor profile is read at resume. This
+preserves the visit's time classification, not the original OS callback
+cadence. The first qualified unmasked frame consumes the event once across
+underlay replacement. Real Activity pause discards an unused event; a
+late mute still prevents the cue. The resume marker, day and absence
+decision, and the named row's local time band stay anchored to the resume
+time. Accepted body, mouth and audio still start on the current playback
+clock. Guide finish, focus alone and M128 do not consume the event. The same
 private birthday written on guide completion (and editable through M188)
 is read only for the first awake/day greeting. The short and long absence
 cues do not read the profile or M126 mask; disabling optional M126 reminders

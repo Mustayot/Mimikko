@@ -164,6 +164,11 @@ final class ClassicPerformer implements ClassicSession.Backend {
         return submit(action, now, sleeping, touch ? VoiceSource.TOUCH : VoiceSource.REGULAR);
     }
 
+    boolean requestReturn(String action, LocalTime returnedAt) {
+        return canDispatch() && action != null && !action.isEmpty()
+                && submit(action, returnedAt, ClassicActionTiming.sleeping(returnedAt), VoiceSource.REGULAR);
+    }
+
     // Appearance.axu compares the outfit ID, not the color or translated label.
     boolean outfitChanged(ClassicAppearance previous, ClassicAppearance selected) {
         return previous.servant.equals(selected.servant) && !previous.skin.equals(selected.skin)

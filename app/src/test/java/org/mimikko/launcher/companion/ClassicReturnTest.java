@@ -29,23 +29,26 @@ public final class ClassicReturnTest {
     }
 
     @Test public void oncePerActualResumeNotPerWindowAndShortPauseDoesNotLeak() {
-        assertFalse(returns.takeFrame());
-        returns.resume(1000, false);
-        assertTrue(returns.takeFrame());
-        assertFalse(returns.takeFrame());
+        assertNull(returns.takeFrame());
+        returns.resume(1000, false, () -> DAY);
+        returns.resume(1250, false, () -> { throw new AssertionError("duplicate sampled a new time"); });
+        ClassicReturn.Visit visit = returns.takeFrame();
+        assertSame(DAY, visit.wallTime);
+        assertEquals(1000L, visit.elapsed);
+        assertNull(returns.takeFrame());
         assertTrue(returns.pause(2000));
-        returns.resume(2149, false);
-        assertFalse(returns.takeFrame());
+        returns.resume(2149, false, () -> { throw new AssertionError("short pause sampled time"); });
+        assertNull(returns.takeFrame());
         assertTrue(returns.pause(3000));
-        returns.resume(3150, false);
-        assertTrue(returns.takeFrame());
+        returns.resume(3150, false, () -> DAY);
+        assertSame(DAY, returns.takeFrame().wallTime);
         assertTrue(returns.pause(4000));
-        returns.resume(5000, true);
-        assertFalse(returns.takeFrame());
+        returns.resume(5000, true, () -> { throw new AssertionError("muted resume sampled time"); });
+        assertNull(returns.takeFrame());
         assertTrue(returns.pause(6000));
-        returns.resume(7000, false);
+        returns.resume(7000, false, () -> DAY);
         assertFalse(returns.pause(7100)); // No qualified window in this interval.
-        assertFalse(returns.takeFrame());
+        assertNull(returns.takeFrame());
     }
 
     @Test public void sleepingSuppressesBirthdayAndAbsenceButSixAmCanGreet() {

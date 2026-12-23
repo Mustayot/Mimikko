@@ -53,14 +53,20 @@ final class ClassicPack {
                 index.put(key, Boolean.TRUE);
                 continue;
             }
-            try (JsonReader reader = new JsonReader(new InputStreamReader(
-                    files.open(key), StandardCharsets.UTF_8))) {
-                Object value = decode(reader, 0, remaining);
-                if (reader.peek() != JsonToken.END_DOCUMENT) throw new IOException("Trailing input");
-                index.put(key, retains.test(key) ? value : Boolean.TRUE);
-            }
+            Object value = decodeFile(files, key, remaining);
+            index.put(key, retains.test(key) ? value : Boolean.TRUE);
         }
         return index;
+    }
+
+    static Object decodeFile(ClassicVerifiedFiles files, String key, int[] remaining)
+            throws IOException {
+        try (JsonReader reader = new JsonReader(new InputStreamReader(
+                files.open(key), StandardCharsets.UTF_8))) {
+            Object value = decode(reader, 0, remaining);
+            if (reader.peek() != JsonToken.END_DOCUMENT) throw new IOException("Trailing input");
+            return value;
+        }
     }
 
     InputStream open(String key) { return files.open(key); }

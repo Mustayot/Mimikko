@@ -29,7 +29,7 @@ java -m jdk.compiler/com.sun.tools.javac.Main -proc:none -source 8 -target 8 -Xl
     "$prod/ClassicActions.java" "$prod/ClassicActionTiming.java" "$prod/ClassicAppearance.java" \
     "$prod/ClassicFrame.java" "$prod/ClassicGaze.java" "$prod/ClassicGeometry.java" "$prod/ClassicVoiceProfile.java" "$prod/ClassicGesture.java" "$prod/ClassicPower.java" "$prod/ClassicConnectivity.java" \
     "$prod/ClassicGlWindow.java" "$prod/ClassicHitAreas.java" "$prod/ClassicMotionState.java" \
-    "$prod/ClassicPack.java" "$prod/ClassicVisualPack.java" "$prod/ClassicPlaybackProof.java" "$prod/ClassicVerifiedFiles.java" \
+    "$prod/ClassicPack.java" "$prod/ClassicPose.java" "$prod/ClassicVisualPack.java" "$prod/ClassicPlaybackProof.java" "$prod/ClassicVerifiedFiles.java" \
     "$prod/ClassicPosition.java" "$prod/ClassicPagePlacement.java" "$prod/ClassicPositionInput.java" "$prod/CompanionDisplayControls.java" \
     "$prod/ClassicPerformer.java" "$prod/ClassicRenderLoop.java" \
     "$prod/ClassicSession.java" "$prod/ClassicShake.java" "$prod/ClassicHeldFrame.java" "$prod/ClassicSurface.java" "$prod/ClassicVariant.java" \

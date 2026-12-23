@@ -19,17 +19,20 @@ def methods(text, *signatures):
 class ClassicDescriptorInitialTest(unittest.TestCase):
     def test_pinned_descriptor_reaches_adapter_without_changing_motion_restore(self):
         actual = methods(GLES.read_text(encoding="utf-8"), "    private void loadVisual(",
-                         "public ClassicFrame draw(")
+                         "    private ClassicPose.Model poseParts(", "public ClassicFrame draw(",
+                         "public void release(")
         probe = (ROOT / "tests/analysis/ClassicDescriptorInitialProbe.java.in").read_text(encoding="utf-8")
         compiler = [shutil.which("javac")] if shutil.which("javac") else [
             "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp, "ClassicDescriptorInitialProbe.java")
             path.write_text(probe.replace("$ADAPTER", actual), encoding="utf-8")
-            built = subprocess.run(compiler + ["-d", temp, path, APP / "ClassicGeometry.java"],
+            built = subprocess.run(compiler + ["-d", temp, path, APP / "ClassicGeometry.java",
+                                                APP / "ClassicVisualPack.java", APP / "ClassicPose.java"],
                                    capture_output=True, text=True, timeout=30)
             self.assertEqual(built.returncode, 0, built.stderr)
             run = subprocess.run(["java", "-cp", temp, "org.mimikko.launcher.companion.ClassicDescriptorInitialProbe"],
                                  capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("Classic descriptor initialization controls passed", run.stdout)
+            self.assertIn("Classic selected pose controls passed", run.stdout)

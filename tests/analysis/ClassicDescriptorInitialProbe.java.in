@@ -8,7 +8,7 @@ public final class ClassicDescriptorInitialProbe {
         if(!okay) throw new AssertionError(detail);
     }
 
-    private static ClassicGeometry geometry(Map<String,Object> extras) {
+    private static Map<String,Object> manifest(Map<String,Object> extras) {
         Map<String,Object> descriptor = new HashMap<>();
         descriptor.put("model", "../one.moc");
         descriptor.put("textures", Collections.singletonList("textures/atlas.png"));
@@ -19,7 +19,15 @@ public final class ClassicDescriptorInitialProbe {
             approved.put(key, Boolean.TRUE);
         }
         approved.put("skins/one/blue/blue.model.json", descriptor);
-        return new ClassicGeometry(approved,"one","blue");
+        return approved;
+    }
+
+    private static ClassicGeometry geometry(Map<String,Object> extras) {
+        return new ClassicGeometry(manifest(extras),"one","blue");
+    }
+
+    private static ClassicVisualPack prepare(Map<String,Object> manifest) throws IOException {
+        return ClassicVisualPack.prepare(new ClassicVerifiedFiles(manifest),"one","blue");
     }
 
     private static Map<String,Object> value(String id,Object val) {
@@ -29,12 +37,12 @@ public final class ClassicDescriptorInitialProbe {
         return entry;
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws IOException {
         ClassicDescriptorInitialProbe initial=new ClassicDescriptorInitialProbe();
         Map<String,Object> descriptor=new HashMap<>();
         descriptor.put("init_param",Arrays.asList(value("PARAM_EXACT",.5),value("PARAM_EXACT",.75)));
         descriptor.put("init_parts_visible",Arrays.asList(value("PART_HIDDEN",0.0),value("PART_LAYER",.25)));
-        initial.loadVisual(new GL10(),new ClassicVisualPack(geometry(descriptor)));
+        initial.loadVisual(new GL10(),prepare(manifest(descriptor)));
         check(initial.model.stages.equals(Arrays.asList("save","param:0.5","param:0.75",
                 "part:PART_HIDDEN:0.0","part:PART_LAYER:0.25")),
                 "descriptor values were not applied in donor load order after the default parameter save");
@@ -50,12 +58,13 @@ public final class ClassicDescriptorInitialProbe {
                 "next draw changed the normal motion baseline or dropped the loaded part opacity");
 
         ClassicDescriptorInitialProbe plain=new ClassicDescriptorInitialProbe();
-        plain.loadVisual(new GL10(),new ClassicVisualPack(geometry(Collections.emptyMap())));
+        plain.loadVisual(new GL10(),prepare(manifest(Collections.emptyMap())));
         check(plain.model.stages.equals(Collections.singletonList("save")), "absent fields changed model setup");
         plain.draw(320,480);
         check(plain.model.drawnOpacity.get("PART_LAYER")==1f && plain.model.drawnParam==.4f,
                 "absent fields changed the old draw defaults");
         malformed();
+        declaredPose();
         System.out.println("Classic descriptor initialization controls passed");
     }
 
@@ -75,7 +84,122 @@ public final class ClassicDescriptorInitialProbe {
         catch(IllegalArgumentException expected) { }
     }
 
+    private static final String SHARED = "skins/one/layers.pose.json";
+    private static final String LOCAL = "skins/one/blue/layers.pose.json";
+    private static final Map<String,Object> VALID = Map.of("parts_visible",List.of(
+            Map.of("group",List.of(Map.of("id","PART_MISSING","link",List.of("PART_UNTOUCHED")),
+                    Map.of("id","PART_HIDDEN"),Map.of("id","PART_LAYER","link",List.of("PART_LINK",
+                            "PART_UNKNOWN_LINK")))),
+            Map.of("group",List.of(Map.of("id","PART_SECOND")))));
+
+    private static void alpha(btw model,String id,float expected) {
+        check(Math.abs(model.drawnOpacity.get(id)-expected)<.00001f,"incorrect " + id
+                + " opacity: " + model.drawnOpacity.get(id) + " expected " + expected);
+    }
+
+    private static void declaredPose() throws IOException {
+        Map<String,Object> records=manifest(Collections.emptyMap());
+        records.put(SHARED,VALID);
+        ClassicVerifiedFiles undeclared=new ClassicVerifiedFiles(records);
+        check(ClassicVisualPack.prepare(undeclared,"one","blue").pose==null
+                && undeclared.poseReads.isEmpty(),"an unused sidecar activated pose");
+
+        for(String path:new String[]{"../layers.pose.json","layers.pose.json"}) {
+            String key=path.startsWith("../")?SHARED:LOCAL;
+            Map<String,Object> input=manifest(Map.of("pose",path));
+            input.put(SHARED,Map.of());
+            input.put(LOCAL,Map.of());
+            input.put(key,VALID);
+            ClassicVerifiedFiles files=new ClassicVerifiedFiles(input);
+            ClassicVisualPack pack=ClassicVisualPack.prepare(files,"one","blue");
+            check(key.equals(pack.geometry.pose) && files.poseReads.equals(List.of(key)),
+                    "the pose reader did not open only the selected pinned key");
+            ClassicDescriptorInitialProbe probe=new ClassicDescriptorInitialProbe();
+            probe.loadVisual(new GL10(),pack);
+            check(probe.model.stages.equals(List.of("save")),"pose mutated model before first draw");
+            probe.hair.add(new PhysicsHair());
+            bvl.now=1000L;
+            probe.draw(320,480);
+            alpha(probe.model,"PART_HIDDEN",1f);
+            alpha(probe.model,"PART_LAYER",0f);
+            alpha(probe.model,"PART_LINK",0f);
+            alpha(probe.model,"PART_UNTOUCHED",.25f);
+            alpha(probe.model,"PART_SECOND",1f);
+            check(!probe.model.namedParameters.contains("VISIBLE:PART_UNTOUCHED"),
+                    "an absent parent bound its link");
+            List<String> stages=probe.model.stages;
+            check(stages.indexOf("restore")<stages.indexOf("body") &&
+                    stages.indexOf("body")<stages.indexOf("lip") &&
+                    stages.indexOf("lip")<stages.indexOf("hair") &&
+                    stages.indexOf("hair")<stages.indexOf("pose") &&
+                    stages.lastIndexOf("pose")<stages.indexOf("update"),
+                    "the production adapter changed the pose update phase");
+            probe.body.select=2;
+            bvl.now=1250;
+            probe.draw(320,480);
+            alpha(probe.model,"PART_HIDDEN",.7f);
+            alpha(probe.model,"PART_LAYER",.5f);
+            alpha(probe.model,"PART_LINK",.5f);
+            bvl.now=1200;
+            probe.draw(320,480);
+            alpha(probe.model,"PART_LAYER",.5f);
+            bvl.now=1450;
+            probe.draw(320,480);
+            alpha(probe.model,"PART_HIDDEN",0f);
+            alpha(probe.model,"PART_LAYER",1f);
+            alpha(probe.model,"PART_LINK",1f);
+            probe.body.select=0;
+            bvl.now=1950;
+            probe.draw(320,480);
+            // The first declared row, even when absent on this model, is the exact fallback.
+            alpha(probe.model,"PART_HIDDEN",0f);
+            alpha(probe.model,"PART_LAYER",0f);
+            alpha(probe.model,"PART_LINK",0f);
+            probe.release();
+            check(probe.pose==null,"released model still owns its bound pose");
+
+            ClassicDescriptorInitialProbe fresh=new ClassicDescriptorInitialProbe();
+            fresh.loadVisual(new GL10(),pack);
+            bvl.now=8000;
+            fresh.draw(320,480);
+            alpha(fresh.model,"PART_HIDDEN",1f);
+            alpha(fresh.model,"PART_LAYER",0f);
+        }
+
+        for(String path:new String[]{"","../../layers.pose.json","/layers.pose.json",
+                "./layers.pose.json","layers/untrusted.pose.json","missing.pose.json"}) {
+            Map<String,Object> input=manifest(Map.of("pose",path));
+            input.put(SHARED,VALID);
+            ClassicVerifiedFiles files=new ClassicVerifiedFiles(input);
+            try {
+                ClassicVisualPack.prepare(files,"one","blue");
+                throw new AssertionError("malformed or unpinned pose binding accepted: "+path);
+            } catch(IllegalArgumentException expected) {
+                check(files.poseReads.isEmpty(),"invalid path attempted a pose open");
+            }
+        }
+        for(Object bad:new Object[]{Map.of(),Map.of("parts_visible","not groups"),
+                Map.of("parts_visible",List.of(Map.of("group",List.of(Map.of("id","bad\nname"))))),
+                Map.of("parts_visible",List.of(Map.of("group",List.of(Map.of("id","ok","link","bad"))))),
+                Map.of("parts_visible",Collections.nCopies(65,Map.of("group",List.of()))),
+                Map.of("parts_visible",List.of(Map.of("group",List.of(Map.of("id","ok","link",
+                        Collections.nCopies(512,"PART_LINK"))))))}) {
+            Map<String,Object> input=manifest(Map.of("pose","../layers.pose.json"));
+            input.put(SHARED,bad);
+            try { prepare(input); throw new AssertionError("malformed pose metadata accepted"); }
+            catch(IOException expected) { }
+        }
+        Map<String,Object> large=manifest(Map.of("pose","../layers.pose.json"));
+        large.put(SHARED,VALID);
+        ClassicVerifiedFiles oversized=new ClassicVerifiedFiles(large);
+        oversized.poseSize=512*1024+1;
+        try { ClassicVisualPack.prepare(oversized,"one","blue"); throw new AssertionError("oversized pose read"); }
+        catch(IOException expected) { check(oversized.poseReads.isEmpty(),"byte cap was after read"); }
+        System.out.println("Classic selected pose controls passed");
+    }
+
     private btw model;
+    private ClassicPose pose;
     private GL10 gl;
     private ClassicVisualPack visual;
     private long physicsStarted;
@@ -91,6 +215,7 @@ public final class ClassicDescriptorInitialProbe {
     private void upload(int slot,String key){check(slot==0 && key.endsWith("atlas.png"),"atlas changed");}
     private JSONObject metadata(String key){return new JSONObject();}
     private void addHair(JSONObject object){throw new AssertionError();}
+    private void idle(){}
     private static final class Hit {
         final int part=0, gesture=0;
         final String action="";
@@ -98,16 +223,18 @@ public final class ClassicDescriptorInitialProbe {
     }
 $ADAPTER
 
-    static final class ClassicVisualPack {
-        final ClassicGeometry geometry;
-        ClassicVisualPack(ClassicGeometry geometry){this.geometry=geometry;}
-        InputStream open(String key){return new ByteArrayInputStream(new byte[0]);}
-    }
     static final class Queue {
         final boolean isBody;
+        int select=-1;
         Queue(boolean isBody){this.isBody=isBody;}
         void b(btw model){
-            if(isBody){model.bodyInput=model.param; model.param=.4f;}
+            if(isBody){
+                model.bodyInput=model.param; model.param=.4f; model.stages.add("body");
+                if(select>=0){
+                    model.o(model.mH("VISIBLE:PART_HIDDEN"),select==1?1f:0f);
+                    model.o(model.mH("VISIBLE:PART_LAYER"),select==2?1f:0f);
+                }
+            }
             else model.stages.add("lip");
         }
     }
@@ -116,7 +243,15 @@ $ADAPTER
         final List<String> stages=new ArrayList<>();
         final Map<String,Float> opacity=new HashMap<>(),drawnOpacity=new HashMap<>();
         float param=.2f,savedParam,bodyInput,drawnParam;
-        btw(){opacity.put("PART_HIDDEN",1f);opacity.put("PART_LAYER",1f);}
+        final List<String> partIds=List.of("PART_HIDDEN","PART_LAYER","PART_LINK","PART_UNTOUCHED",
+                "PART_SECOND");
+        final List<String> namedParameters=new ArrayList<>();
+        final Map<Integer,Float> visible=new HashMap<>();
+        final Map<Integer,Float> savedVisible=new HashMap<>();
+        btw(){
+            for(String id:partIds) opacity.put(id,1f);
+            opacity.put("PART_UNTOUCHED",.25f);
+        }
         static btw F(InputStream bytes){return new btw();}
         float getCanvasWidth(){return 2f;}
         float getCanvasHeight(){return 2f;}
@@ -124,13 +259,23 @@ $ADAPTER
         void gs(boolean premultiplied){}
         int mK(String hit){return -1;}
         float[] qT(int part){return null;}
-        void aLe(){param=savedParam;stages.add("restore");}
-        void aLf(){savedParam=param;stages.add("save");}
+        int mH(String id) {
+            if(!namedParameters.contains(id)) namedParameters.add(id);
+            return namedParameters.indexOf(id);
+        }
+        int mI(String id) {return partIds.indexOf(id);}
+        float qQ(int id) {return visible.getOrDefault(id,0f);}
+        void o(int id,float value) {visible.put(id,value);}
+        float qR(int id) {return opacity.get(partIds.get(id));}
+        void r(int id,float alpha) {opacity.put(partIds.get(id),alpha);stages.add("pose");}
+        void aLe(){param=savedParam;visible.putAll(savedVisible);stages.add("restore");}
+        void aLf(){savedParam=param;savedVisible.putAll(visible);stages.add("save");}
         void d(String id,float val){if(id.equals("PARAM_EXACT")){param=val;stages.add("param:"+val);}}
         void d(String id,float val,float weight){}
         void c(String id,float val,float weight){}
         void g(String part,float alpha){opacity.put(part,alpha);stages.add("part:"+part+":"+alpha);}
-        void update(){}
+        void update(){stages.add("update");}
+        void aLh(){}
         void aLi(){drawnOpacity.putAll(opacity);drawnParam=param;}
     }
     static class JSONObject {
@@ -149,8 +294,14 @@ $ADAPTER
         float y(){return 0f;}
     }
     static class ClassicPosition { static void apply(float[] m,Object base,Object current){} }
-    static class PhysicsHair {void a(btw model,long time){}}
-    static class bvl {static long aMt(){return 1234L;}static void di(long time){}static void aMr(){}}
+    static class PhysicsHair {void a(btw model,long time){model.stages.add("hair");}}
+    static class bvl {
+        static long now=1000L, override=-1L;
+        static long aMt(){return now;}
+        static long aMs(){check(override==50L,"test must exercise independent pose clock");return now;}
+        static void di(long time){override=time;}
+        static void aMr(){override=-1L;}
+    }
     static class SystemClock {static long elapsedRealtime(){return 50;}}
     static class Live2D {static void init(){}static int getError(){return 0;}}
     static class ClassicHitAreas {
@@ -176,5 +327,29 @@ $ADAPTER
         void glEnable(int cap){}
         void glBlendFunc(int a,int b){}
         int glGetError(){return 0;}
+    }
+}
+
+// Exact production preparation consumes only already-verified keys; no host file IO or Android JSON.
+final class ClassicVerifiedFiles {
+    final Map<String,Object> manifest;
+    final List<String> poseReads=new ArrayList<>();
+    int poseSize=100;
+    ClassicVerifiedFiles(Map<String,Object> manifest){this.manifest=manifest;}
+    InputStream open(String key){return new ByteArrayInputStream(new byte[0]);}
+    int size(String key){return poseSize;}
+    int readAt(String key,long at,byte[] b,int off,int n){throw new AssertionError("not used");}
+}
+final class ClassicPack {
+    static Map<String,Object> decodeIndex(ClassicVerifiedFiles files,
+            java.util.function.Predicate<String> retains) {
+        Map<String,Object> index=new HashMap<>();
+        files.manifest.forEach((key,value)->index.put(key,retains.test(key)?value:Boolean.TRUE));
+        return index;
+    }
+    static Object decodeFile(ClassicVerifiedFiles files,String key,int[] remaining){
+        if(remaining.length!=1 || remaining[0]!=4096) throw new AssertionError("pose budget changed");
+        files.poseReads.add(key);
+        return files.manifest.get(key);
     }
 }

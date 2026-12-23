@@ -2,8 +2,14 @@ package com.android.launcher3;
 
 import android.view.MotionEvent;
 import android.view.View;
+import org.mimikko.launcher.companion.NativePlacementPeer;
 
-final class LauncherCompanionRegistrationProbe {
+class FrameworkLauncherPeer {
+    java.util.function.Predicate<MotionEvent> nativeDispatch;
+    public boolean dispatchTouchEvent(MotionEvent event) { return nativeDispatch.test(event); }
+}
+
+final class LauncherCompanionRegistrationProbe extends FrameworkLauncherPeer {
     static class HomePages { static final long COMPANION = 0; }
     static class CompanionPageTopology {
         static final long COMPANION = 1000;
@@ -68,8 +74,33 @@ final class LauncherCompanionRegistrationProbe {
         }
         static class WorkspaceInput {
             int seen, cancelled;
-            void observe(MotionEvent local) { seen++; }
-            void cancel() { cancelled++; }
+            boolean placement;
+            boolean acceptPair = true;
+            NativePlacementPeer actualPosition;
+            final java.util.List<Integer> actions = new java.util.ArrayList<>();
+            float x, x2, y, y2;
+            boolean permitsPlacement() {
+                return placement && (actualPosition == null || actualPosition.available());
+            }
+            boolean beginPlacement(MotionEvent local) {
+                if (!acceptPair || (actualPosition != null && !actualPosition.begin(local))) return false;
+                record(local);
+                return true;
+            }
+            void observe(MotionEvent local) {
+                if (actualPosition != null) actualPosition.sample(local);
+                record(local);
+            }
+            private void record(MotionEvent local) {
+                seen++;
+                actions.add(local.getActionMasked());
+                x = local.getX(); y = local.getY();
+                if (local.getPointerCount() == 2) { x2 = local.getX(1); y2 = local.getY(1); }
+            }
+            void cancel() {
+                cancelled++;
+                if (actualPosition != null) actualPosition.cancel();
+            }
         }
         final TouchRegistration registration;
         boolean disposed;
@@ -79,7 +110,6 @@ final class LauncherCompanionRegistrationProbe {
             super(null, 10, 20);
             this.registration = registration;
         }
-        boolean isAttachedToWindow() { return getParent() != null; }
         void setResumed(boolean resumed) {}
         void dispose() { disposed = true; }
     }
@@ -90,6 +120,7 @@ final class LauncherCompanionRegistrationProbe {
     final class Workspace {
         boolean scrolling;
         int pageIndex;
+        boolean isCompanionPageSettled() { return pageIndex == 0 && !scrolling; }
         boolean isPageInTransition() { return scrolling; }
         boolean isTouchActive() { return false; }
         int getCurrentPage() { return pageIndex; }
@@ -125,12 +156,26 @@ $RETIRE
 $ACTION
 $CHANGE
 $REGISTER
+$DISPATCH
+$SETTLED
+$RECORD
 
-    void input(MotionEvent ev, boolean nativeHandled) {
-        mCompanionTouch.beforeDispatch(ev);
-        if (nativeHandled) mCompanionTouch.recordCellTouch(page, ev);
-        mCompanionTouch.afterDispatch(ev, nativeHandled, page);
-        if (ev.getX() != 40 || ev.recycled) throw new AssertionError("modified native event");
+    float mLastDispatchTouchEventX;
+    boolean panelOpen;
+    boolean canOpenHomeMenu() { return !panelOpen; }
+
+    void input(MotionEvent ev, boolean nativeHandled) { input(ev, nativeHandled, nativeHandled); }
+    void input(MotionEvent ev, boolean nativeHandled, boolean reachedCell) {
+        float x = ev.getX(), y = ev.getY();
+        nativeDispatch = sample -> {
+            if (!reachedCell) return nativeHandled;
+            page.mLauncher = new CellLayout.LauncherBridge(this);
+            page.handled = nativeHandled;
+            return page.onTouchEvent(sample);
+        };
+        if (dispatchTouchEvent(ev) != nativeHandled || ev.getX() != x || ev.getY() != y || ev.recycled) {
+            throw new AssertionError("changed native dispatch result, original sample or coordinates");
+        }
     }
 
 
@@ -188,7 +233,97 @@ $REGISTER
         OptionalCompanionStore.current = new OptionalCompanionStore.State(0,true);
     }
 
+    private static void passiveNativePlacement() {
+        OptionalCompanionStore.current = new OptionalCompanionStore.State(0, true);
+        var launcher = new LauncherCompanionRegistrationProbe();
+        launcher.populateCustomContentContainer();
+        var owner = launcher.mHomeCompanion;
+        var target = new HomeCompanion.WorkspaceInput();
+        target.placement = true;
+        if (!owner.registration.set(owner, target)) throw new AssertionError("placement registration");
+        long down = 100;
+        launcher.input(new MotionEvent(0, down, down, 8, 1, 1, 15, 30), true);
+        launcher.input(new MotionEvent(5, down, 101, 8, 2, 1, 15, 30), true);
+        if (target.x != 5 || target.y != 10 || target.x2 != 40 || target.y2 != 25) {
+            throw new AssertionError("both samples must traverse the actual Launcher bridge in local coordinates");
+        }
+        launcher.input(new MotionEvent(2, down, 102, 8, 2, 1, 15, 30), true);
+        launcher.input(new MotionEvent(6, down, 103, 8, 2, 1, 15, 30), true);
+        launcher.input(new MotionEvent(1, down, 104, 8, 1, 1, 15, 30), true);
+        if (!target.actions.equals(java.util.List.of(0, 5, 2, 6, 1)) || target.cancelled != 0) {
+            throw new AssertionError("native placement stream missed or duplicated: " + target.actions);
+        }
+        for (int takeover = 0; takeover < 3; takeover++) {
+            long time = 200 + 10 * takeover;
+            launcher.input(new MotionEvent(0, time, time, 8, 1, 1, 15, 30), true);
+            launcher.input(new MotionEvent(5, time, time + 1, 8, 2, 1, 15, 30), true);
+            int delivered = target.seen;
+            launcher.panelOpen = takeover == 0;
+            launcher.mWorkspace.pageIndex = takeover == 1 ? 1 : 0;
+            // A native controller can handle this without allowing the fallback to see the event.
+            launcher.input(new MotionEvent(2, time, time + 2, 8, 2, 1, 15, 30), true, takeover != 2);
+            launcher.panelOpen = false;
+            launcher.mWorkspace.pageIndex = 0;
+            launcher.input(new MotionEvent(1, time, time + 3, 8, 1, 1, 15, 30), true);
+            if (target.seen != delivered || target.cancelled != takeover + 1) {
+                throw new AssertionError("native ownership loss didn't revoke exact pair: " + takeover);
+            }
+        }
+        System.out.println("Launcher dispatch: exact structural Companion fallback, pair delivery and panel/page/child capture PASS");
+    }
+
+    private static MotionEvent sample(int action, long down, long time, float secondX) {
+        return new MotionEvent(action, action == 5 || action == 6 ? 1 : 0, 0, down, time,
+                new int[]{8, 14}, new int[]{1, 1}, new float[]{15, secondX}, new float[]{30, 45});
+    }
+
+    private static void nativeLongPressVersusPlacement() {
+        for (int test = 0; test < 7; test++) {
+            OptionalCompanionStore.current = new OptionalCompanionStore.State(0, true);
+            var launcher = new LauncherCompanionRegistrationProbe();
+            launcher.populateCustomContentContainer();
+            var input = new HomeCompanion.WorkspaceInput();
+            input.actualPosition = new NativePlacementPeer();
+            input.placement = test != 2;
+            if (test == 6) input.actualPosition.lock();
+            input.acceptPair = test != 4;
+            launcher.page.onLongPress = () -> {
+                launcher.mWorkspace.pageIndex = 1;
+                launcher.mCompanionTouch.cancel();
+            };
+            if (!launcher.mHomeCompanion.registration.set(launcher.mHomeCompanion, input)) {
+                throw new AssertionError("long-press fixture did not mount the native role");
+            }
+            long t = 1000;
+            launcher.input(new MotionEvent(0, t, t, 8, 1, 1, 15, 30), true);
+            if (launcher.page.longPressAt != t + 500) throw new AssertionError("no native timer on blank DOWN");
+            if (test == 3) launcher.page.blockCell = 2; // only the new pointer is over an icon or widget
+            if (test != 1) launcher.input(sample(5, t, t + 100, 25), true, test != 5);
+            if (test == 0) launcher.input(sample(2, t, t + 140, 25), true);
+            launcher.page.advance(t + 510);
+            if (test == 0) {
+                if (launcher.mWorkspace.pageIndex != 0 || launcher.page.longPresses != 0) {
+                    throw new AssertionError("accepted blank pair entered Overview at the native hold timeout");
+                }
+                launcher.input(sample(2, t, t + 520, 35), true);
+                launcher.input(sample(6, t, t + 530, 35), true);
+                launcher.input(new MotionEvent(1, t, t + 540, 8, 1, 1, 15, 30), true);
+                if (input.actualPosition.writes() != 1 || input.actualPosition.scale() <= 1f
+                        || launcher.page.ownCancels != 1 || launcher.page.childCancels != 0) {
+                    throw new AssertionError("blank pair did not save exactly once with only its own timer retired");
+                }
+            } else if (launcher.page.longPresses != 1 || launcher.page.ownCancels != 0
+                    || launcher.page.childCancels != 0 || input.actualPosition.writes() != 0) {
+                throw new AssertionError("ordinary or refused sequence lost its preexisting native timer: " + test);
+            }
+            input.actualPosition.stop();
+        }
+        System.out.println("Launcher native timer: qualified stationary-first pair saves once; ordinary and refused holds unchanged");
+    }
+
     public static void main(String[] ignored) {
+        nativeLongPressVersusPlacement();
+        passiveNativePlacement();
         revisionAndNavigationGuards();
         LauncherCompanionRegistrationProbe launcher = new LauncherCompanionRegistrationProbe();
         launcher.populateCustomContentContainer();
@@ -198,7 +333,7 @@ $REGISTER
             throw new AssertionError("wrong ordinary registration state");
         }
         HomeCompanion foreign = new HomeCompanion(launcher);
-        launcher.page.bindUnderlay(foreign);
+        foreign.setTestParent(launcher.page);
         if (home.registration.set(foreign, target) || !home.registration.set(home, target)) {
             throw new AssertionError("registration was not scoped to mounted current Home");
         }

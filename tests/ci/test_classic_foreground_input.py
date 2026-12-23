@@ -30,7 +30,10 @@ class ClassicForegroundInputTest(unittest.TestCase):
         probe = probe.replace("// SURFACE_METHODS", "\n".join(method(surface, start) for start in (
             "public void bind(", "public boolean onTouchEvent(", "private boolean sampleTouch(",
             "private boolean dispatch(", "void bindRehearsalInput(", "private boolean rehearsalCanTrack(",
-            "private boolean canSampleInput(", "private boolean acceptsInputReaction(", "private boolean confirmTap(")))
+            "private boolean canSampleInput(", "private boolean acceptsInputReaction(", "private boolean confirmTap(",
+            "public boolean permitsWorkspacePlacement(", "public boolean beginWorkspacePlacement(",
+            "public void observeWorkspaceTouch(",
+            "public void setWorkspaceTouchObserved(")))
         probe = probe.replace("// ACCESSIBILITY_METHODS", "\n".join(method(surface, start)
                               for start in ("public void onInitializeAccessibilityNodeInfo(",
                                             "public boolean performAccessibilityAction(",

@@ -202,6 +202,8 @@ class HomeCompanion {
         final Playback playback = new Playback();
     }
     static final class Playback {
+        boolean permitsWorkspacePlacement() { throw new AssertionError("geometry cannot query role placement"); }
+        boolean beginWorkspacePlacement(MotionEvent event) { throw new AssertionError("geometry cannot begin role placement"); }
         void observeWorkspaceTouch(MotionEvent event) { throw new AssertionError("classic not expected"); }
         void cancelWorkspaceTouch() { throw new AssertionError("classic not expected"); }
     }
@@ -256,6 +258,8 @@ class HomeCompanion {
         home.updateGeometryInput();
         HomeCompanion.WorkspaceInput retired = home.observer;
         expect(retired != null);
+        expect(!retired.permitsPlacement() && !retired.beginPlacement(new MotionEvent()));
+        expect(LocalHomeGeometryPreview.moves == 0 && LocalHomeGeometryPreview.cancels == 0);
         retired.observe(new MotionEvent());
         expect(LocalHomeGeometryPreview.moves == 1);
         home.touch = false;
@@ -267,6 +271,7 @@ class HomeCompanion {
         HomeCompanion.WorkspaceInput original = home.observer;
         expect(original != null && original != retired);
         retired.cancel();
+        expect(!retired.permitsPlacement() && !retired.beginPlacement(new MotionEvent()));
         expect(LocalHomeGeometryPreview.cancels == 1);
         home.visible = false; // drawer, drag or loss of ordinary Home presentation
         home.updateGeometryPreview();

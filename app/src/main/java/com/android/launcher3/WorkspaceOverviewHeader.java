@@ -28,6 +28,10 @@ final class WorkspaceOverviewHeader extends FrameLayout {
     private final ViewTreeObserver.OnPreDrawListener refresh = this::update;
     private final LinearLayout normal;
     private final Button home;
+    private final View roleInsertBefore;
+    private Button role;
+    private int roleLabel;
+    private Runnable roleAction;
     private final ImageButton help, settings;
     private final ImageView remove;
     private static final int UNMAPPED = -1, IN_TARGET = 0, BELOW_TARGET = 1;
@@ -78,6 +82,7 @@ final class WorkspaceOverviewHeader extends FrameLayout {
                 : android.R.drawable.ic_menu_preferences, R.string.desktop_bottom_system);
         bindActions(chooseHome, openSystemSettings);
         normal.addView(settings, buttonParams());
+        roleInsertBefore = settings;
         addView(normal, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         remove = new ImageView(context);
@@ -100,6 +105,7 @@ final class WorkspaceOverviewHeader extends FrameLayout {
                 new int[0]}, new int[]{dark ? 0x80444444 : 0x80ffffff,
                 dark ? foreground : 0xffffcee3, foreground});
         home.setTextColor(text);
+        if (role != null) role.setTextColor(text);
         home.setCompoundDrawableTintList(dark || !originalArt ? text : null);
         remove.setImageTintList(dark ? text : null);
         if (dark || !originalArt) {
@@ -132,6 +138,31 @@ final class WorkspaceOverviewHeader extends FrameLayout {
         if (!LauncherHelpActivity.open(getContext())) {
             Toast.makeText(getContext(), R.string.tool_unavailable, Toast.LENGTH_SHORT).show();
         }
+    }
+
+    void setCompanionAction(int label, Runnable action) {
+        roleLabel = label;
+        roleAction = action;
+        bindCompanionAction();
+    }
+
+    private void bindCompanionAction() {
+        if (role != null) normal.removeView(role);
+        role = null;
+        Runnable action = roleAction;
+        if (!shown || action == null) return;
+        Button button = new Button(getContext(), null, android.R.attr.borderlessButtonStyle);
+        button.setText(roleLabel);
+        button.setTextSize(12);
+        button.setAllCaps(false);
+        button.setTextColor(home.getTextColors());
+        role = button;
+        normal.addView(button, normal.indexOfChild(roleInsertBefore),
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT));
+        button.setOnClickListener(view -> {
+            if (view == role && canActivate(view)) action.run();
+        });
     }
 
     Button homeButton() {
@@ -197,6 +228,7 @@ final class WorkspaceOverviewHeader extends FrameLayout {
         animate().cancel();
         setVisibility(GONE);
         shown = false;
+        bindCompanionAction();
         showTarget(false);
         super.onDetachedFromWindow();
     }
@@ -205,6 +237,7 @@ final class WorkspaceOverviewHeader extends FrameLayout {
         boolean visible = overview.getAsBoolean();
         if (shown == visible) return true;
         shown = visible;
+        bindCompanionAction();
         int ticket = ++motion;
         boolean wasVisible = getVisibility() == VISIBLE;
         int offset = getHeight() > 0 ? getHeight() : dp(56);

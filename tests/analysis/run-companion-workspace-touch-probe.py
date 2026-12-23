@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the passive Companion observer on synthetic owner, motion and cell doubles."""
+"""Parse pinned overlay Java, then exercise exact native Companion methods with Android peers."""
 from pathlib import Path
 import subprocess
 import sys
@@ -63,6 +63,8 @@ package com.android.launcher3;
 
 class CellLayout {
     void bindUnderlay(android.view.View child) { child.setTestParent(this); }
+    void unbindUnderlay(android.view.View child) { if (child.getParent() == this) child.setTestParent(null); }
+    final int ordinaryChildren = 2;
     boolean occupied, rtl;
     int blockCell = -1;
     final class Container {
@@ -78,11 +80,9 @@ class CellLayout {
 """
 
 
-def main(patched):
+def registration_and_touch(launcher):
     if not SOURCE.exists():
         raise AssertionError("No passive Companion workspace observer is wired yet")
-
-    launcher = (patched / "Launcher.java").read_text()
 
     def method(signature):
         start = launcher.index(signature)
@@ -91,8 +91,14 @@ def main(patched):
     registration_probe = Path(__file__).with_name("LauncherCompanionRegistrationProbe.java.in").read_text()
     registration_probe = registration_probe.replace(
         "$POPULATE", method("protected void populateCustomContentContainer()"))
-    registration_probe = registration_probe.replace(
-        "$REGISTER", method("public boolean setCompanionWorkspaceTouchObserver("))
+    for marker, signature in (
+        ("$RECONCILE", "private void reconcileOptionalCompanion()"),
+        ("$RETIRE", "private void retireOptionalCompanion()"),
+        ("$ACTION", "private void updateOptionalCompanionAction()"),
+        ("$CHANGE", "private void changeOptionalCompanion("),
+        ("$REGISTER", "public boolean setCompanionWorkspaceTouchObserver("),
+    ):
+        registration_probe = registration_probe.replace(marker, method(signature))
 
     with tempfile.TemporaryDirectory(prefix="mimikko-companion-workspace-") as parent:
         parent = Path(parent)
@@ -118,6 +124,53 @@ def main(patched):
         subprocess.run(["java", "-cp", str(parent),
                         "com.android.launcher3.LauncherCompanionRegistrationProbe"], check=True)
 
+def parse_native_sources(patched):
+    # Check the entire generated files with their original context. Extracting individual methods
+    # for the host behavior probe must not hide a stray brace or another native syntax error.
+    with tempfile.TemporaryDirectory(prefix="mimikko-native-parse-") as temp:
+        scanner = Path(temp) / "ParseNativeLauncher.java"
+        scanner.write_text(r"""
+import com.sun.source.util.JavacTask;
+import java.nio.file.Path;
+import java.util.Arrays;
+import javax.tools.Diagnostic;
+import javax.tools.DiagnosticCollector;
+import javax.tools.JavaFileObject;
+import javax.tools.ToolProvider;
+
+class ParseNativeLauncher {
+    public static void main(String[] args) throws Exception {
+        var compiler = ToolProvider.getSystemJavaCompiler();
+        var messages = new DiagnosticCollector<JavaFileObject>();
+        try (var files = compiler.getStandardFileManager(messages, null, null)) {
+            var sources = files.getJavaFileObjectsFromPaths(Arrays.stream(args).map(Path::of).toList());
+            var task = (JavacTask) compiler.getTask(null, files, messages,
+                    Arrays.asList("-proc:none", "-source", "8", "-Xlint:-options"), null, sources);
+            for (var unit : task.parse()) {
+                if (unit.getTypeDecls().isEmpty()) {
+                    throw new AssertionError("Native source did not contain a parsed type");
+                }
+            }
+        }
+        for (var message : messages.getDiagnostics()) {
+            if (message.getKind() == Diagnostic.Kind.ERROR) {
+                System.err.println(message);
+                throw new AssertionError("Native Launcher3 syntax error");
+            }
+        }
+    }
+}
+""", encoding="utf-8")
+        subprocess.run(["java", str(scanner), *(str(patched / name) for name in (
+            "Launcher.java", "CellLayout.java", "Workspace.java"
+        ))], check=True)
+    print("WorkspaceCompanionTouchProbe: full generated native syntax parsed")
+
+
+def main(patched):
+    parse_native_sources(patched)
+    launcher = (patched / "Launcher.java").read_text()
+    registration_and_touch(launcher)
     cell = (patched / "CellLayout.java").read_text()
     workspace = (patched / "Workspace.java").read_text()
     entry = launcher.split("public boolean dispatchTouchEvent(MotionEvent ev)", 1)[1].split("\n    }", 1)[0]
@@ -142,13 +195,15 @@ def main(patched):
                       "private void setState(State state)"):
         assert "cancelCompanionWorkspaceTouch();" in body(launcher, signature), signature
     rebind = body(launcher, "public void startBinding()")
-    assert rebind.index("mCompanionTouch.setObserver(null, null);") < rebind.index("mHomeCompanion.dispose();")
-    owner = body(launcher, "void populateCustomContentContainer()")
+    assert rebind.index("retireOptionalCompanion();") < rebind.index("mHomeServices.dispose();")
+    owner = body(launcher, "void reconcileOptionalCompanion()")
+    retire = body(launcher, "void retireOptionalCompanion()")
+    assert retire.index("mCompanionTouch.setObserver(null, null);") < retire.index("old.dispose();")
     assert owner.index("new HomeCompanion(this, (owner, input)") < owner.index("page.bindUnderlay(")
     assert "setCompanionWorkspaceTouchObserver(owner, input == null ? null" in owner
     assert "input.observe(local);" in owner and "input.cancel();" in owner
     destroy = body(launcher, "public void onDestroy()")
-    assert destroy.index("mCompanionTouch.setObserver(null, null);") < destroy.index("mHomeCompanion.dispose();")
+    assert destroy.index("retireOptionalCompanion();") < destroy.index("mHomeServices.dispose();")
     classic_home = (ROOT / "app/src/main/java/org/mimikko/launcher/companion/HomeCompanion.java").read_text()
     accepts = body(classic_home, "private boolean acceptsInput(")
     assert "isPreparedOriginal()" in accepts and "owner.trial == null" in accepts

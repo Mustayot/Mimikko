@@ -26,7 +26,7 @@ import java.util.function.BooleanSupplier;
 final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private final Context context;
     private final View servicePage;
-    private final ClassicWardrobeEntry wardrobe;
+    private ClassicWardrobeEntry wardrobe;
     private final BooleanSupplier foregroundReset;
     private ClassicWardrobeEntry.Owner appearance;
     private ViewTreeObserver menuTree;
@@ -222,12 +222,14 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     }
 
     private void openAppearance(AlertDialog parent, View row, ClassicWardrobeEntry.Row choice) {
+        ClassicWardrobeEntry route = wardrobe;
+        if (route == null) return;
         ClassicWardrobeEntry.Owner owner = new ClassicWardrobeEntry.Owner() {
             @Override public View source() { return row; }
 
             @Override public boolean current() {
-                return interactiveParent(parent) && originalSource() && wardrobe.offersAppearanceActions(choice)
-                        && row.isAttachedToWindow();
+                return wardrobe == route && interactiveParent(parent) && originalSource()
+                        && route.offersAppearanceActions(choice) && row.isAttachedToWindow();
             }
 
             @Override public boolean leaveForApply() {
@@ -237,9 +239,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
             }
         };
         if (owner.current() && row.hasWindowFocus()
-                && wardrobe.openAppearance(choice, owner)) {
+                && route.openAppearance(choice, owner)) {
             if (owner.current()) appearance = owner;
-            else wardrobe.closeAppearance(owner);
+            else route.closeAppearance(owner);
         }
     }
 
@@ -372,6 +374,13 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
     @Override public void onViewDetachedFromWindow(View view) {
         close(); // The same service page can reattach, but never reopens its old dialogs.
+    }
+
+    void setWardrobe(ClassicWardrobeEntry next) {
+        if (disposed || wardrobe == next) return;
+        // Close with the old owner before publishing the replacement.
+        close();
+        wardrobe = next;
     }
 
     void dispose() {

@@ -407,6 +407,10 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         }
     }
 
+    void setWardrobe(ClassicWardrobeEntry next) {
+        if (!disposed) myAssistant.setWardrobe(next);
+    }
+
     void dispose() {
         disposed = true;
         controls.removeOnAttachStateChangeListener(editorOwner);

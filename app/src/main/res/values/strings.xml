@@ -109,6 +109,8 @@
     <string name="overview_hide">Hide apps</string>
     <string name="overview_widgets">Widgets</string>
     <string name="overview_check_in">Check-in</string>
+    <string name="overview_companion_add">Add Companion</string>
+    <string name="overview_companion_remove">Remove Companion</string>
     <string name="overview_home_set">Set as Home</string>
     <string name="overview_home_current">Home screen</string>
     <string name="menu_title">Quick menu</string>

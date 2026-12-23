@@ -14,8 +14,6 @@ import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
-import org.mimikko.launcher.assistant.ServiceCards;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -33,7 +31,6 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     private final Launcher launcher;
     private final Workspace workspace;
-    private final ServiceCards cards;
     private final SharedPreferences settings;
     final ClassicReturnInput returnInput;
     private final CompanionPanel panel;
@@ -66,9 +63,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private WorkspaceInput geometryInput;
     private boolean disposed;
 
-    public HomeCompanion(Context context) { this(context, null); }
-
-    public HomeCompanion(Context context, TouchRegistration touchRegistration) {
+    public HomeCompanion(Context context, TouchRegistration touchRegistration,
+            View settingsControls, View fixtureControls) {
         super(context);
         setId(R.id.classic_home_companion);
         setSaveEnabled(false);
@@ -77,14 +73,12 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         workspace = launcher.getWorkspace();
         settings = CompanionVoiceControls.preferences(launcher);
         returnInput = new ClassicReturnInput(settings);
-        View controls = launcher.getLayoutInflater().inflate(R.layout.home_services, this, false);
-        controls.setSaveFromParentEnabled(false); // Preferences, not stale hierarchy snapshots.
-        panel = new CompanionPanel(this, controls);
-        controls.findViewById(R.id.bird_missing_clip).setVisibility(BuildConfig.COMPANION_FIXTURE ? VISIBLE : GONE);
-        CheckBox voice = controls.findViewById(R.id.bird_mute);
-        CheckBox touchVoice = controls.findViewById(R.id.bird_touch_voice);
-        CheckBox show = controls.findViewById(R.id.companion_show_character);
-        CheckBox touch = controls.findViewById(R.id.companion_touch_character);
+        panel = new CompanionPanel(this, fixtureControls);
+        fixtureControls.findViewById(R.id.bird_missing_clip).setVisibility(BuildConfig.COMPANION_FIXTURE ? VISIBLE : GONE);
+        CheckBox voice = fixtureControls.findViewById(R.id.bird_mute);
+        CheckBox touchVoice = fixtureControls.findViewById(R.id.bird_touch_voice);
+        CheckBox show = settingsControls.findViewById(R.id.companion_show_character);
+        CheckBox touch = settingsControls.findViewById(R.id.companion_touch_character);
         CheckBox shakeVoice = addActivityVoiceRow(touch, R.layout.classic_shake_voice);
         CheckBox batteryVoice = addActivityVoiceRow(shakeVoice == null ? touch : shakeVoice,
                 R.layout.classic_battery_voice);
@@ -92,7 +86,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 this::showActivityVoice, () -> !disposed && isAttachedToWindow(), this::refreshFigureVoice);
         displayControls = new CompanionDisplayControls(settings, show, touch,
                 () -> !disposed && isAttachedToWindow(), this::displayPolicyChanged);
-        CheckBox omit = controls.findViewById(R.id.bird_omit);
+        CheckBox omit = fixtureControls.findViewById(R.id.bird_omit);
         omit.setVisibility(BuildConfig.COMPANION_FIXTURE ? VISIBLE : GONE);
         omit.setChecked(BuildConfig.COMPANION_FIXTURE && settings.getBoolean(OMIT, false));
         omit.setOnCheckedChangeListener((button, checked) -> {
@@ -108,9 +102,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             bindFigure(!checked);
             if (!checked) prepareClassic();
         });
-        cards = new ServiceCards(launcher, controls, this);
-        controls.findViewById(R.id.bird_return).setOnClickListener(v -> showPage(HomePages.COMPANION));
-        launcher.addToCustomContentPage(controls, null, launcher.getString(R.string.service_title));
+        fixtureControls.findViewById(R.id.bird_return).setOnClickListener(v -> showPage(HomePages.COMPANION));
         bindFigure(!omit.isChecked());
         panel.start();
     }
@@ -1234,10 +1226,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     public void setResumed(boolean value) {
         returnInput.setResumed(value);
         resumed = value;
-        if (value) {
-            if (geometryPreview != null && desktopHidesFigure()) stopGeometryPreview();
-            cards.refreshWeather();
-        }
+        if (value && geometryPreview != null && desktopHidesFigure()) stopGeometryPreview();
         if (!value) {
             wardrobeDialogRevision++;
             wardrobeOrigin = null;
@@ -1473,16 +1462,16 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     public void dispose() {
+        if (disposed) return;
+        disposed = true;
         panel.dispose();
         stop();
-        disposed = true;
         cancelStartup();
         cancelPreparation();
         cancelWardrobe();
         displayControls.detach();
         voiceControls.detach();
         detachClassic();
-        cards.dispose();
         if (figure != null) figure.dispose();
         if (isAttachedToWindow()) getViewTreeObserver().removeOnPreDrawListener(this);
     }

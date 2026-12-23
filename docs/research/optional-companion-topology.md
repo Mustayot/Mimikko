@@ -62,7 +62,13 @@ the parked screen, any of its cells, or losing Services. It does not test actual
 
 The non-activated integration connects the provider reservation fence, persisted typed role and
 fallback, model/view projection, fresh native bind tickets and pending-result destination fence.
-The ordinary auto-placement path admits a new screen and its favorite in one SQLite transaction;
+With the interlock off, ordinary overflow placement appends to the same mutable rank list that
+the legacy writer publishes. The [host regression](../../tests/ci/test_workspace_ordinary_allocation.py)
+checks that the next ordinary ID can be 1000 and that both favorites still join to ranked screens
+after a SQLite reopen. Pass the materialized pinned `model/AddWorkspaceItemsTask.java` to the test
+script to include native free-space search. The typed path works on a separate ordinary-only list
+so filling it cannot mutate the durable parked role.
+The typed ordinary auto-placement path admits a new screen and its favorite in one SQLite transaction;
 ordinary rank publication avoids the old table replacement for a typed record; ordinary remove
 and prune check committed role/default Home inside the same deletion transaction. The joined
 backup adapter reads this same marker and rank in the caller's snapshot and preserves the v1/v2

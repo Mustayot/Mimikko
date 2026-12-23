@@ -158,9 +158,10 @@ public final class CompanionTopologyRuntime {
         }
     }
 
-    /** Only ordinary pages are auto-placement destinations when the role has its own typed row. */
-    public static ArrayList<Long> ordinaryPlacementOrder(Binding binding, List<Long> modelOrder) {
-        if (binding == null) return new ArrayList<>(modelOrder);
+    /** The legacy caller publishes this same mutable rank list after allocating overflow screens.
+     * A typed caller instead places into a separate list so the durable parked role stays intact. */
+    public static ArrayList<Long> ordinaryPlacementOrder(Binding binding, ArrayList<Long> modelOrder) {
+        if (binding == null) return modelOrder;
         if (!binding.matchesOrder(modelOrder)) return null;
         ArrayList<Long> ordinary = new ArrayList<>(modelOrder);
         ordinary.remove(Long.valueOf(CompanionPageTopology.COMPANION));

@@ -216,7 +216,11 @@ final class ClassicRoleChooserProbe {
     }
 
     static final class ClassicWardrobeStatus { static final class Attempt {} }
-    static final class HomePages { static final int COMPANION = 0; }
+    static final class Launcher {
+        final long roleScreen;
+        Launcher(long roleScreen) { this.roleScreen = roleScreen; }
+        long companionScreenId() { return roleScreen; }
+    }
     static class ClassicAttachment {
         ClassicReadiness.Snapshot snapshot;
         boolean released;
@@ -239,6 +243,7 @@ final class ClassicRoleChooserProbe {
         int errors, navigations, attached;
         Runnable duringAttach = () -> {}, duringLeave = () -> {};
         final Workspace workspace = new Workspace();
+        final Launcher launcher;
         static final class Workspace { int current = 2; int getCurrentPage() { return current; } }
         final class Origin implements Owner {
             final View source = new View();
@@ -255,7 +260,9 @@ final class ClassicRoleChooserProbe {
                 return true;
             }
         }
-        HomeSwitch(ClassicWardrobe.Binding binding) {
+        HomeSwitch(ClassicWardrobe.Binding binding) { this(binding, 0L); }
+        HomeSwitch(ClassicWardrobe.Binding binding, long roleScreen) {
+            launcher = new Launcher(roleScreen);
             base = new ClassicReadiness.Snapshot(binding);
             classic = new ClassicAttachment(base);
         }
@@ -266,8 +273,8 @@ final class ClassicRoleChooserProbe {
                     && hasClassicWardrobe() && (wardrobeOrigin == null || wardrobeOrigin.current());
         }
         void cancelPreparation(ClassicWardrobeStatus.Attempt ticket, boolean retry) {}
-        void showPage(int page) {
-            check(page == HomePages.COMPANION, "unexpected route");
+        void showPage(long page) {
+            check(page == launcher.roleScreen, "unexpected route");
             navigations++;
         }
         void invalidate() {}
@@ -285,13 +292,13 @@ final class ClassicRoleChooserProbe {
         $HOME_SWITCH
     }
 
-    static void ownedRolePreparation() throws IOException {
+    static void ownedRolePreparation(long roleScreen) throws IOException {
         ClassicWardrobe.Role first=role("first","First"), second=role("second","Second"),
                 third=role("third","Third");
         Disk disk=new Disk();
         ClassicWardrobe.Binding binding=new ClassicWardrobe.Roster(Arrays.asList(first,second,third))
                 .loadSelected(disk);
-        HomeSwitch owner=new HomeSwitch(binding);
+        HomeSwitch owner=new HomeSwitch(binding, roleScreen);
         owner.open();
         AlertDialog chooser=owner.wardrobeDialog;
         Button chooseSecond=choose(chooser,1), chooseThird=choose(chooser,2);
@@ -546,7 +553,8 @@ final class ClassicRoleChooserProbe {
     public static void main(String[] args) throws IOException {
         unavailableInactiveRecord();
         roleFailureFeedbackOwnership();
-        ownedRolePreparation();
+        ownedRolePreparation(0L);
+        ownedRolePreparation(1000L);
         Context ctx=new Context();
         Disk disk=new Disk();
         ClassicWardrobe.Role active=role("active","Zeta"), second=role("second","Alpha"), third=role("third","Alpha");

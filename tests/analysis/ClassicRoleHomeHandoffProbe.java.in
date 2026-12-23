@@ -14,7 +14,14 @@ final class ClassicRoleHomeHandoffProbe {
 
     static final int VISIBLE=1, GONE=2;
     enum Row { ASSISTANT }
-    static class HomePages { static final int COMPANION=1; }
+    static class Launcher {
+        final long roleScreen;
+        Launcher(long roleScreen) { this.roleScreen = roleScreen; }
+        long companionScreenId() { return roleScreen; }
+    }
+    final Launcher launcher;
+    long requestedScreen = -1;
+    ClassicRoleHomeHandoffProbe(long roleScreen) { launcher = new Launcher(roleScreen); }
     static class Context { int getText(int id) { return id; } }
     static class View {
         boolean attached = true, windowFocused = true;
@@ -96,7 +103,7 @@ final class ClassicRoleHomeHandoffProbe {
     }
     void prepareClassic(AlertDialog owner) { preparations++; }
     void showClassicWardrobeChoices(Row row) { opened++; }
-    void showPage(int page) { workspace.page = page; navigations++; }
+    void showPage(long screen) { requestedScreen = screen; workspace.page = 1; navigations++; }
     void invalidate() { invalidations++; }
 
     // ACTUAL_HOME_AND_STATUS
@@ -123,7 +130,14 @@ final class ClassicRoleHomeHandoffProbe {
     }
 
     public static void main(String[] args) {
-        ClassicRoleHomeHandoffProbe home = new ClassicRoleHomeHandoffProbe();
+        run(0L);
+        run(1000L);
+    }
+
+    static void run(long roleScreen) {
+        ClassicReadiness.configured = false;
+        ClassicReadiness.current = null;
+        ClassicRoleHomeHandoffProbe home = new ClassicRoleHomeHandoffProbe(roleScreen);
         AlertDialog dialog = home.dialog();
         home.expect(R.string.classic_wardrobe_unconfigured, 0);
         home.wardrobeStatusAction(dialog, Row.ASSISTANT, dialog.button);
@@ -167,7 +181,7 @@ final class ClassicRoleHomeHandoffProbe {
         home.wardrobeStatusAction(dialog, Row.ASSISTANT, new Button());
         check(home.navigations == 0 && dialog.shown && dialog.dismissed == 0, "foreign button navigated Home");
         home.wardrobeStatusAction(dialog, Row.ASSISTANT, dialog.button);
-        check(home.navigations == 1 && dialog.dismissed == 1 && home.invalidations == 1
+        check(home.navigations == 1 && home.requestedScreen == roleScreen && dialog.dismissed == 1 && home.invalidations == 1
                 && !home.classicMounted && home.opened == 0, "hand off must not claim first frame or open chooser");
         home.wardrobeStatusAction(dialog, Row.ASSISTANT, dialog.button);
         check(home.navigations == 1, "old button navigated twice");

@@ -27,6 +27,9 @@ DOUBLES = {
             public Intent launched;
             public boolean finishing, destroyed;
             public int layout, enter, leave, transitionCount;
+            public final android.view.Window window = new android.view.Window();
+            public boolean missingWindow;
+            public android.view.Window getWindow() { return missingWindow ? null : window; }
             public static final int OVERRIDE_TRANSITION_OPEN=0, OVERRIDE_TRANSITION_CLOSE=1;
             public static int openedEnter, openedLeave, closedEnter, closedLeave;
             private Intent intent = new Intent(this, Object.class);
@@ -46,7 +49,7 @@ DOUBLES = {
             protected void onStop() {}
             protected void onDestroy() { destroyed = true; }
             public void onWindowFocusChanged(boolean focused) {}
-            public void setContentView(int resource) { layout = resource; }
+            public void setContentView(int resource) { layout = resource; window.installedContent = true; }
             @SuppressWarnings("unchecked")
             public <T extends View> T findViewById(int resource) {
                 return (T) views.computeIfAbsent(resource, k ->
@@ -101,13 +104,51 @@ DOUBLES = {
     "Bundle.java": """package android.os; public class Bundle { }""",
     "android/R.java": """package android; public final class R {
         public static class attr { public static final int state_pressed = 1; }
+        public static class color { public static final int transparent = 0x0106000d; }
     }""",
+    "WindowManager.java": """package android.view;
+        public interface WindowManager {
+            class LayoutParams {
+                public static final int FLAG_SHOW_WALLPAPER = 0x00100000;
+                public int flags = 0x00800000;
+                public static boolean acceptsTouchOptOut = true;
+                private boolean wallpaperTouch = true;
+                public int copyFrom(LayoutParams current) {
+                    flags = current.flags;
+                    wallpaperTouch = current.wallpaperTouch;
+                    return 0;
+                }
+                public void setWallpaperTouchEventsEnabled(boolean enable) {
+                    if (android.os.Build.VERSION.SDK_INT < 34) throw new AssertionError("old API");
+                    if (acceptsTouchOptOut) wallpaperTouch = enable;
+                }
+                public boolean areWallpaperTouchEventsEnabled() { return wallpaperTouch; }
+            }
+        }""",
+    "Window.java": """package android.view;
+        public class Window {
+            private WindowManager.LayoutParams params = new WindowManager.LayoutParams();
+            public boolean installedContent;
+            public int background, updates;
+            public WindowManager.LayoutParams getAttributes() { return params; }
+            public void setAttributes(WindowManager.LayoutParams input) {
+                if (installedContent || input.areWallpaperTouchEventsEnabled())
+                    throw new AssertionError("unsafe wallpaper/input publication");
+                params = input;
+                updates++;
+            }
+            public void setBackgroundDrawableResource(int resource) {
+                if (installedContent || updates != 1) throw new AssertionError("unsafe transparent decor");
+                background = resource;
+            }
+        }""",
     "View.java": """package android.view;
         import android.content.res.ColorStateList;
         public class View {
             public interface Click { void click(View source); }
             public boolean attached = true, shown = true, focus = true, enabled = true;
-            public int normal, pressed;
+            public int normal, pressed, background;
+            public void setBackgroundResource(int resource) { background = resource; }
             public CharSequence description;
             private Click click;
             public boolean isAttachedToWindow() {return attached;}
@@ -171,6 +212,24 @@ class FloatingAssistantEntryTest(unittest.TestCase):
         self.assertEqual(items["android:textSize"], "11sp")
         self.assertEqual(items["android:minWidth"], "48dp")
         self.assertEqual(items["android:minHeight"], "48dp")
+
+    def test_donor_wallpaper_and_no_content_acquisition(self):
+        donor_manifest = ElementTree.parse(ROOT / "archived/decoded/AndroidManifest.xml").getroot()
+        donor_page = next(node for node in donor_manifest.findall("./application/activity")
+                          if node.attrib[A + "name"].endswith(".ServantPageActivity"))
+        donor_styles = ElementTree.parse(ROOT / "archived/decoded/res/values/styles.xml").getroot()
+        donor_theme = donor_styles.find(f"./style[@name='{donor_page.attrib[A + 'theme'].split('/')[-1]}']")
+        self.assertEqual(donor_theme.find("./item[@name='android:windowShowWallpaper']").text, "true")
+        self.assertEqual(donor_theme.find("./item[@name='android:windowBackground']").text,
+                         "@android:color/transparent")
+        manifest = APP / "AndroidManifest.xml"
+        self.assert_single_same_task_page(manifest)
+        self.assertEqual(self.page_manifest(manifest)[0].attrib[A + "theme"],
+                         "@android:style/Theme.Material.Light.NoActionBar")
+        source = PAGE_JAVA.read_text()
+        for path in ("WallpaperManager", "getWallpaperFile", "Bitmap", "ContentResolver",
+                     "FLAG_NOT_TOUCHABLE", "FLAG_NOT_FOCUSABLE", "FLAG_NOT_TOUCH_MODAL"):
+            self.assertNotIn(path, source)
 
     def test_donor_foreground_surface_and_transition_pairs(self):
         scene = ElementTree.parse(APP / "res/layout/floating_assistant_page.xml").getroot()

@@ -7,6 +7,8 @@ import android.content.res.ColorStateList;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
@@ -45,11 +47,13 @@ public final class ServantProxyActivity extends Activity {
         } else {
             overridePendingTransition(R.anim.servant_page_open_enter, R.anim.servant_page_open_exit);
         }
+        boolean wallpaperBackdrop = showWallpaperBackdrop();
         setContentView(R.layout.floating_assistant_page);
         offer = getIntent().getStringExtra(FOREGROUND);
         FrameLayout stage = findViewById(R.id.floating_assistant_character);
-        foreground = new ClassicForeground(this, stage,
-                findViewById(R.id.floating_assistant_unavailable), offer);
+        View unavailable = findViewById(R.id.floating_assistant_unavailable);
+        if (wallpaperBackdrop) unavailable.setBackgroundResource(R.drawable.assistant_wallpaper_notice);
+        foreground = new ClassicForeground(this, stage, unavailable, offer);
         assistant = new MyAssistantWorkspaceEntry(this);
         View surface = findViewById(R.id.floating_assistant_surface);
         action(R.id.floating_assistant_mine, 0xffff8194,
@@ -66,6 +70,22 @@ public final class ServantProxyActivity extends Activity {
             finish();
             return true;
         });
+    }
+
+    private boolean showWallpaperBackdrop() {
+        // Before API 34 a wallpaper window can duplicate touch to another app's live wallpaper.
+        if (Build.VERSION.SDK_INT < 34) return false;
+        Window window = getWindow();
+        if (window == null) return false;
+        WindowManager.LayoutParams attributes = new WindowManager.LayoutParams();
+        attributes.copyFrom(window.getAttributes());
+        attributes.setWallpaperTouchEventsEnabled(false);
+        if (attributes.areWallpaperTouchEventsEnabled()) return false;
+        // Publish the flag and disabled wallpaper input together, before installing the decor.
+        attributes.flags |= WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER;
+        window.setAttributes(attributes);
+        window.setBackgroundDrawableResource(android.R.color.transparent);
+        return true;
     }
 
     @Override protected void onStart() {

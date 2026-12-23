@@ -40,7 +40,12 @@ MOTION = r"""
         b result = new b();
         Map<String, Integer> in = new HashMap<>(), out = new HashMap<>();
         String text = new String(data, java.nio.charset.StandardCharsets.UTF_8);
-        for (String row : text.split("[\\r\\n]+")) {
+        for (String rawRow : text.split("[\\r\\n]+")) {
+            // The DEX scanner passes ASCII indentation before classifying the row.
+            int start = 0;
+            while (start < rawRow.length()
+                    && (rawRow.charAt(start) == ' ' || rawRow.charAt(start) == '\t')) start++;
+            String row = rawRow.substring(start);
             if (row.isEmpty() || row.startsWith("#")) continue;
             int split = row.indexOf('=');
             if (split < 1) continue;
@@ -48,8 +53,7 @@ MOTION = r"""
             String values = row.substring(split + 1).trim();
             if (key.startsWith("$")) {
                 if (!key.equals("$fps") && !key.startsWith("$fade")) continue;
-                float n = Float.parseFloat(values);
-                if (!Float.isFinite(n) || n < 0) throw new IllegalArgumentException("Motion header");
+                float n = lastMotionHeaderValue(values);
                 if (key.equals("$fps") && n > 5 && n < 121) result.h = n;
                 if (key.equals("$fadein")) result.a = (int) n;
                 if (key.equals("$fadeout")) result.b = (int) n;
@@ -83,6 +87,21 @@ MOTION = r"""
         in.forEach(result::a);
         out.forEach(result::K);
         return result;
+    }
+
+    private static float lastMotionHeaderValue(String values) {
+        // L3 walks to the end of a metadata row, retaining the last number.
+        float last = Float.NaN;
+        for (String value : values.split("[, \\t]+")) {
+            if (value.isEmpty()) continue;
+            float number = Float.parseFloat(value);
+            if (!Float.isFinite(number) || number < 0) {
+                throw new IllegalArgumentException("Motion header");
+            }
+            last = number;
+        }
+        if (!Float.isFinite(last)) throw new IllegalArgumentException("Missing motion header value");
+        return last;
     }
 
 """

@@ -109,9 +109,27 @@ public final class Probe {
                         + "\\nbody=.1,.2,.3,.4,.5,.6,.7,.8"; break;
                 case "tap": data = "VISIBLE:coat=.9,.9,.9,.9,.9,.9,.9,.9\\nbody=.1,.2,.3,.4,.5,.6,.7,.8"; break;
                 case "line": data = "mouth=0,.25,.5,.75,.5,.25,0,0"; break;
+                case "indented":
+                    return bytes("  \\t# hidden=1\\r\\n\\t$fps=10\\r\\n"
+                            + " \\t$fadein:PARAM_EXACT=0\\r\\n"
+                            + "  PARAM_EXACT=.1,.3,.5\\r\\n\\tVISIBLE:coat=.2,.6,.9\\r\\n"
+                            + "\\tLAYOUT:X=1,2,3\\r\\n");
+                case "header-list":
+                    return bytes("$fps=15 , 10\\n$fadein:PARAM_EXACT=120,\\t0\\n"
+                            + "PARAM_EXACT=.1,.3,.5\\nVISIBLE:coat=.2,.6,.9\\nLAYOUT:X=1,2,3");
+                case "invalid-header":
+                    return bytes("\\t$fps=10,NaN\\n\\tPARAM_EXACT=.1,.3");
+                case "invalid-header-prefix":
+                    return bytes("$fps=Infinity,10\\nPARAM_EXACT=.1,.3");
+                case "invalid-curve":
+                    return bytes("\\t$fps=10\\n\\tPARAM_EXACT=.1,Infinity");
                 default: throw new IOException();
             }
-            return new ByteArrayInputStream(("$fps=10\\n" + data).getBytes(StandardCharsets.UTF_8));
+            return bytes("$fps=10\\n" + data);
+        }
+
+        private static InputStream bytes(String data) {
+            return new ByteArrayInputStream(data.getBytes(StandardCharsets.UTF_8));
         }
     }
 
@@ -137,7 +155,37 @@ public final class Probe {
         check(Math.abs(value - expected) < .00001f, name + ": " + value);
     }
 
+    private static void originalTextRows(String key, boolean onLip) {
+        Probe probe = new Probe();
+        if (onLip) probe.lip(key, 2000);
+        else probe.body(key, 150, 0, 2000);
+        check(probe.model.writes == 0, "Parsing sampled on motion enqueue");
+        probe.draw(2050);
+        near(probe.model.get("PARAM_EXACT"), .2f, key + ": exact 10fps sample, lip=" + onLip);
+        near(probe.model.get("VISIBLE:coat"), .2f, key + ": original discrete part visibility");
+        check(probe.model.writes == 2 && probe.model.get("X") == 0f,
+                "A comment, header, or excluded layout row was sampled");
+        probe.draw(2100);
+        near(probe.model.get("PARAM_EXACT"), .3f, key + ": next authored sample");
+        near(probe.model.get("VISIBLE:coat"), .6f, key + ": next discrete part visibility");
+    }
+
     public static void main(String[] arguments) {
+        originalTextRows("indented", false);
+        originalTextRows("indented", true);
+        originalTextRows("header-list", false);
+        originalTextRows("header-list", true);
+        for (String key : new String[]{"invalid-header", "invalid-header-prefix", "invalid-curve"}) {
+            Probe invalid = new Probe();
+            try {
+                invalid.body(key, 0, 0, 2000);
+                throw new AssertionError("Malformed MTN text parsed: " + key);
+            } catch (IllegalArgumentException expected) {
+                check(invalid.model.writes == 0, "Malformed MTN wrote into the model");
+            }
+        }
+        System.out.println("PASS: original MTN indented and final-scalar headers, body/lip samples, invalid rows");
+
         Probe live = new Probe();
         live.body("idle", 100, 400, 1000);
         check(live.model.writes == 0, "Enqueue sampled the idle pose before a draw");

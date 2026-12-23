@@ -170,9 +170,8 @@ or flick is armed. A one-finger MOVE by the surviving pointer follows
 that finger again. As in [TouchManager.A and h](../../reference/source/def/TouchManager.java#L57),
 this resets the previous separation. A new second finger may then join the
 same stream: keep the look point, seed the next distance on MOVE and
-adjust from the saved view. A new pair without an intervening one-finger
-MOVE is declined rather than guessing at a stale separation. This is a
-provisional difference from L3. A cancelled second adjustment returns to
+adjust from the saved view. A pair that rejoins before that single-finger
+MOVE instead [retains the previous pair's samples](#replacing-one-finger-during-a-pinch). A cancelled second adjustment returns to
 the first saved pose.
 
 The workstream branch covers the direct input owner. Managed Home also
@@ -200,3 +199,25 @@ cold reopen, lock during drag, reset under lock and after an outfit change.
 Check gaze and taps at the new position and confirm the old target misses.
 Device input, first-frame alignment, native persistence and the official
 2.7.6 comparison are NOT_RUN.
+
+## Replacing one finger during a pinch
+
+**Provisional #11/#33, qualified Home and foreground role placement.**
+The [original view](../../reference/source/com/mimikko/live2d/view/Live2dView.java)
+does not send a pointer lift or a new pointer down to its
+[TouchManager](../../reference/source/def/TouchManager.java). The next two-finger
+MOVE therefore compares with the preceding pair's positions and separation. By
+contrast, an intervening single-finger MOVE resets the distance: the first MOVE
+of the new pair then establishes a fresh baseline without changing placement.
+
+Previously the immediate regrip canceled the entire candidate stroke. The
+current input owner retains the pair history only for the same live window,
+surviving finger and uninterrupted gesture. A final UP, cancellation, changed
+lock or retired window still discards it. The display-controls host runner
+compares the first new MOVE with the original TouchManager across both lifted
+fingers, both new-pointer slots, unchanged and reordered MOVE slots, and
+with/without the single-finger MOVE. It sends the same MOVE slots to both
+implementations and also checks ordinary placement without a regrip.
+Pointer IDs validate ownership, but only the current event's indexed slots
+enter the original placement math. This is a source/host input comparison,
+not Android touch or official 2.7.6 pixel, audio or original-role playback evidence.

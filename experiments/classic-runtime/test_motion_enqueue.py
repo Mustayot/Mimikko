@@ -117,6 +117,17 @@ public final class Probe {
                 case "header-list":
                     return bytes("$fps=15 , 10\\n$fadein:PARAM_EXACT=120,\\t0\\n"
                             + "PARAM_EXACT=.1,.3,.5\\nVISIBLE:coat=.2,.6,.9\\nLAYOUT:X=1,2,3");
+                case "signed-fades":
+                    return bytes("$fps=10\\n$fps=30,-1\\n$fadein=100\\n$fadein=600,-1\\n"
+                            + "$fadeout=80\\n$fadeout=-2\\n"
+                            + "$fadein:inherited=-1\\n$fadeout:inherited=120,-1\\n"
+                            + "$fadein:inheritedIn=120,-1\\n$fadeout:inheritedIn=0\\n"
+                            + "$fadein:inheritedOut=0\\n$fadeout:inheritedOut=-3\\n"
+                            + "$fadein:instant=-.5\\n$fadeout:instant=0\\n"
+                            + "inherited=1,1,1,1\\ninheritedIn=1,1,1,1\\ninheritedOut=1,1,1,1\\n"
+                            + "instant=1,1,1,1\\nplain=1,1,1,1");
+                case "invalid-signed-header":
+                    return bytes("$fadeout:PARAM_EXACT=-Infinity,0\\nPARAM_EXACT=.1,.3");
                 case "invalid-header":
                     return bytes("\\t$fps=10,NaN\\n\\tPARAM_EXACT=.1,.3");
                 case "invalid-header-prefix":
@@ -170,12 +181,54 @@ public final class Probe {
         near(probe.model.get("VISIBLE:coat"), .6f, key + ": next discrete part visibility");
     }
 
-    public static void main(String[] arguments) {
+    private static void originalSignedFades() throws IOException {
+        Probe raw = new Probe();
+        try (InputStream input = raw.pack.open("signed-fades")) {
+            b clip = b.H(input);
+            check(clip.aLX() == 10f && clip.aLV() == 400 && clip.aLR() == 80,
+                    "Negative clip-wide metadata rewrote an earlier valid row");
+            ClassicMotionStart.enqueue(raw.body, clip, 2000);
+        } catch (IllegalArgumentException rejected) {
+            throw new AssertionError("Readable L3 signed fade metadata was rejected", rejected);
+        }
+        raw.draw(2050);
+        near(raw.model.get("inherited"), .5f, "Negative clip fade did not preserve the last valid fade-in");
+
+        Probe early = new Probe();
+        early.body("signed-fades", 200, 200, 2000);
+        check(early.model.writes == 0, "Signed fade performed work before the draw");
+        early.draw(2050);
+        near(early.model.get("plain"), .1464466f, "ordinary whole-motion fade");
+        near(early.model.get("inherited"), .1464466f, "both signed sides follow the ordinary fade");
+        near(early.model.get("inheritedIn"), 0f, "single inherited side uses donor's integer fallback");
+        near(early.model.get("inheritedOut"), 1f, "opposite zero override stays immediate");
+        near(early.model.get("instant"), 1f, "signed fractional value truncates toward zero");
+
+        Probe late = new Probe();
+        late.body("signed-fades", 200, 200, 2000);
+        late.draw(2300);
+        near(late.model.get("inherited"), .5f, "both inherited sides use the current tail weight");
+        near(late.model.get("inheritedIn"), 1f, "authored fade-out zero preserved");
+        near(late.model.get("inheritedOut"), 0f, "inherited out uses donor's integer fallback");
+
+        Probe lip = new Probe();
+        lip.lip("signed-fades", 2000);
+        check(lip.model.writes == 0, "Signed lip metadata made writes on enqueue");
+        lip.draw(2050);
+        near(lip.model.get("inherited"), 1f, "lip inherits its separate no-fade policy");
+        near(lip.model.get("inheritedIn"), 1f, "named lip fade-in fallback");
+        near(lip.model.get("inheritedOut"), 1f, "named lip fade-out fallback");
+        System.out.println("PASS: signed L3 global/parameter fades, body and lip");
+    }
+
+    public static void main(String[] arguments) throws IOException {
+        originalSignedFades();
         originalTextRows("indented", false);
         originalTextRows("indented", true);
         originalTextRows("header-list", false);
         originalTextRows("header-list", true);
-        for (String key : new String[]{"invalid-header", "invalid-header-prefix", "invalid-curve"}) {
+        for (String key : new String[]{"invalid-header", "invalid-header-prefix",
+                "invalid-signed-header", "invalid-curve"}) {
             Probe invalid = new Probe();
             try {
                 invalid.body(key, 0, 0, 2000);

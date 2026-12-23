@@ -16,4 +16,8 @@
     <string name="photo_album_open_photo">查看%1$s</string>
     <string name="photo_album_select_photo">选择%1$s</string>
     <string name="photo_album_deselect_photo">取消选择%1$s，已选第%2$d张</string>
+    <string name="photo_album_review_back">返回</string>
+    <string name="photo_album_review_position">%1$d / %2$d</string>
+    <string name="photo_album_review_done">完成（%1$d / %2$d）</string>
+    <string name="photo_album_review_limit">最多选择 %1$d 张</string>
 </resources>

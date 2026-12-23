@@ -55,8 +55,10 @@ MOTION = r"""
                 if (!key.equals("$fps") && !key.startsWith("$fade")) continue;
                 float n = lastMotionHeaderValue(values);
                 if (key.equals("$fps") && n > 5 && n < 121) result.h = n;
-                if (key.equals("$fadein")) result.a = (int) n;
-                if (key.equals("$fadeout")) result.b = (int) n;
+                // L3 ignores negative clip-wide fades, but stores signed parameter
+                // overrides; a negative parameter value inherits that clip-wide side.
+                if (key.equals("$fadein") && n >= 0) result.a = (int) n;
+                if (key.equals("$fadeout") && n >= 0) result.b = (int) n;
                 if (key.startsWith("$fadein:")) in.put(key.substring(8), (int) n);
                 if (key.startsWith("$fadeout:")) out.put(key.substring(9), (int) n);
                 continue;
@@ -95,7 +97,7 @@ MOTION = r"""
         for (String value : values.split("[, \\t]+")) {
             if (value.isEmpty()) continue;
             float number = Float.parseFloat(value);
-            if (!Float.isFinite(number) || number < 0) {
+            if (!Float.isFinite(number)) {
                 throw new IllegalArgumentException("Motion header");
             }
             last = number;

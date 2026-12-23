@@ -2,15 +2,22 @@ package com.android.launcher3;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.IOException;
 import java.util.List;
@@ -37,10 +44,11 @@ final class PhotoReviewDialog {
     private final List<Uri> sources;
     private final BiConsumer<Uri, Bitmap> use;
     private final Consumer<PhotoReviewDialog> dismissed;
-    private final AlertDialog dialog;
+    private final Dialog dialog;
+    private final AlertDialog useConfirmation;
     private final PhotoReviewImage preview;
-    private final TextView status;
-    private final Button previous, next;
+    private final TextView status, ordinal;
+    private final Button previous, next, albumBack, albumFinish;
     private final CheckBox checked;
     private final PhotoAlbumSelection.Preview<Uri> selection;
     private FutureTask<Void> task;
@@ -68,57 +76,116 @@ final class PhotoReviewDialog {
         this.sources = sources;
         this.use = use;
         this.dismissed = dismissed;
-        AlertDialog.Builder builder = new AlertDialog.Builder(owner);
-        Context context = builder.getContext();
-        LinearLayout body = new LinearLayout(context);
-        body.setOrientation(LinearLayout.VERTICAL);
-        int inset = Math.round(16 * context.getResources().getDisplayMetrics().density);
-        body.setPadding(inset, inset, inset, inset);
-        ScrollView scroll = new ScrollView(context);
-        scroll.addView(body);
-
-        status = new TextView(context);
-        body.addView(status);
-        preview = new PhotoReviewImage(context, this::turn);
-        preview.setContentDescription(owner.getText(R.string.photo_review_preview));
-        body.addView(preview, LinearLayout.LayoutParams.MATCH_PARENT, inset * 16);
-        LinearLayout controls = new LinearLayout(context);
-        body.addView(controls);
-        previous = step(controls, R.string.photo_review_previous, -1);
-        next = step(controls, R.string.photo_review_next, 1);
-
-        checked = selection == null ? null : new CheckBox(context);
-        if (checked != null) {
-            checked.setText(R.string.photo_album_preview_checked);
+        if (selection != null) {
+            useConfirmation = null;
+            dialog = new Dialog(owner, R.style.PhotoAlbumReviewPage);
+            Context context = dialog.getContext();
+            preview = new PhotoReviewImage(context, this::turn);
+            View page = View.inflate(context, R.layout.photo_album_review, null);
+            FrameLayout viewport = page.findViewById(R.id.photo_album_review_viewport);
+            viewport.addView(preview, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            ordinal = page.findViewById(R.id.photo_album_review_position);
+            status = page.findViewById(R.id.photo_album_review_status);
+            albumBack = page.findViewById(R.id.photo_album_review_back);
+            albumFinish = page.findViewById(R.id.photo_album_review_finish);
+            previous = page.findViewById(R.id.photo_album_review_previous);
+            next = page.findViewById(R.id.photo_album_review_next);
+            checked = page.findViewById(R.id.photo_album_review_checked);
+            albumBack.setOnClickListener(v -> {
+                if (ownsAlbumControl(v)) close();
+            });
+            albumFinish.setOnClickListener(v -> {
+                if (ownsAlbumControl(v)) confirm();
+            });
+            previous.setOnClickListener(v -> {
+                if (ownsAlbumControl(v)) turn(-1);
+            });
+            next.setOnClickListener(v -> {
+                if (ownsAlbumControl(v)) turn(1);
+            });
             checked.setOnClickListener(v -> {
                 Uri source = sources.get(position);
-                if (canReview() && candidate != null && selection.toggle(source)) {
+                if (!ownsAlbumControl(v)) {
+                    checked.setChecked(canReview() && selection.checked(source));
+                    return;
+                }
+                if (candidate != null && selection.toggle(source)) {
                     refreshSelectionControls();
-                } else if (canReview()) {
+                } else if (candidate != null && selection.available(source)
+                        && selection.count() >= selection.limit()) {
+                    refreshSelectionControls();
+                    Toast.makeText(owner, owner.getString(R.string.photo_album_review_limit, selection.limit()),
+                            Toast.LENGTH_SHORT).show();
+                } else {
                     load();
                 }
             });
-            body.addView(checked);
+            // AlertDialog's custom panel is wrap-content even with a full-size window.
+            int match = ViewGroup.LayoutParams.MATCH_PARENT;
+            dialog.setContentView(page, new ViewGroup.LayoutParams(match, match));
+            dialog.setCanceledOnTouchOutside(false);
+            Window window = dialog.getWindow();
+            window.setBackgroundDrawable(new ColorDrawable(owner.getColor(R.color.photo_crop_stage)));
+            window.setLayout(match, match);
+        } else {
+            AlertDialog.Builder builder = new AlertDialog.Builder(owner);
+            Context context = builder.getContext();
+            preview = new PhotoReviewImage(context, this::turn);
+            ordinal = null;
+            albumBack = null;
+            albumFinish = null;
+            checked = null;
+            LinearLayout body = new LinearLayout(context);
+            body.setOrientation(LinearLayout.VERTICAL);
+            int inset = Math.round(16 * context.getResources().getDisplayMetrics().density);
+            body.setPadding(inset, inset, inset, inset);
+            ScrollView scroll = new ScrollView(context);
+            scroll.addView(body);
+            status = new TextView(context);
+            body.addView(status);
+            body.addView(preview, LinearLayout.LayoutParams.MATCH_PARENT, inset * 16);
+            LinearLayout controls = new LinearLayout(context);
+            body.addView(controls);
+            previous = step(controls, R.string.photo_review_previous, -1);
+            next = step(controls, R.string.photo_review_next, 1);
+            useConfirmation = builder.setTitle(R.string.photo_review_title).setView(scroll)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.photo_review_use, null).create();
+            dialog = useConfirmation;
         }
-        dialog = builder.setTitle(R.string.photo_review_title).setView(scroll)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(selection == null ? R.string.photo_review_use : R.string.photo_album_finish, null)
-                .setOnDismissListener(ignored -> close())
-                .create();
+        preview.setContentDescription(owner.getText(R.string.photo_review_preview));
+        dialog.setOnDismissListener(ignored -> close());
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
 
     void show() {
         dialog.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> confirm());
-        if (selection != null) {
-            dialog.getWindow().getDecorView().getViewTreeObserver()
-                    .addOnWindowFocusChangeListener(focused -> {
-                        if (!owns()) return;
-                        if (focused) load(); else clearPage();
-                    });
+        if (useConfirmation != null) {
+            useConfirmation.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> confirm());
+        } else {
+            dialog.getWindow().getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(focused -> {
+                if (!owns()) return;
+                if (focused) load(); else coverAlbumPreview();
+            });
         }
-        if (canReview()) load(); else clearPage();
+        if (canReview()) load(); else if (selection != null) coverAlbumPreview();
+    }
+
+    private Button finishButton() {
+        return useConfirmation == null ? albumFinish : useConfirmation.getButton(AlertDialog.BUTTON_POSITIVE);
+    }
+
+    private boolean ownsAlbumControl(View control) {
+        return canReview() && control.isEnabled() && control.isAttachedToWindow() && control.hasWindowFocus();
+    }
+
+    private void coverAlbumPreview() {
+        clearPage();
+        ordinal.setText("");
+        status.setVisibility(View.GONE);
+        albumBack.setEnabled(false);
+        previous.setEnabled(false);
+        next.setEnabled(false);
     }
 
     private void turn(int delta) {
@@ -154,7 +221,7 @@ final class PhotoReviewDialog {
         if (checked != null) {
             checked.setChecked(false);
             checked.setEnabled(false);
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+            albumFinish.setEnabled(false);
         }
     }
 
@@ -163,10 +230,9 @@ final class PhotoReviewDialog {
         Uri source = sources.get(position);
         checked.setChecked(selection.checked(source));
         checked.setEnabled(candidate != null && selection.available(source));
-        Button done = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-        done.setText(owner.getString(R.string.photo_album_finish, selection.count()));
+        albumFinish.setText(owner.getString(R.string.photo_album_review_done, selection.count(), selection.limit()));
         // Original preview Finish remains actionable at zero; the album owns that feedback.
-        done.setEnabled(true);
+        albumFinish.setEnabled(true);
     }
 
     private void load() {
@@ -176,9 +242,14 @@ final class PhotoReviewDialog {
         candidate = null;
         preview.display(null);
         status.setText(owner.getString(R.string.photo_review_loading, position + 1, sources.size()));
+        if (selection != null) {
+            ordinal.setText(owner.getString(R.string.photo_album_review_position, position + 1, sources.size()));
+            status.setVisibility(View.VISIBLE);
+            albumBack.setEnabled(true);
+        }
         previous.setEnabled(position > 0);
         next.setEnabled(position + 1 < sources.size());
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        finishButton().setEnabled(false);
         refreshSelectionControls();
         PhotoReviewLoad load = new PhotoReviewLoad();
         loading = load;
@@ -208,7 +279,8 @@ final class PhotoReviewDialog {
         preview.display(candidate);
         status.setText(owner.getString(candidate == null ? R.string.photo_review_unavailable
                 : R.string.photo_review_position, position + 1, sources.size()));
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(candidate != null);
+        if (selection != null) status.setVisibility(candidate == null ? View.VISIBLE : View.GONE);
+        finishButton().setEnabled(candidate != null);
         refreshSelectionControls();
     }
 
@@ -223,6 +295,7 @@ final class PhotoReviewDialog {
                 }
                 refreshSelectionControls();
                 status.setText(R.string.photo_album_revoked);
+                status.setVisibility(View.VISIBLE);
                 return;
             }
             accepted = result == PhotoAlbumSelection.Preview.Finish.READY;

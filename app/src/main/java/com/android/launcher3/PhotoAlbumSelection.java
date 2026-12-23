@@ -101,6 +101,7 @@ final class PhotoAlbumSelection<T> {
         int start() { return start; }
         boolean checked(T item) { return active && album.order(item) != 0; }
         int count() { return active ? album.count() : 0; }
+        int limit() { return album.single ? 1 : album.sources.size(); }
         boolean available(T item) {
             return active && !album.closed && pages.contains(item) && granted.test(item);
         }

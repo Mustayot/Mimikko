@@ -341,6 +341,7 @@ final class BirthdayHandoffProbe {
         BirthdayPicker birthdayPicker;
         View next;
         boolean busy() { return blocked; }
+        void recoverHomeChoice() { throw new AssertionError("birthday unexpectedly requested Home"); }
         void cancelEmptyNameToast() {}
         void showPage(int direction) { birthdayPicker = null; shown++; }
         $ADVANCE

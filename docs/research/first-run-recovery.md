@@ -343,6 +343,33 @@ A local Gradle 8.11.1 script harness, Android 35 resource link and Java 8 source
 
 Android [requires a for-result launch](https://developer.android.com/reference/android/app/role/RoleManager#createRequestRoleIntent(java.lang.String)); [PermissionController](https://android.googlesource.com/platform/packages/modules/Permission/+/5e9f18aad4fd5167abadffd9d67fb90f90d45b3c/PermissionController/src/com/android/permissioncontroller/role/ui/RequestRoleActivity.java#72) uses the calling package. The guide waits for request 46, which Launcher3 consumes before touching widget or shortcut results. Success, refusal and Settings return release the pending state without assuming a grant. The next explicit Next reads the actual role. This corrects the earlier provisional launch, which did not request a result.
 
+### Recover from unavailable Android Home settings
+
+**PROVISIONAL M143.5 → M318, #40/#33.** L3 [M318's controller](../../reference/source/com/mimikko/mimikkoui/desktopresolver/guide/activity/a.java)
+builds ordered Select Mimikko and Return-to-Home instructions; the [builder](../../reference/source/def/GuideViewBuilder.java)
+renders them as two rows. Resource 0x7f1203e1 (a08) labels selection and
+0x7f120297 (ra) tells the user to return to the desktop. The original floating
+OEM surface and its delayed launch are not copied.
+
+If the explicit guide action cannot open either the native role request or
+Home settings, the candidate shows these steps in its own dialog instead of
+giving only a toast. If changing away from Mimikko, the steps name the other
+launcher's selection rather than instructing the user to choose Mimikko. Only
+an explicit tap opens Android Default apps (or general Settings if unavailable).
+Both denied leaves the message and Skip available. Back returns to the same
+question and permits another attempt. Skip or Next after a real external
+return reads the current system role before confirmation. The local sheet is
+not an external round trip and is not restored on recreation; an old callback
+cannot consume a new sheet. No overlay, default assignment, provider, extra
+permission, role result inference or readiness write.
+
+The [host replay](../../tests/ci/test_guide_home_recovery.py) drives the actual
+request, button and result callbacks against Android doubles. A queued Next
+from a paused, covered or retired guide is rejected before its click timer,
+so an eligible foreground Next can still open Settings or advance. Installed
+Default apps, OEM activity results, foreground and focus timing, TalkBack
+and paired official 2.7.6 remain NOT_RUN.
+
 ### First-run request with Home already held
 
 **PROVISIONAL M143.5–6, #40.** [Code](https://github.com/Mustayot/Mimikko/commit/d88915145bcf2f4e30b56b9e91c25fbb5d61937d) on [237a443](https://github.com/Mustayot/Mimikko/commit/237a44378e83a0343be9b0fedc50805a0bf5b117). [verified] L3: [awp.au(Object)](../../archived/decoded/smali_classes3/def/awp.smali#L80) dispatches and returns before page 6, with no held-role condition; [cZ(Z)](../../archived/decoded/smali_classes3/def/awp.smali#L227) marks the callback regardless of its value. [The resolver manager](../../archived/decoded/smali/com/mimikko/mimikkoui/desktopresolver/b.smali#L88) passes through to [avq.a(Context,c)](../../archived/decoded/smali_classes3/def/avq.smali#L109), whose OEM checks and [generic resolver route](../../archived/decoded/smali_classes3/def/avq.smali#L556) attempt system UI without a held-role shortcut. The callback follows dispatch, not a grant. Only [awl.ZQ()](../../archived/decoded/smali_classes3/def/awl.smali#L37) samples actual Home for confirmation.

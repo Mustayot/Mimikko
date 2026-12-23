@@ -98,6 +98,9 @@ final class GuidePresenter {
         }
     }
 
+    // No Android picker launched. Returning to the question may try again.
+    void pickerAborted() { pickerPending = false; }
+
     boolean back() {
         if (disposed || pickerPending || page == Page.WELCOME || page == Page.LAST) return false;
         if (page == Page.CONFIRM) enterDefault();
@@ -148,13 +151,15 @@ final class GuidePresenter {
 
     // Only this owner may finish its timer. If Android recreates it before the profile
     // write, preserve the user's fields but require a fresh confirmation and countdown.
-    int[] draft() {
+    int[] draft() { return draft(true); }
+
+    int[] draft(boolean awaitingSystemPicker) {
         if (disposed) return null;
         Page checkpoint = page == Page.LAST ? Page.CONFIRM : page;
         return new int[]{checkpoint.ordinal(), career.ordinal(), birthday.get(Calendar.YEAR),
                 birthday.get(Calendar.MONTH), birthday.get(Calendar.DAY_OF_MONTH),
                 wantsHome ? 1 : 0, choiceAtEntry ? 1 : 0, visitedConfirmation ? 1 : 0,
-                pickerPending || pickerReturned ? 1 : 0};
+                (awaitingSystemPicker && pickerPending) || pickerReturned ? 1 : 0};
     }
 
     boolean restore(int[] state, String savedName) {

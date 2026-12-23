@@ -54,6 +54,20 @@ public final class HomeChoice {
         }, code -> owner.startActivityForResult(new Intent(Settings.ACTION_HOME_SETTINGS), code));
     }
 
+    static boolean openRecoverySettings(Activity owner) {
+        try {
+            owner.startActivityForResult(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
+                    REQUEST_HOME_CHOICE);
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            try {
+                owner.startActivityForResult(new Intent(Settings.ACTION_SETTINGS), REQUEST_HOME_CHOICE);
+            } catch (ActivityNotFoundException | SecurityException denied) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     static boolean launchForResult(IntPredicate requestRole, IntConsumer openSettings) {
         try {
             if (requestRole.test(REQUEST_HOME_CHOICE)) return true;

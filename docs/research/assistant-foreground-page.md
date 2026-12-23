@@ -156,6 +156,41 @@ new colors or media are supplied. The existing native sheet and foreground
 host paths cover the scoped checks; installed pixels, accessibility and
 paired 2.7.6 remain **NOT_RUN**.
 
+### Return to My Assistant or Assistant Settings after a cover
+
+**PROVISIONAL #11/#33, M128 → M122 → M123.** The original
+[Assistant page](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java#L96)
+opens My Assistant as a separate Activity. Its
+[Settings row](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L237)
+opens another Activity; a temporary app cover does not finish either route.
+The maintained M128 dialogs previously discarded even a plain profile or
+Settings screen on Activity pause, so coming back dropped the user at the
+Assistant tabs.
+
+The same running M128 visit now retains only the last profile/Settings
+step while away. It closes the old native dialogs and retires their
+controls/requests as before. On a focused return to its exact attached
+page, it creates a fresh My Assistant dialog from the current source.
+If the last top-level step was Settings, its fresh parent must first
+gain its own focus. Back then returns to that parent. This does not
+require a role or enable an unavailable action.
+
+Only these two navigation steps are carried: deeper reminder/rules
+dialogs, a reset acknowledgment, and outfit/voice drafts are not
+replayed. An M128 exit, destroyed visit or fresh Activity cannot replay
+a bookmark. If Settings returns before its current M128 view has proved
+a frame, Reset reports that it is unavailable. Back through My Assistant
+to the tabs and an explicit reopen after a proved frame restores the
+qualified control. An M128 reset never updates Home placement.
+These local reopen semantics are not a claim about the donor's window
+implementation, timing or process death.
+
+[Host Activity](../../tests/ci/test_floating_assistant_entry.py) and
+[real route](../../tests/ci/test_my_assistant_entry.py) controls cover
+ordinary and delayed focus orders, exactly one restored Settings owner,
+Back, stale changes, repeated cover and fresh visits with no role.
+Installed Android focus and paired 2.7.6 remain **NOT_RUN**.
+
 ### Pending installed role change inside the dedicated Assistant
 
 **PROVISIONAL #11/#33; M128 → M122 → M124.** The
@@ -345,7 +380,10 @@ exact admitted original foreground role's reset action while the child covers
 the surface. A reset saves its supported original metadata view in that role's
 separate type-1 slot, even when position is locked; only a missing metadata matrix
 uses the original fallback. Unsupported matrices, unproved views and replaced
-or retired roles do not receive a foreground write. The Home-origin reset
+or retired roles do not receive a foreground write or a success message.
+An Activity pause retires the captured action even if the same role
+later proves another frame. M128 only changes the exact type-1 slot;
+it cannot fall back to the separate Home reset. The Home-origin reset
 keeps its existing scope, and the foreground never transfers an appearance
 chooser or renderer. Host controls verify the actual callback path, covered and
 stale owners, authored numeric-matrix controls and cold readback. Installed

@@ -25,5 +25,6 @@
     <string name="my_assistant_position_reset_title">重置助手位置</string>
     <string name="my_assistant_position_reset_summary">使助手的位置恢复系统默认</string>
     <string name="my_assistant_position_reset_done">重置助手位置完毕</string>
+    <string name="my_assistant_position_reset_unavailable">暂时无法重置助手位置。</string>
     <string name="my_assistant_position_reset_ack">知道了</string>
 </resources>

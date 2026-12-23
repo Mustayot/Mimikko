@@ -778,7 +778,8 @@ public final class MyAssistantRouteProbe {
         };
         MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
         int[] resets = {0};
-        check(entry.open(source, projection, () -> resets[0]++), "ordinary M128 launcher did not open M122");
+        check(entry.openForeground(source, projection, () -> { resets[0]++; return true; }),
+                "ordinary M128 launcher did not open M122");
         AlertDialog parent = AlertDialog.latest;
         TextView title = parent.content.findViewById(R.id.my_assistant_profile_name);
         check("Committed Role".contentEquals(title.getText())
@@ -839,7 +840,7 @@ public final class MyAssistantRouteProbe {
             }
         };
         MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
-        check(entry.open(source, projection, null), "M128 did not reach its actual M122 route");
+        check(entry.openForeground(source, projection, null), "M128 did not reach its actual M122 route");
         AlertDialog parent = AlertDialog.latest;
         View role = parent.content.findViewById(R.id.my_assistant_role);
         View outfit = parent.content.findViewById(R.id.my_assistant_outfit);
@@ -879,7 +880,7 @@ public final class MyAssistantRouteProbe {
             @Override public void closeAppearance(Owner owner) {}
         };
         MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
-        check(entry.open(source, projection, null), "M128 voice profile route unavailable");
+        check(entry.openForeground(source, projection, null), "M128 voice profile route unavailable");
         AlertDialog parent = AlertDialog.latest;
         View language = parent.content.findViewById(R.id.my_assistant_language);
         View level = parent.content.findViewById(R.id.my_assistant_level);
@@ -917,7 +918,7 @@ public final class MyAssistantRouteProbe {
             }
         };
         MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
-        check(entry.open(source, projection, null), "M128 did not open its real outfit row");
+        check(entry.openForeground(source, projection, null), "M128 did not open its real outfit row");
         AlertDialog parent = AlertDialog.latest;
         View outfit = parent.content.findViewById(R.id.my_assistant_outfit);
         View color = parent.content.findViewById(R.id.my_assistant_color);
@@ -955,7 +956,7 @@ public final class MyAssistantRouteProbe {
             @Override public void closeAppearance(Owner owner) { check(owner == exact[0], "closed another color visit"); }
         };
         MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
-        check(entry.open(source, projection, null), "no native M128 profile");
+        check(entry.openForeground(source, projection, null), "no native M128 profile");
         AlertDialog parent = AlertDialog.latest;
         View color = parent.content.findViewById(R.id.my_assistant_color);
         View outfit = parent.content.findViewById(R.id.my_assistant_outfit);
@@ -971,6 +972,139 @@ public final class MyAssistantRouteProbe {
         entry.dispose();
         ClassicReadiness.configured = false;
         System.out.println("Assistant M128 Color entry passed");
+    }
+
+    private static void m128BackgroundNavigation() {
+        int before = checks;
+        Context context = new Context();
+        View surface = new View();
+        MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
+        check(entry.openForeground(surface, null, null), "explicit assetless M128 profile did not open");
+        AlertDialog oldParent = AlertDialog.latest;
+        check(entry.openForeground(surface, null, null), "old parent did not close on explicit replacement");
+        AlertDialog original = AlertDialog.latest;
+        check(!oldParent.isShowing(), "two simultaneous M122 parents");
+        settingsRow(original).performClick();
+        AlertDialog oldSettings = AlertDialog.latest;
+        check(oldSettings != original && oldSettings.isShowing(), "original Settings");
+        MyAssistantWorkspaceEntry.ReturnPage page = entry.pauseForReturn();
+        check(page == MyAssistantWorkspaceEntry.ReturnPage.SETTINGS
+                && !oldSettings.isShowing() && !original.isShowing() && context.prefs.observers() == 0,
+                "pause did not capture navigation and retire all old controls");
+        childTouch(oldSettings).performClick();
+        check(context.prefs.writes == 0, "stale Settings toggle still wrote");
+        surface.focused = false;
+        check(!entry.reopenForeground(surface, null, null, page) && AlertDialog.latest == oldSettings,
+                "an unfocused M128 surface restored Settings");
+        surface.focused = true;
+        AlertDialog.delayNextFocus = true;
+        check(entry.reopenForeground(surface, null, null, page), "focused route could not restore");
+        AlertDialog restoredParent = AlertDialog.latest;
+        check(restoredParent != original && restoredParent.isShowing()
+                && !restoredParent.content.hasWindowFocus() && context.prefs.observers() == 0,
+                "restoration mounted Settings before its own parent gained focus");
+        restoredParent.content.getViewTreeObserver().focus(true);
+        AlertDialog restoredSettings = AlertDialog.latest;
+        check(restoredSettings != restoredParent && restoredSettings != oldSettings
+                && restoredSettings.isShowing() && context.prefs.observers() == 3
+                && context.prefs.writes == 0, "fresh focused Settings did not restore independently");
+        restoredParent.content.getViewTreeObserver().focus(true);
+        check(AlertDialog.latest == restoredSettings, "duplicate focus reopened Settings");
+        restoredSettings.content.<View>findViewById(R.id.my_assistant_screen_back).performClick();
+        check(!restoredSettings.isShowing() && restoredParent.isShowing()
+                && context.prefs.observers() == 0, "restored Back did not stay in the same profile");
+        check(entry.pauseForReturn() == MyAssistantWorkspaceEntry.ReturnPage.PROFILE,
+                "profile checkpoint inherited dismissed Settings");
+        AlertDialog.delayNextFocus = true;
+        check(entry.reopenForeground(surface, null, null, MyAssistantWorkspaceEntry.ReturnPage.SETTINGS),
+                "second focused restoration refused");
+        AlertDialog canceledParent = AlertDialog.latest;
+        check(entry.pauseForReturn() == MyAssistantWorkspaceEntry.ReturnPage.SETTINGS,
+                "a second cover before dialog focus lost the pending navigation");
+        canceledParent.content.getViewTreeObserver().focus(true);
+        check(AlertDialog.latest == canceledParent && !canceledParent.isShowing()
+                && context.prefs.observers() == 0 && context.prefs.writes == 0,
+                "retired parent focus reopened Settings");
+        System.out.println("Assistant M128 background return: " + (checks - before) + " assertions passed");
+    }
+
+    private static void restoredResetOwnership() {
+        int before = checks;
+        Context context = new Context();
+        View surface = new View();
+        String oldMarker = "classic_home_position_set";
+        String homeMarker = "classic_home:alpha:placed";
+        context.prefs.edit().putBoolean(oldMarker, true).apply();
+        context.prefs.edit().putBoolean(homeMarker, true).apply();
+        ClassicReadiness.role = "alpha";
+        int baselineWrites = context.prefs.writes;
+        MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
+        int[] resets = {0};
+        check(entry.openForeground(surface, null, () -> { resets[0]++; return true; }),
+                "M128 proved profile did not open");
+        settingsRow(AlertDialog.latest).performClick();
+        AlertDialog retiredSettings = AlertDialog.latest;
+        View retiredReset = retiredSettings.content.findViewById(R.id.my_assistant_position_reset);
+        retiredReset.performClick();
+        AlertDialog retiredAck = AlertDialog.latest;
+        check(retiredAck.message == R.string.my_assistant_position_reset_done && resets[0] == 1
+                && context.prefs.getBoolean(homeMarker, false) && context.prefs.writes == baselineWrites,
+                "proved M128 reset wrote to Home or did not show its own acknowledgement");
+        retiredAck.deferDismiss = true;
+        check(entry.pauseForReturn() == MyAssistantWorkspaceEntry.ReturnPage.SETTINGS
+                && !retiredAck.isShowing() && !retiredSettings.isShowing(), "cover retained an old acknowledgement");
+        check(entry.reopenForeground(surface, null, null, MyAssistantWorkspaceEntry.ReturnPage.SETTINGS),
+                "late-frame restoration did not reopen");
+        AlertDialog restoredSettings = AlertDialog.latest;
+        check(restoredSettings != retiredSettings
+                && ("Text " + R.string.my_assistant_settings)
+                        .contentEquals(restoredSettings.content.<TextView>findViewById(R.id.assistant_page_title).getText()),
+                "not the fresh Settings dialog");
+        int alerts = Toast.shown;
+        retiredReset.performClick();
+        restoredSettings.content.<View>findViewById(R.id.my_assistant_position_reset).performClick();
+        check(AlertDialog.latest == restoredSettings && Toast.shown == alerts + 1
+                && Toast.last == R.string.my_assistant_position_reset_unavailable && resets[0] == 1
+                && context.prefs.getBoolean(homeMarker, false) && context.prefs.getBoolean(oldMarker, false)
+                && context.prefs.writes == baselineWrites,
+                "unproved restored M128 reset used Home's marker or claimed success");
+        restoredSettings.content.<View>findViewById(R.id.my_assistant_screen_back).performClick();
+        check(!restoredSettings.isShowing() && entry.pauseForReturn() == MyAssistantWorkspaceEntry.ReturnPage.PROFILE,
+                "unavailable reset blocked Settings Back or replayed a child");
+
+        // A role replacement/canceled owner reports failure instead of borrowing Home or a later role.
+        check(entry.reopenForeground(surface, null, () -> false, MyAssistantWorkspaceEntry.ReturnPage.SETTINGS),
+                "settings with canceled role did not reopen");
+        AlertDialog canceledSettings = AlertDialog.latest;
+        ClassicReadiness.role = "beta";
+        canceledSettings.content.<View>findViewById(R.id.my_assistant_position_reset).performClick();
+        check(AlertDialog.latest == canceledSettings && Toast.shown == alerts + 2
+                && resets[0] == 1 && context.prefs.writes == baselineWrites,
+                "canceled reset changed roles or reported a success");
+        check(entry.pauseForReturn() == MyAssistantWorkspaceEntry.ReturnPage.SETTINGS,
+                "canceled reset changed the bookmarked route");
+
+        // Only a newly captured action can confirm a reset after that exact visit proves its frame.
+        check(entry.openForeground(surface, null, () -> { resets[0]++; return true; }),
+                "a fresh explicit visit after proof could not open");
+        AlertDialog freshParent = AlertDialog.latest;
+        settingsRow(freshParent).performClick();
+        AlertDialog freshSettings = AlertDialog.latest;
+        View freshReset = freshSettings.content.findViewById(R.id.my_assistant_position_reset);
+        freshReset.performClick();
+        AlertDialog currentAck = AlertDialog.latest;
+        retiredAck.deliverDismiss();
+        freshReset.performClick();
+        check(currentAck != retiredAck && currentAck.isShowing() && resets[0] == 2
+                && currentAck.message == R.string.my_assistant_position_reset_done
+                && context.prefs.writes == baselineWrites && context.prefs.getBoolean(homeMarker, false),
+                "old acknowledgement released the new reset or valid reset wrote Home");
+        currentAck.dismiss();
+        freshSettings.content.<View>findViewById(R.id.my_assistant_screen_back).performClick();
+        check(!freshSettings.isShowing() && freshParent.isShowing(), "current reset broke the fresh Settings Back");
+        entry.dispose();
+        ClassicReadiness.role = null;
+        System.out.println("Assistant M128 exact reset after cover: " + (checks - before) + " assertions passed");
     }
 
     public static void main(String[] args) {
@@ -1084,5 +1218,7 @@ public final class MyAssistantRouteProbe {
         foregroundVoiceEntry();
         foregroundOutfitEntry();
         foregroundColorEntry();
+        m128BackgroundNavigation();
+        restoredResetOwnership();
     }
 }

@@ -25,5 +25,6 @@
     <string name="my_assistant_position_reset_title">Reset Assistant position</string>
     <string name="my_assistant_position_reset_summary">Restore the Assistant’s default position</string>
     <string name="my_assistant_position_reset_done">Assistant position reset</string>
+    <string name="my_assistant_position_reset_unavailable">The Assistant’s position can’t be reset right now.</string>
     <string name="my_assistant_position_reset_ack">OK</string>
 </resources>

@@ -48,7 +48,9 @@ DOUBLES = {
             protected void onPause() {}
             protected void onStop() {}
             protected void onDestroy() { destroyed = true; }
-            public void onWindowFocusChanged(boolean focused) {}
+            private boolean windowFocused;
+            public boolean hasWindowFocus() { return windowFocused; }
+            public void onWindowFocusChanged(boolean focused) { windowFocused = focused; }
             public void setContentView(int resource) { layout = resource; window.installedContent = true; }
             @SuppressWarnings("unchecked")
             public <T extends View> T findViewById(int resource) {
@@ -88,8 +90,9 @@ DOUBLES = {
             public static String captured;
             public static final Object PROFILE = new Object();
             public Object profileEntry() { return PROFILE; }
-            public static final Runnable RESET = () -> {};
-            public Runnable positionResetAction() { return RESET; }
+            public static final java.util.function.BooleanSupplier RESET = () -> true;
+            public static boolean frameProved = true;
+            public java.util.function.BooleanSupplier positionResetAction() { return frameProved ? RESET : null; }
             public static String offer(android.app.Activity owner) { return SAMPLE; }
             public static void revoke(String value) {}
             public ClassicForeground(android.app.Activity activity, android.widget.FrameLayout view,
@@ -173,16 +176,31 @@ DOUBLES = {
         }""",
     "MyAssistantWorkspaceEntry.java": """package org.mimikko.launcher.assistant;
         public final class MyAssistantWorkspaceEntry {
-            public static int opened, disposed;
+            public enum ReturnPage { PROFILE, SETTINGS }
+            public static int opened, disposed, reopened;
+            public static ReturnPage active, restored;
             public static boolean canOpen = true;
             public static android.view.View source;
             public static Object profile;
-            public static Runnable reset;
+            public static java.util.function.BooleanSupplier reset;
             public MyAssistantWorkspaceEntry(android.app.Activity owner) {}
-            public boolean open(android.view.View view, Object entry, Runnable action) {
-                opened++; source = view; profile = entry; reset = action; return canOpen;
+            public boolean openForeground(android.view.View view, Object entry, java.util.function.BooleanSupplier action) {
+                opened++; source = view; profile = entry; reset = action;
+                active = canOpen ? ReturnPage.PROFILE : null;
+                return canOpen;
             }
-            public void dispose() { disposed++; }
+            public boolean reopenForeground(android.view.View view, Object entry, java.util.function.BooleanSupplier action, ReturnPage saved) {
+                reopened++;
+                source = view; profile = entry; reset = action; restored = saved;
+                active = canOpen ? saved : null;
+                return canOpen;
+            }
+            public ReturnPage pauseForReturn() {
+                ReturnPage saved = active;
+                dispose();
+                return saved;
+            }
+            public void dispose() { disposed++; active = null; }
         }""",
     "BangumiCenterActivity.java": """package org.mimikko.launcher.bangumi;
         public final class BangumiCenterActivity { }""",
@@ -252,7 +270,7 @@ class FloatingAssistantEntryTest(unittest.TestCase):
     def test_my_assistant_button_forwards_the_admitted_profile_without_a_selector(self):
         donor = ROOT / "reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java"
         self.assertIn('eA("/servant/my").cn(this)', donor.read_text())
-        self.assertIn("assistant.open(surface, foreground.profileEntry(), foreground.positionResetAction())", PAGE_JAVA.read_text())
+        self.assertIn("assistant.openForeground(surface, foreground.profileEntry(), foreground.positionResetAction())", PAGE_JAVA.read_text())
 
     def test_m128_my_assistant_carries_its_exact_position_reset(self):
         manager = ROOT / "reference/source/def/ServantManager.java"

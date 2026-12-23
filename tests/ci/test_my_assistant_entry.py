@@ -92,6 +92,7 @@ DOUBLES = {
                 public static final int service_grid_mine=1, my_assistant_settings=2,
                         my_assistant_done=3, my_assistant_back=4,
                         my_assistant_position_reset_done=21, my_assistant_position_reset_ack=22,
+                        my_assistant_position_reset_unavailable=79,
                         my_assistant_exchange_unavailable=30, my_assistant_exchange_rules_title=31,
                         my_assistant_exchange_rules_body=32, my_assistant_exchange_rules_ack=33,
                         my_assistant_source_unconfigured=69, my_assistant_unprepared=34, classic_role_current=35, my_assistant_profile_level=36,
@@ -350,6 +351,7 @@ DOUBLES = {
         import java.util.function.Consumer;
         public final class AlertDialog {
             public static AlertDialog latest;
+            public static boolean delayNextFocus;
             private final android.view.Window window = new android.view.Window();
             public android.view.Window getWindow() { return window; }
             public final View content;
@@ -363,7 +365,14 @@ DOUBLES = {
                 this.content=content; this.title=title; this.message=message;
                 this.pageContext=pageContext;
             }
-            public void show() { showing=true; latest=this; }
+            public void show() {
+                showing = true;
+                latest = this;
+                if (delayNextFocus) {
+                    delayNextFocus = false;
+                    if (content != null) content.focused = false;
+                }
+            }
             public void dismiss() {
                 if (!showing) return;
                 showing=false;
@@ -641,6 +650,8 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant M128 exact voice row passed", result.stdout)
             self.assertIn("Assistant M128 Outfit entry passed", result.stdout)
             self.assertIn("Assistant M128 Color entry passed", result.stdout)
+            self.assertIn("Assistant M128 background return: 16 assertions passed", result.stdout)
+            self.assertIn("Assistant M128 exact reset after cover: 13 assertions passed", result.stdout)
 
 
 if __name__ == "__main__":

@@ -66,3 +66,40 @@ broadcasts, actual cold process restart and paired official 2.7.6 remain
 Chinese local Classic: enter, tap back, wait on and off-screen, change
 time/timezone, reopen, and confirm there is only one active heading and
 all six original card routes are unchanged.
+
+## Pull at a Services scroll edge
+
+**PROVISIONAL, P3 → P9.** In the L3
+[vertical card list](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/widget/overscroll/VerticalRecyclerView.java),
+horizontal movement and an outward move at a non-scrollable edge allow
+the parent to intercept. The [decor callback](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher_info_assistant/widget/overscroll/OverScrollDecor$a.smali)
+keeps the horizontal position, adds half the signed integer vertical delta
+and releases toward the original top margin. Its
+[drag helper](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher_info_assistant/widget/overscroll/b.smali)
+uses zero release velocity for this call: the vertical-axis duration is
+truncated from 256 × (1 + distance/range), capped at 600 ms, then doubled
+by the decor. The return interpolator is quintic ease-out. These are
+static L3 leads, not measured official 2.7.6 motion.
+
+The candidate keeps its existing single scroll container so the ordinary
+deck and its footer still scroll together. A one-finger vertical move past
+an edge and touch slop cancels the previous native target once, then moves
+the content without changing its stored scroll position or card order.
+The settle uses the visible viewport as the range. A touch while the
+content is still displaced stops the animation and consumes that touch
+stream without activating a row in the new position; the next deliberate
+tap is handled normally. Parent interception is not blocked during that
+interruption. A second pointer, lost focus or detach clears the offset.
+Restricting a captured reverse move to the same edge, yielding a
+horizontal-first stream and consuming the touch that interrupts a settle
+are candidate ownership choices, not claims of observed donor behavior.
+
+Run `python3 -B tests/analysis/run-service-edge-pull-probe.py`. It resolves
+the ordinary XML root and drives its production dispatch callback on host
+View doubles, including top and bottom interrupted taps at a row boundary.
+The focused probe also runs through the existing Python CI discovery.
+Actual Android child hit testing, parent interception, frame
+timing, accessibility and paired official 2.7.6 remain NOT_RUN. On device,
+test a normal card tap and horizontal return to Home before and after
+pulling both ends, including after an in-list scroll and an interrupted
+return.

@@ -12,7 +12,7 @@ A = "{http://schemas.android.com/apk/res/android}"
 
 
 class NewShortcutModalTest(unittest.TestCase):
-    def test_original_geometry_and_only_new_normal_uses_modal(self):
+    def test_original_geometry_and_only_new_uses_owned_modal(self):
         window = ET.parse(ROOT / "archived/decoded/res/layout/i9.xml").getroot()
         board = next(el for el in window if el.get(A+"id") == "@id/a2i")
         self.assertEqual(board.get(A+"layout_width"), "308.0dip")
@@ -24,7 +24,8 @@ class NewShortcutModalTest(unittest.TestCase):
         host = (SRC / "HomeMenuDialog.java").read_text()
         chrome = (SRC / "NewShortcutModal.java").read_text()
         self.assertIn("version == HomeMenuVersion.SHORTCUT && !closing && editor == null", host)
-        self.assertIn("newModal.hide();\n        normal.setVisibility(View.GONE);\n        editor = new HomeShortcutEditor", host)
+        self.assertIn("newModal.showEditor(getWindow(),", host)
+        self.assertIn("editor == current && !closing ? current.captureBackdrop()", host)
         self.assertIn("newModal.hide();\n        stopWaitingForLayout();", host)
         self.assertIn("&& view.isAttachedToWindow() && view.isShown() && view.hasWindowFocus()", host)
         self.assertIn("target.setDimAmount(.6f)", chrome)
@@ -63,13 +64,42 @@ class NewShortcutModalTest(unittest.TestCase):
                         public Resources getDisplayMetrics() { return this; }
                         public float density = 1f;
                     }""",
-                "Drawable.java": """package android.graphics.drawable; public class Drawable {}""",
+                "Drawable.java": """package android.graphics.drawable;
+                    import android.content.res.Resources;
+                    public class Drawable {
+                        public static class ConstantState {
+                            public Drawable newDrawable(Resources resources){ return new Drawable(); }
+                        }
+                        public ConstantState getConstantState(){ return new ConstantState(); }
+                        public Drawable mutate(){ return this; }
+                    }""",
                 "ColorDrawable.java": """package android.graphics.drawable;
                     public class ColorDrawable extends Drawable { public ColorDrawable(int color) {} }""",
                 "Color.java": """package android.graphics; public class Color {
                     public static final int TRANSPARENT=0, WHITE=-1;
                 }""",
                 "Gravity.java": """package android.view; public class Gravity { public static final int CENTER=17; }""",
+                "MotionEvent.java": """package android.view;
+                    public class MotionEvent {
+                        public static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,
+                            ACTION_CANCEL=3,ACTION_POINTER_DOWN=5;
+                        final int action,count,finger; final float x,y;
+                        public MotionEvent(int a,float x,float y,int c,int f){
+                            action=a;this.x=x;this.y=y;count=c;finger=f;
+                        }
+                        public int getActionMasked(){return action;}
+                        public int getPointerId(int i){return finger;}
+                        public int getPointerCount(){return count;}
+                        public float getX(){return x;}
+                        public float getY(){return y;}
+                    }""",
+                "ViewConfiguration.java": """package android.view;
+                    public class ViewConfiguration {
+                        public static ViewConfiguration get(android.content.Context context) {
+                            return new ViewConfiguration();
+                        }
+                        public int getScaledTouchSlop(){return 6;}
+                    }""",
                 "View.java": """package android.view;
                     import android.content.Context;
                     import android.content.res.Resources;
@@ -80,6 +110,8 @@ class NewShortcutModalTest(unittest.TestCase):
                                 IMPORTANT_FOR_ACCESSIBILITY_NO=2;
                         final Context context;
                         ViewGroup parent;
+                        ViewGroup.LayoutParams params;
+                        private int left, top, right, bottom;
                         public boolean focus=true, requested, canceled;
                         public Consumer<View> click;
                         private int visibility=VISIBLE, width, height;
@@ -88,12 +120,21 @@ class NewShortcutModalTest(unittest.TestCase):
                         public Context getContext() { return context; }
                         public Resources getResources() { return new Resources(); }
                         public Drawable getBackground(){ return background; }
+                        public void setBackground(Drawable drawable){ background=drawable; }
+                        public ViewGroup getParent(){return parent;}
+                        public ViewGroup.LayoutParams getLayoutParams(){return params;}
+                        public boolean dispatchTouchEvent(MotionEvent event){return false;}
+                        public int getLeft(){return left;}
+                        public int getTop(){return top;}
+                        public int getRight(){return right;}
+                        public int getBottom(){return bottom;}
                         public boolean requestFocus() { requested=true; return true; }
                         public boolean isInTouchMode() { return false; }
                         public void setImportantForAccessibility(int mode) {}
                         public boolean isAttachedToWindow() { return parent != null; }
                         public boolean isShown() { return visibility == VISIBLE; }
                         public boolean hasWindowFocus() { return focus; }
+                        public void onWindowFocusChanged(boolean value) { focus=value; }
                         public void setOnClickListener(Consumer<View> action) { click=action; }
                         public void setFocusable(boolean value) {}
                         public void setClickable(boolean value) {}
@@ -105,7 +146,10 @@ class NewShortcutModalTest(unittest.TestCase):
                         public void setMeasuredDimension(int w,int h){ width=w;height=h; }
                         public int getMeasuredWidth(){ return width; }
                         public int getMeasuredHeight(){ return height; }
-                        public void layout(int l,int t,int r,int b) {}
+                        public void layout(int l,int t,int r,int b) {
+                            left=l;top=t;right=r;bottom=b;onLayout(true,l,t,r,b);
+                        }
+                        protected void onLayout(boolean changed,int l,int t,int r,int b) {}
                         public static class MeasureSpec {
                             public static final int EXACTLY=1, AT_MOST=2;
                             public static int getSize(int spec) { return spec; }
@@ -124,8 +168,12 @@ class NewShortcutModalTest(unittest.TestCase):
                         }
                         public int getChildCount(){ return children.size(); }
                         public View getChildAt(int i){ return children.get(i); }
+                        public int indexOfChild(View view){return children.indexOf(view);}
                         public void addView(View v,int w,int h){ addView(v,new LayoutParams(w,h)); }
-                        public void addView(View v,LayoutParams lp){ children.add(v);v.parent=this; }
+                        public void addView(View v,LayoutParams lp){
+                            if(v.parent!=null) throw new AssertionError("already parented");
+                            children.add(v);v.parent=this;v.params=lp;
+                        }
                         public void removeView(View v){ if(children.remove(v))v.parent=null; }
                         protected void onLayout(boolean changed,int l,int t,int r,int b) {}
                     }""",

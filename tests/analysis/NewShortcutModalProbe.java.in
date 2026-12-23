@@ -2,6 +2,7 @@ package com.android.launcher3;
 
 import android.content.Context;
 import android.graphics.drawable.Drawable;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -13,6 +14,10 @@ import android.widget.TextView;
 final class NewShortcutModalProbe {
     private static void check(boolean yes, String label) {
         if (!yes) throw new AssertionError(label);
+    }
+
+    private static void touch(View layer, int action, float x, float y, int count) {
+        check(layer.dispatchTouchEvent(new MotionEvent(action, x, y, count, 4)), "owned backdrop");
     }
 
     public static void main(String[] args) {
@@ -59,6 +64,58 @@ final class NewShortcutModalProbe {
         edit.click.accept(edit);
         layer.click.accept(layer);
         check(calls[0] == 1 && calls[1] == 1, "the live chrome did not route exactly");
+        int[] editVisit = {0,0};
+        check(modal.showEditor(window, () -> {
+            int visit = editVisit[0];
+            return () -> { if (visit == editVisit[0]) editVisit[1]++; };
+        }), "same full-window editor");
+        ViewGroup editorLayer = (ViewGroup) host.getChildAt(0);
+        editorLayer.measure(390,600);
+        editorLayer.layout(0,0,390,600);
+        check(editorLayer.getChildAt(0) == original.getParent()
+                        && original.getVisibility() == View.VISIBLE && host.getChildCount() == 1
+                        && area.width == -1 && area.height == -1,
+                "editor kept same alert controls in the full-window parent");
+        touch(editorLayer, MotionEvent.ACTION_DOWN, 2, 2, 1);
+        touch(editorLayer, MotionEvent.ACTION_UP, 2, 2, 1);
+        check(editVisit[1] == 1, "editor backdrop tap routed once");
+        check(!editorLayer.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 195,300,1,4)),
+                "panel interior did not get claimed as backdrop");
+        touch(editorLayer, MotionEvent.ACTION_DOWN, 2,2,1);
+        touch(editorLayer, MotionEvent.ACTION_CANCEL, 2,2,1);
+        touch(editorLayer, MotionEvent.ACTION_DOWN, 2,2,1);
+        touch(editorLayer, MotionEvent.ACTION_POINTER_DOWN, 2,2,2);
+        touch(editorLayer, MotionEvent.ACTION_UP, 2,2,1);
+        touch(editorLayer, MotionEvent.ACTION_DOWN, 2,2,1);
+        touch(editorLayer, MotionEvent.ACTION_MOVE, 12,2,1);
+        touch(editorLayer, MotionEvent.ACTION_UP, 2,2,1);
+        touch(editorLayer, MotionEvent.ACTION_DOWN, 2,2,1);
+        editVisit[0]++;
+        touch(editorLayer, MotionEvent.ACTION_UP, 2,2,1);
+        touch(editorLayer, MotionEvent.ACTION_DOWN, 2,2,1);
+        editorLayer.focus = false;
+        touch(editorLayer, MotionEvent.ACTION_UP, 2,2,1);
+        editorLayer.focus = true;
+        check(editVisit[1] == 1, "old, canceled, unfocused, moved or split touch applied the editor");
+        touch(editorLayer, MotionEvent.ACTION_DOWN, 2, 2, 1);
+        editorLayer.onWindowFocusChanged(false);
+        editorLayer.onWindowFocusChanged(true);
+        touch(editorLayer, MotionEvent.ACTION_UP, 2, 2, 1);
+        check(editVisit[1] == 1, "pre-interruption backdrop callback ran after window focus returned");
+        touch(editorLayer, MotionEvent.ACTION_DOWN, 2, 2, 1);
+        touch(editorLayer, MotionEvent.ACTION_UP, 2, 2, 1);
+        check(editVisit[1] == 2, "fresh deliberate tap did not route once after the old stream");
+        touch(editorLayer, MotionEvent.ACTION_DOWN, 2, 2, 1);
+        editorLayer.onWindowFocusChanged(false);
+        touch(editorLayer, MotionEvent.ACTION_CANCEL, 2, 2, 1);
+        editorLayer.onWindowFocusChanged(true);
+        check(editVisit[1] == 2, "cancel while unfocused applied the action");
+        touch(editorLayer, MotionEvent.ACTION_DOWN, 2,2,1);
+        modal.show(window, true);
+        touch(editorLayer, MotionEvent.ACTION_UP, 2,2,1);
+        check(host.getChildCount() == 2 && original.getParent() == host
+                        && original.getVisibility() == View.INVISIBLE && host.getChildAt(1) == layer
+                        && editVisit[1] == 2, "normal restoration or retirement failed");
         modal.hide();
         edit.click.accept(edit);
         layer.click.accept(layer);
@@ -69,8 +126,16 @@ final class NewShortcutModalProbe {
         grid.setVisibility(View.INVISIBLE);
         modal.show(window, false);
         check(edit.requested && host.getChildCount() == 2, "empty board lacks Edit focus");
+        check(modal.showEditor(window, () -> () -> editVisit[1]++), "empty-board editor entry");
+        ViewGroup retiringEditor = (ViewGroup) host.getChildAt(0);
+        retiringEditor.measure(390,600);
+        retiringEditor.layout(0,0,390,600);
+        touch(retiringEditor, MotionEvent.ACTION_DOWN, 2,2,1);
         modal.hide();
+        touch(retiringEditor, MotionEvent.ACTION_UP, 2,2,1);
         modal.hide();
-        check(host.getChildCount() == 1, "duplicate hide altered host");
+        check(host.getChildCount() == 1 && original.getParent() == host
+                        && area.width == 319 && area.height == 371 && editVisit[1] == 2,
+                "stop from edit left a callback or did not restore the native alert");
     }
 }

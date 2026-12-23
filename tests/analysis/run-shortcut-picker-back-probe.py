@@ -27,6 +27,8 @@ with tempfile.TemporaryDirectory(prefix="mimikko-shortcut-back-") as folder:
                       "void finishDraft(", "void retirePickerBack()", "void close()"):
         start = EDITOR.index("    private " + signature if signature != "void close()" else "    " + signature)
         methods.append(EDITOR[start:EDITOR.index("\n    }", start) + 6])
+    start = EDITOR.index("    Runnable captureBackdrop()")
+    methods.append(EDITOR[start:EDITOR.index("\n    }", start) + 6])
     inline = (HERE / "ShortcutInlineProbe.java.in").read_text().replace("$METHODS", "\n".join(methods))
     files["inline"] = root / "ShortcutInlineProbe.java"
     files["inline"].write_text(inline)

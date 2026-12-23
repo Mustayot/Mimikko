@@ -179,7 +179,7 @@ final class PreparationPanelProbe {
 $BINDING
     }
     void display(View page, int direction) { displays++; }
-    void preparationAction(Preparation owner) { clicked = owner; }
+    void preparationAction(Preparation owner, View view) { clicked = owner; }
     void start(boolean recheck) {
         if (attempt != null) attempt.detach();
         attempt = new Preparation(Preparation.MISSING, () -> { throw new AssertionError(); },
@@ -242,8 +242,25 @@ final class PreparationActionProbe {
     Preparation attempt;
     final Profile profile = new Profile();
     final Source source = new Source();
-    boolean pending;
+    boolean pending, resumed = true;
+    final View control = new View();
+    final Dialog dialog = new Dialog();
+    final Home home = new Home();
     int prepares, releases;
+
+    static final class Dialog { boolean isShowing() { return true; } }
+    static final class Home {
+        boolean finishing, destroyed;
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+    }
+    static final class View {
+        boolean attached = true, enabled = true, shown = true, focused = true;
+        boolean isAttachedToWindow() { return attached; }
+        boolean isEnabled() { return enabled; }
+        boolean isShown() { return shown; }
+        boolean hasWindowFocus() { return focused; }
+    }
 
     static final class Profile {
         GuidePresenter.Entry entry(java.util.function.BooleanSupplier verified) {
@@ -270,26 +287,37 @@ $ACTION
         Preparation stale = new Preparation(source, () -> {}, () -> {});
         stale.unavailable();
         attempt = new Preparation(source, () -> {}, () -> {});
-        preparationAction(stale);
-        preparationAction(attempt);
+        preparationAction(stale, control);
+        preparationAction(attempt, control);
         check(prepares == 0 && releases == 0, "stale Retry or premature Enter accepted");
         attempt.unavailable();
         pending = true;
-        preparationAction(attempt);
+        preparationAction(attempt, control);
         pending = false;
         check(prepares == 0, "busy Retry accepted");
-        preparationAction(attempt);
+        resumed = false; preparationAction(attempt, control); resumed = true;
+        control.focused = false; preparationAction(attempt, control); control.focused = true;
+        control.enabled = false; preparationAction(attempt, control); control.enabled = true;
+        control.attached = false; preparationAction(attempt, control); control.attached = true;
+        control.shown = false; preparationAction(attempt, control); control.shown = true;
+        home.finishing = true; preparationAction(attempt, control); home.finishing = false;
+        check(prepares == 0, "inactive, covered or disabled Retry restarted a reader");
+        preparationAction(attempt, control);
         check(prepares == 1 && releases == 0, "current owned Retry did not start");
 
         source.ready = true;
         attempt = new Preparation(source, () -> {}, () -> {});
         attempt.filesComplete();
         check(attempt.state() == Preparation.State.READY, "test failed to reach readiness");
+        control.focused = false;
+        preparationAction(attempt, control);
+        check(releases == 0, "unfocused Enter dismissed M144");
+        control.focused = true;
         source.ready = false;
-        preparationAction(attempt);
+        preparationAction(attempt, control);
         check(prepares == 2 && releases == 0, "obsolete Ready bypassed source recheck");
         source.ready = true;
-        preparationAction(attempt);
+        preparationAction(attempt, control);
         check(releases == 1, "verified current Enter did not return Home");
     }
     public static void main(String[] args) { new PreparationActionProbe().run(); }
@@ -400,9 +428,11 @@ class PreparationEntryTest(unittest.TestCase):
         first_run = (JAVA / "FirstRun.java").read_text(encoding="utf-8")
         start = first_run.index("    private void preparationAction(")
         end = first_run.index("\n    }", start) + len("\n    }")
+        guard = first_run.index("    private boolean ownsGuideControl(")
+        guard_end = first_run.index("\n    }", guard) + len("\n    }")
         with tempfile.TemporaryDirectory() as temp:
             probe = Path(temp) / "PreparationActionProbe.java"
-            probe.write_text(ACTION_PROBE.replace("$ACTION", first_run[start:end]), encoding="utf-8")
+            probe.write_text(ACTION_PROBE.replace("$ACTION", first_run[start:end] + "\n" + first_run[guard:guard_end]), encoding="utf-8")
             sources = ("Preparation.java", "GuidePresenter.java")
             subprocess.run(COMPILER + ["-d", temp, *(str(JAVA / name) for name in sources),
                                        str(probe)], check=True)

@@ -42,3 +42,36 @@ and unchanged drag-grid stand-ins. No APK, Android interaction or paired
 2.7.6 replay. Compare touch/keyboard three-step Back, cold reopen,
 multitouch reorder, M167 version change, stale app withdrawal, grid sizing
 and TalkBack at the grouped device milestone.
+
+## P6 blank-surface return in all three New modes
+
+**Verified L3 static.** In
+[ShortcutMenuContainer](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/ShortcutMenuContainer.java),
+the root click installed by acf calls aL and akQ. With no transition running,
+mode 1 dismisses the current menu, mode 2 calls akO to return to normal, and
+mode 3 calls akP to apply the selected entry and return to the editor. This
+trace does not establish that blank space inside RecyclerView acts like
+the root, or that a drag should count as a tap.
+
+**Provisional candidate.** On New, the existing full-window modal keeps its
+same registered native menu/editor window while reparenting the actual
+inline editor controls into a centered, bounded panel. The surrounding
+blank area routes a tap to the exact mode and draft captured on its DOWN:
+normal closes, edit returns to normal, and a staged choice uses the same
+validation and single-save route as Back or OK. Explicit Cancel still
+discards. Dragging across the panel or beyond touch slop, multiple pointers,
+focus loss, changing mode or retiring the window does not apply a choice.
+Window focus loss retires the held action even when Android does not
+deliver CANCEL before focus returns. The old stream is consumed through
+its terminal event; a fresh focused tap can still act. The panel interior and its buttons keep normal routing. The Alerts nested
+for release confirmation and Settings keep their own window and Back.
+If the platform window does not have the expected content owner, retain
+the existing native inline Back/OK/Cancel path. Old Quick Menu is unchanged.
+
+Host modal and actual inline method probes cover reparent/restore, outside
+vs. inside, touch slop, Cancel, multiple fingers, focus loss, stale sessions
+and a one-write accept followed by Back. No screenshot, wallpaper, provider
+or new route is required. Installed Android touch, focus/accessibility,
+insets/pixels and paired official 2.7.6 remain NOT_RUN. On device, repeat
+the same tap with no change selected, a staged Add and Replace, a retired
+editor and an open settings window, including short and large-text layouts.

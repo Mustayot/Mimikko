@@ -163,7 +163,11 @@ public final class FirstRun {
         });
         root.addView(pager, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
         // A missing agreement or model must never lock a user out of their default launcher.
-        Button offline = button(theme, R.string.guide_offline, this::dispose);
+        Button offline = new Button(theme);
+        offline.setText(R.string.guide_offline);
+        offline.setOnClickListener(view -> {
+            if (ownsGuideControl(view)) dispose();
+        });
         if (original) {
             offline.setBackgroundColor(Color.TRANSPARENT);
             offline.setTextColor(Color.WHITE);
@@ -500,8 +504,8 @@ public final class FirstRun {
         source.prepare(pending);
     }
 
-    private void preparationAction(Preparation owner) {
-        if (busy() || owner != attempt) return;
+    private void preparationAction(Preparation owner, View action) {
+        if (!ownsGuideControl(action) || busy() || owner != attempt) return;
         if (owner.state() == Preparation.State.READY) {
             // Completion and Enter are separate. Recheck if the package vanished between them.
             if (profile.entry(source::verified) == GuidePresenter.Entry.HOME) dispose();
@@ -581,7 +585,7 @@ public final class FirstRun {
             // An old Retry on this stable panel must not be delivered to its replacement.
             button.cancelPendingInputEvents();
             button.setPressed(false);
-            button.setOnClickListener(owner == null ? null : view -> preparationAction(owner));
+            button.setOnClickListener(owner == null ? null : view -> preparationAction(owner, view));
             button.setVisibility(owner == null ? View.GONE : View.VISIBLE);
             return owner;
         }
@@ -976,13 +980,6 @@ public final class FirstRun {
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.CENTER);
         return column;
-    }
-
-    private static Button button(Context theme, int label, Runnable action) {
-        Button button = new Button(theme);
-        button.setText(label);
-        button.setOnClickListener(view -> action.run());
-        return button;
     }
 
     private int dp(int value) {

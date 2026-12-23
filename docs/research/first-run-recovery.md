@@ -531,6 +531,28 @@ The [host pager probe](../../tests/ci/test_preparation_carousel.py) runs the pro
 
 Run `python -m unittest discover -s tests/ci -p 'test*preparation*.py'` with a JDK. The host probes exercise the production callback methods against doubles, including Retry focus and rebinding, progress during a single presentation, cancellation and stale attempts. On Android, additionally drag card 4 through a progress change, then retry and verify the same settled card and focus after another immediate miss. Check large text, small windows and the first/last card in both orientations. Installed scrolling, actual focus, animator timing, runtime preparation and official 2.7.6 paired comparison **NOT_RUN**; no readiness or parity inferred.
 
+### Bounded first-use character preparation
+
+**PROVISIONAL M144 #40/#11.** L3 NewFeaturesActivity hands an error or a
+cancellation to the non-success footer with Retry. The ordinary maintained
+build still reports absent original capability immediately and never arms an
+original reader. In a qualified local build, the exact first-run reader now
+has a 10-second monotonic deadline, matching the maintained Home/M128
+preparation window. The duration is a compatibility policy, not observed
+official timing. Expiry returns to the same panel with Retry and offline
+exit. A completion delivered after the deadline cannot write readiness or
+enable Enter, even if the timer callback itself is still queued. Choosing
+the offline exit or pausing retires only first-run's ticket; another owner may still
+need the shared reader. A retry cannot revive an older attempt or guarantee
+immediate access to an already stalled worker.
+
+Retry, Enter and offline exit require a current, resumed, focused attached
+control and cannot act from a covered or retired guide. The established
+snapshot check for Enter and first-window qualification on Home remain
+separate. No asset, persistence format, role admission or renderer change.
+Host tests use synthetic workers and real callback methods; installed timing,
+official 2.7.6 behavior and original playback remain **NOT_RUN**.
+
 ## Checks and retests
 
 Use the [clean Home build and package checks](../../app/README.md#clean-build). Targeted checks from the repository root:

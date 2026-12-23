@@ -15,6 +15,29 @@ public class Context {
 }
 """
 
+HANDLER = """
+package android.os;
+public class Handler {
+    public Handler(Looper looper) {}
+    public boolean postDelayed(Runnable action, long delay) { return true; }
+    public void removeCallbacks(Runnable action) {}
+}
+"""
+
+LOOPER = """
+package android.os;
+public class Looper {
+    public static Looper getMainLooper() { return new Looper(); }
+}
+"""
+
+CLOCK = """
+package android.os;
+public class SystemClock {
+    public static long elapsedRealtime() { return 0; }
+}
+"""
+
 READINESS = """
 package org.mimikko.launcher.companion;
 import android.content.Context;
@@ -53,6 +76,28 @@ public final class ClassicPreparationProbe implements ClassicPreparation.Backend
     private static final Snapshot ORIGINAL = new Snapshot("ready", true);
     private static final Snapshot REPLACEMENT = new Snapshot("ready", true);
 
+    static final class Clock implements ClassicPreparation.Timer {
+        long now, delay;
+        Runnable scheduled;
+        boolean reject;
+        @Override public long now() { return now; }
+        @Override public boolean post(Runnable action, long after) {
+            if (reject) return false;
+            scheduled = action;
+            delay = after;
+            return true;
+        }
+        @Override public void remove(Runnable action) {
+            if (scheduled == action) scheduled = null;
+        }
+        void fire() {
+            Runnable action = scheduled;
+            scheduled = null;
+            action.run();
+        }
+    }
+
+    final Clock clock = new Clock();
     Snapshot live = MISSING;
     ClassicReadiness.Callback callback;
     int writes, cancels;
@@ -77,7 +122,70 @@ public final class ClassicPreparationProbe implements ClassicPreparation.Backend
         if (!state) throw new AssertionError(failure);
     }
 
+    static void deadline() {
+        ClassicPreparationProbe w = new ClassicPreparationProbe();
+        ClassicPreparation source = new ClassicPreparation(w, w.clock);
+        Preparation stalled = w.page(source);
+        ClassicReadiness.Callback oldResult = w.callback;
+        Runnable oldTimer = w.clock.scheduled;
+        check(w.clock.delay == 10_000, "first-use deadline not scheduled in place");
+        w.clock.now = 9_999;
+        w.clock.fire();
+        check(w.clock.delay == 1 && stalled.state() == Preparation.State.PREPARING,
+                "early timer ended preparation instead of waiting");
+        w.clock.now = 10_000;
+        w.clock.fire();
+        w.live = ORIGINAL;
+        oldResult.onResult(ORIGINAL);
+        check(stalled.state() == Preparation.State.CANCELLED && stalled.retryable()
+                && w.cancels == 1 && w.writes == 0 && w.clock.scheduled == null,
+                "stalled attempt did not retire exactly its ticket and restore Retry");
+
+        Preparation sameOwnerRetry = w.page(source);
+        oldTimer.run();
+        oldResult.onResult(ORIGINAL);
+        check(sameOwnerRetry.state() == Preparation.State.PREPARING && w.writes == 0,
+                "old timer or completion took the new attempt");
+        w.clock.now = 19_999;
+        w.callback.onResult(ORIGINAL);
+        check(sameOwnerRetry.state() == Preparation.State.READY && w.writes == 1
+                && w.cancels == 1 && w.clock.scheduled == null,
+                "valid result one millisecond before the deadline could not enter");
+        sameOwnerRetry.detach();
+
+        Preparation callbackFirst = w.page(source);
+        Runnable delayedTimer = w.clock.scheduled;
+        w.clock.now += ClassicPreparation.TIMEOUT_MS;
+        w.callback.onResult(ORIGINAL);
+        delayedTimer.run();
+        check(callbackFirst.state() == Preparation.State.CANCELLED && w.writes == 1
+                && w.cancels == 2 && w.clock.scheduled == null,
+                "late callback beat an as-yet-undelivered deadline");
+
+        ClassicPreparationProbe shared = new ClassicPreparationProbe();
+        ClassicPreparation first = new ClassicPreparation(shared, shared.clock);
+        Clock otherClock = new Clock();
+        ClassicPreparation other = new ClassicPreparation(shared, otherClock);
+        Preparation firstRun = shared.page(first);
+        Preparation otherOwner = shared.page(other);
+        shared.clock.now = 10_000;
+        shared.clock.fire();
+        shared.live = ORIGINAL;
+        shared.callback.onResult(ORIGINAL);
+        check(firstRun.state() == Preparation.State.CANCELLED
+                && otherOwner.state() == Preparation.State.READY && shared.writes == 1
+                && shared.cancels == 1 && otherClock.scheduled == null,
+                "first-run deadline cancelled another owner's subscription");
+
+        ClassicPreparationProbe noTimer = new ClassicPreparationProbe();
+        noTimer.clock.reject = true;
+        Preparation rejected = noTimer.page(new ClassicPreparation(noTimer, noTimer.clock));
+        check(rejected.retryable() && noTimer.callback == null && noTimer.writes == 0,
+                "a dead scheduler started an unowned reader");
+    }
+
     public static void main(String[] args) {
+        deadline();
         ClassicPreparationProbe w = new ClassicPreparationProbe();
         Preparation.Source noProvider = ClassicPreparation.forOwner(new Context());
         check(noProvider == Preparation.MISSING, "ordinary build enabled original preparation");
@@ -85,7 +193,7 @@ public final class ClassicPreparationProbe implements ClassicPreparation.Backend
         check(unavailable.state() == Preparation.State.UNAVAILABLE, "missing pair was not explicit");
         check(ClassicReadiness.requests == 0 && w.writes == 0, "ordinary route started work or wrote version");
 
-        ClassicPreparation source = new ClassicPreparation(w);
+        ClassicPreparation source = new ClassicPreparation(w, w.clock);
         Preparation first = w.page(source);
         w.live = FIXTURE;
         w.callback.onResult(FIXTURE);
@@ -119,7 +227,7 @@ public final class ClassicPreparationProbe implements ClassicPreparation.Backend
         live.detach();
 
         w.live = MISSING; // A new process cannot use the prior version as readiness.
-        ClassicPreparation cold = new ClassicPreparation(w);
+        ClassicPreparation cold = new ClassicPreparation(w, w.clock);
         check(!cold.verified(), "cold process inherited readiness");
         Preparation reopened = w.page(cold);
         w.live = ORIGINAL;
@@ -158,7 +266,9 @@ class ClassicPreparationOwnerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             inputs = []
-            for name, data in (("Context.java", CONTEXT), ("ClassicReadiness.java", READINESS),
+            for name, data in (("Context.java", CONTEXT), ("Handler.java", HANDLER),
+                               ("Looper.java", LOOPER), ("SystemClock.java", CLOCK),
+                               ("ClassicReadiness.java", READINESS),
                                ("ClassicPreparationProbe.java", PROBE)):
                 path = root / name
                 path.write_text(data, encoding="utf-8")

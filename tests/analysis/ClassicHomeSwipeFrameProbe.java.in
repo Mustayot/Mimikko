@@ -1,0 +1,343 @@
+import java.util.HashMap;
+import java.util.function.BooleanSupplier;
+
+public final class ClassicHomeSwipeFrameProbe {
+    static int checks;
+    static void check(boolean valid, String reason) {
+        if (!valid) throw new AssertionError(reason);
+        checks++;
+    }
+    static final class HomePages { static final long COMPANION = 0; }
+    static final class ClassicReadiness {
+        static final class Snapshot {
+            boolean prepared=true;
+            boolean isPreparedOriginal() { return prepared; }
+        }
+        static Snapshot latest;
+        static Snapshot current() { return latest; }
+        static final class Trial {}
+    }
+    static final class SystemClock { static long uptimeMillis() { return 100; } }
+    static final class Animator {
+        void cancel() {}
+        Animator translationY(int y) { return this; }
+        Animator setDuration(long duration) { return this; }
+        Animator withEndAction(Runnable finish) { return this; }
+        void start() {}
+    }
+    static class View {
+        static final int VISIBLE=0, INVISIBLE=4;
+        Object parent;
+        boolean attached=true, shown=true, focused=true;
+        int width=400, height=600, left=500, right=900, visibility=VISIBLE;
+        int getWidth() { return width; }
+        int getHeight() { return height; }
+        int getLeft() { return left; }
+        int getRight() { return right; }
+        Object getParent() { return parent; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return shown && visibility == VISIBLE; }
+        boolean hasWindowFocus() { return focused; }
+        int getWindowVisibility() { return VISIBLE; }
+        void onWindowFocusChanged(boolean value) { focused=value; }
+        void setVisibility(int value) { visibility=value; }
+        void setTranslationY(int value) {}
+        View getRootView() { return this; }
+        Animator animate() { return new Animator(); }
+    }
+    static final class CellLayout extends View {
+        View mUnderlay;
+        // CELL
+    }
+    static final class Launcher {
+        boolean apps, transitioning, locked, dragging, accessibleDrag, popup;
+        final AllApps mAllAppsController = new AllApps();
+        final class AllApps { boolean isTransitioning() { return transitioning; } }
+        boolean isAllAppsVisible() { return apps; }
+        boolean isWorkspaceLocked() { return locked; }
+        Launcher getDragController() { return this; }
+        Launcher getAccessibilityDelegate() { return this; }
+        boolean isDragging() { return dragging; }
+        boolean isInAccessibleDrag() { return accessibleDrag; }
+    }
+    static final class AbstractFloatingView {
+        static Object getTopOpenView(Launcher launcher) { return launcher.popup ? launcher : null; }
+    }
+    static final class LayoutTransition { boolean isRunning() { return true; } }
+    static final class Workspace {
+        enum State { NORMAL, OVERVIEW }
+        State mState=State.NORMAL;
+        boolean mIsSwitchingState, moving, freeScroll, reordering;
+        int scroll=480, offset=20, viewport=400;
+        int current=1, next=1;
+        final float[] mPageTranslation={0,0}, mPageAlpha={1,1};
+        final Launcher mLauncher;
+        final HashMap<Long,CellLayout> mWorkspaceScreens = new HashMap<>();
+        LayoutTransition layoutTransition;
+        Workspace(Launcher launcher) { mLauncher=launcher; }
+        boolean isPageInTransition() { return moving; }
+        boolean isFreeScrollEnabled() { return freeScroll; }
+        boolean isReordering(boolean test) { return reordering; }
+        LayoutTransition getLayoutTransition() { return layoutTransition; }
+        int getViewportWidth() { return viewport; }
+        int getViewportOffsetX() { return offset; }
+        int getScrollX() { return scroll; }
+        int getCurrentPage() { return current; }
+        int getNextPage() { return next; }
+        long getScreenIdForPageIndex(int index) { return index==1 ? HomePages.COMPANION : 3; }
+        boolean isSwitchingState() { return mIsSwitchingState; }
+        // WORKSPACE
+    }
+    static final class ClassicHomePlayback {
+        final View view = new View();
+        final Session session = new Session();
+        boolean observing;
+        final class Session {
+            int pauses, resumes;
+            boolean closed;
+            Runnable stopWindow = () -> {};
+            boolean closed() { return closed; }
+            void resume() { resumes++; }
+            void pause() { pauses++; stopWindow.run(); }
+            void release() { closed=true; }
+        }
+        void setWorkspaceTouchObserved(boolean value) { observing=value; }
+        boolean canTrackPose() { return true; }
+        void refreshPresentation() {}
+    }
+    static class HomeView extends View { public boolean onPreDraw() { return true; } }
+    static final class HomeCompanion extends HomeView {
+        final Launcher launcher = new Launcher();
+        final Workspace workspace = new Workspace(launcher);
+        boolean disposed, resumed=true, active, character=true;
+        ClassicAttachment classic, startup, candidate;
+        final CellLayout page = new CellLayout();
+        WorkspaceInput workspaceInput;
+        boolean acceptTouch = true;
+        Runnable afterInputRevoked = () -> {};
+        final TouchRegistration touchRegistration = (owner, input) -> {
+            if (input == null) afterInputRevoked.run();
+            return acceptTouch;
+        };
+        interface TouchRegistration { boolean set(HomeCompanion home, WorkspaceInput input); }
+        final class WorkspaceInput {
+            final ClassicAttachment owner;
+            final BooleanSupplier window;
+            WorkspaceInput(ClassicAttachment owner, BooleanSupplier window) {
+                this.owner=owner; this.window=window;
+            }
+            boolean current() { return window.getAsBoolean(); }
+        }
+        HomeCompanion() {
+            parent=page;
+            page.mUnderlay=this;
+            page.parent=workspace;
+            workspace.mWorkspaceScreens.put(HomePages.COMPANION, page);
+            admit();
+        }
+        void admit() {
+            ClassicReadiness.latest = new ClassicReadiness.Snapshot();
+            ClassicAttachment attached = new ClassicAttachment(ClassicReadiness.current(), null);
+            attached.playback=new ClassicHomePlayback();
+            attached.view().parent=this;
+            attached.playback.session.stopWindow = () -> updateInput(attached, null);
+            attached.resume();
+            active=true;
+            classic=attached;
+        }
+        void freshFrame() { updateInput(classic, () -> true); }
+        void swipe(int scroll) {
+            workspace.moving=true;
+            workspace.scroll=scroll;
+            workspace.next=2;
+            onPreDraw();
+        }
+        void invalidate() {}
+        void post(Runnable next) {} // Do not execute a replacement during this frame.
+        void postInvalidateDelayed(long duration) {}
+        void removeView(View view) { view.parent=null; }
+        void updateGeometryPreview() {}
+        void updateGeometryInput() {}
+        void stopGeometryPreview() {}
+        void resumeStartup() {}
+        void suspendStartup() {}
+        void prepareClassic() {}
+        void stopFixture() {}
+        void failAttachment(ClassicAttachment owner) {}
+        boolean showCharacter() { return character; }
+        boolean canPresentFixture() { return false; }
+        boolean travel(ClassicAttachment previous) { return false; }
+        final Fixture figure = new Fixture();
+        static final class Fixture extends View { void setActive(boolean value) {} }
+        // HOME
+    }
+
+    static void normalSwipeAndReturn() {
+        HomeCompanion home=new HomeCompanion();
+        HomeCompanion.ClassicAttachment owner=home.classic;
+        View frame=owner.view();
+        home.freshFrame();
+        check(owner.playback.observing, "initial settled frame did not attach input");
+        home.swipe(690); // Right-side exit with 190 physical px of the old page still present.
+        check(frame.isShown(), "published frame vanished from the moving Companion page");
+        check(owner.playback.session.pauses==1 && !owner.resumed && !home.active
+                && !owner.playback.observing && !home.canDispatchClassic(frame),
+                "moving frame kept live audio/input or render lease");
+        home.swipe(760);
+        home.swipe(510); // Reverse before the old page completely leaves the viewport.
+        check(frame.isShown() && owner.playback.session.pauses==1
+                && owner.playback.session.resumes==1, "reverse restarted or dropped passive pose");
+        home.workspace.moving=false;
+        home.workspace.next=1;
+        home.onPreDraw();
+        check(owner.resumed && home.active && owner.playback.session.resumes==2
+                && !owner.playback.observing, "settled return did not require a new published window");
+        home.freshFrame();
+        check(owner.playback.observing, "new settled frame did not restore its own input");
+        home.swipe(210); // Left-side exit in physical coordinates (independent of logical RTL order).
+        check(frame.isShown(), "opposite side viewport lost its positive overlap");
+        home.swipe(80); // Viewport right edge is now exactly the Companion's left edge.
+        check(!frame.isShown(), "edge-only contact held the old frame");
+        home.swipe(210);
+        check(!frame.isShown() && owner.playback.session.resumes==2,
+                "an old hidden buffer restarted while swiping back from fully away");
+    }
+
+    static void unwitnessedAndNoTouch() {
+        HomeCompanion home=new HomeCompanion();
+        home.swipe(690);
+        check(!home.classic.view().isShown(), "no published texture yet, but trial remained shown");
+        home=new HomeCompanion();
+        home.acceptTouch=false;
+        home.freshFrame();
+        check(!home.classic.playback.observing, "fixture granted touch registration");
+        home.swipe(690);
+        check(home.classic.view().isShown(), "ordinary swipe relied on touch registration");
+        home=new HomeCompanion();
+        home.freshFrame();
+        home.updateInput(home.classic, null);
+        home.swipe(690);
+        check(!home.classic.view().isShown(), "retired renderer window qualified an old frame");
+    }
+
+    static void cover(java.util.function.Consumer<HomeCompanion> change, String reason) {
+        HomeCompanion home = new HomeCompanion();
+        home.freshFrame();
+        home.swipe(690);
+        check(home.classic.view().isShown(), "control did not enter passive swipe");
+        change.accept(home);
+        home.onPreDraw();
+        check(!home.classic.view().isShown() && !home.active, reason);
+    }
+
+    static void synchronousRetirement() {
+        HomeCompanion home = new HomeCompanion();
+        HomeCompanion.ClassicAttachment owner = home.classic;
+        home.freshFrame();
+        owner.playback.session.stopWindow = () -> owner.playback.session.closed=true;
+        home.swipe(690);
+        check(!owner.view().isShown(), "failure during pause left retired frame on this draw");
+
+        HomeCompanion replacement = new HomeCompanion();
+        HomeCompanion.ClassicAttachment old = replacement.classic;
+        replacement.freshFrame();
+        old.playback.session.stopWindow = replacement::admit;
+        replacement.swipe(690);
+        check(!old.view().isShown() && replacement.classic != old
+                && replacement.classic.playback.session.pauses==0,
+                "old swipe cleanup reached the newer attachment");
+    }
+
+    static void expireBeforeFirstSwipe() {
+        HomeCompanion home = new HomeCompanion();
+        HomeCompanion.ClassicAttachment owner = home.classic;
+        java.util.concurrent.atomic.AtomicBoolean live = new java.util.concurrent.atomic.AtomicBoolean(true);
+        home.updateInput(owner, live::get);
+        check(owner.playback.observing && owner.view().isShown(), "ordinary initial frame was not live");
+        live.set(false); // Worker lost its exact window; the UI failure callback has not run.
+        home.swipe(690);
+        check(!owner.view().isShown() && !owner.playback.observing,
+                "expired receipt passed the first-swipe gate");
+    }
+
+    static void retireAfterDeliberatePause() {
+        HomeCompanion home = new HomeCompanion();
+        HomeCompanion.ClassicAttachment owner = home.classic;
+        java.util.concurrent.atomic.AtomicBoolean live = new java.util.concurrent.atomic.AtomicBoolean(true);
+        owner.playback.session.stopWindow = () -> {
+            live.set(false);
+            home.updateInput(owner, null);
+        };
+        home.updateInput(owner, live::get);
+        home.swipe(690);
+        home.swipe(710);
+        check(owner.view().isShown() && owner.playback.session.pauses==1 && !owner.playback.observing,
+                "deliberate pause notification failed to preserve an eligible passive frame");
+        home.updateInput(owner, null); // Later same-size TextureView backing surface loss.
+        check(!owner.view().isShown(), "later surface retirement did not synchronously hide the pose");
+        home.swipe(720);
+        check(!owner.view().isShown() && owner.playback.session.resumes==1,
+                "later travel resurrected a retired surface");
+    }
+
+    static void retireOutsideTheActualPauseCallback() {
+        HomeCompanion home = new HomeCompanion();
+        HomeCompanion.ClassicAttachment owner = home.classic;
+        home.freshFrame();
+        home.afterInputRevoked = () -> home.updateInput(owner, null);
+        home.swipe(690);
+        check(!owner.view().isShown(),
+                "a reentrant retirement during input cleanup was mistaken for the renderer pause");
+
+        HomeCompanion duplicate = new HomeCompanion();
+        HomeCompanion.ClassicAttachment target = duplicate.classic;
+        duplicate.freshFrame();
+        target.playback.session.stopWindow = () -> {
+            duplicate.updateInput(target, null);
+            duplicate.updateInput(target, null);
+        };
+        duplicate.swipe(690);
+        check(!target.view().isShown(), "two notifications used the same one-shot pause receipt");
+    }
+
+    public static void main(String[] args) {
+        expireBeforeFirstSwipe();
+        retireAfterDeliberatePause();
+        retireOutsideTheActualPauseCallback();
+        normalSwipeAndReturn();
+        unwitnessedAndNoTouch();
+        synchronousRetirement();
+        cover(h -> h.onWindowFocusChanged(false), "covered Home held stale frame");
+        cover(h -> h.resumed=false, "paused Home held stale frame");
+        cover(h -> h.workspace.mState=Workspace.State.OVERVIEW, "Overview kept swipe frame");
+        cover(h -> h.workspace.mIsSwitchingState=true, "workspace transition kept swipe frame");
+        cover(h -> h.workspace.layoutTransition=new LayoutTransition(), "layout replacement kept old pose");
+        cover(h -> h.launcher.transitioning=true, "incoming Drawer kept swipe frame");
+        cover(h -> h.launcher.apps=true, "Drawer kept swipe frame");
+        cover(h -> h.launcher.popup=true, "overlay kept swipe frame");
+        cover(h -> h.launcher.dragging=true, "active drag kept swipe frame");
+        cover(h -> h.launcher.accessibleDrag=true, "accessible drag kept swipe frame");
+        cover(h -> h.launcher.locked=true, "locked workspace kept swipe frame");
+        cover(h -> h.character=false, "display disable did not clear old frame");
+        cover(h -> h.attached=false, "detached Home kept swipe frame");
+        cover(h -> h.classic.view().width=320, "resized role kept old measured frame");
+        cover(h -> h.classic.view().attached=false, "detached role view kept old frame");
+        cover(h -> h.classic.view().parent=new View(), "foreign renderer view kept old frame");
+        cover(h -> h.parent=new CellLayout(), "rebound underlay kept old frame");
+        cover(h -> h.page.mUnderlay=new View(), "same parent retained a no-longer-bound underlay");
+        cover(h -> h.page.parent=null, "stale Workspace cell kept old frame");
+        cover(h -> h.workspace.mWorkspaceScreens.put(0L,new CellLayout()), "stale CellLayout remained valid");
+        cover(h -> h.workspace.mPageTranslation[0]=.5f, "vertical owner kept horizontal frame");
+        cover(h -> h.workspace.mPageAlpha[1]=.5f, "competing alpha owner kept swipe frame");
+        cover(h -> h.workspace.viewport=0, "unmeasured native viewport kept swipe frame");
+        cover(h -> h.workspace.reordering=true, "reorder kept swipe frame");
+        cover(h -> h.classic.snapshot.prepared=false, "unprepared role kept swipe frame");
+        cover(h -> ClassicReadiness.latest=new ClassicReadiness.Snapshot(), "new admitted owner left stale role shown");
+        cover(h -> h.classic.playback.session.closed=true,"retired session held swipe frame");
+        cover(h -> {
+            h.candidate=h.new ClassicAttachment(h.classic.snapshot, null);
+            h.candidate.playback=new ClassicHomePlayback();
+        }, "wardrobe trial kept an old passive owner");
+        System.out.println("P1 swipe frame: " + checks + " production ownership and viewport controls");
+    }
+}

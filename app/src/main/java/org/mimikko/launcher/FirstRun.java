@@ -3,6 +3,7 @@ package org.mimikko.launcher;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Application;
 import android.app.Dialog;
 import android.content.Context;
@@ -62,6 +63,7 @@ public final class FirstRun {
     private ScrollView pageScroll, agreementScroll;
     private final Handler callbacks = new Handler(Looper.getMainLooper());
     private Dialog dialog;
+    private AlertDialog homeRecovery;
     private FrameLayout pager;
     private Button next;
     private EditText name;
@@ -116,7 +118,7 @@ public final class FirstRun {
 
     public void saveState(Bundle out) {
         if (dialog == null || attempt != null) return;
-        int[] state = guide.draft();
+        int[] state = guide.draft(homeRecovery == null);
         if (state == null) return;
         Bundle draft = new Bundle();
         draft.putIntArray("state", state);
@@ -196,7 +198,7 @@ public final class FirstRun {
     /** Consume only our own result before Launcher3 changes any pending widget/shortcut state. */
     public boolean onActivityResult(int requestCode) {
         if (!HomeChoice.handles(requestCode)) return false;
-        if (dialog != null && guide.pickerPending()) {
+        if (dialog != null && homeRecovery == null && guide.pickerPending()) {
             // A return is not consent. The next explicit Next samples the current role.
             guide.pickerReturned();
             next.setEnabled(true);
@@ -210,6 +212,7 @@ public final class FirstRun {
         resumed = false;
         guideHandoffPending = false;
         guide.dispose();
+        closeHomeRecovery();
         birthdayPicker = null;
         cancelEmptyNameToast();
         closeSky();
@@ -276,11 +279,7 @@ public final class FirstRun {
             case ASK_HOME:
             case OPEN_HOME_SETTINGS:
                 next.setEnabled(false);
-                if (!HomeChoice.open(home, action == GuidePresenter.Action.ASK_HOME)) {
-                    guide.pickerReturned();
-                    next.setEnabled(true);
-                    Toast.makeText(home, R.string.home_unavailable, Toast.LENGTH_LONG).show();
-                }
+                if (!HomeChoice.open(home, action == GuidePresenter.Action.ASK_HOME)) recoverHomeChoice();
                 return;
             case SHOW:
                 showPage(1);
@@ -411,7 +410,9 @@ public final class FirstRun {
                 ? new GuideNavButton(context, historical ? art : null, back) : new Button(context);
         button.setText(text);
         button.setOnClickListener(view -> {
-            if (view.isAttachedToWindow() && !busy() && attempt == null
+            // A posted PerformClick can arrive after pause, focus loss or a role request.
+            // Such input must not consume the active control's throttle window.
+            if (ownsGuideControl(view) && !busy() && attempt == null && !guide.pickerPending()
                     && binding.accept(back, SystemClock.uptimeMillis())) action.run();
         });
         // GuideButtonImageView.setShowBack + hv: keep the active 20 dp icon slot and 10 dp gap
@@ -986,5 +987,68 @@ public final class FirstRun {
 
     private int dp(int value) {
         return Math.round(value * home.getResources().getDisplayMetrics().density);
+    }
+
+    private void closeHomeRecovery() {
+        AlertDialog retired = homeRecovery;
+        homeRecovery = null;
+        if (retired != null) retired.dismiss();
+    }
+
+    private void recoverHomeChoice() {
+        if (homeRecovery != null) return;
+        // M318's Select / Return sequence stays inside this guide. Never cover Android's picker.
+        int steps = guide.wantsHome() ? R.string.guide_home_recovery_steps
+                : R.string.guide_home_recovery_change_steps;
+        AlertDialog sheet = new AlertDialog.Builder(home)
+                .setTitle(R.string.guide_home_recovery_title)
+                .setMessage(steps)
+                .setPositiveButton(R.string.guide_home_recovery_open, null)
+                .setNegativeButton(R.string.guide_home_recovery_skip, null)
+                .create();
+        homeRecovery = sheet;
+        sheet.setCanceledOnTouchOutside(false);
+        sheet.setOnDismissListener(closed -> {
+            if (homeRecovery != sheet) return;
+            homeRecovery = null;
+            guide.pickerAborted();
+            if (next != null) next.setEnabled(true);
+        });
+        try {
+            sheet.show();
+        } catch (WindowManager.BadTokenException unavailable) {
+            closeHomeRecovery();
+            guide.pickerAborted();
+            if (next != null) next.setEnabled(true);
+            return;
+        }
+        sheet.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            if (!ownsHomeRecovery(sheet, view)) return;
+            if (HomeChoice.openRecoverySettings(home)) {
+                closeHomeRecovery(); // The existing for-result contract still owns Next.
+            } else {
+                sheet.setMessage(home.getString(steps) + "\n\n"
+                        + home.getString(R.string.guide_home_recovery_unavailable));
+            }
+        });
+        sheet.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(view -> {
+            if (!ownsHomeRecovery(sheet, view)) return;
+            closeHomeRecovery();
+            guide.pickerReturned();
+            next.setEnabled(true);
+            advance(); // Resample Home before showing the summary, even when skipping.
+        });
+    }
+
+    private boolean ownsHomeRecovery(AlertDialog sheet, View action) {
+        return sheet == homeRecovery && sheet.isShowing() && guide.pickerPending()
+                && next != null && ownsGuideControl(action);
+    }
+
+    private boolean ownsGuideControl(View action) {
+        return resumed && dialog != null && dialog.isShowing()
+                && !home.isFinishing() && !home.isDestroyed()
+                && action.isAttachedToWindow() && action.isEnabled()
+                && action.isShown() && action.hasWindowFocus();
     }
 }

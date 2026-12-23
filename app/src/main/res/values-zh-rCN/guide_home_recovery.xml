@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_home_recovery_title">在 Android 设置中选择默认桌面</string>
+    <string name="guide_home_recovery_steps">1. 在默认应用的“主屏幕应用”中选择兽耳桌面。\n2. 返回后点下一步，也可以不更改默认桌面，直接继续。</string>
+    <string name="guide_home_recovery_change_steps">1. 在默认应用的“主屏幕应用”中选择你想用的桌面。\n2. 返回后点下一步。</string>
+    <string name="guide_home_recovery_open">打开 Android 设置</string>
+    <string name="guide_home_recovery_skip">跳过设置</string>
+    <string name="guide_home_recovery_unavailable">无法打开 Android 设置。你可以自行打开设置，也可以跳过这一步。</string>
+</resources>

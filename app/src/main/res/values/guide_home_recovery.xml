@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_home_recovery_title">Choose your Home in Android settings</string>
+    <string name="guide_home_recovery_steps">1. In Default apps, open Home app and choose Mimikko.\n2. Return here and tap Next. You can also continue without changing Home.</string>
+    <string name="guide_home_recovery_change_steps">1. In Default apps, open Home app and choose the launcher you want.\n2. Return here and tap Next.</string>
+    <string name="guide_home_recovery_open">Open Android settings</string>
+    <string name="guide_home_recovery_skip">Skip settings</string>
+    <string name="guide_home_recovery_unavailable">Android couldn’t open Settings. Open it yourself, or skip this step.</string>
+</resources>

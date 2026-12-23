@@ -11,7 +11,7 @@ final class GuideHandoffProbe {
     private final Source source = new Source();
     private final Callbacks callbacks = new Callbacks();
     private final Object ownerLifecycle = new Object();
-    private Dialog dialog;
+    private Dialog dialog, homeRecovery;
     private Object pager, preparationPanel, next, birthdayPicker;
     private Field name;
     static final String DRAFT = "guide";
@@ -36,6 +36,7 @@ final class GuideHandoffProbe {
     private void clearViewport() {}
     private void cancelEmptyNameToast() {}
     private void closeSky() {}
+    private void closeHomeRecovery() { homeRecovery = null; }
     private void retireTravel() {}
 
     static class Source implements Preparation.Source {

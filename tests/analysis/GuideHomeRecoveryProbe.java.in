@@ -1,0 +1,283 @@
+package org.mimikko.launcher;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.GregorianCalendar;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
+
+final class GuideHomeRecoveryProbe {
+    int assertions;
+    void check(boolean result, String reason) {
+        if (!result) throw new AssertionError(reason);
+        assertions++;
+    }
+
+    final Activity home = new Activity();
+    final GuidePresenter guide = initialGuide();
+    final Dialog dialog = new Dialog();
+    final GuideClickGate.Pager timing = new GuideClickGate.Pager();
+    Button next = currentNext();
+    final BirthdayPicker birthdayPicker = null;
+    final Object attempt = null;
+    final EditText name = null;
+    boolean resumed = true;
+    AlertDialog homeRecovery;
+    Toast emptyNameToast;
+    int frames;
+    boolean busy() { return false; }
+    void cancelEmptyNameToast() { throw new AssertionError("wrong page"); }
+    void showPage(int direction) { frames++; }
+    void previous() { throw new AssertionError("fixture tapped Next"); }
+    Button currentNext() { return navigation(new Context(), false, timing.show(guide.page())); }
+    int dp(int v) { return v; }
+    int hitPadding(int v) { return 0; }
+    void focusFeedback(View v) { }
+    void padTarget(View v, int h, int top, int bottom) { }
+
+    static GuidePresenter initialGuide() {
+        GuidePresenter result = new GuidePresenter(new GregorianCalendar(2020, 0, 12), "Mimikko");
+        while (result.page() != GuidePresenter.Page.DEFAULT) result.next("Mimikko", false, 0);
+        return result;
+    }
+
+$METHODS
+
+    void run() {
+        // Rejected native callbacks are each attached (except the explicit detach control)
+        // and share the same uptime with the valid tap, so a stale tap cannot use up the window.
+        resumed = false;
+        next.tap();
+        check(home.actions.isEmpty() && homeRecovery == null && !guide.pickerPending(),
+                "queued Next launched after pause while its view was still focused");
+        resumed = true;
+        next.focus = false;
+        next.tap();
+        check(home.actions.isEmpty() && guide.page() == GuidePresenter.Page.DEFAULT,
+                "covered Next launched or advanced while the activity was still resumed");
+        next.focus = true;
+        next.shown = false; next.tap(); next.shown = true;
+        next.enabled = false; next.tap(); next.enabled = true;
+        next.attached = false; next.tap(); next.attached = true;
+        dialog.showing = false; next.tap(); dialog.showing = true;
+        home.finishing = true; next.tap(); home.finishing = false;
+        home.destroyed = true; next.tap(); home.destroyed = false;
+        check(home.actions.isEmpty() && homeRecovery == null && !guide.pickerPending() && frames == 0,
+                "an ineligible Next consumed the control or moved the question");
+        Button oldNext = next;
+        next = currentNext();
+        oldNext.tap();
+        check(home.actions.isEmpty() && !guide.pickerPending(), "retired page Next opened the picker");
+        next.tap();
+        AlertDialog first = homeRecovery;
+        check(home.actions.equals(Arrays.asList("role", "home")) && first.isShowing()
+                && !next.enabled && guide.pickerPending() && frames == 0, "failing primary trip did not hold the question");
+        GuidePresenter recreated = initialGuide();
+        check(recreated.restore(guide.draft(false), guide.name())
+                && recreated.next("ignored", false, 0) == GuidePresenter.Action.ASK_HOME,
+                "a local sheet was saved as an Android round trip");
+        check(onActivityResult(46) && guide.pickerPending() && !next.enabled,
+                "a stale system result dismissed a local sheet");
+        first.positive.focus = false;
+        first.positive.tap();
+        check(home.actions.size() == 2, "an unfocused action opened settings");
+        first.positive.focus = true;
+        resumed = false;
+        first.positive.tap();
+        check(home.actions.size() == 2, "a background action opened settings");
+        resumed = true;
+        first.positive.tap();
+        check(home.actions.equals(Arrays.asList("role", "home", "defaults", "settings"))
+                && first.message instanceof String && next.enabled == false && frames == 0,
+                "both secondary handlers should fail in place");
+        first.dismiss();
+        check(homeRecovery == null && next.enabled && !guide.pickerPending()
+                && guide.page() == GuidePresenter.Page.DEFAULT, "Back did not return to the same question");
+        SystemClock.now += 1000;
+        next.tap();
+        AlertDialog second = homeRecovery;
+        check(second != first && home.actions.size() == 6, "Back consumed the user's chance to retry");
+        first.negative.tap();
+        check(homeRecovery == second && frames == 0, "retired Skip consumed a newer sheet");
+        home.allow = "settings";
+        second.positive.tap();
+        check(home.actions.subList(6, 8).equals(Arrays.asList("defaults", "settings"))
+                && homeRecovery == null && guide.pickerPending() && !next.enabled && frames == 0,
+                "successful secondary trip did not use the existing return owner");
+        second.positive.tap();
+        check(home.actions.size() == 8, "retired settings tap relaunched");
+        check(!onActivityResult(37) && guide.pickerPending(), "unrelated result was consumed");
+        check(onActivityResult(46) && next.enabled && frames == 0, "result granted or navigated automatically");
+        home.roles.held = true;
+        SystemClock.now += 1000;
+        next.tap();
+        check(guide.page() == GuidePresenter.Page.CONFIRM && guide.wantsHome() && frames == 1,
+                "Next did not sample live Home");
+
+        GuideHomeRecoveryProbe skip = new GuideHomeRecoveryProbe();
+        skip.next.tap();
+        skip.homeRecovery.negative.tap();
+        check(skip.guide.page() == GuidePresenter.Page.CONFIRM && !skip.guide.wantsHome() && skip.frames == 1
+                && skip.home.actions.size() == 2 && skip.homeRecovery == null, "Skip inferred a role or opened Settings");
+
+        GuideHomeRecoveryProbe alreadyHeld = new GuideHomeRecoveryProbe();
+        alreadyHeld.home.roles.held = true;
+        SystemClock.now += 1000;
+        alreadyHeld.next.tap();
+        alreadyHeld.homeRecovery.negative.tap();
+        check(alreadyHeld.guide.wantsHome() && alreadyHeld.frames == 1
+                && alreadyHeld.home.actions.equals(Arrays.asList("home")),
+                "Skip must not remove an already-held role or launch a primary request");
+        check(alreadyHeld.guide.back(), "must be able to reconsider from the summary");
+        alreadyHeld.guide.select(false);
+        SystemClock.now += 1000;
+        alreadyHeld.next.tap();
+        check(Integer.valueOf(R.string.guide_home_recovery_change_steps).equals(alreadyHeld.homeRecovery.message),
+                "changing away from Mimikko must not tell the user to select Mimikko");
+        alreadyHeld.home.allow = "defaults";
+        alreadyHeld.homeRecovery.positive.tap();
+        check(alreadyHeld.home.actions.equals(Arrays.asList("home", "home", "defaults")),
+                "success opening Default apps must not open general Settings");
+        alreadyHeld.home.roles.held = false;
+        alreadyHeld.onActivityResult(46);
+        SystemClock.now += 1000;
+        alreadyHeld.next.tap();
+        check(!alreadyHeld.guide.wantsHome() && alreadyHeld.frames == 2,
+                "changing away did not sample the actual selected launcher");
+        System.out.println("First-run Home recovery: " + assertions + " controls passed");
+    }
+
+    public static void main(String[] args) { new GuideHomeRecoveryProbe().run(); }
+
+$CHOICE
+
+    static final class Activity {
+        final RoleManager roles = new RoleManager();
+        final List<String> actions = new ArrayList<>();
+        String allow;
+        boolean finishing, destroyed;
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+        <T> T getSystemService(Class<T> service) { return service.cast(roles); }
+        Activity getApplicationContext() { return this; }
+        PackageManager getPackageManager() { return new PackageManager(); }
+        String getPackageName() { return "test.home"; }
+        String getString(int id) { return Integer.toString(id); }
+        void startActivityForResult(Intent request, int code) {
+            if (code != 46) throw new AssertionError("wrong request code");
+            actions.add(request.action);
+            if (!request.action.equals(allow)) {
+                if (request.action.equals("defaults")) throw new SecurityException();
+                else throw new ActivityNotFoundException();
+            }
+        }
+    }
+    static final class Settings {
+        static final String ACTION_HOME_SETTINGS = "home", ACTION_MANAGE_DEFAULT_APPS_SETTINGS = "defaults",
+                ACTION_SETTINGS = "settings";
+    }
+    static final class Build { static final class VERSION { static final int SDK_INT = 35; } }
+    static final class Intent {
+        static final String ACTION_MAIN = "main", CATEGORY_HOME = "home";
+        final String action;
+        Intent(String action) { this.action = action; }
+        Intent addCategory(String label) { return this; }
+    }
+    static final class RoleManager {
+        static final String ROLE_HOME = "home";
+        boolean held;
+        boolean isRoleAvailable(String role) { return true; }
+        boolean isRoleHeld(String role) { return held; }
+        Intent createRequestRoleIntent(String role) { return new Intent("role"); }
+    }
+    static final class ActivityNotFoundException extends RuntimeException { }
+    static final class PackageManager {
+        static final int MATCH_DEFAULT_ONLY = 1;
+        ResolveInfo resolveActivity(Intent intent, int flags) { return null; }
+    }
+    static final class ResolveInfo { ActivityInfo activityInfo; }
+    static final class ActivityInfo { String packageName; }
+
+    static class Dialog {
+        boolean showing = true;
+        boolean isShowing() { return showing; }
+    }
+    static class View {
+        boolean enabled = true, focus = true, attached = true, shown = true;
+        Consumer<View> click;
+        void setEnabled(boolean value) { enabled = value; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return shown; }
+        boolean isEnabled() { return enabled; }
+        boolean hasWindowFocus() { return focus; }
+        void setOnClickListener(Consumer<View> callback) { click = callback; }
+        void tap() { click.accept(this); }
+    }
+    static class Button extends View {
+        Button(Context context) {}
+        void setText(int id) {}
+        void setBackground(Object background) {}
+        void setStateListAnimator(Object animator) {}
+        void setAllCaps(boolean allCaps) {}
+        void setSingleLine(boolean single) {}
+        void setTextColor(ColorStateList palette) {}
+        void setMinWidth(int width) {}
+        void setPaddingRelative(int start, int top, int end, int bottom) {}
+    }
+    static final class GuideNavButton extends Button {
+        GuideNavButton(Context context, GuideNavArtwork.Label art, boolean back) { super(context); }
+    }
+    static final class GuideNavArtwork {
+        enum Label { NEXT }
+        static Label label(GuidePresenter.Page page, boolean back) { return Label.NEXT; }
+    }
+    static final class Context {
+        Context getResources() { return this; }
+        boolean getBoolean(int id) { return false; }
+    }
+    static final class ColorStateList { ColorStateList(int[][] states, int[] colors) {} }
+    static final class Color { static final int WHITE = -1; }
+    static final class AlertDialog extends Dialog {
+        static final int BUTTON_POSITIVE = 1, BUTTON_NEGATIVE = 2;
+        final View positive = new View(), negative = new View();
+        Object message;
+        boolean shown;
+        Consumer<AlertDialog> dismissed;
+        static final class Builder {
+            final AlertDialog target = new AlertDialog();
+            Builder(Activity owner) {}
+            Builder setTitle(int res) { return this; }
+            Builder setMessage(int res) { target.message = res; return this; }
+            Builder setPositiveButton(int res, Object listener) { return this; }
+            Builder setNegativeButton(int res, Object listener) { return this; }
+            AlertDialog create() { return target; }
+        }
+        void setCanceledOnTouchOutside(boolean value) {}
+        void setOnDismissListener(Consumer<AlertDialog> value) { dismissed = value; }
+        void show() { shown = true; }
+        void dismiss() { shown = false; dismissed.accept(this); }
+        boolean isShowing() { return shown; }
+        View getButton(int id) { return id == BUTTON_POSITIVE ? positive : negative; }
+        void setMessage(String value) { message = value; }
+    }
+    static final class WindowManager { static class BadTokenException extends RuntimeException {} }
+    static final class BirthdayPicker { void commitEditorInput() {} }
+    static final class EditText { String getText() { return ""; } }
+    static final class SystemClock {
+        static long now = 5000;
+        static long uptimeMillis() { return now; }
+    }
+    static final class Toast {
+        static final int LENGTH_SHORT = 1;
+        static Toast makeText(Activity owner, String text, int length) { return new Toast(); }
+        void show() {}
+    }
+    static final class R {
+        static final class bool { static final int guide_original_welcome = 1; }
+        static final class string {
+$STRINGS
+        }
+    }
+}

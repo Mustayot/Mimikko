@@ -2786,6 +2786,24 @@ index 87f3dda..3639296 100644
 @@ -2036,0 +2081,2 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +            cancelPendingReorderingHover();
 +            mReorderingStarted = true;
+diff --git a/src/com/android/launcher3/PendingAppWidgetHostView.java b/src/com/android/launcher3/PendingAppWidgetHostView.java
+index c2d5501..a688cdd 100644
+--- a/src/com/android/launcher3/PendingAppWidgetHostView.java
++++ b/src/com/android/launcher3/PendingAppWidgetHostView.java
+@@ -62,0 +63,2 @@ public class PendingAppWidgetHostView extends LauncherAppWidgetHostView
++    private final boolean mExplicitReconnect;
++
+@@ -64,0 +67,5 @@ public class PendingAppWidgetHostView extends LauncherAppWidgetHostView
++        this(context, info, cache, disabledForSafeMode, false);
++    }
++
++    PendingAppWidgetHostView(Context context, LauncherAppWidgetInfo info,
++            IconCache cache, boolean disabledForSafeMode, boolean reconnect) {
+@@ -65,0 +73 @@ public class PendingAppWidgetHostView extends LauncherAppWidgetHostView
++        mExplicitReconnect = reconnect;
+@@ -206 +214 @@ public class PendingAppWidgetHostView extends LauncherAppWidgetHostView
+-        return !mInfo.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_PROVIDER_NOT_READY)
++        return mExplicitReconnect || !mInfo.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_PROVIDER_NOT_READY)
 diff --git a/src/com/android/launcher3/SettingsActivity.java b/src/com/android/launcher3/SettingsActivity.java
 index d40ac8f..adbc4ba 100644
 --- a/src/com/android/launcher3/SettingsActivity.java
@@ -5944,36 +5962,69 @@ index 4756edc..0ca7a9d 100644
 -
 -            ManagedProfileHeuristic.onAllAppsLoaded(mApp.getContext(), apps, user);
 diff --git a/src/com/android/launcher3/model/ModelWriter.java b/src/com/android/launcher3/model/ModelWriter.java
-index 032ed78..a14d04e 100644
+index 032ed78..b6e6528 100644
 --- a/src/com/android/launcher3/model/ModelWriter.java
 +++ b/src/com/android/launcher3/model/ModelWriter.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -52,0 +54,5 @@ public class ModelWriter {
+@@ -27,0 +29,2 @@ import com.android.launcher3.ItemInfo;
++import com.android.launcher3.LauncherAppWidgetInfo;
++import com.android.launcher3.WidgetRestoreSlot;
+@@ -41,0 +45,2 @@ import java.util.concurrent.Executor;
++import java.util.function.BooleanSupplier;
++import java.util.function.Consumer;
+@@ -52,0 +58,5 @@ public class ModelWriter {
 +    private final PlacementBatch mPlacement;
 +
 +    public void editPlacement(Runnable edit) {
 +        mPlacement.run(edit);
 +    }
-@@ -59,0 +66 @@ public class ModelWriter {
+@@ -59,0 +70 @@ public class ModelWriter {
 +        mPlacement = new PlacementBatch(mContext, mWorkerExecutor);
-@@ -143 +150 @@ public class ModelWriter {
+@@ -60,0 +72,26 @@ public class ModelWriter {
++
++    /** Commit only the captured, still-owned saved widget on the ordinary model worker. */
++    public void rebindHostedWidget(WidgetRestoreSlot slot, int newId, BooleanSupplier exactBinding,
++            Consumer<Boolean> complete) {
++        mWorkerExecutor.execute(() -> {
++            boolean committed = false;
++            try {
++                synchronized (mBgDataModel) {
++                    ItemInfo row = mBgDataModel.itemsIdMap.get(slot.id);
++                    if (row instanceof LauncherAppWidgetInfo) {
++                        LauncherAppWidgetInfo widget = (LauncherAppWidgetInfo) row;
++                        if (slot.matches(widget) && exactBinding.getAsBoolean()
++                                && slot.commit(mContext.getContentResolver(), newId)) {
++                            widget.appWidgetId = newId;
++                            widget.restoreStatus = LauncherAppWidgetInfo.RESTORE_COMPLETED;
++                            widget.pendingItemInfo = null;
++                            committed = true;
++                        }
++                    }
++                }
++            } catch (RuntimeException unavailable) {
++                Log.w(TAG, "Existing widget bind did not commit", unavailable);
++            }
++            complete.accept(committed);
++        });
++    }
+@@ -143 +180 @@ public class ModelWriter {
 -        mWorkerExecutor.execute(new UpdateItemRunnable(item, writer));
 +        submitUpdate(item, writer);
-@@ -150,0 +158,6 @@ public class ModelWriter {
+@@ -150,0 +188,6 @@ public class ModelWriter {
 +        if (mPlacement.active()) {
 +            for (ItemInfo item : items) {
 +                moveItemInDatabase(item, container, screen, item.cellX, item.cellY);
 +            }
 +            return;
 +        }
-@@ -188 +201 @@ public class ModelWriter {
+@@ -188 +231 @@ public class ModelWriter {
 -        mWorkerExecutor.execute(new UpdateItemRunnable(item, writer));
 +        submitUpdate(item, writer);
-@@ -197 +210 @@ public class ModelWriter {
+@@ -197 +240 @@ public class ModelWriter {
 -        mWorkerExecutor.execute(new UpdateItemRunnable(item, writer));
 +        submitUpdate(item, writer);
-@@ -213,0 +227,9 @@ public class ModelWriter {
+@@ -213,0 +257,9 @@ public class ModelWriter {
 +        if (mPlacement.active()) {
 +            mPlacement.add(() -> ContentProviderOperation.newInsert(Favorites.CONTENT_URI)
 +                    .withValues(writer.getValues(mContext)).build(), () -> {
@@ -5983,7 +6034,7 @@ index 032ed78..a14d04e 100644
 +            });
 +            return;
 +        }
-@@ -261,0 +284,9 @@ public class ModelWriter {
+@@ -261,0 +314,9 @@ public class ModelWriter {
 +        if (mPlacement.active()) {
 +            // Dissolution must not silently delete a child that failed to move out.
 +            mPlacement.add(() -> ContentProviderOperation.newDelete(Favorites.CONTENT_URI)
@@ -5993,7 +6044,7 @@ index 032ed78..a14d04e 100644
 +                    .withExpectedCount(1).build(), () -> mBgDataModel.removeItem(mContext, info));
 +            return;
 +        }
-@@ -275,0 +307,12 @@ public class ModelWriter {
+@@ -275,0 +337,12 @@ public class ModelWriter {
 +    private void submitUpdate(ItemInfo item, ContentWriter writer) {
 +        UpdateItemRunnable update = new UpdateItemRunnable(item, writer);
 +        if (!mPlacement.active()) {

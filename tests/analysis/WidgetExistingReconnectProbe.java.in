@@ -1,0 +1,441 @@
+package com.android.launcher3;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+public final class WidgetExistingReconnectProbe {
+    static final int BIND=11, CONFIGURE=5, REBIND_EXISTING=12, CONFIGURE_EXISTING=13,
+            INVALID_APPWIDGET_ID=-1;
+    static final String EXTRA_APPWIDGET_ID="widget", EXTRA_APPWIDGET_PROVIDER="provider",
+            EXTRA_APPWIDGET_PROVIDER_PROFILE="profile", EXTRA_APPWIDGET_OPTIONS="options",
+            SLOT_ID="slot", OLD_WIDGET_ID="old", OLD_WIDGET_STATUS="status",
+            ACTION_APPWIDGET_BIND="android.appwidget.action.APPWIDGET_BIND", TAG="model";
+    static final UserHandle OWNER=new UserHandle(), OTHER=new UserHandle();
+    static final ComponentName PROVIDER=new ComponentName("a/Widget");
+    static final ComponentName SYSTEM=new ComponentName("android/WidgetPermission");
+    static final Set<Integer> REBIND_PROMPTS=new HashSet<>(), REBIND_DISCARDS=new HashSet<>();
+    static final Map<Long,Integer> REBIND_WRITES=new HashMap<>();
+    static int checks;
+    int nextId=88, boundId=88, laterConsentId=-1, starts, writes, reloads, toasts, updates;
+    boolean loading, safeMode, dragging, finished, destroyed, visible=true, hasHandler=true,
+            deniedLaunch, rejectWrite, refuseCleanup, writeDispatched, emitSql;
+    final ArrayDeque<Runnable> worker=new ArrayDeque<>(), ui=new ArrayDeque<>();
+    final Set<Integer> allocated=new HashSet<>(), durable=new HashSet<>(), deleted=new HashSet<>();
+    PendingRequestArgs waiting;
+    Runnable afterSystemStageCleared=()->{};
+    LauncherAppWidgetInfo saved=new LauncherAppWidgetInfo();
+    PendingAppWidgetHostView placeholder=new PendingAppWidgetHostView(saved);
+    LauncherAppWidgetProviderInfo installed=new LauncherAppWidgetProviderInfo();
+    LauncherAppWidgetProviderInfo actual;
+    final WidgetExistingReconnectProbe home=this, host=this, manager=this, mContext=this;
+    final java.util.concurrent.Executor mWorkerExecutor=worker::add;
+    final DataModel mBgDataModel=new DataModel();
+    final ContentResolver resolver=new ContentResolver();
+    final Workspace workspace=new Workspace();
+    static WidgetExistingReconnectProbe runtime;
+
+    WidgetExistingReconnectProbe() {
+        runtime=this;
+        mBgDataModel.itemsIdMap.put(saved.id,saved);
+        durable.add(saved.appWidgetId);
+    }
+    static void check(boolean valid,String why) {
+        if (!valid) throw new AssertionError(why);
+        checks++;
+    }
+    record ComponentName(String name) { String flattenToString(){return name;} }
+    static class UserHandle {}
+    static class Process { static UserHandle myUserHandle(){return OWNER;} }
+    static class Activity { static final int RESULT_OK=-1; }
+    static class Bundle {}
+    static class Intent {
+        final Map<String,Object> extras=new HashMap<>();
+        final String action;
+        ComponentName component;
+        Intent(){this(null);}
+        Intent(String action) {this.action=action;}
+        Intent setComponent(ComponentName value){component=value;return this;}
+        Intent setClassName(String name,String type){return setComponent(new ComponentName(name+"/"+type));}
+        Intent putExtra(String key,Object value){extras.put(key,value);return this;}
+        ComponentName getComponent(){return component;}
+        boolean hasExtra(String key){return extras.containsKey(key);}
+        int getIntExtra(String key,int fallback) {
+            Object a=extras.get(key);return a instanceof Integer?(Integer)a:fallback;
+        }
+        long getLongExtra(String key,long fallback) {
+            Object a=extras.get(key);return a instanceof Long?(Long)a:fallback;
+        }
+    }
+    static class Favorites {
+        static final String _ID="_id", ITEM_TYPE="itemType", CONTAINER="container", SCREEN="screen",
+          CELLX="cellX", CELLY="cellY", SPANX="spanX", SPANY="spanY", PROFILE_ID="profileId",
+          APPWIDGET_ID="appWidgetId", APPWIDGET_PROVIDER="appWidgetProvider", RESTORED="restored",
+          TABLE_NAME="favorites";
+        static final Object CONTENT_URI=new Object();
+        static final int ITEM_TYPE_APPWIDGET=4, CONTAINER_DESKTOP=-100;
+    }
+    static class ItemInfo {
+        long id=81, screenId=17, container=Favorites.CONTAINER_DESKTOP;
+        int itemType=Favorites.ITEM_TYPE_APPWIDGET, cellX=2, cellY=1, spanX=2, spanY=2;
+        UserHandle user=OWNER;
+    }
+    static class DataModel { Map<Long,ItemInfo> itemsIdMap=new HashMap<>(); }
+    static class LauncherAppWidgetInfo extends ItemInfo {
+        static final int FLAG_DIRECT_CONFIG=32, RESTORE_COMPLETED=0, FLAG_UI_NOT_READY=4;
+        ComponentName providerName=PROVIDER;
+        int appWidgetId=15, restoreStatus=1;
+        Intent bindOptions;
+        Object pendingItemInfo=new Object();
+        boolean hasRestoreFlag(int value){return (restoreStatus&value)==value;}
+    }
+    static class AppWidgetProviderInfo {
+        static final int RESIZE_HORIZONTAL=1, RESIZE_VERTICAL=2;
+        ComponentName provider=PROVIDER, configure;
+        UserHandle profile=OWNER;
+        int resizeMode=3;
+        UserHandle getProfile(){return profile;}
+    }
+    static class LauncherAppWidgetProviderInfo extends AppWidgetProviderInfo {
+        boolean isCustomWidget;
+        int minSpanX=2,minSpanY=2,spanX=2,spanY=2;
+        static LauncherAppWidgetProviderInfo fromProviderInfo(Object context, AppWidgetProviderInfo info) {
+            return (LauncherAppWidgetProviderInfo) info;
+        }
+    }
+    static class AppWidgetManagerCompat {
+        static WidgetExistingReconnectProbe getInstance(WidgetExistingReconnectProbe owner){return owner;}
+    }
+    static class UserManagerCompat {
+        static WidgetExistingReconnectProbe getInstance(WidgetExistingReconnectProbe owner){return owner;}
+    }
+    static class WeatherClock {
+        static boolean isLocalProvider(WidgetExistingReconnectProbe home,ComponentName name){
+            return name.name().equals("a/Weather");
+        }
+    }
+    static class PendingAddWidgetInfo {
+        int spanX,spanY;
+        PendingAddWidgetInfo(LauncherAppWidgetProviderInfo provider){}
+    }
+    static class WidgetHostViewLoader {
+        static Bundle getDefaultOptionsForWidget(WidgetExistingReconnectProbe home,PendingAddWidgetInfo args){
+            check(args.spanX==2 && args.spanY==2,"binding changed old widget bounds");
+            return new Bundle();
+        }
+    }
+    static class View { Object getTag(){return null;} }
+    static class LauncherAppWidgetHostView extends View {
+        final LauncherAppWidgetInfo item;
+        LauncherAppWidgetHostView(LauncherAppWidgetInfo item){this.item=item;}
+        Object getTag(){return item;}
+    }
+    static class PendingAppWidgetHostView extends LauncherAppWidgetHostView {
+        boolean attached=true;
+        PendingAppWidgetHostView(LauncherAppWidgetInfo item){super(item);}
+        boolean isAttachedToWindow(){return attached;}
+        boolean isShown(){return runtime.visible;}
+        boolean hasWindowFocus(){return runtime.visible;}
+    }
+    static class PendingRequestArgs extends ItemInfo {
+        Intent identity;
+        int request;
+        int getRequestCode(){return request;}
+        Intent getPendingIntent(){return identity;}
+        static PendingRequestArgs forIntent(int request,Intent identity,ItemInfo slot){
+            PendingRequestArgs arg=new PendingRequestArgs();
+            arg.identity=identity;arg.request=request;arg.screenId=slot.screenId;arg.container=slot.container;
+            arg.cellX=slot.cellX;arg.cellY=slot.cellY;arg.spanX=slot.spanX;arg.spanY=slot.spanY;
+            arg.user=slot.user;
+            return arg;
+        }
+    }
+    static class PackageManager {
+        static final int MATCH_DEFAULT_ONLY=1, MATCH_SYSTEM_ONLY=2;
+    }
+    static class ResolveInfo {
+        final Info activityInfo=new Info();
+        static class Info { String packageName="android",name="WidgetPermission"; }
+    }
+    static class Handler {
+        Handler(Object looper){}
+        boolean post(Runnable job){runtime.worker.add(job);return true;}
+    }
+    static class LauncherModel { static Object getWorkerLooper(){return new Object();} }
+    static class Cursor implements AutoCloseable {
+        final boolean present;
+        Cursor(boolean present){this.present=present;}
+        boolean moveToFirst(){return present;}
+        @Override public void close(){}
+    }
+    static class ContentValues extends HashMap<String,Integer> {}
+    final class ContentResolver {
+        int update(Object target,ContentValues values,String where,String[] args) {
+            check(target==Favorites.CONTENT_URI && values.keySet().equals(
+                    Set.of(Favorites.APPWIDGET_ID,Favorites.RESTORED)), "wrote outside binding state");
+            updates++;
+            if (emitSql) {
+                Base64.Encoder enc=Base64.getEncoder();
+                System.out.println("SQL "+enc.encodeToString(where.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                for (String arg:args) System.out.println("ARG "+
+                        enc.encodeToString(arg.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            }
+            if (rejectWrite) return 0;
+            check(durable.remove(saved.appWidgetId),"model diverged from durable old ID");
+            durable.add(values.get(Favorites.APPWIDGET_ID));
+            writes++;
+            return 1;
+        }
+        Cursor query(Object uri,String[] columns,String where,String[] args,Object sort) {
+            check(uri==Favorites.CONTENT_URI && where.contains(Favorites.APPWIDGET_ID),"cleanup used broad scope");
+            return refuseCleanup?null:new Cursor(durable.contains(Integer.parseInt(args[0])));
+        }
+    }
+    static class Toast {
+        static final int LENGTH_SHORT=1,LENGTH_LONG=2;
+        static Toast makeText(WidgetExistingReconnectProbe host,int label,int length){host.toasts++;return new Toast();}
+        void show(){}
+    }
+    static class R { static class string {static final int widget_unavailable=1,widget_reconnect_failed=2;} }
+    static class Log {static void w(String a,String b){} static void w(String a,String b,Exception e){}}
+    Workspace getWorkspace(){return workspace;}
+    final class Workspace {
+        long currentPageId=17;
+        int getCurrentPage(){return 1;}
+        long getScreenIdForPageIndex(int index){return currentPageId;}
+        View getHomescreenIconByItemId(long id){
+            return placeholder!=null && placeholder.item.id==id?placeholder:null;
+        }
+        LauncherAppWidgetHostView getWidgetForAppWidgetId(int id){
+            return placeholder!=null && placeholder.item.appWidgetId==id?placeholder:null;
+        }
+    }
+    WidgetExistingReconnectProbe getDragController(){return this;}
+    WidgetExistingReconnectProbe getPackageManager(){return this;}
+    WidgetExistingReconnectProbe getModelWriter(){return this;}
+    WidgetExistingReconnectProbe getModel(){return this;}
+    ContentResolver getContentResolver(){return resolver;}
+    boolean isSafeMode(){return safeMode;}
+    boolean isDragging(){return dragging;}
+    boolean isFinishing(){return finished;}
+    boolean isDestroyed(){return destroyed;}
+    boolean canOpenHomeMenu(){return visible && !loading && waiting==null;}
+    boolean isWorkspaceLocked(){return loading || waiting!=null;}
+    void setWaitingForResult(PendingRequestArgs args) {
+        waiting=args;
+        if (args==null) afterSystemStageCleared.run();
+    }
+    LauncherAppWidgetProviderInfo findProvider(ComponentName name,UserHandle user) {
+        return installed!=null && name.equals(installed.provider) && user.equals(installed.profile)?installed:null;
+    }
+    long getSerialNumberForUser(UserHandle user){return user==OWNER?0:-1;}
+    int allocateAppWidgetId(){allocated.add(nextId);return nextId++;}
+    int[] getAppWidgetIds(){return allocated.stream().mapToInt(Integer::intValue).toArray();}
+    AppWidgetProviderInfo getAppWidgetInfo(int id){return id==boundId?actual:null;}
+    ResolveInfo resolveActivity(Intent intent,int flags){
+        check((PackageManager.MATCH_DEFAULT_ONLY|PackageManager.MATCH_SYSTEM_ONLY)==flags
+              && ACTION_APPWIDGET_BIND.equals(intent.action) && intent.component==null,
+              "unverified or non-platform consent target");
+        return hasHandler?new ResolveInfo():null;
+    }
+    void startActivityForResult(Intent intent,int code){
+        check(code==REBIND_EXISTING && code==waiting.getRequestCode(),"wrong native widget stage");
+        check(intent.component.equals(SYSTEM) && (intent.getIntExtra(EXTRA_APPWIDGET_ID,-1)==88
+                || intent.getIntExtra(EXTRA_APPWIDGET_ID,-1)==laterConsentId)
+                && intent.extras.get(EXTRA_APPWIDGET_PROVIDER)==PROVIDER
+                && intent.extras.get(EXTRA_APPWIDGET_PROVIDER_PROFILE)==OWNER
+                && intent.extras.get(EXTRA_APPWIDGET_OPTIONS) instanceof Bundle,
+                "unexpected consent payload");
+        starts++;
+        if (deniedLaunch) throw new SecurityException("consent unavailable");
+    }
+    void startAppWidgetConfigureActivityForResult(Object c,int id,int f,int code,Object options){
+        throw new AssertionError("reconnect must not auto-configure");
+    }
+    void finishExisting(PendingRequestArgs a,boolean ok,Intent i){throw new AssertionError("reconnect entered setup");}
+    void advance(PendingRequestArgs a,boolean ok,Intent i){throw new AssertionError("reconnect entered fresh drop");}
+    void forceReload(){reloads++;}
+    void deleteAppWidgetId(int id){
+        check(id!=15 && id!=99 && !durable.contains(id),"deleted saved or unrelated widget");
+        deleted.add(id);
+        allocated.remove(id);
+    }
+    void runOnUiThread(Runnable next){ui.add(next);}
+    void drain(){
+        while(!worker.isEmpty()||!ui.isEmpty()){
+            while(!worker.isEmpty())worker.removeFirst().run();
+            while(!ui.isEmpty())ui.removeFirst().run();
+        }
+    }
+// METHODS
+// WRITER
+// SLOT
+
+    void open() {
+        configurePending(placeholder,false);
+        check(starts==1 && waiting!=null && writes==0 && saved.appWidgetId==15 && saved.restoreStatus==1,
+                "before consent changed, allocated twice, or did not open");
+    }
+    Intent receipt(int id) {return new Intent().putExtra(EXTRA_APPWIDGET_ID,id);}
+    void returnStage(PendingRequestArgs args,int result,Intent receipt){
+        result(args,REBIND_EXISTING,result,snapshotResult(receipt));
+    }
+    void roundTrip(String scenario) {
+        open();
+        PendingRequestArgs stage=waiting;
+        configurePending(placeholder,false);
+        check(starts==1 && waiting==stage,"second tap replaced pending receipt");
+        if(scenario.equals("recreated")) {
+            saved=new LauncherAppWidgetInfo();
+            placeholder=new PendingAppWidgetHostView(saved);
+            mBgDataModel.itemsIdMap.put(saved.id,saved);
+        }
+        actual=installed; // Simulates Android's grant; no bind API exists in this fixture.
+        Intent returned=receipt(88);
+        int code=Activity.RESULT_OK;
+        switch(scenario){
+            case "cancel": code=0; returned=receipt(99); break;
+            case "bad-id": returned=receipt(99); break;
+            case "malformed": returned=new Intent().putExtra(EXTRA_APPWIDGET_ID,"different"); break;
+            case "absent-id": returned=null; break;
+            case "provider-changed": actual=new LauncherAppWidgetProviderInfo(); actual.provider=new ComponentName("b/Widget"); break;
+            case "other-profile": actual=new LauncherAppWidgetProviderInfo(); actual.profile=OTHER; break;
+            case "lost-grant": actual=null; break;
+            case "moved": saved.cellX++; break;
+            case "replaced": saved.id++; break;
+            case "gone": placeholder=null; break;
+            case "closing": finished=true; break;
+        }
+        returnStage(stage,code,returned);
+        check(waiting==null,"terminal result did not clear owned system modal");
+        if(scenario.equals("queued-write-race")) saved.cellY++;
+        if(scenario.equals("provider-race")) actual=null;
+        if(scenario.equals("sql-changed")) rejectWrite=true;
+        if(scenario.equals("ready")) {
+            returnStage(stage,code,returned);
+            abandon(stage);
+        }
+        drain();
+        boolean ok=Set.of("ready","recreated","absent-id").contains(scenario);
+        check(!ownsRebindAllocation(88),"rebind left a stale prompt, cleanup or write lease");
+        check(ok ? (writes==1 && reloads==1 && saved.id==81 && saved.appWidgetId==88
+                        && saved.screenId==17 && saved.restoreStatus==0 && saved.pendingItemInfo==null
+                        && !deleted.contains(88) && durable.equals(Set.of(88)))
+                 : (writes==0 && reloads==0 && saved.appWidgetId==15
+                        && saved.pendingItemInfo!=null && deleted.equals(Set.of(88))),
+                "wrong durable slot or allocation after "+scenario);
+    }
+
+    static void acceptedSlotIsCoalescedButAnotherSlotCanProceed() {
+        WidgetExistingReconnectProbe h=new WidgetExistingReconnectProbe();
+        h.open();
+        PendingRequestArgs original=h.waiting;
+        LauncherAppWidgetInfo first=h.saved;
+        h.actual=h.installed;
+        h.afterSystemStageCleared=()->{
+            h.afterSystemStageCleared=()->{};
+            h.configurePending(h.placeholder,false);
+            check(h.starts==1 && h.waiting==null && h.allocated.equals(Set.of(88)),
+                    "activity result unlocked the placeholder before taking its exact slot lease");
+        };
+        h.returnStage(original,Activity.RESULT_OK,h.receipt(88));
+        check(h.waiting==null && h.worker.size()==1,"consent did not leave a pending durable write");
+        h.configurePending(h.placeholder,false);
+        check(h.starts==1 && h.waiting==null && h.allocated.equals(Set.of(88)) && h.toasts==0,
+                "same saved slot was not silently coalesced");
+
+        h.laterConsentId=89;
+        h.saved=new LauncherAppWidgetInfo();
+        h.saved.id=82;
+        h.saved.cellX=4;
+        h.saved.appWidgetId=16;
+        h.mBgDataModel.itemsIdMap.put(h.saved.id,h.saved);
+        h.durable.add(16);
+        h.placeholder=new PendingAppWidgetHostView(h.saved);
+        h.configurePending(h.placeholder,false);
+        check(h.starts==2 && h.waiting!=null && h.waiting.identity.getLongExtra(SLOT_ID,-1)==82,
+                "an unrelated saved favorite did not get its own ordinary consent");
+        h.returnStage(h.waiting,0,null);  // Cancel only the second system dialog.
+        h.saved=first;                    // The fixture's durable resolver describes the first writer.
+        h.drain();
+        check(h.writes==1 && h.reloads==1 && h.durable.equals(Set.of(16,88)) && h.deleted.equals(Set.of(89))
+                && REBIND_WRITES.isEmpty(), "an unrelated cancel disturbed the accepted original");
+    }
+
+    static void failedWriteReleasesSlotForFreshRetry() {
+        WidgetExistingReconnectProbe h=new WidgetExistingReconnectProbe();
+        h.open();
+        h.actual=h.installed;
+        h.rejectWrite=true;
+        h.returnStage(h.waiting,Activity.RESULT_OK,h.receipt(88));
+        h.configurePending(h.placeholder,false);
+        check(h.starts==1 && h.toasts==0 && h.waiting==null,
+                "same slot reopened before the CAS result");
+        h.drain();
+        check(h.writes==0 && h.saved.appWidgetId==15 && h.durable.equals(Set.of(15))
+                && h.deleted.equals(Set.of(88)) && REBIND_WRITES.isEmpty(),
+                "failed CAS kept its slot lease, changed the old binding, or leaked the allocation");
+        h.rejectWrite=false;
+        h.laterConsentId=89;
+        h.configurePending(h.placeholder,false);
+        check(h.starts==2 && h.waiting!=null && h.allocated.equals(Set.of(89)),
+                "deliberate retry did not receive a fresh system dialog");
+        h.boundId=89;
+        h.returnStage(h.waiting,Activity.RESULT_OK,h.receipt(89));
+        h.drain();
+        check(h.writes==1 && h.reloads==1 && h.saved.appWidgetId==89
+                && h.durable.equals(Set.of(89)) && h.deleted.equals(Set.of(88)) && REBIND_WRITES.isEmpty(),
+                "fresh legitimate retry did not recover the same saved slot");
+    }
+
+    public static void main(String[] args) {
+        if(args.length>0){
+            WidgetExistingReconnectProbe fixture=new WidgetExistingReconnectProbe();
+            fixture.emitSql=true;
+            fixture.roundTrip("ready");
+            return;
+        }
+        acceptedSlotIsCoalescedButAnotherSlotCanProceed();
+        failedWriteReleasesSlotForFreshRetry();
+        check(handles(12)&&handles(13)&&handles(5)&&handles(11)&&!handles(99),"widget stages collided");
+        for (String kind: new String[]{"ready","recreated","absent-id","cancel","bad-id","malformed",
+                "provider-changed","other-profile","lost-grant","moved","replaced","gone","closing",
+                "queued-write-race","provider-race","sql-changed"}) new WidgetExistingReconnectProbe().roundTrip(kind);
+        for (String unavailable: new String[]{"no-system-target","system-denies","hidden","wrong-profile",
+                "provider-not-installed","larger-provider","configured-provider","safe-mode","detached",
+                "offscreen","weather"}) {
+            WidgetExistingReconnectProbe h=new WidgetExistingReconnectProbe();
+            switch(unavailable){
+                case "no-system-target": h.hasHandler=false; break;
+                case "system-denies": h.deniedLaunch=true; break;
+                case "hidden": h.visible=false; break;
+                case "wrong-profile": h.saved.user=OTHER; break;
+                case "provider-not-installed": h.installed=null; break;
+                case "larger-provider": h.installed.minSpanX=3; break;
+                case "configured-provider": h.installed.configure=new ComponentName("a/Config"); break;
+                case "safe-mode": h.safeMode=true; break;
+                case "detached": h.placeholder.attached=false; break;
+                case "offscreen": h.workspace.currentPageId=33; break;
+                case "weather": h.saved.providerName=new ComponentName("a/Weather");h.installed.provider=h.saved.providerName;break;
+            }
+            h.configurePending(h.placeholder,h.safeMode);
+            h.drain();
+            check(h.waiting==null && h.writes==0 && h.starts==(unavailable.equals("system-denies")?1:0),
+                    "unavailable path opened/wrote: "+unavailable);
+            check(h.deleted.size()==(Set.of("no-system-target","system-denies").contains(unavailable)?1:0),
+                    "wrong cleanup: "+unavailable);
+        }
+        WidgetExistingReconnectProbe h=new WidgetExistingReconnectProbe();
+        h.open();h.actual=h.installed;PendingRequestArgs a=h.waiting;
+        h.returnStage(a,Activity.RESULT_OK,h.receipt(88));h.drain();
+        h.returnStage(a,Activity.RESULT_OK,h.receipt(88));h.drain();
+        check(h.durable.equals(Set.of(88)) && h.deleted.isEmpty(),"late duplicate cleaned durable widget");
+        System.out.println("Existing widget reconnect: "+checks+" controls");
+    }
+}

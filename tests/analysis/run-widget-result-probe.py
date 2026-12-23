@@ -36,7 +36,9 @@ def main(launcher):
         snapshot = method(hosted, "snapshotResult", "static")
     except ValueError:
         snapshot = ""
-    source = source.replace("$LAUNCHER_METHODS", launcher_methods).replace("$RESULT_SNAPSHOT", snapshot)
+    source = (source.replace("$LAUNCHER_METHODS", launcher_methods)
+              .replace("$RESULT_SNAPSHOT", snapshot)
+              .replace("$RESULT_HANDLES", method(hosted, "handles", "static")))
     java = shutil.which("java")
     with tempfile.TemporaryDirectory(prefix="mimikko-widget-result-") as tmp:
         path = Path(tmp) / "WidgetResultProbe.java"

@@ -149,6 +149,8 @@
     <string name="sample_cached">%1$s · 仅为示例：%2$d °C\n缓存于 %3$s</string>
     <string name="sample_stale">%1$s · 已过期示例：%2$d °C\n缓存于 %3$s</string>
     <string name="widget_not_added">未添加小组件。请检查授权、应用和剩余空间。</string>
+    <string name="widget_reconnect">重新连接小组件</string>
+    <string name="widget_reconnect_failed">无法重新连接小组件。已保留原位置。</string>
     <string name="widget_unavailable">小组件不可用。请将它移除后重新添加以申请授权。</string>
     <string name="desktop_tools">桌面工具</string>
     <string name="style_title">桌面个性化</string>

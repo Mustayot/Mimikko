@@ -17,13 +17,13 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.IOException;
-import java.io.InputStream;
+import java.util.List;
 import java.util.concurrent.ForkJoinPool;
 
 /** Source M203 mode selector and M202 editor, sharing one private Settings panel. */
 final class SettingsThemePanel {
     static final int PHOTO = 12;
-    private enum Phase { READING, READY, FIRST_PICK, PICKING, FRAMING, IMPORTING, APPLYING, UNAVAILABLE }
+    private enum Phase { READING, READY, FIRST_PICK, PICKING, ALBUM, FRAMING, IMPORTING, APPLYING, UNAVAILABLE }
 
     private final Activity owner;
     private final LinearLayout content;
@@ -37,13 +37,15 @@ final class SettingsThemePanel {
     private byte[] photo;
     private Bitmap original, rendered;
     private int color, opacity, blur;
-    private boolean editing, closed;
+    private boolean editing, closed, foreground = true;
     private int action, previewVersion, previewedRadius;
     private FrameLayout preview;
     private View accent;
     private final Button apply;
     private SettingsThemePalette palette;
     private AlertDialog frame, defaultPrompt;
+    private PhotoAlbumDialog album;
+    private PhotoReviewLoad photoRead;
     private final Runnable drawBlur = this::requestBlur;
 
     SettingsThemePanel(Activity owner, LinearLayout content, Runnable repaintShell) {
@@ -82,10 +84,15 @@ final class SettingsThemePanel {
         }
         if (phase == Phase.APPLYING) return true;
         if (!editing) return false;
+        if (album != null) {
+            album.close();
+            return true;
+        }
         if (frame != null) {
             frame.dismiss();
             return true;
         }
+        retirePhotoRead();
         action++;
         previewVersion++;
         main.removeCallbacks(drawBlur);
@@ -99,7 +106,9 @@ final class SettingsThemePanel {
 
     void close() {
         closed = true;
+        retirePhotoRead();
         action++;
+        closeAlbum();
         AlertDialog prompt = defaultPrompt;
         defaultPrompt = null;
         if (prompt != null) prompt.dismiss();
@@ -237,7 +246,8 @@ final class SettingsThemePanel {
     private void choosePhoto(Phase request) {
         if (!editing || phase != Phase.READY || !owns(action)) return;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .putExtra(Intent.EXTRA_LOCAL_ONLY, true).setType("image/*");
+                .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true).setType("image/*");
         phase = request;
         updateApply();
         try {
@@ -259,23 +269,90 @@ final class SettingsThemePanel {
             }
             return;
         }
-        Uri uri = data == null ? null : data.getData();
-        if (!DesktopTools.external(uri) || (owner.getPackageName() + ".backup_share").equals(uri.getAuthority())) {
+        try {
+            List<Uri> sources = PhotoReviewSelection.read(data, owner.getPackageName());
+            int ticket = ++action;
+            phase = Phase.ALBUM;
+            render();
+            album = new PhotoAlbumDialog(owner, sources, true, chosen -> takeAlbumPhoto(ticket, chosen), dismissed -> {
+                if (album != dismissed || !owns(ticket) || phase != Phase.ALBUM) return;
+                album = null;
+                if (initial) back(); // GalleryPickerUtils.onCancel on entry with no background.
+                else {
+                    resumeAfterPicker();
+                    requestBlur();
+                }
+            });
+            album.show(foreground);
+        } catch (RuntimeException | OutOfMemoryError unavailable) {
+            closeAlbum();
             resumeAfterPicker();
             toast(R.string.settings_theme_image_failed);
             requestBlur();
+        }
+    }
+
+    private void takeAlbumPhoto(int albumTicket, List<Uri> chosen) {
+        if (album == null || !foreground || !owns(albumTicket) || phase != Phase.ALBUM) return;
+        if (chosen.size() != 1 || !PhotoAlbumInfo.granted(owner, chosen.get(0))) {
+            album.resume();
             return;
         }
+        Uri uri = chosen.get(0);
         phase = Phase.IMPORTING;
         int ticket = ++action;
+        closeAlbum();
         render();
-        work(ticket, () -> {
-            Bitmap source;
-            try (InputStream input = owner.getContentResolver().openInputStream(uri)) {
-                source = PhotoActivity.decode(input);
+        PhotoReviewLoad read = new PhotoReviewLoad();
+        photoRead = read;
+        ForkJoinPool.commonPool().execute(() -> readAlbumPhoto(ticket, read, uri));
+    }
+
+    private void readAlbumPhoto(int ticket, PhotoReviewLoad read, Uri uri) {
+        Bitmap decoded = null;
+        try {
+            // A queued, retired reader cannot open the provider even if this worker runs.
+            if (!owner.isFinishing() && !owner.isDestroyed() && PhotoAlbumInfo.granted(owner, uri)) {
+                decoded = read.read(owner.getContentResolver(), uri);
             }
-            return () -> framePhoto(ticket, source);
-        }, R.string.settings_theme_image_failed);
+        } catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
+            // Treat provider refusal and cancellation as no image. Never log a private source.
+        }
+        Bitmap result = decoded;
+        main.post(() -> {
+            if (photoRead != read || !owns(ticket)) return;
+            photoRead = null;
+            if (result != null && foreground && PhotoAlbumInfo.granted(owner, uri)) framePhoto(ticket, result);
+            else {
+                resumeAfterPicker();
+                toast(R.string.settings_theme_image_failed);
+                requestBlur();
+            }
+        });
+    }
+
+    private void retirePhotoRead() {
+        PhotoReviewLoad retired = photoRead;
+        photoRead = null;
+        if (retired != null) retired.cancel();
+    }
+
+    private void closeAlbum() {
+        PhotoAlbumDialog retired = album;
+        album = null;
+        if (retired != null) retired.close();
+    }
+
+    void setForeground(boolean active) {
+        foreground = active;
+        if (album != null) album.setOwnerForeground(active);
+        if (!active && photoRead != null) {
+            retirePhotoRead();
+            action++;
+            // Keep the existing draft. An abandoned provider read is never resumed implicitly.
+            resumeAfterPicker();
+            requestBlur();
+        }
     }
 
     private void resumeAfterPicker() {

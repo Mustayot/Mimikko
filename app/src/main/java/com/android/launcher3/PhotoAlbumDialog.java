@@ -38,6 +38,7 @@ final class PhotoAlbumDialog {
 
     private static final String OTHER = "";
     private final Activity owner;
+    private final boolean single;
     private final PhotoAlbumSelection<Uri> selection;
     private final Consumer<List<Uri>> review;
     private final Consumer<PhotoAlbumDialog> dismissed;
@@ -60,8 +61,15 @@ final class PhotoAlbumDialog {
 
     PhotoAlbumDialog(Activity owner, List<Uri> items, Consumer<List<Uri>> review,
             Consumer<PhotoAlbumDialog> dismissed) {
+        this(owner, items, false, review, dismissed);
+    }
+
+    // M202's GalleryPickerUtils uses AlbumSingleWrapper (max 1 / immediate grid selection).
+    PhotoAlbumDialog(Activity owner, List<Uri> items, boolean single, Consumer<List<Uri>> review,
+            Consumer<PhotoAlbumDialog> dismissed) {
         this.owner = owner;
-        this.selection = new PhotoAlbumSelection<>(items);
+        this.single = single;
+        this.selection = new PhotoAlbumSelection<>(items, single);
         this.review = review;
         this.dismissed = dismissed;
         AlertDialog.Builder builder = new AlertDialog.Builder(owner);
@@ -88,7 +96,10 @@ final class PhotoAlbumDialog {
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
 
-    void show() {
+    void show() { show(true); }
+
+    void show(boolean foreground) {
+        ownerForeground = foreground;
         dialog.show();
         dialog.getWindow().getDecorView().getViewTreeObserver()
                 .addOnWindowFocusChangeListener(focused -> {
@@ -318,7 +329,7 @@ final class PhotoAlbumDialog {
         if (!presentedCard(view, item, card)) return;
         if (granted(item)) {
             lost = false;
-            selection.toggle(item);
+            if (selection.toggle(item) && single && selection.count() == 1 && publishSelection()) return;
         } else {
             lost = true;
             cards.remove(item);
@@ -389,7 +400,7 @@ final class PhotoAlbumDialog {
         int priorCount = selection.count();
         refreshGrants();
         if (selection.count() != priorCount) return false;
-        List<Uri> chosen = selection.finish(item -> PhotoAlbumInfo.granted(owner, item));
+        List<Uri> chosen = selection.finish(this::granted);
         if (chosen.isEmpty()) {
             lost = true;
             refreshGrants();

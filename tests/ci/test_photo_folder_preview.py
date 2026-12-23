@@ -23,7 +23,21 @@ final class PhotoFolderPreviewProbe {
         final PhotoAlbumCardCache<String,Card> cards=new PhotoAlbumCardCache<>();
         final Queue<Runnable> ui=new ArrayDeque<>();
         final Set<String> grants=new HashSet<>(Arrays.asList("a","b","c"));
-        final PhotoAlbumSelection<String> selection=new PhotoAlbumSelection<>(Arrays.asList("a","b","c"));
+        final PhotoAlbumSelection<String> selection;
+        final boolean single;
+        int publishes;
+        AlbumRoute() { this(false); }
+        AlbumRoute(boolean single) {
+            this.single = single;
+            selection = new PhotoAlbumSelection<>(Arrays.asList("a","b","c"), single);
+        }
+        final class Dialog { void hide() { showing = false; } }
+        final Dialog dialog = new Dialog();
+        List<String> delivered;
+        final java.util.function.Consumer<List<String>> review = sources -> {
+            publishes++;
+            delivered = sources;
+        };
         PhotoAlbumSelection.Preview<String> selectionPreview;
         boolean showing=true, owned=true, lost;
         int renders;
@@ -111,6 +125,13 @@ final class PhotoFolderPreviewProbe {
         actual.openFolderPreview(tile,"c",target);
         require(actual.selectionPreview==null,"revoked tile opened a different photo as fallback");
 
+        AlbumRoute theme = new AlbumRoute(true);
+        AlbumRoute.Card themeCard = new AlbumRoute.Card("folder");
+        theme.cards.publish("b",themeCard,theme::granted);
+        theme.toggleCard(tile,"b",themeCard);
+        theme.toggleCard(tile,"b",themeCard);
+        require(theme.selection.count()==1 && theme.publishes==1 && actual.publishes==0
+                && theme.delivered.equals(Collections.singletonList("b")) && !theme.selection.toggle("a"), "single grid pick must return once without affecting ordinary multi-mode");
         PhotoAlbumSelection<String> album = new PhotoAlbumSelection<>(Arrays.asList("a","b","c","d"));
         Set<String> granted = new HashSet<>(Arrays.asList("a","b","c","d","foreign"));
         List<String> visible = new ArrayList<>(Arrays.asList("c","a","c","d","foreign"));
@@ -152,7 +173,8 @@ class PhotoFolderPreviewTest(unittest.TestCase):
             self.assertIn("owner.runOnUiThread(() -> publishLoadedCard(item, card))", album)
             publish = album[album.index("    private void publishLoadedCard("):album.index("    private Card read(")]
             refresh = album[album.index("    private void refreshGrants("):album.index("    private void closeFolders(")]
-            methods = (album[start:stop] + publish + refresh).replace("Uri", "String")
+            confirm = album[album.index("    private boolean publishSelection("):album.index("    void resume(")]
+            methods = (album[start:stop] + publish + refresh + confirm).replace("Uri", "String")
             probe.write_text(PROBE.replace("$PRODUCTION", methods))
 
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp,

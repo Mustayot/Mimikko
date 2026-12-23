@@ -59,9 +59,10 @@ photo. Ordinary builds have labels and checks without the original images.
 The local reset retains explicit confirmation instead of immediately
 discarding the user's saved photo. The Custom choice enters M202.
 With no saved
-custom image, entering Custom opens Android's local image picker. A saved
-image reopens without a grant. Canceling the initial picker returns to the
-selector. A replacement picker leaves the existing draft intact on cancel.
+custom image, entering Custom opens Android's local image picker before the
+[private single-choice album](#choose-a-theme-photo-from-the-album). A saved
+image reopens without a grant. Canceling the initial picker or album returns
+to the selector; a canceled replacement leaves the draft intact.
 Frame the selected image in the private [crop editor](square-crop.md):
 move, pinch, rotate or double-tap; Adjust has equivalent step controls.
 The frame follows the display aspect at selection, independent of dialog size.
@@ -93,6 +94,39 @@ fixed contrast overlay. Default leaves the previous shell paints unchanged.
 No global wallpaper, broader gallery/storage permission, remote account write,
 new provider, wardrobe or snapshot category. Local images are not
 included in the existing settings backup.
+
+## Choose a theme photo from the album
+
+[GalleryPickerUtils](../../reference/source/def/GalleryPickerUtils.java) and
+[AlbumSingleWrapper.start](../../reference/source/def/AlbumSingleWrapper.java)
+start M300 in its single-choice mode (count 1, result mode 2). In the
+[L3 album fragment](../../reference/source/com/mimikko/mimikkoui/photo_process/album/ui/b.java),
+a grid check immediately completes the album in that mode. A preview has a
+separate Finish. The [theme presenter](../../reference/source/com/mimikko/user/function/skin/b.java)
+sends the selected item to the display-aspect crop, not to Apply.
+
+The existing Android document picker may grant multiple candidates, but only
+one can leave the app-owned secure album for crop. A grid check selects and
+returns immediately. Tapping a thumbnail still opens preview and does not
+select it. A single checked photo in preview can return through its explicit
+Finish. Back from preview returns to the album; canceling the album follows
+the same initial-versus-replacement branch as canceling Android’s chooser.
+Crop and Apply remain separate. Photo Studio still uses its multiple-selection
+album and additional review. No media scan, camera route, persistent URI
+grant or new manifest capability is added. Album publication and theme decode
+recheck the exact URI grant. Back, close or Activity pause retires the exact
+reader synchronously, so queued work does not open the provider. If a read
+already started, descriptor cancellation and stream closure are requested
+off the UI thread; a provider may delay or ignore cancellation. Its result
+cannot open crop after retirement. On returning from pause the previous
+theme draft is still editable; choose a photo again to retry.
+
+[Host checks](../../tests/ci/test_settings_theme.py) drive the actual editor
+and theme store with recording chooser/album/decoder doubles. The [album
+probe](../../tests/ci/test_photo_folder_preview.py) runs the grid callback
+and exact grant-checked completion proof for single and multiple modes.
+Installed picker results, Android touch/keyboard focus, media providers and
+paired official 2.7.6 remain NOT_RUN.
 
 ## Evidence and remaining gaps
 

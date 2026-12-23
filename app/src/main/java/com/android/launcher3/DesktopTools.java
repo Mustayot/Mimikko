@@ -138,7 +138,7 @@ public final class DesktopTools extends Activity {
         retireRestore(); // An accepted model transaction may finish, but never updates this view.
         if (tintPanel != null) tintPanel.close();
         if (themePanel != null) themePanel.close();
-        if (themeSurface != null) themeSurface.invalidate();
+        if (themeSurface != null) themeSurface.close();
         if (profile != null) profile.dismiss();
         if (dockChooser != null) dockChooser.close();
         super.onDestroy();
@@ -191,7 +191,7 @@ public final class DesktopTools extends Activity {
         foreground = true;
         iconPacks.resume();
         if (backupShelf != null && restorePanel == null) backupShelf.resume();
-        if (themeSurface != null) themeSurface.refresh();
+        if (themeSurface != null) themeSurface.resume();
         if (homeNotice != null) homeNotice.refresh();
         if (tintPanel != null) tintPanel.resume();
         if (themePanel != null) themePanel.setForeground(true);

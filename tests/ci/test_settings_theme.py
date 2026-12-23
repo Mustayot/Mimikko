@@ -29,9 +29,10 @@ class SettingsThemeTest(unittest.TestCase):
 
         code = (ROOT / "tests/analysis/SettingsThemeProbe.java.in").read_text(encoding="utf-8")
         code = code.replace("$PANEL", "\n\n".join(method(panel, n) for n in (
-            "owns", "back", "close", "edit", "pick", "choosePhoto", "onPhotoResult", "framePhoto", "acceptFrame",
+            "owns", "back", "close", "edit", "canChooseSavedTheme", "retireSavedThemePrompt", "pick", "choosePhoto", "onPhotoResult", "framePhoto", "acceptFrame",
             "takeAlbumPhoto", "readAlbumPhoto", "retirePhotoRead", "closeAlbum", "setForeground", "resumeAfterPicker", "applyCustom", "commit", "requestBlur", "canApply", "work")))
-        code = code.replace("$SURFACE", "\n\n".join(method(surface, n) for n in ("display", "refresh", "owns", "showRetainedTheme")))
+        code = code.replace("$SURFACE", "static " + re.sub(r"\bDrawable\b", "Object",
+                            surface[surface.index("final class "):]))
         for key, declaration in (("$PHASE", "enum Phase"), ("$OPERATION", "interface Operation")):
             found = re.search(r"    private " + declaration + r" \{[^}]+}", panel)
             self.assertIsNotNone(found, declaration)
@@ -54,6 +55,9 @@ class SettingsThemeTest(unittest.TestCase):
         self.assertIn("themePanel.onPhotoResult(result, intent);", routed)
         self.assertIn("themePanel.setForeground(false);", method(tools, "onPause"))
         self.assertIn("themePanel.setForeground(true);", method(tools, "onResume"))
+        self.assertIn("themeSurface.resume();", method(tools, "onResume"))
+        self.assertIn("themeSurface.invalidate();", method(tools, "onPause"))
+        self.assertIn("themeSurface.close();", method(tools, "onDestroy"))
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             probe = root / "SettingsThemeProbe.java"
@@ -64,13 +68,41 @@ class SettingsThemeTest(unittest.TestCase):
                                    "-d", root, probe, JAVA / "SettingsTheme.java", JAVA / "SquareCrop.java"],
                                    capture_output=True, text=True, timeout=30)
             self.assertEqual(build.returncode, 0, build.stderr)
-            for mode in ("ordinary", "frame", "import", "blur", "shell", "cancel_blur", "cancel_ordinary", "cancel_stale", "default_confirm", "album", "retire_read"):
+            for mode in ("ordinary", "frame", "import", "blur", "shell", "shell_ack_remove", "shell_ack_default", "shell_observers", "cancel_blur",
+                         "cancel_ordinary", "cancel_stale", "default_confirm", "retain_default",
+                         "forget_active", "forget_dormant", "retain_failure", "theme_disk",
+                         "covered_remove", "pending_remove", "covered_replace", "pending_replace",
+                         "unreadable_remove", "corrupt_remove",
+                         "corrupt_replace", "orphan_remove", "orphan_failure", "album", "retire_read"):
                 with self.subTest(mode=mode):
                     exercised = subprocess.run(
                         ["java", "-cp", root, "com.android.launcher3.SettingsThemeProbe", mode],
                         cwd=root, capture_output=True, text=True, timeout=30)
                     self.assertEqual(exercised.returncode, 0, exercised.stderr)
                     self.assertIn("Settings theme:", exercised.stdout)
+
+    def test_saved_theme_is_private_and_excluded_from_backup(self):
+        android = "{http://schemas.android.com/apk/res/android}"
+        manifest = ET.parse(ROOT / "app/src/main/AndroidManifest.xml")
+        self.assertEqual(manifest.find("application").get(android + "allowBackup"), "false")
+        panel = (JAVA / "SettingsThemePanel.java").read_text(encoding="utf-8")
+        store = (JAVA / "SettingsTheme.java").read_text(encoding="utf-8")
+        surface = (JAVA / "SettingsThemeSurface.java").read_text(encoding="utf-8")
+        tools = (JAVA / "DesktopTools.java").read_text(encoding="utf-8")
+        self.assertIn("new SettingsTheme(owner.getFilesDir())", panel)
+        self.assertIn('resolve("settings-theme.mmt")', store)
+        self.assertIn("if (theme) {\n            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);", tools)
+        self.assertIn("Bitmap effect = loaded.custom()", surface)
+        self.assertIn('resolve("local_backups")', (JAVA / "LocalBackupShelf.java").read_text())
+        for name in ("DesktopSnapshot", "DesktopStore", "LocalBackupRequest", "LocalBackupShelf",
+                     "DesktopWallpaperBackup", "BackupShare"):
+            backup = (JAVA / (name + ".java")).read_text(encoding="utf-8")
+            self.assertNotRegex(backup, r"SettingsTheme|settings-theme")
+        for locale, default, remove in (("values", "stay saved on this device", "Remove"),
+                                        ("values-zh-rCN", "仍保存在此设备上", "移除")):
+            strings = ET.parse(RES / locale / "settings_theme.xml").getroot()
+            self.assertIn(default, strings.find("string[@name='settings_theme_default_confirm']").text)
+            self.assertIn(remove, strings.find("string[@name='settings_theme_forget_confirm']").text)
 
     def test_editor_palette_focus_and_toolbar_apply(self):
         palette = (JAVA / "SettingsThemePalette.java").read_text(encoding="utf-8")
@@ -91,7 +123,8 @@ class SettingsThemeTest(unittest.TestCase):
         self.assertEqual(apply.get(android + "layout_gravity"), "end|center_vertical")
         panel = (JAVA / "SettingsThemePanel.java").read_text(encoding="utf-8")
         self.assertIn("apply.setVisibility(editing ? View.VISIBLE : View.GONE)", panel)
-        self.assertIn("view.hasWindowFocus() && owns(ticket)) applyCustom()", panel)
+        self.assertIn("view.hasWindowFocus() && owns(ticket)", panel)
+        self.assertIn("&& !reloadIfStale()) applyCustom()", panel)
         self.assertNotIn("labelButton(R.string.settings_theme_apply", panel)
 
     def test_reference_palette_and_bilingual_resources(self):

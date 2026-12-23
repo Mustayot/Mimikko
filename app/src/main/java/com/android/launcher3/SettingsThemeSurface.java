@@ -2,7 +2,10 @@ package com.android.launcher3;
 
 import android.app.Activity;
 import android.graphics.Bitmap;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Toast;
@@ -10,71 +13,147 @@ import android.widget.Toast;
 import java.io.IOException;
 import java.util.concurrent.ForkJoinPool;
 
-/** Applies only the app's Settings shell; ordinary surfaces are untouched on the default path. */
+/** Applies only the app's Settings shell; ordinary chrome remains the base of its private paint. */
 final class SettingsThemeSurface {
     private final Activity owner;
     private final View paper, toolbar;
-    private final Drawable originalPaper, originalToolbar;
+    private final SettingsTheme store;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private Drawable basePaper, baseToolbar, ownedPaper, ownedToolbar;
+    private Runnable change;
     private int generation;
-    private boolean showingCustom, ownsSecure, reportedFailure;
+    private long paintedRevision = -1L, requestedRevision;
+    private boolean resumed, loading, ownsSecure, reportedFailure;
+    private final View.OnAttachStateChangeListener attachment = new View.OnAttachStateChangeListener() {
+        @Override public void onViewAttachedToWindow(View view) { bindVisible(); }
+        @Override public void onViewDetachedFromWindow(View view) { retireVisible(); }
+    };
 
     SettingsThemeSurface(Activity owner, View paper, View toolbar) {
         this.owner = owner;
         this.paper = paper;
         this.toolbar = toolbar;
-        originalPaper = paper.getBackground();
-        originalToolbar = toolbar.getBackground();
+        store = new SettingsTheme(owner.getFilesDir());
+        paper.addOnAttachStateChangeListener(attachment);
+        toolbar.addOnAttachStateChangeListener(attachment);
+    }
+
+    void resume() {
+        resumed = true;
+        bindVisible();
+    }
+
+    private void bindVisible() {
+        if (!resumed || owner.isDestroyed() || owner.isFinishing()
+                || !paper.isAttachedToWindow() || !toolbar.isAttachedToWindow()) return;
+        if (change == null) {
+            Runnable visit = new Runnable() {
+                @Override public void run() {
+                    if (change == this) refresh();
+                }
+            };
+            change = visit;
+            // Store writes may finish on a worker. Never change Android views from the observer.
+            store.observe(() -> main.post(visit));
+        }
+        refresh();
     }
 
     void refresh() {
+        if (change == null || owner.isDestroyed() || owner.isFinishing()) return;
+        long revision = store.revision();
+        // This method also runs in the panel's positive acknowledgement before its
+        // selector updates. Withdraw old private pixels now, not after worker decode.
+        if (paintedRevision >= 0 && paintedRevision != revision) clearOwnedTheme();
+        if (loading && requestedRevision == revision) return;
+        loading = true;
+        requestedRevision = revision;
         final int view = ++generation;
         ForkJoinPool.commonPool().execute(() -> {
             try {
-                SettingsTheme.Snapshot loaded = new SettingsTheme(owner.getFilesDir()).read();
+                SettingsTheme.Read current = store.inspectForDisplay();
+                SettingsTheme.Snapshot loaded = current.snapshot;
                 Bitmap effect = loaded.custom()
                         ? SettingsThemeImage.blur(SettingsThemeImage.open(loaded.photo()), loaded.radius()) : null;
-                owner.runOnUiThread(() -> display(view, loaded, effect));
+                store.requireCurrent(current);
+                owner.runOnUiThread(() -> {
+                    if (!owns(view)) return;
+                    loading = false;
+                    if (!store.publish(current, () -> display(current.revision(), loaded, effect))) refresh();
+                });
             } catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
-                owner.runOnUiThread(() -> showRetainedTheme(view));
+                owner.runOnUiThread(() -> {
+                    if (!owns(view)) return;
+                    loading = false;
+                    if (requestedRevision != store.revision()) refresh();
+                    else showRetainedTheme();
+                });
             }
         });
     }
 
     void invalidate() {
+        resumed = false;
+        retireVisible();
+    }
+
+    void close() {
+        invalidate();
+        paper.removeOnAttachStateChangeListener(attachment);
+        toolbar.removeOnAttachStateChangeListener(attachment);
+    }
+
+    private void retireVisible() {
+        Runnable retired = change;
+        change = null;
+        if (retired != null) {
+            store.unobserve();
+            main.removeCallbacks(retired);
+        }
         generation++;
+        loading = false;
+        clearOwnedTheme();
     }
 
     private boolean owns(int view) {
-        return view == generation && !owner.isDestroyed() && !owner.isFinishing()
-                && paper.isAttachedToWindow();
+        return change != null && view == generation && !owner.isDestroyed() && !owner.isFinishing()
+                && paper.isAttachedToWindow() && toolbar.isAttachedToWindow();
     }
 
-    private void showRetainedTheme(int view) {
-        if (!owns(view) || reportedFailure) return;
-        // Keep the last visible or default appearance. A future resume can try again.
+    private void showRetainedTheme() {
+        if (reportedFailure) return;
         reportedFailure = true;
         Toast.makeText(owner, R.string.settings_theme_display_failed, Toast.LENGTH_SHORT).show();
     }
 
-    private void display(int view, SettingsTheme.Snapshot value, Bitmap image) {
-        if (!owns(view)) return;
+    private void display(long revision, SettingsTheme.Snapshot value, Bitmap image) {
         reportedFailure = false;
         if (value.custom()) {
             if ((owner.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0) {
                 owner.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
                 ownsSecure = true;
             }
-            paper.setBackground(SettingsThemeImage.paper(image, value.opacity, true));
-            toolbar.setBackgroundColor(SettingsThemeImage.headingColor(value.accent()));
-            showingCustom = true;
-        } else if (showingCustom) {
-            paper.setBackground(originalPaper);
-            toolbar.setBackground(originalToolbar);
-            showingCustom = false;
-            if (ownsSecure) {
-                owner.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
-                ownsSecure = false;
-            }
+            // Don't mutate the original toolbar ColorDrawable when applying the accent.
+            if (ownedPaper == null || paper.getBackground() != ownedPaper) basePaper = paper.getBackground();
+            if (ownedToolbar == null || toolbar.getBackground() != ownedToolbar) baseToolbar = toolbar.getBackground();
+            ownedPaper = SettingsThemeImage.paper(image, value.opacity, true);
+            ownedToolbar = new ColorDrawable(SettingsThemeImage.headingColor(value.accent()));
+            paper.setBackground(ownedPaper);
+            toolbar.setBackground(ownedToolbar);
+            paintedRevision = revision;
+        } else {
+            clearOwnedTheme();
+        }
+    }
+
+    private void clearOwnedTheme() {
+        if (ownedPaper != null && paper.getBackground() == ownedPaper) paper.setBackground(basePaper);
+        if (ownedToolbar != null && toolbar.getBackground() == ownedToolbar) toolbar.setBackground(baseToolbar);
+        ownedPaper = ownedToolbar = basePaper = baseToolbar = null;
+        paintedRevision = -1L;
+        if (ownsSecure) {
+            owner.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            ownsSecure = false;
         }
     }
 }

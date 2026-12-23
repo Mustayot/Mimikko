@@ -17,7 +17,8 @@ final class GuideSystemBackProbe {
     private final FrameLayout pager = new FrameLayout();
     private final Dialog dialog = new Dialog();
     private Object attempt, sky;
-    private boolean revealing;
+    private boolean revealing, coldPreparationFocused;
+    private Dialog coldPreparationOwner;
     private static final int MATCH_PARENT = -1, WRAP_CONTENT = -2;
 
     static final class Dialog {

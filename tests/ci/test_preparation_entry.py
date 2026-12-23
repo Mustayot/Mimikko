@@ -58,6 +58,7 @@ final class PreparationEntryProbe {
             pending = task;
         }
     }
+    Dialog coldPreparationOwner;
     static final class Profile {
         void recordPackage() { throw new AssertionError("unexpected write"); }
     }
@@ -137,6 +138,9 @@ final class PreparationPanelProbe {
         void setVisibility(int value) { visibility = value; if (value == GONE) focused = false; }
         int getVisibility() { return visibility; }
         boolean visible() { return visibility == VISIBLE; }
+        boolean isAttachedToWindow() { return true; }
+        boolean isShown() { return visible(); }
+        boolean hasWindowFocus() { return focused; }
     }
     static class Button extends View {
         java.util.function.Consumer<View> click;
@@ -162,9 +166,20 @@ final class PreparationPanelProbe {
         static Toast makeText(Object home, int label, int duration) { return new Toast(); }
         void show() { shown++; }
     }
-    static class Dialog { Object getContext() { return this; } }
+    static class Dialog { Object getContext() { return this; } boolean isShowing() { return true; } }
+    static class Home { boolean isFinishing() { return false; } boolean isDestroyed() { return false; } }
     final Dialog dialog = new Dialog();
-    Object next, home;
+    final Home home = new Home();
+    final Preparation.Source source = Preparation.MISSING;
+    static class Profile {
+        GuidePresenter.Entry entry(java.util.function.BooleanSupplier verified) { return GuidePresenter.Entry.PREPARE; }
+    }
+    final Profile profile = new Profile();
+    final View pager = new View();
+    Dialog coldPreparationOwner;
+    boolean coldPreparationFocused, resumed;
+    Object next;
+    void dispose() { throw new AssertionError("ordinary card probe must never reach Home"); }
     int displays;
     Preparation attempt, clicked;
     PreparationPanel preparationPanel;
@@ -242,7 +257,8 @@ final class PreparationActionProbe {
     Preparation attempt;
     final Profile profile = new Profile();
     final Source source = new Source();
-    boolean pending, resumed = true;
+    boolean pending, resumed = true, coldPreparationFocused;
+    Dialog coldPreparationOwner;
     final View control = new View();
     final Dialog dialog = new Dialog();
     final Home home = new Home();
@@ -382,7 +398,7 @@ class PreparationEntryTest(unittest.TestCase):
         probe = (root / "tests/analysis/GuideHandoffProbe.java.in").read_text(encoding="utf-8")
         methods = []
         for method in ("public void saveState(Bundle out)", "public void resume()", "private void pause()", "public void dispose()",
-                       "private void finish()", "private void handoffGuide()"):
+                       "private void finish()", "private void handoffGuide()", "private void retireColdPreparation()"):
             start = first_run.index("    " + method)
             end = first_run.index("\n    }", start) + len("\n    }")
             methods.append(first_run[start:end])
@@ -414,14 +430,15 @@ class PreparationEntryTest(unittest.TestCase):
     def test_single_presentation_across_progress_and_retries(self):
         first_run = (JAVA / "FirstRun.java").read_text(encoding="utf-8")
         start = first_run.index("    private void showPreparation(")
-        end = first_run.index("\n    }", start) + len("\n    }")
+        end = first_run.index("    // M144 Qz/ZQ bind one pager.", start)
         bind = first_run.index("        void checking()")
         stop = first_run.index("        private Button action(", bind)
         source = PANEL_PROBE.replace("$SHOW", first_run[start:end]).replace("$BINDING", first_run[bind:stop])
         with tempfile.TemporaryDirectory() as temp:
             probe = Path(temp) / "PreparationPanelProbe.java"
             probe.write_text(source, encoding="utf-8")
-            subprocess.run(COMPILER + ["-d", temp, JAVA / "Preparation.java", probe], check=True)
+            subprocess.run(COMPILER + ["-d", temp, JAVA / "Preparation.java", JAVA / "GuidePresenter.java", probe],
+                           check=True)
             subprocess.run(["java", "-cp", temp, "org.mimikko.launcher.PreparationPanelProbe"], check=True)
 
     def test_retired_or_unverified_completion_never_enters_home(self):
@@ -430,9 +447,13 @@ class PreparationEntryTest(unittest.TestCase):
         end = first_run.index("\n    }", start) + len("\n    }")
         guard = first_run.index("    private boolean ownsGuideControl(")
         guard_end = first_run.index("\n    }", guard) + len("\n    }")
+        retire = first_run.index("    private void retireColdPreparation(")
+        retire_end = first_run.index("\n    }", retire) + len("\n    }")
         with tempfile.TemporaryDirectory() as temp:
             probe = Path(temp) / "PreparationActionProbe.java"
-            probe.write_text(ACTION_PROBE.replace("$ACTION", first_run[start:end] + "\n" + first_run[guard:guard_end]), encoding="utf-8")
+            probe.write_text(ACTION_PROBE.replace("$ACTION", "\n".join((
+                first_run[start:end], first_run[guard:guard_end], first_run[retire:retire_end],
+            ))), encoding="utf-8")
             sources = ("Preparation.java", "GuidePresenter.java")
             subprocess.run(COMPILER + ["-d", temp, *(str(JAVA / name) for name in sources),
                                        str(probe)], check=True)

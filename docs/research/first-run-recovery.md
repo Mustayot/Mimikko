@@ -531,6 +531,33 @@ The [host pager probe](../../tests/ci/test_preparation_carousel.py) runs the pro
 
 Run `python -m unittest discover -s tests/ci -p 'test*preparation*.py'` with a JDK. The host probes exercise the production callback methods against doubles, including Retry focus and rebinding, progress during a single presentation, cancellation and stale attempts. On Android, additionally drag card 4 through a progress change, then retry and verify the same settled card and focus after another immediate miss. Check large text, small windows and the first/last card in both orientations. Installed scrolling, actual focus, animator timing, runtime preparation and official 2.7.6 paired comparison **NOT_RUN**; no readiness or parity inferred.
 
+### Returning with a previous preparation receipt
+
+**PROVISIONAL M56/M144, #40/#11.** L3 [M56's entry](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/c.java)
+checks initialization before the version gate. The [servant utility](../../reference/source/com/mimikko/mimikkoui/servant_library/utils/b.java)
+reads the literal package version 6 in `fA`; M144's successful callback
+writes it through `fB`. A valid local original in a new process previously
+reopened M144 and needed another Enter simply because the process-local
+readiness state was empty.
+
+For an initialized profile with the exact old receipt and a configured
+local source, a cold availability check may now finish directly at Home
+after that same attempt newly verifies the original. The current snapshot,
+profile and live guide owner are rechecked immediately before return. This
+check does not rewrite the old receipt or grant a default launcher, and
+Home still requires its own first-window frame before admitting a character.
+An attached and shown foreground Guide must own actual window focus. If
+the check resolves before the dialog's first focus, that same dialog can
+consume it on first focus only after rechecking the live original. Actual
+focus loss, detachment or pause retires automatic return for that attempt;
+regaining focus does not dismiss the guide. A verified result can still
+offer the explicit Enter action. A new or malformed receipt, stale
+generation, missing input, timeout or pause
+never shortcuts preparation. On failure the current panel remains available;
+any explicit Retry uses the ordinary recovery path and still requires Enter.
+Normal builds without an original source keep the same immediate unavailable
+message and explicit offline exit. No device evidence or official parity claim.
+
 ### Bounded first-use character preparation
 
 **PROVISIONAL M144 #40/#11.** L3 NewFeaturesActivity hands an error or a

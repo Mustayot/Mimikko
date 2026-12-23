@@ -22,7 +22,8 @@ final class GuideHandoffProbe {
         void putIntArray(String key, int[] value) { put(key, value); }
     }
     private Preparation attempt;
-    private boolean observingLifecycle, resumed, started, guideHandoffPending;
+    private boolean observingLifecycle, resumed, started, guideHandoffPending, coldPreparationFocused;
+    private Dialog coldPreparationOwner;
     private int starts, preparations;
 
     private void open() { dialog = new Dialog(); starts++; }

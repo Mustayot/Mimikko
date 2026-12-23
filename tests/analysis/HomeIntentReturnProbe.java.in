@@ -36,6 +36,18 @@ public final class HomeIntentReturnProbe {
         original.drain();
         check(l.top == null && original.page == 8, "first Home closes a Folder, not its underlying page");
 
+        l.mWorkspaceMenu.modeChooser = true;
+        l.onNewIntent(new Intent("OTHER", 0));
+        check(l.mWorkspaceMenu.modeChooser, "non-MAIN must not retire the chooser");
+        l.onNewIntent(home);
+        original.drain();
+        check(!l.mWorkspaceMenu.modeChooser && original.page == 8,
+                "first Home closes the mode chooser but preserves its underlying page");
+        l.onNewIntent(home);
+        original.drain();
+        check(original.page == 4, "second Home still retargets to the selected page");
+        original.page = 8;
+
         l.onNewIntent(new Intent(Intent.ACTION_MAIN, Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT));
         original.drain();
         check(l.mOnResumeState == State.WORKSPACE && original.page == 8
@@ -64,6 +76,11 @@ public final class HomeIntentReturnProbe {
         original.drain();
         check(original.page == 8, "posted return cannot override a newer drawer");
         l.mState = State.WORKSPACE;
+        l.onNewIntent(home);
+        l.mWorkspaceMenu.modeChooser = true;
+        original.drain();
+        check(original.page == 8, "posted return cannot override a newer mode chooser");
+        l.mWorkspaceMenu.modeChooser = false;
         l.onNewIntent(home);
         l.top = new Folder();
         original.drain();
@@ -128,7 +145,12 @@ public final class HomeIntentReturnProbe {
     static class View { Object getWindowToken() { return null; } }
     static class Window { View peekDecorView() { return null; } }
     static class InputMethodManager { void hideSoftInputFromWindow(Object token, int flags) {} }
-    static class Menu { void dismiss() {} }
+    static class Menu {
+        boolean modeChooser;
+        void dismiss() {}
+        boolean hasFloatingModeMenu() { return modeChooser; }
+        void retireFloatingModeMenu() { modeChooser = false; }
+    }
     static class Apps { int resets; void reset() { resets++; } }
     static class Widgets { int scrolls; void scrollToTop() { scrolls++; } }
     static class PinItemDragListener { static void handleDragRequest(Launcher l, Intent intent) {} }

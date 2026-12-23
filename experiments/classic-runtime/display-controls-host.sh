@@ -68,9 +68,14 @@ public final class MotionEvent {
     public MotionEvent span(float px) { span = px; return this; }
     public MotionEvent solo() { solo = true; return this; }
     public int getPointerCount() { return solo || action == ACTION_UP ? 1 : 2; }
-    public int getPointerId(int i) { return (i == 0) != reverse ? 8 : 12; }
+    private int[] ids;
+    private float[] samples;
+    public MotionEvent slots(int firstId, float firstX, int secondId, float secondX) {
+        ids = new int[]{firstId, secondId}; samples = new float[]{firstX, secondX}; return this;
+    }
+    public int getPointerId(int i) { return ids != null ? ids[i] : (i == 0) != reverse ? 8 : 12; }
     public int getToolType(int i) { return TOOL_TYPE_FINGER; }
-    public float getX(int i) { return getPointerId(i) == 8 ? x : x + span; }
+    public float getX(int i) { return samples != null ? samples[i] : getPointerId(i) == 8 ? x : x + span; }
     public float getY(int i) { return 35; }
 }
 JAVA
@@ -211,14 +216,17 @@ public final class Probe {
                         && "true:true:false:true".equals(changes.get(3)),
                 "Re-enabled touch remains independent of mute and updates the one Home owner");
         for (int test = 0; test < 9; test++) followThrough(test);
-        System.out.println("M123 placement: 9 follow-through scenarios passed");
+        for (int flags = 0; flags < 16; flags++) immediateRegrip(flags);
+        ordinaryPair(false);
+        ordinaryPair(true);
+        System.out.println("M123 placement: 9 follow-through + 16 regrip + 2 ordinary original TouchManager streams passed");
         System.out.println("M123 display/input: 6 focused host control groups passed");
     }
 
     private static void pair(ClassicPositionInput position, float x, float expectedLookX, boolean[] live) {
         check(position.begin(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 1, 0, false, 40),
                 8, 100, 100, () -> live[0], null), "pair admitted");
-        position.sample(new MotionEvent(MotionEvent.ACTION_MOVE, 0, 0, true, 40));
+        position.sample(new MotionEvent(MotionEvent.ACTION_MOVE, 0, 0, false, 40));
         position.sample(new MotionEvent(MotionEvent.ACTION_MOVE, 0, 0, false, x));
         ClassicPositionInput.Pose pose = position.pose();
         check(pose.point.x == x + 10 && pose.point.y == -35, "signed pair midpoint");
@@ -250,23 +258,116 @@ public final class Probe {
         int writes = store.writes;
         position.sample(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, test == 5 ? 0 : 1,
                 test == 6 ? MotionEvent.FLAG_CANCELED : 0, keepSecond, 46));
-        boolean accepted = test < 2 || test >= 7;
+        boolean accepted = test <= 2 || test >= 7;
         check(position.moving() == accepted, "rejoin admission: " + test);
-        position.sample(new MotionEvent(MotionEvent.ACTION_MOVE, 0, 0, true, 49));
-        check(Math.abs(position.frame().offsetX - .10f) < .0001f, "no jump on reseed");
+        position.sample(new MotionEvent(MotionEvent.ACTION_MOVE, 0, 0, false, 49));
+        float firstX = test == 2 ? .18f : .10f;
+        check(Math.abs(position.frame().offsetX - firstX) < .0001f, "retained or reset separation");
         position.sample(new MotionEvent(MotionEvent.ACTION_MOVE, 0, 0, false, 51));
-        if (accepted) check(Math.abs(position.frame().offsetX - .14f) < .0001f, "second preview");
+        if (accepted) check(Math.abs(position.frame().offsetX - (firstX + .04f)) < .0001f, "second preview");
         if (test == 7) live[0] = false;
         position.sample(new MotionEvent(MotionEvent.ACTION_POINTER_UP, 0,
                 test == 8 ? MotionEvent.FLAG_CANCELED : 0, true, 51));
         position.sample(new MotionEvent(MotionEvent.ACTION_UP, 0, 0, false, 51));
         check(!position.ownsStream() && position.pose().point == null, "tail ended");
-        check(store.writes == writes + (test < 2 ? 1 : 0), "no spurious follow-through save");
+        check(store.writes == writes + (test <= 2 ? 1 : 0), "no spurious follow-through save");
         position.stop();
         position.start();
-        check(Math.abs(position.frame().offsetX - (test < 2 ? .14f : .10f)) < .0001f,
+        check(Math.abs(position.frame().offsetX - (test <= 2 ? firstX + .04f : .10f)) < .0001f,
                 "restore last accepted view");
         position.stop();
+    }
+
+    private static MotionEvent two(int action, int index, int a, float x, int b, float y) {
+        return new MotionEvent(action, index, 0, false, 0).slots(a, x, b, y);
+    }
+
+    // The candidate and the original TouchManager see the very same coordinates
+    // in the very same event slot ordering. The L3 view ignores POINTER_DOWN and
+    // only persists on POINTER_UP; neither event updates the donor's samples.
+    private static void compareMove(ClassicPositionInput input, def.TouchManager donor,
+            MotionEvent event, String where) {
+        ClassicGaze.View before = input.frame();
+        donor.h(event.getX(0), event.getY(0), event.getX(1), event.getY(1));
+        input.sample(event);
+        float scale = before.scaleX * donor.getScale();
+        // These small scripted regular moves never reach the view constraints.
+        float offset = before.offsetX * donor.getScale() + donor.YT() * .02f;
+        float offsetY = before.offsetY * donor.getScale() + donor.YU() * .02f;
+        check(input.moving() && Math.abs(input.frame().scaleX - scale) < .0001f
+                && Math.abs(input.frame().offsetX - offset) < .0001f
+                && Math.abs(input.frame().offsetY - offsetY) < .0001f
+                && Math.abs(input.pose().point.x - donor.getX()) < .0001f
+                && Math.abs(input.pose().point.y - donor.getY()) < .0001f,
+                where + ": donor offsetX " + offset + " vs " + input.frame().offsetX);
+    }
+
+    private static void beginCompared(ClassicPositionInput input, def.TouchManager donor) {
+        donor.z(40, 35);
+        check(input.begin(two(MotionEvent.ACTION_POINTER_DOWN, 1, 8, 40, 12, 60),
+                8, 100, 100, () -> true, null), "initial pair admitted");
+        compareMove(input, donor, two(MotionEvent.ACTION_MOVE, 0, 8, 40, 12, 60), "initial seed");
+    }
+
+    private static void finishCompared(ClassicPositionInput input, Store store,
+            MotionEvent lift, int survivorId, int expectedWrites) {
+        ClassicGaze.View finalView = input.frame();
+        input.sample(lift);
+        check(input.ownsStream() && !input.moving() && input.pose().point != null, "normal lift keeps gaze");
+        check(store.writes == expectedWrites, "unexpected placement commit");
+        input.sample(two(MotionEvent.ACTION_UP, 0, survivorId, 0, -1, 0).solo());
+        check(!input.ownsStream() && input.pose().point == null && input.frame() == finalView,
+                "terminal UP did not clear gesture and retain placement");
+        input.sample(lift);
+        check(store.writes == expectedWrites, "retired pair saved again");
+        input.stop();
+        check(store.listeners.isEmpty(), "listener survived retirement");
+    }
+
+    private static void immediateRegrip(int flags) {
+        boolean solo = (flags & 1) != 0, keepSecond = (flags & 2) != 0, newFirst = (flags & 4) != 0;
+        boolean reversedMove = (flags & 8) != 0;
+        Store store = new Store();
+        ClassicPositionInput input = ClassicPositionInput.home(store,
+                new ClassicGaze.View(1, 1, 0, 0), "role_A");
+        input.start();
+        def.TouchManager donor = new def.TouchManager();
+        beginCompared(input, donor);
+        compareMove(input, donor, two(MotionEvent.ACTION_MOVE, 0, 8, 45, 12, 65), "pre-lift translation");
+        int keep = keepSecond ? 12 : 8;
+        float survivorX = keepSecond ? 67 : 47;
+        input.sample(two(MotionEvent.ACTION_POINTER_UP, keepSecond ? 0 : 1, 8, 45, 12, 65));
+        if (solo) {
+            input.sample(two(MotionEvent.ACTION_MOVE, 0, keep, survivorX, -1, 0).solo());
+            donor.A(survivorX, 35);
+            check(input.pose().point.x == donor.getX() && input.pose().point.y == donor.getY(),
+                    "survivor gaze did not match donor");
+        }
+        int a = newFirst ? 19 : keep, b = newFirst ? keep : 19;
+        float x = newFirst ? survivorX + 30 : survivorX, y = newFirst ? survivorX : survivorX + 30;
+        input.sample(two(MotionEvent.ACTION_POINTER_DOWN, newFirst ? 0 : 1, a, x, b, y));
+        check(input.moving() && store.writes == 1, "ordinary regrip did not preserve ownership");
+        MotionEvent move = reversedMove ? two(MotionEvent.ACTION_MOVE, 0, b, y, a, x)
+                : two(MotionEvent.ACTION_MOVE, 0, a, x, b, y);
+        compareMove(input, donor, move, "first regrip MOVE " + flags);
+        // Check one further MOVE in the first MOVE's order. A wrong retained
+        // slot history can't accidentally pass just because the first pan was zero.
+        compareMove(input, donor, reversedMove ? two(MotionEvent.ACTION_MOVE, 0, b, y + 2, a, x + 2)
+                : two(MotionEvent.ACTION_MOVE, 0, a, x + 2, b, y + 2), "continued regrip " + flags);
+        finishCompared(input, store, two(MotionEvent.ACTION_POINTER_UP, 1, a, x + 2, b, y + 2), a, 2);
+    }
+
+    private static void ordinaryPair(boolean reverse) {
+        Store store = new Store();
+        ClassicPositionInput input = ClassicPositionInput.home(store,
+                new ClassicGaze.View(1, 1, 0, 0), "role_A");
+        input.start();
+        def.TouchManager donor = new def.TouchManager();
+        beginCompared(input, donor);
+        MotionEvent move = reverse ? two(MotionEvent.ACTION_MOVE, 0, 12, 66, 8, 44)
+                : two(MotionEvent.ACTION_MOVE, 0, 8, 44, 12, 66);
+        compareMove(input, donor, move, "ordinary pair " + reverse);
+        finishCompared(input, store, two(MotionEvent.ACTION_POINTER_UP, 1, 8, 44, 12, 66), 8, 1);
     }
 
     private static void placement(String phase, Store store) {
@@ -327,7 +428,7 @@ public final class Probe {
         check(input.begin(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 1, 0, false, 40),
                 8, 100, 100, () -> true, null), "expected an eligible foreground pair");
         input.sample(new MotionEvent(MotionEvent.ACTION_MOVE, 0, 0, false, 40));
-        input.sample(new MotionEvent(MotionEvent.ACTION_MOVE, 0, 0, true, 45).span(30f));
+        input.sample(new MotionEvent(MotionEvent.ACTION_MOVE, 0, 0, false, 45).span(30f));
         // L3 common-delta pan 5 px + width-normalized scale 1.5×(30/20)^.75.
         check(Math.abs(input.frame().scaleX - 2.0331045f) < .001f
                 && Math.abs(input.frame().offsetX - .10f) < .001f,
@@ -489,7 +590,7 @@ java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -Xlint:-option
     "$out/SharedPreferences.java" "$out/CompoundButton.java" "$out/CheckBox.java" "$out/Probe.java" \
     "$prod/CompanionDisplayControls.java" "$out/MotionEvent.java" \
     "$prod/ClassicGaze.java" "$prod/ClassicPosition.java" "$prod/ClassicPositionInput.java" \
-    "$prod/ClassicPagePlacement.java" "$prod/ClassicAppearance.java"
+    "$prod/ClassicPagePlacement.java" "$prod/ClassicAppearance.java" "$root/reference/source/def/TouchManager.java"
 java -cp "$out" org.mimikko.launcher.companion.Probe
 for phase in toggle-leave cold-reopen cold-readback cold-reset; do
     java -cp "$out" org.mimikko.launcher.companion.Probe "$phase" "$out/display.properties"

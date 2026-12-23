@@ -31,7 +31,8 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     private ClassicPosition drag;
     private int a, b;
     private int width, height;
-    private boolean survivorMoved;
+    // The donor's touch manager retains both last two-finger samples until a solo MOVE.
+    private ClassicPosition liftedPair;
     private BooleanSupplier window;
     private boolean active;
 
@@ -75,7 +76,7 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     void cancel() {
         window = null;
         drag = null;
-        survivorMoved = false;
+        liftedPair = null;
         pose = new Pose(saved, null);
     }
 
@@ -149,8 +150,8 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
         int index = event.getActionIndex();
         if (index > 1 || index < 0 || event.getPointerId(1 - index) != a) return false;
         b = event.getPointerId(index);
-        survivorMoved = false;
-        drag = new ClassicPosition(saved, width, height);
+        drag = liftedPair != null ? liftedPair : new ClassicPosition(saved, width, height);
+        liftedPair = null;
         return true;
     }
 
@@ -170,15 +171,14 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
             return;
         }
         if (drag == null) {
-            // L3 TouchManager.A resets distance on a one-finger MOVE. Only after
-            // that sample may a fresh pair seed a new separation without jumping.
-            // The original window, remaining ID and gesture epoch never change.
+            // L3 TouchManager.A resets separation on a one-finger MOVE, not on lift.
+            // A regrip without that MOVE continues the previous two-finger samples.
             if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1
                     && event.getPointerId(0) == a && event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
                     && Float.isFinite(event.getX(0)) && Float.isFinite(event.getY(0))) {
                 pose = new Pose(saved, new LookPoint(event.getX(0), -event.getY(0)));
-                survivorMoved = true;
-            } else if (!survivorMoved || !startPair(event)) {
+                liftedPair = null;
+            } else if (!startPair(event)) {
                 cancel();
             }
             return;
@@ -194,7 +194,9 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
             return;
         }
         if (action == MotionEvent.ACTION_MOVE) {
-            float x = event.getX(i), y = event.getY(i), x2 = event.getX(j), y2 = event.getY(j);
+            // IDs establish ownership. L3 Live2dView.h feeds the current event's
+            // indexed coordinates to TouchManager, which compares by slot.
+            float x = event.getX(0), y = event.getY(0), x2 = event.getX(1), y2 = event.getY(1);
             ClassicGaze.View next = drag.move(x, y, x2, y2);
             if (next == null) cancel();
             else pose = new Pose(next, new LookPoint(x * .5f + x2 * .5f, -y * .5f - y2 * .5f));
@@ -206,6 +208,7 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
             return;
         }
         // L3 saves placement here, but only the final UP or a revoke ends the look.
+        liftedPair = drag;
         drag = null;
         a = event.getPointerId(1 - lifted);
         if (pose.view != saved) {

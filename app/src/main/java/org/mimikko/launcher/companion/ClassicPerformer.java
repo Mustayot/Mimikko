@@ -110,6 +110,10 @@ final class ClassicPerformer implements ClassicSession.Backend {
     private int duration;
     private VoiceSource voiceSource = VoiceSource.REGULAR;
     private Speech currentVoice;
+    // Only currentVoice can follow a replacement texture. A silent order may
+    // leave an older recording playing on this same window until its own end.
+    private Speech continuingVoice;
+    private Runnable continuingEnd;
 
     ClassicPerformer(ClassicActions actions, ClassicActionTiming timing, ClassicSession.Timer clock,
             Supplier<LocalTime> localTime, BooleanSupplier canPresent, Predicate<VoiceSource> voiceAllowed,
@@ -197,8 +201,10 @@ final class ClassicPerformer implements ClassicSession.Backend {
     }
 
     void voicePolicyChanged() {
-        if (currentVoice != null && !allowsVoice(currentVoice.source)) {
+        Speech playing = currentVoice != null ? currentVoice : continuingVoice;
+        if (playing != null && !allowsVoice(playing.source)) {
             currentVoice = null;
+            clearContinuingVoice();
             speaker.stop();
         }
     }
@@ -215,6 +221,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
         try {
             if (!visible) {
                 cancelIdle();
+                clearContinuingVoice();
                 speaker.stop();
             } else {
                 Speech interrupted = currentVoice;
@@ -260,7 +267,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
                     LocalTime now = localTime.get();
                     String name = timing.idleAction(now, clock.now());
                     if (!submit(name, now, false, VoiceSource.REGULAR) && canDispatch()) {
-                        speaker.stop();
+                        reconcileContinuingVoice();
                         surface.idle();
                     }
                 } catch (RuntimeException failure) {
@@ -282,10 +289,72 @@ final class ClassicPerformer implements ClassicSession.Backend {
     @Override public void begin(long elapsedMillis, int duration) {
         cancelIdle();
         idleDue = false;
-        currentVoice = null;
-        speaker.stop();
+        // The silent L3 dispatch does not reset the media player.
+        if (currentVoice != null) {
+            clearContinuingVoice();
+            continuingVoice = currentVoice;
+            currentVoice = null;
+        }
+        reconcileContinuingVoice();
         start = elapsedMillis;
         this.duration = duration;
+    }
+
+    private void reconcileContinuingVoice() {
+        Speech line = continuingVoice;
+        long remaining = continuingDelay(line);
+        // A policy callback can lose the window, or retire and replace this line.
+        // Its old decision does not stop or schedule work for the replacement.
+        if (continuingVoice != line) return;
+        if (remaining <= 0) {
+            clearContinuingVoice();
+            speaker.stop();
+        } else if (continuingEnd == null) {
+            limitContinuingVoice(line, remaining);
+        }
+    }
+
+    private long continuingDelay(Speech line) {
+        Presentation owner = presentation;
+        if (line == null || line.retired() || owner == null) return 0;
+        BooleanSupplier window = owner.lease();
+        if (!window.getAsBoolean() || !allowsVoice(line.source) || continuingVoice != line
+                || line.retired() || presentation != owner || !window.getAsBoolean()) return 0;
+        // Audio mode can require a blocking platform call. Read elapsed time
+        // after policy and ownership validation, not at the next order's start.
+        long elapsed = clock.now() - line.start;
+        return elapsed < 0 ? 0 : line.duration - elapsed;
+    }
+
+    private void limitContinuingVoice(Speech line, long remaining) {
+        Runnable cutoff = new Runnable() {
+            @Override public void run() {
+                if (continuingEnd != this || continuingVoice != line) return;
+                continuingEnd = null;
+                continuingVoice = null;
+                speaker.stop();
+            }
+        };
+        continuingEnd = cutoff;
+        // Keep the new body even if this separate audio cutoff cannot be scheduled.
+        boolean scheduled;
+        try {
+            scheduled = clock.schedule(cutoff, remaining);
+        } catch (RuntimeException unavailable) {
+            scheduled = false;
+        }
+        if (!scheduled && continuingEnd == cutoff) {
+            continuingEnd = null;
+            continuingVoice = null;
+            speaker.stop();
+        }
+    }
+
+    private void clearContinuingVoice() {
+        Runnable before = continuingEnd;
+        continuingEnd = null;
+        continuingVoice = null;
+        if (before != null) clock.cancel(before);
     }
 
     // One admitted order, not an asset key: the same recording can start again on a fresh order.
@@ -309,6 +378,10 @@ final class ClassicPerformer implements ClassicSession.Backend {
     }
 
     @Override public void voice(String key) {
+        if (continuingVoice != null) {
+            clearContinuingVoice();
+            speaker.stop();
+        }
         currentVoice = new Speech(key, start, duration, voiceSource);
         speak(currentVoice);
     }
@@ -332,6 +405,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
         presentation = null;
         idleDue = false;
         currentVoice = null;
+        clearContinuingVoice();
         cancelIdle();
         speaker.stop();
         surface.pause();
@@ -341,6 +415,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
         presentation = null;
         idleDue = false;
         currentVoice = null;
+        clearContinuingVoice();
         cancelIdle();
         try {
             speaker.release();

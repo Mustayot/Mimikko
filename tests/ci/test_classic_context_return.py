@@ -62,14 +62,24 @@ final class ClassicPerformer {
     int readiness, resumes, stops;
     boolean idleDue;
     Presentation presentation=new Presentation(this::windowChanged);
-    Speech currentVoice;
+    Speech currentVoice, continuingVoice;
+    Runnable continuingEnd;
     final Consumer<BooleanSupplier> onWindowPresented = lease -> {
         ClassicSurfaceContextProbe.check(lease.getAsBoolean(),"readiness got a retired lease");
         readiness++;
     };
     final LongSupplier time=SystemClock::elapsedRealtime;
     final PeerClock clock=new PeerClock();
-    final class PeerClock { long now(){return time.getAsLong();} }
+    final class PeerClock {
+        Runnable scheduledCutoff;
+        int cancelledCutoffs;
+        long now(){return time.getAsLong();}
+        void cancel(Runnable callback){
+            ClassicSurfaceContextProbe.check(callback==scheduledCutoff,"cancelled a different speech cutoff");
+            scheduledCutoff=null;
+            cancelledCutoffs++;
+        }
+    }
     final Speaker speaker=new Speaker();
     final class Speaker {
         void stop(){stops++;}
@@ -264,6 +274,27 @@ final class ClassicSurfaceContextProbe {
         }
     }
 
+    void carriedVoiceDoesNotFollowTheTexture() {
+        ClassicPerformer player=new ClassicPerformer();
+        resume(player.presentation);
+        deliver(gl);deliver(ui);
+        player.continuingVoice=new ClassicPerformer.Speech(
+                "older",SystemClock.now,1000,ClassicPerformer.VoiceSource.TOUCH);
+        Runnable cutoff=() -> { throw new AssertionError("retired cutoff ran"); };
+        player.continuingEnd=cutoff;
+        player.clock.scheduledCutoff=cutoff;
+        BooleanSupplier original=target.lease();
+        next(EGL11.EGL_CONTEXT_LOST);
+        deliver(ui);
+        check(!original.getAsBoolean() && player.continuingVoice==null && player.continuingEnd==null
+                && player.clock.scheduledCutoff==null && player.clock.cancelledCutoffs==1 && player.stops==1,
+                "original window loss did not retire the carried voice and its own cutoff");
+        deliver(gl);deliver(ui);
+        check(target.visible() && player.readiness==2 && player.resumes==0 && player.stops==1
+                && player.clock.cancelledCutoffs==1,
+                "the superseded recording followed the replacement texture");
+    }
+
     void normalNullStillPublishes(boolean held) {
         ClassicPerformer player=new ClassicPerformer();
         holdPresentation=held;
@@ -281,6 +312,7 @@ final class ClassicSurfaceContextProbe {
     public static void main(String[] args){
         new ClassicSurfaceContextProbe().recover();
         for(int end=0; end<3; end++) new ClassicSurfaceContextProbe().proveReplacementPose(end);
+        new ClassicSurfaceContextProbe().carriedVoiceDoesNotFollowTheTexture();
         new ClassicSurfaceContextProbe().normalNullStillPublishes(false);
         new ClassicSurfaceContextProbe().normalNullStillPublishes(true);
         new ClassicSurfaceContextProbe().refusal(0x300d,false,false); // EGL_BAD_SURFACE
@@ -318,7 +350,8 @@ class ClassicContextReturnTest(unittest.TestCase):
                       "public void lip(", "private boolean recoverContext(", "private boolean ownsFailedScene(")
         adapter = "\n".join(block(base, signature) for signature in signatures if signature in base)
         callbacks = "\n".join(block(performer, signature) for signature in
-                              ("static final class Speech", "private void windowChanged(", "private void speak("))
+                              ("static final class Speech", "private void windowChanged(",
+                               "private void clearContinuingVoice(", "private void speak("))
         probe = (PROBE.replace("// PRESENTATION", block(performer, "static final class Presentation"))
                  .replace("// WINDOW_CALLBACKS", callbacks).replace("// LIFECYCLE", adapter))
         with tempfile.TemporaryDirectory() as out:

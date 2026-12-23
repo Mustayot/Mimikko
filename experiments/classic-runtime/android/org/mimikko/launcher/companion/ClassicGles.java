@@ -244,17 +244,35 @@ final class ClassicGles implements ClassicSurface.Model {
                             Bitmap.Config.ARGB_8888);
                     try {
                         blank.eraseColor(0);
-                        GLUtils.texImage2D(texture, 0, blank, 0);
+                        uploadLevels(texture, blank, mipmaps);
                     } finally {
                         blank.recycle();
                     }
                 } else {
-                    GLUtils.texImage2D(texture, 0, image, 0);
+                    uploadLevels(texture, image, mipmaps);
                 }
                 if (gl.glGetError() != GL10.GL_NO_ERROR) throw new IOException("Atlas upload failed");
             } finally {
                 image.recycle();
             }
+        }
+    }
+
+    private static void uploadLevels(int texture, Bitmap base, boolean mipmaps) {
+        // The ordinary L3 uploader retains automatic mipmaps and also uploads
+        // sequential, filtered Bitmap levels, stopping once either axis is one.
+        Bitmap current = base;
+        try {
+            for (int level = 0; ; level++) {
+                GLUtils.texImage2D(texture, level, current, 0);
+                int width = current.getWidth(), height = current.getHeight();
+                if (!mipmaps || width == 1 || height == 1) return;
+                Bitmap next = Bitmap.createScaledBitmap(current, width / 2, height / 2, true);
+                if (current != base) current.recycle();
+                current = next;
+            }
+        } finally {
+            if (current != base) current.recycle();
         }
     }
 

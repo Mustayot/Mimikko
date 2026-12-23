@@ -1,0 +1,205 @@
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+public final class ClassicAtlasMipsProbe {
+    private final GL10 gl;
+    private final boolean clearProbeAtlases;
+    private final Visual visual = new Visual();
+    private final Model model = new Model();
+    private long atlasPixels;
+
+    private ClassicAtlasMipsProbe(GL10 gl, boolean clear) {
+        this.gl = gl;
+        clearProbeAtlases = clear;
+        GLUtils.gl = gl;
+        Bitmap.created.clear();
+    }
+
+    private static void check(boolean result, String description) {
+        if (!result) throw new AssertionError(description);
+    }
+
+    private void expected(String... levels) {
+        check(gl.uploads.equals(List.of(levels)), "Unexpected exact atlas levels: " + gl.uploads);
+        for (Bitmap bitmap : Bitmap.created) {
+            check(bitmap.recycles == 1, "Bitmap not recycled exactly once: " + bitmap);
+        }
+        check(visual.opens == visual.closes, "A verified stream remained open");
+    }
+
+    public static void main(String[] args) throws IOException {
+        ClassicAtlasMipsProbe ordinary = new ClassicAtlasMipsProbe(new GL11(), false);
+        ordinary.upload(0, "8x4");
+        ordinary.upload(1, "8x8");
+        ordinary.upload(2, "5x3");
+        ordinary.upload(3, "1x8");
+        ordinary.expected("1:0:8x4:art", "1:1:4x2:art", "1:2:2x1:art",
+                "2:0:8x8:art", "2:1:4x4:art", "2:2:2x2:art", "2:3:1x1:art",
+                "3:0:5x3:art", "3:1:2x1:art", "4:0:1x8:art");
+        check(ordinary.gl.minFilters.equals(List.of(9987,9987,9987,9987))
+                && ordinary.gl.generates == 4
+                && ordinary.model.slots.equals(List.of("0:1","1:2","2:3","3:4")),
+                "Existing auto mip, trilinear and exact atlas slot ownership changed");
+
+        ClassicAtlasMipsProbe fallback = new ClassicAtlasMipsProbe(new GL10(), false);
+        fallback.upload(3, "8x4");
+        fallback.expected("1:0:8x4:art");
+        check(fallback.gl.generates == 0 && fallback.gl.minFilters.equals(List.of(9729)),
+                "GL10 should keep the base-level linear compatibility path");
+
+        ClassicAtlasMipsProbe empty = new ClassicAtlasMipsProbe(new GL11(), true);
+        empty.upload(0, "8x4");
+        empty.expected("1:0:8x4:clear", "1:1:4x2:clear", "1:2:2x1:clear");
+        check(Bitmap.created.size() == 4, "Control did not keep its decoded and blank bitmaps separate");
+
+        ClassicAtlasMipsProbe failed = new ClassicAtlasMipsProbe(new GL11(), false);
+        failed.gl.failAt = 1;
+        try { failed.upload(0, "8x4"); throw new AssertionError("GL upload error was swallowed"); }
+        catch (IllegalArgumentException expected) {
+            failed.expected("1:0:8x4:art");
+            check(Bitmap.created.size() == 2, "Failed second level created another bitmap");
+        }
+        ClassicAtlasMipsProbe invalid = new ClassicAtlasMipsProbe(new GL11(), false);
+        try { invalid.upload(0, "4097x1"); throw new AssertionError("Oversized atlas was accepted"); }
+        catch (IOException expected) {
+            invalid.expected();
+            check(invalid.gl.created == 0 && invalid.visual.opens == 1,
+                    "Atlas was uploaded/decoded before its existing dimensions gate");
+        }
+        System.out.println("Classic atlas mip upload controls passed");
+    }
+
+$UPLOADER
+
+    private static final class Model {
+        final List<String> slots = new ArrayList<>();
+        void co(int slot, int id) { slots.add(slot + ":" + id); }
+    }
+
+    private static final class Visual {
+        int opens, closes;
+
+        InputStream open(String key) {
+            opens++;
+            return new AtlasStream(key) {
+                @Override public void close() { closes++; }
+            };
+        }
+    }
+
+    private static class AtlasStream extends ByteArrayInputStream {
+        final int width, height;
+
+        AtlasStream(String key) {
+            super(new byte[0]);
+            String[] dimensions = key.split("x");
+            width = Integer.parseInt(dimensions[0]);
+            height = Integer.parseInt(dimensions[1]);
+        }
+    }
+
+    private static final class BitmapFactory {
+        private static final class Options {
+            boolean inJustDecodeBounds;
+            String outMimeType;
+            int outWidth, outHeight;
+        }
+
+        static Bitmap decodeStream(InputStream in, Object padding, Options options) {
+            check(options.inJustDecodeBounds, "Bounds request decoded pixels");
+            AtlasStream atlas = (AtlasStream) in;
+            options.outWidth = atlas.width;
+            options.outHeight = atlas.height;
+            options.outMimeType = "image/png";
+            return null;
+        }
+
+        static Bitmap decodeStream(InputStream in) {
+            AtlasStream atlas = (AtlasStream) in;
+            return new Bitmap(atlas.width, atlas.height, null, false);
+        }
+    }
+
+    private static final class Bitmap {
+        enum Config { ARGB_8888 }
+        static final List<Bitmap> created = new ArrayList<>();
+        final int width, height;
+        final Bitmap parent;
+        boolean clear;
+        int recycles;
+
+        Bitmap(int width, int height, Bitmap parent, boolean clear) {
+            this.width = width;
+            this.height = height;
+            this.parent = parent;
+            this.clear = clear;
+            created.add(this);
+        }
+
+        static Bitmap createBitmap(int width, int height, Config config) {
+            return new Bitmap(width,height,null,false);
+        }
+
+        static Bitmap createScaledBitmap(Bitmap previous, int width, int height, boolean filter) {
+            check(previous.recycles == 0 && filter, "Sampled a recycled or unfiltered bitmap");
+            check(width == previous.width / 2 && height == previous.height / 2,
+                    "Did not halve both predecessor axes");
+            return new Bitmap(width,height,previous,previous.clear);
+        }
+
+        void eraseColor(int color) { check(color == 0, "Clear probe became opaque"); clear = true; }
+        int getWidth() { return width; }
+        int getHeight() { return height; }
+        void recycle() { recycles++; }
+        @Override public String toString() { return width + "x" + height; }
+    }
+
+    private static final class GLUtils {
+        static GL10 gl;
+
+        static void texImage2D(int target, int level, Bitmap pixels, int border) {
+            check(target == GL10.GL_TEXTURE_2D && border == 0 && pixels.recycles == 0,
+                    "Invalid or recycled GL bitmap");
+            if (level == gl.failAt) throw new IllegalArgumentException("Synthetic GL upload failure");
+            if (level > 0) {
+                check(pixels.parent == gl.last && gl.lastLevel == level - 1,
+                        "Reduced level was not derived from exact previous upload");
+            } else {
+                check(pixels.parent == null, "Base atlas was resampled");
+            }
+            gl.uploads.add(gl.bound + ":" + level + ":" + pixels + ":" + (pixels.clear ? "clear" : "art"));
+            gl.last = pixels;
+            gl.lastLevel = level;
+        }
+    }
+
+    private static class GL10 {
+        static final int GL_TEXTURE_2D=3553, GL_TEXTURE_MIN_FILTER=10241, GL_TEXTURE_MAG_FILTER=10240,
+                GL_LINEAR=9729, GL_LINEAR_MIPMAP_LINEAR=9987, GL_TEXTURE_WRAP_S=10242,
+                GL_TEXTURE_WRAP_T=10243, GL_CLAMP_TO_EDGE=33071, GL_TEXTURE_ENV=8960,
+                GL_TEXTURE_ENV_MODE=8704, GL_MODULATE=8448, GL_TRUE=1, GL_NO_ERROR=0;
+        final List<String> uploads = new ArrayList<>();
+        final List<Integer> minFilters = new ArrayList<>();
+        Bitmap last;
+        int created, bound, generates, failAt = -1, lastLevel;
+        void glGenTextures(int count, int[] ids, int offset) { ids[offset] = ++created; }
+        void glBindTexture(int target, int id) { check(target == GL_TEXTURE_2D, "Texture target"); bound = id; }
+        void glTexParameterf(int target, int key, float value) {
+            if (key == GL_TEXTURE_MIN_FILTER) minFilters.add((int) value);
+        }
+        void glTexEnvf(int target, int key, float value) {}
+        int glGetError() { return GL_NO_ERROR; }
+    }
+
+    private static final class GL11 extends GL10 {
+        static final int GL_GENERATE_MIPMAP=33169;
+        void glTexParameteri(int target, int key, int value) {
+            check(target == GL_TEXTURE_2D && key == GL_GENERATE_MIPMAP && value == GL_TRUE,
+                    "Existing generated-level flag changed");
+            generates++;
+        }
+    }
+}

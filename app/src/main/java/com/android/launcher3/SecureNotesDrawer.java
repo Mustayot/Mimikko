@@ -57,7 +57,10 @@ final class SecureNotesDrawer {
                 close(candidate);
                 return false;
             }
-            candidate.surface = new NotesDrawerSurface(host, content, rtl, () -> close(candidate));
+            candidate.surface = new NotesDrawerSurface(host, content, rtl,
+                    () -> current == candidate && candidate.isShowing() && isSecure(window)
+                            && !host.isFinishing() && !host.isDestroyed(),
+                    () -> close(candidate));
             candidate.setContentView(candidate.surface);
             window.setGravity(Gravity.START | Gravity.TOP);
             window.setLayout(width, -1);
@@ -103,6 +106,7 @@ final class SecureNotesDrawer {
         DrawerWindow() { super(host); }
 
         @Override public void onBackPressed() {
+            if (surface != null) surface.reset();
             try {
                 if (pane != null && pane.handleBack()) return;
             } catch (RuntimeException unavailable) {

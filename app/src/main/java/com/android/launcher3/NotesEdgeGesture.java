@@ -36,6 +36,26 @@ final class NotesEdgeGesture {
                 ? logical(xVelocity, rtl) > 0 : offset > .5f;
     }
 
+    /** L3 drag helper's horizontal-axis duration, independent of list scroll velocity. */
+    static int settleDuration(float distance, int width, float xVelocity, float density) {
+        if (!Float.isFinite(distance) || distance <= 0 || width <= 0) return 0;
+        int pixels = Math.min(width, Math.max(1, Math.round(distance)));
+        float fraction = (float) pixels / width;
+        int velocity = Float.isFinite(xVelocity) ? Math.abs((int) xVelocity) : 0;
+        if (velocity == 0 || velocity < (int) (MIN_FLING_DP_PER_SECOND * density)) {
+            return Math.min(600, (int) ((1 + fraction) * 256));
+        }
+        float half = width / 2;
+        float influence = half + (float) Math.sin((fraction - .5f) * .47123894f) * half;
+        return (int) Math.max(1L, Math.min(600L, 4L * Math.round(1000f * influence / velocity)));
+    }
+
+    /** The L3 tension curve without extending the secure sheet beyond its window. */
+    static float settleProgress(float time) {
+        float end = time - 1f;
+        return Math.max(0f, Math.min(1f, 1f + end * end * (2.3f * end + 1.3f)));
+    }
+
     private static float logical(float horizontal, boolean rtl) {
         return rtl ? -horizontal : horizontal;
     }

@@ -66,6 +66,31 @@ Android bitmap decode, mip chain, placement or TextureView compositor.
 These observations support preserving 1–2 alpha levels, not normalizing
 them away or disabling a mesh based on its hit role.
 
+## Ordinary Android atlas minification
+
+**PROVISIONAL #11/#32, qualified Cubism 2 renderer.** The
+[L3 model texture caller](../../archived/decoded/smali_classes3/def/aue.smali#L29-L53)
+selects the [bitmap mip upload](../../archived/decoded/smali_classes3/def/aui.smali#L178-L207),
+not the alternate linear stream branch. The
+[bitmap overload](../../archived/decoded/smali_classes3/def/aui.smali#L33-L169)
+enables generated/trilinear sampling and uploads each explicitly
+filtered half-size Android bitmap from the previous level. It stops
+after uploading the first level whose width or height is one.
+
+The [maintained GL11 uploader](android/org/mimikko/launcher/companion/ClassicGles.java)
+now follows that additional explicit sequence, instead of relying
+only on generated levels after level zero. It keeps the existing GL10
+linear fallback, premultiplication, clamp-to-edge and atlas bounds.
+The clear-texture control still goes through the same upload path with
+transparent inputs. Generated intermediate Bitmap objects are released
+on success or failure, and no new texture source or authority is added.
+
+[Host upload records](../../tests/ci/test_classic_atlas_mips.py) drive
+the actual adapter methods with synthetic inputs to cover dimensions,
+predecessor order, filtering, GL flags, cleanup and the transparent
+probe. They do not measure actual bitmap filter pixels, a GLES driver,
+installed Android or parity with the official 2.7.6 artist atlases.
+
 On a disposable paired Android run, capture the same release, exact
 outfit and placement. Read standalone candidate EGL/TextureView RGBA and
 compare the actual original and candidate app over two solid backgrounds

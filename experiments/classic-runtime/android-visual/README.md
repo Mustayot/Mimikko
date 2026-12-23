@@ -29,6 +29,47 @@ Update/return orders, delayed timestamp latching and stale ownership, copy
 failure (including partial copies), deferred exact-once release and shared
 worker/snapshot semantics across trial and owner changes.
 
+## Self-contained synthetic pose and atlas check
+
+The same standalone test APK can run the real Cubism 2, GLES producer,
+TextureView latch and two-phase atlas control **without any staged media**.
+Explicitly select its synthetic mode on an already approved disposable
+installation. The probe writes its own tiny, source-authored MOC and two
+rectangular colored PNGs to a unique temporary test cache directory.
+It reads that manifest through the same pinned geometry path, then
+deletes the cache inputs before creating the view. Nothing is copied
+from another app, and there is no production role, voice or receipt.
+
+The fixture has two separated triangles with distinct atlas slots. Its
+declared pose selects the first. The latched image must show the authored
+blue color in the first triangle, zero alpha in the second, and zero
+alpha outside both. The unchanged second phase additionally insists on
+zero visible pixels in both EGL and TextureView. This is an engineering
+test of the real rendering path, **not** original art, pixel or 2.7.6
+parity. No synthetic screenshot is saved by the runner.
+
+After the same separately approved fresh test-only APK installation,
+the explicit command is:
+
+    adb -s "$approved_serial" shell am instrument -w -e classic_visual_mode synthetic \
+      org.mimikko.classicvisualprobe/org.mimikko.launcher.companion.VisualProbeRunner
+
+Require both a successful instrumentation result and
+`CLASSIC_ANDROID_VISUAL_SYNTHETIC=PASS`. No fixture staging is needed. The
+default mode remains the separate private-original procedure below and
+does not fall back to synthetic after an error.
+
+To verify the generated input, real staged Cubism part selection and the
+pixel predicates without Android, first run the source-only compile above:
+
+    mkdir "$new_output/host-check"
+    java -m jdk.compiler/com.sun.tools.javac.Main -proc:none \
+      -cp "$new_output/classes:$ANDROID_HOME/platforms/android-35/android.jar" \
+      -d "$new_output/host-check" \
+      experiments/classic-runtime/android-visual/VisualSyntheticFixtureHost.java
+    java -cp "$new_output/host-check:$new_output/classes:$ANDROID_HOME/platforms/android-35/android.jar" \
+      org.mimikko.launcher.companion.VisualSyntheticFixtureHost
+
 ## Deliberate disposable Android procedure
 
 Use only an already approved disposable instance and its exact selected serial.

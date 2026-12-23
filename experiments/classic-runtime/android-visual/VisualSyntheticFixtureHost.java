@@ -1,0 +1,148 @@
+package org.mimikko.launcher.companion;
+
+import def.btw;
+import jp.live2d.Live2D;
+
+import javax.imageio.ImageIO;
+import javax.microedition.khronos.opengles.GL10;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+
+/** JVM verification for the generated fixture and real staged Cubism data, not an Android run. */
+public final class VisualSyntheticFixtureHost {
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path root = Files.createTempDirectory("visual-fixture-host-");
+        try {
+            VisualSyntheticFixture.write(root);
+            List<String> manifest = Files.readAllLines(root.resolve("classic-visual-manifest.txt"));
+            check(manifest.get(0).equals("classic-visual-v1")
+                    && manifest.get(1).equals("release=synthetic-part-pose-v1"), "fixture identity");
+            Map<String, ClassicVerifiedFiles.Pin> pins = new LinkedHashMap<>();
+            for (String row : manifest.subList(6, manifest.size())) {
+                String[] pin = row.split(" ");
+                pins.put(pin[0], new ClassicVerifiedFiles.Pin(Integer.parseInt(pin[1]), pin[2]));
+            }
+            check(pins.size() == 7, "seven independent fixture pins");
+            ClassicVerifiedFiles files = ClassicVerifiedFiles.read(root, manifest.get(1).substring(8), pins);
+            String skin = "skins/sample/";
+            atlas(files, skin + "test/textures/blue.png", VisualSyntheticFixture.BLUE);
+            atlas(files, skin + "test/textures/orange.png", 0xffff8830);
+            try (var pose = files.open(skin + "sample.pose.json")) {
+                check(new String(pose.readAllBytes(), StandardCharsets.UTF_8)
+                        .equals("{\"parts_visible\":[{\"group\":[{\"id\":\"P\"},{\"id\":\"Q\"}]}]}"),
+                        "unexpected source-generated pose");
+            }
+            Live2D.init();
+            try (var bytes = files.open(skin + "sample.moc")) {
+                model(btw.F(bytes), manifest.get(4).substring("placement=".length()));
+            }
+            pixelControls();
+        } finally {
+            try (Stream<Path> paths = Files.walk(root)) {
+                for (Path path : (Iterable<Path>) paths.sorted(Comparator.reverseOrder())::iterator) {
+                    Files.delete(path);
+                }
+            }
+        }
+        System.out.println("PASS: verified source fixture, two real Cubism slots, declared pose and pixel controls");
+    }
+
+    private static void atlas(ClassicVerifiedFiles files, String key, int color) throws IOException {
+        try (var stream = files.open(key)) {
+            BufferedImage image = ImageIO.read(stream);
+            check(image != null && image.getWidth() == 8 && image.getHeight() == 4, "rectangular atlas size");
+            for (int y = 0; y < 4; y++) for (int x = 0; x < 8; x++) {
+                check(image.getRGB(x, y) == color, "authored atlas RGBA");
+            }
+        }
+    }
+
+    private static void model(btw model, String placement) {
+        check(model.getCanvasWidth() == 64 && model.getCanvasHeight() == 64, "canvas");
+        List<Integer> draws = new ArrayList<>();
+        int[] texture = {0};
+        GL10 gl = (GL10) Proxy.newProxyInstance(VisualSyntheticFixtureHost.class.getClassLoader(),
+                new Class<?>[]{GL10.class}, (self, method, args) -> {
+                    if (method.getName().equals("glBindTexture")) texture[0] = (int) args[1];
+                    if (method.getName().equals("glDrawElements")) draws.add(texture[0]);
+                    return null;
+                });
+        model.d(gl);
+        model.co(0, 40);
+        model.co(1, 41);
+        model.update();
+        model.aLi();
+        check(draws.size() == 2 && draws.containsAll(List.of(40, 41)),
+                "both synthetic atlas slots must draw without the declared pose: " + draws);
+        String[] coefficients = placement.split(",");
+        float[] matrix = new float[16];
+        for (int i = 0; i < matrix.length; i++) matrix[i] = Float.parseFloat(coefficients[i]);
+        inside(model.qT(model.mK("T")), matrix, VisualSyntheticFixture.VISIBLE_X,
+                VisualSyntheticFixture.VISIBLE_Y);
+        inside(model.qT(model.mK("U")), matrix, VisualSyntheticFixture.HIDDEN_X,
+                VisualSyntheticFixture.HIDDEN_Y);
+        draws.clear();
+        ClassicPose.Definition definition = ClassicPose.Definition.parse(Map.of("parts_visible",
+                List.of(Map.of("group", List.of(Map.of("id", "P"), Map.of("id", "Q"))))));
+        new ClassicPose(definition, new ClassicPose.Model() {
+            @Override public int parameterIndex(String id) { return model.mH(id); }
+            @Override public int partIndex(String id) { return model.mI(id); }
+            @Override public float parameter(int index) { return model.qQ(index); }
+            @Override public void parameter(int index, float value) { model.o(index, value); }
+            @Override public float opacity(int index) { return model.qR(index); }
+            @Override public void opacity(int index, float value) { model.r(index, value); }
+        }).apply(1000);
+        model.update();
+        model.aLi();
+        check(draws.equals(List.of(40)) && model.mJ("P") == 1 && model.mJ("Q") == 0,
+                "declared pose must hide the second synthetic triangle: " + draws);
+        model.aLh();
+    }
+
+    private static void inside(float[] triangle, float[] transform, int x, int y) {
+        check(triangle != null && triangle.length == 6, "expected exact synthetic triangle");
+        int width = VisualSyntheticFixture.WIDTH, height = VisualSyntheticFixture.HEIGHT;
+        float[] screen = new float[6];
+        for (int i = 0; i < 6; i += 2) {
+            screen[i] = (1 + transform[0] * triangle[i] + transform[12]) * width / 2;
+            float yClip = (transform[5] * triangle[i + 1] + transform[13]) * width / height;
+            screen[i + 1] = (1 - yClip) * height / 2;
+        }
+        float first = (x - screen[0]) / (screen[2] - screen[0]);
+        float second = (y - screen[1]) / (screen[5] - screen[1]);
+        check(first > .15f && second > .15f && first + second < .8f, "sample misses authored interior");
+    }
+
+    private static void pixelControls() throws IOException {
+        int width = VisualSyntheticFixture.WIDTH, height = VisualSyntheticFixture.HEIGHT;
+        VisualSyntheticFixture.requireVisible(width, height,
+                (x, y) -> x == VisualSyntheticFixture.VISIBLE_X ? VisualSyntheticFixture.BLUE : 0);
+        for (int bad = 0; bad < 3; bad++) {
+            int test = bad;
+            try {
+                VisualSyntheticFixture.requireVisible(width, height, (x, y) -> {
+                    if (x == VisualSyntheticFixture.VISIBLE_X) return test == 0 ? 0xffff8830
+                            : VisualSyntheticFixture.BLUE;
+                    if (test == 1 && x == VisualSyntheticFixture.HIDDEN_X) return 0x01000000;
+                    if (test == 2 && x == 20) return 0x01000000;
+                    return 0;
+                });
+                throw new AssertionError("wrong atlas, hidden alpha or background alpha passed");
+            } catch (IOException expected) { }
+        }
+    }
+}

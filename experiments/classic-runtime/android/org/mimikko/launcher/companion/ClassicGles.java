@@ -37,6 +37,7 @@ import javax.microedition.khronos.opengles.GL11;
 final class ClassicGles implements ClassicSurface.Model {
     private final d body = new d();
     private final d lip = new d();
+    private ClassicPose pose;
     private final List<PhysicsHair> hair = new ArrayList<>();
     private final float[] transform;
     private final ClassicGaze gaze;
@@ -180,9 +181,21 @@ final class ClassicGles implements ClassicSurface.Model {
             for (ClassicGeometry.InitialValue initial : variant.initialPartOpacities) {
                 model.g(initial.id, initial.value);
             }
+            pose = input.pose == null ? null : new ClassicPose(input.pose, poseParts());
         } catch (IOException | JSONException invalid) {
             throw new IllegalArgumentException("Incomplete classic variant", invalid);
         }
+    }
+
+    private ClassicPose.Model poseParts() {
+        return new ClassicPose.Model() {
+            @Override public int parameterIndex(String id) { return model.mH(id); }
+            @Override public int partIndex(String id) { return model.mI(id); }
+            @Override public float parameter(int index) { return model.qQ(index); }
+            @Override public void parameter(int index, float value) { model.o(index, value); }
+            @Override public float opacity(int index) { return model.qR(index); }
+            @Override public void opacity(int index, float value) { model.r(index, value); }
+        };
     }
 
     private JSONObject metadata(String key) throws IOException, JSONException {
@@ -359,6 +372,7 @@ final class ClassicGles implements ClassicSurface.Model {
             // L3 adds gravity to the existing motion, gaze and idle pose before hair physics.
             if (roll != 0f) model.d("PARAM_ANGLE_Z", roll, .5f);
             for (PhysicsHair strand : hair) strand.a(model, poseMillis - physicsStarted);
+            if (pose != null) pose.apply(bvl.aMs());
             model.update();
             if (Live2D.getError() != 0) throw new IllegalStateException("Model update failed");
         } finally {
@@ -393,6 +407,7 @@ final class ClassicGles implements ClassicSurface.Model {
     @Override public void release() {
         idle();
         if (model != null) model.aLh();
+        pose = null;
         model = null;
         gl = null;
     }

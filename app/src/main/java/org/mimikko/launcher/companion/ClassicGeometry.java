@@ -9,12 +9,13 @@ import java.util.regex.Pattern;
 /** Exact legacy model, atlas and geometry join, deliberately independent of playable actions. */
 final class ClassicGeometry {
     private static final Pattern ID = Pattern.compile("[a-zA-Z0-9_-]+");
+    private static final Pattern POSE_NAME = Pattern.compile("[a-zA-Z0-9_-]+(?:\\.[a-zA-Z0-9_-]+)*\\.json");
     private static final String BUILTIN_GEOMETRY = "assets/servants/servant_model";
 
     private static final int MAX_INITIAL_VALUES = 256;
     private static final int MAX_MODEL_ID_LENGTH = 128;
 
-    final String model, physics, hitAreas;
+    final String model, physics, hitAreas, pose;
     final List<String> textures;
     final List<InitialValue> initialParameters, initialPartOpacities;
 
@@ -41,6 +42,7 @@ final class ClassicGeometry {
                 BUILTIN_GEOMETRY + ".physics.json");
         hitAreas = geometry(pack, setting, "hit_areas", root, skin + ".hitarea.json",
                 BUILTIN_GEOMETRY + ".hitarea.json");
+        pose = declaredPose(pack, setting, root, palette);
         List<String> slots = new ArrayList<>();
         for (Object slot : list(setting.get("textures"))) {
             slots.add(require(pack, palette + local(slot, "textures/", ".png")));
@@ -49,6 +51,21 @@ final class ClassicGeometry {
         textures = Collections.unmodifiableList(slots);
         initialParameters = initialValues(setting, "init_param", false);
         initialPartOpacities = initialValues(setting, "init_parts_visible", true);
+    }
+
+    private static String declaredPose(Map<String, ?> pack, Map<?, ?> setting, String root,
+            String palette) {
+        // L3's default geometry adapter does not define a fallback for pose.
+        if (!setting.containsKey("pose")) return null;
+        Object raw = setting.get("pose");
+        if (!(raw instanceof String)) throw new IllegalArgumentException("Pose binding");
+        String name = (String) raw;
+        boolean shared = name.startsWith("../");
+        if (shared) name = name.substring(3);
+        if (name.length() > 128 || !POSE_NAME.matcher(name).matches()) {
+            throw new IllegalArgumentException("Pose binding");
+        }
+        return require(pack, (shared ? root : palette) + name);
     }
 
     private static List<InitialValue> initialValues(Map<?, ?> setting, String field, boolean opacity) {

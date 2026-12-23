@@ -8,10 +8,23 @@ import java.util.Map;
 final class ClassicVisualPack {
     private final ClassicVerifiedFiles files;
     final ClassicGeometry geometry;
+    final ClassicPose.Definition pose;
 
-    ClassicVisualPack(ClassicVerifiedFiles files, ClassicGeometry geometry) {
+    ClassicVisualPack(ClassicVerifiedFiles files, ClassicGeometry geometry) throws IOException {
         this.files = files;
         this.geometry = geometry;
+        pose = loadPose(files, geometry.pose);
+    }
+
+    private static ClassicPose.Definition loadPose(ClassicVerifiedFiles files, String key)
+            throws IOException {
+        if (key == null) return null;
+        if (files.size(key) > 512 * 1024) throw new IOException("Pose metadata exceeds supported size");
+        try {
+            return ClassicPose.Definition.parse(ClassicPack.decodeFile(files, key, new int[]{4096}));
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Invalid declared pose", invalid);
+        }
     }
 
     static ClassicVisualPack prepare(ClassicVerifiedFiles files, String skin, String color)

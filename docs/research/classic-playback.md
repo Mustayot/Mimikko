@@ -58,6 +58,40 @@ whether either optional field was present. No protected payload or new
 asset was opened. Original instance pixels, installed Android frame
 behavior, actual audio, and paired official 2.7.6 remain **NOT_RUN**.
 
+## Declared Cubism 2 part pose
+
+**PROVISIONAL #11/#32; qualified original loader only.** The L3
+[descriptor parser](../../reference/source/def/ModelSettingJson.java)
+and [model loader](../../archived/decoded/smali_classes3/def/aud.smali)
+read an optional `pose` setting. The [original geometry default adapter](../../archived/decoded/smali_classes3/def/bkw.smali)
+does not provide a default pose. This is separate from
+`init_parts_visible`, which writes a model's starting opacity only once.
+
+When declared, the [verified visual pack](../../app/src/main/java/org/mimikko/launcher/companion/ClassicVisualPack.java)
+accepts a JSON sidecar beside the selected color descriptor or in its
+immediate skin directory. The exact key must already be pinned by
+that same pack. Malformed, oversized or unresolved declarations fail
+preparation; absent declarations do not activate pose or infer a
+file. This adds no new asset, renderer admission, permission or media
+authority.
+
+The [adapter](../../experiments/classic-runtime/android/org/mimikko/launcher/companion/ClassicGles.java)
+applies the declared groups after hair physics and before model update.
+The [L3 L2DPose algorithm](../../reference/source/com/mimikko/live2d/framework/k.java)
+uses the first valid part with a nonzero `VISIBLE:` parameter, the first
+declared row when none is visible, its half-second opacity handoff and
+coverage ceiling, then copies each source opacity to its links. The
+adapter takes the unoverridden monotonic pose time, independent of
+elapsed media time, and binds indices to the current model only.
+
+[Host controls](../../tests/ci/test_classic_descriptor_initial.py) run
+the actual visual preparation and GLES load, draw and release methods
+with a synthetic pinned manifest and model. They cover absent and
+invalid declarations, part ordering, opacity and links, backward time
+clamping, phase order, and fresh model ownership. Original part pixels,
+installed Android, real motion and paired official 2.7.6 remain
+**NOT_RUN**.
+
 ## Touch confirmation during a UI stall
 
 L3 [Live2dView.onSingleTapConfirmed](../../reference/source/com/mimikko/live2d/view/Live2dView.java)

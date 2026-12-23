@@ -31,8 +31,8 @@ target or persisted slot. Missing slots retain their explicit release
 flow. M167 settings return to edit or, after switching to Old, the newly
 selected menu.
 
-**Provisional.** This restores unit-span behavior, not the original blur,
-edit animations, two-span services or exact geometry. Accessible movement
+**Provisional.** This does not restore the original blur, unadmitted
+two-span services or exact geometry. The mode handoff is covered below. Accessible movement
 and an explicit Cancel remain, as does intentionally empty custom order.
 The draft, Back (including extracted editor transitions), local tools and
 Old quick-menu probes pass on a host. The 24 JVM controls exercise drag
@@ -75,3 +75,42 @@ or new route is required. Installed Android touch, focus/accessibility,
 insets/pixels and paired official 2.7.6 remain NOT_RUN. On device, repeat
 the same tap with no change selected, a staged Add and Replace, a retired
 editor and an open settings window, including short and large-text layouts.
+
+
+## Edit-to-chooser and return motion
+
+**Verified L3 static.**
+[ShortcutMenuContainer.akT and akU](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/ShortcutMenuContainer.java)
+call the [shortcut animation utility](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/b.java)
+for mode 2 to 3 and back. Opening moves the departing edit grid and tip
+up by 50 dp over 200 ms while fading them out. The pool then travels up
+from 80 dp below its settled location over 400 ms while fading in.
+Returning sends the pool down by 50 dp over 200 ms, then brings Edit
+down from 80 dp above over 400 ms. Departing motion uses FastOutLinearIn,
+arrival uses LinearOutSlowIn. The donor's running state blocks competing
+mode actions. Selecting a choice is still a preview; a deliberate apply
+or Back publishes first, then returns to Edit.
+
+**Provisional.** The maintained Add/Replace and Edit panes now hand off
+in the same alert window over those stages. The covered pane does not
+own touch, keyboard or accessibility while departing or arriving. A
+contact held across either transition, canceled input, an early legacy
+Back press, or a late callback cannot choose or apply the replacement.
+On Android 14 and newer, the public [predictive Back start and cancel
+callbacks](https://developer.android.com/reference/android/window/OnBackAnimationCallback)
+also ensure a system edge Back begun during arrival cannot apply after
+the chooser settles. A new settled gesture still works. Android 13
+reports only the commit to the registered callback, so it can recheck
+readiness only at commit, not reject a gesture by its start. A fresh
+settled tap, Back, OK or explicit Cancel still reaches the existing
+draft owner. Cancel adds nothing; a valid apply updates the
+same slot once. Disabled animation uses a direct scene change without
+reinterpreting an old contact. No change to the ordinary/Old menu,
+catalog, tile launch, wallpaper access or edit preferences.
+
+The host uses production interpolator targets, stage durations, editor
+methods and both Back paths with view/animation doubles. It exercises
+the covered panes, a held touch and held Back, repeated callbacks,
+disabled animation, exact one-write return and teardown. The host does
+not observe native frame timing, Android focus/TalkBack, wallpaper blur
+or paired 2.7.6; all remain **NOT_RUN**.

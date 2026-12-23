@@ -312,7 +312,7 @@ class LauncherMenu extends MenuBase {
     /* CALLBACKS */
 }
 class HomeShortcutEditor {
-    void beforeTouch(MotionEvent e) {}
+    boolean beforeTouch(MotionEvent e) { return false; }
     void afterTouch(MotionEvent e) {}
 }
 class HomeMenuMotion {

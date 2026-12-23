@@ -9,11 +9,24 @@ public @interface TargetApi { int value(); }
 package android.os;
 public class Build {
     public static final class VERSION { public static int SDK_INT; }
-    public static final class VERSION_CODES { public static final int TIRAMISU = 33; }
+    public static final class VERSION_CODES { public static final int TIRAMISU = 33, UPSIDE_DOWN_CAKE = 34; }
 }
 // SOURCE android/window/OnBackInvokedCallback.java
 package android.window;
 public interface OnBackInvokedCallback { void onBackInvoked(); }
+// SOURCE android/window/BackEvent.java
+package android.window;
+public final class BackEvent {
+    public static final int EDGE_LEFT = 0;
+    public BackEvent(float x, float y, float progress, int swipeEdge) {}
+}
+// SOURCE android/window/OnBackAnimationCallback.java
+package android.window;
+public interface OnBackAnimationCallback extends OnBackInvokedCallback {
+    default void onBackStarted(BackEvent event) {}
+    default void onBackProgressed(BackEvent event) {}
+    default void onBackCancelled() {}
+}
 // SOURCE android/window/OnBackInvokedDispatcher.java
 package android.window;
 public class OnBackInvokedDispatcher {
@@ -66,6 +79,119 @@ public class AlertDialog {
     public OnBackInvokedDispatcher getOnBackInvokedDispatcher() { return dispatcher; }
     public void dismiss() { showing = false; }
     public void cancel() { dismiss(); }
+}
+// SOURCE android/view/MotionEvent.java
+package android.view;
+public class MotionEvent {
+    public static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_CANCEL=3;
+    private final int action;
+    public MotionEvent(int action) { this.action=action; }
+    public int getActionMasked() { return action; }
+}
+// SOURCE android/view/View.java
+package android.view;
+public class View {
+    public static final int VISIBLE=0, INVISIBLE=4, GONE=8, ACCESSIBILITY_LIVE_REGION_POLITE=1,
+            IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS=4;
+    public static final String TRANSLATION_Y="translationY", ALPHA="alpha";
+    public float translation, alpha=1f;
+    public int visibility, accessibility;
+    public static final class Metrics { public float density=2f; }
+    public View getResources() { return this; }
+    public Metrics getDisplayMetrics() { return new Metrics(); }
+    public boolean isAttachedToWindow() { return true; }
+    public boolean isInTouchMode() { return false; }
+    public void clearFocus() {}
+    public boolean requestFocus() { return true; }
+    public void setTranslationY(float n) { translation=n; }
+    public void setAlpha(float n) { alpha=n; }
+    public void setVisibility(int n) { visibility=n; }
+    public int getImportantForAccessibility() { return accessibility; }
+    public void setImportantForAccessibility(int n) { accessibility=n; }
+}
+// SOURCE android/view/ViewGroup.java
+package android.view;
+public class ViewGroup extends View {
+    public static final int FOCUS_BLOCK_DESCENDANTS=0x60000;
+    public int focusability;
+    public int getDescendantFocusability() { return focusability; }
+    public void setDescendantFocusability(int n) { focusability=n; }
+}
+// SOURCE android/view/animation/PathInterpolator.java
+package android.view.animation;
+public class PathInterpolator {
+    public PathInterpolator(float x1,float y1,float x2,float y2) {}
+}
+// SOURCE android/animation/Animator.java
+package android.animation;
+import java.util.ArrayList;
+import java.util.List;
+public class Animator {
+    protected final List<AnimatorListenerAdapter> listeners = new ArrayList<>();
+    protected long duration;
+    public void addListener(AnimatorListenerAdapter listener) { listeners.add(listener); }
+    public Animator setDuration(long value) { duration=value;return this; }
+    public void setInterpolator(Object value) {}
+    public void start() { for (var listener:listeners) listener.onAnimationStart(this); }
+    public void replayEnd() { for (var listener:listeners) listener.onAnimationEnd(this); }
+    public void cancel() { replayEnd(); }
+}
+// SOURCE android/animation/AnimatorListenerAdapter.java
+package android.animation;
+public class AnimatorListenerAdapter {
+    public void onAnimationStart(Animator animation) {}
+    public void onAnimationEnd(Animator animation) {}
+}
+// SOURCE android/animation/AnimatorSet.java
+package android.animation;
+public final class AnimatorSet extends Animator {
+    public static AnimatorSet started;
+    private boolean sequential;
+    private Animator[] children;
+    private int current;
+    public void playTogether(Animator... views) { children=views; }
+    public void playSequentially(Animator... phases) { children=phases; sequential=true; }
+    public long duration(int index) { return children[index].duration; }
+    public float yEnd(int index) {
+        return ((ObjectAnimator)((AnimatorSet)children[index]).children[0]).end;
+    }
+    @Override public void start() {
+        super.start();
+        if (sequential) { started=this; children[0].start(); }
+        else for(var animator:children) animator.start();
+    }
+    @Override public void replayEnd() {
+        if (!sequential) for(var animator:children) animator.replayEnd();
+        super.replayEnd();
+    }
+    public void advance() {
+        children[current++].replayEnd();
+        if(current==children.length) replayEnd(); else children[current].start();
+    }
+}
+// SOURCE android/animation/ObjectAnimator.java
+package android.animation;
+import android.view.View;
+public final class ObjectAnimator extends Animator {
+    private View view;
+    private String property;
+    float end;
+    public static ObjectAnimator ofFloat(View view,String property,float... values) {
+        ObjectAnimator result=new ObjectAnimator();
+        result.view=view;result.property=property;result.end=values[values.length-1];
+        return result;
+    }
+    @Override public void replayEnd() {
+        if (View.ALPHA.equals(property)) view.setAlpha(end);
+        else view.setTranslationY(end);
+        super.replayEnd();
+    }
+}
+// SOURCE android/animation/ValueAnimator.java
+package android.animation;
+public final class ValueAnimator {
+    public static boolean enabled;
+    public static boolean areAnimatorsEnabled() { return enabled; }
 }
 // SOURCE com/android/launcher3/ShortcutPickerBackProbe.java
 package com.android.launcher3;
@@ -139,6 +265,13 @@ public class ShortcutPickerBackProbe {
         key(compat, KeyEvent.ACTION_UP, 6, 1, false);
         check(writes[0] == 3 && compat.getOnBackInvokedDispatcher().active == null,
                 "legacy key path remains valid on newer OS with predictive Back opted out");
+        Build.VERSION.SDK_INT = 34;
+        AlertDialog modernKey = new AlertDialog();
+        ShortcutPickerBack.attach(modernKey, apply);
+        key(modernKey, KeyEvent.ACTION_DOWN, 7, 1, false);
+        key(modernKey, KeyEvent.ACTION_UP, 7, 1, false);
+        check(writes[0] == 4 && modernKey.getOnBackInvokedDispatcher().active == null,
+                "legacy key still works on API 34 with predictive Back opted out");
         System.out.println("ShortcutPickerBackProbe: legacy/native explicit Back once, close/cancel/dismiss non-writing");
     }
 }

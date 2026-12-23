@@ -1,6 +1,12 @@
 package com.android.launcher3;
 
+import android.animation.AnimatorSet;
+import android.animation.ValueAnimator;
 import android.os.Build;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.window.BackEvent;
+import android.window.OnBackAnimationCallback;
 import com.android.launcher3.ShortcutProjection.Item;
 import java.util.List;
 import java.util.function.Consumer;
@@ -8,17 +14,15 @@ import java.util.function.Consumer;
 /** Production editor transitions with synthetic window, layout and persistence boundaries. */
 public class ShortcutInlineProbe {
     static final class AppInfo {}
-    static class View {
-        static final int GONE = 8, VISIBLE = 0, ACCESSIBILITY_LIVE_REGION_POLITE = 1;
-        int visibility;
-        void setVisibility(int value) { visibility = value; }
-    }
+    static class View extends android.view.ViewGroup {}
     static class TextView extends View {
         TextView(Object context) {}
         void setAccessibilityLiveRegion(int value) {}
     }
     static class Button extends View {
         Consumer<View> action;
+        boolean enabled;
+        void setEnabled(boolean value) { enabled = value; }
         void setOnClickListener(Consumer<View> callback) { action = callback; }
         void setText(int label) {}
     }
@@ -31,11 +35,15 @@ public class ShortcutInlineProbe {
     static class FrameLayout {
         static class LayoutParams { LayoutParams(int w, int h) {} }
         Object child;
+        int inputCancelCount;
+        void cancelPendingInputEvents() { inputCancelCount++; }
         void addView(Object view, LayoutParams params) { check(child == null); child = view; }
         void removeView(Object view) { if (child == view) child = null; }
     }
-    static class ShortcutChoiceGrid {
-        ShortcutChoiceGrid(Object c, Object pool, Object offer, Object preview, Runnable refresh) {}
+    static class ShortcutChoiceGrid extends View {
+        final java.util.function.BooleanSupplier owns;
+        ShortcutChoiceGrid(Object c, Object pool, Object offer, Object preview,
+                java.util.function.BooleanSupplier owns, Runnable refresh) { this.owns = owns; }
     }
     static class Context {
         String getText(int value) { return ""; }
@@ -46,7 +54,11 @@ public class ShortcutInlineProbe {
         static Toast makeText(Context owner, int value, int duration) { return new Toast(); }
         void show() {}
     }
-    static class Grid { void endEditorTouch() {} void close() {} }
+    static class Grid {
+        void onEditorTouch(MotionEvent event) {}
+        void endEditorTouch() {}
+        void close() {}
+    }
     static class Pool {
         final ShortcutSelection state = ShortcutSelection.read("schedule", null);
         final ShortcutProjection<AppInfo> catalog = new ShortcutProjection<>(List.of());
@@ -77,7 +89,8 @@ public class ShortcutInlineProbe {
     AlertDialog settings, picker;
     ShortcutPickerBack pickerBack;
     ShortcutChoiceGrid choices;
-    boolean closed;
+    final ShortcutPoolTransition transition = new ShortcutPoolTransition();
+    boolean closed, editorTouch, dropTransitionTouch;
     int backdropVisit;
     void openSettings() {}
     void updatePreview(TextView preview, ShortcutDraft<AppInfo> value) {}
@@ -141,6 +154,125 @@ $METHODS
         editor.captureBackdrop().run();
         check(editor.closed && editor.pool.writes == 1);
     }
+    private static void animatedFlow() {
+        ValueAnimator.enabled = true;
+        var editor = new ShortcutInlineProbe();
+        editor.showEdit();
+        var dispatch = editor.panel.getOnBackInvokedDispatcher();
+        check(!editor.beforeTouch(new MotionEvent(MotionEvent.ACTION_DOWN)));
+        editor.openDraft(editor.pool.catalog.pinned(editor.pool.state).get(0));
+        var pool = editor.choices;
+        var draft = editor.draft;
+        var enter = AnimatorSet.started;
+        var poolBack = dispatch.active;
+        check(enter.duration(0) == 200 && enter.duration(1) == 400 && enter.yEnd(0) == -100f);
+        check(editor.edit.visibility == View.VISIBLE && pool.visibility == View.INVISIBLE
+                && pool.translation == 160f && pool.alpha == 0f);
+        check(editor.transition.running() && !pool.owns.getAsBoolean()
+                && editor.captureBackdrop() == null && editor.container.inputCancelCount == 1);
+        check(editor.edit.accessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                && pool.focusability == View.FOCUS_BLOCK_DESCENDANTS);
+        editor.panel.buttons[0].action.accept(null);
+        poolBack.onBackInvoked();
+        check(editor.panel.key(KeyEvent.KEYCODE_BACK, new KeyEvent(KeyEvent.ACTION_DOWN,5,1,0,false)));
+        check(editor.draft == draft && dispatch.active == poolBack && editor.pool.writes == 0);
+        enter.advance();
+        check(editor.edit.visibility == View.GONE && pool.visibility == View.VISIBLE
+                && editor.transition.running() && !editor.panel.buttons[0].enabled);
+        enter.advance();
+        check(!editor.transition.running() && pool.owns.getAsBoolean() && pool.alpha == 1f
+                && pool.translation == 0 && pool.accessibility == 0 && pool.focusability == 0);
+        check(editor.beforeTouch(new MotionEvent(MotionEvent.ACTION_UP)));
+        editor.panel.key(KeyEvent.KEYCODE_BACK, new KeyEvent(KeyEvent.ACTION_UP,5,1,0,false));
+        check(editor.draft == draft && editor.pool.writes == 0);
+        check(draft.exchange(0,draft.options.get(0)));
+        poolBack.onBackInvoked();
+        var leave = AnimatorSet.started;
+        check(leave != enter && leave.duration(0) == 200 && leave.duration(1) == 400
+                && leave.yEnd(0) == 100f && editor.edit.translation == -160f && editor.pool.writes == 1);
+        var retiringBack = dispatch.active;
+        retiringBack.onBackInvoked();
+        check(!editor.closed && editor.choices == pool && editor.captureBackdrop() == null);
+        check(editor.beforeTouch(new MotionEvent(MotionEvent.ACTION_DOWN)));
+        leave.advance();
+        leave.advance();
+        check(editor.active() && editor.choices == null && editor.pool.writes == 1
+                && editor.edit.visibility == View.VISIBLE && editor.edit.focusability == 0);
+        check(editor.beforeTouch(new MotionEvent(MotionEvent.ACTION_UP)));
+        check(!editor.beforeTouch(new MotionEvent(MotionEvent.ACTION_DOWN)));
+        editor.afterTouch(new MotionEvent(MotionEvent.ACTION_UP));
+        retiringBack.onBackInvoked();
+        check(!editor.closed);
+        editor.openDraft(null);
+        var next = AnimatorSet.started;
+        enter.replayEnd();
+        leave.replayEnd();
+        check(editor.transition.running() && editor.choices != null && editor.draft != null);
+        editor.close();
+        next.replayEnd();
+        check(editor.closed && editor.choices == null && editor.draft == null
+                && editor.pool.writes == 1 && dispatch.active == null);
+        ValueAnimator.enabled = false;
+    }
+    private static void predictiveFlow(int sdk, boolean animated) {
+        Build.VERSION.SDK_INT = sdk;
+        ValueAnimator.enabled = animated;
+        var editor = new ShortcutInlineProbe();
+        editor.showEdit();
+        var chosen = editor.pool.catalog.pinned(editor.pool.state).get(0);
+        editor.openDraft(animated ? chosen : null);
+        var offered = editor.draft;
+        var dispatcher = editor.panel.getOnBackInvokedDispatcher();
+        var edge = new BackEvent(0f, 30f, 0f, BackEvent.EDGE_LEFT);
+        check(dispatcher.active instanceof OnBackAnimationCallback);
+        var predictive = (OnBackAnimationCallback) dispatcher.active;
+        if (animated) {
+            var enter = AnimatorSet.started;
+            enter.advance();
+            check(editor.transition.running());
+            predictive.onBackStarted(edge);
+            enter.advance();
+            check(!editor.transition.running() && dispatcher.active == predictive);
+            predictive.onBackInvoked();
+            check(editor.draft == offered && !editor.transition.running() && editor.pool.writes == 0);
+        }
+        predictive.onBackInvoked(); // no admitted start or duplicate commit
+        check(editor.draft == offered && editor.pool.writes == 0);
+        check(offered.exchange(0, offered.options.get(0)));
+        predictive.onBackStarted(edge);
+        predictive.onBackCancelled();
+        predictive.onBackInvoked();
+        check(editor.draft == offered && editor.pool.writes == 0);
+        editor.panel.getWindow().focused = false;
+        predictive.onBackStarted(edge);
+        editor.panel.getWindow().focused = true;
+        predictive.onBackInvoked();
+        check(editor.draft == offered && editor.pool.writes == 0);
+        predictive.onBackStarted(edge);
+        editor.panel.getWindow().focused = false;
+        predictive.onBackInvoked();
+        editor.panel.getWindow().focused = true;
+        predictive.onBackInvoked();
+        check(editor.draft == offered && editor.pool.writes == 0);
+        predictive.onBackStarted(edge);
+        predictive.onBackInvoked();
+        predictive.onBackInvoked();
+        check(editor.draft == null && editor.pool.writes == 1);
+        if (animated) {
+            var leave = AnimatorSet.started;
+            var retiring = (OnBackAnimationCallback) dispatcher.active;
+            retiring.onBackStarted(edge);
+            leave.advance();
+            leave.advance();
+            retiring.onBackInvoked();
+            check(editor.active() && !editor.closed && editor.choices == null);
+        }
+        var editBack = (OnBackAnimationCallback) dispatcher.active;
+        editBack.onBackStarted(edge);
+        editBack.onBackInvoked();
+        check(editor.closed && editor.pool.writes == 1 && dispatcher.active == null);
+        ValueAnimator.enabled = false;
+    }
     public static void main(String[] args) {
         Build.VERSION.SDK_INT = 33;
         route(true, true, false);
@@ -148,6 +280,9 @@ $METHODS
         route(false, false, false);
         route(false, false, true);
         backdropFlow();
+        animatedFlow();
+        predictiveFlow(34, true);
+        predictiveFlow(35, false);
         System.out.println("Inline mode ownership: Back/OK/Cancel/teardown and late callbacks passed");
     }
 }

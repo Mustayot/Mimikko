@@ -8,6 +8,14 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.List;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.function.Consumer;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.IntConsumer;
 
 final class SettingsThemeProbe {
@@ -20,15 +28,18 @@ final class SettingsThemeProbe {
         String getAuthority() { return authority; }
     }
     static final class Intent {
-        static final String ACTION_OPEN_DOCUMENT = "open", CATEGORY_OPENABLE = "openable", EXTRA_LOCAL_ONLY = "local";
+        static final String ACTION_OPEN_DOCUMENT = "open", CATEGORY_OPENABLE = "openable", EXTRA_LOCAL_ONLY = "local", EXTRA_ALLOW_MULTIPLE = "allow_multiple";
         final String action;
         String type;
-        boolean openable, local;
+        boolean openable, local, multiple;
         Uri data;
+        List<Uri> sources;
         Intent(String action) { this.action = action; }
         Intent addCategory(String value) { openable = CATEGORY_OPENABLE.equals(value); return this; }
         Intent setType(String value) { type = value; return this; }
-        Intent putExtra(String key, boolean value) { local = EXTRA_LOCAL_ONLY.equals(key) && value; return this; }
+        Intent putExtra(String key, boolean value) { if (EXTRA_LOCAL_ONLY.equals(key)) local = value;
+            if (EXTRA_ALLOW_MULTIPLE.equals(key)) multiple = value;
+            return this; }
         Uri getData() { return data; }
     }
     static final class Bitmap {
@@ -40,6 +51,9 @@ final class SettingsThemeProbe {
         int picker, picks, reads, notices;
         boolean pickerUnavailable, cancelBindingUnavailable;
         AlertDialog lastQuestion;
+        PhotoAlbumDialog lastAlbum;
+        boolean revoked;
+        Uri lastOpened;
         final Button apply = new Button(this);
         final TextView heading = new TextView(this);
         java.io.File files;
@@ -64,14 +78,64 @@ final class SettingsThemeProbe {
         }
         String getText(int id) { return Integer.toString(id); }
         Activity getContentResolver() { return this; }
+        AssetFileDescriptor openAssetFileDescriptor(Uri source, String mode, CancellationSignal signal) {
+            if (!"r".equals(mode)) throw new AssertionError("not a read-only open");
+            return new AssetFileDescriptor(openInputStream(source));
+        }
         InputStream openInputStream(Uri source) {
             reads++;
+            lastOpened = source;
             if (denied) throw new SecurityException("disposable read denied");
             return new ByteArrayInputStream(new byte[]{8});
         }
     }
+    static final class CancellationSignal {
+        void cancel() { }
+    }
+    static final class AssetFileDescriptor implements AutoCloseable {
+        private final InputStream input;
+        AssetFileDescriptor(InputStream input) { this.input = input; }
+        InputStream createInputStream() { return input; }
+        @Override public void close() throws IOException { input.close(); }
+    }
+
+$ACTUAL_PHOTO_READ
+
     static final class DesktopTools {
         static boolean external(Uri data) { return data != null && "content".equals(data.scheme); }
+    }
+    static final class PhotoReviewSelection {
+        static List<Uri> read(Intent result, String caller) {
+            List<Uri> items = result.sources != null ? result.sources : Collections.singletonList(result.data);
+            for (Uri source : items) {
+                if (!DesktopTools.external(source) || source.authority.equals(caller)
+                        || source.authority.startsWith(caller + ".")) throw new IllegalArgumentException();
+            }
+            return items;
+        }
+    }
+    static final class PhotoAlbumInfo {
+        static boolean granted(Activity owner, Uri item) { return !owner.revoked; }
+    }
+    static final class PhotoAlbumDialog {
+        final Activity owner;
+        final List<Uri> sources;
+        final Consumer<List<Uri>> accept;
+        final Consumer<PhotoAlbumDialog> dismissed;
+        boolean showing, foreground, closed;
+        PhotoAlbumDialog(Activity owner, List<Uri> sources, boolean single, Consumer<List<Uri>> accept,
+                Consumer<PhotoAlbumDialog> dismissed) {
+            if (!single) throw new AssertionError("Theme must request single-choice album");
+            this.owner = owner;
+            this.sources = sources;
+            this.accept = accept;
+            this.dismissed = dismissed;
+        }
+        void show(boolean foreground) { this.foreground = foreground; showing = true; owner.lastAlbum = this; }
+        void close() { showing = false; closed = true; dismissed.accept(this); }
+        void resume() { showing = true; }
+        void setOwnerForeground(boolean active) { foreground = active; }
+        void choose(int index) { showing = false; accept.accept(Collections.singletonList(sources.get(index))); }
     }
     static final class PhotoActivity {
         static Bitmap decode(InputStream input) throws IOException {
@@ -364,7 +428,14 @@ $ACTUAL_PALETTE
         int previewedRadius;
         boolean editing = true;
         AlertDialog frame, defaultPrompt;
-        boolean closed;
+        boolean closed, foreground = true;
+        PhotoAlbumDialog album;
+        PhotoReviewLoad photoRead;
+
+        void photoChosen(Intent result) {
+            onPhotoResult(Activity.RESULT_OK, result);
+            owner.lastAlbum.choose(0);
+        }
 
         Panel(SettingsTheme store) throws IOException { this.store = store; saved = store.read(); }
         void render() { renderedPhase = phase; }
@@ -415,13 +486,18 @@ $SURFACE
         panel.pick();
         Intent chosen = panel.owner.launched;
         check(panel.owner.picker == Panel.PHOTO && chosen.action.equals(Intent.ACTION_OPEN_DOCUMENT)
-                && chosen.local && chosen.openable && chosen.type.equals("image/*"), "unscoped picker route");
+                && chosen.local && chosen.multiple && chosen.openable && chosen.type.equals("image/*"), "unscoped picker route");
         panel.onPhotoResult(0, result("content", "mock.images"));
         panel.drain();
         check(panel.owner.reads == 0 && panel.photo == null && !store.read().custom(), "canceled picker changed draft");
         panel.pick();
         panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        PhotoAlbumDialog first = panel.album;
         panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        check(panel.album == first && panel.owner.reads == 0 && panel.frame == null,
+                "picker result bypassed or duplicated the exact album");
+        first.choose(0);
+        first.choose(0);
         panel.drain();
         check(panel.frame != null && panel.photo == null && !store.read().custom(),
                 "chooser bypassed crop confirmation");
@@ -451,12 +527,12 @@ $SURFACE
         check(panel.owner.reads == 0 && panel.notices == 1, "editor accepted the private backup authority");
         panel.pick();
         panel.owner.denied = true;
-        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.photoChosen(result("content", "mock.images"));
         panel.drain();
         check(panel.notices == 2 && panel.photo == null && !store.read().custom(), "provider refusal looked successful");
         panel.pick();
         panel.owner.denied = false;
-        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.photoChosen(result("content", "mock.images"));
         check(panel.back(), "Back failed to discard draft");
         check(!panel.back(), "second Back must leave the selector for its launching screen");
         panel.drain();
@@ -464,7 +540,7 @@ $SURFACE
 
         Panel detached = new Panel(store);
         detached.pick();
-        detached.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        detached.photoChosen(result("content", "mock.images"));
         detached.close();
         detached.owner.destroyed = true;
         Panel replacement = new Panel(store);
@@ -502,13 +578,13 @@ $SURFACE
         panel.original = new Bitmap(12);
         panel.pick();
         SettingsThemeImage.refuseImport = true;
-        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.photoChosen(result("content", "mock.images"));
         panel.drain();
         check(panel.phase == Panel.Phase.READY && panel.photo[0] == 12
                 && panel.original.pixel == 12 && panel.notices == 1 && !store.read().custom(),
                 "allocation failure lost the same-owner draft or committed");
         panel.pick();
-        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.photoChosen(result("content", "mock.images"));
         panel.close();
         panel.owner.destroyed = true;
         panel.drain();
@@ -517,7 +593,7 @@ $SURFACE
         Panel retry = new Panel(store);
         SettingsThemeImage.refuseImport = false;
         retry.pick();
-        retry.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        retry.photoChosen(result("content", "mock.images"));
         retry.drain();
         retry.frame.confirm();
         retry.drain();
@@ -533,7 +609,7 @@ $SURFACE
         check(!panel.editing && panel.owner.reads == 0 && !store.read().custom(),
                 "initial picker cancel did not return to the chooser");
         panel.edit();
-        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.photoChosen(result("content", "mock.images"));
         panel.drain();
         panel.frame.dismiss();
         check(panel.editing && panel.photo == null && !panel.canApply(),
@@ -543,7 +619,7 @@ $SURFACE
         panel.color = 9;
         panel.blur = 30;
         panel.pick();
-        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.photoChosen(result("content", "mock.images"));
         panel.drain();
         AlertDialog first = panel.frame;
         panel.applyCustom();
@@ -555,7 +631,7 @@ $SURFACE
                 && !store.read().custom(), "crop Back did not preserve draft and resume blur");
 
         panel.pick();
-        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.photoChosen(result("content", "mock.images"));
         panel.drain();
         AlertDialog second = panel.frame;
         first.confirm();
@@ -571,13 +647,13 @@ $SURFACE
 
         SquareCropView.refuse = true;
         panel.pick();
-        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.photoChosen(result("content", "mock.images"));
         panel.drain();
         SquareCropView.refuse = false;
         check(panel.frame == null && panel.canApply() && panel.notices == 2 && panel.photo[0] == 12,
                 "dialog failure left editor blocked");
         panel.pick();
-        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.photoChosen(result("content", "mock.images"));
         panel.drain();
         panel.frame.confirm();
         check(panel.back(), "cannot abandon a pending crop");
@@ -586,7 +662,7 @@ $SURFACE
 
         Panel old = new Panel(store);
         old.pick();
-        old.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        old.photoChosen(result("content", "mock.images"));
         old.drain();
         AlertDialog shown = old.frame;
         old.close();
@@ -754,6 +830,7 @@ $SURFACE
         RenderedEditor e = new RenderedEditor(root, 0);
         e.button(R.string.settings_theme_image).tap();
         e.panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        e.owner.lastAlbum.choose(0);
         runWorker(); // Actual replacement decoder completed; its main-thread delivery is still pending.
         check(e.owner.reads == 1 && !e.owner.apply.enabled, "replacement decoder not queued");
         check(e.panel.back(), "Back did not retire the decoded result");
@@ -844,6 +921,85 @@ $SURFACE
                 "closing the owner left a modal or late reset");
     }
 
+    static void themeAlbum(Path root) throws Exception {
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        Panel panel = new Panel(store);
+        Intent picked = new Intent("result");
+        picked.sources = Arrays.asList(new Uri("content", "synthetic.first"), new Uri("content", "synthetic.second"));
+        panel.editing = false;
+        panel.edit();
+        panel.setForeground(false);
+        panel.onPhotoResult(Activity.RESULT_OK, picked);
+        PhotoAlbumDialog first = panel.album;
+        check(first.sources.equals(picked.sources) && !first.foreground && panel.owner.reads == 0,
+                "chooser receipts did not mount the exact private album");
+        first.choose(1);
+        check(ForkJoinPool.work.isEmpty(), "paused album routed a selection");
+        panel.setForeground(true);
+        first.close();
+        check(panel.album == null && !panel.editing && !store.read().custom(), "initial Album Back did not close the draft");
+        panel.edit();
+        panel.onPhotoResult(Activity.RESULT_OK, picked);
+        PhotoAlbumDialog second = panel.album;
+        first.choose(0);
+        panel.owner.revoked = true;
+        second.choose(1);
+        check(second.showing && panel.album == second && panel.owner.reads == 0, "revoked pick left Album");
+        panel.owner.revoked = false;
+        second.choose(1); second.choose(1);
+        check(second.closed && panel.album == null && ForkJoinPool.work.size() == 1, "choice was not one shot");
+        ForkJoinPool.work.remove().run();
+        check(panel.owner.reads == 1 && panel.owner.lastOpened == picked.sources.get(1),
+                "crop did not use the second selected grant");
+        panel.owner.revoked = true;
+        panel.drain();
+        check(panel.frame == null && panel.notices == 1 && !store.read().custom(), "revoked result opened crop");
+        panel.owner.revoked = false;
+        panel.photo = new byte[]{11};
+        panel.original = panel.rendered = new Bitmap(11);
+        panel.pick(); panel.onPhotoResult(Activity.RESULT_OK, picked);
+        panel.album.close();
+        check(panel.album == null && panel.editing && panel.original.pixel == 11,
+                "replacement Album Back lost the existing draft");
+    }
+
+    static void retireSelectedPhotoRead(Path root) throws Exception {
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        Intent selected = result("content", "synthetic.granted");
+        for (String exit : Arrays.asList("back", "close", "destroy", "pause")) {
+            Panel panel = new Panel(store);
+            panel.photo = new byte[]{11};
+            panel.original = panel.rendered = new Bitmap(11);
+            panel.pick();
+            panel.photoChosen(selected);
+            check(panel.owner.reads == 0 && panel.photoRead != null && ForkJoinPool.work.size() == 1,
+                    "selected provider work did not wait in its own queue");
+            switch (exit) {
+                case "back": check(panel.back(), "Back did not handle import"); break;
+                case "close": panel.close(); break; // Before Activity has reported isDestroyed().
+                case "destroy": panel.owner.destroyed = true; panel.close(); break;
+                case "pause": panel.setForeground(false); break;
+                default: throw new AssertionError(exit);
+            }
+            panel.drain();
+            check(panel.owner.reads == 0 && panel.frame == null && panel.photoRead == null
+                    && panel.notices == 0 && !store.read().custom(),
+                    "retired selected URI opened the provider: " + exit);
+            if (exit.equals("pause")) {
+                panel.setForeground(true);
+                check(panel.editing && panel.original.pixel == 11 && ForkJoinPool.work.isEmpty(),
+                        "resume reopened old photo or lost the existing draft");
+                panel.pick();
+                panel.photoChosen(selected);
+                panel.drain();
+                check(panel.owner.reads == 1 && panel.frame != null && panel.photoRead == null
+                        && !store.read().custom(), "legitimate foreground retry did not reach crop once");
+                panel.frame.dismiss();
+                check(panel.original.pixel == 11 && !store.read().custom(), "crop Back applied the theme");
+            }
+        }
+    }
+
     public static void main(String[] ignored) throws Exception {
         Path root = Files.createTempDirectory(java.nio.file.Paths.get("."), "theme");
         switch (ignored[0]) {
@@ -857,6 +1013,8 @@ $SURFACE
             case "cancel_ordinary": ordinaryAndUnavailableChooser(root); break;
             case "cancel_stale": staleReplacement(root); break;
             case "default_confirm": defaultConfirmation(root); break;
+            case "album": themeAlbum(root); break;
+            case "retire_read": retireSelectedPhotoRead(root); break;
             default: throw new AssertionError("unknown check");
         }
         System.out.println("Settings theme: " + assertions + " controls passed");

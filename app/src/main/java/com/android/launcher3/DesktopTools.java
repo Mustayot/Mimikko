@@ -194,6 +194,7 @@ public final class DesktopTools extends Activity {
         if (themeSurface != null) themeSurface.refresh();
         if (homeNotice != null) homeNotice.refresh();
         if (tintPanel != null) tintPanel.resume();
+        if (themePanel != null) themePanel.setForeground(true);
     }
 
     @Override protected void onPause() {
@@ -202,6 +203,7 @@ public final class DesktopTools extends Activity {
         iconPacks.pause();
         if (themeSurface != null) themeSurface.invalidate();
         if (backupShelf != null) backupShelf.pause();
+        if (themePanel != null) themePanel.setForeground(false);
         if (desktopSizing != null) desktopSizing.saveChanges();
         super.onPause();
     }

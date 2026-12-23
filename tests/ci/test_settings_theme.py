@@ -30,7 +30,7 @@ class SettingsThemeTest(unittest.TestCase):
         code = (ROOT / "tests/analysis/SettingsThemeProbe.java.in").read_text(encoding="utf-8")
         code = code.replace("$PANEL", "\n\n".join(method(panel, n) for n in (
             "owns", "back", "close", "edit", "pick", "choosePhoto", "onPhotoResult", "framePhoto", "acceptFrame",
-            "resumeAfterPicker", "applyCustom", "commit", "requestBlur", "canApply", "work")))
+            "takeAlbumPhoto", "readAlbumPhoto", "retirePhotoRead", "closeAlbum", "setForeground", "resumeAfterPicker", "applyCustom", "commit", "requestBlur", "canApply", "work")))
         code = code.replace("$SURFACE", "\n\n".join(method(surface, n) for n in ("display", "refresh", "owns", "showRetainedTheme")))
         for key, declaration in (("$PHASE", "enum Phase"), ("$OPERATION", "interface Operation")):
             found = re.search(r"    private " + declaration + r" \{[^}]+}", panel)
@@ -39,6 +39,9 @@ class SettingsThemeTest(unittest.TestCase):
         palette = (JAVA / "SettingsThemePalette.java").read_text(encoding="utf-8")
         code = code.replace("$ACTUAL_PANEL", "static " + panel[panel.index("final class "):])
         code = code.replace("$ACTUAL_PALETTE", "static " + palette[palette.index("final class "):])
+        loader = (JAVA / "PhotoReviewLoad.java").read_text(encoding="utf-8")
+        code = code.replace("$ACTUAL_PHOTO_READ", "static " + loader[loader.index("final class "):]
+                            .replace("ContentResolver resolver", "Activity resolver"))
         names = sorted(set(re.findall(r"(?<!android\.)R\.string\.(\w+)", code)))
         values = " ".join(f"static final int {name} = {i};" for i, name in enumerate(names, 1))
         ids = sorted(set(re.findall(r"(?<!android\.)R\.id\.(\w+)", code)))
@@ -49,6 +52,8 @@ class SettingsThemeTest(unittest.TestCase):
         routed = method(tools, "onActivityResult")
         self.assertIn("if (code == SettingsThemePanel.PHOTO && themePanel != null)", routed)
         self.assertIn("themePanel.onPhotoResult(result, intent);", routed)
+        self.assertIn("themePanel.setForeground(false);", method(tools, "onPause"))
+        self.assertIn("themePanel.setForeground(true);", method(tools, "onResume"))
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             probe = root / "SettingsThemeProbe.java"
@@ -59,7 +64,7 @@ class SettingsThemeTest(unittest.TestCase):
                                    "-d", root, probe, JAVA / "SettingsTheme.java", JAVA / "SquareCrop.java"],
                                    capture_output=True, text=True, timeout=30)
             self.assertEqual(build.returncode, 0, build.stderr)
-            for mode in ("ordinary", "frame", "import", "blur", "shell", "cancel_blur", "cancel_ordinary", "cancel_stale", "default_confirm"):
+            for mode in ("ordinary", "frame", "import", "blur", "shell", "cancel_blur", "cancel_ordinary", "cancel_stale", "default_confirm", "album", "retire_read"):
                 with self.subTest(mode=mode):
                     exercised = subprocess.run(
                         ["java", "-cp", root, "com.android.launcher3.SettingsThemeProbe", mode],

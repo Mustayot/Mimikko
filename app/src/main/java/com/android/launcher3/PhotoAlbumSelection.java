@@ -11,10 +11,14 @@ import java.util.function.Predicate;
 final class PhotoAlbumSelection<T> {
     private final List<T> sources;
     private final Set<T> chosen = new LinkedHashSet<>();
+    private final boolean single;
     private boolean closed;
     private long grantLossGeneration;
 
-    PhotoAlbumSelection(List<T> granted) {
+    PhotoAlbumSelection(List<T> granted) { this(granted, false); }
+
+    PhotoAlbumSelection(List<T> granted, boolean single) {
+        this.single = single;
         sources = Collections.unmodifiableList(new ArrayList<>(new LinkedHashSet<>(granted)));
     }
 
@@ -22,7 +26,10 @@ final class PhotoAlbumSelection<T> {
 
     boolean toggle(T item) {
         if (closed || !sources.contains(item)) return false;
-        if (!chosen.remove(item)) chosen.add(item);
+        if (!chosen.remove(item)) {
+            if (single && !chosen.isEmpty()) return false;
+            chosen.add(item);
+        }
         return true;
     }
 

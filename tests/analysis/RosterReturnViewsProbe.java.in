@@ -148,7 +148,7 @@ $CALENDAR
         old.finish(2233, 0);
         require(child.cancelable && first.requestedFocus && child.showing && editor.commits == 0);
         custom.tap();
-        require(editor.launched == 2 && editor.type == Roster.Template.CUSTOM && editor.label.isEmpty());
+        require(editor.launched == 2 && editor.type == Roster.Template.CUSTOM && "自定义".equals(editor.label));
         old.finish(2233, -1);
         require(child.showing && editor.commits == 0);
         editor.receipt.finish(2233, -1);

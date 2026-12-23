@@ -19,7 +19,7 @@ class ScheduleFormTest(unittest.TestCase):
         source = (JAVA / "ScheduleEditor.java").read_text(encoding="utf-8")
 
         self.assertIn("title.addTextChangedListener", source)
-        self.assertRegex(source, r"afterTextChanged\(Editable text\)\s*\{\s*renderTitle\(\)")
+        self.assertRegex(source, r"(?s)afterTextChanged\(Editable text\)\s*\{[^}]*?renderTitle\(\)")
         self.assertIn("if (draft.flexible())", source)
         self.assertIn("v -> clearReminderTitle()", source)
 
@@ -31,13 +31,13 @@ class ScheduleFormTest(unittest.TestCase):
                          r"draft, initialTone,\s*item != null,")
 
         def method(name):
-            match = re.search(rf"^    private (?:void|boolean|Button) {name}\(", source, re.M)
+            match = re.search(rf"^    private (?:void|boolean|Button|String) {name}\(", source, re.M)
             self.assertIsNotNone(match, name)
             end = source.index("\n    }", match.end()) + len("\n    }")
             return source[match.start():end]
 
         methods = "\n\n".join(method(name) for name in
-            ("placeReopenedTitleCaret", "renderTitle", "clearReminderTitle", "ownsPicker", "showOwnedPicker", "refresh", "canToggleVibration", "datePicker", "timePicker", "showPicker", "save", "saveControl", "backControl", "setControls", "completed", "fail"))
+            ("placeReopenedTitleCaret", "document", "renderTitle", "clearReminderTitle", "ownsPicker", "showOwnedPicker", "refresh", "canToggleVibration", "datePicker", "timePicker", "showPicker", "save", "saveControl", "backControl", "setControls", "completed", "fail"))
         live = source[source.index("    private boolean liveForm()"):].split("\n    }", 1)[0] + "\n    }"
         methods += "\n\n" + live
         template = HARNESS.read_text(encoding="utf-8")

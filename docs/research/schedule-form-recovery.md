@@ -26,9 +26,8 @@ fixed-type document is preserved. New preset tasks initialize an independent
 document rather than copying the M220 tile name. The Chinese documents join
 the donor `ScheduleType.getDocResId` through `ScheduleUtils.produceSchedule`
 and resource IDs 0x7f1203a3–0x7f1203ae. The default English strings are
-translations, not recovered English resources. The original Custom also
-had a default document; the maintained Custom keeps blank initial input
-and requires explicit text, bounded to 10 UTF-16 units. An older saved custom label can be kept or edited up to its stored
+translations, not recovered English resources. The Custom document and its editing field are distinct; see below.
+Newly typed Custom text is bounded to 10 UTF-16 units. An older saved custom label can be kept or edited up to its stored
 width (never above the journal's 1,024-unit limit).
 The nonempty journal label requirement remains. Back and Cancel discard the
 uncommitted form; a destroyed owner does not restore or resubmit the draft.
@@ -52,6 +51,26 @@ returns the same draft for review. A stale row or an unconfirmed write can't
 be retried from the old form. An acknowledged save returns to the same list,
 which continues to distinguish Android's accepted request from blocked or
 waiting, not guaranteed delivery.
+
+## New Custom reminder: preview, edit and save
+
+[The task picker](../../reference/source/com/mimikko/schedule/activity/ScheduleNewTaskActivity.java)
+passes a schedule built by `ScheduleUtils.produceSchedule` with the new flag.
+For Custom the L3 document is `schedule_doc_custom` (0x7f1203a5, yl), 自定义;
+“Custom” is the maintained English translation. In M221, `awT` binds that
+document in the preview. Only the reopen branch of `awQ` fills the editable
+field; the text watcher changes the document after an edit. The local editor
+therefore shows the initial document next to an empty field and commits that
+document if the user explicitly saves without typing. Time/recurrence changes
+do not consume it. After typing, clearing the field also clears the preview;
+the existing journal rejects an explicitly empty label rather than silently
+reinserting the default. This restriction differs from the donor validator.
+Reopening reads the saved text into the field. Back discards the draft.
+
+The native editor host probe checks the two locales, unedited Save, reopening,
+edit/clear, invalid Save, and Back with Android doubles. M220 tile dispatch
+and the existing scheduler journal have separate host probes; actual Android
+notifications, keyboard behavior and paired official 2.7.6 are NOT_RUN.
 
 ## Evidence and remaining cases
 

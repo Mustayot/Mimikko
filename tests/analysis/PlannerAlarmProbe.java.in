@@ -457,15 +457,14 @@ public final class PlannerAlarmProbe {
         check(device.vibrator.cancels == 1, "owner cancellation not idempotent");
     }
 
-    private static void templateReminder(String document) {
+    private static void templateReminder(Roster.Template type, String document) {
         ZonedDateTime now = ZonedDateTime.parse("2026-12-23T07:00+08:00");
-        Roster.Template breakfast = Roster.Template.BREAKFAST;
-        ScheduleDraft draft = new ScheduleDraft(breakfast, document, breakfast.suggestion(now), breakfast.week);
-        ScheduleDraft.Submit selected = draft.submit("unused editor text", breakfast.week, now);
+        ScheduleDraft draft = new ScheduleDraft(type, document, type.suggestion(now), type.week);
+        ScheduleDraft.Submit selected = draft.submit(type.flexible() ? document : "unused editor text", type.week, now);
         Planner planner = new Planner();
         planner.scheduleClock = now.toInstant().toEpochMilli();
         check(planner.writes == 0 && planner.rows.isEmpty(), "template creation wrote before Save");
-        planner.saveTask(null, breakfast, selected.label, selected.time, selected.weekdays);
+        planner.saveTask(null, type, selected.label, selected.time, selected.weekdays);
         Reminder saved = planner.entries().get(0);
         check(planner.writes == 1 && saved.text.equals(document), "saved reminder did not store template document");
         ScheduleDraft reopened = new ScheduleDraft(saved.template, saved.text,
@@ -477,7 +476,7 @@ public final class PlannerAlarmProbe {
         Stage stage = new Stage(due);
         stage.screen.resume();
         stage.drain();
-        check(stage.text(R.id.alarm_alert_type).equals(breakfast.name()), "event type label changed");
+        check(stage.text(R.id.alarm_alert_type).equals(type.name()), "event type label changed");
         check(stage.text(R.id.alarm_alert_label).equals(document), "due UI replaced the document with its type label");
     }
 
@@ -491,7 +490,10 @@ public final class PlannerAlarmProbe {
         stale();
         pausedCompletion();
         scheduleWallClockSurvivesMissedGap();
-        for (String document : args) templateReminder(document);
+        for (int i = 0; i < args.length; i += 2) {
+            templateReminder(Roster.Template.BREAKFAST, args[i]);
+            templateReminder(Roster.Template.CUSTOM, args[i + 1]);
+        }
         System.out.println("Active reminder journey: " + assertions + " controls passed");
     }
 }

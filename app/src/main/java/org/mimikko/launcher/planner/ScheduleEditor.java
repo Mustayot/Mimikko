@@ -64,6 +64,7 @@ final class ScheduleEditor extends AlertDialog {
     private AlertDialog picker;
     private Object pickerTicket;
     private boolean saving, terminal, saveConfirmed;
+    private boolean useInitialDocument;
 
     ScheduleEditor(Activity owner, int heading, ScheduleDraft draft, AlarmTone initialTone,
             boolean reopening, Commit commit) {
@@ -87,7 +88,9 @@ final class ScheduleEditor extends AlertDialog {
         title.setId(View.generateViewId());
         label.setLabelFor(title.getId());
         title.setSingleLine(true);
-        title.setText(draft.initialLabel);
+        // M220 seeds the schedule entity, but M221 populates the Custom field only on reopen.
+        useInitialDocument = !reopening && draft.flexible();
+        title.setText(useInitialDocument ? "" : draft.initialLabel);
         title.setFilters(new InputFilter[]{new InputFilter.LengthFilter(draft.titleLimit())});
         placeReopenedTitleCaret(reopening);
         if (draft.editableTitle()) {
@@ -102,7 +105,11 @@ final class ScheduleEditor extends AlertDialog {
                 title.addTextChangedListener(new TextWatcher() {
                     public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
                     public void onTextChanged(CharSequence s, int start, int before, int count) { }
-                    public void afterTextChanged(Editable text) { renderTitle(); }
+                    public void afterTextChanged(Editable text) {
+                        // Once replaced, deleting the last character must not revive the preset.
+                        if (title.length() != 0) useInitialDocument = false;
+                        renderTitle();
+                    }
                 });
             }
         }
@@ -241,8 +248,12 @@ final class ScheduleEditor extends AlertDialog {
     private void renderTitle() {
         if (draft.template == null) return;
         String text = title.getText().toString();
-        previewTitle.setText(text);
+        previewTitle.setText(document());
         clearTitle.setEnabled(!text.isEmpty() && !saving && !terminal);
+    }
+
+    private String document() {
+        return useInitialDocument ? draft.initialLabel : title.getText().toString();
     }
 
     private void clearReminderTitle() {
@@ -424,7 +435,7 @@ final class ScheduleEditor extends AlertDialog {
         ZonedDateTime now = ZonedDateTime.now();
         ScheduleDraft.Submit selected;
         try {
-            selected = draft.submit(title.getText().toString(), week.committed(), now);
+            selected = draft.submit(document(), week.committed(), now);
         } catch (ScheduleDraft.Invalid invalid) {
             switch (invalid.problem) {
                 case TITLE:

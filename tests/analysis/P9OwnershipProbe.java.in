@@ -27,6 +27,37 @@ $RESOURCES
     }
     static final class Resources {
         static class NotFoundException extends RuntimeException {}
+        DisplayMetrics getDisplayMetrics() { return new DisplayMetrics(); }
+    }
+    static final class DisplayMetrics { float density = 1.5f; }
+    static class Animator {}
+    static class AnimatorListenerAdapter { public void onAnimationEnd(Animator animation) {} }
+    interface AnimatorUpdate { void update(ValueAnimator animation); }
+    static final class ValueAnimator extends Animator {
+        static boolean enabled = true;
+        static ValueAnimator last;
+        boolean running;
+        int duration, cancels;
+        float value;
+        AnimatorUpdate update;
+        AnimatorListenerAdapter listener;
+        static boolean areAnimatorsEnabled() { return enabled; }
+        static ValueAnimator ofFloat(float first, float second) {
+            check(first == 0f && second == 1f, "daily evaluator must use normalized progress");
+            return last = new ValueAnimator();
+        }
+        void setDuration(long time) { duration = (int) time; }
+        void addUpdateListener(AnimatorUpdate next) { update = next; }
+        void addListener(AnimatorListenerAdapter next) { listener = next; }
+        Object getAnimatedValue() { return value; }
+        void start() { running = true; advance(0f); }
+        void advance(float fraction) { value = fraction; update.update(this); }
+        void end() {
+            if (running) advance(1f);
+            running = false;
+            listener.onAnimationEnd(this);
+        }
+        void cancel() { cancels++; running = false; listener.onAnimationEnd(this); }
     }
     static final class Drawable {}
     static final class AttributeSet {}
@@ -47,14 +78,52 @@ $DAILY_SOURCES
         int height() { return measuredHeight; }
     }
 
+    static class MotionEvent {
+        static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3;
+        static final int ACTION_POINTER_DOWN=5;
+        int action;
+        final int count, pointerId;
+        final float x,y;
+        MotionEvent(int action) { this(action,1,0,10,10); }
+        MotionEvent(int action,int count,int pointerId,float x,float y) {
+            this.action=action; this.count=count; this.pointerId=pointerId; this.x=x; this.y=y;
+        }
+        static MotionEvent obtain(MotionEvent event) {
+            return new MotionEvent(event.action,event.count,event.pointerId,event.x,event.y);
+        }
+        void recycle() {}
+        void setAction(int next) { action=next; }
+        int getActionMasked() { return action; }
+        int getAction() { return action; }
+        int getPointerCount() { return count; }
+        int getPointerId(int index) { return pointerId; }
+        float getX() { return x; }
+        float getY() { return y; }
+    }
+    static class ViewConfiguration {
+        static ViewConfiguration get(Context context) { return new ViewConfiguration(); }
+        int getScaledTouchSlop() { return 8; }
+    }
+
     static class View {
+        static final int VISIBLE = 0, INVISIBLE = 4;
         final Map<Integer, View> children = new HashMap<>();
         final ViewGroup.LayoutParams params = new ViewGroup.LayoutParams(0, 0);
         boolean attached = true, focus = true, shown = true;
         int height = 48, visibleHeight = 48, headingDispatches, minimumHeight;
+        int visibility = VISIBLE;
+        float rotationX, cameraDistance;
+        CharSequence contentDescription;
+        Resources getResources() { return new Resources(); }
+        void setRotationX(float degrees) { rotationX = degrees; }
+        void setCameraDistance(float distance) { cameraDistance = distance; }
+        void setVisibility(int next) { visibility = next; }
+        int getVisibility() { return visibility; }
         int getMinimumHeight() { return minimumHeight; }
         void setMinimumHeight(int height) { minimumHeight = height; }
+        protected void onFinishInflate() {}
         protected void onAttachedToWindow() {}
+        protected void onDetachedFromWindow() {}
         public void onWindowFocusChanged(boolean focused) { focus = focused; }
         final List<OnAttachStateChangeListener> owners = new ArrayList<>();
         interface OnAttachStateChangeListener {
@@ -65,11 +134,53 @@ $DAILY_SOURCES
         void removeOnAttachStateChangeListener(OnAttachStateChangeListener listener) { owners.remove(listener); }
         void detach() {
             attached = false;
+            onDetachedFromWindow();
             for (OnAttachStateChangeListener owner : new ArrayList<>(owners)) {
                 owner.onViewDetachedFromWindow(this);
             }
         }
         int id;
+        // Ordinary Android View press model, including native sequential posted clicks.
+        boolean pressedForReview;
+        int nativeDowns, nativeCancels, postedClicks;
+        Runnable reviewPostedClick;
+        int getWidth() { return 96; }
+        boolean isEnabled() { return true; }
+        boolean isClickable() { return click != null; }
+        boolean dispatchTouchEvent(MotionEvent event) { return onTouchEvent(event); }
+        public boolean onTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                nativeDowns++;
+                return pressedForReview = isClickable();
+            }
+            if (action == MotionEvent.ACTION_CANCEL) {
+                nativeCancels++;
+                pressedForReview=false;
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP && pressedForReview) {
+                pressedForReview=false;
+                postedClicks++;
+                reviewPostedClick=this::performClick;
+                return true;
+            }
+            return pressedForReview;
+        }
+        public boolean performClick() {
+            if (click == null) return false;
+            click.onClick(this);
+            return true;
+        }
+        void setPressed(boolean pressed) { pressedForReview=pressed; }
+        final void cancelPendingInputEvents() { onCancelPendingInputEvents(); }
+        public void onCancelPendingInputEvents() { reviewPostedClick=null; }
+        void deliverReviewPostedClick() {
+            Runnable pending=reviewPostedClick;
+            reviewPostedClick=null;
+            if (pending != null) pending.run();
+        }
+
         interface OnClickListener { void onClick(View view); }
         OnClickListener click;
         boolean isAttachedToWindow() { return attached; }
@@ -81,12 +192,13 @@ $DAILY_SOURCES
             return visibleHeight > 0;
         }
         void setOnClickListener(OnClickListener listener) { click = listener; }
-        void tap() { if (click != null) click.onClick(this); }
+        void tap() { performClick(); }
         @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) { return (T) children.get(id); }
         Object getContext() { return this; }
         void setId(int id) { this.id = id; }
-        void setContentDescription(CharSequence ignored) { }
+        void setContentDescription(CharSequence actual) { contentDescription = actual; }
         void setFocusable(boolean ignored) { }
+        void setPadding(int a, int b, int c, int d) { }
         void setCompoundDrawablesRelativeWithIntrinsicBounds(int a, int b, int c, int d) { }
         void addOnLayoutChangeListener(LayoutChange ignore) { }
         ViewGroup.LayoutParams getLayoutParams() { return params; }
@@ -102,6 +214,8 @@ $DAILY_SOURCES
         }
     }
     static class FrameLayout extends ViewGroup {
+        FrameLayout() {}
+        FrameLayout(Context ignored, AttributeSet alsoIgnored) {}
         static final class LayoutParams extends ViewGroup.LayoutParams {
             int topMargin;
             LayoutParams(int w, int h, int gravity) { super(w, h); }
@@ -123,7 +237,6 @@ $DAILY_SOURCES
         void setText(int label) { text = String.valueOf(label); }
         void setText(String label) { text = label; }
         String getText() { return text; }
-        void setPadding(int a, int b, int c, int d) { }
         void setMinHeight(int ignored) { }
     }
     static final class Gravity { static final int TOP = 1, START = 2; }
@@ -132,7 +245,13 @@ $DAILY_SOURCES
         View inflate(int layout, ViewGroup parent, boolean attach) {
             if (layout == R.layout.service_quick) return new TextView();
             if (layout == R.layout.service_daily_card) {
-                return new DailyPostcardCard(new Context(), null, new MutableClock());
+                DailyPostcardCard card = new DailyPostcardCard(new Context(), null, new MutableClock());
+                TextView front = new TextView();
+                front.setText(R.string.service_daily_cover);
+                card.children.put(R.id.service_daily_front, front);
+                card.children.put(R.id.service_daily_back, new TextView());
+                card.onFinishInflate();
+                return card;
             }
             FrameLayout panel = new FrameLayout();
             for (int id : new int[]{R.id.service_login, R.id.service_heading, R.id.service_settings,
@@ -612,6 +731,93 @@ $HOME
                 "disposed owner retained a live user action");
     }
 
+    private static String dailyFaceText(DailyPostcardCard tile) {
+        TextView front = tile.findViewById(R.id.service_daily_front);
+        TextView back = tile.findViewById(R.id.service_daily_back);
+        return (front.getVisibility() == View.VISIBLE ? front : back).getText();
+    }
+
+    private static void physicalDailyTap(View view) {
+        check(view.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN)),
+                "fresh eligible Daily Share did not take its touch");
+        check(view.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_UP)),
+                "Daily Share lost the eligible release");
+    }
+
+    private static void dailyPhysicalReceipts() {
+        for (boolean hold : new boolean[]{true, false}) {
+            Service service = new Service(false);
+            service.card = Card.DAILY;
+            Holder holder = service.onCreateViewHolder(new ViewGroup(), Card.DAILY.type);
+            service.onBindViewHolder(holder, 0);
+            DailyPostcardCard card = (DailyPostcardCard) holder.itemView;
+            ValueAnimator.enabled = true;
+            physicalDailyTap(card);
+            ValueAnimator turn = ValueAnimator.last;
+            check(turn != null && turn.running && card.postedClicks == 0,
+                    "first eligible release must start one turn without deferring a click");
+            turn.advance(.25f);
+            check(!card.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN))
+                            && card.nativeDowns == 1,
+                    "turning card must leave the DOWN to its parent rather than arming a click");
+            if (hold) {
+                turn.end();
+                card.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_UP));
+            } else {
+                turn.advance(.97f);
+                card.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_UP));
+                turn.end();
+            }
+            card.deliverReviewPostedClick();
+            check(service.launcher.postcards == 0 && card.postedClicks == 0,
+                    "a touch which began on the turning face was reinterpreted after it settled");
+
+            card.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN));
+            int cancelled = card.nativeCancels;
+            card.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL)); // Recycler takeover
+            card.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_UP));
+            check(card.nativeCancels == cancelled + 1 && service.launcher.postcards == 0,
+                    "parent CANCEL must reach native press and not activate");
+            card.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN));
+            card.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 1, 0, 110, 10));
+            card.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_UP));
+            check(!card.pressedForReview && service.launcher.postcards == 0,
+                    "leaving the card and coming back did not cancel the stream");
+            card.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN));
+            card.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 2, 0, 10, 10));
+            card.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_UP));
+            check(service.launcher.postcards == 0,
+                    "multiple pointers must not issue an ordinary Daily Share click");
+
+            physicalDailyTap(card);
+            check(service.launcher.postcards == 1 && card.postedClicks == 0,
+                    "a fresh deliberate touch on the settled back must open the reader once");
+            card.performClick();
+            check(service.launcher.postcards == 2,
+                    "ordinary non-touch click must still open the settled reader");
+
+            card.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN));
+            service.onBindViewHolder(holder, 0);
+            card.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_UP));
+            check(service.launcher.postcards == 2 && ValueAnimator.last == turn,
+                    "rebinding a card turned a held old back touch into a new front activation");
+            physicalDailyTap(card);
+            ValueAnimator.last.end();
+            card.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN));
+            ((MutableClock) card.clock).time = Instant.parse("2025-01-01T16:00:00Z");
+            card.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_UP));
+            check(service.launcher.postcards == 2 && !card.pressedForReview,
+                    "a physical receipt must not route after the Shanghai date changes");
+            physicalDailyTap(card);
+            ValueAnimator.last.end();
+            physicalDailyTap(card);
+            Catalog.Page today = new Edition(service.launcher).load().daily(LocalDate.of(2025, 1, 2));
+            check(service.launcher.postcards == 3
+                            && today.item.id.equals(service.launcher.reader.getStringExtra("local_postcard")),
+                    "first fresh contact on the new date must still reveal the exact second passage");
+        }
+    }
+
     private static void dailyCard() {
         for (boolean art : new boolean[]{false, true}) {
             Service service = new Service(art);
@@ -623,14 +829,49 @@ $HOME
             LocalDate firstDay = LocalDate.of(2025, 1, 1);
             Catalog catalog = new Edition(service.launcher).load();
             Catalog.Page first = catalog.daily(firstDay), second = catalog.daily(firstDay.plusDays(1));
-            String cover = tile.getText();
+            String cover = dailyFaceText(tile);
             service.controls.focus = false;
             tile.tap();
-            check(cover.equals(tile.getText()) && service.unavailable.isEmpty(),
+            check(cover.equals(dailyFaceText(tile)) && service.unavailable.isEmpty(),
                     "unfocused Daily Share row changed before deliberate reveal");
             service.controls.focus = true;
+            tile.onWindowFocusChanged(false);
             tile.tap();
-            check(tile.getText().contains(first.text) && service.launcher.postcards == 0
+            check(cover.equals(dailyFaceText(tile)) && service.launcher.toasts == 0,
+                    "retiring card could still reveal through its outer controls");
+            tile.onWindowFocusChanged(true);
+            ValueAnimator.enabled = true;
+            ValueAnimator.last = null;
+            TextView front = tile.findViewById(R.id.service_daily_front);
+            TextView back = tile.findViewById(R.id.service_daily_back);
+            check(front.cameraDistance == 12000f && back.cameraDistance == 12000f,
+                    "both faces must use the density-scaled original camera");
+            tile.tap();
+            check(cover.equals(dailyFaceText(tile)) && service.launcher.postcards == 0,
+                    "first Daily Share tap bypassed the original two-face crossover");
+            ValueAnimator turn = ValueAnimator.last;
+            check(turn != null && turn.duration == 400 && turn.running,
+                    "Daily Share must start the original-duration turn");
+            turn.advance(.25f);
+            check(front.rotationX == 45f && back.rotationX == -135f
+                            && cover.equals(dailyFaceText(tile)),
+                    "the front did not own the first half of the X-axis flip");
+            tile.tap();
+            check(service.launcher.postcards == 0 && ValueAnimator.last == turn,
+                    "repeated tap must not restart the flip or open the reader");
+            turn.advance(.5f);
+            check(front.getVisibility() == View.INVISIBLE && back.rotationX == -90f
+                            && dailyFaceText(tile).contains(first.text)
+                            && cover.equals(tile.contentDescription),
+                    "midpoint must switch exact rendered face without exposing the reader early");
+            tile.tap();
+            check(service.launcher.postcards == 0, "a visually flipped but unsettled face routed early");
+            turn.end();
+            check(back.rotationX == 0f && back.getVisibility() == View.VISIBLE
+                            && first.text.equals(back.getText().substring(back.getText().indexOf(':') + 1))
+                            && tile.contentDescription.equals(back.getText()),
+                    "settled back did not reset transform and expose the live label");
+            check(dailyFaceText(tile).contains(first.text) && service.launcher.postcards == 0
                             && service.unavailable.isEmpty() && service.launcher.toasts == 0,
                     "first tap on the ordinary P9 Daily Share card failed to reveal its local passage");
             tile.tap();
@@ -638,18 +879,23 @@ $HOME
                             && first.item.id.equals(service.launcher.reader.getStringExtra("local_postcard")),
                     "second tap must open the exact revealed passage");
             Intent originalReader = service.launcher.reader;
+            tile.onWindowFocusChanged(false);
+            tile.onWindowFocusChanged(true);
+            check(dailyFaceText(tile).contains(first.text),
+                    "same-day return should retain the settled back");
             service.launcher.refusal = 1;
             tile.tap();
             check(service.launcher.postcards == 1 && service.launcher.toasts == 1
-                            && tile.getText().contains(first.text),
+                            && dailyFaceText(tile).contains(first.text),
                     "failed dispatch did not preserve the revealed face");
             service.launcher.refusal = 0;
 
             clock.time = Instant.parse("2025-01-01T16:00:00Z");
             tile.onWindowFocusChanged(true);
-            check(cover.equals(tile.getText()), "return on a new Shanghai day left a stale revealed face");
+            check(cover.equals(dailyFaceText(tile)), "return on a new Shanghai day left a stale revealed face");
             tile.tap();
-            check(tile.getText().contains(second.text) && service.launcher.postcards == 1,
+            ValueAnimator.last.end();
+            check(dailyFaceText(tile).contains(second.text) && service.launcher.postcards == 1,
                     "new day launched rather than revealing the new passage");
             tile.tap();
             check(service.launcher.postcards == 2
@@ -657,18 +903,21 @@ $HOME
                     "new day opened a previously revealed passage");
             clock.time = Instant.parse("2025-01-02T16:00:00Z");
             tile.tap();
-            check(service.launcher.postcards == 2 && tile.getText().contains(catalog.daily(firstDay.plusDays(2)).text),
+            ValueAnimator.last.end();
+            check(service.launcher.postcards == 2 && dailyFaceText(tile).contains(catalog.daily(firstDay.plusDays(2)).text),
                     "crossing midnight with Services open dispatched old content");
 
             View.OnClickListener old = tile.click;
             service.onBindViewHolder(holder, 0);
             old.onClick(tile);
-            check(cover.equals(tile.getText()) && service.launcher.postcards == 2, "stale rebound card survived");
+            check(cover.equals(dailyFaceText(tile)) && service.launcher.postcards == 2, "stale rebound card survived");
             tile.tap();
+            ValueAnimator retired = ValueAnimator.last;
             View.OnClickListener stale = tile.click;
             service.onViewRecycled(holder);
+            retired.end();
             stale.onClick(tile);
-            check(cover.equals(tile.getText()) && service.launcher.postcards == 2, "recycled card survived");
+            check(cover.equals(dailyFaceText(tile)) && service.launcher.postcards == 2, "recycled card survived");
             service.onBindViewHolder(holder, 0);
             service.launcher.onServices = false;
             tile.tap();
@@ -678,12 +927,46 @@ $HOME
             service.launcher.workspace.nextPage = 1;
             tile.attached = false;
             tile.tap();
-            check(cover.equals(tile.getText()), "off-page, moving or detached tile revealed text");
+            check(cover.equals(dailyFaceText(tile)), "off-page, moving or detached tile revealed text");
             tile.attached = true;
             tile.tap();
+            ValueAnimator pending = ValueAnimator.last;
+            tile.onWindowFocusChanged(false);
+            pending.end();
+            check(pending.cancels == 1 && cover.equals(dailyFaceText(tile)),
+                    "losing window focus left a stale revealed face");
+            tile.onWindowFocusChanged(true);
+            tile.tap();
+            pending = ValueAnimator.last;
+            service.launcher.workspace.nextPage = 2;
+            pending.advance(.75f);
+            service.launcher.workspace.nextPage = 1;
+            pending.end();
+            check(cover.equals(dailyFaceText(tile)), "off-page animation published a face");
+
+            tile.tap();
+            pending = ValueAnimator.last;
+            tile.detach();
+            pending.end();
+            check(cover.equals(dailyFaceText(tile)) && pending.cancels == 1,
+                    "detachment left an old animation active");
+            tile.attached = true;
+            tile.onAttachedToWindow();
+            tile.tap();
+            pending = ValueAnimator.last;
+            clock.time = Instant.parse("2025-01-03T16:00:00Z");
+            pending.advance(.5f);
+            pending.end();
+            check(cover.equals(dailyFaceText(tile)), "midnight during the turn exposed stale text");
+            ValueAnimator.enabled = false;
+            tile.tap();
+            check(dailyFaceText(tile).contains(catalog.daily(firstDay.plusDays(3)).text)
+                            && ValueAnimator.last == pending,
+                    "reduced motion must reveal immediately without starting an animator");
             service.dispose();
             tile.tap();
             check(service.launcher.postcards == 2, "retired Services owner launched a reader");
+            ValueAnimator.enabled = true;
 
             DailyPostcardActivity reader = new DailyPostcardActivity();
             reader.incoming = originalReader;
@@ -998,6 +1281,7 @@ $HOME
     public static void main(String[] args) {
         userActionTapOwnership();
         dailyCard();
+        dailyPhysicalReceipts();
         service();
         editorTeardown();
         home();

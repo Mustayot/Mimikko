@@ -284,8 +284,48 @@ $NATIVE
                 new ScheduleDraft(type, "Test reminder", ZonedDateTime.now().plusDays(3), type == null ? 0 : type.week),
                 AlarmTone.restore(1, null, "test.package"), false, commit);
     }
+    static void customDocument(String doc) {
+        Activity host = new Activity();
+        List<ScheduleDraft.Submit> saved = new ArrayList<>();
+        java.util.function.BiFunction<String, Boolean, ScheduleEditor> open = (text, reopening) -> {
+            ScheduleEditor editor = new ScheduleEditor(host, 777,
+                    new ScheduleDraft(Roster.Template.CUSTOM, text, ZonedDateTime.now().plusDays(2),
+                            Recurrence.EVERY_DAY), AlarmTone.restore(1, null, "test.package"),
+                    reopening, (value, tone, grant) -> saved.add(value));
+            editor.open();
+            return editor;
+        };
+        ScheduleEditor untouched = open.apply(doc, false);
+        check(untouched.title.length() == 0 && doc.contentEquals(untouched.previewTitle.getText())
+                && !untouched.clearTitle.enabled, "new Custom must show the preset outside its empty input");
+        untouched.title.setText(""); // A zero-length framework notification is not an edit.
+        untouched.time.click();
+        untouched.picker.dismiss();
+        untouched.once.click();
+        check(doc.contentEquals(untouched.previewTitle.getText()) && WORKER.isEmpty(),
+                "changing another field consumed or committed the document");
+        untouched.pageSave.click(); untouched.pageSave.click();
+        check(WORKER.size() == 1 && saved.isEmpty(), "untouched Custom did not queue exactly once");
+        WORKER.remove().run(); UI.remove().run();
+        check(saved.size() == 1 && doc.equals(saved.get(0).label) && untouched.saveConfirmed(),
+                "untouched Custom did not write the displayed document");
+        ScheduleEditor restored = open.apply(saved.get(0).label, true);
+        check(doc.contentEquals(restored.title.getText()) && doc.contentEquals(restored.previewTitle.getText()),
+                "saved Custom reopened as a new blank field");
+        restored.pageBack.click();
+        ScheduleEditor changed = open.apply(doc, false);
+        changed.title.setText("replace"); changed.clearTitle.click();
+        check(changed.title.length() == 0 && changed.previewTitle.getText().length() == 0,
+                "explicit deletion revived the preset");
+        changed.pageSave.click();
+        check(WORKER.isEmpty() && saved.size() == 1, "empty changed document committed a hidden preset");
+        changed.title.setText("replacement"); changed.pageBack.click();
+        check(WORKER.isEmpty() && saved.size() == 1 && !changed.saveConfirmed(), "Back committed the edit");
+    }
+
     public static void main(String[] args) {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        for (String doc : args) customDocument(doc);
         Activity host = new Activity();
         final List<ScheduleDraft.Submit> writes = new ArrayList<>();
         ScheduleEditor.Commit commit = (result, tone, grant) -> writes.add(result);

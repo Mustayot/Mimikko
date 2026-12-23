@@ -56,7 +56,7 @@ final class RosterTaskPicker {
             option.setAllCaps(false);
             option.setText(label);
             templates.decorate(option, type);
-            String initialText = type == Roster.Template.CUSTOM ? "" : documents[type.ordinal()];
+            String initialText = documents[type.ordinal()];
             option.setOnClickListener(v -> choose(option, type, initialText));
             options.add(option);
             line.addView(option, new LinearLayout.LayoutParams(0, -2, 1));

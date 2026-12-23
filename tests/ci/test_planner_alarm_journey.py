@@ -279,7 +279,8 @@ class PlannerAlarmJourneyTest(unittest.TestCase):
                 items = resources.findall("./string-array[@name='roster_template_documents']/item")
                 self.assertEqual(len(items), 12)
                 self.assertTrue(items[2].text)
-                documents.append(items[2].text)
+                self.assertTrue(items[10].text)
+                documents.extend((items[2].text, items[10].text))
             run = subprocess.run(["java", "-cp", root, "org.mimikko.launcher.planner.PlannerAlarmProbe", *documents],
                                  capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)

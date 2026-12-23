@@ -2,11 +2,161 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class HomeIntentReturnProbe {
+    private static int checks;
+
     static void check(boolean value, String message) {
+        checks++;
         if (!value) throw new AssertionError(message);
     }
 
+    private static void firstHomeClosesOneVisibleModal(boolean bottom) {
+        Launcher launcher = new Launcher();
+        Workspace workspace = launcher.mWorkspace;
+        Intent home = new Intent(Intent.ACTION_MAIN, 0);
+        Dialog modal = bottom ? new DesktopBottomPage() : new HomeMenuDialog();
+        launcher.mWorkspaceMenu.open(modal);
+        launcher.onNewIntent(new Intent("OTHER", 0));
+        check(modal.isShowing(), "unrelated intent dismissed a launcher modal");
+        launcher.onNewIntent(home);
+        workspace.drain();
+        check(!modal.isShowing() && modal.dismisses == 1, "first Home did not close that modal once");
+        check(workspace.page == 7 && workspace.snaps == 0,
+                "first Home snapped underneath a visible " + modal.getClass().getSimpleName());
+        launcher.onNewIntent(home);
+        workspace.drain();
+        check(workspace.page == 4 && workspace.snaps == 1,
+                "a deliberate subsequent Home did not retarget after close");
+
+        workspace.page = 8;
+        launcher.onNewIntent(home);
+        check(workspace.jobs.size() == 1, "ordinary settled Home should already have posted");
+        Dialog replacement = bottom ? new DesktopBottomPage() : new HomeMenuDialog();
+        launcher.mWorkspaceMenu.open(replacement);
+        workspace.drain();
+        check(workspace.page == 8 && replacement.isShowing(),
+                "posted Home moved under a newly opened " + replacement.getClass().getSimpleName());
+
+        replacement.dismiss(); // Window gone, but exact old owner reference not yet cleared.
+        launcher.onNewIntent(home);
+        workspace.drain();
+        check(workspace.page == 4 && workspace.snaps == 2,
+                "a retired owner reference suppressed an otherwise eligible Home");
+
+        workspace.page = 9;
+        Dialog inCallback = bottom ? new DesktopBottomPage() : new HomeMenuDialog();
+        launcher.mLauncherCallbacks.afterHome = () -> launcher.mWorkspaceMenu.open(inCallback);
+        launcher.onNewIntent(home);
+        launcher.mLauncherCallbacks.afterHome = null;
+        check(workspace.jobs.isEmpty() && inCallback.isShowing() && workspace.page == 9,
+                "native callbacks opened a newer owner but the pager still queued a snap");
+    }
+
+    private static Intent homeIntent() {
+        return new Intent(Intent.ACTION_MAIN, 0);
+    }
+
+    private static void newerModalClosingHomeRetiresOlderSnap(boolean bottom) {
+        Launcher launcher = new Launcher();
+        Workspace workspace = launcher.mWorkspace;
+        launcher.onNewIntent(homeIntent());
+        check(workspace.jobs.size() == 1 && launcher.mMoveToDefaultScreenFromNewIntent,
+                "initial eligible Home did not queue or suppress the transient page callback");
+        Dialog modal = bottom ? new DesktopBottomPage() : new HomeMenuDialog();
+        launcher.mWorkspaceMenu.open(modal);
+        launcher.mHasFocus = !bottom;
+        launcher.onNewIntent(homeIntent());
+        check(!modal.isShowing() && modal.dismisses == 1 && workspace.jobs.size() == 1,
+                "later Home should close its modal without posting its own snap");
+        launcher.mHasFocus = true;
+        workspace.drain();
+        check(workspace.page == 7 && workspace.snaps == 0,
+                "older Home moved the page after the newer modal-closing Home");
+        check(!launcher.mMoveToDefaultScreenFromNewIntent,
+                "invalidated request kept its custom page callback suppression");
+        launcher.onNewIntent(homeIntent());
+        workspace.drain();
+        check(workspace.page == 4 && workspace.snaps == 1, "next deliberate Home was lost");
+    }
+
+    private static void reentrantNewerHomeWins(boolean fromDefaultVeto) {
+        Launcher launcher = new Launcher();
+        Workspace workspace = launcher.mWorkspace;
+        Dialog modal = new HomeMenuDialog();
+        Runnable nested = () -> {
+            launcher.mLauncherCallbacks.afterHome = null;
+            launcher.mLauncherCallbacks.afterDefaultVeto = null;
+            launcher.mWorkspaceMenu.open(modal);
+            launcher.onNewIntent(homeIntent());
+        };
+        if (fromDefaultVeto) launcher.mLauncherCallbacks.afterDefaultVeto = nested;
+        else launcher.mLauncherCallbacks.afterHome = nested;
+        launcher.onNewIntent(homeIntent());
+        workspace.drain();
+        check(!modal.isShowing() && modal.dismisses == 1 && workspace.page == 7
+                && workspace.snaps == 0 && !launcher.mMoveToDefaultScreenFromNewIntent,
+                "outer Home won after a reentrant modal-closing Home");
+    }
+
+    private static void reentryBeforeTheInitialSnapshotKeepsTheNewerHome() {
+        Launcher launcher = new Launcher();
+        Dialog modal = new HomeMenuDialog();
+        launcher.beforeNewIntent = () -> {
+            launcher.beforeNewIntent = null;
+            launcher.mWorkspaceMenu.open(modal);
+            launcher.onNewIntent(homeIntent());
+        };
+        launcher.onNewIntent(homeIntent());
+        launcher.mWorkspace.drain();
+        check(!modal.isShowing() && modal.dismisses == 1 && launcher.mWorkspace.page == 7
+                && launcher.mWorkspace.snaps == 0,
+                "the old outer intent took ownership after reentrant native dispatch");
+    }
+
+    private static void onlyLatestOrdinaryHomeMovesThePager() {
+        Launcher launcher = new Launcher();
+        Workspace workspace = launcher.mWorkspace;
+        launcher.onNewIntent(homeIntent());
+        launcher.onNewIntent(homeIntent());
+        launcher.onNewIntent(new Intent("OTHER", 0));
+        workspace.drain();
+        check(workspace.snaps == 1 && workspace.page == 4,
+                "two pending ordinary Homes must produce one latest move; unrelated intents must not retire it");
+
+        launcher = new Launcher();
+        workspace = launcher.mWorkspace;
+        launcher.onNewIntent(homeIntent());
+        launcher.onNewIntent(new Intent(Intent.ACTION_MAIN, Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT));
+        workspace.drain();
+        check(workspace.snaps == 0 && workspace.page == 7 && launcher.mOnResumeState == State.WORKSPACE
+                && launcher.mAppsView.resets == 1 && launcher.mWidgetsView.scrolls == 1,
+                "a newer external MAIN left the stale snap alive or lost the existing native reset path");
+
+        Launcher nested = new Launcher();
+        nested.mLauncherCallbacks.afterHome = () -> {
+            nested.mLauncherCallbacks.afterHome = null;
+            nested.onNewIntent(homeIntent());
+        };
+        nested.onNewIntent(homeIntent());
+        nested.mWorkspace.drain();
+        check(nested.mWorkspace.snaps == 1 && nested.mWorkspace.page == 4,
+                "later reentrant eligible Home must still reach the default exactly once");
+    }
+
     public static void main(String[] args) {
+        if (args.length != 0) {
+            firstHomeClosesOneVisibleModal(args[0].equals("bottom-panel"));
+            System.out.println("PASS native Home: " + args[0] + ", " + checks + " checks");
+            return;
+        }
+        firstHomeClosesOneVisibleModal(false);
+        firstHomeClosesOneVisibleModal(true);
+        newerModalClosingHomeRetiresOlderSnap(false);
+        newerModalClosingHomeRetiresOlderSnap(true);
+        reentrantNewerHomeWins(false);
+        reentrantNewerHomeWins(true);
+        reentryBeforeTheInitialSnapshotKeepsTheNewerHome();
+        onlyLatestOrdinaryHomeMovesThePager();
+
         Intent home = new Intent(Intent.ACTION_MAIN, 0);
         Launcher l = new Launcher();
         Workspace original = l.mWorkspace;
@@ -36,12 +186,12 @@ public final class HomeIntentReturnProbe {
         original.drain();
         check(l.top == null && original.page == 8, "first Home closes a Folder, not its underlying page");
 
-        l.mWorkspaceMenu.modeChooser = true;
+        l.mWorkspaceMenu.floating.proxyMenu = true;
         l.onNewIntent(new Intent("OTHER", 0));
-        check(l.mWorkspaceMenu.modeChooser, "non-MAIN must not retire the chooser");
+        check(l.mWorkspaceMenu.floating.proxyMenu, "non-MAIN must not retire the chooser");
         l.onNewIntent(home);
         original.drain();
-        check(!l.mWorkspaceMenu.modeChooser && original.page == 8,
+        check(!l.mWorkspaceMenu.floating.proxyMenu && original.page == 8,
                 "first Home closes the mode chooser but preserves its underlying page");
         l.onNewIntent(home);
         original.drain();
@@ -77,10 +227,10 @@ public final class HomeIntentReturnProbe {
         check(original.page == 8, "posted return cannot override a newer drawer");
         l.mState = State.WORKSPACE;
         l.onNewIntent(home);
-        l.mWorkspaceMenu.modeChooser = true;
+        l.mWorkspaceMenu.floating.proxyMenu = true;
         original.drain();
         check(original.page == 8, "posted return cannot override a newer mode chooser");
-        l.mWorkspaceMenu.modeChooser = false;
+        l.mWorkspaceMenu.floating.proxyMenu = false;
         l.onNewIntent(home);
         l.top = new Folder();
         original.drain();
@@ -103,7 +253,8 @@ public final class HomeIntentReturnProbe {
         l.onNewIntent(home);
         l.mWorkspace.drain();
         check(l.mWorkspace.page == 4 && l.mWorkspace.snaps == 1, "settled positive path remains");
-        System.out.println("PASS native Home: Overview, Drawer, Folder, cold return, touch, switching and late owner");
+        System.out.println("PASS native Home: Quick Menu, Bottom Panel, Overview, Drawer, Folder,"
+                + " external return and late owners; " + checks + " checks");
     }
 
     enum State { NONE, WORKSPACE, APPS, WIDGETS }
@@ -145,26 +296,66 @@ public final class HomeIntentReturnProbe {
     static class View { Object getWindowToken() { return null; } }
     static class Window { View peekDecorView() { return null; } }
     static class InputMethodManager { void hideSoftInputFromWindow(Object token, int flags) {} }
-    static class Menu {
-        boolean modeChooser;
+    static class Dialog {
+        boolean showing;
+        int dismisses;
+        boolean isShowing() { return showing; }
+        void dismiss() {
+            if (showing) dismisses++;
+            showing = false;
+        }
+    }
+    static class AlertDialog extends Dialog {}
+    static class HomeMenuDialog extends AlertDialog {}
+    static class DesktopBottomPage extends Dialog {}
+    static class Floating {
+        boolean proxyMenu;
+        boolean hasProxyMenu() { return proxyMenu; }
+        void dismissProxyMenu() { proxyMenu = false; }
+    }
+    static class MenuAction {
         void dismiss() {}
-        boolean hasFloatingModeMenu() { return modeChooser; }
-        void retireFloatingModeMenu() { modeChooser = false; }
+        void cancel() {}
+        void dispose() {}
+    }
+    static class Menu {
+        final Floating floating = new Floating();
+        final MenuAction batchAdd = new MenuAction(), touch = new MenuAction(),
+                discovery = new MenuAction(), hider = new MenuAction(), assistantEntry = new MenuAction();
+        AlertDialog dialog;
+        DesktopBottomPage bottomPage;
+        void cancelWorkspaceAction() {}
+        void open(Dialog modal) {
+            if (modal instanceof DesktopBottomPage) bottomPage = (DesktopBottomPage) modal;
+            else dialog = (AlertDialog) modal;
+            modal.showing = true;
+        }
+        /* MENU OWNER METHODS */
     }
     static class Apps { int resets; void reset() { resets++; } }
     static class Widgets { int scrolls; void scrollToTop() { scrolls++; } }
     static class PinItemDragListener { static void handleDragRequest(Launcher l, Intent intent) {} }
     static class Callbacks {
         boolean allowDefault = true;
-        void onHomeIntent() {}
+        Runnable afterHome, afterDefaultVeto;
+        void onHomeIntent() { if (afterHome != null) afterHome.run(); }
         void onNewIntent(Intent intent) {}
-        boolean shouldMoveToDefaultScreenOnHomeIntent() { return allowDefault; }
+        boolean shouldMoveToDefaultScreenOnHomeIntent() {
+            if (afterDefaultVeto != null) afterDefaultVeto.run();
+            return allowDefault;
+        }
     }
-    static class BaseLauncher { protected void onNewIntent(Intent intent) {} }
+    static class BaseLauncher {
+        Runnable beforeNewIntent;
+        protected void onNewIntent(Intent intent) {
+            if (beforeNewIntent != null) beforeNewIntent.run();
+        }
+    }
     static class Launcher extends BaseLauncher {
         static final String TAG = "Launcher", INPUT_METHOD_SERVICE = "ime";
         static final boolean DEBUG_RESUME_TIME = false;
         boolean mHasFocus = true, mMoveToDefaultScreenFromNewIntent;
+        long mHomeIntentReceipt;
         State mOnResumeState = State.NONE, mState = State.WORKSPACE;
         Workspace mWorkspace = new Workspace();
         final Menu mWorkspaceMenu = new Menu();

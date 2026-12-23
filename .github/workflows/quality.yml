@@ -80,6 +80,7 @@ jobs:
           sparse-checkout: |
             app
             gradle
+            tests/analysis
             tests/device
             tools/build
             tools/verification
@@ -110,6 +111,7 @@ jobs:
           }
           python3 -B tools/verification/home.py
           python3 -B experiments/launcher3/check_legacy_ids.py
+          python3 -B tests/analysis/run-home-intent-return-probe.py app/.launcher3/src/com/android/launcher3/Launcher.java
       - name: Compile the opt-in device fixture and run its host tests
         env:
           MIMIKKO_USE_MAVEN_CENTRAL_MIRROR: 'true'

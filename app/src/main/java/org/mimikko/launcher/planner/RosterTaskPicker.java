@@ -16,7 +16,7 @@ import java.util.List;
 /** M220's three-column template picker remains under its private M221 editor. */
 final class RosterTaskPicker {
     interface Editor {
-        void open(Roster.Template type, String label, int request, Result result);
+        void open(Roster.Template type, String initialText, int request, Result result);
     }
 
     interface Result {
@@ -44,6 +44,7 @@ final class RosterTaskPicker {
         choices.addView(notice);
         RosterTemplates templates = new RosterTemplates(activity, choices, notice);
         String[] names = activity.getResources().getStringArray(R.array.roster_templates);
+        String[] documents = activity.getResources().getStringArray(R.array.roster_template_documents);
         LinearLayout line = null;
         for (Roster.Template type : Roster.Template.values()) {
             if (type.ordinal() % 3 == 0) {
@@ -55,7 +56,8 @@ final class RosterTaskPicker {
             option.setAllCaps(false);
             option.setText(label);
             templates.decorate(option, type);
-            option.setOnClickListener(v -> choose(option, type, type == Roster.Template.CUSTOM ? "" : label));
+            String initialText = type == Roster.Template.CUSTOM ? "" : documents[type.ordinal()];
+            option.setOnClickListener(v -> choose(option, type, initialText));
             options.add(option);
             line.addView(option, new LinearLayout.LayoutParams(0, -2, 1));
         }
@@ -84,13 +86,13 @@ final class RosterTaskPicker {
         return dialog != null && dialog.isShowing() && !activity.isFinishing() && !activity.isDestroyed();
     }
 
-    private void choose(Button option, Roster.Template type, String label) {
+    private void choose(Button option, Roster.Template type, String initialText) {
         if (!live() || !option.hasWindowFocus() || !option.isShown()) return;
         RosterTaskReturn.Attempt attempt = ownership.begin();
         if (attempt == null) return;
         controls();
         try {
-            editor.open(type, label, RosterTaskReturn.REQUEST,
+            editor.open(type, initialText, RosterTaskReturn.REQUEST,
                     (request, code) -> result(attempt, option, request, code));
         } catch (RuntimeException unavailable) {
             result(attempt, option, RosterTaskReturn.REQUEST, Activity.RESULT_CANCELED);

@@ -92,8 +92,40 @@ $CALENDAR
         }
     }
 
+    private static void templateDocuments() {
+        for (String[] labels : new String[][]{Resources.DEFAULT_LABELS, Resources.ZH_LABELS}) {
+            Activity activity = new Activity();
+            activity.resources.labels = labels;
+            activity.resources.documents = labels == Resources.ZH_LABELS ? Resources.ZH_DOCS : Resources.DEFAULT_DOCS;
+            Editor editor = new Editor();
+            RosterTaskPicker picker = new RosterTaskPicker(activity, editor, () -> editor.commits++);
+            picker.show(() -> {});
+            LinearLayout grid = (LinearLayout) ((ScrollView) activity.visible.body).children.get(0);
+            for (Roster.Template type : Roster.Template.values()) {
+                int index = type.ordinal();
+                Button tile = (Button) ((LinearLayout) grid.children.get(1 + index / 3)).children.get(index % 3);
+                if (!tile.text.equals(labels[index])) throw new AssertionError("tile lost its name: " + type);
+                tile.tap();
+                String doc = activity.resources.documents[index];
+                if (editor.type != type || !doc.equals(editor.label)) {
+                    throw new AssertionError(type + " selected label rather than reminder text: " + editor.label);
+                }
+                if (type == Roster.Template.BREAKFAST) {
+                    RosterEntryBindingProbe.templateDocument(editor.type, editor.label);
+                    System.out.println("Picker-to-editor reminder: " + editor.label);
+                }
+                editor.receipt.finish(2233, Activity.RESULT_CANCELED);
+            }
+            if (editor.commits != 0 || !activity.visible.showing) {
+                throw new AssertionError("Cancelled M220 templates committed or replaced the picker");
+            }
+            picker.close();
+        }
+    }
+
     public static void main(String[] args) {
         Locale.setDefault(Locale.CHINA);
+        templateDocuments();
         surface();
         Activity activity = new Activity();
         Editor editor = new Editor();
@@ -279,7 +311,7 @@ final class R {
     static final class string {
         static final int roster_notice=1, roster_new=2, plan_error=3, roster_calendar_today_date=4;
     }
-    static final class array { static final int roster_templates=1, roster_days=2, roster_art=3; }
+    static final class array { static final int roster_templates=1, roster_days=2, roster_art=3, roster_template_documents=4; }
     static final class drawable { static final int roster_card=4; }
 }
 class Activity {
@@ -312,9 +344,13 @@ final class Resources {
     float density=1;
     Resources getDisplayMetrics() { return this; }
     TypedArray obtainTypedArray(int id) { recycled=false; return new TypedArray(this); }
+    static final String[] DEFAULT_LABELS = $DEFAULT_LABELS, DEFAULT_DOCS = $DEFAULT_DOCS;
+    static final String[] ZH_LABELS = $ZH_LABELS, ZH_DOCS = $ZH_DOCS;
+    String[] labels = ZH_LABELS, documents = ZH_DOCS;
     String[] getStringArray(int id) {
+        if (id == R.array.roster_template_documents) return documents;
         if (id == R.array.roster_days) return new String[]{"周日","周一","周二","周三","周四","周五","周六"};
-        return new String[]{"早安","晚安","早饭","午饭","晚饭","上学","上班","工作","作业","邀约","自定义","生日"};
+        return labels;
     }
 }
 class View {

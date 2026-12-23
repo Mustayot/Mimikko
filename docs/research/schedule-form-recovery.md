@@ -22,11 +22,23 @@ Repeat-only types keep their weekday mode and fixed one-off types keep
 their date mode. Custom keeps an editable title and the existing Sunday-first
 swipe/tap strip while switching between date and repeat. Generic Planner
 reminders keep editable labels and once-only behavior. A previously stored
-fixed-type label is preserved; a new custom input is bounded to 10 UTF-16
-units. An older saved custom label can be kept or edited up to its stored
+fixed-type document is preserved. New preset tasks initialize an independent
+document rather than copying the M220 tile name. The Chinese documents join
+the donor `ScheduleType.getDocResId` through `ScheduleUtils.produceSchedule`
+and resource IDs 0x7f1203a3–0x7f1203ae. The default English strings are
+translations, not recovered English resources. The original Custom also
+had a default document; the maintained Custom keeps blank initial input
+and requires explicit text, bounded to 10 UTF-16 units. An older saved custom label can be kept or edited up to its stored
 width (never above the journal's 1,024-unit limit).
 The nonempty journal label requirement remains. Back and Cancel discard the
 uncommitted form; a destroyed owner does not restore or resubmit the draft.
+
+[provisional] A new Appointment keeps today's date at 11:00, even after
+11:00. This follows the NEW branch of `ScheduleEditActivity.awQ` and its
+`axd` past-date validation. Save rejects that past one-off draft until an
+explicit new date or time is chosen; it does not silently make the
+appointment tomorrow. The local Birthday, generic Planner and weekly
+default paths are unchanged.
 
 [provisional] Validate the future instant for a one-off reminder. A nonexistent
 local clock time is rejected instead of silently shifted. If editing an

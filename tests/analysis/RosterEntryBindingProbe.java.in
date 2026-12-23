@@ -16,7 +16,71 @@ final class RosterEntryBindingProbe {
         assertions++;
     }
 
+    static void templateDocument(Roster.Template type, String body) {
+        Owner app = new Owner();
+        List<Integer> results = new ArrayList<>();
+        RosterTaskPicker.Result callback = (request, result) -> {
+            if (request != RosterTaskReturn.REQUEST) throw new AssertionError("wrong editor result owner");
+            results.add(result);
+        };
+        app.newTask(type, body, RosterTaskReturn.REQUEST, callback);
+        if (!app.scheduleEditor.draft.initialLabel.equals(body) || app.planner.writes != 0) {
+            throw new AssertionError("Picker did not open one uncommitted M221 document");
+        }
+        app.scheduleEditor.dismiss();
+        if (!results.equals(Arrays.asList(0)) || app.planner.writes != 0) {
+            throw new AssertionError("Dismiss wrote the default text");
+        }
+        app.newTask(type, body, RosterTaskReturn.REQUEST, callback);
+        ScheduleEditor editor = app.scheduleEditor;
+        ScheduleDraft.Submit submitted = editor.draft.submit("ignored input", type.week, ZonedDateTime.now());
+        editor.commit.write(submitted, app.planner.tone(null), null);
+        editor.saved = true;
+        editor.dismiss();
+        if (app.planner.writes != 1 || !body.equals(app.planner.lastText) || !results.equals(Arrays.asList(0, -1))) {
+            throw new AssertionError("Explicit save did not preserve the initial fixed document");
+        }
+        Reminder prior = new Reminder(1, 1, Reminder.Kind.EVENT, "Older saved text", submitted.time,
+                Reminder.State.REQUESTED, type, type.week);
+        app.edit(prior.kind, prior, prior.text, prior.due, prior.template, 0, null);
+        if (!app.scheduleEditor.draft.initialLabel.equals(prior.text)) {
+            throw new AssertionError("Opening prior saved text injected a new default");
+        }
+        app.scheduleEditor.dismiss();
+    }
+
+    static void appointmentDoesNotRollTomorrow() {
+        Owner app = new Owner();
+        ZonedDateTime now = java.time.LocalDate.of(2026, 12, 23)
+                .atTime(12, 15).atZone(ZoneId.systemDefault());
+        app.newTaskClock = now;
+        app.newTask(Roster.Template.DATE, "Fixture appointment", RosterTaskReturn.REQUEST, (r, code) -> {});
+        ScheduleEditor editor = app.scheduleEditor;
+        if (!editor.draft.date().equals(now.toLocalDate())
+                || !editor.draft.time().equals(java.time.LocalTime.of(11, 0))) {
+            throw new AssertionError("Appointment silently rolled to a later day");
+        }
+        try {
+            editor.draft.submit("unused", 0, now);
+            throw new AssertionError("Past Appointment could be saved");
+        } catch (ScheduleDraft.Invalid blocked) {
+            if (blocked.problem != ScheduleDraft.Problem.PAST || app.planner.writes != 0) {
+                throw new AssertionError("Past Appointment did not block the journal write");
+            }
+        }
+        editor.draft.setDate(now.toLocalDate().plusDays(1));
+        ScheduleDraft.Submit selected = editor.draft.submit("unused", 0, now);
+        editor.commit.write(selected, app.planner.tone(null), null);
+        if (app.planner.writes != 1 || selected.time != now.toLocalDate().plusDays(1)
+                .atTime(11, 0).atZone(now.getZone()).toInstant().toEpochMilli()) {
+            throw new AssertionError("Only the explicitly chosen tomorrow should save");
+        }
+        editor.dismiss();
+        System.out.println("Past Appointment stays today; explicit tomorrow saves once");
+    }
+
     public static void main(String[] args) {
+        appointmentDoesNotRollTomorrow();
         Owner app = new Owner();
         List<Integer> requests = new ArrayList<>(), results = new ArrayList<>();
         RosterTaskPicker.Result receiver = (request, result) -> {
@@ -64,6 +128,7 @@ final class RosterEntryBindingProbe {
         private static final int[] TYPES = {1, 2, 3, 4};
         static final int RESULT_OK = -1, RESULT_CANCELED = 0;
         final Planner planner = new Planner();
+        ZonedDateTime newTaskClock;
         ScheduleEditor scheduleEditor;
 $OWNER
     }
@@ -73,12 +138,14 @@ final class ScheduleEditor {
     interface Commit { void write(ScheduleDraft.Submit selected, AlarmTone tone, String uri); }
     final ScheduleDraft draft;
     final boolean reopening;
+    final Commit commit;
     boolean open, saved;
     Consumer<ScheduleEditor> dismissed;
     ScheduleEditor(RosterEntryBindingProbe.Owner owner, int label, ScheduleDraft draft,
             AlarmTone tone, boolean reopening, Commit commit) {
         this.draft = draft;
         this.reopening = reopening;
+        this.commit = commit;
     }
     void open() { open = true; }
     void setOnDismissListener(Consumer<ScheduleEditor> owner) { dismissed = owner; }
@@ -88,11 +155,12 @@ final class ScheduleEditor {
 }
 final class Planner {
     int writes;
+    String lastText;
     boolean unavailable;
     AlarmTone tone(Reminder current) {
         if (unavailable) throw new IllegalStateException();
         return AlarmTone.restore(-1, null, "org.fixture");
     }
     void saveWithTone(Reminder current, Reminder.Kind kind, Roster.Template type, String label,
-            long time, int weekdays, AlarmTone tone, String grant) { writes++; }
+            long time, int weekdays, AlarmTone tone, String grant) { writes++; lastText = label; }
 }

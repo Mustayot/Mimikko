@@ -54,6 +54,21 @@
         <item>自定义</item>
         <item>生日</item>
     </string-array>
+    <!-- M221 document text is independent of the M220 tile labels; Custom stays user-entered. -->
+    <string-array name="roster_template_documents">
+        <item>阁下早安哦</item>
+        <item>阁下晚安哦</item>
+        <item>阁下该去吃早饭了</item>
+        <item>阁下该去吃午饭了</item>
+        <item>阁下该去吃晚饭了</item>
+        <item>阁下该去上学了</item>
+        <item>阁下该去上班了</item>
+        <item>阁下该去工作了</item>
+        <item>阁下该去写作业了</item>
+        <item>阁下等下有邀约哦</item>
+        <item></item>
+        <item>今天是重要的人的生日哦</item>
+    </string-array>
     <string name="roster_marked_day">%1$s，有日程</string>
     <string name="roster_delete_task">删除任务 %1$s</string>
     <string name="roster_show_actions">显示任务操作</string>

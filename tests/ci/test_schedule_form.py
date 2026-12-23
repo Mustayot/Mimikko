@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -53,7 +54,14 @@ class ScheduleFormTest(unittest.TestCase):
             compiled = subprocess.run(compiler + ["-source", "8", "-target", "8", "-Xlint:-options",
                                       "-d", d, probe] + actual, capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
-            exercised = subprocess.run(["java", "-cp", d, "org.mimikko.launcher.planner.ScheduleFormProbe"],
+            imported = []
+            for locale in ("values", "values-zh-rCN"):
+                xml = ET.parse(ROOT / "app/src/main/res" / locale / "roster.xml")
+                items = xml.findall("./string-array[@name='roster_template_documents']/item")
+                self.assertEqual(len(items), 12)
+                self.assertTrue(items[2].text)
+                imported.append(items[2].text)
+            exercised = subprocess.run(["java", "-cp", d, "org.mimikko.launcher.planner.ScheduleFormProbe", *imported],
                                        capture_output=True, text=True)
             self.assertEqual(exercised.returncode, 0, exercised.stderr)
             self.assertIn("Schedule editor:", exercised.stdout)

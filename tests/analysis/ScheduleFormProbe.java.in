@@ -203,6 +203,24 @@ $HANDLERS
 
     public static void main(String[] args) {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        for (String doc : args) {
+            Form canceledDocument = new Form(Roster.Template.BREAKFAST, doc);
+            canceledDocument.renderTitle();
+            check(doc.equals(canceledDocument.previewTitle.text) && canceledDocument.writes == 0,
+                    "template document did not render in the actual M221 preview");
+            canceledDocument.dismiss();
+            check(!canceledDocument.saveConfirmed && canceledDocument.writes == 0,
+                    "dismiss of a preset document wrote or acknowledged a save");
+
+            Form acceptedDocument = new Form(Roster.Template.BREAKFAST, doc);
+            acceptedDocument.week.mask = Recurrence.EVERY_DAY;
+            acceptedDocument.renderTitle();
+            acceptedDocument.save();
+            acceptedDocument.save();
+            acceptedDocument.drain();
+            check(acceptedDocument.writes == 1 && doc.equals(acceptedDocument.stored.label)
+                    && acceptedDocument.saveConfirmed, "actual M221 Save did not commit the preview document once");
+        }
         String saved = "修订后的提醒标题很长🚲明天取快递";
         Form reopened = new Form(Roster.Template.CUSTOM, saved);
         reopened.placeReopenedTitleCaret(true);

@@ -1,9 +1,28 @@
 <org.mimikko.launcher.discover.DailyPostcardCard xmlns:android="http://schemas.android.com/apk/res/android"
-    style="@style/ServiceLabel"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:focusable="true"
-    android:minHeight="48dp"
-    android:background="@drawable/service_surface"
-    android:padding="12dp"
-    android:textSize="16sp" />
+    android:minHeight="48dp">
+
+    <TextView
+        android:id="@+id/service_daily_front"
+        style="@style/ServiceLabel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/service_surface"
+        android:importantForAccessibility="no"
+        android:padding="12dp"
+        android:text="@string/service_daily_cover"
+        android:textSize="16sp" />
+
+    <TextView
+        android:id="@+id/service_daily_back"
+        style="@style/ServiceLabel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/service_surface"
+        android:importantForAccessibility="no"
+        android:padding="12dp"
+        android:textSize="16sp"
+        android:visibility="invisible" />
+</org.mimikko.launcher.discover.DailyPostcardCard>

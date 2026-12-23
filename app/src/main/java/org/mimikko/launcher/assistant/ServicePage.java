@@ -34,6 +34,7 @@ import org.mimikko.launcher.planner.PlannerActivity;
 
 import java.util.EnumSet;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /** L3 servicepage/a and ServicePageImpl. Provider views are private to this Home binding. */
 final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
@@ -120,14 +121,14 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
                     () -> editorOwnerReady() && !launcher.isWorkspaceLocked());
             return new Holder(panel);
         }
-        TextView tile = (TextView) inflater.inflate(type == Card.DAILY.type
+        View tile = inflater.inflate(type == Card.DAILY.type
                 ? R.layout.service_daily_card : R.layout.service_quick, parent, false);
         if (type == CUSTOM) {
             int inset = dp(tile, 8);
             tile.setPadding(0, inset, 0, inset);
-            tile.setMinHeight(dp(tile, 48));
+            tile.setMinimumHeight(dp(tile, 48));
             tile.getLayoutParams().height = ViewGroup.LayoutParams.WRAP_CONTENT;
-            tile.setText(R.string.service_grid_custom);
+            ((TextView) tile).setText(R.string.service_grid_custom);
             tile.setFocusable(true);
         } else if (type == Card.DAILY.type) {
             // hz.xml front image: StaticRatioRoundImageView truncates width * 0.48.
@@ -232,27 +233,33 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
             bindUserActions(holder);
             return;
         }
-        TextView tile = (TextView) holder.itemView;
+        View tile = holder.itemView;
         String title = launcher.getString(label(card));
-        if (originalArt) {
-            // Same row type is reused across subtypes; always replace the previous mark.
-            tile.setCompoundDrawablesRelativeWithIntrinsicBounds(quickIcon(card), 0, 0, 0);
-        }
         boolean schedule = card == Card.SCHEDULE;
         boolean nativeEntry = schedule || card == Card.BANGUMI || card == Card.WALLPAPER
                 || card == Card.NEWS;
         DailyPostcardCard daily = card == Card.DAILY ? (DailyPostcardCard) tile : null;
-        if (daily != null) daily.reset();
-        else tile.setText(schedule ? launcher.getString(R.string.service_grid_local, title)
-                : nativeEntry ? title : launcher.getString(R.string.service_grid_blocked, title));
+        if (daily == null) {
+            TextView button = (TextView) tile;
+            if (originalArt) {
+                // Same row type is reused across subtypes; always replace the previous mark.
+                button.setCompoundDrawablesRelativeWithIntrinsicBounds(quickIcon(card), 0, 0, 0);
+            }
+            button.setText(schedule ? launcher.getString(R.string.service_grid_local, title)
+                    : nativeEntry ? title : launcher.getString(R.string.service_grid_blocked, title));
+        }
         Object binding = new Object();
         holder.quickBinding = binding;
-        tile.setOnClickListener(v -> {
+        BooleanSupplier owns = () -> {
             int current = holder.getAdapterPosition();
-            if (holder.quickBinding != binding || current == RecyclerView.NO_POSITION
-                    || cardAt(current) != card || !editorOwnerReady() || editor != null
-                    || !controls.hasWindowFocus() || launcher.isWorkspaceLocked()
-                    || !v.isAttachedToWindow() || !v.isShown()) return;
+            return holder.quickBinding == binding && current != RecyclerView.NO_POSITION
+                    && cardAt(current) == card && editorOwnerReady() && editor == null
+                    && controls.hasWindowFocus() && !launcher.isWorkspaceLocked()
+                    && tile.isAttachedToWindow() && tile.isShown();
+        };
+        if (daily != null) daily.bind(owns);
+        tile.setOnClickListener(v -> {
+            if (v != tile || !owns.getAsBoolean()) return;
             if (daily != null) {
                 if (!daily.activate(launcher)) {
                     Toast.makeText(launcher, R.string.service_daily_unavailable,
@@ -293,7 +300,7 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         holder.userBinding = null;
         holder.customBinding = null;
         if (holder.itemView instanceof DailyPostcardCard) {
-            ((DailyPostcardCard) holder.itemView).reset();
+            ((DailyPostcardCard) holder.itemView).unbind();
         }
         super.onViewRecycled(holder);
     }

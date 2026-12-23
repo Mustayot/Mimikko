@@ -289,27 +289,46 @@ the [presenter](../../reference/source/com/mimikko/mimikkoui/information_feature
 Only a resolved article ID opens M242. The presenter compares Shanghai civil
 days on refresh and flips old backs to the front.
 
+The [daily layout](../../archived/decoded/res/layout/hz.xml) sets
+`ho=aeb` (value 1 in [attrs](../../archived/decoded/res/values/attrs.xml)):
+[EasyFlipView](../../reference/source/com/mimikko/mimikkoui/information_feature/widgets/EasyFlipView.java)
+selects the vertical animator pair, overrides rotation duration to 400 ms
+and changes visibility at half. [Incoming d](../../archived/decoded/res/animator/d.xml)
+rotates from −180° to 0°, [outgoing e](../../archived/decoded/res/animator/e.xml)
+from 0° to +180°, both on X with camera distance 8000 × density.
+These are static inputs, not measured motion on 2.7.6.
+
 [Provisional] From **Services → Daily share**, tap the front to reveal
-today's existing offline-edition passage. Tap the revealed card to read that
-exact passage in a private Activity above the same Services task. Returning
-on the same day keeps a still-bound card revealed; rebind/recycle resets it.
-A later Shanghai day clears the old face on focus or attach. If the day
-changes with Services still visible, a tap reveals the new passage without
-opening the previous one. An open reader does not change at midnight;
-toolbar and system Back return to the calling task. No card-state write.
+today's existing offline-edition passage. The two maintained text faces
+turn on X and switch visibility at mid-turn; a further tap opens the reader
+only after that same back face has settled. A physical tap must also
+start on an already settled face and finish on that same bound face and
+civil day. A touch starting on the turning card leaves the outer list free
+to scroll. A parent CANCEL or changed owner leaves no click to deliver
+later. A valid physical release performs its click once before a later
+face can receive it; keyboard and accessibility still use their normal
+click action. Reduced motion reveals the back without animation. A covered,
+detached, recycled, or no-longer-current
+Services row retires the unfinished turn, and a date rollover cannot
+publish yesterday's passage. Returning from the reader on the same day
+keeps the still-bound settled card revealed. The later Shanghai day clears
+the old face on focus or the next tap. An open reader does not change at
+midnight; toolbar and system Back return to the calling task. No card-state
+write.
 
 The reader labels the offline source and requires a separate explicit text
 Share action. It offers only the displayed existing passage through Android's
-chooser; reveal, open, cancel, resume or Back do not share. Original articles,
-character covers, flip animation, web reader, share experience and backend
-remain missing. No new passage, permission, media or account access.
+chooser; reveal, open, cancel, resume or Back do not share. The local text
+faces are not the original character covers, and original articles, the
+web reader, share experience and backend remain missing. No new passage,
+permission, media or account access.
 
 [Verified, host] The [P9 probe](../../tests/ci/test_my_assistant_entry.py) uses
 the real binding, card, catalog, reader and share callbacks with clock and
 Android doubles. The predecessor failed the first-reveal control. The probe
-covers both presentation profiles, denied launch, stale/recycled rows,
-Shanghai midnight, exactly selected passage, owner close/reopen, Back and
-chooser failure/return/one payload. Installed Android task behavior, focus,
+covers both presentation profiles, exact axis and crossover, repeated taps
+before settlement, focus/page/holder retirement, reduced motion, denied launch,
+Shanghai midnight, exact selection, return and explicit chooser behavior. Installed Android task behavior, focus,
 layout, chooser delivery and paired official 2.7.6 are **NOT_RUN**.
 
 ### Open and search the local News Center (P9.2-0 → M245/M247/M246)

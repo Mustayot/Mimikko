@@ -603,7 +603,7 @@ public final class DesktopTools extends Activity {
         new Handler(LauncherModel.getWorkerLooper()).post(() -> {
             DesktopStore.Preview preview;
             try {
-                preview = new DesktopStore(this).scan(plan.desired.sections);
+                preview = new DesktopStore(this).previewRestore(plan.desired);
             } catch (IOException | RuntimeException unavailable) {
                 preview = null;
             }

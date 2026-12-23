@@ -28,6 +28,7 @@ final class DrawerBatchModesProbe {
     }
     static final class Workspace {
         final CellLayout page = new CellLayout(), companion = new CellLayout(), service = new CellLayout();
+        final CellLayout typedCompanion = new CellLayout();
         final Home home;
         CellLayout rebound;
         boolean aliasCurrentIndex, switching, inTransition, activeTouch;
@@ -35,11 +36,16 @@ final class DrawerBatchModesProbe {
         Workspace(Home home) {
             this.home = home;
             page.parent = this; companion.parent = this; service.parent = this;
+            typedCompanion.parent = this;
         }
         CellLayout getScreenWithId(long id) {
             if (id == 7) return page;
             if (id == HomePages.COMPANION) return rebound == null ? companion : rebound;
             if (id == HomePages.SERVICE) return service;
+            if (id == CompanionPageTopology.COMPANION) {
+                return home.mBoundCompanionTopology == null || home.mBoundCompanionTopology.present
+                        ? typedCompanion : null;
+            }
             return null;
         }
         int getCurrentPage() { return 0; }
@@ -64,10 +70,13 @@ final class DrawerBatchModesProbe {
     static final class OptionalCompanionStore {
         record State(boolean present) {}
     }
+    record BindOwner(boolean active) {}
     static final class Home {
         final Workspace mWorkspace = new Workspace(this), workspace = mWorkspace;
         Companion mHomeCompanion = new Companion();
         OptionalCompanionStore.State mCompanionMembership = new OptionalCompanionStore.State(true);
+        CompanionPageTopology.Snapshot mBoundCompanionTopology;
+        BindOwner mCompanionBindOwner;
         final Controller mAllAppsController = new Controller(),
                 mDragController = new Controller(), mAccessibilityDelegate = new Controller();
         boolean mHomeResumed = true, drawerVisible = true, workspaceLocked;
@@ -295,7 +304,25 @@ $BATCH
         check(app.home.drawerBatchScreen() < 0, "Parked structural screen still requires its exact pager child");
         app.home.workspace.aliasCurrentIndex = false;
         app.home.mCompanionMembership = new OptionalCompanionStore.State(true);
+        app.home.current = CompanionPageTopology.COMPANION;
+        check(app.home.drawerBatchScreen() == CompanionPageTopology.COMPANION,
+                "Historical numeric 1000 without a typed marker remains an ordinary page");
+        app.home.mBoundCompanionTopology = CompanionPageTopology.Snapshot.fromRecord(
+                1, true, 0, 0, List.of(0L, 7L, CompanionPageTopology.COMPANION));
+        app.home.mCompanionBindOwner = new BindOwner(true);
         app.home.mHomeCompanion = original;
+        check(app.home.drawerBatchScreen() < 0, "Typed Companion rejects an ordinary underlay");
+        original.parent = app.home.workspace.typedCompanion;
+        check(app.home.drawerBatchScreen() == CompanionPageTopology.COMPANION,
+                "Present typed Companion owns its exact bound underlay");
+        app.home.mBoundCompanionTopology = CompanionPageTopology.Snapshot.fromRecord(
+                2, false, 0, 0, List.of(0L, 7L, CompanionPageTopology.COMPANION));
+        check(app.home.drawerBatchScreen() < 0, "A parked typed page is not a placement destination");
+        app.home.current = HomePages.COMPANION;
+        check(app.home.drawerBatchScreen() == HomePages.COMPANION,
+                "Parking the typed Companion does not hide structural Home");
+        app.home.mBoundCompanionTopology = null;
+        app.home.mCompanionBindOwner = null;
         app.home.mHomeCompanion.parent = app.home.workspace.companion;
         app.home.workspace.aliasCurrentIndex = true;
         app.open(true);

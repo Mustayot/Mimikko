@@ -21,8 +21,9 @@ class ExistingWidgetReconnectTest(unittest.TestCase):
         patch = (ROOT / "app/launcher3.patch").read_text()
         writer = next(part for part in patch.split("diff --git ")
                       if part.startswith("a/src/com/android/launcher3/model/ModelWriter.java "))
-        native = "\n".join(line[1:] for line in writer.splitlines()
-                           if line.startswith("+") and not line.startswith("+++"))
+        # Keep the closing brace shared with pinned Launcher3, not just newly added lines.
+        hunk, = (part for part in writer.split("\n@@ ") if "+    public void rebindHostedWidget(" in part)
+        native = "\n".join(line[1:] for line in hunk.splitlines()[1:] if line.startswith(("+", " ")))
         methods = "\n".join(method(source, sig) for sig in (
             "static boolean handles(", "private boolean requestConsent(", "void result(",
             "static Intent snapshotResult(", "void configurePending(",

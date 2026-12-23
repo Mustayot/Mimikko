@@ -7,7 +7,6 @@ public final class ClassicHomeSwipeFrameProbe {
         if (!valid) throw new AssertionError(reason);
         checks++;
     }
-    static final class HomePages { static final long COMPANION = 0; }
     static final class ClassicReadiness {
         static final class Snapshot {
             boolean prepared=true;
@@ -50,6 +49,8 @@ public final class ClassicHomeSwipeFrameProbe {
         // CELL
     }
     static final class Launcher {
+        long roleScreen;
+        long companionScreenId() { return roleScreen; }
         boolean apps, transitioning, locked, dragging, accessibleDrag, popup;
         final AllApps mAllAppsController = new AllApps();
         final class AllApps { boolean isTransitioning() { return transitioning; } }
@@ -70,6 +71,7 @@ public final class ClassicHomeSwipeFrameProbe {
         boolean mIsSwitchingState, moving, freeScroll, reordering;
         int scroll=480, offset=20, viewport=400;
         int current=1, next=1;
+        long physicalRoleScreen;
         final float[] mPageTranslation={0,0}, mPageAlpha={1,1};
         final Launcher mLauncher;
         final HashMap<Long,CellLayout> mWorkspaceScreens = new HashMap<>();
@@ -84,7 +86,7 @@ public final class ClassicHomeSwipeFrameProbe {
         int getScrollX() { return scroll; }
         int getCurrentPage() { return current; }
         int getNextPage() { return next; }
-        long getScreenIdForPageIndex(int index) { return index==1 ? HomePages.COMPANION : 3; }
+        long getScreenIdForPageIndex(int index) { return index==1 ? physicalRoleScreen : 3; }
         boolean isSwitchingState() { return mIsSwitchingState; }
         // WORKSPACE
     }
@@ -128,11 +130,14 @@ public final class ClassicHomeSwipeFrameProbe {
             }
             boolean current() { return window.getAsBoolean(); }
         }
-        HomeCompanion() {
+        HomeCompanion() { this(0L); }
+        HomeCompanion(long id) {
+            launcher.roleScreen=id;
+            workspace.physicalRoleScreen=id;
             parent=page;
             page.mUnderlay=this;
             page.parent=workspace;
-            workspace.mWorkspaceScreens.put(HomePages.COMPANION, page);
+            workspace.mWorkspaceScreens.put(id, page);
             admit();
         }
         void admit() {
@@ -172,8 +177,8 @@ public final class ClassicHomeSwipeFrameProbe {
         // HOME
     }
 
-    static void normalSwipeAndReturn() {
-        HomeCompanion home=new HomeCompanion();
+    static void normalSwipeAndReturn(long roleScreen) {
+        HomeCompanion home=new HomeCompanion(roleScreen);
         HomeCompanion.ClassicAttachment owner=home.classic;
         View frame=owner.view();
         home.freshFrame();
@@ -304,7 +309,9 @@ public final class ClassicHomeSwipeFrameProbe {
         expireBeforeFirstSwipe();
         retireAfterDeliberatePause();
         retireOutsideTheActualPauseCallback();
-        normalSwipeAndReturn();
+        normalSwipeAndReturn(0L);
+        normalSwipeAndReturn(1000L);
+        cover(h -> h.launcher.roleScreen=1000L, "retired role page kept the legacy frame");
         unwitnessedAndNoTouch();
         synchronousRetirement();
         cover(h -> h.onWindowFocusChanged(false), "covered Home held stale frame");

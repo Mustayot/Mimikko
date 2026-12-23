@@ -1,0 +1,221 @@
+package com.android.launcher3;
+
+import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteException;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import static com.android.launcher3.DesktopSnapshot.BOTH;
+import static com.android.launcher3.DesktopSnapshot.DOCK;
+import static com.android.launcher3.DesktopSnapshot.HOME;
+import static com.android.launcher3.DesktopSnapshot.SETTINGS;
+
+public final class DesktopBackupTopologyProbe {
+    private static final long ROLE = 1000;
+    private static final boolean REAL_ADAPTER = Boolean.getBoolean("test.real.companion.adapter");
+    private static final String MARKER = "desktop_companion_topology_v1";
+    private static final String FULL = "legacy-both.mmd", PART = "legacy-home.mmd";
+
+    private static void check(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
+
+    // The real integration supplies the topology package's validated transaction reader.
+    // This host peer reads only the synthetic topology record and ranks in the same real
+    // SQLite transaction; it does not add production membership classes to this lane.
+    private static DesktopStore.BackupTopology readTopology(SQLiteDatabase db) throws IOException {
+        check(db.inTransaction(), "rank, marker, and favorite reads must share one transaction");
+        try (Cursor table = db.rawQuery("SELECT type FROM sqlite_master WHERE name=?",
+                new String[]{MARKER})) {
+            if (!table.moveToFirst()) return null;
+            if (!"table".equals(table.getString(0))) throw new IOException("bad marker object");
+        }
+        long revision;
+        try (Cursor row = db.rawQuery("SELECT id,revision,present FROM " + MARKER, null)) {
+            if (!row.moveToFirst() || row.getLong(0) != 1 || row.isNull(1)
+                    || row.getLong(2) < 0 || row.getLong(2) > 1) {
+                throw new IOException("bad marker row");
+            }
+            revision = row.getLong(1);
+            if (row.moveToNext()) throw new IOException("duplicate marker");
+        }
+        List<Long> ranks = new ArrayList<>();
+        boolean roleFound = false;
+        try (Cursor c = db.rawQuery("SELECT _id FROM workspaceScreens ORDER BY screenRank,_id", null)) {
+            while (c.moveToNext()) {
+                long id = c.getLong(0);
+                if (id == ROLE) roleFound = true;
+                else if (id != 0) ranks.add(id);
+            }
+        }
+        if (!roleFound) throw new IOException("missing typed role rank");
+        ranks.add(0,0L);
+        return new DesktopStore.BackupTopology(ROLE, revision, ranks);
+    }
+
+    private static DesktopSnapshot read(String source) throws IOException {
+        return DesktopSnapshot.read(new ByteArrayInputStream(Files.readAllBytes(Paths.get(source))));
+    }
+
+    private static DesktopSnapshot moved(String name, int ordinal) throws IOException {
+        DesktopSnapshot desired = new DesktopSnapshot(204, false);
+        desired.add(new DesktopSnapshot.Spot(name + "/Main", ordinal, ordinal == DOCK ? 1 : 0, 0));
+        return desired;
+    }
+
+    private static void denied(String why, Change next) throws IOException {
+        try {
+            next.run();
+            throw new AssertionError("unexpected write/review: " + why);
+        } catch (IOException expected) {
+            if (!expected.getMessage().contains(why)) throw expected;
+        }
+    }
+
+    private static long screen(SQLiteDatabase db, long id) {
+        try (Cursor c = db.rawQuery("SELECT screen FROM favorites WHERE _id=?",
+                new String[]{String.valueOf(id)})) {
+            check(c.moveToFirst(), "missing item");
+            return c.getLong(0);
+        }
+    }
+
+    private interface Change { void run() throws IOException; }
+
+    public static void main(String[] args) throws Exception {
+        SQLiteDatabase db = new SQLiteDatabase();
+        try {
+            Context context = new Context(db);
+            DesktopStore store = new DesktopStore(context, REAL_ADAPTER
+                    ? CompanionBackupTopology::readVerified : DesktopBackupTopologyProbe::readTopology);
+            switch (args[0]) {
+                case "legacy-capture":
+                    check(store.scan(HOME).pages.equals(Arrays.asList(0L,8L,13L)), "legacy ranks");
+                    Files.write(Paths.get(FULL), new DesktopStore(context).scan(BOTH).local.encode());
+                    Files.write(Paths.get(PART), store.scan(HOME).local.encode());
+                    check(Files.readAllBytes(Paths.get(FULL))[3] == 1
+                            && Files.readAllBytes(Paths.get(PART))[3] == 2, "changed historic versions");
+                    break;
+                case "typed-capture":
+                    DesktopStore.Preview before = store.scan(BOTH);
+                    check(before.pages.equals(Arrays.asList(0L,8L,13L)), "typed role shifted old ranks");
+                    check(before.matches.size() == 3 && before.local.needsWidgets,
+                            "parked role was included or ordinary widget lost");
+                    check(Arrays.equals(before.local.encode(), Files.readAllBytes(Paths.get(FULL)))
+                            && Arrays.equals(store.scan(HOME).local.encode(),
+                                    Files.readAllBytes(Paths.get(PART))), "typed capture changed wire bytes");
+                    break;
+                case "cold-restore-v1":
+                case "cold-restore-v2":
+                    DesktopSnapshot source = read("cold-restore-v1".equals(args[0]) ? FULL : PART);
+                    store.apply(source, store.previewRestore(source));
+                    check(screen(db, 1) == 8 && screen(db, 2) == 13 && screen(db, 3) == 2,
+                            "old ordinal did not restore to the correct ordinary screen");
+                    check(screen(db, 30) == ROLE && screen(db, 31) == ROLE && screen(db, 32) == ROLE,
+                            "typed role rows touched");
+                    break;
+                case "legacy-numeric-1000":
+                    DesktopSnapshot old = store.scan(BOTH).local;
+                    check(store.scan(HOME).pages.equals(Arrays.asList(0L,1000L,13L)),
+                            "untyped 1000 was not treated as ordinary");
+                    db.execSQL("UPDATE favorites SET screen=13,cellX=3,cellY=3 WHERE _id=1");
+                    store.apply(old, store.previewRestore(old));
+                    check(screen(db,1) == ROLE, "untyped 1000 couldn't be restored");
+                    break;
+                case "legacy-missing-fallback":
+                    DesktopSnapshot unfound = moved("alpha", 7);
+                    store.apply(unfound, store.previewRestore(unfound));
+                    check(screen(db,1) == ROLE, "explicit legacy vacancy fallback changed");
+                    break;
+                case "parked-widget-not-exported":
+                    check(!store.scan(HOME).local.needsWidgets, "parked widget appeared in advice");
+                    break;
+                case "same-snapshot":
+                    DesktopStore consistent = new DesktopStore(context, connection -> {
+                        DesktopStore.BackupTopology topology = readTopology(connection);
+                        SQLiteDatabase concurrent = new SQLiteDatabase();
+                        try {
+                            concurrent.execSQL("UPDATE favorites SET screen=13 WHERE _id=1");
+                            throw new AssertionError("a separate writer entered the backup transaction");
+                        } catch (SQLiteException expected) {
+                            return topology;
+                        } finally {
+                            concurrent.close();
+                        }
+                    });
+                    DesktopStore.Preview coherent = consistent.scan(HOME);
+                    DesktopSnapshot.Spot alpha = new DesktopSnapshot.Spot("alpha/Main", 0, 0, 0);
+                    check(coherent.local.spots.get(alpha.fingerprint).page == 1 && screen(db,1) == 8,
+                            "ranks and the included favorite came from different snapshots");
+                    break;
+                case "invalid-projection":
+                    for (List<Long> order : Arrays.asList(Arrays.asList(0L,8L,1000L),
+                            Arrays.asList(0L,8L,8L), Arrays.asList(8L,0L,13L))) {
+                        DesktopStore untrusted = new DesktopStore(context,
+                                connection -> new DesktopStore.BackupTopology(ROLE,1,order));
+                        denied("Invalid desktop backup topology", () -> untrusted.scan(HOME));
+                    }
+                    break;
+                case "typed-missing":
+                    DesktopSnapshot ambiguous = moved("alpha", 7);
+                    denied("no longer available", () -> store.previewRestore(ambiguous));
+                    denied("no longer available", () -> store.apply(ambiguous, store.scan(BOTH)));
+                    check(store.previewRestore(moved("missing", 7)).matches.size() == 3,
+                            "an unmatched pin must not fabricate a destination");
+                    break;
+                case "typed-stale":
+                    DesktopSnapshot desired = moved("alpha", 2);
+                    DesktopStore.Preview prior = store.previewRestore(desired);
+                    db.execSQL("UPDATE " + MARKER + " SET revision=revision+1,present=1");
+                    denied("Reopen preview", () -> store.apply(desired, prior));
+                    DesktopStore.Preview beforeReorder = store.previewRestore(desired);
+                    db.execSQL("UPDATE workspaceScreens SET screenRank=CASE _id WHEN 8 THEN 3 ELSE 2 END"
+                            + " WHERE _id IN (8,13)");
+                    denied("Reopen preview", () -> store.apply(desired, beforeReorder));
+                    db.execSQL("UPDATE workspaceScreens SET screenRank=CASE _id WHEN 8 THEN 2 ELSE 3 END"
+                            + " WHERE _id IN (8,13)");
+                    break;
+                case "typed-rollback":
+                    DesktopSnapshot original = read(FULL);
+                    try {
+                        store.apply(original, store.previewRestore(original));
+                        throw new AssertionError("refused second pin did not roll back first");
+                    } catch (SQLiteException expected) {}
+                    break;
+                case "malformed-vs-settings":
+                    denied(REAL_ADAPTER ? "Companion topology" : "bad marker row", () -> store.scan(HOME));
+                    DesktopSnapshot settings = new DesktopSnapshot(204,false).select(SETTINGS);
+                    store.apply(settings, store.previewRestore(settings));
+                    check(store.scan(SETTINGS).local.flags == 204, "unrelated settings could not restore");
+                    break;
+                case "typed-refuse-role-allocator":
+                    DesktopSnapshot dock = moved("dock", DOCK);
+                    try {
+                        store.apply(dock, store.previewRestore(dock));
+                        throw new AssertionError("overflow used the claimed role ID");
+                    } catch (IllegalStateException expected) {
+                        check("Not an ordinary screen".equals(expected.getMessage()), "other failure");
+                    }
+                    break;
+                case "typed-ordinary-allocator":
+                    DesktopSnapshot next = moved("dock", DOCK);
+                    store.apply(next, store.previewRestore(next));
+                    check(screen(db,3) == 1001, "ordinary overflow not allowed");
+                    break;
+                default:
+                    throw new AssertionError(args[0]);
+            }
+            System.out.println(args[0] + " PASS");
+        } finally {
+            db.close();
+        }
+    }
+}

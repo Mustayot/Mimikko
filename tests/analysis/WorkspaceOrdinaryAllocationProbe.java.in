@@ -1,0 +1,66 @@
+package com.android.launcher3;
+
+import java.util.*;
+
+final class WorkspaceOrdinaryAllocationProbe {
+    static final class CompanionTopologyRuntime {
+        static final class Binding {
+            final List<Long> order;
+            Binding(List<Long> order) { this.order = List.copyOf(order); }
+            boolean matchesOrder(List<Long> other) { return order.equals(other); }
+        }
+        // PLACEMENT_ORDER
+    }
+
+    static final class ItemInfo { long container = -100, screenId = 999; }
+    static final class BgDataModel { final List<ItemInfo> itemsIdMap = List.of(new ItemInfo()); }
+    static final class LauncherAppState {
+        LauncherAppState getContext() { return this; }
+        LauncherAppState getContentResolver() { return this; }
+    }
+    static final class LauncherSettings {
+        static final class Favorites { static final int CONTAINER_DESKTOP = -100; }
+        static final class Settings {
+            static final int METHOD_NEW_SCREEN_ID = 1, EXTRA_VALUE = 2;
+            static Settings call(LauncherAppState provider, int method) { return new Settings(); }
+            long getLong(int key) { return new CompanionScreenReservation().next(999); }
+        }
+    }
+    static final class LongSparseArray<T> extends HashMap<Long,T> {}
+    record Pair<A,B>(A first, B second) {
+        static <A,B> Pair<A,B> create(A a, B b) { return new Pair<>(a,b); }
+    }
+    // A one-cell page. A native run uses the actual traversal, full-page fallback and allocation.
+    boolean findNextAvailableIconSpaceInScreen(LauncherAppState app, ArrayList<ItemInfo> rows,
+            int[] xy, int width, int height) { return rows == null || rows.isEmpty(); }
+    // FIND_SPACE
+
+    static void updateScreens(Object context, ArrayList<Long> requested, ArrayList<Long> allowed) {
+        for (long id : WorkspaceOrderProjection.resolve(requested, List.of(0L,999L), allowed))
+            System.out.println("rank " + id);
+    }
+
+    void ordinary() {
+        Object context = new Object();
+        var durableScreens = new ArrayList<>(List.of(0L,999L));
+        CompanionTopologyRuntime.Binding binding = null;
+        // SELECT_ORDER
+        var addedWorkspaceScreensFinal = new ArrayList<Long>();
+        var result = findSpaceForItem(new LauncherAppState(), new BgDataModel(), workspaceScreens,
+                addedWorkspaceScreensFinal, 1, 1);
+        System.out.println("favorite " + result.first);
+        // PUBLISH_ORDER
+    }
+
+    public static void main(String[] args) {
+        new WorkspaceOrdinaryAllocationProbe().ordinary();
+        var parked = new ArrayList<>(List.of(0L,1000L,999L));
+        var owner = new CompanionTopologyRuntime.Binding(parked);
+        var ordinary = CompanionTopologyRuntime.ordinaryPlacementOrder(owner, parked);
+        if (!ordinary.equals(List.of(0L,999L))) throw new AssertionError("parked role in placement");
+        ordinary.add(1001L);
+        if (!parked.equals(List.of(0L,1000L,999L))) throw new AssertionError("mutated durable ranks");
+        if (CompanionTopologyRuntime.ordinaryPlacementOrder(owner, ordinary) != null)
+            throw new AssertionError("accepted mismatched typed snapshot");
+    }
+}

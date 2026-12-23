@@ -5,6 +5,13 @@ import android.view.View;
 
 final class LauncherCompanionRegistrationProbe {
     static class HomePages { static final long COMPANION = 0; }
+    static class CompanionPageTopology {
+        static final long COMPANION = 1000;
+        static class Snapshot { boolean present; }
+    }
+    static class CompanionTopologyRuntime {
+        static class Binding { boolean active() { return false; } }
+    }
 
     static class OptionalCompanionStore {
         static State current = new State(0, true);
@@ -95,6 +102,11 @@ final class LauncherCompanionRegistrationProbe {
 
     Callbacks mLauncherCallbacks;
     HomeCompanion mHomeCompanion;
+    CompanionPageTopology.Snapshot mBoundCompanionTopology;
+    CompanionTopologyRuntime.Binding mCompanionBindOwner;
+    void changeSeparateCompanionPage(CompanionTopologyRuntime.Binding owner) {
+        throw new AssertionError("Legacy #299 route cannot change the typed page");
+    }
     HomeServices mHomeServices;
     OptionalCompanionStore.State mCompanionMembership;
     final Header mOverviewHeader = new Header();
@@ -107,6 +119,8 @@ final class LauncherCompanionRegistrationProbe {
 
 $POPULATE
 $RECONCILE
+$PRESENTS
+$ROLE_SCREEN
 $RETIRE
 $ACTION
 $CHANGE

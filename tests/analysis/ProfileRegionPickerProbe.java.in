@@ -1,0 +1,120 @@
+import java.util.*;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
+import java.util.function.BiConsumer;
+import java.util.regex.Pattern;
+
+// Actual M188 adapter, plus actual locale-independent city model and synthetic Android ports.
+class ProfileRegionPickerProbe {
+    static final class Context {
+        Context getApplicationContext() { return this; }
+    }
+    static final class android {
+        static final class R { static final class string { static final int cancel = 1; } }
+    }
+    static final class R {
+        static final class string { static final int launcher_info_choose_region = 2; }
+    }
+    static final class WindowManager {
+        static final class LayoutParams {
+            static final int SOFT_INPUT_STATE_ALWAYS_HIDDEN = 1, SOFT_INPUT_ADJUST_RESIZE = 2;
+        }
+    }
+    static final class Window {
+        boolean focused = true;
+        Window getDecorView() { return this; }
+        boolean hasWindowFocus() { return focused; }
+        void setSoftInputMode(int ignored) {}
+    }
+    static final class AlertDialog {
+        static final class Builder {
+            final AlertDialog dialog = new AlertDialog();
+            Builder(Context context) {}
+            Builder setTitle(int id) { return this; }
+            Builder setNegativeButton(int id, Object ignored) { return this; }
+            AlertDialog create() { return dialog; }
+        }
+        final Window window = new Window();
+        boolean showing;
+        WeatherCityBrowser content;
+        Consumer<Object> dismissed;
+        void setView(WeatherCityBrowser view) { content = view; }
+        void setOnDismissListener(Consumer<Object> listener) { dismissed = listener; }
+        void show() { showing = true; }
+        void dismiss() { showing = false; dismissed.accept(this); }
+        Window getWindow() { return window; }
+        boolean isShowing() { return showing; }
+    }
+    static final class Looper {
+        static Looper getMainLooper() { return new Looper(); }
+    }
+    static final class Handler {
+        static final ArrayDeque<Runnable> queued = new ArrayDeque<>();
+        Handler(Looper main) {}
+        void post(Runnable next) { queued.add(next); }
+    }
+    static final class WeatherCityAsset {
+        static WeatherCityIndex load(Context app) {
+            List<String[]> rows = new ArrayList<>();
+            for (WeatherCities c : WeatherCities.values()) rows.add(new String[]{c.name, c.key});
+            rows.add(new String[]{"西安", "xian"});
+            return WeatherCityIndex.fromRows(rows, rows.size());
+        }
+    }
+    static final class WeatherCityBrowser {
+        final WeatherCityBrowser view = this;
+        final Consumer<WeatherCityIndex.City> select;
+        WeatherCityIndex index;
+        boolean closed, loading;
+        int updates;
+        WeatherCityBrowser(Context context, WeatherCityIndex source, boolean loading,
+                Consumer<WeatherCityIndex.City> select) {
+            this.index = source;
+            this.loading = loading;
+            this.select = select;
+        }
+        void close() { closed = true; }
+        void updateIndex(WeatherCityIndex next) { index = next; updates++; }
+    }
+    static $CITIES
+    static $INDEX
+    static $PICKER
+
+    private static void check(boolean pass, String cause) { if (!pass) throw new AssertionError(cause); }
+    public static void main(String[] args) {
+        ArrayDeque<Runnable> jobs = new ArrayDeque<>();
+        Executor worker = jobs::add;
+        List<String> results = new ArrayList<>();
+        AlertDialog first = LocalProfileRegionPicker.show(new Context(), worker,
+                (owner, value) -> results.add(value));
+        check(first.content.loading && first.content.index.search("bei").size() == 1, "no offline hot cities");
+        first.dismiss();
+        jobs.remove().run();
+        Handler.queued.remove().run();
+        check(first.content.closed && first.content.updates == 0, "retired city browser received a load");
+        first.content.select.accept(first.content.index.find("beijing"));
+        check(results.isEmpty(), "Cancel returned a region");
+
+        AlertDialog live = LocalProfileRegionPicker.show(new Context(), worker,
+                (owner, value) -> {
+                    check(owner.isShowing(), "did not supply live child owner");
+                    results.add(value);
+                });
+        WeatherCityIndex.City old = live.content.index.find("beijing");
+        jobs.remove().run();
+        Handler.queued.remove().run();
+        WeatherCityIndex.City current = live.content.index.search("xian").get(0);
+        check(current.name.equals("西安") && live.content.updates == 1, "exact index not reused");
+        live.content.select.accept(old);
+        check(results.isEmpty(), "a stale fallback row was published");
+        live.window.focused = false;
+        live.content.select.accept(current);
+        check(results.isEmpty(), "covered city dialog published");
+        live.window.focused = true;
+        live.content.select.accept(current);
+        check(results.equals(List.of("西安")) && !live.isShowing() && live.content.closed,
+                "canonical donor-style city name did not return exactly once");
+        live.content.select.accept(current);
+        check(results.size() == 1, "retired callback was repeated");
+    }
+}

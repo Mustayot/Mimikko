@@ -31,14 +31,18 @@ class ProfileEditorPageProbe {
     }
     static class Snapshot {
         boolean dirty;
-        boolean changed(String text, Object role, Object day) { return dirty; }
+        boolean changed(String text, Object role, Object day, String region, int gender) { return dirty; }
     }
     static class Day { Object date; }
     final View backAction = new View(), saveAction = new View(), name = new View(),
-            nameRow = new View(), clearName = new View(), career = new View(), birthday = new View();
+            nameRow = new View(), clearName = new View(), career = new View(), birthday = new View(),
+            region = new View(), gender = new View();
     final Snapshot initial = new Snapshot();
     final Day selectedDay = new Day();
     Object pendingDay, role;
+    String regionChoice;
+    int genderChoice;
+    void resetChoice() { pendingDay = null; }
     boolean showing = true, saving;
     int saved, dismissed;
     AlertDialog prompt;

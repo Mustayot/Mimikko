@@ -43,12 +43,17 @@ final class BirthdayHandoffProbe {
         Context getApplicationContext() { return this; }
         Configuration getConfiguration() { return config; }
         String getString(int id) { return "date"; }
+        String getString(int id, Object... args) { return String.valueOf(args[0]); }
     }
     static final class GuideForm { static int dp(Context c, int n) { return n; } }
     static final class Gravity { static final int CENTER = 1; }
     static final class Color { static final int WHITE = -1; }
     static final class R {
-        static class string { static final int guide_date = 0, guide_day = 1, guide_month = 2, guide_year = 3, guide_identity = 4, guide_empty = 5, home_unavailable = 6; }
+        static class string { static final int guide_date = 0, guide_day = 1, guide_month = 2, guide_year = 3, guide_identity = 4, guide_empty = 5, home_unavailable = 6, launcher_info_gender_male = 7, launcher_info_gender_female = 8,
+                launcher_info_gender = 9, launcher_info_region = 10, launcher_info_unset = 11,
+                launcher_info_choose_gender = 12, launcher_info_dirty = 13, launcher_info_save = 14,
+                launcher_info_discard = 15, launcher_info_failed = 16, launcher_info_stale = 17,
+                launcher_info_uncertain = 18; }
         static class layout { static final int guide_birthday = 4; }
     }
     static final class android {
@@ -71,6 +76,9 @@ final class BirthdayHandoffProbe {
         View getParent() { return parent; }
         boolean attached, enabled = true, focused;
         boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return focused; }
+        String text;
+        void setText(String value) { text = value; }
         boolean isEnabled() { return enabled; }
         boolean requestFocus() { return focused = true; }
         void clearFocus() { focused = false; }
@@ -154,6 +162,10 @@ final class BirthdayHandoffProbe {
     static class AlertDialog implements DialogInterface {
         boolean showing;
         int selected = -1;
+        boolean choiceList;
+        final Window window = new Window();
+        BiConsumer<AlertDialog, String> city;
+        BiConsumer<AlertDialog, Integer> discard;
         BirthdayPicker view;
         BiConsumer<AlertDialog, Integer> ok;
         boolean isShowing() { return showing; }
@@ -161,22 +173,38 @@ final class BirthdayHandoffProbe {
             if (view != null) view.onDetachedFromWindow();
             showing = false;
         }
-        AlertDialog getListView() { return selected < 0 ? null : this; }
+        AlertDialog getListView() { return choiceList ? this : null; }
         int getCheckedItemPosition() { return selected; }
-        AlertDialog getWindow() { return this; }
+        Window getWindow() { return window; }
+    }
+    static final class Window {
+        final View decor = new View(null);
+        Window() { decor.focused = true; }
+        View getDecorView() { return decor; }
         void clearFlags(int flags) {}
+    }
+    static final class LocalProfileRegionPicker {
+        static AlertDialog show(Context owner, Executor worker, BiConsumer<AlertDialog, String> selected) {
+            AlertDialog child = new AlertDialog();
+            child.showing = true;
+            child.city = selected;
+            return child;
+        }
     }
     static final class Builder extends AlertDialog {
         Builder(Context c) {}
         Builder setTitle(int id) { return this; }
+        Builder setMessage(int id) { return this; }
         Builder setView(BirthdayPicker picker) { view = picker; return this; }
         Builder setNegativeButton(int id, BiConsumer<AlertDialog, Integer> cancel) {
-            check(cancel == null, "Cancel must not publish");
+            if (id == android.R.string.cancel) check(cancel == null, "Cancel must not publish");
+            else discard = cancel;
             return this;
         }
         Builder setPositiveButton(int id, BiConsumer<AlertDialog, Integer> f) { ok = f; return this; }
         Builder setSingleChoiceItems(String[] labels, int index, Object listener) {
             selected = index;
+            choiceList = true;
             return this;
         }
         Builder show() {
@@ -203,9 +231,26 @@ final class BirthdayHandoffProbe {
             fields.put("ready", true);
         }
         Map<String, Object> getAll() { return fields; }
-        SharedPreferences edit() { throw new AssertionError("unexpected write"); }
-        SharedPreferences putString(String key, String value) { return this; }
-        boolean commit() { throw new AssertionError("unexpected commit"); }
+        int commits, failures;
+        boolean allowWrites;
+        Editor edit() {
+            check(allowWrites, "unexpected write");
+            return new Editor();
+        }
+        final class Editor {
+            final Map<String, Object> staged = new HashMap<>();
+            Editor putString(String key, String value) { staged.put(key, value); return this; }
+            Editor putInt(String key, int value) { staged.put(key, value); return this; }
+            Editor remove(String key) { staged.put(key, null); return this; }
+            boolean commit() {
+                commits++;
+                for (Map.Entry<String, Object> edit : staged.entrySet()) {
+                    if (edit.getValue() == null) fields.remove(edit.getKey());
+                    else fields.put(edit.getKey(), edit.getValue());
+                }
+                return failures-- <= 0;
+            }
+        }
     }
     static class Bundle extends HashMap<String, Object> {
         void putString(String k, String v) { put(k, v); }
@@ -221,6 +266,14 @@ final class BirthdayHandoffProbe {
         String getText() { return text; }
         int length() { return text.length(); }
         void setSelection(int end) {}
+        void setError(String text) {}
+        void requestFocus() {}
+        void setEnabled(boolean value) {}
+    }
+    static final class Looper { static Looper getMainLooper() { return new Looper(); } }
+    static final class Handler {
+        Handler(Looper ignored) {}
+        void post(Runnable action) { action.run(); }
     }
     static final class HomeChoice {
         static boolean held(Context home) { return false; }
@@ -238,25 +291,48 @@ final class BirthdayHandoffProbe {
         final Context context;
         final Name name = new Name();
         final LauncherInfo initial;
+        final SharedPreferences preferences;
+        final Executor worker;
+        final View region, gender, nameRow, clearName, career, birthday, saveAction, backAction;
+        boolean showing;
         $FIELDS
         LauncherInfoEditor(Context c, SharedPreferences prefs, Executor worker, LauncherInfo info) {
             context = c;
             home = c;
+            preferences = prefs;
+            this.worker = worker;
+            region = new View(c);
+            gender = new View(c);
+            nameRow = new View(c);
+            clearName = new View(c);
+            career = new View(c);
+            birthday = new View(c);
+            saveAction = new View(c);
+            backAction = new View(c);
+            for (View row : new View[]{region, gender}) row.attached = row.focused = true;
+            bindIdentityRows();
             next = new View(c);
             initial = info;
             name.setText(info.name);
             role = info.career;
             selectedDay = new LauncherInfo.Birthday(info.date, "old");
         }
-        boolean isShowing() { return true; }
-        void open() {}
+        boolean isShowing() { return showing; }
+        void open() { showing = true; }
+        void dismiss() {
+            showing = false;
+            if (prompt != null) prompt.dismiss();
+        }
         String[] roles() { return new String[3]; }
         $RESTORE
         final GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2000, 0, 31), "Guest");
         Context getContext() { return context; }
         int dp(int n) { return n; }
-        void render() {}
+        void render() { renderIdentityRows(); }
+        $IDENTITY
+        $CONTROL
         $MODAL
+        $SAVE
         final Context home;
         Object attempt;
         Toast emptyNameToast;
@@ -356,7 +432,94 @@ final class BirthdayHandoffProbe {
                 "unmodified spinner must not replace the accepted date");
     }
 
+    private static void identityControlsAndStorage() {
+        LauncherInfoEditor edit = owner();
+        Context owner = edit.context;
+        SharedPreferences prefs = owner.prefs;
+        prefs.allowWrites = true;
+        check(!prefs.fields.containsKey(LauncherInfo.GENDER), "opening invented gender");
+        edit.gender.click.accept(edit.gender);
+        AlertDialog untouched = edit.prompt;
+        check(untouched.selected == -1, "unset gender was preselected");
+        untouched.ok.accept(untouched, 1);
+        untouched.dismiss();
+        edit.save();
+        check(prefs.commits == 0 && !prefs.fields.containsKey(LauncherInfo.GENDER),
+                "untouched OK made a write");
+
+        edit = LauncherInfoEditor.open(owner, Runnable::run, null);
+        edit.region.click.accept(edit.region);
+        AlertDialog canceled = edit.prompt;
+        canceled.dismiss();
+        edit.region.click.accept(edit.region);
+        AlertDialog live = edit.prompt;
+        canceled.city.accept(canceled, "杭州");
+        check(edit.regionChoice == null && prefs.commits == 0, "retired Region result changed editor");
+        live.window.decor.focused = false;
+        live.city.accept(live, "南京");
+        check(edit.regionChoice == null, "covered picker published a result");
+        live.window.decor.focused = true;
+        live.city.accept(live, "西安");
+        live.dismiss();
+        edit.gender.click.accept(edit.gender);
+        edit.prompt.selected = 1;
+        check(edit.genderChoice == 0 && !prefs.fields.containsKey(LauncherInfo.REGION),
+                "picker wrote outside parent Save");
+
+        Bundle rotation = edit.saveDraft();
+        edit.dismiss();
+        LauncherInfoEditor resumed = LauncherInfoEditor.open(owner, Runnable::run, rotation);
+        check(resumed != null && resumed.regionChoice.equals("西安") && resumed.genderChoice == 0,
+                "rotation lost Region or confirmed Gender");
+        check(resumed.prompt.isShowing() && resumed.prompt.selected == 1,
+                "rotation did not restore pending Gender");
+        resumed.prompt.ok.accept(resumed.prompt, 1);
+        resumed.prompt.dismiss();
+        check(prefs.commits == 0, "chooser confirmation wrote to preferences");
+        resumed.back();
+        resumed.prompt.discard.accept(resumed.prompt, 1);
+        check(prefs.commits == 0 && !prefs.fields.containsKey(LauncherInfo.REGION),
+                "discard committed profile fields");
+
+        edit = LauncherInfoEditor.open(owner, Runnable::run, null);
+        edit.region.click.accept(edit.region);
+        edit.prompt.city.accept(edit.prompt, "西安");
+        edit.prompt.dismiss();
+        edit.gender.click.accept(edit.gender);
+        edit.prompt.selected = 1;
+        edit.prompt.ok.accept(edit.prompt, 1);
+        edit.prompt.dismiss();
+        prefs.failures = 1;
+        edit.save();
+        check(edit.isShowing() && prefs.commits == 2 && !prefs.fields.containsKey(LauncherInfo.REGION)
+                && !prefs.fields.containsKey(LauncherInfo.GENDER), "rollback did not restore unset state");
+        edit.save();
+        check(!edit.isShowing() && prefs.commits == 3
+                && prefs.fields.get(LauncherInfo.REGION).equals("西安")
+                && prefs.fields.get(LauncherInfo.GENDER).equals(2), "explicit Save did not persist choices");
+        LauncherInfoEditor reopened = LauncherInfoEditor.open(owner, Runnable::run, null);
+        check(reopened.initial.region.equals("西安") && reopened.displayedGender() == 2,
+                "cold editor did not read saved choices");
+        reopened.region.click.accept(reopened.region);
+        prefs.fields.put(LauncherInfo.REGION, "广州");
+        reopened.prompt.city.accept(reopened.prompt, "杭州");
+        reopened.prompt.dismiss();
+        check(reopened.regionChoice == null, "stale profile received Region choice");
+        reopened.name.setText("Must not overwrite");
+        reopened.save();
+        check(prefs.commits == 3 && prefs.fields.get("name").equals("Guest")
+                && prefs.fields.get(LauncherInfo.REGION).equals("广州"), "stale Save changed newer profile");
+
+        prefs.fields.put(LauncherInfo.GENDER, 7);
+        LauncherInfoEditor opaque = LauncherInfoEditor.open(owner, Runnable::run, null);
+        opaque.name.setText("Still local");
+        opaque.save();
+        check(prefs.fields.get(LauncherInfo.GENDER).equals(7) && prefs.commits == 4,
+                "ordinary edit normalized opaque gender");
+    }
+
     public static void main(String[] args) {
+        identityControlsAndStorage();
         birthdayNextCommitsOnlyTheLiveInput();
         birthdayNextRejectsRetiredInput();
         LauncherInfoEditor owner = owner();

@@ -44,12 +44,27 @@ $RESOURCES
         void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { observers.add(l); }
         void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { observers.remove(l); }
         Map<String, ?> getAll() { return new HashMap<>(memory); }
-        SharedPreferences edit() { return this; }
-        SharedPreferences putString(String key, String value) { memory.put(key, value); return this; }
-        boolean commit() {
-            writes++;
-            for (OnSharedPreferenceChangeListener l : observers) l.changed(this, GuideProfile.NAME);
-            return true;
+        boolean failNextCommit;
+        Editor edit() { return new Editor(); }
+        final class Editor {
+            private final Map<String, Object> pending = new HashMap<>();
+            Editor putString(String key, String value) { pending.put(key, value); return this; }
+            Editor putInt(String key, int value) { pending.put(key, value); return this; }
+            Editor remove(String key) { pending.put(key, null); return this; }
+            boolean commit() {
+                for (Map.Entry<String, Object> entry : pending.entrySet()) {
+                    if (entry.getValue() == null) memory.remove(entry.getKey());
+                    else memory.put(entry.getKey(), entry.getValue());
+                }
+                writes++;
+                boolean saved = !failNextCommit;
+                failNextCommit = false;
+                // Retain the existing Mine lifecycle probe's single name refresh per commit.
+                for (OnSharedPreferenceChangeListener l : observers) {
+                    l.changed(SharedPreferences.this, GuideProfile.NAME);
+                }
+                return saved;
+            }
         }
     }
     static class ActivityNotFoundException extends RuntimeException {}
@@ -237,6 +252,25 @@ $THEME
         editing.onDestroy();
     }
 
+    static void optionalFieldsUseTypedEditor() {
+        SharedPreferences disk = new SharedPreferences();
+        disk.memory.put(GuideProfile.INITIALIZED, true);
+        disk.memory.put(GuideProfile.NAME, "Fixture");
+        disk.memory.put(GuideProfile.CAREER, "STUDENT");
+        disk.memory.put(GuideProfile.BIRTHDAY, "2000年02月29日");
+        LauncherInfo profile = LauncherInfo.read(disk, 2026);
+        disk.failNextCommit = true;
+        check(profile.save(disk, profile.name, profile.career, profile.date, "北京", 2, 2026)
+                == LauncherInfo.Result.FAILED && disk.writes == 2
+                && !disk.memory.containsKey(LauncherInfo.REGION) && !disk.memory.containsKey(LauncherInfo.GENDER),
+                "failed explicit choice did not restore absent keys");
+        check(profile.save(disk, profile.name, profile.career, profile.date, "北京", 2, 2026)
+                == LauncherInfo.Result.SAVED && disk.writes == 3
+                && "北京".equals(disk.memory.get(LauncherInfo.REGION))
+                && Integer.valueOf(2).equals(disk.memory.get(LauncherInfo.GENDER)),
+                "explicit choices did not round-trip as String and int");
+    }
+
     public static void main(String[] args) {
         if (args.length == 1 && "theme".equals(args[0])) {
             themeEntry();
@@ -305,6 +339,8 @@ $THEME
                 "stale old draft mutated cold reentry");
         check("unchanged".equals(disk.memory.get("account_or_companion")) && disk.writes == 1,
                 "crossed into account or companion");
+        check(!disk.memory.containsKey(LauncherInfo.REGION) && !disk.memory.containsKey(LauncherInfo.GENDER),
+                "ordinary name edit created optional profile choices");
         reopened.findViewById(R.id.local_mine_back).tap();
         reopened.profile.tap();
         reopened.findViewById(R.id.local_mine_feedback).tap();
@@ -313,5 +349,6 @@ $THEME
         check(reopened.editor == null, "finishing Mine still owned editor");
         reopened.onStop();
         reopened.onDestroy();
+        optionalFieldsUseTypedEditor();
     }
 }

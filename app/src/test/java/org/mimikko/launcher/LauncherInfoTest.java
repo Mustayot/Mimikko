@@ -28,18 +28,30 @@ public final class LauncherInfoTest {
         Map<String, Object> changes = new HashMap<>();
         return (SharedPreferences.Editor) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{SharedPreferences.Editor.class}, (p, method, args) -> {
-                    if (method.getName().equals("putString")) {
+                    if (method.getName().equals("putString") || method.getName().equals("putInt")) {
                         changes.put((String) args[0], args[1]);
                         return p;
                     }
+                    if (method.getName().equals("remove")) {
+                        changes.put((String) args[0], null);
+                        return p;
+                    }
                     if (!method.getName().equals("commit")) throw new AssertionError(method);
-                    assertEquals(3, changes.size());
+                    for (String key : changes.keySet()) {
+                        assertTrue(key.equals("key_launcher_name") || key.equals("key_career")
+                                || key.equals("key_birthday") || key.equals(LauncherInfo.REGION)
+                                || key.equals(LauncherInfo.GENDER));
+                    }
                     assertTrue(changes.containsKey("key_launcher_name"));
                     assertTrue(changes.containsKey("key_career"));
                     assertTrue(changes.containsKey("key_birthday"));
-                    memory.putAll(changes);
+                    for (Map.Entry<String, Object> change : changes.entrySet()) {
+                        if (change.getValue() == null) memory.remove(change.getKey());
+                        else memory.put(change.getKey(), change.getValue());
+                    }
                     commits++;
                     if (failures > 0) { failures--; return false; }
+                    disk.clear();
                     disk.putAll(memory);
                     return true;
                 });
@@ -208,4 +220,58 @@ public final class LauncherInfoTest {
         assertEquals(0, commits);
     }
 
+
+    @Test public void optionalLocalChoicesRequireExplicitValuesAndDoNotTouchOtherFields() {
+        LauncherInfo before = seed();
+        assertEquals(0, before.gender());
+        assertNull(before.region);
+        assertEquals(LauncherInfo.Result.UNCHANGED, before.save(prefs, before.name, before.career,
+                before.date, null, 0, YEAR));
+        assertFalse(memory.containsKey(LauncherInfo.GENDER));
+        assertFalse(memory.containsKey(LauncherInfo.REGION));
+
+        memory.put(LauncherInfo.GENDER, 11);
+        before = LauncherInfo.read(prefs, YEAR);
+        assertEquals(0, before.gender());
+        assertEquals(LauncherInfo.Result.SAVED, before.save(prefs, "Edited", before.career,
+                before.date, "西安", 0, YEAR));
+        assertEquals(11, disk.get(LauncherInfo.GENDER));
+        assertEquals("西安", disk.get(LauncherInfo.REGION));
+        assertEquals(99, disk.get("key_servant_pkg_version"));
+        assertEquals("unrelated", disk.get("key_local_id"));
+        before = LauncherInfo.read(prefs, YEAR);
+        assertEquals(LauncherInfo.Result.SAVED, before.save(prefs, before.name, before.career,
+                before.date, null, 2, YEAR));
+        assertEquals(2, LauncherInfo.read(prefs, YEAR).gender());
+        assertEquals("西安", LauncherInfo.read(prefs, YEAR).region);
+    }
+
+    @Test public void optionalFieldRollbackPreservesMissingAndOpaqueValues() {
+        seed();
+        memory.put(LauncherInfo.GENDER, 8);
+        disk.putAll(memory);
+        LauncherInfo before = LauncherInfo.read(prefs, YEAR);
+        failures = 1;
+        assertEquals(LauncherInfo.Result.FAILED, before.save(prefs, before.name, before.career,
+                before.date, "杭州", 1, YEAR));
+        assertEquals(2, commits);
+        assertFalse(memory.containsKey(LauncherInfo.REGION));
+        assertFalse(disk.containsKey(LauncherInfo.REGION));
+        assertEquals(8, memory.get(LauncherInfo.GENDER));
+        assertEquals(8, disk.get(LauncherInfo.GENDER));
+    }
+
+    @Test public void optionalIdentityChangeRejectsAnOlderDraftEvenIfOtherFieldsMatch() {
+        for (String field : new String[] {LauncherInfo.REGION, LauncherInfo.GENDER}) {
+            memory.clear();
+            LauncherInfo before = seed();
+            memory.put(field, field.equals(LauncherInfo.REGION) ? "天津" : 1);
+            LauncherInfo later = LauncherInfo.read(prefs, YEAR);
+            assertNull(later.restoreDraft(before.revision(), "Temp", 0, before.date.toEpochDay(),
+                    "西安", 2, YEAR));
+            assertEquals(LauncherInfo.Result.STALE, before.save(prefs, "Temp", before.career,
+                    before.date, "西安", 2, YEAR));
+            assertEquals(0, commits);
+        }
+    }
 }

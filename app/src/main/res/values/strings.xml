@@ -149,6 +149,8 @@
     <string name="sample_cached">%1$s · Sample only: %2$d °C\nCached %3$s</string>
     <string name="sample_stale">%1$s · Expired sample: %2$d °C\nCached %3$s</string>
     <string name="widget_not_added">Widget not added. Check permission, provider and free space.</string>
+    <string name="widget_reconnect">Reconnect widget</string>
+    <string name="widget_reconnect_failed">Couldn’t reconnect this widget. Its saved position was kept.</string>
     <string name="widget_unavailable">Widget unavailable. Remove it and add it again to request access.</string>
     <string name="desktop_tools">Desktop tools</string>
     <string name="style_title">Personalize Home</string>

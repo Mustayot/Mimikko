@@ -5,8 +5,10 @@ import java.util.Map;
 
 /** Real HostedWidgets setup methods against a synthetic existing slot and Android seam. */
 public final class PendingWidgetSetupProbe {
-    static final int BIND = 11, CONFIGURE = 5, CONFIGURE_EXISTING = 13, INVALID_APPWIDGET_ID = -1;
+    static final int BIND = 11, CONFIGURE = 5, REBIND_EXISTING = 12,
+            CONFIGURE_EXISTING = 13, INVALID_APPWIDGET_ID = -1;
     static final String SLOT_ID = "slot", EXTRA_APPWIDGET_ID = "widget";
+    static final Map<Long, Integer> REBIND_WRITES = new HashMap<>();
     static final UserHandle OWNER = new UserHandle(), OTHER = new UserHandle();
     static class UserHandle {}
     static final ComponentName PROVIDER = new ComponentName("sample.provider");
@@ -138,6 +140,14 @@ public final class PendingWidgetSetupProbe {
     void forceReload() { throw new AssertionError("unexpected reload"); }
     void deleteAppWidgetId(int id) { deletes++; }
     void advance(PendingRequestArgs args, boolean ok, Intent data) { fallbackDrops++; }
+    // Request 12 has a separate production callback and real-slot probe.
+    boolean beginRebind(PendingAppWidgetHostView view, LauncherAppWidgetInfo item) { return false; }
+    void finishRebind(PendingRequestArgs args, boolean ok, Intent data) {
+        throw new AssertionError("existing configuration entered the rebind path");
+    }
+    void discardRebindAllocation(int id) {
+        throw new AssertionError("configuration cleanup reached a rebind allocation");
+    }
 
 $METHODS
 
@@ -200,7 +210,7 @@ $METHODS
     }
 
     public static void main(String[] args) {
-        check(handles(5) && handles(11) && handles(13) && !handles(12), "request routing");
+        check(handles(5) && handles(11) && handles(13) && handles(12) && !handles(17), "request routing");
         for (String kind : new String[]{"ready", "recreated", "cancel", "wrong-id", "malformed",
                 "provider-removed", "provider-changed", "other-profile", "revoked-id", "other-row",
                 "other-cell", "other-span", "removed", "safe-mode", "close-owner"}) {

@@ -31,4 +31,45 @@ The ordinary workspace click delegates to [HostedWidgets](../../app/src/main/jav
 
 [Verified, host] `python3 -m unittest discover -s tests/ci -p test_pending_widget_setup.py -v` runs the real ordinary click delegation and production widget stage/configuration/identity logic against synthetic Launcher and Android seams. It covers same-ID success and an unchanged row reconstructed after recreation, canceled/unavailable setup, malformed or foreign result IDs, moved/resized/replaced rows, stale views, revoked grant or wrong profile, and fresh-drop isolation. The existing deferred-result probe passed 37 controls. The exact Launcher hunk applied to the pinned upstream source, and production HostedWidgets and WidgetDrop compiled against SDK 35 with Launcher-side seams.
 
-[Not run] Actual home touch, provider UI, Android result delivery, platform host parceling, cold process recovery and paired official 2.7.6 comparison. Request 12, provider auto-rebinding, resize and non-Home widget hosts are outside this change.
+[Not run] Actual home touch, provider UI, Android result delivery, platform host parceling, cold process recovery and paired official 2.7.6 comparison. The explicit request 12 reconnect is separate below; provider auto-rebinding, resize and non-Home widget hosts are outside this configuration path.
+
+
+## Reconnect one saved widget after its binding is lost
+
+**PROVISIONAL P8 / #13.** In [L3 Launcher](../../archived/decoded/smali/com/android/launcher3/Launcher.smali#L2503-L2594),
+a tap on the pending widget looks up that provider and profile, sends
+request 12 for an allocated invalid ID, and uses request 13 separately
+for a widget needing configuration. [The result branch](../../archived/decoded/smali/com/android/launcher3/Launcher.smali#L1537-L1625)
+keeps a canceled slot pending. This is static donor evidence, not an
+observation of 2.7.6 platform grants or cold restore.
+
+In ordinary Home, a settled, attached placeholder can now reconnect a saved
+current-profile Android widget whose binding no longer exists. The exact
+provider must still be available and fit the saved rectangle without a
+configuration activity; app-owned Weather and cross-profile or custom
+providers are excluded. Only an explicit tap opens Android's resolved
+system permission dialog for a **new host-owned allocation**. No direct
+bind attempt runs during inflation, app install, startup, or after cancel.
+Returning a different ID or using a changed provider, grant, row, profile,
+cell or span leaves the existing position untouched. The old ID and
+other allocations are not taken from a callback or deleted.
+
+The owned result uses the existing warm/deferred widget snapshot and
+writes only the binding ID and restore state on the native model worker.
+The row must still have the captured state in both the model and SQLite;
+a second saved owner of the replacement ID prevents the update. Success
+reloads Home through the existing loader. While the write is pending,
+another tap on that same saved favorite opens no new consent screen;
+another favorite can still be selected. Failure releases the slot for
+a deliberate retry. Failed/canceled allocation cleanup checks that no
+saved widget owns it and does not sweep other IDs.
+This is not an automatic restore, a path for providers with config screens,
+or a change to Fresh Drop, user/profile access or Manifest permissions.
+
+Run `python3 -B -m unittest discover -s tests/ci -p 'test_*widget*.py' -v`.
+The reconnect probe exercises the real consent dispatch, callbacks and
+native writer with synthetic Android seams. It executes the production
+compare-and-set selection against disposable SQLite rows and checks cold
+reopen. Separate pinned Launcher3 probes cover existing result deferral
+and Widget Families. Real Android consent, provider IPC, rotation, device
+database, and paired 2.7.6 are **NOT_RUN**.

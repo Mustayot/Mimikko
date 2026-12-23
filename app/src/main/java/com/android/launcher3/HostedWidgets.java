@@ -16,23 +16,37 @@ import android.os.Handler;
 import android.os.Process;
 import android.os.UserHandle;
 import android.util.Log;
+import android.view.View;
 import android.widget.Toast;
 
 import com.android.launcher3.LauncherSettings.Favorites;
+import com.android.launcher3.compat.AppWidgetManagerCompat;
+import com.android.launcher3.compat.UserManagerCompat;
 import com.android.launcher3.util.PendingRequestArgs;
 import com.android.launcher3.widget.PendingAddWidgetInfo;
 import com.android.launcher3.widget.WidgetHostViewLoader;
 
 import org.mimikko.launcher.assistant.WeatherClock;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /** Current-profile Android widgets only. App-owned cards never enter this path. */
 final class HostedWidgets {
     private static final int BIND = 11;
     private static final int CONFIGURE = 5;
+    private static final int REBIND_EXISTING = 12;
     private static final int CONFIGURE_EXISTING = 13;
+    private static final String OLD_WIDGET_ID = "org.mimikko.launcher.previousWidgetId";
+    private static final String OLD_WIDGET_STATUS = "org.mimikko.launcher.previousWidgetStatus";
+    // UI-thread leases protect only our newly allocated IDs across Activity recreation.
+    private static final Set<Integer> REBIND_PROMPTS = new HashSet<>();
+    // Favorite row -> allocation. Keep a settled tap on that still-pending view
+    // from opening another system dialog while its accepted write is outstanding.
+    private static final Map<Long, Integer> REBIND_WRITES = new HashMap<>();
+    private static final Set<Integer> REBIND_DISCARDS = new HashSet<>();
     private static final String SLOT_ID = "org.mimikko.launcher.pendingWidgetSlotId";
     private final Launcher home;
     private final LauncherAppWidgetHost host;
@@ -45,7 +59,8 @@ final class HostedWidgets {
     }
 
     static boolean handles(int code) {
-        return code == BIND || code == CONFIGURE || code == CONFIGURE_EXISTING;
+        return code == BIND || code == CONFIGURE || code == REBIND_EXISTING
+                || code == CONFIGURE_EXISTING;
     }
 
     private boolean vacant(ItemInfo item) {
@@ -98,7 +113,7 @@ final class HostedWidgets {
         if (target == null || target.activityInfo == null) return false;
         request.setClassName(target.activityInfo.packageName, target.activityInfo.name);
         home.setWaitingForResult(args);
-        home.startActivityForResult(request, BIND);
+        home.startActivityForResult(request, args.getRequestCode());
         return true;
     }
 
@@ -107,6 +122,8 @@ final class HostedWidgets {
                 || args.getPendingIntent() == null) return;
         if (code == CONFIGURE_EXISTING) {
             finishExisting(args, result == Activity.RESULT_OK, data);
+        } else if (code == REBIND_EXISTING) {
+            finishRebind(args, result == Activity.RESULT_OK, data);
         } else {
             advance(args, result == Activity.RESULT_OK, data);
         }
@@ -131,6 +148,7 @@ final class HostedWidgets {
         try {
             if (!safeMode && view.getTag() instanceof LauncherAppWidgetInfo) {
                 LauncherAppWidgetInfo item = (LauncherAppWidgetInfo) view.getTag();
+                if (REBIND_WRITES.containsKey(item.id)) return;
                 if (configurableProvider(item) != null
                         && home.getWorkspace().getWidgetForAppWidgetId(item.appWidgetId) == view) {
                     Intent identity = new Intent().setComponent(item.providerName)
@@ -145,12 +163,185 @@ final class HostedWidgets {
                     } catch (RuntimeException unavailable) {
                         home.setWaitingForResult(null);
                     }
+                } else if (beginRebind(view, item)) {
+                    return;
                 }
             }
         } catch (RuntimeException unavailable) {
             Log.w("Widgets", "Could not validate pending widget configuration");
         }
         Toast.makeText(home, R.string.widget_unavailable, Toast.LENGTH_LONG).show();
+    }
+
+    private LauncherAppWidgetProviderInfo reconnectProvider(LauncherAppWidgetInfo item) {
+        if (manager == null || item.id < 0 || item.itemType != Favorites.ITEM_TYPE_APPWIDGET
+                || item.container != Favorites.CONTAINER_DESKTOP || item.screenId < 0
+                || item.cellX < 0 || item.cellY < 0 || item.spanX <= 0 || item.spanY <= 0
+                || !Process.myUserHandle().equals(item.user) || item.providerName == null
+                || item.bindOptions != null
+                || item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_DIRECT_CONFIG)
+                || resolve(item.appWidgetId, item.providerName, item.user) != null
+                || WeatherClock.isLocalProvider(home, item.providerName)) return null;
+        LauncherAppWidgetProviderInfo provider =
+                AppWidgetManagerCompat.getInstance(home).findProvider(item.providerName, item.user);
+        return fitsRestoredProvider(provider, item) ? provider : null;
+    }
+
+    private boolean fitsRestoredProvider(LauncherAppWidgetProviderInfo provider,
+            LauncherAppWidgetInfo slot) {
+        if (provider == null || provider.isCustomWidget || provider.configure != null
+                || !slot.providerName.equals(provider.provider)
+                || !slot.user.equals(provider.getProfile())) return false;
+        int w = (provider.resizeMode & AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0
+                ? provider.minSpanX : provider.spanX;
+        int h = (provider.resizeMode & AppWidgetProviderInfo.RESIZE_VERTICAL) != 0
+                ? provider.minSpanY : provider.spanY;
+        return slot.spanX >= w && slot.spanY >= h;
+    }
+
+    private boolean beginRebind(PendingAppWidgetHostView view, LauncherAppWidgetInfo item) {
+        Workspace workspace = home.getWorkspace();
+        if (!home.canOpenHomeMenu() || !view.isShown() || !view.hasWindowFocus()
+                || workspace.getScreenIdForPageIndex(workspace.getCurrentPage()) != item.screenId
+                || workspace.getHomescreenIconByItemId(item.id) != view
+                || view.getTag() != item) return false;
+        LauncherAppWidgetProviderInfo provider = reconnectProvider(item);
+        if (provider == null) return false;
+        int allocated = INVALID_APPWIDGET_ID;
+        boolean ownsAllocation = false;
+        try {
+            PendingAddWidgetInfo optionsFor = new PendingAddWidgetInfo(provider);
+            optionsFor.spanX = item.spanX;
+            optionsFor.spanY = item.spanY;
+            Bundle options = WidgetHostViewLoader.getDefaultOptionsForWidget(home, optionsFor);
+            allocated = host.allocateAppWidgetId();
+            if (allocated > 0 && !ownsRebindAllocation(allocated)) {
+                ownsAllocation = REBIND_PROMPTS.add(allocated);
+            }
+            if (ownsAllocation && allocated != item.appWidgetId) {
+                Intent identity = new Intent().setComponent(item.providerName)
+                        .putExtra(EXTRA_APPWIDGET_ID, allocated).putExtra(SLOT_ID, item.id)
+                        .putExtra(OLD_WIDGET_ID, item.appWidgetId)
+                        .putExtra(OLD_WIDGET_STATUS, item.restoreStatus);
+                PendingRequestArgs args = PendingRequestArgs.forIntent(REBIND_EXISTING, identity, item);
+                // Never silently bind a recovered row, even when this launcher has a prior grant.
+                if (requestConsent(args, allocated, item.providerName, options)) return true;
+            }
+        } catch (RuntimeException unavailable) {
+            Log.w("Widgets", "Could not open existing widget binding");
+        }
+        home.setWaitingForResult(null);
+        if (ownsAllocation) discardRebindAllocation(allocated);
+        return false;
+    }
+
+    private LauncherAppWidgetInfo originalRebindSlot(PendingRequestArgs args, Intent identity) {
+        long slot = identity.getLongExtra(SLOT_ID, -1);
+        if (slot < 0 || !Process.myUserHandle().equals(args.user)) return null;
+        View view = home.getWorkspace().getHomescreenIconByItemId(slot);
+        if (!(view instanceof PendingAppWidgetHostView)
+                || !(view.getTag() instanceof LauncherAppWidgetInfo)) return null;
+        LauncherAppWidgetInfo item = (LauncherAppWidgetInfo) view.getTag();
+        boolean unchanged = item.id == slot && item.user.equals(args.user)
+                && item.container == args.container && item.screenId == args.screenId
+                && item.cellX == args.cellX && item.cellY == args.cellY
+                && item.spanX == args.spanX && item.spanY == args.spanY
+                && item.appWidgetId == identity.getIntExtra(OLD_WIDGET_ID, Integer.MIN_VALUE)
+                && item.restoreStatus == identity.getIntExtra(OLD_WIDGET_STATUS, -1)
+                && item.providerName.equals(identity.getComponent());
+        return unchanged && reconnectProvider(item) != null ? item : null;
+    }
+
+    private void finishRebind(PendingRequestArgs args, boolean accepted, Intent data) {
+        Intent identity = args.getPendingIntent();
+        int allocated = identity.getIntExtra(EXTRA_APPWIDGET_ID, INVALID_APPWIDGET_ID);
+        if (REBIND_WRITES.containsValue(allocated) || REBIND_DISCARDS.contains(allocated)) {
+            home.setWaitingForResult(null);
+            return;
+        }
+        REBIND_PROMPTS.remove(allocated);
+        try {
+            int returned = data == null ? allocated : data.getIntExtra(EXTRA_APPWIDGET_ID, allocated);
+            if (accepted && allocated > 0 && allocated == returned && !home.isFinishing()
+                    && !home.isDestroyed() && !home.getPackageManager().isSafeMode()) {
+                LauncherAppWidgetInfo item = originalRebindSlot(args, identity);
+                if (item != null && allocated != item.appWidgetId
+                        && fitsRestoredProvider(resolve(allocated, item.providerName, item.user), item)) {
+                    long serial = UserManagerCompat.getInstance(home).getSerialNumberForUser(item.user);
+                    if (serial >= 0) {
+                        WidgetRestoreSlot slot = new WidgetRestoreSlot(item, serial);
+                        if (REBIND_WRITES.putIfAbsent(slot.id, allocated) == null) {
+                            try {
+                                // Retire the system stage only after the exact saved slot owns
+                                // the accepted write. Other slots remain independently usable.
+                                home.setWaitingForResult(null);
+                                home.getModelWriter().rebindHostedWidget(slot, allocated,
+                                        () -> fitsRestoredProvider(resolve(allocated,
+                                                identity.getComponent(), args.user), item),
+                                        committed -> home.runOnUiThread(
+                                                () -> finishRebindWrite(slot.id, allocated, committed)));
+                                return;
+                            } catch (RuntimeException unavailable) {
+                                REBIND_WRITES.remove(slot.id, allocated);
+                                throw unavailable;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException unavailable) {
+            Log.w("Widgets", "Could not finish existing widget binding");
+        }
+        home.setWaitingForResult(null);
+        discardRebindAllocation(allocated);
+        if (accepted) showReconnectFailure();
+    }
+
+    private void finishRebindWrite(long slot, int id, boolean committed) {
+        if (!REBIND_WRITES.remove(slot, id)) return;
+        if (committed) {
+            home.getModel().forceReload();
+        } else {
+            discardRebindAllocation(id);
+            showReconnectFailure();
+        }
+    }
+
+    private void showReconnectFailure() {
+        if (!home.isFinishing() && !home.isDestroyed()) {
+            Toast.makeText(home, R.string.widget_reconnect_failed, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private static boolean ownsRebindAllocation(int id) {
+        return REBIND_PROMPTS.contains(id) || REBIND_WRITES.containsValue(id) || REBIND_DISCARDS.contains(id);
+    }
+
+    private void discardRebindAllocation(int id) {
+        if (id <= 0 || REBIND_WRITES.containsValue(id) || !REBIND_DISCARDS.add(id)) return;
+        REBIND_PROMPTS.remove(id);
+        if (!new Handler(LauncherModel.getWorkerLooper()).post(() -> {
+            boolean unreferenced = false;
+            try (Cursor rows = home.getContentResolver().query(Favorites.CONTENT_URI,
+                    new String[]{Favorites._ID}, Favorites.APPWIDGET_ID + "=? AND "
+                            + Favorites.ITEM_TYPE + "=?",
+                    new String[]{Integer.toString(id), Integer.toString(Favorites.ITEM_TYPE_APPWIDGET)},
+                    null)) {
+                unreferenced = rows != null && !rows.moveToFirst();
+            } catch (RuntimeException unavailable) {
+                // Without a reliable durable reference check, never delete a widget ID.
+            }
+            boolean discard = unreferenced;
+            home.runOnUiThread(() -> {
+                try {
+                    if (discard && !REBIND_WRITES.containsValue(id)) host.deleteAppWidgetId(id);
+                } catch (RuntimeException unavailable) {
+                    Log.w("Widgets", "Could not release unused widget allocation");
+                } finally {
+                    REBIND_DISCARDS.remove(id);
+                }
+            });
+        })) REBIND_DISCARDS.remove(id);
     }
 
     private LauncherAppWidgetProviderInfo configurableProvider(LauncherAppWidgetInfo item) {
@@ -236,7 +427,8 @@ final class HostedWidgets {
     void abandon(PendingRequestArgs args) {
         if (args.getRequestCode() == CONFIGURE_EXISTING) return;
         int id = args.getPendingIntent().getIntExtra(EXTRA_APPWIDGET_ID, INVALID_APPWIDGET_ID);
-        if (id > 0) host.deleteAppWidgetId(id);
+        if (args.getRequestCode() == REBIND_EXISTING) discardRebindAllocation(id);
+        else if (id > 0) host.deleteAppWidgetId(id);
     }
 
     /**
@@ -252,6 +444,9 @@ final class HostedWidgets {
             return;
         }
         if (candidates == null || candidates.length == 0) return;
+        Set<Integer> rebinds = new HashSet<>(REBIND_PROMPTS);
+        rebinds.addAll(REBIND_WRITES.values());
+        rebinds.addAll(REBIND_DISCARDS);
         new Handler(LauncherModel.getWorkerLooper()).post(() -> {
             Set<Integer> saved = new HashSet<>();
             try (Cursor rows = home.getContentResolver().query(Favorites.CONTENT_URI,
@@ -263,7 +458,11 @@ final class HostedWidgets {
                 return; // No reliable snapshot, so no deletion.
             }
             home.runOnUiThread(() -> {
-                for (int id : candidates) if (!saved.contains(id)) host.deleteAppWidgetId(id);
+                for (int id : candidates) {
+                    if (!saved.contains(id) && !rebinds.contains(id) && !ownsRebindAllocation(id)) {
+                        host.deleteAppWidgetId(id);
+                    }
+                }
             });
         });
     }
@@ -324,16 +523,20 @@ final class HostedWidgets {
         }
         // Preserve the favorite and its entire rectangle. No automatic rebind or market link.
         boolean canConfigure = false;
+        boolean canReconnect = false;
         if (!safeMode) {
             try {
                 canConfigure = configurableProvider(item) != null;
+                canReconnect = !canConfigure && reconnectProvider(item) != null;
             } catch (RuntimeException unavailable) {
                 Log.w("Widgets", "Could not inspect pending widget configuration");
             }
         }
         PendingAppWidgetHostView view = new PendingAppWidgetHostView(home, item,
-                LauncherAppState.getInstance(home).getIconCache(), !canConfigure);
-        if (!canConfigure) view.setContentDescription(home.getText(R.string.widget_unavailable));
+                LauncherAppState.getInstance(home).getIconCache(), !canConfigure && !canReconnect,
+                canReconnect);
+        if (canReconnect) view.setContentDescription(home.getText(R.string.widget_reconnect));
+        else if (!canConfigure) view.setContentDescription(home.getText(R.string.widget_unavailable));
         home.prepareAppWidget(view, item);
         return view;
     }

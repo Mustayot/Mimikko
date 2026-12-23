@@ -3,7 +3,8 @@ import java.util.Map;
 
 /** Framework and workspace doubles only. The driver inserts the exact production methods. */
 public final class WidgetResultProbe {
-    private static final int BIND = 11, CONFIGURE = 5, OTHER = 61, ID = 123;
+    private static final int BIND = 11, CONFIGURE = 5, REBIND_EXISTING = 12,
+            CONFIGURE_EXISTING = 13, OTHER = 61, ID = 123;
     private static final int RESULT_OK = -1, RESULT_CANCELED = 0;
     private static final int INVALID_APPWIDGET_ID = 0;
     private static final String EXTRA_APPWIDGET_ID = "appWidgetId";
@@ -41,9 +42,9 @@ public final class WidgetResultProbe {
 
     static final class HostedWidgets {
         final Launcher home;
-        int calls, placements, deletions, configurations, reconciled, lastId, lastCode;
+        int calls, placements, deletions, configurations, reconnects, reconciled, lastId, lastCode;
         HostedWidgets(Launcher home) { this.home = home; }
-        static boolean handles(int code) { return code == BIND || code == CONFIGURE; }
+$RESULT_HANDLES
         void result(PendingRequestArgs owner, int code, int result, Intent data) {
             if (owner == null || owner.code != code) return;
             check(!home.isWorkspaceLoading(), "no result dispatch before model bind");
@@ -53,6 +54,9 @@ public final class WidgetResultProbe {
             lastCode = code;
             if (result != RESULT_OK || lastId != owner.widgetId || home.blocked) {
                 deletions++;
+                home.setWaitingForResult(null);
+            } else if (code == REBIND_EXISTING) {
+                reconnects++;
                 home.setWaitingForResult(null);
             } else if (home.needsConfig && code == BIND) {
                 configurations++;
@@ -249,6 +253,28 @@ $LAUNCHER_METHODS
                                 && !omitted.isWorkspaceLocked(),
                         "no extra keeps owned ID, stage=" + stage + ", loading=" + loading);
             }
+        }
+
+        if (HostedWidgets.handles(REBIND_EXISTING)) {
+            Launcher reconnect = pending(REBIND_EXISTING);
+            reconnect.handleActivityResult(REBIND_EXISTING, RESULT_OK, reply(ID));
+            reconnect.handleActivityResult(BIND, RESULT_CANCELED, reply(900));
+            reconnect.handleActivityResult(CONFIGURE_EXISTING, RESULT_OK, reply(500));
+            reconnect.handleActivityResult(REBIND_EXISTING, RESULT_CANCELED, reply(700));
+            reconnect = rotate(rotate(reconnect));
+            reconnect.finishBindingItems();
+            check(reconnect.mHostedWidgets.reconnects == 1 && reconnect.mHostedWidgets.lastId == ID
+                    && reconnect.mHostedWidgets.placements == 0 && !reconnect.isWorkspaceLocked(),
+                    "only the first exact reconnect result survives the native rebind");
+            reconnect.handleActivityResult(REBIND_EXISTING, RESULT_OK, reply(ID));
+            check(reconnect.mHostedWidgets.calls == 1, "late reconnect had no live request");
+            Launcher reconnectCancel = pending(REBIND_EXISTING);
+            reconnectCancel.handleActivityResult(REBIND_EXISTING, RESULT_CANCELED, null);
+            reconnectCancel.handleActivityResult(REBIND_EXISTING, RESULT_OK, reply(ID));
+            reconnectCancel = rotate(reconnectCancel);
+            reconnectCancel.finishBindingItems();
+            check(reconnectCancel.mHostedWidgets.reconnects == 0 && reconnectCancel.mHostedWidgets.deletions == 1
+                    && !reconnectCancel.isWorkspaceLocked(), "reconnect cancel was overwritten");
         }
 
         Launcher occupied = pending(CONFIGURE);

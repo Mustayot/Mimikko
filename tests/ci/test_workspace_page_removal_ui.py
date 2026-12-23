@@ -159,6 +159,7 @@ public class ViewGroup extends View {
     public View getChildAt(int at) { return children.get(at); }
     public void addView(View v) { children.add(v); }
     public void removeAllViews() { children.clear(); }
+    public void removeView(View v) { children.remove(v); }
 }
 ''',
     "android/widget/Toast.java": r'''package android.widget;
@@ -189,6 +190,7 @@ public final class R {
 import android.content.Context;
 import android.content.ContentResolver;
 import android.content.ContentProviderClient;
+import android.view.View;
 import java.util.ArrayList;
 public final class Launcher extends Context implements LauncherModel.Callbacks {
     final ArrayList<String> events=new ArrayList<>();
@@ -221,6 +223,12 @@ public final class Launcher extends Context implements LauncherModel.Callbacks {
     public boolean isFinishing() { return false; }
     public boolean isWorkspaceLoading() { return loading; }
     public void updateOverviewHomePage() {}
+    public boolean removeItem(View view, ItemInfo item, boolean delete) {
+        if (delete) throw new AssertionError("unexpected second write");
+        workspace.rows.removeView(view);
+        events.add("unbind"+item.id);
+        return true;
+    }
 }
 ''',
     "com/android/launcher3/Models.java": r'''package com.android.launcher3;
@@ -232,6 +240,11 @@ import java.util.Map;
 import java.util.Objects;
 final class LauncherModel {
     interface Callbacks {}
+    static final com.android.launcher3.model.BgDataModel sBgDataModel =
+            new com.android.launcher3.model.BgDataModel();
+    final Object mLock = new Object();
+    boolean loaded = true, mIsLoaderTaskRunning;
+    boolean isModelLoaded() { return loaded; }
     final Launcher home;
     LauncherModel(Launcher home) { this.home=home; }
     static Object getWorkerLooper() { return null; }
@@ -246,11 +259,7 @@ final class LauncherAppWidgetHost {
     void deleteAppWidgetId(int id) { home.events.add("widget"+id); }
 }
 final class LauncherSettings {
-    static final class Favorites { static final int CONTAINER_DESKTOP=-100, ITEM_TYPE_APPWIDGET=4; }
-}
-class ItemInfo {
-    long id,container=-100,screenId=2;
-    int itemType;
+    static final class Favorites { static final int CONTAINER_DESKTOP=-100, ITEM_TYPE_APPWIDGET=4, ITEM_TYPE_FOLDER=2; }
 }
 final class FolderInfo extends ItemInfo { final ArrayList<ShortcutInfo> contents = new ArrayList<>(); }
 final class ShortcutInfo extends ItemInfo {}
@@ -269,10 +278,15 @@ final class Workspace extends ViewGroup {
     int getNextPage() { return 1; }
     long getScreenIdForPageIndex(int page) { return home.screen; }
     CellLayout getScreenWithId(long id) { return id==2 ? current : null; }
-    void add(long id) { ItemInfo item=new ItemInfo(); item.id=id; rows.addView(new View(item)); }
+    void add(long id) { ShortcutInfo item=new ShortcutInfo(); item.id=id; add(item); }
+    void add(ItemInfo item) {
+        rows.addView(new View(item));
+        LauncherModel.sBgDataModel.itemsIdMap.add(item);
+    }
     void applyCommittedPageRemoval(long removed,long reveal) {
         if (removed != 2 || reveal != 3) throw new AssertionError("neighbor from store changed");
         current.detach();
+        current = null;
         home.events.add("reveal");
     }
 }
@@ -306,7 +320,31 @@ final class WorkspacePageRemovalStore {
     }
     static final class Outcome {
         final long revealScreen; final List<Integer> widgets;
+        final List<Long> previousOrder = java.util.Arrays.asList(0L,2L,3L);
         Outcome(long revealScreen,List<Integer> widgets) { this.revealScreen=revealScreen; this.widgets=widgets; }
+    }
+}
+''',
+    "com/android/launcher3/ItemInfo.java": r'''package com.android.launcher3;
+public class ItemInfo {
+    public long id,container=-100,screenId=2;
+    public int itemType;
+}
+''',
+    "com/android/launcher3/model/BgDataModel.java": r'''package com.android.launcher3.model;
+import android.content.Context;
+import com.android.launcher3.ItemInfo;
+import java.util.ArrayList;
+import java.util.List;
+public final class BgDataModel {
+    public final List<Long> workspaceScreens = new ArrayList<>();
+    public final List<ItemInfo> itemsIdMap = new ArrayList<>();
+    public final List<Long> removed = new ArrayList<>();
+    public void removeItem(Context context,List<ItemInfo> items) {
+        for (ItemInfo item : items) {
+            removed.add(item.id);
+            itemsIdMap.remove(item);
+        }
     }
 }
 ''',
@@ -324,6 +362,10 @@ class WorkspaceRemovalUiControls(unittest.TestCase):
             sources = dict(DOUBLES)
             sources[PACKAGE + "WorkspacePageRemoval.java"] = (ROOT / CONTROLLER).read_text(
                 encoding="utf-8")
+            sources[PACKAGE + "WorkspaceRemovalModel.java"] = (
+                ROOT / CONTROLLER).with_name("WorkspaceRemovalModel.java").read_text(encoding="utf-8")
+            sources[PACKAGE + "WorkspaceOrderProjection.java"] = (
+                ROOT / CONTROLLER).with_name("WorkspaceOrderProjection.java").read_text(encoding="utf-8")
             sources[PACKAGE + "WorkspacePageRemovalUiProbe.java"] = (ROOT / PROBE).read_text(
                 encoding="utf-8")
             for name, content in sources.items():

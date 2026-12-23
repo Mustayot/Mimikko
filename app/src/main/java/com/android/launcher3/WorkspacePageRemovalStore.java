@@ -8,6 +8,7 @@ import com.android.launcher3.LauncherSettings.Favorites;
 import com.android.launcher3.LauncherSettings.WorkspaceScreens;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,10 +54,12 @@ final class WorkspacePageRemovalStore {
     static final class Outcome {
         final long revealScreen;
         final List<Integer> widgets;
+        final List<Long> previousOrder;
 
-        Outcome(long revealScreen, List<Integer> widgets) {
+        Outcome(long revealScreen, List<Integer> widgets, List<Long> previousOrder) {
             this.revealScreen = revealScreen;
             this.widgets = Collections.unmodifiableList(widgets);
+            this.previousOrder = Collections.unmodifiableList(previousOrder);
         }
     }
 
@@ -91,12 +94,54 @@ final class WorkspacePageRemovalStore {
                 requireOne(db.delete(WorkspaceScreens.TABLE_NAME, WorkspaceScreens._ID + "=?",
                         new String[]{Long.toString(screen)}));
                 db.setTransactionSuccessful();
-                return new Outcome(reveal, widgets);
+                return new Outcome(reveal, widgets, order);
             } finally {
                 db.endTransaction();
             }
         } catch (SQLiteException changed) {
             return null;
+        }
+    }
+
+    static final class PruneOutcome {
+        final List<Long> order;
+        final boolean retainedVisiblePage;
+
+        PruneOutcome(List<Long> order, boolean retainedVisiblePage) {
+            this.order = Collections.unmodifiableList(order);
+            this.retainedVisiblePage = retainedVisiblePage;
+        }
+    }
+
+    /** Automatic empty-page cleanup is a membership delta, never a UI order replacement. */
+    PruneOutcome pruneEmpty(Collection<Long> requested, long selectedHome) {
+        db.beginTransaction();
+        try {
+            List<Long> latest = screenOrder();
+            boolean retained = false;
+            for (long screen : requested) {
+                if (screen <= 0 || !latest.contains(screen)) continue;
+                if (screen == selectedHome || !isEmptyScreen(screen)) {
+                    retained = true;
+                    continue;
+                }
+                requireOne(db.delete(WorkspaceScreens.TABLE_NAME, WorkspaceScreens._ID + "=?",
+                        new String[]{Long.toString(screen)}));
+                latest.remove(Long.valueOf(screen));
+            }
+            db.setTransactionSuccessful();
+            return new PruneOutcome(latest, retained);
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    private boolean isEmptyScreen(long screen) {
+        try (Cursor rows = db.rawQuery("SELECT 1 FROM " + Favorites.TABLE_NAME + " WHERE "
+                + Favorites.CONTAINER + "=? AND " + Favorites.SCREEN + "=? LIMIT 1",
+                new String[]{Integer.toString(Favorites.CONTAINER_DESKTOP),
+                        Long.toString(screen)})) {
+            return !rows.moveToNext();
         }
     }
 

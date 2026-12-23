@@ -1,4 +1,5 @@
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -14,8 +15,11 @@ class OverviewAddPageProbe {
     static final class LauncherModel {
         static List<Long> saved;
         static int writes;
-        static void updateWorkspaceScreenOrder(OverviewAddPageProbe home, ArrayList<Long> order) {
+        static List<Long> admitted;
+        static void updateWorkspaceScreenOrderWithNewScreens(OverviewAddPageProbe home,
+                ArrayList<Long> order, java.util.Collection<Long> added) {
             saved = order.stream().filter(n -> n >= 0).toList();
+            admitted = new ArrayList<>(added);
             writes++;
         }
     }
@@ -91,7 +95,9 @@ $REMOVE
                 "commit one ordinary page, select its stable ID");
         check(w.getScreenWithId(8).alpha == 1f && w.mScreenOrder.equals(List.of(-301L, 0L, 3L, 8L, -201L, -200L)),
                 "existing order, ordinary page, drag slot and action slot remain distinct");
-        check(LauncherModel.saved.equals(List.of(0L, 3L, 8L)), "persist only normal screens");
+        check(LauncherModel.saved.equals(List.of(0L, 3L, 8L))
+                && LauncherModel.admitted.equals(List.of(8L)),
+                "persist only normal screens; authorize only the ID allocated by Add");
         w.addOverviewBlankPage(placeholder);
         check(w.allocations == 2 && LauncherModel.writes == 1, "second or delayed release cannot add twice");
         w.setCurrentPage(5);

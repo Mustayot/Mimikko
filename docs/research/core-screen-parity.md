@@ -177,6 +177,52 @@ compare a crossing on MOVE and on UP, retreat, Cancel, the selected Home, an
 empty page and a page with a folder and widget; verify the fade, neighbor
 selection and cold reopen.
 
+### Ordinary removal keeps the other Home surfaces bound
+
+[Verified, L3 static] [Workspace.e](../../reference/source/com/android/launcher3/Workspace.java#L3647-L3685)
+updates the bound page list, selects the neighboring page, then updates the
+workspace order and owned entries. Only [TopMenuBar.f's special ID 1000
+branch](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/topmenu/TopMenuBar.java#L352-L358)
+notifies the role-deletion callback. Ordinary removal does not rebuild all
+bound pages in this trace.
+
+[Provisional] After atomic deletion in the maintained store, the native model
+worker checks that the loaded screen order and exact row closure still match
+the transaction's original order and submitted page. It removes owned folder
+children before roots and updates just the one screen. The UI unbinds those
+views using native item teardown without another database write, removes the
+exact still-attached page, and follows the existing neighbor selection. This
+keeps the existing Services, structural Companion and other Home views bound
+instead of starting a fresh loader immediately after every commit. A missing,
+replaced or mismatched model/view, or unsupported teardown, takes the existing
+reload fallback. Selected Home, the reserved Companion screen and Services
+cannot be removed. No change to companion admission or media.
+
+The package-removal and last-page prune routes submit only their explicit
+empty page IDs, not a captured UI order. A worker transaction verifies each
+still exists, is unselected and has no persisted item before deleting only
+those rows. A newly populated or reselected page is preserved; if the UI
+had detached it, the existing loader restores it. Unobserved background
+additions are not prune targets. Queued reorder snapshots can neither
+recreate a missing ID nor use omission to delete an unbound page. Actual
+allocation and the reserved first-page bootstrap still explicitly admit
+new IDs. Loader reconciliation remains a distinct complete store-based
+path. The exact pending page is not pruned twice during the fade.
+
+[Verified, host] The [Overview controller
+probe](../../tests/ci/test_workspace_page_removal_ui.py) runs the real
+controller/model publication code with Android and loader doubles, including
+folder plus widget removal, unrelated Companion items, stale worker state,
+retired views, widget cleanup, late ordinary order snapshots, and
+new-page/structural admissions. The pinned worker method replay also
+checks file SQLite after a normal package prune, a delayed prune and an
+unbound new page with its new shortcut. The [SQLite store
+probe](../../tests/ci/test_workspace_page_removal_store.py) checks the durable
+closure and cold reopen. Android native rendering, app-widget timing, actual
+Companion playback continuity and paired L1 remain NOT_RUN. Compare ordinary
+page removal with Services and Companion already visited before removal, then
+reopen Home cold and check both surviving pages.
+
 ## Service card grid
 
 Priority 2: P9 and M147, #13. [verified] The L3 service page binds a vertical recycler with 8 dp horizontal padding. `sp_key_service_cards` falls back to the type/subtype keys below in this order. Empty parsed list requests the provider catalog; a nonempty list looks up individual pairs and can skip unresolved pairs. The manager takes the maximum provider span count, the adapter divides it by each positive provider count. [inferred] With these three providers present, expect a two-column grid with the first two cards full-width, then two pairs. Compare actual packing, provider availability and missing entries before treating this as a default.

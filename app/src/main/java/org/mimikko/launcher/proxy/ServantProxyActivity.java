@@ -22,6 +22,7 @@ import org.mimikko.launcher.planner.PlannerActivity;
 public final class ServantProxyActivity extends Activity {
     private static final String FOREGROUND = "org.mimikko.launcher.foreground.offer";
     private MyAssistantWorkspaceEntry assistant;
+    private MyAssistantWorkspaceEntry.ReturnPage assistantReturn;
     private ClassicForeground foreground;
     private String offer;
     private boolean resumed;
@@ -57,7 +58,7 @@ public final class ServantProxyActivity extends Activity {
         assistant = new MyAssistantWorkspaceEntry(this);
         View surface = findViewById(R.id.floating_assistant_surface);
         action(R.id.floating_assistant_mine, 0xffff8194,
-                () -> assistant.open(surface, foreground.profileEntry(), foreground.positionResetAction()));
+                () -> assistant.openForeground(surface, foreground.profileEntry(), foreground.positionResetAction()));
         action(R.id.floating_assistant_bangumi, 0xffffb22f, () -> {
             startActivity(new Intent(this, BangumiCenterActivity.class));
             return true;
@@ -98,12 +99,21 @@ public final class ServantProxyActivity extends Activity {
         resumed = true;
         dispatching = false;
         foreground.resume();
+        restoreAssistant();
     }
 
     @Override protected void onPause() {
         resumed = false;
         foreground.pause();
-        if (assistant != null) assistant.dispose();
+        if (assistant != null) {
+            if (isFinishing() || isDestroyed()) {
+                assistantReturn = null;
+                assistant.dispose();
+            } else {
+                MyAssistantWorkspaceEntry.ReturnPage destination = assistant.pauseForReturn();
+                if (destination != null) assistantReturn = destination;
+            }
+        }
         super.onPause();
     }
 
@@ -115,7 +125,22 @@ public final class ServantProxyActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (foreground != null) foreground.focus(focused);
-        if (focused && resumed && !isFinishing()) dispatching = false;
+        if (focused && resumed && !isFinishing()) {
+            dispatching = false;
+            restoreAssistant();
+        }
+    }
+
+    private void restoreAssistant() {
+        if (assistantReturn == null || assistant == null || !resumed || dispatching
+                || isFinishing() || isDestroyed() || !hasWindowFocus()) return;
+        View surface = findViewById(R.id.floating_assistant_surface);
+        if (!surface.isAttachedToWindow() || !surface.isShown() || !surface.hasWindowFocus()) return;
+        MyAssistantWorkspaceEntry.ReturnPage destination = assistantReturn;
+        assistantReturn = null; // The old dialogs are gone; this bookmark cannot replay.
+        dispatching = true;
+        if (!assistant.reopenForeground(surface, foreground.profileEntry(), foreground.positionResetAction(),
+                destination)) dispatching = false;
     }
 
     private interface Route { boolean open(); }
@@ -152,6 +177,7 @@ public final class ServantProxyActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        assistantReturn = null;
         if (foreground != null) foreground.destroy();
         if (!isChangingConfigurations()) ClassicForeground.revoke(offer);
         if (assistant != null) assistant.dispose();

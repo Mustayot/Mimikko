@@ -115,6 +115,64 @@ public final class FloatingAssistantPageProbe {
         Build.VERSION.SDK_INT = 35;
     }
 
+    private static void assistantReturn() {
+        MyAssistantWorkspaceEntry.canOpen = true;
+        ServantProxyActivity page = new ServantProxyActivity();
+        page.onCreate(null);
+        page.onStart();
+        page.onResume();
+        page.onWindowFocusChanged(true);
+        page.findViewById(R.id.floating_assistant_mine).dispatch();
+        check(MyAssistantWorkspaceEntry.active == MyAssistantWorkspaceEntry.ReturnPage.PROFILE
+                && MyAssistantWorkspaceEntry.reset == ClassicForeground.RESET,
+                "expected explicit profile entry with the current proved reset");
+        MyAssistantWorkspaceEntry.active = MyAssistantWorkspaceEntry.ReturnPage.SETTINGS;
+        int reopened = MyAssistantWorkspaceEntry.reopened;
+        page.onWindowFocusChanged(false);
+        page.onPause();
+        page.onStop();
+        check(MyAssistantWorkspaceEntry.active == null, "covered activity retained a live dialog");
+        page.onWindowFocusChanged(true);
+        check(MyAssistantWorkspaceEntry.reopened == reopened, "paused Activity reopened the dialog");
+        page.onWindowFocusChanged(false);
+        ClassicForeground.frameProved = false;
+        page.onStart();
+        page.onResume();
+        check(MyAssistantWorkspaceEntry.reopened == reopened, "unfocused resume opened the dialog");
+        page.onWindowFocusChanged(true);
+        check(MyAssistantWorkspaceEntry.reopened == reopened + 1
+                && MyAssistantWorkspaceEntry.restored == MyAssistantWorkspaceEntry.ReturnPage.SETTINGS
+                && MyAssistantWorkspaceEntry.source == page.findViewById(R.id.floating_assistant_surface)
+                && MyAssistantWorkspaceEntry.profile == ClassicForeground.PROFILE,
+                "same focused M128 visit lost the explicitly opened Assistant Settings");
+        check(MyAssistantWorkspaceEntry.reset == null, "unproved return passed an earlier reset capability");
+        page.onWindowFocusChanged(false);
+        page.onWindowFocusChanged(true);
+        check(MyAssistantWorkspaceEntry.reopened == reopened + 1, "focus rebound the active dialog twice");
+        MyAssistantWorkspaceEntry.active = null; // Back from restored Settings and its parent.
+        ClassicForeground.frameProved = true;
+        page.findViewById(R.id.floating_assistant_mine).dispatch();
+        check(MyAssistantWorkspaceEntry.active == MyAssistantWorkspaceEntry.ReturnPage.PROFILE
+                && MyAssistantWorkspaceEntry.reset == ClassicForeground.RESET,
+                "explicit open did not consume a newly proved route");
+        page.finish();
+        page.onPause();
+        page.onStop();
+        page.onStart();
+        page.onResume();
+        page.onWindowFocusChanged(true);
+        check(MyAssistantWorkspaceEntry.reopened == reopened + 1, "finishing visit replayed navigation");
+        page.onDestroy();
+
+        ServantProxyActivity other = new ServantProxyActivity();
+        other.onCreate(null);
+        other.onStart();
+        other.onWindowFocusChanged(true);
+        other.onResume();
+        check(MyAssistantWorkspaceEntry.reopened == reopened + 1, "new visit borrowed old navigation");
+        other.onDestroy();
+    }
+
     public static void main(String[] args) {
         wallpaperOnSupportedWindow(34);
         wallpaperOnSupportedWindow(35);
@@ -203,6 +261,7 @@ public final class FloatingAssistantPageProbe {
         legacy.finish();
         check(legacy.enter == R.anim.servant_page_close_enter && legacy.leave == R.anim.servant_page_close_exit,
                 "API27 closing transition");
+        assistantReturn();
         System.out.println("page, lifecycle, return and offline controls passed");
     }
 }

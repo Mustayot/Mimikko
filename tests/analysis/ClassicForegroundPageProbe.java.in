@@ -349,19 +349,35 @@ final class ClassicForegroundPageProbe {
         check(page.visit.positionResetAction() == null, "unproved foreground admitted reset");
         ClassicHomePlayback renderer = ClassicHomePlayback.last;
         renderer.presented.accept(() -> true);
-        Runnable reset = page.visit.positionResetAction();
+        BooleanSupplier reset = page.visit.positionResetAction();
         check(reset != null, "proved foreground lost reset");
         page.page.focus = false;
         page.visit.focus(false);
         check(page.mount.children.isEmpty(), "covered viewport kept rendering");
-        reset.run();
-        check(renderer.surface.resetWrites == 1, "covered settings could not reset its own role");
+        check(reset.getAsBoolean() && renderer.surface.resetWrites == 1, "covered settings could not reset its own role");
+        page.cover();
+        page.present();
+        ClassicHomePlayback replacement = ClassicHomePlayback.last;
+        check(replacement != renderer && page.visit.positionResetAction() == null
+                && !reset.getAsBoolean(), "cold return borrowed the old admitted frame/reset");
+        renderer.presented.accept(() -> true);
+        check(page.visit.positionResetAction() == null && !reset.getAsBoolean(),
+                "late covered frame acquired reset in the next window");
+        replacement.presented.accept(() -> false);
+        check(page.visit.positionResetAction() == null, "failed frame proof acquired reset");
+        replacement.presented.accept(() -> true);
+        BooleanSupplier freshReset = page.visit.positionResetAction();
+        check(freshReset != null && !reset.getAsBoolean() && renderer.surface.resetWrites == 1,
+                "same snapshot after new proof revived the retired action");
+        page.page.focus = false;
+        page.visit.focus(false);
+        check(freshReset.getAsBoolean() && replacement.surface.resetWrites == 1,
+                "fresh proved owner did not reset through its own covered Settings");
         ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
-        reset.run();
-        check(renderer.surface.resetWrites == 1, "old callback wrote after role replacement");
+        check(!reset.getAsBoolean() && !freshReset.getAsBoolean() && renderer.surface.resetWrites == 1
+                && replacement.surface.resetWrites == 1, "old callback wrote after role replacement");
         page.done();
-        reset.run();
-        check(renderer.surface.resetWrites == 1, "old callback wrote after finish");
+        check(!reset.getAsBoolean() && renderer.surface.resetWrites == 1, "old callback wrote after finish");
     }
 
     private static final class Origin implements ClassicWardrobeEntry.Owner {
@@ -389,7 +405,7 @@ final class ClassicForegroundPageProbe {
                 "an unproved original window exposed selection");
         ClassicHomePlayback old = ClassicHomePlayback.last;
         old.presented.accept(() -> true);
-        Runnable previousReset = f.visit.positionResetAction();
+        BooleanSupplier previousReset = f.visit.positionResetAction();
         f.page.focus = false; f.visit.focus(false);
         check(!profile.openAppearance(ClassicWardrobeEntry.Row.COLOR, parent),
                 "role-only foreground borrowed Home's color route");
@@ -438,8 +454,8 @@ final class ClassicForegroundPageProbe {
             check(ClassicReadiness.writes == 1 && ClassicReadiness.current.wardrobe() == replacement
                     && "Next role".equals(profile.currentProfile().name) && trial.touch.getAsBoolean()
                     && f.fallback.visibility == View.GONE, "held frame did not publish one replacement");
-            previousReset.run();
-            check(old.surface.resetWrites == 0, "retired original reset followed replacement offer");
+            check(!previousReset.getAsBoolean() && old.surface.resetWrites == 0,
+                    "retired original reset followed replacement offer");
         }
         f.done();
     }

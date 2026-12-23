@@ -90,6 +90,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private ViewTreeObserver observer;
     private Slot slot;
     private ClassicReadiness.Snapshot admitted;
+    private long admissionEpoch;
     private AlertDialog choiceDialog;
     private ClassicWardrobeEntry.Owner chooserOwner;
     private Selection selection;
@@ -371,18 +372,22 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     }
 
     /** Capture a reset only from the live admitted surface before opening the profile. */
-    public Runnable positionResetAction() {
+    public BooleanSupplier positionResetAction() {
         Slot current = slot;
         if (current == null || current.frame == null || !owns(current) || !current.frame.getAsBoolean()) {
             return null;
         }
         ClassicReadiness.Snapshot exact = source.snapshot;
+        long epoch = admissionEpoch;
         Runnable reset = current.playback.foregroundPositionReset();
-        if (reset == null) return null;
+        if (admitted != exact || reset == null) return null;
         return () -> {
-            // The original covered view stayed registered. A retired or replaced role cannot
-            // receive this action, even though the previous surface no longer draws.
-            if (!failed && currentSource() && source.snapshot == exact) reset.run();
+            // A profile/settings window may cover the admitted view, but an Activity pause,
+            // failed frame or role replacement permanently retires that captured capability.
+            if (failed || !currentSource() || admitted != exact
+                    || source.snapshot != exact || admissionEpoch != epoch) return false;
+            reset.run();
+            return true;
         };
     }
 
@@ -432,7 +437,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             // A new native surface must prove its own frame before suppressing the fallback.
             Slot lost = slot;
             lost.frame = null;
-            admitted = null;
+            retireAdmission();
             lost.playback.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             unavailable.setVisibility(View.VISIBLE);
             awaitFrame(lost);
@@ -453,9 +458,14 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
 
     private boolean owns(Slot candidate) { return slot == candidate && window(); }
 
+    private void retireAdmission() {
+        if (admitted != null) admissionEpoch++;
+        admitted = null;
+    }
+
     private void update() {
         if (!currentSource()) {
-            admitted = null;
+            retireAdmission();
             dismissChoice();
             cancelSelection(selection, false);
             stopSlot();
@@ -546,7 +556,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             cancelSelection(candidate.change, true);
             return;
         }
-        admitted = null;
+        retireAdmission();
         failed = true;
         stopSlot(); // Page failure cannot invalidate the admitted Home binding.
     }

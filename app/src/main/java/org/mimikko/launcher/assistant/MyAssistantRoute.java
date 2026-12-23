@@ -20,18 +20,21 @@ import org.mimikko.launcher.companion.CompanionDisplayControls;
 import org.mimikko.launcher.companion.CompanionRandomNoticeControls;
 import org.mimikko.launcher.companion.CompanionVoiceControls;
 
-/** P9 → M122 profile and M123 settings on the same local Home/playback owner. */
+import java.util.function.BooleanSupplier;
+
+/** M122 profile and M123 Settings on their owning Home or dedicated Assistant route. */
 final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private final Context context;
     private final View servicePage;
     private final ClassicWardrobeEntry wardrobe;
-    private final Runnable foregroundReset;
+    private final BooleanSupplier foregroundReset;
     private ClassicWardrobeEntry.Owner appearance;
     private ViewTreeObserver menuTree;
     private ViewTreeObserver.OnWindowFocusChangeListener refreshRows;
     private Runnable refreshMenu;
     private AlertDialog menu;
     private AlertDialog settings;
+    private AlertDialog settingsOnFocus;
     private AlertDialog rules;
     private CompanionVoiceControls voiceControls;
     private CompanionDisplayControls displayControls;
@@ -47,7 +50,8 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         this(context, servicePage, wardrobe, null);
     }
 
-    MyAssistantRoute(Context context, View servicePage, ClassicWardrobeEntry wardrobe, Runnable foregroundReset) {
+    MyAssistantRoute(Context context, View servicePage, ClassicWardrobeEntry wardrobe,
+            BooleanSupplier foregroundReset) {
         this.context = context;
         this.foregroundReset = foregroundReset;
         this.wardrobe = wardrobe;
@@ -55,11 +59,14 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         servicePage.addOnAttachStateChangeListener(this);
     }
 
-    void open() {
+    void open() { open(false); }
+
+    void open(boolean returnToSettings) {
         if (disposed || menu != null || !servicePage.isAttachedToWindow()) return;
         View content = LayoutInflater.from(context).inflate(R.layout.my_assistant, null);
         AlertDialog prompt = new AlertDialog.Builder(context).setView(content).create();
         menu = prompt;
+        settingsOnFocus = returnToSettings ? prompt : null;
         content.findViewById(R.id.my_assistant_screen_back).setOnClickListener(v -> {
             if (interactiveParent(prompt) && v.isAttachedToWindow() && v.hasWindowFocus()) close();
         });
@@ -95,6 +102,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
             if (!interactiveParent(prompt) || !content.isAttachedToWindow() || !content.hasWindowFocus()) return;
             renderProfile(content);
             for (Runnable field : fields) field.run();
+            openBookmarkedSettings(prompt, content);
         };
         refreshMenu = refreshIfFocused;
         refreshRows = focused -> {
@@ -107,7 +115,21 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
                     ViewGroup.LayoutParams.MATCH_PARENT);
             menuTree = content.getViewTreeObserver();
             menuTree.addOnWindowFocusChangeListener(refreshRows);
+            // The initial dialog-focus notification can precede listener registration.
+            openBookmarkedSettings(prompt, content);
         }
+    }
+
+    boolean hasReturnPage() { return menu != null && ownsParent(menu); }
+
+    boolean returnsToSettings() {
+        return hasReturnPage() && (settingsOnFocus == menu || settings != null && settings.isShowing());
+    }
+
+    private void openBookmarkedSettings(AlertDialog parent, View content) {
+        if (settingsOnFocus != parent || !interactiveParent(parent)
+                || !content.isAttachedToWindow() || !content.hasWindowFocus()) return;
+        openSettings(parent);
     }
 
     private boolean ownsParent(AlertDialog parent) {
@@ -223,6 +245,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
     private void openSettings(AlertDialog parent) {
         if (!interactiveParent(parent)) return;
+        if (settingsOnFocus == parent) settingsOnFocus = null;
         AlertDialog.Builder page = new AlertDialog.Builder(context, R.style.ClassicAssistantPage);
         View content = LayoutInflater.from(page.getContext()).inflate(R.layout.my_assistant_settings_screen, null);
         CompoundButton master = content.findViewById(R.id.my_assistant_voice_master);
@@ -253,7 +276,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         randomNoticeControls = new CompanionRandomNoticeControls(context, preferences,
                 content.findViewById(R.id.my_assistant_random_notice), () -> isCurrent(parent, prompt),
                 () -> resetNotice == null);
-        String homeRole = ClassicReadiness.selectedHomeRole();
+        String homeRole = foregroundReset == null ? ClassicReadiness.selectedHomeRole() : null;
         content.findViewById(R.id.my_assistant_position_reset)
                 .setOnClickListener(v -> {
                     if (v.isAttachedToWindow() && v.hasWindowFocus()) resetPosition(parent, prompt, homeRole);
@@ -274,11 +297,23 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private void resetPosition(AlertDialog parent, AlertDialog prompt, String homeRole) {
         if (!isCurrent(parent, prompt) || resetNotice != null
                 || (randomNoticeControls != null && randomNoticeControls.hasOpenDialog())) return;
-        if (!java.util.Objects.equals(homeRole, ClassicReadiness.selectedHomeRole())) return;
-        displayControls.resetPosition(homeRole);
-        if (!isCurrent(parent, prompt)) return;
-        if (foregroundReset != null) foregroundReset.run();
-        if (!isCurrent(parent, prompt)) return;
+        if (foregroundReset != null) {
+            boolean applied;
+            try {
+                applied = foregroundReset.getAsBoolean();
+            } catch (RuntimeException unavailable) {
+                applied = false;
+            }
+            if (!isCurrent(parent, prompt)) return;
+            if (!applied) {
+                Toast.makeText(context, R.string.my_assistant_position_reset_unavailable, Toast.LENGTH_SHORT).show();
+                return;
+            }
+        } else {
+            if (!java.util.Objects.equals(homeRole, ClassicReadiness.selectedHomeRole())) return;
+            displayControls.resetPosition(homeRole);
+            if (!isCurrent(parent, prompt)) return;
+        }
         AlertDialog result = new AlertDialog.Builder(context)
                 .setMessage(R.string.my_assistant_position_reset_done)
                 .setNegativeButton(R.string.my_assistant_position_reset_ack, null).create();
@@ -318,6 +353,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private void close() {
         AlertDialog child = settings, help = rules, parent = menu;
         menu = null;
+        settingsOnFocus = null;
         rules = null;
         if (menuTree != null && menuTree.isAlive()) {
             menuTree.removeOnWindowFocusChangeListener(refreshRows);

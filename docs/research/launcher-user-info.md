@@ -130,3 +130,33 @@ The native Region dialog browses the existing local M309 city model and qualifie
 Store optional Region as the city name and explicitly selected Gender as 1/2 in the same application-private transaction as launcher name, occupation and birthday. Missing keys are not initialized or migrated; unrelated edits keep an unrecognized numeric gender unchanged. An ill-typed optional value is not auto-repaired. Include the raw optional values in stale and revision checks; on a failed commit restore the former staged keys or their absence. This is local candidate behavior, not an implementation of the donor's remote account update or exact signed-in UI.
 
 Host fixtures use the real editor handlers, model, Region adapter and offline city model with disposable view and storage doubles. Android UI, real disk, official 2.7.6 interaction and device accessibility remain **NOT_RUN**.
+
+## Personal introduction from Mine and settings
+
+**PROVISIONAL M213/M150 → M188.** In the [original form](../../archived/decoded/res/layout/c0.xml)
+the introduction follows Birthday. It has a multiline editor of at least five lines, a
+255 UTF-16-unit input limit and a separate remaining-count label. The [Activity](../../reference/source/com/mimikko/user/function/userinfo/UserInfoActivity.java)
+updates that count on every edit and trims both ends before dirty Back or Save. The
+[presenter](../../reference/source/com/mimikko/user/function/userinfo/b.java) treats the
+signature as a separate field, not the launcher name.
+
+In the existing personal information page reached from **Services → Mine** or **Settings →
+Desktop tools**, type a multiline introduction, or clear an existing one. The counter
+includes spaces, internal line breaks and both units of a supplementary character. Save
+commits the trimmed value with the other local fields; Discard keeps the previous record.
+A same-revision Mine recreation carries the raw unsaved text and any in-bounds caret or
+selection through the existing draft bundle. It restores the introduction's field focus
+only if it owned focus, without requesting the keyboard. Selection metadata is ignored
+when it lacks its matching draft text or has invalid offsets. A different saved
+introduction invalidates the old draft. An untouched empty field
+never initializes a preference; clearing a saved one removes the preference. The field
+does not change the first-run guide or either Home identity label and is not synchronized
+with any account. This local-only persistence is an adaptation of the donor's server write.
+
+The [editor/transaction replay](../../tests/ci/test_birthday_handoff.py) and
+[resource/toolbar checks](../../tests/ci/test_profile_editor_page.py) cover UTF-16 count,
+recreation, Save/Discard, stale editors and rollback after a failed clear. The dirty Back
+buttons cannot save, discard or auto-dismiss from an unfocused, detached or retired
+confirmation. After the same confirmation regains focus the user can act again. Android
+IME composition, real process/flash persistence and paired official 2.7.6 interaction are
+**NOT_RUN**.

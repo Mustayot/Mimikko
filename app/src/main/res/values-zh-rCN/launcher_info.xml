@@ -17,4 +17,7 @@
     <string name="launcher_info_gender_female">女</string>
     <string name="launcher_info_choose_gender">选择性别</string>
     <string name="launcher_info_choose_region">选择城市</string>
+    <string name="launcher_info_introduction_title">个人简介</string>
+    <string name="launcher_info_introduction_hint">请输入个性签名，内容限制255字</string>
+    <string name="launcher_info_introduction_invalid">请移除不支持的控制字符后再保存。</string>
 </resources>

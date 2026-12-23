@@ -17,4 +17,7 @@
     <string name="launcher_info_gender_female">Female</string>
     <string name="launcher_info_choose_gender">Select gender</string>
     <string name="launcher_info_choose_region">Select city</string>
+    <string name="launcher_info_introduction_title">Personal introduction</string>
+    <string name="launcher_info_introduction_hint">Write a short introduction (up to 255 characters)</string>
+    <string name="launcher_info_introduction_invalid">Remove unsupported control characters before saving.</string>
 </resources>

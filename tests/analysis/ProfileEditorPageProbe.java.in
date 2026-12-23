@@ -16,7 +16,17 @@ class ProfileEditorPageProbe {
     }
     static class R { static class string { static int launcher_info_save, launcher_info_dirty, launcher_info_discard; } }
     interface DialogInterface {}
+    static final int BUTTON_POSITIVE = -1, BUTTON_NEGATIVE = -2;
+    static class Window {
+        final View decor = new View();
+        View peekDecorView() { return decor; }
+    }
     static class AlertDialog implements DialogInterface {
+        final Window window = new Window();
+        final View positive = new View(), negative = new View();
+        Window getWindow() { return window; }
+        View getButton(int which) { return which == BUTTON_POSITIVE ? positive : negative; }
+        void dismiss() { showing = false; }
         BiConsumer<AlertDialog,Integer> saveChoice, discardChoice;
         boolean showing = true;
         boolean isShowing() { return showing; }
@@ -31,12 +41,12 @@ class ProfileEditorPageProbe {
     }
     static class Snapshot {
         boolean dirty;
-        boolean changed(String text, Object role, Object day, String region, int gender) { return dirty; }
+        boolean changed(String text, Object role, Object day, String region, int gender, String intro) { return dirty; }
     }
     static class Day { Object date; }
     final View backAction = new View(), saveAction = new View(), name = new View(),
             nameRow = new View(), clearName = new View(), career = new View(), birthday = new View(),
-            region = new View(), gender = new View();
+            introduction = new View(), region = new View(), gender = new View();
     final Snapshot initial = new Snapshot();
     final Day selectedDay = new Day();
     Object pendingDay, role;
@@ -71,18 +81,18 @@ class ProfileEditorPageProbe {
         edit.saveAction.click();
         edit.backAction.click();
         check(first == edit.prompt && edit.saved == 1, "one child; no input behind it");
-        first.saveChoice.accept(first, 1);
+        first.getButton(BUTTON_POSITIVE).click();
         check(edit.saved == 2, "confirmed dirty choice uses writer");
         first.showing = false;
         edit.back();
         check(edit.prompt != first && edit.prompt.isShowing(), "fresh confirmation after close");
-        first.saveChoice.accept(first, 1);
-        first.discardChoice.accept(first, 1);
+        first.getButton(BUTTON_POSITIVE).click();
+        first.getButton(BUTTON_NEGATIVE).click();
         check(edit.saved == 2 && edit.dismissed == 0, "superseded confirmation cannot commit or dismiss");
         first = edit.prompt;
         first.showing = false;
         edit.setSaving(true);
-        for (View v : new View[]{edit.name,edit.nameRow,edit.clearName,edit.career,edit.birthday,
+        for (View v : new View[]{edit.name,edit.nameRow,edit.clearName,edit.introduction,edit.career,edit.birthday,
                 edit.backAction,edit.saveAction}) check(!v.enabled,"pending edit locked");
         edit.saveAction.click();
         edit.back();

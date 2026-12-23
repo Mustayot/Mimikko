@@ -16,8 +16,9 @@ def section(name, start, stop=None):
 
 
 class BirthdayHandoffTest(unittest.TestCase):
-    @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
-    def test_assisted_edit_uses_the_current_owner(self):
+    def run_replay(self, *args):
+        if not shutil.which("java"):
+            self.skipTest("Java development runtime required")
         probe = (ROOT / "tests/analysis/BirthdayHandoffProbe.java.in").read_text(encoding="utf-8")
         parts = {
             "$GUIDE": section("GuidePresenter", "final class GuidePresenter"),
@@ -26,6 +27,7 @@ class BirthdayHandoffTest(unittest.TestCase):
             "$INFO": section("LauncherInfo", "final class LauncherInfo"),
             "$FIELDS": section("LauncherInfoEditor", "private GuidePresenter.Career role;", "public static void attach"),
             "$RESTORE": section("LauncherInfoEditor", "public static LauncherInfoEditor open(", "private LauncherInfoEditor("),
+            "$INTRODUCTION": section("LauncherInfoEditor", "private void bindIntroduction(", "private void bindIdentityRows()"),
             "$IDENTITY": section("LauncherInfoEditor", "private int displayedGender()", "private void chooseRole()"),
             "$CONTROL": section("LauncherInfoEditor", "private void bindIdentityRows()", "private void bindPageActions()")
                     + section("LauncherInfoEditor", "private boolean acceptsPageAction", "protected void onStop()")
@@ -41,4 +43,16 @@ class BirthdayHandoffTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             source = Path(work) / "BirthdayHandoffProbe.java"
             source.write_text(probe, encoding="utf-8")
-            subprocess.run(["java", str(source)], check=True, timeout=30)
+            subprocess.run(["java", str(source), *args], check=True, timeout=30)
+
+    def test_assisted_edit_uses_the_current_owner(self):
+        self.run_replay()
+
+    def test_current_introduction_draft_restores_caret_range_and_focus(self):
+        self.run_replay("introduction-selection")
+
+    def test_covered_dirty_save_waits_for_same_live_focused_prompt(self):
+        self.run_replay("dirty-confirmation-save")
+
+    def test_covered_dirty_discard_waits_for_same_live_focused_prompt(self):
+        self.run_replay("dirty-confirmation-discard")

@@ -7,6 +7,8 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -16,6 +18,7 @@ import android.widget.Button;
 import android.widget.DatePicker;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import com.android.launcher3.R;
@@ -36,6 +39,7 @@ public final class LauncherInfoEditor extends AlertDialog {
     private final View backAction;
     private final View saveAction;
     private final EditText name;
+    private final EditText introduction;
     private final View nameRow;
     private final View clearName;
     private final Button career;
@@ -83,10 +87,12 @@ public final class LauncherInfoEditor extends AlertDialog {
         if (snapshot == null) return null;
         LauncherInfo.Draft draft = saved == null ? null : snapshot.restoreDraft(saved.getString("revision"),
                 saved.getString("name"), saved.getInt("career", -1), saved.getLong("day", Long.MIN_VALUE),
-                saved.getString("region"), saved.getInt("gender", 0), year);
+                saved.getString("region"), saved.getInt("gender", 0),
+                saved.containsKey("introduction") ? saved.getString("introduction") : snapshot.introduction(), year);
         if (saved != null && draft == null) return null;
         LauncherInfoEditor editor = new LauncherInfoEditor(context, preferences, worker, snapshot);
         if (draft != null) {
+            editor.introduction.setText(draft.introduction);
             editor.name.setText(draft.name);
             editor.name.setSelection(editor.name.length());
             editor.role = draft.career;
@@ -97,17 +103,31 @@ public final class LauncherInfoEditor extends AlertDialog {
             editor.render();
         }
         editor.open();
-        if (draft != null) editor.restoreChoice(saved, year);
+        if (draft != null) {
+            // Only view state saved with the validated introduction can be replayed.
+            if (saved.containsKey("introduction")) editor.restoreIntroductionSelection(saved);
+            editor.restoreChoice(saved, year);
+        }
         return editor;
     }
 
     public Bundle saveDraft() {
         String revision = initial.revision();
+        int maxRevision = LauncherInfo.MAX_DRAFT_NAME + LauncherInfo.MAX_REGION
+                + LauncherInfo.MAX_INTRODUCTION + 80;
         if (saving || !isShowing() || name.length() > LauncherInfo.MAX_DRAFT_NAME
-                || revision.length() > LauncherInfo.MAX_DRAFT_NAME + LauncherInfo.MAX_REGION + 64) return null;
+                || revision.length() > maxRevision) return null;
         Bundle draft = new Bundle();
         draft.putString("revision", revision);
         draft.putString("name", name.getText().toString());
+        draft.putString("introduction", introduction.getText().toString());
+        if (introduction.isFocused()) draft.putBoolean("introduction_focused", true);
+        int start = introduction.getSelectionStart();
+        int end = introduction.getSelectionEnd();
+        if (validIntroductionSelection(start, end)) {
+            draft.putInt("introduction_start", start);
+            draft.putInt("introduction_end", end);
+        }
         draft.putInt("career", role.ordinal());
         draft.putLong("day", selectedDay.date.toEpochDay());
         if (regionChoice != null) draft.putString("region", regionChoice);
@@ -123,6 +143,19 @@ public final class LauncherInfoEditor extends AlertDialog {
             }
         }
         return draft;
+    }
+
+    private void restoreIntroductionSelection(Bundle saved) {
+        // Restore field focus only; keyboard visibility remains under platform control.
+        if (saved.getBoolean("introduction_focused", false)) introduction.requestFocus();
+        int start = saved.getInt("introduction_start", -1);
+        int end = saved.getInt("introduction_end", -1);
+        if (validIntroductionSelection(start, end)) introduction.setSelection(start, end);
+    }
+
+    private boolean validIntroductionSelection(int start, int end) {
+        int length = introduction.length();
+        return start >= 0 && start <= length && end >= 0 && end <= length;
     }
 
     private void restoreChoice(Bundle saved, int year) {
@@ -162,6 +195,8 @@ public final class LauncherInfoEditor extends AlertDialog {
         saveAction = content.findViewById(R.id.launcher_info_save);
         bindPageActions();
         name = content.findViewById(R.id.launcher_info_name);
+        introduction = content.findViewById(R.id.launcher_info_introduction);
+        bindIntroduction(content.findViewById(R.id.launcher_info_remaining));
         nameRow = content.findViewById(R.id.launcher_info_name_row);
         clearName = content.findViewById(R.id.launcher_info_clear);
         career = content.findViewById(R.id.launcher_info_career);
@@ -200,6 +235,17 @@ public final class LauncherInfoEditor extends AlertDialog {
         });
         bindIdentityRows();
         render();
+    }
+
+    private void bindIntroduction(TextView remaining) {
+        introduction.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable value) {
+                remaining.setText(String.valueOf(LauncherInfo.MAX_INTRODUCTION - value.length()));
+            }
+        });
+        introduction.setText(initial.introduction());
     }
 
     private void bindIdentityRows() {
@@ -249,19 +295,36 @@ public final class LauncherInfoEditor extends AlertDialog {
 
     private void back() {
         if (saving || !isShowing() || (prompt != null && prompt.isShowing())) return;
-        if (!initial.changed(name.getText().toString(), role, selectedDay.date, regionChoice, genderChoice)) {
+        if (!initial.changed(name.getText().toString(), role, selectedDay.date, regionChoice, genderChoice,
+                introduction.getText().toString())) {
             dismiss();
             return;
         }
         resetChoice();
-        prompt = new Builder(getContext()).setMessage(R.string.launcher_info_dirty)
-                .setPositiveButton(R.string.launcher_info_save, (dialog, which) -> {
-                    if (ownsChoice(dialog)) save();
-                })
-                .setNegativeButton(R.string.launcher_info_discard, (dialog, which) -> {
-                    if (ownsChoice(dialog)) dismiss();
-                })
+        AlertDialog confirmation = new Builder(getContext()).setMessage(R.string.launcher_info_dirty)
+                .setPositiveButton(R.string.launcher_info_save, null)
+                .setNegativeButton(R.string.launcher_info_discard, null)
                 .show();
+        prompt = confirmation;
+        // Default dialog buttons queue a dismiss even when their callback declines the action.
+        confirmation.getButton(BUTTON_POSITIVE).setOnClickListener(
+                action -> resolveDirtyConfirmation(confirmation, action, true));
+        confirmation.getButton(BUTTON_NEGATIVE).setOnClickListener(
+                action -> resolveDirtyConfirmation(confirmation, action, false));
+    }
+
+    private void resolveDirtyConfirmation(AlertDialog confirmation, View action, boolean keep) {
+        if (!ownsChoice(confirmation) || !backAction.isAttachedToWindow()
+                || !action.isEnabled() || !action.isAttachedToWindow() || !action.hasWindowFocus()) {
+            return;
+        }
+        Window window = confirmation.getWindow();
+        View decor = window == null ? null : window.peekDecorView();
+        if (decor == null || !decor.isAttachedToWindow() || !decor.hasWindowFocus()) return;
+        prompt = null;
+        confirmation.dismiss();
+        if (keep) save();
+        else dismiss();
     }
 
     private String[] roles() {
@@ -405,11 +468,17 @@ public final class LauncherInfoEditor extends AlertDialog {
         LocalDate chosen = selectedDay.date;
         String chosenRegion = regionChoice;
         int chosenGender = genderChoice;
+        String chosenIntroduction = introduction.getText().toString();
+        if (!LauncherInfo.validIntroduction(chosenIntroduction)) {
+            introduction.setError(getContext().getString(R.string.launcher_info_introduction_invalid));
+            introduction.requestFocus();
+            return;
+        }
         setSaving(true);
         Handler main = new Handler(Looper.getMainLooper());
         worker.execute(() -> {
             LauncherInfo.Result result = initial.save(preferences, input, selected, chosen,
-                    chosenRegion, chosenGender, Year.now().getValue());
+                    chosenRegion, chosenGender, chosenIntroduction, Year.now().getValue());
             main.post(() -> completed(result));
         });
     }
@@ -417,6 +486,7 @@ public final class LauncherInfoEditor extends AlertDialog {
     private void setSaving(boolean value) {
         saving = value;
         name.setEnabled(!value);
+        introduction.setEnabled(!value);
         nameRow.setEnabled(!value);
         clearName.setEnabled(!value);
         career.setEnabled(!value);

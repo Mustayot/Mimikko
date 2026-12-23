@@ -40,7 +40,7 @@ public final class LauncherInfoTest {
                     for (String key : changes.keySet()) {
                         assertTrue(key.equals("key_launcher_name") || key.equals("key_career")
                                 || key.equals("key_birthday") || key.equals(LauncherInfo.REGION)
-                                || key.equals(LauncherInfo.GENDER));
+                                || key.equals(LauncherInfo.GENDER) || key.equals(LauncherInfo.INTRODUCTION));
                     }
                     assertTrue(changes.containsKey("key_launcher_name"));
                     assertTrue(changes.containsKey("key_career"));
@@ -259,6 +259,36 @@ public final class LauncherInfoTest {
         assertFalse(disk.containsKey(LauncherInfo.REGION));
         assertEquals(8, memory.get(LauncherInfo.GENDER));
         assertEquals(8, disk.get(LauncherInfo.GENDER));
+    }
+
+    @Test public void introductionSavesWithOtherFieldsAndFailedClearRestoresBothStores() {
+        LauncherInfo before = seed();
+        assertEquals(LauncherInfo.Result.SAVED, before.save(prefs, "New", before.career, before.date,
+                null, 0, "  North\nSouth  ", YEAR));
+        assertEquals(1, commits);
+        assertEquals("North\nSouth", disk.get(LauncherInfo.INTRODUCTION));
+        LauncherInfo saved = LauncherInfo.read(prefs, YEAR);
+        failures = 1;
+        assertEquals(LauncherInfo.Result.FAILED, saved.save(prefs, "Other", saved.career, saved.date,
+                null, 0, "", YEAR));
+        assertEquals("New", memory.get("key_launcher_name"));
+        assertEquals("North\nSouth", memory.get(LauncherInfo.INTRODUCTION));
+        assertEquals(disk, memory);
+        assertEquals(LauncherInfo.Result.STALE, before.save(prefs, "Old", before.career, before.date,
+                null, 0, "old visit", YEAR));
+    }
+
+    @Test public void introductionStorageDoesNotAcceptInvalidXmlOrOverlengthDrafts() {
+        LauncherInfo before = seed();
+        for (String invalid : new String[]{"A" + (char) 0, String.valueOf((char) 0xdfff),
+                new String(new char[256]).replace((char) 0, 'a')}) {
+            assertEquals(LauncherInfo.Result.INVALID, before.save(prefs, before.name, before.career,
+                    before.date, null, 0, invalid, YEAR));
+            assertNull(before.restoreDraft(before.revision(), before.name, before.career.ordinal(),
+                    before.date.toEpochDay(), null, 0, invalid, YEAR));
+        }
+        assertEquals(0, commits);
+        assertFalse(memory.containsKey(LauncherInfo.INTRODUCTION));
     }
 
     @Test public void optionalIdentityChangeRejectsAnOlderDraftEvenIfOtherFieldsMatch() {

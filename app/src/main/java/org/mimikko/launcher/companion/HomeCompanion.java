@@ -232,6 +232,23 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         long returnAt;
         boolean animateReturn;
         Object slide;
+        int frameWidth, frameHeight;
+        BooleanSupplier frameWindow;
+        boolean holdingSwipeFrame;
+        private boolean awaitingSwipePauseLoss;
+
+        void clearSwipeFrame() {
+            holdingSwipeFrame = false;
+            awaitingSwipePauseLoss = false;
+            frameWindow = null;
+            frameWidth = frameHeight = 0;
+        }
+
+        boolean consumeSwipePauseLoss() {
+            if (!awaitingSwipePauseLoss) return false;
+            awaitingSwipePauseLoss = false;
+            return true;
+        }
 
         private void cancelSlide() {
             if (slide == null) return;
@@ -273,6 +290,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             returnAt = 0;
             if (away) return;
             away = true;
+            clearSwipeFrame();
             // Move only the last texture. Retire touch, audio and GL work immediately.
             active = false;
             pause(false);
@@ -305,23 +323,37 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
         void resume() {
             if (resumed) return;
+            clearSwipeFrame();
             resumed = true;
             view().setVisibility(VISIBLE);
             playback.session.resume();
         }
 
         void pause(boolean hide) {
+            pause(hide, false);
+        }
+
+        void pause(boolean hide, boolean swipe) {
             revokeInput(this);
             if (hide) {
+                clearSwipeFrame();
                 resetTravel();
                 view().setVisibility(INVISIBLE);
             }
             if (!resumed) return;
             resumed = false;
-            playback.session.pause();
+            // Input is already retired. Only the renderer notification inside this
+            // deliberate session pause can acknowledge the passive handoff.
+            awaitingSwipePauseLoss = swipe && holdingSwipeFrame;
+            try {
+                playback.session.pause();
+            } finally {
+                awaitingSwipePauseLoss = false;
+            }
         }
 
         void release() {
+            clearSwipeFrame();
             resetTravel();
             revokeInput(this);
             playback.session.release();
@@ -1112,7 +1144,26 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     private void updateInput(ClassicAttachment owner, BooleanSupplier window) {
-        if (window == null || !window.getAsBoolean() || !acceptsInput(owner)) {
+        if (window == null || !window.getAsBoolean()) {
+            // Surface.pause() sends one null on the same stack. A separate null, even
+            // with unchanged view dimensions, means the actual backing frame retired.
+            if (window != null || !owner.consumeSwipePauseLoss()) {
+                boolean hadSwipeFrame = owner.holdingSwipeFrame;
+                owner.clearSwipeFrame();
+                if (hadSwipeFrame) owner.pause(true);
+            }
+            revokeInput(owner);
+            return;
+        }
+        // The current published renderer window, not the held startup swap or isShown()
+        // alone, is the receipt for a frame we may leave on screen during a swipe.
+        if (owner == classic && owner.resumed && owner.snapshot.isPreparedOriginal()
+                && canDispatchClassic(owner.view())) {
+            owner.frameWindow = window;
+            owner.frameWidth = owner.view().getWidth();
+            owner.frameHeight = owner.view().getHeight();
+        }
+        if (!acceptsInput(owner)) {
             revokeInput(owner);
             return;
         }
@@ -1152,9 +1203,13 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private boolean canPresentCharacter() { return showCharacter() && canPresent(); }
 
     private boolean canPresent() {
+        return ownsHomePresentation() && workspace.isCompanionPageSettled();
+    }
+
+    private boolean ownsHomePresentation() {
         return !disposed && resumed && isAttachedToWindow()
                 && hasWindowFocus() && getWindowVisibility() == VISIBLE && isShown()
-                && workspace.isCompanionPageSettled() && !launcher.isWorkspaceLocked()
+                && !launcher.isWorkspaceLocked()
                 && !launcher.getDragController().isDragging()
                 && !launcher.getAccessibilityDelegate().isInAccessibleDrag()
                 && AbstractFloatingView.getTopOpenView(launcher) == null;
@@ -1342,6 +1397,36 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         return true;
     }
 
+    /** Leave one already published frame attached to its page; never run a moving role. */
+    private boolean retainAcceptedSwipeFrame(ClassicAttachment owner) {
+        View view = owner.view();
+        if (owner != classic || owner.snapshot != ClassicReadiness.current()
+                || !owner.snapshot.isPreparedOriginal() || owner.playback.session.closed()
+                || startup != null || candidate != null || owner.away || owner.slide != null
+                || !showCharacter() || !ownsHomePresentation()
+                || owner.frameWidth <= 0 || owner.frameHeight <= 0
+                || owner.frameWidth != view.getWidth() || owner.frameHeight != view.getHeight()
+                || view.getParent() != this || !view.isAttachedToWindow() || !view.isShown()
+                || !workspace.isCompanionPageInHorizontalTravel(this)) return false;
+
+        if (owner.holdingSwipeFrame) return true;
+        // A failed renderer can retire its exact window before its UI cleanup is delivered.
+        BooleanSupplier frame = owner.frameWindow;
+        if (frame == null || !frame.getAsBoolean()) return false;
+
+        // Deliberate pause retires action, sound, input and the current GL lease. The
+        // native CellLayout still owns drawing and clipping of the previously shown view.
+        owner.holdingSwipeFrame = true;
+        owner.frameWindow = null;
+        active = false;
+        owner.pause(false, true);
+        // A failed pause can close its session synchronously. Do not show its stale frame
+        // for another draw, and do not let its cleanup modify a replacement attachment.
+        if (classic != owner || owner.snapshot != ClassicReadiness.current()
+                || owner.playback.session.closed()) owner.pause(true);
+        return true;
+    }
+
     @Override
     public boolean onPreDraw() {
         updateGeometryPreview();
@@ -1362,7 +1447,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                     failAttachment(previous);
                     prepareClassic();
                 });
-            } else if (travel(previous)) {
+            } else if (travel(previous) || retainAcceptedSwipeFrame(previous)) {
                 return true;
             } else if (!canPresentCharacter() || previous.playback.session.closed()) {
                 stop();

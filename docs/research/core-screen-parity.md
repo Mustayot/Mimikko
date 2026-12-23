@@ -63,6 +63,15 @@ Priority 2: test after each gate as well as on a warm desktop. [verified] These 
 
 [verified] In the Home interception path, the base checks focus or `home_has_focus` and excludes flag `0x400000`. The presenter clears a true “already on Home” argument when the absolute elapsed-time difference from its pause stamp exceeds 150 ms. The gesture layer can consume the intent when a manager is showing. [unverified] Test either side of that threshold; it is not a measured animation duration. A submitted character order does not prove a voice played. Use synthetic apps only; do not collect package histories.
 
+### P1 companion during a horizontal Home sweep
+
+The [attached role travel path](companion-page-travel.md) keeps one
+already published, paused role view clipped to its exact bound page
+during a partial ordinary sweep. Audio and input remain settled-Home
+only. A full exit, new owner, competing surface or resize clears the
+old pose. Production callback/viewport host probes PASS; Android
+TextureView retention and paired official 2.7.6 NOT_RUN.
+
 ### P3.home default workspace page
 
 [verified, L3 static] `TopMenuBar.bq(View)` (189–249) writes the current screen ID when the button is not already selected and the ID is nonnegative. `setHomeButtonState` (564–596) and `ko()` (886–924) change the selected label when the visible page changes. `com.android.launcher3.bf.ak(Context)` (1727–1755) reads `sp_key_home_id` with a default of 1000; `bf.c(Context,long)` (2416–2441) stores it. `Workspace.getDefaultPage` (2640–2707) and `az(boolean)` (7983–8030) resolve that ID in the bound pages for Home navigation. The first-set tutorial call (`def.azo.K`, 345–430) uses the original task and guide overlay; it is not part of the candidate.

@@ -53,7 +53,7 @@ final class BirthdayHandoffProbe {
                 launcher_info_gender = 9, launcher_info_region = 10, launcher_info_unset = 11,
                 launcher_info_choose_gender = 12, launcher_info_dirty = 13, launcher_info_save = 14,
                 launcher_info_discard = 15, launcher_info_failed = 16, launcher_info_stale = 17,
-                launcher_info_uncertain = 18; }
+                launcher_info_uncertain = 18, launcher_info_introduction_invalid = 19; }
         static class layout { static final int guide_birthday = 4; }
     }
     static final class android {
@@ -160,7 +160,20 @@ final class BirthdayHandoffProbe {
     }
     interface DialogInterface {}
     static class AlertDialog implements DialogInterface {
+        static final int BUTTON_POSITIVE = -1, BUTTON_NEGATIVE = -2;
         boolean showing;
+        final View positive = new View(null), negative = new View(null);
+        View getButton(int which) { return which == BUTTON_POSITIVE ? positive : negative; }
+        void clickDisposition(int which) {
+            View button = getButton(which);
+            if (button.click != null) {
+                button.click.accept(button);
+            } else {
+                BiConsumer<AlertDialog, Integer> callback = which == BUTTON_POSITIVE ? ok : discard;
+                if (callback != null) callback.accept(this, which);
+                dismiss(); // Android's default button handler dismisses even if a callback rejects.
+            }
+        }
         int selected = -1;
         boolean choiceList;
         final Window window = new Window();
@@ -179,8 +192,9 @@ final class BirthdayHandoffProbe {
     }
     static final class Window {
         final View decor = new View(null);
-        Window() { decor.focused = true; }
+        Window() { decor.attached = decor.focused = true; }
         View getDecorView() { return decor; }
+        View peekDecorView() { return decor; }
         void clearFlags(int flags) {}
     }
     static final class LocalProfileRegionPicker {
@@ -209,6 +223,7 @@ final class BirthdayHandoffProbe {
         }
         Builder show() {
             showing = true;
+            positive.attached = positive.focused = negative.attached = negative.focused = true;
             if (view != null) view.onAttachedToWindow();
             return this;
         }
@@ -256,18 +271,44 @@ final class BirthdayHandoffProbe {
         void putString(String k, String v) { put(k, v); }
         void putInt(String k, int v) { put(k, v); }
         void putLong(String k, long v) { put(k, v); }
+        void putBoolean(String k, boolean value) { put(k, value); }
         String getString(String k) { return (String) get(k); }
-        int getInt(String k, int fallback) { return (int) getOrDefault(k, fallback); }
+        int getInt(String k, int fallback) { return get(k) instanceof Integer ? (int) get(k) : fallback; }
+        boolean getBoolean(String k, boolean fallback) {
+            return get(k) instanceof Boolean ? (boolean) get(k) : fallback;
+        }
         long getLong(String k, long fallback) { return (long) getOrDefault(k, fallback); }
     }
+    interface TextWatcher {
+        void beforeTextChanged(CharSequence s, int start, int count, int after);
+        void onTextChanged(CharSequence s, int start, int before, int count);
+        void afterTextChanged(Editable value);
+    }
+    interface Editable { int length(); }
     static class Name {
         String text;
-        void setText(String value) { text = value; }
+        int start = -1, end = -1;
+        boolean focused;
+        TextWatcher watcher;
+        void addTextChangedListener(TextWatcher next) { watcher = next; }
+        void setText(String value) {
+            text = value;
+            start = end = -1;
+            if (watcher != null) watcher.afterTextChanged(value::length);
+        }
         String getText() { return text; }
         int length() { return text.length(); }
-        void setSelection(int end) {}
+        void setSelection(int index) { setSelection(index, index); }
+        void setSelection(int start, int end) {
+            check(start >= 0 && start <= length() && end >= 0 && end <= length(), "out of bounds");
+            this.start = start;
+            this.end = end;
+        }
+        int getSelectionStart() { return start; }
+        int getSelectionEnd() { return end; }
+        boolean isFocused() { return focused; }
         void setError(String text) {}
-        void requestFocus() {}
+        boolean requestFocus() { return focused = true; }
         void setEnabled(boolean value) {}
     }
     static final class Looper { static Looper getMainLooper() { return new Looper(); } }
@@ -288,8 +329,11 @@ final class BirthdayHandoffProbe {
     }
     static $INFO
     static final class LauncherInfoEditor {
+        static final int BUTTON_POSITIVE = AlertDialog.BUTTON_POSITIVE;
+        static final int BUTTON_NEGATIVE = AlertDialog.BUTTON_NEGATIVE;
         final Context context;
-        final Name name = new Name();
+        final Name name = new Name(), introduction = new Name();
+        final TextView remaining;
         final LauncherInfo initial;
         final SharedPreferences preferences;
         final Executor worker;
@@ -298,6 +342,7 @@ final class BirthdayHandoffProbe {
         $FIELDS
         LauncherInfoEditor(Context c, SharedPreferences prefs, Executor worker, LauncherInfo info) {
             context = c;
+            remaining = new TextView(c);
             home = c;
             preferences = prefs;
             this.worker = worker;
@@ -309,11 +354,12 @@ final class BirthdayHandoffProbe {
             birthday = new View(c);
             saveAction = new View(c);
             backAction = new View(c);
-            for (View row : new View[]{region, gender}) row.attached = row.focused = true;
+            for (View row : new View[]{region, gender, backAction, saveAction}) row.attached = row.focused = true;
             bindIdentityRows();
             next = new View(c);
             initial = info;
             name.setText(info.name);
+            bindIntroduction(remaining);
             role = info.career;
             selectedDay = new LauncherInfo.Birthday(info.date, "old");
         }
@@ -329,6 +375,7 @@ final class BirthdayHandoffProbe {
         Context getContext() { return context; }
         int dp(int n) { return n; }
         void render() { renderIdentityRows(); }
+        $INTRODUCTION
         $IDENTITY
         $CONTROL
         $MODAL
@@ -478,7 +525,7 @@ final class BirthdayHandoffProbe {
         resumed.prompt.dismiss();
         check(prefs.commits == 0, "chooser confirmation wrote to preferences");
         resumed.back();
-        resumed.prompt.discard.accept(resumed.prompt, 1);
+        resumed.prompt.clickDisposition(AlertDialog.BUTTON_NEGATIVE);
         check(prefs.commits == 0 && !prefs.fields.containsKey(LauncherInfo.REGION),
                 "discard committed profile fields");
 
@@ -519,7 +566,168 @@ final class BirthdayHandoffProbe {
                 "ordinary edit normalized opaque gender");
     }
 
+    private static void introductionJourney() {
+        LauncherInfoEditor edit = owner();
+        Context context = edit.context;
+        SharedPreferences prefs = context.prefs;
+        prefs.allowWrites = true;
+        check(edit.introduction.getText().isEmpty() && !prefs.fields.containsKey(LauncherInfo.INTRODUCTION),
+                "missing introduction initialized on read");
+        check("255".equals(edit.remaining.text), "counter initially wrong");
+        edit.introduction.setText("bad" + (char) 1);
+        edit.save();
+        check(edit.isShowing() && prefs.commits == 0, "invalid XML text reached writer");
+        check(!LauncherInfo.validIntroduction(String.valueOf((char) 0xd800))
+                && !LauncherInfo.validIntroduction(String.valueOf((char) 0xfffe))
+                && LauncherInfo.validIntroduction("\tA\r\n🐾"), "Unicode storage boundary");
+        String atLimit = "x".repeat(253) + "🐾";
+        edit.introduction.setText(atLimit);
+        check("0".equals(edit.remaining.text), "counter did not use UTF-16 units");
+        Bundle oldVersion = edit.saveDraft();
+        oldVersion.remove("introduction");
+        check(LauncherInfoEditor.open(context, Runnable::run, oldVersion).introduction.getText().isEmpty(),
+                "previous-version draft without new field lost");
+        edit.introduction.setText("  first line\nsecond line  ");
+        Bundle draft = edit.saveDraft();
+        edit.dismiss();
+        edit = LauncherInfoEditor.open(context, Runnable::run, draft);
+        check(edit.introduction.getText().equals("  first line\nsecond line  ")
+                && edit.remaining.text.equals(String.valueOf(255 - edit.introduction.length())), "draft text/counter lost");
+        edit.back();
+        edit.prompt.clickDisposition(AlertDialog.BUTTON_NEGATIVE);
+        check(prefs.commits == 0, "discard wrote introduction");
+        edit = LauncherInfoEditor.open(context, Runnable::run, null);
+        edit.introduction.setText("  first line\nsecond line  ");
+        prefs.failures = 1;
+        edit.save();
+        check(edit.isShowing() && !prefs.fields.containsKey(LauncherInfo.INTRODUCTION),
+                "failed initial save left a key");
+        edit.back();
+        edit.prompt.clickDisposition(AlertDialog.BUTTON_POSITIVE);
+        check("first line\nsecond line".equals(prefs.fields.get(LauncherInfo.INTRODUCTION)), "trimmed introduction not saved");
+        check(LauncherInfoEditor.open(context, Runnable::run, draft) == null, "old draft survived a signature-only change");
+        edit = LauncherInfoEditor.open(context, Runnable::run, null);
+        check("first line\nsecond line".equals(edit.introduction.getText()), "cold reopen lost introduction");
+        LauncherInfoEditor later = LauncherInfoEditor.open(context, Runnable::run, null);
+        later.introduction.setText("newer draft");
+        edit.introduction.setText("   ");
+        prefs.failures = 1;
+        edit.save();
+        check(edit.isShowing() && "first line\nsecond line".equals(prefs.fields.get(LauncherInfo.INTRODUCTION)),
+                "failed clear did not restore old string");
+        edit.save();
+        check(!prefs.fields.containsKey(LauncherInfo.INTRODUCTION), "explicit clear did not remove local field");
+        int before = prefs.commits;
+        later.save();
+        check(prefs.commits == before && !prefs.fields.containsKey(LauncherInfo.INTRODUCTION),
+                "superseded profile overwrote the newer explicit clear");
+        edit = LauncherInfoEditor.open(context, Runnable::run, null);
+        draft = edit.saveDraft();
+        draft.putString("introduction", "a".repeat(256));
+        check(LauncherInfoEditor.open(context, Runnable::run, draft) == null, "oversize draft admitted");
+    }
+
+    private static void introductionSelectionRecreation() {
+        LauncherInfoEditor edit = owner();
+        Bundle saved;
+        Context context = edit.context;
+        String raw = "  first line\nsecond line 🐾  ";
+        edit.introduction.setText(raw);
+        edit.introduction.requestFocus();
+        edit.introduction.setSelection(16);
+        saved = edit.saveDraft();
+        edit.dismiss();
+        edit = LauncherInfoEditor.open(context, Runnable::run, saved);
+        check(edit.introduction.isFocused() && edit.introduction.getSelectionStart() == 16
+                && edit.introduction.getSelectionEnd() == 16, "focused multiline caret lost on recreation");
+        edit.introduction.setSelection(24, 14);
+        saved = edit.saveDraft();
+        edit.dismiss();
+        edit = LauncherInfoEditor.open(context, Runnable::run, saved);
+        check(edit.introduction.isFocused() && edit.introduction.getSelectionStart() == 24
+                && edit.introduction.getSelectionEnd() == 14, "multiline range lost on recreation");
+
+        edit.introduction.focused = false;
+        saved = edit.saveDraft();
+        edit.dismiss();
+        edit = LauncherInfoEditor.open(context, Runnable::run, saved);
+        check(!edit.introduction.isFocused() && edit.introduction.getSelectionStart() == 24,
+                "unfocused field either lost range or stole focus");
+
+        saved.putInt("introduction_start", 4096);
+        saved.put("introduction_end", "bad type");
+        edit = LauncherInfoEditor.open(context, Runnable::run, saved);
+        check(edit != null && raw.equals(edit.introduction.getText())
+                && edit.introduction.getSelectionStart() == -1
+                && edit.introduction.getSelectionEnd() == -1, "invalid selection affected valid text");
+
+        saved.remove("introduction");
+        saved.putInt("introduction_start", 0);
+        saved.putInt("introduction_end", 0);
+        saved.putBoolean("introduction_focused", true);
+        edit = LauncherInfoEditor.open(context, Runnable::run, saved);
+        check(edit != null && !edit.introduction.isFocused()
+                && edit.introduction.getSelectionStart() == -1, "selection restored without draft field");
+        saved.putString("revision", "retired");
+        check(LauncherInfoEditor.open(context, Runnable::run, saved) == null,
+                "stale selection reopened the editor");
+    }
+
+    private static void dirtyConfirmationRequiresFocus(int choice) {
+        LauncherInfoEditor edit = owner();
+        SharedPreferences prefs = edit.context.prefs;
+        prefs.allowWrites = true;
+        edit.introduction.setText("pending introduction");
+        edit.back();
+        AlertDialog confirmation = edit.prompt;
+        confirmation.window.decor.focused = false;
+        confirmation.clickDisposition(choice);
+        check(edit.isShowing() && confirmation.isShowing() && prefs.commits == 0,
+                "covered dirty button changed the draft or dismissed its owner: " + choice);
+        confirmation.window.decor.focused = true;
+        confirmation.window.decor.attached = false;
+        confirmation.clickDisposition(choice);
+        check(edit.isShowing() && confirmation.isShowing() && prefs.commits == 0,
+                "detached dirty button changed the draft or dismissed its owner: " + choice);
+        confirmation.window.decor.attached = true;
+        View button = confirmation.getButton(choice);
+        button.focused = false;
+        confirmation.clickDisposition(choice);
+        check(edit.isShowing() && confirmation.isShowing() && prefs.commits == 0,
+                "the dirty button without window focus changed its owner: " + choice);
+        button.focused = true;
+        confirmation.clickDisposition(choice);
+        boolean save = choice == AlertDialog.BUTTON_POSITIVE;
+        check(!edit.isShowing() && !confirmation.isShowing() && prefs.commits == (save ? 1 : 0)
+                && prefs.fields.containsKey(LauncherInfo.INTRODUCTION) == save,
+                "restored live dirty confirmation did not perform only the explicit disposition: " + choice);
+        if (save) {
+            // Even a valid focused button must use the transaction's original revision.
+            LauncherInfoEditor stale = LauncherInfoEditor.open(edit.context, Runnable::run, null);
+            stale.introduction.setText("stale text");
+            stale.back();
+            LauncherInfoEditor fresh = LauncherInfoEditor.open(edit.context, Runnable::run, null);
+            fresh.introduction.setText("newer committed introduction");
+            fresh.save();
+            int writes = prefs.commits;
+            stale.prompt.clickDisposition(choice);
+            check(!stale.isShowing() && prefs.commits == writes
+                    && "newer committed introduction".equals(prefs.fields.get(LauncherInfo.INTRODUCTION)),
+                    "focused stale confirmation bypassed the profile revision");
+        }
+    }
+
     public static void main(String[] args) {
+        if (args.length == 1 && args[0].equals("introduction-selection")) {
+            introductionSelectionRecreation();
+            return;
+        }
+        if (args.length == 1 && args[0].startsWith("dirty-confirmation-")) {
+            dirtyConfirmationRequiresFocus(args[0].endsWith("-save")
+                    ? AlertDialog.BUTTON_POSITIVE : AlertDialog.BUTTON_NEGATIVE);
+            return;
+        }
+        introductionJourney();
         identityControlsAndStorage();
         birthdayNextCommitsOnlyTheLiveInput();
         birthdayNextRejectsRetiredInput();

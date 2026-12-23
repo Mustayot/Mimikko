@@ -46,7 +46,8 @@ final class ClassicHomePlayback {
             List<ClassicActionTiming.Band> schedule, boolean l3Activities,
             Consumer<BooleanSupplier> presented, Runnable released) {
         View view = surface.view();
-        return create(home, home.getContext(), surface, new ClassicActionTiming(schedule), l3Activities,
+        return create(home, home.getContext(), surface,
+                surface.pack().actionTiming(schedule, l3Activities), l3Activities,
                 () -> home.canDispatchClassic(view), () -> home.canUseClassicTouch(view),
                 presented, released);
     }

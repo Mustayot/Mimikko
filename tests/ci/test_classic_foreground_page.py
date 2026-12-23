@@ -3,6 +3,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from test_classic_foreground_input import method
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,6 +24,8 @@ class ClassicForegroundPageTest(unittest.TestCase):
         adapter = ROOT / "experiments/classic-runtime/android/org/mimikko/launcher/companion/ClassicGles.java"
         adapter_code = adapter.read_text(encoding="utf-8")
         self.assertIn("ClassicPagePlacement.replaceView(matrix, view, page)", adapter_code)
+        self.assertIn("new ClassicSurface(context, pack, () -> new ClassicGles(matrix, witnessedTap, view)", adapter_code)
+        self.assertIn("return new ClassicSurface(context, pack,\n", adapter_code)
         self.assertIn("new ClassicGles(foreground, witnessedTap, page)", adapter_code)
         compile_script = ROOT / "experiments/classic-runtime/android-visual/compile.sh"
         self.assertIn('"$prod/ClassicPagePlacement.java"', compile_script.read_text(encoding="utf-8"))
@@ -51,6 +54,9 @@ class ClassicForegroundPageTest(unittest.TestCase):
             java = (COM / (name + ".java")).read_text(encoding="utf-8")
             code = java[java.index("class " + name):]
             probe += "\n" + ("final " if name != "ClassicForeground" else "") + code
+        pack = (COM / "ClassicPack.java").read_text(encoding="utf-8")
+        night = next(line for line in pack.splitlines() if " NightHistory" in line or ".NightHistory night" in line)
+        probe = probe.replace("// CLASSIC_PACK_TIMING", night + "\n" + method(pack, "ClassicActionTiming actionTiming("))
         home = (COM / "HomeCompanion.java").read_text(encoding="utf-8")
         methods = []
         for signature in ("private boolean canPrepareClassic()", "private boolean originalHomeOwner()",

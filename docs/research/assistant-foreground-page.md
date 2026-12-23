@@ -187,7 +187,7 @@ staging and held-frame commit with synthetic workers. Neither includes
 real original media, rendered Android output, audibility, or official
 2.7.6 comparison.
 
-## Nighttime return within the same foreground offer
+## Nighttime continuity from Home to Assistant
 
 **PROVISIONAL #11/#33.** In L3,
 [ServantControllerService](../../reference/source/com/mimikko/servant/service/ServantControllerService.java)
@@ -197,27 +197,33 @@ rather than restarting sleeping. A nighttime tap redirected to awake
 updates the observation before looking up an order, even if the role has
 no matching order. Daytime idle clears it.
 
-In the maintained M128 path, opening the Duty roster or another child
-retires the old renderer and its media. Back presents a fresh renderer but
-the same foreground offer now supplies the same elapsed-time observation.
-Only the existing owned action path can change it. The clock does not
-keep media alive, schedule in the background, survive a new offer/process,
-or change Home's independent timing. The selected binding still provides
-its own time bands and only its own validated action rows. Missing rows,
-muted speech, and masked, revoked or failing windows do not get substitute
-tracks or relaxed admission. This is scoped M128 continuity, not the
-original service's timing across every client.
+The admitted Home and M128 renderers now consult the same observation for
+the same exact, in-memory L3 package. The
+[qualified adapter](../../experiments/classic-runtime/android/org/mimikko/launcher/companion/ClassicGles.java)
+builds their two independent surfaces with that one package. The
+[Home/Assistant performer](../../app/src/main/java/org/mimikko/launcher/companion/ClassicPerformer.java)
+still checks the current, presented view before it can update the clock.
+Opening a child, returning to Home or explicitly reopening M128 can retire
+the old renderer without replaying sleeping for the same original package.
+A wake on either admitted surface starts the 20-second window for both.
+A replacement package, a non-L3 fixture, or a new process starts separately.
+This is a narrower scope than the historical service across all its clients.
 
+The shared state contains only elapsed timing. It retains no media, frames,
+pose, scheduled work or window references. The existing held-frame,
+visibility, gesture, muted-speech and first-visible Home cue gates still
+apply, and each binding selects only its existing original action rows.
+Missing or stale inputs cannot add an action, and no background schedule or
+new readiness is granted.
 
 The [M128 foreground probe](../../tests/ci/test_classic_foreground_page.py)
-reproduces the dialog/child lifecycle against the production owner and
-requires a fresh frame on return. The [scheduler probe](../../tests/ci/test_classic_home_return_order.py)
-uses the actual frame hit, action selection and session with a manual clock:
-disabled touch speech keeps the wake body/lip order, a missing wake row is
-not replaced, the 20-second boundary survives child return, old actions
-do not run, and daytime and independent clocks remain separate.
-Original nighttime audio, rendered motion, Android focus and paired
-2.7.6 remain **NOT_RUN**.
+runs the exact owner, and requires a fresh frame on child return and on a
+new M128 offer. The [scheduler probe](../../tests/ci/test_classic_home_return_order.py)
+runs the actual hit, action selection and session with a manual clock: Home
+→ M128 → Home across wake and the 19,999/20,000 ms boundary, stale callbacks,
+muted touch speech with body/lip intact, a different or non-L3 package,
+and a daytime reset. Original motion/audio, installed Android paging and
+paired 2.7.6 are **NOT_RUN**.
 
 ## Verification and limits
 

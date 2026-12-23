@@ -1,0 +1,91 @@
+package org.mimikko.launcher.assistant;
+import android.view.MotionEvent;
+import static android.view.MotionEvent.*;
+
+public class ServiceEdgePullProbe {
+    static int count;
+    static void check(boolean yes, String label) {
+        if (!yes) throw new AssertionError(label);
+        count++;
+    }
+    static void send(ServiceScroll s, int a, float x, float y) {
+        check(s.dispatchTouchEvent(new MotionEvent(a,x,y)), "ordinary event handled");
+    }
+    private static void interruptedTap(int direction, int screenY, int visibleRow) {
+        ServiceScroll s = new ServiceScroll(new android.content.Context(), null);
+        send(s, ACTION_DOWN, 0, 0);
+        send(s, ACTION_MOVE, 0, direction * 68);
+        check(s.child.getTranslationY() == direction * 32, "outward pull of either edge");
+        send(s, ACTION_UP, 0, direction * 68);
+        // Simulate an in-flight animation frame, not a layout or a different data set.
+        s.child.setTranslationY(direction * 24);
+        check(s.rowAt(screenY) == visibleRow, "finger starts over the visible row");
+        send(s, ACTION_DOWN, 0, screenY);
+        send(s, ACTION_UP, 0, screenY);
+        check(s.child.getTranslationY() == 0 && s.clickCount == 0 && s.nDown == 1 && s.nUp == 0,
+                "first touch only ends settle; cannot invoke the row behind the visible row");
+        check(s.rowAt(screenY) == 1 - visibleRow, "different row now deliberately under the finger");
+        send(s, ACTION_DOWN, 0, screenY);
+        send(s, ACTION_UP, 0, screenY);
+        check(s.clickCount == 1 && s.lastRowClick == 1 - visibleRow,
+                "next deliberate tap routes normally");
+    }
+    private static void cancelInterruptedSettle() {
+        ServiceScroll s = new ServiceScroll(new android.content.Context(), null);
+        s.child.setTranslationY(12f);
+        send(s, ACTION_DOWN, 0, 42);
+        send(s, ACTION_MOVE, 41, 44);
+        check(!s.blocked && s.nDown == 0 && s.nMove == 0,
+                "interrupted settle does not block a horizontal parent swipe");
+        send(s, ACTION_CANCEL, 41, 44);
+        check(s.nCancel == 0 && s.clickCount == 0, "cancel does not reach an unopened target");
+        send(s, ACTION_DOWN, 0, 42);
+        send(s, ACTION_UP, 0, 42);
+        check(s.clickCount == 1 && s.lastRowClick == 0, "cancel clears the interrupted stream");
+    }
+    public static void main(String[] args) {
+        cancelInterruptedSettle();
+        interruptedTap(1, 60, 0);
+        interruptedTap(-1, 36, 1);
+        ServiceScroll s = new ServiceScroll(new android.content.Context(), null);
+        s.down=true;
+        send(s,ACTION_DOWN,0,0); send(s,ACTION_MOVE,0,3); send(s,ACTION_UP,0,3);
+        check(s.nCancel==0 && s.nUp==1, "tap stays native");
+        send(s,ACTION_DOWN,0,0);send(s,ACTION_MOVE,0,14);
+        check(s.child.getTranslationY()==5 && s.nCancel==1 && s.blocked, "top captures row once after slop");
+        send(s,ACTION_MOVE,0,31);
+        check(s.child.getTranslationY()==13 && s.nCancel==1, "integer half of each move");
+        send(s,ACTION_UP,0,31);
+        check(!s.blocked && s.nUp==1 && s.child.animate().starts==1 && s.child.animate().target==0, "spring without child click");
+        check(s.child.animate().factor==2.5f && s.child.animate().duration==544, "quintic release and distance-based duration");
+        s.finishAnimation();
+        send(s,ACTION_DOWN,0,50);
+        check(s.child.getTranslationY()==0, "completed animation keeps normal next stream");
+        s.up=true;s.down=true;
+        send(s,ACTION_MOVE,0,30);send(s,ACTION_MOVE,0,20);
+        check(s.nCancel==1 && s.child.getTranslationY()==0, "long list scrolls normally");
+        s.down=false;send(s,ACTION_MOVE,0,4);
+        check(s.child.getTranslationY()==-6, "bottom reached during same scroll");
+        send(s,ACTION_MOVE,0,14); check(s.child.getTranslationY()==-1, "reverse unwinds");
+        send(s,ACTION_MOVE,0,40); check(s.child.getTranslationY()==0, "reverse never pulls through other edge");
+        send(s,ACTION_CANCEL,0,40); check(s.nCancel==2 && !s.blocked, "cancel not delivered twice");
+        s.up=false;s.down=false;
+        send(s,ACTION_DOWN,0,0);send(s,ACTION_MOVE,10,7);send(s,ACTION_MOVE,20,80);send(s,ACTION_UP,20,80);
+        check(s.nCancel==2 && s.nUp==2 && !s.blocked, "horizontal page stream is not stolen later");
+        send(s,ACTION_DOWN,0,0);send(s,ACTION_POINTER_DOWN,0,0);send(s,ACTION_MOVE,0,20);send(s,ACTION_UP,0,20);
+        check(s.nCancel==2 && s.nUp==3, "pre-capture multi-touch remains native");
+        send(s,ACTION_DOWN,0,0);send(s,ACTION_MOVE,0,-20);send(s,ACTION_POINTER_DOWN,0,-20);
+        check(s.child.getTranslationY()==0, "second finger resets captured offset");
+        send(s,ACTION_MOVE,0,30);send(s,ACTION_UP,0,30);
+        check(s.nCancel==3 && s.nUp==3 && !s.blocked, "no orphan release or new capture");
+        send(s,ACTION_DOWN,0,0);send(s,ACTION_MOVE,0,20);s.onWindowFocusChanged(false);
+        check(s.child.getTranslationY()==0, "focus loss snaps home");
+        send(s,ACTION_MOVE,0,26);send(s,ACTION_UP,0,26);
+        check(s.nCancel==4 && s.nUp==3 && s.child.getTranslationY()==0, "stale move after lost focus ignored");
+        send(s,ACTION_DOWN,0,0);send(s,ACTION_MOVE,0,22);s.onDetachedFromWindow();
+        check(s.child.getTranslationY()==0 && !s.blocked, "page retirement clears offset and releases parent");
+        send(s,ACTION_DOWN,0,0);send(s,ACTION_MOVE,0,1200);send(s,ACTION_UP,0,1200);
+        check(s.child.animate().duration==1200, "large pulls use capped return");
+        System.out.println("PASS: "+count+" dispatch and outcome checks (host View doubles)");
+    }
+}

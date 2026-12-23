@@ -21,7 +21,6 @@ import android.view.animation.PathInterpolator;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
-import android.widget.ListView;
 
 import org.mimikko.launcher.companion.CompanionVoicePreference;
 import org.mimikko.launcher.proxy.ServantProxyActivity;
@@ -187,15 +186,13 @@ final class HomeFloatingButton extends FrameLayout {
     }
 
     private boolean showProxyMenu(Launcher home) {
-        if (home.isFinishing() || home.isDestroyed() || !ownsControl()
+        if (home.isFinishing() || home.isDestroyed() || !home.canOpenHomeMenu() || !ownsControl()
                 || !hasWindowFocus() || proxyMenu != null) return false;
-        FloatingProxyMode[] available = FloatingProxyMode.values();
-        CharSequence[] choices = {home.getString(R.string.floating_proxy_assistant),
-                home.getString(R.string.floating_proxy_mute), home.getString(R.string.floating_proxy_memory)};
-        AlertDialog menu = new AlertDialog.Builder(home)
-                .setTitle(R.string.floating_assistant_actions)
-                .setSingleChoiceItems(choices, proxyMode.ordinal(), null)
-                .create();
+        FloatingModeMenu content = new FloatingModeMenu(home, bounds.width, bounds.height,
+                paintedTint, proxyMode);
+        AlertDialog menu = new AlertDialog.Builder(home).create();
+        menu.setView(content, 0, 0, 0, 0);
+        menu.setCanceledOnTouchOutside(true);
         proxyMenu = menu;
         menu.setOnDismissListener(source -> {
             if (proxyMenu != source) return;
@@ -203,30 +200,27 @@ final class HomeFloatingButton extends FrameLayout {
             resumeProxyIdle();
             memory.update();
         });
+        content.setOnChoice((tile, selected) -> {
+            if (proxyMenu != menu || !menu.isShowing() || !ownsControl() || !proxyActions()
+                    || home.isFinishing() || home.isDestroyed() || !home.isHomeWorkspaceReady()
+                    || !content.owns(tile, selected)) return;
+            if (selected != proxyMode) {
+                proxyMode = selected;
+                SharedPreferences.Editor write = prefs.edit().putInt(FloatingProxyMode.KEY, selected.proxyId);
+                if (selected == FloatingProxyMode.MEMORY) {
+                    write.putBoolean(FloatingProxyMode.MEMORY_SELECTED, true);
+                } else {
+                    write.remove(FloatingProxyMode.MEMORY_SELECTED);
+                }
+                write.apply();
+                refreshProxy();
+            }
+            menu.dismiss();
+        });
         memory.stop();
         try {
             menu.show();
-            ListView list = menu.getListView();
-            list.setOnItemClickListener((parent, row, index, id) -> {
-                if (proxyMenu != menu || !menu.isShowing() || !ownsControl() || !proxyActions()
-                        || home.isFinishing() || home.isDestroyed() || parent != list || row == null || row.getParent() != list
-                        || !list.isAttachedToWindow() || !list.isShown() || !list.hasWindowFocus()
-                        || !row.isAttachedToWindow() || !row.isShown() || !row.hasWindowFocus()
-                        || index < 0 || index >= available.length) return;
-                FloatingProxyMode selected = available[index];
-                if (selected != proxyMode) {
-                    proxyMode = selected;
-                    SharedPreferences.Editor write = prefs.edit().putInt(FloatingProxyMode.KEY, selected.proxyId);
-                    if (selected == FloatingProxyMode.MEMORY) {
-                        write.putBoolean(FloatingProxyMode.MEMORY_SELECTED, true);
-                    } else {
-                        write.remove(FloatingProxyMode.MEMORY_SELECTED);
-                    }
-                    write.apply();
-                    refreshProxy();
-                }
-                menu.dismiss();
-            });
+            content.fit(menu);
             removeCallbacks(fade);
             requestProxyIdle();
             return true;
@@ -378,6 +372,9 @@ final class HomeFloatingButton extends FrameLayout {
             updateMemory(); // Focus/re-entry may settle without another size or visibility change.
             return;
         }
+        // The chooser is fitted to one settled Home rectangle. Never carry its pressed
+        // targets into another viewport; a new hold will use the new bounds.
+        dismissProxyMenu();
         stop();
         bounds = new FloatingBounds(visible.width(), visible.height(), size, edge);
         left = newLeft;
@@ -525,7 +522,11 @@ final class HomeFloatingButton extends FrameLayout {
         }
     }
 
-    private void dismissProxyMenu() {
+    boolean hasProxyMenu() {
+        return proxyMenu != null;
+    }
+
+    void dismissProxyMenu() {
         AlertDialog menu = proxyMenu;
         proxyMenu = null; // A dismissal queued by an old Home must not restart either mode.
         if (menu != null) menu.dismiss();

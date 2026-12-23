@@ -1,0 +1,263 @@
+package android.content;
+public interface SharedPreferences {
+    boolean getBoolean(String key, boolean fallback);
+    int getInt(String key, int fallback);
+    Editor edit();
+    interface Editor {
+        Editor putString(String key, String value);
+        Editor putBoolean(String key, boolean value);
+        Editor putInt(String key, int value);
+        void apply();
+    }
+}
+// HOST AND PRODUCTION
+package org.mimikko.launcher;
+
+import android.content.SharedPreferences;
+import java.util.HashMap;
+import java.util.Map;
+
+final class ColdGuideReceiptProbe {
+    static int checks;
+    static final String VERSION = "key_servant_pkg_version";
+    final Prefs prefs = new Prefs();
+    final GuideProfile profile = new GuideProfile(prefs);
+    final Reader reader = new Reader();
+    Preparation.Source source = reader;
+    final GuideClickGate.Pager navigationTiming = new GuideClickGate.Pager();
+    final Home home = new Home();
+    final Handler callbacks = new Handler();
+    Dialog dialog = new Dialog();
+    Preparation attempt;
+    View pager = new View();
+    PreparationPanel preparationPanel;
+    Object next;
+    Dialog coldPreparationOwner;
+    boolean coldPreparationFocused, resumed = true;
+    Object transition;
+    int pageOwner = -1;
+    final Travel travel = new Travel();
+    int homeReturns;
+
+    ColdGuideReceiptProbe(Object version) {
+        prefs.data.put(GuideProfile.INITIALIZED, true);
+        prefs.data.put(VERSION, version);
+    }
+
+    static final class Prefs implements SharedPreferences, SharedPreferences.Editor {
+        final Map<String, Object> data = new HashMap<>();
+        int writes;
+        public boolean getBoolean(String key, boolean fallback) {
+            return (Boolean) data.getOrDefault(key, fallback);
+        }
+        public int getInt(String key, int fallback) { return (Integer) data.getOrDefault(key, fallback); }
+        public Editor edit() { return this; }
+        public Editor putString(String key, String value) { data.put(key, value); return this; }
+        public Editor putBoolean(String key, boolean value) { data.put(key, value); return this; }
+        public Editor putInt(String key, int value) { data.put(key, value); return this; }
+        public void apply() { writes++; }
+    }
+
+    static final class Reader implements Preparation.Source {
+        Preparation started;
+        boolean ready;
+        int requests, verified, invalidateOnCheck, detaches;
+        public boolean verified() { return ready && ++verified != invalidateOnCheck; }
+        public void prepare(Preparation candidate) { started = candidate; requests++; }
+        public void load(Preparation candidate) { candidate.loaded(); }
+        public void detach(Preparation candidate) { if (started == candidate) detaches++; }
+        void complete(Preparation candidate) { ready = true; candidate.filesComplete(); }
+    }
+    static class Home {
+        boolean finishing, destroyed;
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+    }
+    static class Handler { void postDelayed(Runnable action, long delay) {} }
+    static class Dialog {
+        boolean showing = true;
+        Object getContext() { return this; }
+        boolean isShowing() { return showing; }
+    }
+    static class Travel { void stop() {} }
+    static class View {
+        static final int VISIBLE = 0, GONE = 8;
+        boolean attached = true, shown = true, focused = true;
+        int visibility = GONE;
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return shown; }
+        boolean hasWindowFocus() { return focused; }
+        int getVisibility() { return visibility; }
+    }
+    static final class PreparationPanel {
+        final View page = new View(), retry = new View();
+        Preparation.State last;
+        PreparationPanel(Object context) {}
+        void checking() {}
+        void bind(Preparation current) {
+            last = current.state();
+            retry.visibility = current.retryable() ? View.VISIBLE : View.GONE;
+        }
+    }
+    static class R { static class string { static final int guide_missing = 1; } }
+    static class Toast {
+        static final int LENGTH_LONG = 1;
+        static Toast makeText(Home home, int text, int duration) { return new Toast(); }
+        void show() {}
+    }
+
+    void dispose() {
+        homeReturns++;
+        Preparation retired = attempt;
+        attempt = null;
+        if (retired != null) retired.detach();
+        dialog = null;
+        preparationPanel = null;
+    }
+    void clearViewport() {}
+    void closeSky() {}
+    boolean busy() { return dialog == null; }
+    boolean ownsGuideControl(View view) {
+        return resumed && dialog != null && dialog.showing && !home.finishing && !home.destroyed
+                && view.attached && view.shown && view.focused;
+    }
+    void cancelTransition() {}
+    void settleTravel(int page) {}
+    void display(View page, int direction) {}
+
+$ACTUAL
+
+    static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+        checks++;
+    }
+
+    public static void main(String... args) {
+        ColdGuideReceiptProbe returning = new ColdGuideReceiptProbe(6);
+        check(returning.profile.entry(returning.reader::verified) == GuidePresenter.Entry.PREPARE,
+                "old receipt by itself granted readiness");
+        returning.beginColdPreparation();
+        check(returning.reader.requests == 1 && returning.homeReturns == 0 && returning.prefs.writes == 0,
+                "a receipt skipped the original-source recheck");
+        returning.reader.complete(returning.attempt);
+        check(returning.homeReturns == 1 && returning.reader.detaches == 1 && returning.prefs.writes == 0,
+                "current reverified cold install repeated Enter or rewrote the old receipt");
+
+        for (Object version : new Object[]{0, 5, 7, "6"}) {
+            ColdGuideReceiptProbe first = new ColdGuideReceiptProbe(version);
+            first.beginColdPreparation();
+            first.reader.complete(first.attempt);
+            check(first.homeReturns == 0 && first.preparationPanel.last == Preparation.State.READY
+                    && first.prefs.writes == 1, "new/stale/malformed receipt bypassed explicit Enter: " + version);
+        }
+
+        ColdGuideReceiptProbe ordinary = new ColdGuideReceiptProbe(6);
+        ordinary.source = Preparation.MISSING;
+        ordinary.beginColdPreparation();
+        check(ordinary.homeReturns == 0 && ordinary.reader.requests == 0 && ordinary.prefs.writes == 0
+                && ordinary.preparationPanel.last == Preparation.State.UNAVAILABLE, "ordinary missing source changed");
+
+        ColdGuideReceiptProbe stale = new ColdGuideReceiptProbe(6);
+        stale.beginColdPreparation();
+        stale.reader.invalidateOnCheck = 3;
+        stale.reader.complete(stale.attempt);
+        check(stale.homeReturns == 0 && stale.prefs.writes == 0, "late snapshot replacement bypassed live verifier");
+
+        ColdGuideReceiptProbe changed = new ColdGuideReceiptProbe(6);
+        changed.beginColdPreparation();
+        changed.prefs.data.put(VERSION, 0);
+        changed.reader.complete(changed.attempt);
+        check(changed.homeReturns == 0 && changed.prefs.writes == 0, "changed receipt permitted a pending return");
+
+        ColdGuideReceiptProbe paused = new ColdGuideReceiptProbe(6);
+        paused.beginColdPreparation();
+        Preparation retired = paused.attempt;
+        paused.pause();
+        paused.reader.complete(retired);
+        check(paused.homeReturns == 0 && paused.preparationPanel.last == Preparation.State.CANCELLED
+                && paused.prefs.writes == 0, "paused old preparation reached Home");
+        paused.resumed = true;
+        paused.preparationAction(paused.attempt, paused.preparationPanel.retry);
+        paused.reader.complete(paused.attempt);
+        check(paused.homeReturns == 0 && paused.preparationPanel.last == Preparation.State.READY
+                && paused.prefs.writes == 1, "deliberate recovery inherited automatic cold return");
+
+        ColdGuideReceiptProbe unfocused = new ColdGuideReceiptProbe(6);
+        unfocused.beginColdPreparation();
+        unfocused.pager.focused = false;
+        unfocused.reader.complete(unfocused.attempt);
+        check(unfocused.resumed && unfocused.dialog != null && unfocused.dialog.showing && unfocused.pager.attached
+                && unfocused.homeReturns == 0 && unfocused.prefs.writes == 0
+                && unfocused.preparationPanel.last == Preparation.State.READY,
+                "shown but unfocused guide automatically entered Home");
+        unfocused.pager.focused = true;
+        unfocused.coldPreparationFocusChanged(unfocused.dialog, true);
+        check(unfocused.homeReturns == 0, "regaining focus alone entered Home");
+        unfocused.preparationAction(unfocused.attempt, unfocused.pager);
+        check(unfocused.homeReturns == 1 && unfocused.prefs.writes == 0,
+                "explicit focused Enter failed after the covered owner returned");
+
+        ColdGuideReceiptProbe interrupted = new ColdGuideReceiptProbe(6);
+        interrupted.beginColdPreparation();
+        interrupted.pager.focused = false;
+        interrupted.coldPreparationFocusChanged(interrupted.dialog, false);
+        interrupted.pager.focused = true;
+        interrupted.coldPreparationFocusChanged(interrupted.dialog, true);
+        interrupted.reader.complete(interrupted.attempt);
+        check(interrupted.homeReturns == 0 && interrupted.prefs.writes == 0
+                && interrupted.preparationPanel.last == Preparation.State.READY,
+                "a focus loss before readiness was forgotten after regain");
+
+        ColdGuideReceiptProbe firstFocus = new ColdGuideReceiptProbe(6);
+        firstFocus.pager.focused = false;
+        firstFocus.beginColdPreparation();
+        firstFocus.reader.complete(firstFocus.attempt);
+        check(firstFocus.homeReturns == 0 && firstFocus.prefs.writes == 0
+                && firstFocus.preparationPanel.last == Preparation.State.READY,
+                "readiness before initial focus entered early");
+        firstFocus.pager.focused = true;
+        firstFocus.coldPreparationFocusChanged(new Dialog(), true);
+        check(firstFocus.homeReturns == 0, "unrelated dialog consumed readiness");
+        firstFocus.coldPreparationFocusChanged(firstFocus.dialog, true);
+        check(firstFocus.homeReturns == 1 && firstFocus.prefs.writes == 0,
+                "first genuine focus never released fresh readiness");
+
+        ColdGuideReceiptProbe replacedBeforeFocus = new ColdGuideReceiptProbe(6);
+        replacedBeforeFocus.pager.focused = false;
+        replacedBeforeFocus.beginColdPreparation();
+        replacedBeforeFocus.reader.complete(replacedBeforeFocus.attempt);
+        replacedBeforeFocus.reader.invalidateOnCheck = 3;
+        replacedBeforeFocus.pager.focused = true;
+        replacedBeforeFocus.coldPreparationFocusChanged(replacedBeforeFocus.dialog, true);
+        check(replacedBeforeFocus.homeReturns == 0 && replacedBeforeFocus.prefs.writes == 0
+                && replacedBeforeFocus.preparationPanel.last == Preparation.State.READY,
+                "first focus accepted readiness for a replaced original");
+
+        ColdGuideReceiptProbe detachedThenRemounted = new ColdGuideReceiptProbe(6);
+        detachedThenRemounted.beginColdPreparation();
+        detachedThenRemounted.pager.attached = false;
+        detachedThenRemounted.pagerDetached(detachedThenRemounted.pager);
+        detachedThenRemounted.pager.attached = true;
+        detachedThenRemounted.reader.complete(detachedThenRemounted.attempt);
+        check(detachedThenRemounted.homeReturns == 0 && detachedThenRemounted.prefs.writes == 0
+                && detachedThenRemounted.preparationPanel.last == Preparation.State.READY,
+                "a pager detach before readiness was forgotten after remount");
+
+        ColdGuideReceiptProbe detached = new ColdGuideReceiptProbe(6);
+        detached.beginColdPreparation();
+        detached.pager.attached = false;
+        detached.reader.complete(detached.attempt);
+        check(detached.homeReturns == 0 && detached.prefs.writes == 0, "detached owner auto-returned");
+        ColdGuideReceiptProbe hidden = new ColdGuideReceiptProbe(6);
+        hidden.beginColdPreparation();
+        hidden.dialog.showing = false;
+        hidden.reader.complete(hidden.attempt);
+        check(hidden.homeReturns == 0 && hidden.prefs.writes == 0, "hidden owner auto-returned");
+        ColdGuideReceiptProbe badProfile = new ColdGuideReceiptProbe(6);
+        badProfile.prefs.data.put(GuideProfile.INITIALIZED, "true");
+        check(!badProfile.profile.hasCurrentPackageReceipt()
+                && badProfile.profile.entry(() -> true) == GuidePresenter.Entry.GUIDE,
+                "malformed first-run status reused receipt");
+        System.out.println("Cold Guide receipt: " + checks + " controls passed");
+    }
+}

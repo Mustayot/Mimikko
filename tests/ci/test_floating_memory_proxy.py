@@ -14,7 +14,8 @@ HARNESS = ROOT / "tests/analysis/FloatingMemoryProxyProbe.java.in"
 @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
 class FloatingMemoryProxyTest(unittest.TestCase):
     def test_native_mode_selection_sample_and_retirement(self):
-        names = ("HomeFloatingButton", "FloatingProxyMode", "FloatingBounds", "FloatingMemory")
+        names = ("HomeFloatingButton", "FloatingModeMenu", "FloatingProxyMode",
+                 "FloatingBounds", "FloatingMemory")
         parts = []
         for name in names:
             file = SOURCE / (name + ".java")

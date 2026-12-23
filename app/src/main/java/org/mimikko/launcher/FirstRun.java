@@ -98,6 +98,8 @@ public final class FirstRun {
     private boolean started;
     private boolean resumed;
     private boolean guideHandoffPending;
+    private Dialog coldPreparationOwner;
+    private boolean coldPreparationFocused;
     private boolean revealing;
 
     public FirstRun(Activity home) {
@@ -140,6 +142,7 @@ public final class FirstRun {
 
     private void pause() {
         resumed = false;
+        retireColdPreparation();
         if (attempt != null) attempt.cancel();
     }
 
@@ -149,6 +152,11 @@ public final class FirstRun {
         dialog = new Dialog(home, android.R.style.Theme_Material_NoActionBar_Fullscreen) {
             // Let Android dismiss the IME before the dialog handles an unconsumed Back.
             @Override public void onBackPressed() { systemPrevious(); }
+
+            @Override public void onWindowFocusChanged(boolean focused) {
+                super.onWindowFocusChanged(focused);
+                coldPreparationFocusChanged(this, focused);
+            }
         };
         dialog.setCanceledOnTouchOutside(false);
         Context theme = dialog.getContext();
@@ -187,7 +195,16 @@ public final class FirstRun {
                 guide.select(HomeChoice.held(home));
             }
             showPage(0);
-        } else prepare();
+        } else beginColdPreparation();
+    }
+
+    private void beginColdPreparation() {
+        // The saved receipt identifies a returning installation, not a currently usable pack.
+        if (source != Preparation.MISSING && profile.hasCurrentPackageReceipt()) {
+            coldPreparationOwner = dialog;
+            coldPreparationFocused = pager.hasWindowFocus();
+        }
+        prepare();
     }
 
     private View dialogSurface(LinearLayout root, boolean original, GuidePresenter.Entry entry) {
@@ -215,6 +232,7 @@ public final class FirstRun {
         clearViewport();
         resumed = false;
         guideHandoffPending = false;
+        retireColdPreparation();
         guide.dispose();
         closeHomeRecovery();
         birthdayPicker = null;
@@ -486,7 +504,8 @@ public final class FirstRun {
         closeSky();
         boolean recheck = attempt != null && attempt.state() == Preparation.State.UNAVAILABLE;
         if (attempt != null) attempt.detach();
-        attempt = new Preparation(source, profile::recordPackage, () -> showPreparation(recheck));
+        Runnable recordVersion = coldPreparationOwner != null ? () -> {} : profile::recordPackage;
+        attempt = new Preparation(source, recordVersion, () -> showPreparation(recheck));
         // Qz/ZQ mount the actual M144 surface before connecting the source, even on cold entry.
         if (preparationPanel == null) {
             next = null;
@@ -506,6 +525,7 @@ public final class FirstRun {
 
     private void preparationAction(Preparation owner, View action) {
         if (!ownsGuideControl(action) || busy() || owner != attempt) return;
+        retireColdPreparation();
         if (owner.state() == Preparation.State.READY) {
             // Completion and Enter are separate. Recheck if the package vanished between them.
             if (profile.entry(source::verified) == GuidePresenter.Entry.HOME) dispose();
@@ -517,10 +537,53 @@ public final class FirstRun {
 
     private void showPreparation(boolean recheck) {
         if (preparationPanel == null || attempt == null) return;
+        if (attempt.retryable()) retireColdPreparation();
+        if (finishColdPreparation()) return;
         boolean stillMissing = recheck && attempt.state() == Preparation.State.UNAVAILABLE
                 && preparationPanel.retry.getVisibility() == View.VISIBLE;
         preparationPanel.bind(attempt);
         if (stillMissing) Toast.makeText(home, R.string.guide_missing, Toast.LENGTH_LONG).show();
+    }
+
+    private boolean ownsColdPreparationWindow() {
+        return resumed && coldPreparationOwner != null && coldPreparationOwner == dialog
+                && dialog.isShowing() && !home.isFinishing() && !home.isDestroyed()
+                && pager != null && pager.isAttachedToWindow() && pager.isShown();
+    }
+
+    private void coldPreparationFocusChanged(Dialog owner, boolean focused) {
+        if (owner == null || owner != coldPreparationOwner) return;
+        if (!focused || !ownsColdPreparationWindow()) {
+            retireColdPreparation();
+            return;
+        }
+        coldPreparationFocused = true;
+        finishColdPreparation();
+    }
+
+    private boolean finishColdPreparation() {
+        if (coldPreparationOwner == null || attempt == null || attempt.state() != Preparation.State.READY) {
+            return false;
+        }
+        if (!ownsColdPreparationWindow()) {
+            retireColdPreparation();
+            return false;
+        }
+        if (!pager.hasWindowFocus()) {
+            // A fast check may finish before first focus. After a loss, never replay it on regain.
+            if (coldPreparationFocused) retireColdPreparation();
+            return false;
+        }
+        retireColdPreparation();
+        // Sample the exact current preparation again, including a deferred first-focus return.
+        if (profile.entry(source::verified) != GuidePresenter.Entry.HOME) return false;
+        dispose();
+        return true;
+    }
+
+    private void retireColdPreparation() {
+        coldPreparationOwner = null;
+        coldPreparationFocused = false;
     }
 
     // M144 Qz/ZQ bind one pager. Progress, completion and retries update only the footer.
@@ -948,7 +1011,9 @@ public final class FirstRun {
     }
 
     private void pagerDetached(View owner) {
-        if (pager != owner || transition == null || pageOwner < 0) return;
+        if (pager != owner) return;
+        retireColdPreparation();
+        if (transition == null || pageOwner < 0) return;
         travel.stop();
         cancelTransition();
         settleTravel(pageOwner);

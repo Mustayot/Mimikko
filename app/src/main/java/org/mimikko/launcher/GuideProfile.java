@@ -19,19 +19,28 @@ final class GuideProfile implements GuidePresenter.Profile {
     }
 
     GuidePresenter.Entry entry(BooleanSupplier verified) {
-        boolean initialized;
+        boolean initialized = initialized();
+        return GuidePresenter.entry(initialized, initialized ? packageVersion() : 0, verified);
+    }
+
+    boolean hasCurrentPackageReceipt() {
+        return initialized() && packageVersion() == Preparation.VERSION;
+    }
+
+    private boolean initialized() {
         try {
-            initialized = prefs.getBoolean(INITIALIZED, false);
+            return prefs.getBoolean(INITIALIZED, false);
         } catch (ClassCastException invalidFlag) {
-            initialized = false;
+            return false;
         }
-        int version;
+    }
+
+    private int packageVersion() {
         try {
-            version = initialized ? prefs.getInt("key_servant_pkg_version", 0) : 0;
+            return prefs.getInt("key_servant_pkg_version", 0);
         } catch (ClassCastException invalidVersion) {
-            version = 0;
+            return 0;
         }
-        return GuidePresenter.entry(initialized, version, verified);
     }
 
     void recordPackage() {

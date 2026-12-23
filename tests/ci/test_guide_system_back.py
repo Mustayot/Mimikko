@@ -42,9 +42,12 @@ class GuideSystemBackTest(unittest.TestCase):
                         source.index("    private void cancelEmptyNameToast()")]
         views = source[source.index("    private void enterViewport() {"):
                        source.index("    private static LinearLayout column(")]
+        retire = source.index("    private void retireColdPreparation(")
+        retire_end = source.index("\n    }", retire) + len("\n    }")
         with tempfile.TemporaryDirectory() as temp:
             fixture = Path(temp) / "GuideSystemBackProbe.java"
-            fixture.write_text(PROBE.read_text(encoding="utf-8").replace("$NATIVE", inputs + views), encoding="utf-8")
+            native = "\n".join((inputs, views, source[retire:retire_end]))
+            fixture.write_text(PROBE.read_text(encoding="utf-8").replace("$NATIVE", native), encoding="utf-8")
             names = ("GuidePresenter.java", "Preparation.java", "GuideViewport.java", "GuidePageTravel.java")
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", temp,
                             str(fixture), *(str(JAVA / n) for n in names)], check=True)

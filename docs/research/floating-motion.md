@@ -1,6 +1,7 @@
 # M266: floating control motion
 
-**PROVISIONAL #14 / #31 / #33.** This ports the drag, settle and idle behavior to the existing optional Home control. It does not create an overlay or reproduce the M164 theme page, proxy menu or system actions.
+**PROVISIONAL #14 / #31 / #33.** This ports the drag, settle and idle behavior to the existing optional Home control. It does not create a system overlay or reproduce cross-app actions. The Home-owned
+[mode chooser](#m266-home-mode-chooser) and local M164 appearance are separate below.
 
 ## Motion evidence
 
@@ -36,13 +37,51 @@ continue to work. Ordinary Desktop tools behavior stays the default.
 
 No process/package lookup or changes, cleanup, permission, cross-app
 overlay, service, background collection, reading persistence, vendor font
-or historical art is added. Screenshot and the original floating menu
-appearance remain outside scope. [The JVM probe](../../tests/ci/test_floating_memory_proxy.py)
+or historical art is added. Screenshot remains outside scope. [The JVM probe](../../tests/ci/test_floating_memory_proxy.py)
 drives the real control with local Android/memory doubles, including a still-
 focused view after Launcher pauses, retired samples, invalid/denied readings
 and the same-size settled return. Actual device readings, physical gestures,
 TalkBack and paired official 2.7.6 are NOT_RUN.
 
+
+## M266 Home mode chooser
+
+**Verified L3 static.** [FloatMenuView](../../reference/source/com/mimikko/mimikkoui/float_ball/menu/FloatMenuView.java)
+keeps a centered background square at 70% of the available shorter side and
+insets the tile surface by 10 dp. [i4](../../archived/decoded/res/layout/i4.xml)
+supplies two columns; [fz](../../archived/decoded/res/layout/fz.xml) specifies
+square items with a 60 dp mark, 14 sp caption and 6 dp gap. The two layers
+have distinct [inner gradient](../../archived/decoded/res/drawable/aq.xml)
+and [outer border](../../archived/decoded/res/drawable/ar.xml). The donor
+also offers Screenshot on some versions; Home does not admit that mode.
+
+**Provisional Home path.** When Assistant actions are enabled, hold the
+settled floating control to open this ordinary modal chooser instead of
+a platform list. Assistant, Mute and Memory retain their source relative
+order. The unused last cell is inert. The existing local tint drives the
+darkened treatment and the three marks are ordinary local vectors, not
+copies of donor artwork. Large captions can scroll; exceptionally narrow
+windows use one column rather than shrink to unsuitable touch targets.
+The existing saved mode is selected. Back, outside dismissal, testing
+the current mode again and resizing the Home viewport do not write or
+execute a mode. Activity pause and a native Home intent retire the chooser
+before any queued tile callback can commit. The first Home press closes
+the chooser without changing the current page. A chooser that holds window
+focus can still select a mode while the underlying Home remains resumed
+and settled. A retired menu's tile cannot change a replacement menu or
+launch an action. Memory is sampled only after the live Home owner
+regains eligibility, just as in the native button's other entry paths.
+No overlay permission, screenshot, renderer replacement or background
+operation is added.
+
+The [focused host test](../../tests/ci/test_floating_memory_proxy.py) runs
+actual chooser and Home callbacks against Android View and local-memory
+doubles. It checks geometry, mode identity, Cancel/reopen, disabled and
+stale focus, resize, the existing mode's no-op, queued pause callbacks,
+and displaced memory timers. The pinned native Home intent probe covers
+first Home, repeated Home, and a new chooser canceling a pending snap.
+Installed Android sizing, tint, gestures, TalkBack and paired
+official 2.7.6 remain NOT_RUN.
 
 ## M164 local appearance
 

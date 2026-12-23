@@ -190,6 +190,14 @@ public final class WorkspaceMenu {
         weeklyWallpaper.retire();
     }
 
+    boolean hasFloatingModeMenu() {
+        return floating != null && floating.hasProxyMenu();
+    }
+
+    void retireFloatingModeMenu() {
+        if (floating != null) floating.dismissProxyMenu();
+    }
+
     private boolean updateFloating() {
         Workspace page = home.getWorkspace();
         boolean visible = page != null && !home.isWorkspaceLocked() && !home.isAllAppsVisible()

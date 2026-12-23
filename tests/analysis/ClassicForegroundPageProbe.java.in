@@ -70,6 +70,7 @@ final class ClassicForegroundPageProbe {
             ClassicReadiness.lastOutfit = null;
             ClassicReadiness.lastVoice = null;
             ClassicReadiness.writes = 0;
+            ClassicReadiness.outfitReads = 0;
             ClassicReadiness.refuseWrite = false;
             ClassicReadiness.rejectRoleDeadline = false;
             Toast.shown = 0;
@@ -711,17 +712,60 @@ final class ClassicForegroundPageProbe {
         dialog.focus = false;
         check(!dialog.saveOutfit() && ClassicReadiness.pending==null, "covered Save staged a replacement");
         dialog.focus = true;
-        check(dialog.saveOutfit() && ClassicReadiness.lastOutfit == f.binding.catalog.alternative
-                && ClassicReadiness.writes == 0 && parent.departures == 0, "wrong outfit or premature commit");
-        if (outcome==2) {
-            ClassicReadiness.Trial late = ClassicReadiness.pending;
-            parent.current=false;
-            profile.closeAppearance(parent);
-            late.loaded.accept(late);
+        dialog.saveOutfit();
+        check(dialog.isShowing() && ClassicReadiness.pending != null
+                && ClassicReadiness.lastOutfit == f.binding.catalog.alternative
+                && ClassicReadiness.writes == 0 && parent.departures == 0,
+                "changed outfit Save closed its exact chooser before preparation completed");
+        ClassicReadiness.Trial inFlight = ClassicReadiness.pending;
+        dialog.saveOutfit();
+        check(ClassicReadiness.pending==inFlight && dialog.preparing, "queued Save duplicated pending outfit");
+        if (outcome==2 || outcome==4) {
+            if (outcome==4) check(ClassicReadiness.beginOutfitRead(inFlight),
+                    "visible chooser did not allow its already-admitted read");
+            dialog.deferDismiss=true;
+            dialog.dismiss(); // Android onStop is inline; OnDismiss is deliberately delayed.
+            if (outcome==2) {
+                ClassicReadiness.runQueuedOutfitWorker(inFlight, new Binding());
+                check(ClassicReadiness.outfitReads==0,
+                        "Back let the queued local outfit worker start before OnDismiss");
+            } else {
+                // The started read can finish, but cannot publish or return after Back.
+                inFlight.loaded.accept(inFlight);
+                check(ClassicReadiness.outfitReads==1, "the already-started read was miscounted");
+            }
             check(parent.departures==0 && ClassicReadiness.pending==null && ClassicReadiness.writes==0,
-                    "stale load closed the profile or wrote a look");
+                    "late result after Back closed the profile or wrote a look");
+            dialog.deliverDismiss();
+            check(profile.openAppearance(ClassicWardrobeEntry.Row.OUTFIT,parent),
+                    "native Back prevented legitimate outfit reentry");
+            AlertDialog reopened = AlertDialog.last;
+            check(reopened.outfit.checked()==0, "Back leaked the dismissed draft into the new grid");
+            reopened.outfit.checkRow(1);
+            reopened.saveOutfit();
+            ClassicReadiness.Trial fresh = ClassicReadiness.pending;
+            dialog.stopped.run(); // Even a retained old dialog's stop cannot retire a later trial.
+            check(fresh != null && ClassicReadiness.pending==fresh && !fresh.cancelled,
+                    "old chooser stop retired a different request");
             f.done();
             return;
+        }
+        if (outcome==3) {
+            dialog.focus=false;
+            ClassicReadiness.deliver(new Binding());
+            check(dialog.isShowing() && !dialog.preparing && dialog.outfit.checked()==1
+                    && ClassicReadiness.pending==null && parent.departures==0 && Toast.shown==0,
+                    "covered completion closed its grid or presented stale feedback");
+            dialog.focus=true;
+            check(ClassicReadiness.pending==null && parent.departures==0, "regain replayed the covered result");
+            dialog.saveOutfit();
+            check(dialog.preparing && ClassicReadiness.pending!=null,"explicit retry after cover failed");
+            ClassicReadiness.pending.abort.run(); // Existing preparation deadline callback.
+            check(!dialog.preparing && dialog.isShowing() && dialog.outfit.checked()==1
+                    && ClassicReadiness.pending==null && ClassicReadiness.writes==0 && Toast.shown==1,
+                    "focused timeout discarded the checked outfit or failed to unlock retry");
+            dialog.saveOutfit();
+            check(dialog.preparing && ClassicReadiness.pending!=null,"explicit retry after timeout failed");
         }
         parent.duringLeave = () -> {
             profile.closeAppearance(parent);
@@ -730,8 +774,11 @@ final class ClassicForegroundPageProbe {
         Binding replacement = new Binding();
         replacement.outfitLabel = "Rehearsal coat";
         ClassicReadiness.Snapshot base = ClassicReadiness.current;
-        ClassicReadiness.deliver(replacement);
+        ClassicReadiness.Trial accepted = ClassicReadiness.pending;
+        ClassicReadiness.runQueuedOutfitWorker(accepted, replacement);
         ClassicHomePlayback trial = ClassicHomePlayback.last;
+        check(!accepted.cancelled && ClassicReadiness.outfitReads==1,
+                "legitimate departure from the chooser canceled its admitted held trial");
         check(trial != old && ClassicReadiness.current == base && !trial.touch.getAsBoolean()
                 && parent.departures==1 && ClassicReadiness.writes==0, "unproved outfit took ownership");
         trial.presented.accept(() -> false);
@@ -811,6 +858,8 @@ final class ClassicForegroundPageProbe {
         outfitChoice(0);
         outfitChoice(1);
         outfitChoice(2);
+        outfitChoice(3);
+        outfitChoice(4);
         voiceChoice(ClassicWardrobeEntry.Row.LANGUAGE);
         voiceChoice(ClassicWardrobeEntry.Row.LEVEL);
         voiceChoice(ClassicWardrobeEntry.Row.SALUTATION);
@@ -915,7 +964,7 @@ class ClassicReadiness {
     static Snapshot current;
     static Snapshot current(){ return current; }
     static Trial pending;
-    static int writes;
+    static int writes, outfitReads;
     static boolean refuseWrite, rejectRoleDeadline;
     interface Request { void cancel(); }
     static class Trial implements Request {
@@ -923,8 +972,9 @@ class ClassicReadiness {
         final Consumer<Trial> loaded;
         Runnable abort = () -> {};
         Prepared prepared;
+        boolean cancelled;
         Trial(Snapshot base, Consumer<Trial> loaded){ this.base=base;this.loaded=loaded; }
-        public void cancel(){ if(pending==this)pending=null; }
+        public void cancel(){ cancelled=true; if(pending==this)pending=null; }
         Prepared prepared(){ return prepared; }
     }
     static Request switchRole(Snapshot base, ClassicWardrobe.Role role, Consumer<Trial> ready, Runnable aborted) {
@@ -956,7 +1006,20 @@ class ClassicReadiness {
     static Request select(Snapshot base, ClassicWardrobe.Choice choice, Consumer<Trial> ready, Runnable aborted) {
         if (pending != null || base != current || choice != base.wardrobe().catalog.alternative) throw new AssertionError();
         lastOutfit=choice;
-        return pending = new Trial(base,ready);
+        Trial outfitTrial = pending = new Trial(base,ready);
+        outfitTrial.abort = aborted;
+        return outfitTrial;
+    }
+    static boolean beginOutfitRead(Trial queued) {
+        // The production worker checks its canceled ticket before the synthetic local read.
+        if (queued.cancelled) return false;
+        outfitReads++;
+        return true;
+    }
+    static void runQueuedOutfitWorker(Trial queued, Prepared prepared) {
+        if (!beginOutfitRead(queued)) return;
+        queued.prepared=prepared;
+        queued.loaded.accept(queued);
     }
     static void deliver(Prepared prepared){
         Trial delivered = pending;
@@ -1047,7 +1110,7 @@ class AlertDialog implements DialogInterface {
     static AlertDialog last;
     boolean showing, focus=true, deferDismiss, queuedDismiss;
     boolean preparingRole() { return false; }
-    Runnable dismissed;
+    Runnable dismissed, stopped;
     BiPredicate<AlertDialog,ClassicWardrobe.Role> selected;
     BiPredicate<AlertDialog,ClassicWardrobe.Voice> voice;
     ClassicVoiceChooser.Preparation waitingVoice;
@@ -1074,14 +1137,16 @@ class AlertDialog implements DialogInterface {
     }
     ClassicWardrobe.OutfitPick outfit;
     Predicate<AlertDialog> outfitSave;
+    boolean preparing;
     boolean saveOutfit(){
-        if (!showing || !focus || !outfitSave.test(this)) return false;
+        if (!showing || !focus || preparing || !outfitSave.test(this)) return false;
         dismiss();return true;
     }
     boolean isShowing(){return showing;}
     void show(){showing=true;last=this;}
     void dismiss(){if(!showing)return;showing=false;
         if(outfit!=null)outfit.cancel();
+        if(stopped!=null)stopped.run();
         if(deferDismiss) queuedDismiss=true;
         else if(dismissed!=null)dismissed.run();
     }
@@ -1162,9 +1227,17 @@ class ClassicWardrobeColorSheet {
     }
 }
 class ClassicOutfitChooser {
-    static AlertDialog create(Activity owner, ClassicWardrobe.OutfitPick pick, Predicate<AlertDialog> save) {
-        AlertDialog dialog=new AlertDialog();
-        dialog.outfit=pick;dialog.outfitSave=save;return dialog;
+    static final class Preparation extends AlertDialog {
+        void begin(){ preparing=true; }
+        boolean canLeaveForApply(){ return showing && focus && preparing; }
+        void retry(){ if(showing)preparing=false; }
+    }
+    static Preparation createPreparing(Activity owner, ClassicWardrobe.OutfitPick pick,
+            Predicate<Preparation> save, Consumer<Preparation> stopped) {
+        Preparation dialog=new Preparation();
+        dialog.outfit=pick;dialog.outfitSave=shown->save.test(dialog);
+        dialog.stopped=()->stopped.accept(dialog);
+        return dialog;
     }
 }
 class Toast {

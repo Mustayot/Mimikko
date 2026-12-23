@@ -243,15 +243,27 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         ClassicReadiness.Snapshot base = source.snapshot;
         ClassicWardrobe.Binding binding = base.wardrobe();
         ClassicWardrobe.OutfitPick draft = new ClassicWardrobe.OutfitPick(binding);
-        AlertDialog dialog = ClassicOutfitChooser.create(activity, draft, shown -> {
+        AlertDialog dialog = ClassicOutfitChooser.createPreparing(activity, draft, shown -> {
             if (!ownsChoice(shown, origin, base)) return false;
             ClassicWardrobe.Choice choice = draft.pending(binding);
             // Save without a different outfit just closes the native draft.
-            return choice == null || beginSelection(base, origin, R.string.classic_wardrobe_applied,
+            if (choice == null) return true;
+            shown.begin();
+            beginSelection(base, origin, R.string.classic_wardrobe_applied,
+                    new WaitingChoice(shown, shown::canLeaveForApply, shown::retry),
                     (ready, aborted) -> ClassicReadiness.select(base, choice, ready, aborted));
-        });
+            return false; // Wait inside the grid; the exact prepared result can close it.
+        }, this::outfitPreparationStopped);
         showChoice(dialog, origin);
         return dialog.isShowing();
+    }
+
+    private void outfitPreparationStopped(ClassicOutfitChooser.Preparation stopped) {
+        Selection pending = selection;
+        if (pending != null && pending.waiting != null && pending.waiting.dialog == stopped
+                && !pending.departing && !pending.returned) {
+            cancelSelection(pending, false);
+        }
     }
 
     private boolean beginSelection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin,

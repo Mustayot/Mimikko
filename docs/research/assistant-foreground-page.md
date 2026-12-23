@@ -115,16 +115,36 @@ missing and stale projections. Android focus and installed paired 2.7.6 behavior
 remain **NOT_RUN**. No profile content is bundled or downloaded.
 
 With at least two qualified outfits in the exact current role and voice
-package, **Outfit** opens the same donor-ordered M127 grid as Home. Checking
-a card is a preview; Back and an unchanged Save do not stage a load. Changed
-Save selects the first approved color in that outfit, without changing the
-role or voice package. The child may return to the type-1 page only after
-successful staging, and only that replacement's own held swap can commit.
-Failed, expired, covered and retired attempts retain the old selection.
-This is an explicit appearance change, not an automatic dressup cue. The
-host tests check the actual profile row and the same owned frame handoff;
-rendered original outfits and the official 2.7.6 comparison are **NOT_RUN**.
+package, **Outfit** opens the same donor-ordered M127 grid as Home.
+The [L3 Outfit activity](../../reference/source/com/mimikko/servant/function/appearance/AppearanceListActivity.java)
+binds grid selection separately from the toolbar Save; its
+[presenter](../../reference/source/com/mimikko/servant/function/appearance/b.java)
+closes an unchanged outfit without applying it. Checking a card remains a
+preview; Back and an unchanged Save do not stage a load.
 
+For a changed Save in M128, the native grid keeps the exact checked outfit
+visible while preparing its first approved color, without changing the role
+or voice. Save reports Preparing while the grid is temporarily disabled.
+Back retires only that request during the chooser's native stop, before a
+queued worker can open the outfit, and leaves the same My Assistant profile.
+An already-started local read may finish, but its result cannot leave or
+commit after cancellation. The successful handoff preserves its own held
+trial when the grid closes. A failure or deadline restores the checked card and Save for explicit retry;
+a covered or retired result cannot close the profile or commit. Only a valid
+result from that focused chooser can return to the type-1 page, and only the
+replacement's held swap can commit. Returning from a failed swap still keeps
+the previous saved selection. Home retains its existing Save behavior.
+Keeping the grid during this local staging is an adaptation for the
+reviewed-package loader, not a re-creation of donor downloads or timing.
+No new outfit, reward, service or automatic dressup cue is added.
+
+The [host native chooser](../../tests/ci/test_classic_outfit_chooser.py) and
+[foreground owner](../../tests/ci/test_classic_foreground_page.py) probes
+exercise the real button controls and exact staging with Android and
+package-worker doubles: frozen check, duplicate Save, Back before late
+completion, covered result, focused timeout, explicit retry and held-frame
+commit. Actual original outfits, installed focus/accessibility and paired
+official 2.7.6 are **NOT_RUN**.
 
 For the exact current outfit and voice package, **Outfit color** opens the
 same donor-backed Color sheet as Home. The focused sheet's explicit row

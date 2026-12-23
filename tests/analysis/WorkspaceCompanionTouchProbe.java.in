@@ -10,6 +10,15 @@ final class WorkspaceCompanionTouchProbe {
         final List<Integer> seen = new ArrayList<>();
         int cancels;
         float localX, localY, rawX, rawY;
+        boolean placement;
+        Runnable duringBegin = () -> {};
+        @Override public boolean permitsPlacement() { return placement; }
+        @Override public boolean beginPlacement(MotionEvent sample) {
+            if (!placement) return false;
+            observe(sample);
+            duringBegin.run();
+            return true;
+        }
         long down, time;
         int finger;
         MotionEvent clone;
@@ -42,7 +51,7 @@ final class WorkspaceCompanionTouchProbe {
         if (!pass) throw new AssertionError(name);
     }
 
-    void attach() { touch.setObserver(owner, listener); }
+    void attach() { page.bindUnderlay(owner); touch.setObserver(owner, listener); }
 
     void send(int action, long downTime, long eventTime, int finger, int count, int tool,
               CellLayout delivered, CellLayout settled, boolean handled) {
@@ -171,12 +180,102 @@ final class WorkspaceCompanionTouchProbe {
         check(p.listener.cancels == 2, "explicit focus/owner revoke unaffected by raw epoch checks");
     }
 
+    static MotionEvent pair(int action, int index, int flags, long down, long time,
+            int first, float x, int second, float x2, int tool) {
+        return new MotionEvent(action, index, flags, down, time, new int[]{first, second},
+                new int[]{MotionEvent.TOOL_TYPE_FINGER, tool}, new float[]{x, x2}, new float[]{40, 55});
+    }
+
+    void pairSample(MotionEvent raw, MotionEvent cell) {
+        float originalX = raw.getX(1);
+        touch.beforeDispatch(raw);
+        if (cell != null) touch.recordCellTouch(page, cell);
+        touch.afterDispatch(raw, true, page);
+        check(raw.getX(1) == originalX && !raw.recycled,
+                "no coordinate mutation or native event retirement");
+    }
+
+    static void pairedTransitions() {
+        var p = new WorkspaceCompanionTouchProbe();
+        p.attach();
+        p.listener.placement = true;
+        p.finger(DOWN, 20, 20, p.page);
+        var second = pair(5, 1, 0, 20, 21, 8, 40, 12, 75, 1);
+        p.pairSample(second, second);
+        var move = pair(2, 0, 0, 20, 23, 12, 85, 8, 43, 1);
+        p.pairSample(move, move);
+        var older = pair(6, 1, 32, 20, 22, 12, 85, 8, 43, 1);
+        p.pairSample(older, null);
+        var lift = pair(6, 0, 0, 20, 24, 12, 85, 8, 43, 1);
+        p.pairSample(lift, lift);
+        var regrip = pair(5, 0, 0, 20, 25, 15, 54, 8, 43, 1);
+        p.pairSample(regrip, regrip);
+        var regripLift = pair(6, 0, 0, 20, 26, 15, 54, 8, 43, 1);
+        p.pairSample(regripLift, regripLift);
+        p.finger(UP, 20, 27, p.page);
+        check(p.listener.cancels == 0 && p.listener.seen.equals(List.of(0,5,2,6,5,6,1)),
+                "pair, reordered slots, stale old sample and same surviving regrip");
+    }
+
+    static void deniedPairOwnership() {
+        for (int test = 0; test < 9; test++) {
+            var p = new WorkspaceCompanionTouchProbe();
+            p.attach();
+            p.listener.placement = test != 0;
+            p.finger(DOWN, 30, 30, p.page);
+            if (test == 1) p.page.blockCell = 2; // second point is occupied
+            if (test == 2) { p.page.rtl = true; p.page.blockCell = 0; } // first point is occupied in RTL
+            var event = pair(5, 1, test == 5 ? 32 : 0, 30, 31, 8, 40, 12, test == 3 ? 100 : 20,
+                    test == 4 ? 2 : 1);
+            var receipt = test == 6 ? pair(5, 0, 0, 30, 31, 12, 20, 8, 40, 1)
+                    : test == 7 ? null : test == 8 ? MotionEvent.obtain(event) : event;
+            if (test == 8) {
+                p.page.blockCell = 1;
+                receipt.offsetLocation(-10, 0); // original second is clear; child's local slot is occupied
+            }
+            p.pairSample(event, receipt);
+            p.finger(UP, 30, 32, p.page);
+            check(p.listener.cancels == 1 && p.listener.seen.equals(List.of(0)), "invalid pair escaped: " + test);
+        }
+        for (int test = 0; test < 3; test++) {
+            var p = new WorkspaceCompanionTouchProbe();
+            p.attach();
+            p.listener.placement = true;
+            p.finger(DOWN, 30, 30, p.page);
+            var second = pair(5, 1, 0, 30, 31, 8, 40, 12, 75, 1);
+            p.pairSample(second, second);
+            var after = pair(test == 1 ? 6 : 2, 1, test == 1 ? 32 : 0, 30, 32,
+                    8, 45, test == 2 ? 13 : 12, 75, 1);
+            if (test == 0) p.listener.placement = false;
+            p.pairSample(after, after);
+            p.finger(UP, 30, 33, p.page);
+            check(p.listener.cancels == 1 && p.listener.seen.equals(List.of(0,5)), "live pair loss escaped: " + test);
+        }
+    }
+
+    static void rebindDuringFirstPair() {
+        var p = new WorkspaceCompanionTouchProbe();
+        p.attach();
+        p.listener.placement = true;
+        p.finger(DOWN, 35, 35, p.page);
+        var replacement = new Events();
+        p.listener.duringBegin = () -> p.touch.setObserver(p.owner, replacement);
+        var pair = pair(5, 1, 0, 35, 36, 8, 40, 12, 75, 1);
+        p.pairSample(pair, pair);
+        p.finger(UP, 35, 37, p.page);
+        check(p.listener.cancels == 1 && p.page.ownCancels == 0 && replacement.seen.isEmpty(),
+                "retired role's callback attempted to cancel a native timer or transfer its stream");
+    }
+
     public static void main(String[] args) {
+        rebindDuringFirstPair();
+        pairedTransitions();
+        deniedPairOwnership();
         staleTerminalDoesNotRevokeNewerOwner();
         normalAndForeign();
         noChildOwnership();
         takeoverAndInterrupted();
         pointerAndRebind();
-        System.out.println("WorkspaceCompanionTouchProbe: five lifecycle/ownership groups passed");
+        System.out.println("WorkspaceCompanionTouchProbe: five lifecycle/ownership groups plus 14 pair controls passed");
     }
 }

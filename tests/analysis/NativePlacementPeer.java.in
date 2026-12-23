@@ -1,0 +1,81 @@
+package org.mimikko.launcher.companion;
+
+import android.content.SharedPreferences;
+import android.view.MotionEvent;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Exercise maintained Home placement without mounting any renderer, role assets or settings UI. */
+public final class NativePlacementPeer {
+    private final Preferences preferences = new Preferences();
+    private final ClassicPositionInput position = ClassicPositionInput.home(preferences,
+            new ClassicGaze.View(1f, 1f, 0f, 0f), "role_probe");
+    private int first;
+    private long down = -1;
+
+    public NativePlacementPeer() { position.start(); }
+
+    public void sample(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            first = event.getPointerId(0);
+            down = event.getDownTime();
+        } else {
+            position.sample(event);
+        }
+    }
+
+    public boolean begin(MotionEvent event) {
+        return event.getDownTime() == down && position.begin(event, first, 100, 100, () -> true, null);
+    }
+
+    public boolean available() { return position.available(); }
+    public void cancel() { down = -1; position.cancel(); }
+    public void stop() { position.stop(); }
+    public float scale() { return position.frame().scaleX; }
+    public int writes() { return preferences.placements; }
+
+    public void lock() { preferences.edit().putBoolean(CompanionDisplayControls.LOCK, true).apply(); }
+
+    private static final class Preferences implements SharedPreferences {
+        final Map<String, Object> values = new LinkedHashMap<>();
+        final List<OnSharedPreferenceChangeListener> listeners = new ArrayList<>();
+        int placements;
+
+        @Override public boolean getBoolean(String key, boolean fallback) {
+            return (Boolean) values.getOrDefault(key, fallback);
+        }
+        @Override public float getFloat(String key, float fallback) {
+            return (Float) values.getOrDefault(key, fallback);
+        }
+        @Override public void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener listener) {
+            listeners.add(listener);
+        }
+        @Override public void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener listener) {
+            listeners.remove(listener);
+        }
+        @Override public Editor edit() {
+            return new Editor() {
+                final Map<String, Object> pending = new LinkedHashMap<>();
+                @Override public Editor putBoolean(String key, boolean value) { pending.put(key, value); return this; }
+                @Override public Editor putFloat(String key, float value) { pending.put(key, value); return this; }
+                @Override public void apply() {
+                    if (pending.keySet().stream().anyMatch(key -> key.endsWith(":placed"))) placements++;
+                    values.putAll(pending);
+                    for (String key : pending.keySet()) {
+                        for (OnSharedPreferenceChangeListener listener : List.copyOf(listeners)) {
+                            listener.onSharedPreferenceChanged(Preferences.this, key);
+                        }
+                    }
+                }
+            };
+        }
+    }
+}
+
+// The position owner consumes only this existing setting key in the assembled host.
+final class CompanionDisplayControls {
+    static final String LOCK = "key_servant_locked";
+}

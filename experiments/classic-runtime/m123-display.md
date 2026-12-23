@@ -174,18 +174,32 @@ adjust from the saved view. A pair that rejoins before that single-finger
 MOVE instead [retains the previous pair's samples](#replacing-one-finger-during-a-pinch). A cancelled second adjustment returns to
 the first saved pose.
 
-The workstream branch covers the direct input owner. Managed Home also
-needs the combined Workspace observer to retain exactly the surviving
-finger on a normal first lift. It must still verify the native cell and
-both blank points on each new pair. This was exercised with host doubles
-only, not by changing the default Launcher registration.
+The [managed Workspace observer](../../app/src/main/java/com/android/launcher3/WorkspaceCompanionTouch.java)
+now supplies the same placement path without changing native dispatch.
+A pair can start or regrip only when the same settled Companion cell handles
+the event and both points map to unoccupied native cells. Pointer IDs and
+timestamps must match the native receipt; only the actual surviving finger
+may continue after a lift. A child or pager capture, covered page, lock,
+cancellation or replacement retires the stream without saving a new preview.
+Geometry previews and the stock configuration still do not gain placement.
+The path does not require the inactive separate Companion topology, and
+never installs a role, turns on a runtime or admits a new asset.
+
+An accepted pair retires the pending long press of that exact blank native
+cell after the role has actually taken the first two-finger sample. This
+avoids opening Overview when the first finger stays still and the second
+moves. It neither cancels icon/widget timers nor revokes a one-finger hold
+or a denied, covered, locked or unavailable pair. No interception or
+dispatch return value changes.
+
 [ClassicGles](android/org/mimikko/launcher/companion/ClassicGles.java)
-replaces only the view term before projection; hits use that frame's
-matrix, and gaze uses the same adjustment. This path requires an accepted
-L3-enabled local export. A managed Home additionally needs the integration
-branch's paired blank-cell observer. The observer must not claim native
-events or override overview, widgets, icons or pager ownership.
-The isolated trial and stock configuration do not gain placement.
+replaces only the view term before projection; hits use that frame's matrix,
+and gaze uses the same adjustment. This path still requires an accepted
+L3-enabled local export. The [native dispatch host probe](../../tests/analysis/run-companion-workspace-touch-probe.py)
+runs the pinned Launcher3 dispatch/settled screening, registration and
+observer against host peers, including occupied/foreign targets, RTL,
+stale or canceled inputs, regrip, native declines and page/panel loss.
+It does not simulate the Android touch dispatcher or qualify an export.
 
 Run ClassicPositionTest, ClassicFrameTest and ClassicGestureTest in the
 app unit tests and python3 -B tests/ci/test_my_assistant_entry.py for the

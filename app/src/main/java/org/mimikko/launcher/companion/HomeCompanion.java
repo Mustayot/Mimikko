@@ -1098,6 +1098,14 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                     && acceptsInput(owner);
         }
 
+        public boolean permitsPlacement() {
+            return preview == null && current() && owner.playback.permitsWorkspacePlacement();
+        }
+
+        public boolean beginPlacement(MotionEvent local) {
+            return local != null && permitsPlacement() && owner.playback.beginWorkspacePlacement(local);
+        }
+
         public void observe(MotionEvent local) {
             if (preview != null) {
                 if (geometryInput != this) return;

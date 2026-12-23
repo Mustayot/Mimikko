@@ -84,6 +84,7 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     ClassicGaze.View frame() { return pose.view; }
     boolean ownsStream() { return window != null; }
     boolean moving() { return drag != null; }
+    boolean available() { return active && !prefs.getBoolean(CompanionDisplayControls.LOCK, false); }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences source, String key) {
         if (!active || prefs != source) return;
@@ -133,7 +134,7 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     boolean begin(MotionEvent event, int first, int width, int height, BooleanSupplier lease,
             LookPoint previous) {
         cancel();
-        if (!active || !lease.getAsBoolean() || prefs.getBoolean(CompanionDisplayControls.LOCK, false)
+        if (!available() || !lease.getAsBoolean()
                 || (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0
                 || width <= 0 || height <= 0) return false;
         this.width = width;

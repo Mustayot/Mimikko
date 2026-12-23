@@ -405,6 +405,19 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         workspaceTouchObserved = observed;
     }
 
+    @Override public boolean permitsWorkspacePlacement() {
+        return workspaceTouchObserved && !holdPresentation && target != null
+                && position != null && position.available() && canSampleInput();
+    }
+
+    @Override public boolean beginWorkspacePlacement(MotionEvent localEvent) {
+        if (!permitsWorkspacePlacement() || localEvent.getActionMasked() != MotionEvent.ACTION_POINTER_DOWN
+                || position.ownsStream()) return false;
+        // sampleTouch can acknowledge an event after a declined pair. Check that
+        // the positioning controller really took this exact native stroke.
+        return sampleTouch(localEvent) && position.moving();
+    }
+
     @Override public void observeWorkspaceTouch(MotionEvent localEvent) {
         if (workspaceTouchObserved) sampleTouch(localEvent);
     }

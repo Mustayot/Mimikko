@@ -120,8 +120,32 @@ class ClassicForegroundInputProbe {
         trial.target.revoked = true;
         check(!trial.confirmed(new MotionEvent(0, 260)) && accepted[0] == 1,
                 "retired window confirmed trial");
+        managedHomePlacement();
         accessibleFace();
         System.out.println("foreground/Home gesture controls passed");
+    }
+
+    private static void managedHomePlacement() {
+        Surface home = open(false, false);
+        home.workspaceWindow = new Object();
+        home.position = new Position();
+        check(!home.permitsWorkspacePlacement(), "unregistered Home cannot claim a pair");
+        home.setWorkspaceTouchObserved(true);
+        check(home.permitsWorkspacePlacement(), "qualified managed Home tracks even with touch reactions off");
+        check(!home.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 40)), "passive Home became a direct target");
+        MotionEvent pair = new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 40, 2);
+        check(!home.beginWorkspacePlacement(pair), "pair accepted without the current stroke");
+        home.observeWorkspaceTouch(new MotionEvent(MotionEvent.ACTION_DOWN, 40));
+        check(home.beginWorkspacePlacement(pair), "positioning did not accept its current native pointer");
+        check(!home.beginWorkspacePlacement(pair), "duplicate first pointer pair accepted");
+        home.observeWorkspaceTouch(new MotionEvent(MotionEvent.ACTION_MOVE, 70, 2));
+        check(home.position.begins == 1 && home.position.samples == 1 && home.stroke == null
+                && !home.holdPosted && home.playback.count == 0, "native observer did not enter only placement");
+        home.position.available = false;
+        check(!home.permitsWorkspacePlacement(), "lock still allows a native pair");
+        home.setWorkspaceTouchObserved(false);
+        home.observeWorkspaceTouch(new MotionEvent(MotionEvent.ACTION_MOVE, 80, 2));
+        check(home.position.samples == 1, "retired native observer retained the stroke");
     }
 
     private static void accessibleFace() {
@@ -315,7 +339,10 @@ class MotionEvent {
 }
 class Position {
     int begins, samples;
+    boolean available = true;
+    boolean available() { return available; }
     boolean ownsStream() { return begins != 0; }
+    boolean moving() { return ownsStream(); }
     void sample(MotionEvent event) { samples++; }
     void begin(MotionEvent event, int pointer, int w, int h, BooleanSupplier lease, LookPoint prev) {
         if (!lease.getAsBoolean()) throw new AssertionError("placement leased to retired viewport");

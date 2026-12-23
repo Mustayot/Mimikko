@@ -25,6 +25,8 @@ final class ClassicHomePlayback {
         void acceptPresentation(BooleanSupplier presented);
         void setWorkspaceWindowListener(Consumer<BooleanSupplier> listener);
         void setWorkspaceTouchObserved(boolean observed);
+        default boolean permitsWorkspacePlacement() { return false; }
+        default boolean beginWorkspacePlacement(MotionEvent event) { return false; }
         void observeWorkspaceTouch(MotionEvent localEvent);
         void cancelWorkspaceTouch();
     }
@@ -126,6 +128,12 @@ final class ClassicHomePlayback {
     }
 
     void setWorkspaceTouchObserved(boolean observed) { surface.setWorkspaceTouchObserved(observed); }
+
+    boolean permitsWorkspacePlacement() { return surface.permitsWorkspacePlacement(); }
+
+    boolean beginWorkspacePlacement(MotionEvent localEvent) {
+        return surface.beginWorkspacePlacement(localEvent);
+    }
 
     void observeWorkspaceTouch(MotionEvent localEvent) { surface.observeWorkspaceTouch(localEvent); }
 

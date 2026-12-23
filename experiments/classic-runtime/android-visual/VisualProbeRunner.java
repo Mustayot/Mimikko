@@ -16,8 +16,10 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** Self-instrumented test APK. Starts only the private test activity in its own app process. */
 public final class VisualProbeRunner extends Instrumentation {
+    private String mode;
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        mode = arguments == null ? "original" : arguments.getString("classic_visual_mode", "original");
         start();
     }
 
@@ -25,33 +27,48 @@ public final class VisualProbeRunner extends Instrumentation {
         Bundle report = new Bundle();
         VisualProbeActivity activity = null;
         int status = Activity.RESULT_CANCELED;
+        boolean synthetic = "synthetic".equals(mode);
+        String marker = synthetic ? "CLASSIC_ANDROID_VISUAL_SYNTHETIC" : "CLASSIC_ANDROID_VISUAL";
         try {
-            // Read the fixed private manifest and pin the actual bytes once, off the UI thread.
-            VisualTrialPair<VisualProbeSpec> pair = new VisualTrialPair<>(
-                    VisualProbeSpec.read(getTargetContext().getFilesDir().toPath()));
+            if (!synthetic && !"original".equals(mode)) throw new ProbeFailure("Unknown visual test mode");
+            VisualProbeSpec input = synthetic
+                    ? VisualSyntheticFixture.load(getTargetContext().getCacheDir().toPath())
+                    : VisualProbeSpec.read(getTargetContext().getFilesDir().toPath());
+            VisualTrialPair<VisualProbeSpec> pair = new VisualTrialPair<>(input);
             Intent run = new Intent(getTargetContext(), VisualProbeActivity.class);
             run.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity = (VisualProbeActivity) startActivitySync(run);
             VisualProbeActivity.Outcome original = trial(activity, pair, false);
-            Path image;
+            Path image = null;
             try {
-                image = saveReadback(activity, original.image);
+                if (synthetic) {
+                    try {
+                        VisualSyntheticFixture.requireVisible(original.image.getWidth(),
+                                original.image.getHeight(), original.image::getPixel);
+                    } catch (IOException wrongSample) {
+                        throw new ProbeFailure(wrongSample.getMessage(), wrongSample);
+                    }
+                } else {
+                    image = saveReadback(activity, original.image);
+                }
             } finally {
                 original.image.recycle();
             }
             VisualProbeActivity.Outcome cleared = trial(activity, pair, true);
             cleared.image.recycle();
-            report.putString("stream", "\nCLASSIC_ANDROID_VISUAL=PASS\n"
+            report.putString("stream", "\n" + marker + "=PASS\n"
                     + "EGL actual " + original.rendered.width + "x" + original.rendered.height
                     + ", renderer " + original.rendered.renderer + "\n"
-                    + "original GLES/TextureView visible pixels " + original.rendered.visiblePixels
+                    + (synthetic ? "synthetic" : "original") + " GLES/TextureView visible pixels "
+                    + original.rendered.visiblePixels
                     + "/" + original.displayedPixels + "\ncleared GLES/TextureView visible pixels "
                     + cleared.rendered.visiblePixels + "/" + cleared.displayedPixels
-                    + "\nprivate TextureView evidence: " + image.getFileName() + "\n");
+                    + (synthetic ? "\nGenerated fixture only; no original media.\n"
+                            : "\nprivate TextureView evidence: " + image.getFileName() + "\n"));
             status = Activity.RESULT_OK;
         } catch (Exception | AssertionError unavailable) {
             // Do not print file paths, digests, asset keys or private manifest contents.
-            report.putString("stream", "\nCLASSIC_ANDROID_VISUAL=FAIL ("
+            report.putString("stream", "\n" + marker + "=FAIL ("
                     + unavailable.getClass().getSimpleName() + "): "
                     + (unavailable instanceof ProbeFailure ? unavailable.getMessage()
                             : "Cannot complete isolated visual qualification") + "\n");
@@ -73,10 +90,10 @@ public final class VisualProbeRunner extends Instrumentation {
             done.countDown();
         }));
         if (!done.await(25, TimeUnit.SECONDS)) throw new ProbeFailure(
-                clearAtlases ? "No exact control update" : "No exact original update");
+                clearAtlases ? "No exact control update" : "No exact visible update");
         VisualProbeActivity.Outcome outcome = observed.get();
         if (outcome.error != null) throw new ProbeFailure(
-                (clearAtlases ? "Cleared-atlas phase" : "Original phase")
+                (clearAtlases ? "Cleared-atlas phase" : "Visible phase")
                         + " did not produce a qualified TextureView readback", outcome.error);
         return outcome;
     }

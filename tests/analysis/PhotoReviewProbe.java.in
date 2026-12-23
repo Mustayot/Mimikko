@@ -2,7 +2,9 @@ package com.android.launcher3;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ClipData;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.Uri;
@@ -14,6 +16,10 @@ import android.view.MotionEvent;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.TextView;
+import android.widget.Toast;
 
 import java.lang.reflect.Field;
 import java.util.Arrays;
@@ -21,7 +27,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-final class PhotoReviewProbe {
+public final class PhotoReviewProbe {
     private static final Uri A = new Uri("content://fixture/a");
     private static final Uri B = new Uri("content://fixture/b");
     private static final Uri C = new Uri("content://fixture/c");
@@ -60,6 +66,86 @@ final class PhotoReviewProbe {
             if (found != null) return found;
         }
         return null;
+    }
+
+    private static <T extends View> T place(View parent, T child, int id) {
+        child.viewId = id;
+        parent.addView(child);
+        return child;
+    }
+
+    private static final class AlbumStage extends FrameLayout {
+        final FrameLayout viewport, toolbar, footer;
+        final TextView status;
+        AlbumStage(Context context) {
+            super(context);
+            viewport = place(this, new FrameLayout(context), R.id.photo_album_review_viewport);
+            toolbar = place(this, new FrameLayout(context), 0);
+            place(toolbar, new TextView(context), R.id.photo_album_review_position);
+            place(toolbar, new Button(context), R.id.photo_album_review_back);
+            place(toolbar, new Button(context), R.id.photo_album_review_finish);
+            footer = place(this, new FrameLayout(context), 0);
+            status = place(footer, new TextView(context), R.id.photo_album_review_status);
+            place(footer, new Button(context), R.id.photo_album_review_previous).setText(R.string.photo_review_previous);
+            place(footer, new Button(context), R.id.photo_album_review_next).setText(R.string.photo_review_next);
+            place(footer, new CheckBox(context), R.id.photo_album_review_checked)
+                    .setText(R.string.photo_album_preview_checked);
+        }
+        private int footerHeight() { return status.visibility == View.VISIBLE ? 94 : 56; }
+        @Override public int desiredHeight() {
+            return Math.max(footerHeight(), viewport.children.get(0).desiredHeight());
+        }
+        @Override public void layoutHeight(int top, int height) {
+            super.layoutHeight(top, height);
+            viewport.layoutHeight(top, height);
+            viewport.children.get(0).layoutHeight(top, height);
+            toolbar.layoutHeight(top, 56);
+            footer.layoutHeight(top + height - footerHeight(), footerHeight());
+        }
+    }
+
+    // View hierarchy and anchors are checked against the real XML separately.
+    public static View inflate(Context context, int id) {
+        require(id == R.layout.photo_album_review, "unexpected preview layout");
+        return new AlbumStage(context);
+    }
+
+    private static Button finish(Dialog dialog) {
+        return dialog.root.findViewById(R.id.photo_album_review_finish);
+    }
+
+    private static void mountedAlbumUsesFullAvailableHeight() throws Exception {
+        int usable = 752;
+        java.util.List<String> failures = new java.util.ArrayList<>();
+        for (String mode : new String[]{"loading", "unavailable", "tiny", "normal"}) {
+            PhotoActivity editor = editor();
+            if (mode.equals("unavailable")) editor.resolver.failed = A;
+            PhotoAlbumSelection<Uri> album = new PhotoAlbumSelection<>(Arrays.asList(A));
+            album.toggle(A);
+            PhotoReviewDialog preview = new PhotoReviewDialog(editor, album.preview(x -> true), ignored -> {});
+            preview.show();
+            Dialog window = Dialog.latest;
+            AlbumStage stage = (AlbumStage) window.root;
+            ImageView image = (ImageView) stage.viewport.children.get(0);
+            if (!mode.equals("loading")) editor.drain();
+            if (mode.equals("tiny") || mode.equals("normal")) {
+                require(image.image != null, "decoded measurement fixture did not load");
+                image.imageHeight = mode.equals("normal") ? 420 : 1;
+            } else {
+                require(image.image == null && stage.status.visibility == View.VISIBLE,
+                        "empty image fixture did not expose the loading/unavailable layer");
+            }
+            window.layoutContent(usable);
+            if (stage.bottom != usable || stage.viewport.bottom != usable || image.bottom != usable
+                    || stage.toolbar.top != 0 || stage.footer.bottom != usable
+                    || stage.toolbar.bottom > stage.footer.top) {
+                failures.add(mode + ": page=" + stage.bottom + ", viewport=" + stage.viewport.bottom
+                        + ", toolbar bottom=" + stage.toolbar.bottom + ", footer top=" + stage.footer.top);
+            }
+            preview.close();
+        }
+        require(failures.isEmpty(), "album mount did not occupy available space or opposite edges: " + failures);
+        System.out.println("Album direct host mount: 752dp for loading, unavailable, tiny and normal");
     }
 
     private static Intent many(Uri... sources) {
@@ -466,10 +552,24 @@ final class PhotoReviewProbe {
             if (closed.accepted()) accepted[0]++;
         });
         preview.show();
-        AlertDialog window = AlertDialog.latest;
+        Dialog window = Dialog.latest;
         require((window.window.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0,
                 "selection preview window was not secured");
+        require(window.window.width == -1 && window.window.height == -1,
+                "album preview still uses the shared small confirmation instead of its dedicated page");
+        require(window.getClass() == Dialog.class && window.theme == R.style.PhotoAlbumReviewPage
+                && window.window.background.color == R.color.photo_crop_stage && !window.cancelOutside
+                && window.secureAtShow && window.heightAtShow == -1
+                && window.contentParams.width == -1 && window.contentParams.height == -1,
+                "selection page was not mounted directly or secured before first show");
+        TextView pageCount = window.root.findViewById(R.id.photo_album_review_position);
+        TextView status = window.root.findViewById(R.id.photo_album_review_status);
+        Button back = window.root.findViewById(R.id.photo_album_review_back);
+        require(pageCount.text.equals(editor.getString(R.string.photo_album_review_position, 1, 2))
+                && finish(window).text.equals(editor.getString(R.string.photo_album_review_done, 2, 3))
+                && status.visibility == View.VISIBLE, "wrong initial page, selection capacity or loading state");
         editor.drain();
+        require(status.visibility == View.GONE, "available photo kept an unavailable/loading surface");
         CheckBox checkbox = (CheckBox) button(window.root, R.string.photo_album_preview_checked);
         require(checkbox.checked && checkbox.enabled, "first selected photo not reflected");
         checkbox.tap();
@@ -477,23 +577,36 @@ final class PhotoReviewProbe {
                 "checkbox did not update the shared album selection");
         button(window.root, R.string.photo_review_next).tap();
         editor.drain();
-        require(checkbox.checked, "page change did not refresh its checked state");
+        require(checkbox.checked
+                && pageCount.text.equals(editor.getString(R.string.photo_album_review_position, 2, 2))
+                && finish(window).text.equals(editor.getString(R.string.photo_album_review_done, 1, 3)),
+                "page change did not refresh ordinal, checked state and the live Finish count");
         View decor = window.window.getDecorView();
         decor.focused = false;
         decor.tree.focus.accept(false);
-        require(!checkbox.checked && !checkbox.enabled && !window.positive.enabled,
+        require(!checkbox.checked && !checkbox.enabled && !finish(window).enabled
+                && !back.enabled && pageCount.text.equals(""),
                 "unfocused preview retained a checked, actionable page");
+        checkbox.checked = true; // A retired CompoundButton event toggled before its listener.
         checkbox.click.accept(checkbox);
-        window.positive.click.accept(window.positive);
-        require(album.count() == 1 && accepted[0] == 0, "unfocused callback edited or finished");
+        finish(window).click.accept(finish(window));
+        back.click.accept(back);
+        require(window.isShowing() && !checkbox.checked && album.count() == 1 && accepted[0] == 0,
+                "unfocused callback edited, closed or finished");
         decor.focused = true;
         decor.tree.focus.accept(true);
         editor.drain();
         require(checkbox.checked, "focused preview did not restore the current checkbox");
-        window.dismiss();
+        back.attached = false;
+        back.click.accept(back);
+        require(window.isShowing(), "detached Back replaced the active album");
+        back.attached = true;
+        back.tap();
         require(album.finish(x -> true).equals(Arrays.asList(A)) && accepted[0] == 0,
                 "Back did not retain the same album's choices");
         checkbox.click.accept(checkbox);
+        back.click.accept(back);
+        finish(window).click.accept(finish(window));
         require(album.count() == 1 && Arrays.equals(prior, snapshot(editor)),
                 "stale callback or preview changed the editor");
 
@@ -504,13 +617,14 @@ final class PhotoReviewProbe {
             if (closed.accepted()) accepted[0]++;
         });
         confirmed.show();
-        window = AlertDialog.latest;
+        window = Dialog.latest;
         editor.drain();
         available.remove(B);
-        window.positive.tap();
-        require(window.isShowing() && accepted[0] == 0 && album.order(B) == 0,
+        finish(window).tap();
+        require(window.isShowing() && accepted[0] == 0 && album.order(B) == 0
+                && ((TextView) window.root.findViewById(R.id.photo_album_review_status)).visibility == View.VISIBLE,
                 "revoked selection implicitly confirmed the remaining subset");
-        window.positive.tap();
+        finish(window).tap();
         require(!window.isShowing() && accepted[0] == 1
                 && album.finish(available::contains).equals(Arrays.asList(A)),
                 "new explicit Finish should confirm the remaining album selection once");
@@ -531,7 +645,7 @@ final class PhotoReviewProbe {
             returned[0]++;
         });
         preview.show();
-        AlertDialog window = AlertDialog.latest;
+        Dialog window = Dialog.latest;
         require((window.window.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0, "folder preview not secure");
         require(((Integer) field(preview, "position")).intValue() == 1,
                 "folder preview did not start on the clicked unselected image");
@@ -543,9 +657,9 @@ final class PhotoReviewProbe {
         button(window.root, R.string.photo_review_previous).tap();
         editor.drain();
         require(!checked.checked, "previous photo showed stale selected state");
-        window.dismiss();
+        window.onBackPressed();
         require(returned[0] == 1 && Arrays.equals(prior, snapshot(editor)) && editor.resolver.writes.isEmpty(),
-                "folder preview Back mutated the photo editor");
+                "folder preview system Back mutated the photo editor");
     }
 
     private static void folderPreviewNeedsFreshFinishAfterHiddenRevocation() throws Exception {
@@ -562,14 +676,14 @@ final class PhotoReviewProbe {
             if (closed.accepted()) accepted[0]++;
         });
         preview.show();
-        AlertDialog window = AlertDialog.latest;
+        Dialog window = Dialog.latest;
         editor.drain();
         available.remove(B);
         album.drop(B); // The actual queued parent callback is exercised in the folder host probe.
-        window.positive.tap();
+        finish(window).tap();
         require(window.isShowing() && accepted[0] == 0 && album.count() == 1,
                 "hidden off-folder revoke advanced to editor review on the first Finish");
-        window.positive.tap();
+        finish(window).tap();
         require(!window.isShowing() && accepted[0] == 1
                 && album.finish(available::contains).equals(Arrays.asList(A)),
                 "fresh Finish did not authorize the unchanged remaining selection exactly once");
@@ -590,20 +704,41 @@ final class PhotoReviewProbe {
             returned[0]++;
         });
         preview.show();
-        AlertDialog window = AlertDialog.latest;
+        Dialog window = Dialog.latest;
         editor.drain();
         button(window.root, R.string.photo_album_preview_checked).tap();
-        require(window.positive.enabled && album.count() == 0, "Finish disabled after final uncheck");
-        window.positive.tap();
+        require(finish(window).enabled && album.count() == 0, "Finish disabled after final uncheck");
+        finish(window).tap();
         require(!window.isShowing() && returned[0] == 1 && Arrays.equals(prior, snapshot(editor)),
                 "empty Finish did not unwind without touching the editor");
-        window.positive.click.accept(window.positive);
+        finish(window).click.accept(finish(window));
         require(returned[0] == 1 && album.toggle(B)
                 && album.finish(x -> true).equals(Arrays.asList(B)),
                 "empty Finish retired the album or prevented reselection");
     }
 
+    private static void singleAlbumMaximumDoesNotReplaceASelection() throws Exception {
+        PhotoActivity editor = editor();
+        PhotoAlbumSelection<Uri> album = new PhotoAlbumSelection<>(Arrays.asList(A, B), true);
+        album.toggle(A);
+        PhotoReviewDialog preview = new PhotoReviewDialog(editor,
+                album.previewFolder(Arrays.asList(A, B), B, x -> true), ignored -> {});
+        preview.show();
+        Dialog window = Dialog.latest;
+        editor.drain();
+        CheckBox checked = window.root.findViewById(R.id.photo_album_review_checked);
+        Toast.lastText = null;
+        require(!checked.checked && finish(window).text.equals(editor.getString(R.string.photo_album_review_done, 1, 1)),
+                "single-choice preview lost its source limit");
+        checked.tap();
+        require(window.isShowing() && !checked.checked && album.finish(x -> true).equals(Arrays.asList(A))
+                && editor.getString(R.string.photo_album_review_limit, 1).equals(Toast.lastText),
+                "preview limit feedback did not preserve the explicitly selected photo");
+        preview.close();
+    }
+
     public static void main(String[] args) throws Exception {
+        mountedAlbumUsesFullAvailableHeight();
         cancelAndFail();
         pagingAndConfirm();
         pageHandoff();
@@ -615,6 +750,7 @@ final class PhotoReviewProbe {
         folderAlbumPreviewStartsAtTappedPhoto();
         folderPreviewNeedsFreshFinishAfterHiddenRevocation();
         emptyAlbumPreviewFinishReturnsToAlbum();
+        singleAlbumMaximumDoesNotReplaceASelection();
         System.out.println(assertions + " photo review controls passed");
     }
 }

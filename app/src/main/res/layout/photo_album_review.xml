@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/photo_crop_stage"
+    android:fitsSystemWindows="true">
+
+    <FrameLayout
+        android:id="@+id/photo_album_review_viewport"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:background="#cc2b2b2b"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/photo_album_review_back"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/photo_album_review_back"
+            android:textAllCaps="false"
+            android:textColor="@color/photo_album_review_ink" />
+
+        <TextView
+            android:id="@+id/photo_album_review_position"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:accessibilityLiveRegion="polite"
+            android:gravity="center"
+            android:textColor="@color/photo_album_review_ink"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/photo_album_review_finish"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:textAllCaps="false"
+            android:textColor="@color/photo_album_review_ink" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="#cc2b2b2b"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/photo_album_review_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
+            android:gravity="center"
+            android:padding="8dp"
+            android:textColor="@color/photo_album_review_ink"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="56dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/photo_album_review_previous"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:text="@string/photo_review_previous"
+                android:textAllCaps="false"
+                android:textColor="@color/photo_album_review_ink" />
+
+            <Button
+                android:id="@+id/photo_album_review_next"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:text="@string/photo_review_next"
+                android:textAllCaps="false"
+                android:textColor="@color/photo_album_review_ink" />
+
+            <CheckBox
+                android:id="@+id/photo_album_review_checked"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="2"
+                android:buttonTint="@color/photo_album_review_ink"
+                android:minHeight="48dp"
+                android:text="@string/photo_album_preview_checked"
+                android:textColor="@color/photo_album_review_ink" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

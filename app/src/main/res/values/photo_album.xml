@@ -16,4 +16,8 @@
     <string name="photo_album_open_photo">Open %1$s</string>
     <string name="photo_album_select_photo">Select %1$s</string>
     <string name="photo_album_deselect_photo">Remove %1$s from selection, number %2$d</string>
+    <string name="photo_album_review_back">Back</string>
+    <string name="photo_album_review_position">%1$d / %2$d</string>
+    <string name="photo_album_review_done">Finish (%1$d / %2$d)</string>
+    <string name="photo_album_review_limit">Maximum selection: %1$d</string>
 </resources>

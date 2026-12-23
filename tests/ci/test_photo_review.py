@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -102,6 +103,11 @@ DOUBLES = {
             public void start(){ listener.accept(this); }
             public Object getAnimatedValue(){ return value; }
         }""",
+    "ColorDrawable": """package android.graphics.drawable;
+        public class ColorDrawable extends Drawable {
+            public final int color;
+            public ColorDrawable(int value) { color = value; }
+        }""",
     "Drawable": """package android.graphics.drawable;
         public class Drawable {
             public int getIntrinsicWidth(){ return 100; }
@@ -111,7 +117,10 @@ DOUBLES = {
         public class Context {
             public Context getApplicationContext() { return this; }
             public String getPackageName() { return "example.editor"; }
-            public String getString(int id, Object... values) { return Integer.toString(id); }
+            public String getString(int id, Object... values) {
+                return id + (values.length == 0 ? "" : java.util.Arrays.toString(values));
+            }
+            public int getColor(int id) { return id; }
             public CharSequence getText(int id) { return getString(id); }
             public Resources getResources() { return new Resources(); }
             public static class Resources {
@@ -305,7 +314,10 @@ DOUBLES = {
         } }""",
     "Window": """package android.view;
         public class Window {
-            public int flags;
+            public int flags, width, height;
+            public android.graphics.drawable.ColorDrawable background;
+            public void setBackgroundDrawable(android.graphics.drawable.ColorDrawable value) { background = value; }
+            public void setLayout(int w, int h) { width = w; height = h; }
             public final View decor = new View(new android.content.Context());
             public View getDecorView() { return decor; }
             public void addFlags(int value) { flags |= value; }
@@ -322,12 +334,32 @@ DOUBLES = {
         public class View {
             private final Context context;
             public final List<View> children = new ArrayList<>();
-            public boolean enabled = true, focused = true;
+            public static final int VISIBLE = 0, GONE = 8;
+            public int viewId, visibility = VISIBLE;
+            public int top, bottom;
+            public int desiredHeight() { return 0; }
+            public void layoutHeight(int start, int height) { top = start; bottom = start + height; }
+            public boolean enabled = true, focused = true, attached = true;
+            public void setVisibility(int value) { visibility = value; }
+            public boolean isAttachedToWindow() { return attached; }
+            public boolean isEnabled() { return enabled; }
             public final ViewTreeObserver tree = new ViewTreeObserver();
             public ViewTreeObserver getViewTreeObserver() { return tree; }
             public boolean hasWindowFocus() { return focused; }
             public Consumer<View> click;
             public View(Context context) { this.context = context; }
+            public static View inflate(Context context, int id, ViewGroup parent) {
+                return com.android.launcher3.PhotoReviewProbe.inflate(context, id);
+            }
+            @SuppressWarnings("unchecked")
+            public <T extends View> T findViewById(int id) {
+                if (viewId == id) return (T)this;
+                for (View child : children) {
+                    T found = child.findViewById(id);
+                    if (found != null) return found;
+                }
+                return null;
+            }
             public Context getContext() { return context; }
             public void setPadding(int a, int b, int c, int d) {}
             public void setFitsSystemWindows(boolean fits) {}
@@ -337,12 +369,26 @@ DOUBLES = {
             public void setOnClickListener(Consumer<View> value) { click = value; }
             public void tap() { if (enabled) click.accept(this); }
         }""",
+    "ViewGroup": """package android.view;
+        public class ViewGroup extends View {
+            public ViewGroup(android.content.Context c) { super(c); }
+            public static class LayoutParams {
+                public static final int MATCH_PARENT = -1, WRAP_CONTENT = -2;
+                public final int width, height;
+                public LayoutParams(int width, int height) { this.width = width; this.height = height; }
+            }
+        }""",
+    "FrameLayout": """package android.widget;
+        public class FrameLayout extends android.view.ViewGroup {
+            public FrameLayout(android.content.Context c) { super(c); }
+        }""",
     "TextView": """package android.widget;
         public class TextView extends android.view.View {
             public int id;
+            public CharSequence text;
             public TextView(android.content.Context context) { super(context); }
-            public void setText(int value) { id = value; }
-            public void setText(CharSequence value) {}
+            public void setText(int value) { id = value; text = getContext().getText(value); }
+            public void setText(CharSequence value) { text = value; }
         }""",
     "Button": """package android.widget;
         public class Button extends TextView { public Button(android.content.Context c) { super(c); } }""",
@@ -351,10 +397,17 @@ DOUBLES = {
             public boolean checked;
             public CheckBox(android.content.Context c) { super(c); }
             public void setChecked(boolean value) { checked = value; }
+            @Override public void tap() {
+                if (!enabled) return;
+                checked = !checked;
+                super.tap();
+            }
         }""",
     "ImageView": """package android.widget;
         public class ImageView extends android.view.View {
             public android.graphics.Bitmap image;
+            public int imageHeight = 1;
+            @Override public int desiredHeight() { return image == null ? 0 : imageHeight; }
             public ImageView(android.content.Context c) { super(c); }
             public enum ScaleType { FIT_CENTER, MATRIX }
             public int getWidth(){ return 300; }
@@ -391,36 +444,74 @@ DOUBLES = {
         }""",
     "Toast": """package android.widget;
         public class Toast {
-            public static final int LENGTH_LONG = 1;
+            public static final int LENGTH_LONG = 1, LENGTH_SHORT = 0;
+            public static CharSequence lastText;
             public static Toast makeText(android.content.Context c, int id, int length) {
+                return makeText(c, c.getText(id), length);
+            }
+            public static Toast makeText(android.content.Context c, CharSequence text, int length) {
+                lastText = text;
                 return new Toast();
             }
             public void show() {}
+        }""",
+    "Dialog": """package android.app;
+        import android.content.Context;
+        import android.view.*;
+        import java.util.function.Consumer;
+        public class Dialog {
+            public static Dialog latest;
+            public final Window window = new Window();
+            public final int theme;
+            private final Context context;
+            public View root;
+            public boolean cancelOutside = true, secureAtShow;
+            public int heightAtShow;
+            public ViewGroup.LayoutParams contentParams;
+            private Consumer<Dialog> dismissed;
+            private boolean shown;
+            public Dialog(Context c, int theme) { this.context = c; this.theme = theme; }
+            public Context getContext() { return context; }
+            public void setCanceledOnTouchOutside(boolean value) { cancelOutside = value; }
+            public Window getWindow() { return window; }
+            public void setContentView(View content, ViewGroup.LayoutParams params) {
+                root = content;
+                contentParams = params;
+            }
+            public void show() {
+                secureAtShow = (window.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0;
+                heightAtShow = window.height;
+                latest = this;
+                shown = true;
+            }
+            public void layoutContent(int usableHeight) {
+                // Stock custom panel propagates AT_MOST; direct MATCH_PARENT gets EXACTLY.
+                int height = contentParams != null && contentParams.height == ViewGroup.LayoutParams.MATCH_PARENT
+                        && window.height == ViewGroup.LayoutParams.MATCH_PARENT
+                        ? usableHeight : Math.min(root.desiredHeight(), usableHeight);
+                root.layoutHeight(0, height);
+            }
+            public void setOnDismissListener(Consumer<Dialog> value) { dismissed = value; }
+            public boolean isShowing() { return shown; }
+            public void onBackPressed() { dismiss(); }
+            public void dismiss() {
+                if (!shown) return;
+                shown = false;
+                if (dismissed != null) dismissed.accept(this);
+            }
         }""",
     "AlertDialog": """package android.app;
         import android.content.Context;
         import android.view.*;
         import android.widget.Button;
         import java.util.function.*;
-        public class AlertDialog {
+        public class AlertDialog extends Dialog {
             public static final int BUTTON_POSITIVE = -1;
             public static AlertDialog latest;
-            public final Window window = new Window();
             public final Button positive;
-            public View root;
-            private Consumer<AlertDialog> dismissed;
-            private boolean shown;
-            AlertDialog(Context c) { positive = new Button(c); }
+            AlertDialog(Context c) { super(c, 0); positive = new Button(c); }
             public Button getButton(int which) { return positive; }
-            public Window getWindow() { return window; }
-            public void show() { latest = this; shown = true; }
-            public void setOnDismissListener(Consumer<AlertDialog> value) { dismissed = value; }
-            public boolean isShowing() { return shown; }
-            public void dismiss() {
-                if (!shown) return;
-                shown = false;
-                if (dismissed != null) dismissed.accept(this);
-            }
+            @Override public void show() { super.show(); latest = this; }
             public static class Builder {
                 private final Context context;
                 private final AlertDialog dialog;
@@ -441,8 +532,8 @@ DOUBLES = {
                 public Builder setNegativeButton(int id, BiConsumer<AlertDialog,Integer> ignored) {
                     return this;
                 }
-                public Builder setOnDismissListener(Consumer<AlertDialog> value) {
-                    dialog.dismissed = value; return this;
+                public Builder setOnDismissListener(Consumer<Dialog> value) {
+                    dialog.setOnDismissListener(value); return this;
                 }
                 public AlertDialog create() { return dialog; }
             }
@@ -573,17 +664,58 @@ DOUBLES = {
 
 
 class PhotoReview(unittest.TestCase):
+    def test_album_stage_follows_original_fixed_preview_hierarchy(self):
+        a = "{http://schemas.android.com/apk/res/android}"
+        res = ROOT / "app/src/main/res"
+        donor = ROOT / "archived/decoded/res"
+        original = ET.parse(donor / "layout/cd.xml").getroot()
+        self.assertTrue(list(original)[0].tag.endswith("FixViewPager"))
+        self.assertEqual("true", list(original)[1].get(a + "layout_alignParentTop"))
+        self.assertEqual("true", list(original)[2].get(a + "layout_alignParentBottom"))
+        self.assertEqual("@string/cc", ET.parse(donor / "menu/c.xml").find("item").get(a + "title"))
+
+        screen = ET.parse(res / "layout/photo_album_review.xml").getroot()
+        style = ET.parse(res / "values/photo_album_review_page.xml").find("style[@name='PhotoAlbumReviewPage']")
+        self.assertEqual("@android:style/Theme.Material.NoActionBar", style.get("parent"))
+        self.assertEqual("false", style.findtext("item[@name='android:windowIsFloating']"))
+        self.assertEqual("match_parent", screen.get(a + "layout_width"))
+        self.assertEqual("match_parent", screen.get(a + "layout_height"))
+        self.assertEqual("FrameLayout", screen.tag)
+        self.assertIsNone(screen.find(".//ScrollView"))
+        viewport, top, bottom = list(screen)
+        self.assertEqual("@+id/photo_album_review_viewport", viewport.get(a + "id"))
+        self.assertEqual("match_parent", viewport.get(a + "layout_height"))
+        self.assertEqual("top", top.get(a + "layout_gravity"))
+        self.assertEqual("bottom", bottom.get(a + "layout_gravity"))
+        for key in ("back", "position", "finish"):
+            self.assertIsNotNone(top.find(f".//*[@{a}id='@+id/photo_album_review_{key}']"))
+        for key in ("checked", "status"):
+            self.assertIsNotNone(bottom.find(f".//*[@{a}id='@+id/photo_album_review_{key}']"))
+        legacy_stage = ET.parse(donor / "values/colors.xml").findtext("color[@name='a1']")
+        self.assertEqual("@color/photo_crop_stage", screen.get(a + "background"))
+        candidate_stage = ET.parse(res / "values/photo_crop.xml").findtext("color[@name='photo_crop_stage']")
+        self.assertEqual(legacy_stage, candidate_stage)
+        for locale in ("values", "values-zh-rCN"):
+            strings = ET.parse(res / locale / "photo_album.xml")
+            for key in ("position", "done"):
+                format_string = strings.findtext(f"string[@name='photo_album_review_{key}']")
+                self.assertIn("%1$d", format_string)
+                self.assertIn("%2$d", format_string)
+
     def test_picker_review_ownership(self):
         java = shutil.which("java")
         if java is None:
             self.skipTest("Photo review probe NOT_RUN: install a JDK 17+")
         sources = {name: (APP / f"{name}.java").read_text(encoding="utf-8") for name in SOURCES}
-        refs = r"(?<!android\.)R\.string\.(\w+)"
-        names = sorted(set(re.findall(refs, "\n".join(sources.values()))))
-        ids = "package com.android.launcher3; public final class R { public static class string {"
-        ids += "".join(f"public static final int {name} = {i};" for i, name in enumerate(names, 2))
-        ids += "}}"
         probe = ROOT / "tests/analysis/PhotoReviewProbe.java.in"
+        input_source = "\n".join([*sources.values(), probe.read_text(encoding="utf-8")])
+        ids = "package com.android.launcher3; public final class R {"
+        for kind in ("string", "id", "layout", "color", "style"):
+            names = sorted(set(re.findall(rf"(?<!android\.)R\.{kind}\.(\w+)", input_source)))
+            ids += f"public static class {kind} {{"
+            ids += "".join(f"public static final int {name} = {i};" for i, name in enumerate(names, 2))
+            ids += "}"
+        ids += "}"
         with tempfile.TemporaryDirectory(prefix="mimikko-photo-review-") as tmp:
             work = Path(tmp)
             files = {**sources, **DOUBLES}
@@ -599,6 +731,7 @@ class PhotoReview(unittest.TestCase):
             ):
                 result = subprocess.run(command, cwd=work, capture_output=True, text=True, timeout=45)
                 self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Album direct host mount: 752dp for loading, unavailable, tiny and normal", result.stdout)
 
 
 class GalleryGesturesTest(unittest.TestCase):

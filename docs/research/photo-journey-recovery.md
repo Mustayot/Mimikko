@@ -88,6 +88,44 @@ In the L3 [Album fragment `b.bQ` and result handler](../../reference/source/com/
 
 The maintained album now provides **Preview (count)** alongside **Finish (count)**. Preview starts at the first selected photo and permits paging and checking/unchecking from that fixed group. Rechecking appends to the album's order; Back keeps the edits without choosing anything for the editor. Finish follows the same album completion boundary as the original. For the maintained single-image editor this advances to the existing **Use this photo** confirmation, never replacing the editor on its own. Both dialogs are secure. Preview rejects an unfocused or retired window, clears pixels and pending decode on focus loss, and checks exact grants again when finishing. Unchecking the last photo leaves Finish available. Pressing it returns to the same album with a choose-at-least-one message and does not change the editor. This is separate from losing a grant: the remaining selected photos then require another explicit Finish. The work adds no media permission, gallery scan, persisted URI, camera or video change.
 
+### Ordinary full-window Album preview
+
+[L3 static] [AlbumPreviewFragment](../../reference/source/com/mimikko/mimikkoui/photo_process/album/ui/d.java)
+mounts [cd](../../archived/decoded/res/layout/cd.xml), a dark full-window image
+pager with upper toolbar and a lower check/unavailable layer. Page selection
+publishes the ordinal and current item's check value and availability; the
+separate [Finish action](../../archived/decoded/res/menu/c.xml) shows checked
+count versus limit. When a check exceeds the limit, the fragment rejects it,
+keeps the previous check order and shows local feedback.
+
+[Provisional] Both a folder thumbnail and the checked-only Preview now open
+this secure full-window stage instead of sharing the small final confirmation.
+The toolbar keeps Back, photo ordinal and Finish above the photo; the lower
+overlay keeps the current photo's check, loading/unavailable status and native
+Previous/Next alternatives. Back returns with the same live checks, but cannot
+confirm the group. Finish uses the existing album grant/reconfirmation boundary.
+A denied check in the single-photo theme album leaves the original choice
+alone and reports the limit. Covered or detached controls do not act;
+focus loss clears the staged pixels and check presentation without changing
+the album. The status overlay and translucent toolbar improve contrast and
+the step buttons preserve accessibility instead of adding original prefetch
+or reproducing support-ViewPager physics. The final **Use this photo** dialog,
+camera, picker and any actual editor/crop remain separate.
+
+The stage is direct match-parent content in a nonfloating Dialog, not the
+custom panel of an AlertDialog. [AOSP's Material AlertDialog layout](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/res/res/layout/alert_dialog_material.xml)
+wraps its custom panel; [its measurement code](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/com/android/internal/widget/AlertDialogLayout.java)
+can pass down AT_MOST, so expanding only the Window can leave the two bars
+overlapping around a missing or tiny drawable. The host replays the
+production mount against those two sizing paths, with loading, unavailable,
+tiny and ordinary drawable sizes and both bars aligned to the usable window.
+This is not an Android layout measurement.
+
+Host layout and transaction controls exercise both entrances, exact page and
+count, Back, same-window Finish, current and hidden grant loss, and the
+single-choice rejection. Destination grants, Android drawing/focus/back,
+TalkBack and paired official 2.7.6 are **NOT_RUN**.
+
 ## Checks and limits
 
 The selected-preview checkpoint passed six focused host groups, including 18,015 existing fit/zoom/paging checks and actual preview code over synthetic URI/drawable/window doubles. The new probe verifies fixed ordered pages, live checkbox edits, focus retirement, return without applying a photo, and a second explicit Finish after permission revocation. Device interaction and official visual pairing remain NOT_RUN.

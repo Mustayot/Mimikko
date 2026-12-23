@@ -173,6 +173,26 @@ discrete visibility, excluded layout and invalid numeric input.
 Actual role media, Android output and paired official 2.7.6
 remain **NOT_RUN**.
 
+## Signed original MTN fade metadata
+
+**PROVISIONAL #11, body and lip.** The [L3 scanner](../../archived/decoded/smali_classes2/jp/live2d/motion/b.smali#L508-L641)
+ignores negative clip-wide fades, but stores signed per-parameter fade
+lengths. Its [sampler](../../archived/decoded/smali_classes2/jp/live2d/motion/b.smali#L1388-L1499)
+uses a negative parameter value as an inherited side. A parameter with
+both sides inherited follows the ordinary motion weight. If only one side
+is inherited, the original sampler retains its distinct integer fallback.
+Zero is an immediate override, not the inherit marker.
+
+The staged reader used to reject these otherwise valid curves before they
+could enter either queue. This could close an already displayed renderer
+on a new named order. It now keeps the last finite numeric value, applies
+the original clip-wide ranges and preserves the signed named values.
+Non-finite and malformed numbers still fail, and roles, asset admission,
+order timing and speech are unchanged. The [existing host runner](test_motion_enqueue.py)
+covers mixed metadata, both inheritance branches, exact body samples and
+the independent no-fade lip queue. It uses synthetic readable MTN rows,
+not any witnessed official assets, installed Android or paired 2.7.6.
+
 ## Frame timing
 
 PROVISIONAL #11. The L3 [renderer](../../reference/source/com/mimikko/live2d/view/b.java)

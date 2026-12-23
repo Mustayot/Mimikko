@@ -355,10 +355,13 @@ final class HomeMenuDialog extends AlertDialog {
         stopWaitingForLayout();
         tiles.cancel();
         motion.cancel();
-        newModal.hide();
         normal.setVisibility(View.GONE);
-        editor = new HomeShortcutEditor(this, content, shortcuts, this::leaveEditor, this::openEditorSettings);
-        editor.show();
+        HomeShortcutEditor current = new HomeShortcutEditor(
+                this, content, shortcuts, this::leaveEditor, this::openEditorSettings);
+        editor = current;
+        if (!newModal.showEditor(getWindow(), () ->
+                editor == current && !closing ? current.captureBackdrop() : null)) newModal.hide();
+        current.show();
         prefs.retireTip(HomeMenuPreferences.Tip.ENTER_EDIT);
         return true;
     }

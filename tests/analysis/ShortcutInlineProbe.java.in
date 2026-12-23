@@ -78,6 +78,7 @@ public class ShortcutInlineProbe {
     ShortcutPickerBack pickerBack;
     ShortcutChoiceGrid choices;
     boolean closed;
+    int backdropVisit;
     void openSettings() {}
     void updatePreview(TextView preview, ShortcutDraft<AppInfo> value) {}
     void render() { check(active() && choices == null && edit.visibility == View.VISIBLE); }
@@ -119,12 +120,34 @@ $METHODS
         }
         check(editor.closed && dispatch.active == null);
     }
+    private static void backdropFlow() {
+        var editor = new ShortcutInlineProbe();
+        editor.showEdit();
+        Runnable oldEdit = editor.captureBackdrop();
+        editor.openDraft(editor.pool.catalog.pinned(editor.pool.state).get(0));
+        var offer = editor.draft;
+        check(offer != null && offer.exchange(0, offer.options.get(0)));
+        oldEdit.run();
+        check(editor.draft == offer && editor.pool.writes == 0);
+        Runnable oldChoice = editor.captureBackdrop();
+        oldChoice.run();
+        oldChoice.run();
+        check(editor.draft == null && !editor.closed && editor.pool.writes == 1);
+        editor.openDraft(null);
+        var newOffer = editor.draft;
+        oldChoice.run();
+        check(editor.draft == newOffer && editor.pool.writes == 1);
+        editor.panel.buttons[1].action.accept(null);
+        editor.captureBackdrop().run();
+        check(editor.closed && editor.pool.writes == 1);
+    }
     public static void main(String[] args) {
         Build.VERSION.SDK_INT = 33;
         route(true, true, false);
         route(true, false, false);
         route(false, false, false);
         route(false, false, true);
+        backdropFlow();
         System.out.println("Inline mode ownership: Back/OK/Cancel/teardown and late callbacks passed");
     }
 }

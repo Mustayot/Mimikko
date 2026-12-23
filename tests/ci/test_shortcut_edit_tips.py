@@ -51,6 +51,7 @@ public class SharedPreferences {
 import android.content.SharedPreferences;
 import java.util.ArrayList;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 enum HomeMenuVersion {
     QUICK, SHORTCUT;
@@ -76,8 +77,17 @@ class EditTipsProbe {
     }
     static class Modal {
         boolean visible, tip;
-        void hide() { visible=false; }
-        void show(Window window, boolean showTip) { visible=true; tip=showTip; }
+        Window owner;
+        Supplier<Runnable> editorBackdrop;
+        void hide() { visible=false; owner=null; editorBackdrop=null; }
+        void show(Window window, boolean showTip) {
+            visible=true; tip=showTip; owner=window; editorBackdrop=null;
+        }
+        boolean showEditor(Window window, Supplier<Runnable> backdrop) {
+            if (!visible || owner != window || editorBackdrop != null) return false;
+            editorBackdrop=backdrop;
+            return true;
+        }
     }
     static class Motion { void cancel() {} }
     static class HomeShortcutEditor {
@@ -86,9 +96,11 @@ class EditTipsProbe {
         final View tipRow=new View();
         Object draft, picker, settings;
         boolean closed;
+        final Runnable backdrop=() -> {};
         HomeShortcutEditor(EditTipsProbe owner, Object content, Object shortcuts, Runnable returned,
                 Function<Runnable,Object> configure) { panel=owner; prefs=panel.prefs; }
         void show() {}
+        Runnable captureBackdrop() { return backdrop; }
         EDIT_ACTIVE
         EDIT_DISMISS
     }
@@ -123,13 +135,17 @@ class EditTipsProbe {
         check(menu.openEditor() && menu.openEditor() && (int)store.bits==9 && store.writes==1,
                 "editor entry did not retire just bit 1 once");
         HomeShortcutEditor edit=menu.editor;
+        Supplier<Runnable> backdrop=menu.newModal.editorBackdrop;
+        check(backdrop!=null && backdrop.get()==edit.backdrop, "edit backdrop lost its owner");
         View source=new View();
         edit.draft="choice"; edit.dismissTip(source); edit.draft=null;
         edit.settings="child"; edit.dismissTip(source); edit.settings=null;
         source.focus=false; edit.dismissTip(source); source.focus=true;
         source.attached=false; edit.dismissTip(source); source.attached=true;
         check(store.writes==1 && edit.tipRow.visibility==View.VISIBLE, "foreign owner dismissed edit hint");
-        menu.leaveEditor(); edit.dismissTip(source); menu.syncNewModal();
+        menu.leaveEditor();
+        check(backdrop.get()==null, "retired editor still accepted backdrop input");
+        edit.dismissTip(source); menu.syncNewModal();
         check(!menu.newModal.tip && store.writes==1, "old edit wrote or first-use hint returned");
         EditTipsProbe cold=new EditTipsProbe(store); cold.pinned.add("local");
         cold.syncNewModal(); cold.openEditor();

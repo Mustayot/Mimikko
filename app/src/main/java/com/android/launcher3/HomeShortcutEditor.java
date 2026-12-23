@@ -94,6 +94,7 @@ final class HomeShortcutEditor {
     }
 
     private void showEdit() {
+        backdropVisit++;
         retirePickerBack();
         if (choices != null) container.removeView(choices);
         choices = null;
@@ -107,6 +108,21 @@ final class HomeShortcutEditor {
         done.setOnClickListener(v -> exitEdit());
         pickerBack = ShortcutPickerBack.attach(panel, this::exitEdit);
         render();
+    }
+
+    private int backdropVisit;
+
+    /** Start a blank-surface tap against this exact edit or draft visit. */
+    Runnable captureBackdrop() {
+        if (closed || !panel.isShowing() || picker != null || settings != null) return null;
+        ShortcutDraft<AppInfo> offered = draft;
+        int visit = backdropVisit;
+        return () -> {
+            if (closed || visit != backdropVisit || draft != offered || !panel.isShowing()
+                    || picker != null || settings != null) return;
+            if (offered == null) exitEdit();
+            else finishDraft(offered, true);
+        };
     }
 
     private void exitEdit() {
@@ -148,6 +164,7 @@ final class HomeShortcutEditor {
 
     private void openSettings() {
         if (!active()) return;
+        backdropVisit++;
         grid.endEditorTouch();
         settings = configure.apply(() -> {
             settings = null;
@@ -276,6 +293,7 @@ final class HomeShortcutEditor {
             return;
         }
         grid.endEditorTouch();
+        backdropVisit++;
         draft = offered;
         edit.setVisibility(View.GONE);
         TextView preview = new TextView(context);
@@ -297,6 +315,7 @@ final class HomeShortcutEditor {
     }
 
     private void showPicker(AlertDialog owner) {
+        backdropVisit++;
         picker = owner;
         owner.setOnDismissListener(dialog -> {
             if (picker != owner) return;

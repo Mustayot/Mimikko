@@ -5,21 +5,27 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewConfiguration;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
-/** Only the ordinary New shortcut mode. The existing window, adapters and routes remain the owner. */
+import java.util.function.Supplier;
+
+/** One full-screen New shortcut window; the existing menu and inline editor own their routes. */
 final class NewShortcutModal {
     private final FrameLayout formerParent;
     private final View grid;
     private final TextView empty;
     private final Runnable edit, dismiss;
     private Overlay overlay;
+    private EditOverlay editOverlay;
+    private ViewGroup.LayoutParams alertParams;
     private ViewGroup host;
     private View alertBody;
     private Window window;
@@ -42,7 +48,16 @@ final class NewShortcutModal {
     void show(Window target, boolean showTip) {
         if (target == null) return;
         if (active()) {
-            if (target == window) overlay.showTip(showTip);
+            if (target == window) {
+                if (editOverlay != null) {
+                    restoreEditorBody();
+                    alertBody.setVisibility(View.INVISIBLE);
+                    host.addView(overlay, ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT);
+                    if (!overlay.isInTouchMode()) focus();
+                }
+                overlay.showTip(showTip);
+            }
             return;
         }
         View container = target.findViewById(android.R.id.content);
@@ -76,8 +91,35 @@ final class NewShortcutModal {
         if (!overlay.isInTouchMode()) focus();
     }
 
+    boolean showEditor(Window target, Supplier<Runnable> backdrop) {
+        if (!active() || target != window || editOverlay != null
+                || alertBody.getParent() != host || host.indexOfChild(overlay) < 0) return false;
+        alertParams = alertBody.getLayoutParams();
+        if (alertParams == null) return false;
+        overlay.cancelPendingInputEvents();
+        alertBody.cancelPendingInputEvents();
+        host.removeView(overlay);
+        host.removeView(alertBody);
+        alertBody.setVisibility(oldVisibility);
+        editOverlay = new EditOverlay(formerParent.getContext(), backdrop);
+        editOverlay.panel.addView(alertBody, new FrameLayout.LayoutParams(-1, -2));
+        host.addView(editOverlay, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        return true;
+    }
+
+    private void restoreEditorBody() {
+        EditOverlay previous = editOverlay;
+        editOverlay = null; // A retired backdrop cannot accept a preview or close a newer editor.
+        previous.cancelPendingInputEvents();
+        alertBody.cancelPendingInputEvents();
+        previous.panel.removeView(alertBody);
+        host.removeView(previous);
+        host.addView(alertBody, alertParams);
+        alertParams = null;
+    }
+
     void focus() {
-        if (!active()) return;
+        if (!active() || editOverlay != null) return;
         if (grid.getVisibility() == View.VISIBLE && grid.requestFocus()) return;
         overlay.editButton.requestFocus();
     }
@@ -86,8 +128,12 @@ final class NewShortcutModal {
         Window previous = window;
         if (previous == null) return;
         window = null; // Invalidate callbacks before any detach and focus notifications.
-        overlay.cancelPendingInputEvents();
-        host.removeView(overlay);
+        if (editOverlay != null) {
+            restoreEditorBody();
+        } else {
+            overlay.cancelPendingInputEvents();
+            host.removeView(overlay);
+        }
         alertBody.setVisibility(oldVisibility);
         previous.setBackgroundDrawable(windowBackground);
         previous.setDimAmount(oldDim);
@@ -100,6 +146,84 @@ final class NewShortcutModal {
 
     private boolean owns(View source) {
         return active() && source.isAttachedToWindow() && source.isShown() && source.hasWindowFocus();
+    }
+
+    private final class EditOverlay extends ViewGroup {
+        private final FrameLayout panel;
+        private final Supplier<Runnable> backdrop;
+        private final int slop;
+        private boolean outsideStream;
+        private float startX, startY;
+        private int finger;
+        private Runnable pressed;
+
+        EditOverlay(Context context, Supplier<Runnable> backdrop) {
+            super(context);
+            this.backdrop = backdrop;
+            slop = ViewConfiguration.get(context).getScaledTouchSlop();
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            setFocusable(false);
+            panel = new FrameLayout(context);
+            panel.setClickable(true); // Controls and gaps within the editor do not own the backdrop.
+            panel.setFocusable(false);
+            panel.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            Drawable.ConstantState state = windowBackground == null ? null
+                    : windowBackground.getConstantState();
+            panel.setBackground(state == null ? new ColorDrawable(0xfffafafa)
+                    : state.newDrawable(getResources()).mutate());
+            addView(panel, new LayoutParams(-1, -2));
+        }
+
+        @Override public void onWindowFocusChanged(boolean focused) {
+            // A focus round-trip does not prove Android sent CANCEL to this attached view.
+            if (!focused) pressed = null;
+            // Still consume the old outside stream through its terminal event.
+            super.onWindowFocusChanged(focused);
+        }
+
+        @Override public boolean dispatchTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            float x = event.getX(), y = event.getY();
+            boolean inside = x >= panel.getLeft() && x < panel.getRight()
+                    && y >= panel.getTop() && y < panel.getBottom();
+            if (action == MotionEvent.ACTION_DOWN) {
+                outsideStream = !inside;
+                pressed = null;
+                if (!outsideStream) return super.dispatchTouchEvent(event);
+                startX = x;
+                startY = y;
+                finger = event.getPointerId(0);
+                if (editOverlay == this && owns(this)) pressed = backdrop.get();
+            }
+            if (!outsideStream) return super.dispatchTouchEvent(event);
+            float dx = x - startX, dy = y - startY;
+            if (event.getPointerCount() != 1 || event.getPointerId(0) != finger
+                    || dx * dx + dy * dy > (float) slop * slop || inside) pressed = null;
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                Runnable release = pressed;
+                pressed = null;
+                outsideStream = false;
+                if (action == MotionEvent.ACTION_UP && release != null
+                        && editOverlay == this && owns(this)) release.run();
+            }
+            return true;
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int width = MeasureSpec.getSize(widthSpec), height = MeasureSpec.getSize(heightSpec);
+            int margin = Math.round(12 * getResources().getDisplayMetrics().density);
+            int maxWidth = Math.round(360 * getResources().getDisplayMetrics().density);
+            panel.measure(MeasureSpec.makeMeasureSpec(Math.min(maxWidth, Math.max(0, width - 2 * margin)),
+                            MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(Math.max(0, height - 2 * margin), MeasureSpec.AT_MOST));
+            setMeasuredDimension(width, height);
+        }
+
+        @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            int w = panel.getMeasuredWidth(), h = panel.getMeasuredHeight();
+            int x = (right - left - w) / 2, y = (bottom - top - h) / 2;
+            panel.layout(x, y, x + w, y + h);
+        }
     }
 
     private final class Overlay extends ViewGroup {

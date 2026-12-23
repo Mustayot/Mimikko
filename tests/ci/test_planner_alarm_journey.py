@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -272,7 +273,14 @@ class PlannerAlarmJourneyTest(unittest.TestCase):
             run = subprocess.run(compiler + ["-source", "8", "-target", "8", "-Xlint:-options",
                                  "-d", str(root)] + actual + paths, capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)
-            run = subprocess.run(["java", "-cp", root, "org.mimikko.launcher.planner.PlannerAlarmProbe"],
+            documents = []
+            for locale in ("values", "values-zh-rCN"):
+                resources = ET.parse(ROOT / "app/src/main/res" / locale / "roster.xml")
+                items = resources.findall("./string-array[@name='roster_template_documents']/item")
+                self.assertEqual(len(items), 12)
+                self.assertTrue(items[2].text)
+                documents.append(items[2].text)
+            run = subprocess.run(["java", "-cp", root, "org.mimikko.launcher.planner.PlannerAlarmProbe", *documents],
                                  capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("Active reminder journey:", run.stdout)

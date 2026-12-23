@@ -43,6 +43,9 @@ final class Roster {
 
         ZonedDateTime suggestion(ZonedDateTime now) {
             ZonedDateTime today = now.with(time);
+            // A new donor Appointment opens at today's template hour. Save, not
+            // opening the form, checks whether the chosen one-time instant is past.
+            if (this == DATE) return today;
             return today.isAfter(now) ? today : today.plusDays(1);
         }
     }

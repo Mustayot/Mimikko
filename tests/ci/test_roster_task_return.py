@@ -1,5 +1,7 @@
 """M220's exact 2233 result contract on a synthetic in-process editor receipt."""
+import json
 import re
+import xml.etree.ElementTree as ET
 import shutil
 import subprocess
 import tempfile
@@ -68,6 +70,13 @@ class RosterTaskReturnTest(unittest.TestCase):
 
             probe = root / "RosterReturnViewsProbe.java"
             template = (ROOT / "tests/analysis/RosterReturnViewsProbe.java.in").read_text(encoding="utf-8")
+            for key, locale in (("DEFAULT", "values"), ("ZH", "values-zh-rCN")):
+                resources = ET.parse(ROOT / "app/src/main/res" / locale / "roster.xml")
+                for name, list_id in (("LABELS", "roster_templates"), ("DOCS", "roster_template_documents")):
+                    items = resources.findall(f"./string-array[@name='{list_id}']/item")
+                    self.assertEqual(len(items), 12)
+                    array = "{" + ",".join(json.dumps(item.text or "", ensure_ascii=True) for item in items) + "}"
+                    template = template.replace(f"${key}_{name}", array)
             probe.write_text(template.replace("$CALENDAR", methods).replace("$DISPATCH", dispatch), encoding="utf-8")
             owner = (PLANNER / "PlannerActivity.java").read_text(encoding="utf-8")
 
@@ -78,6 +87,8 @@ class RosterTaskReturnTest(unittest.TestCase):
             bound = root / "RosterEntryBindingProbe.java"
             binding_code = "\n".join(binding(signature) for signature in
                                      ("    private void newTask(", "    private void edit(Reminder.Kind"))
+            binding_code = binding_code.replace("ZonedDateTime.now()",
+                    "(newTaskClock == null ? ZonedDateTime.now() : newTaskClock)")
             template = (ROOT / "tests/analysis/RosterEntryBindingProbe.java.in").read_text(encoding="utf-8")
             bound.write_text(template.replace("$OWNER", binding_code), encoding="utf-8")
             sources = [PLANNER / (kind + ".java") for kind in

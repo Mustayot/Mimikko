@@ -55,6 +55,21 @@
         <item>Custom</item>
         <item>Birthday</item>
     </string-array>
+    <!-- M221 document text is independent of the M220 tile labels; Custom stays user-entered. -->
+    <string-array name="roster_template_documents">
+        <item>Good morning to you.</item>
+        <item>Good night to you.</item>
+        <item>It’s time for breakfast.</item>
+        <item>It’s time for lunch.</item>
+        <item>It’s time for dinner.</item>
+        <item>It’s time to go to school.</item>
+        <item>It’s time to go to work.</item>
+        <item>It’s time to get to work.</item>
+        <item>It’s time to do your homework.</item>
+        <item>You have an appointment soon.</item>
+        <item></item>
+        <item>It’s the birthday of someone important to you.</item>
+    </string-array>
     <string name="roster_marked_day">%1$s, has scheduled tasks</string>
     <string name="roster_delete_task">Delete task %1$s</string>
     <string name="roster_show_actions">Show task actions</string>

@@ -7,41 +7,62 @@ import android.os.SystemClock;
 import java.time.ZonedDateTime;
 import java.util.Random;
 
-/** One UI-thread owner across surface restarts, page changes and outfit swaps. */
-final class ClassicReturnInput {
+/** One Launcher activity's return cues, independent of workspace and renderer attachment. */
+public final class ClassicReturnInput {
     private static final String PAUSE = "key_pause_time";
     private static final String RESUME = "key_resume_time";
-    private final SharedPreferences settings;
     private final ClassicReturn returns = new ClassicReturn(new Random());
+    private SharedPreferences settings;
+    private long generation;
 
-    ClassicReturnInput(SharedPreferences settings) {
-        this.settings = settings;
+    public void resume(Context context) {
+        if (settings != null) return;
+        // Capture the visit before a cold preferences load can straddle a time boundary.
+        long elapsed = SystemClock.elapsedRealtime();
+        ZonedDateTime wallTime = ZonedDateTime.now();
+        SharedPreferences current = CompanionVoiceControls.preferences(context);
+        returns.resume(elapsed, muted(current), () -> wallTime);
+        settings = current;
+        generation++;
     }
 
-    void setResumed(boolean value) {
-        long elapsed = SystemClock.elapsedRealtime();
-        if (value) {
-            returns.resume(elapsed, CompanionVoiceControls.muted(settings));
-        } else if (returns.pause(elapsed)) {
-            settings.edit().putLong(PAUSE, System.currentTimeMillis()).apply();
+    public void pause() {
+        SharedPreferences previous = settings;
+        if (previous == null) return;
+        settings = null;
+        generation++;
+        if (returns.pause(SystemClock.elapsedRealtime())) {
+            previous.edit().putLong(PAUSE, System.currentTimeMillis()).apply();
         }
     }
 
     void frame(Context context, ClassicPerformer performer) {
-        if (!returns.takeFrame() || CompanionVoiceControls.muted(settings)) return;
-        ZonedDateTime now = ZonedDateTime.now();
+        SharedPreferences current = settings;
+        if (current == null) return;
+        long epoch = generation;
+        ClassicReturn.Visit visit = returns.takeFrame();
+        if (visit == null || muted(current)) return;
         String action;
         try {
-            action = returns.choose(now, settings.getLong(RESUME, 0L), settings.getLong(PAUSE, 0L),
+            action = returns.choose(visit.wallTime, current.getLong(RESUME, 0L), current.getLong(PAUSE, 0L),
                     () -> profile(context).getString("key_birthday", null),
                     () -> profile(context).getString("key_career", "STUDENT"),
-                    () -> CompanionRandomNotices.effectiveFlags(settings), SystemClock.elapsedRealtime());
+                    () -> CompanionRandomNotices.effectiveFlags(current), visit.elapsed);
         } catch (ClassCastException invalidPreference) {
             return;
         }
+        if (epoch != generation) return;
         // Even a sleeping return advances the day marker. Missing media is never synthesized.
-        settings.edit().putLong(RESUME, now.toInstant().toEpochMilli()).apply();
-        if (action != null) performer.request(action);
+        current.edit().putLong(RESUME, visit.wallTime.toInstant().toEpochMilli()).apply();
+        if (action != null && epoch == generation) performer.requestReturn(action, visit.wallTime.toLocalTime());
+    }
+
+    private static boolean muted(SharedPreferences preferences) {
+        try {
+            return CompanionVoiceControls.muted(preferences);
+        } catch (ClassCastException invalidPreference) {
+            return true;
+        }
     }
 
     private static SharedPreferences profile(Context context) {

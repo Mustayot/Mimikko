@@ -72,7 +72,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         launcher = Launcher.getLauncher(context);
         workspace = launcher.getWorkspace();
         settings = CompanionVoiceControls.preferences(launcher);
-        returnInput = new ClassicReturnInput(settings);
+        returnInput = launcher.classicHomeReturnInput();
         panel = new CompanionPanel(this, fixtureControls);
         fixtureControls.findViewById(R.id.bird_missing_clip).setVisibility(BuildConfig.COMPANION_FIXTURE ? VISIBLE : GONE);
         CheckBox voice = fixtureControls.findViewById(R.id.bird_mute);
@@ -1232,7 +1232,6 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     public void setResumed(boolean value) {
-        returnInput.setResumed(value);
         resumed = value;
         if (value && geometryPreview != null && desktopHidesFigure()) stopGeometryPreview();
         if (!value) {

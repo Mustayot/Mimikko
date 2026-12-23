@@ -22,22 +22,36 @@ final class ClassicReturn {
     private long lastPause;
     private long lastNotice;
     private boolean foreground;
-    private boolean pending;
+    private Visit pending;
     private boolean hadFrame;
+
+    static final class Visit {
+        final ZonedDateTime wallTime;
+        final long elapsed;
+
+        Visit(ZonedDateTime wallTime, long elapsed) {
+            this.wallTime = wallTime;
+            this.elapsed = elapsed;
+        }
+    }
 
     ClassicReturn(Random random) {
         this.random = random;
     }
 
-    void resume(long elapsed, boolean muted) {
+    void resume(long elapsed, boolean muted, Supplier<ZonedDateTime> wallClock) {
         if (foreground) return;
         foreground = true;
-        pending = !muted && Math.abs(elapsed - lastPause) >= 150;
+        // ResumeUtils samples this visit before the character manager resumes.
+        if (!muted && Math.abs(elapsed - lastPause) >= 150) {
+            pending = new Visit(wallClock.get(), elapsed);
+        }
     }
 
     boolean pause(long elapsed) {
         if (!foreground) return false;
-        foreground = pending = false;
+        foreground = false;
+        pending = null;
         lastPause = elapsed;
         boolean record = hadFrame;
         hadFrame = false;
@@ -45,11 +59,11 @@ final class ClassicReturn {
     }
 
     // Only the current visible L3 owner can consume the event. A missing row is not a retry.
-    boolean takeFrame() {
-        if (!foreground) return false;
+    Visit takeFrame() {
+        if (!foreground) return null;
         hadFrame = true;
-        boolean take = pending;
-        pending = false;
+        Visit take = pending;
+        pending = null;
         return take;
     }
 

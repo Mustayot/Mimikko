@@ -38,10 +38,11 @@ public final class ClassicPerformerTest {
     private final ClassicPerformer performer = new ClassicPerformer(
             new ClassicActions(Arrays.asList(row("idle", 1), row("tap_face", 3),
                     row("tap_face_day", 4), row("shake", 6), row("charging", 5), row("charged", 4), row("lowpower", 7),
-                    row("sleeping", 1), row("awake", 5), row("resume_short_day", 4),
+                    row("sleeping", 1), row("awake", 5), row("resume_short_day", 4), row("resume_short_evening", 4),
                     row("dressup_day", 4), row("sleep_idle", 1)), "s", "zh", 1, "", new Random(1)),
-            new ClassicActionTiming(Collections.singletonList(new ClassicActionTiming.Band(
-                    LocalTime.of(8, 30), LocalTime.of(13, 15), "day"))),
+            new ClassicActionTiming(Arrays.asList(
+                    new ClassicActionTiming.Band(LocalTime.of(8, 30), LocalTime.of(13, 15), "day"),
+                    new ClassicActionTiming.Band(LocalTime.of(20, 0), LocalTime.of(23, 0), "evening"))),
             clock, () -> local, () -> presentable, this::allowsVoice, new Scene(), new Speech());
     private final ClassicSession session = new ClassicSession(performer, clock,
             () -> calls.add("detached"));
@@ -105,6 +106,24 @@ public final class ClassicPerformerTest {
                 "b-resume_short_day:2000:70:10");
         session.pause();
         assertFalse(performer.request("resume_short"));
+    }
+
+    @Test public void returnUsesResumeBandButStartsPlaybackOnLiveMonotonicClock() {
+        LocalTime returnedAt = LocalTime.of(22, 59, 59);
+        local = LocalTime.of(23, 0, 1);
+        assertFalse(performer.requestReturn("resume_short", returnedAt));
+        resumeVisible();
+        clock.now = 2010L;
+        assertTrue(performer.requestReturn("resume_short", returnedAt));
+        expect("resume", "stop", "resume_short_evening:2010:100", "l-resume_short_evening:2010",
+                "b-resume_short_evening:2000:70:2010");
+        session.pause();
+        assertFalse(performer.requestReturn("resume_short", returnedAt));
+        resumeVisible();
+        long nextStart = clock.now;
+        assertTrue(performer.request("resume_short"));
+        // Ordinary callers still classify by their current clock.
+        assertTrue(calls.contains("sleep_idle:" + nextStart + ":100"));
     }
 
     @Test public void oneClockAcrossQueuesAndOnlyAcceptedHitSupersedesIdle() {

@@ -71,26 +71,36 @@ public final class NoticeFlagsProbe implements SharedPreferences {
 RETURN_CASE = {
     "Context.java": """
 package android.content;
-public final class Context {
+public class Context {
     public static final int MODE_PRIVATE = 0;
-    public final SharedPreferences profile;
-    public Context(SharedPreferences profile) { this.profile = profile; }
+    public final SharedPreferences profile, home;
+    public Context(SharedPreferences profile) { this(profile, profile); }
+    public Context(SharedPreferences home, SharedPreferences profile) {
+        this.home = home;
+        this.profile = profile;
+    }
     public SharedPreferences getSharedPreferences(String name, int mode) {
-        if (!"first_run".equals(name) || mode != MODE_PRIVATE) throw new AssertionError(name);
-        return profile;
+        if (mode == MODE_PRIVATE && "first_run".equals(name)) return profile;
+        if (mode == MODE_PRIVATE && "home_bird".equals(name)) return home;
+        throw new AssertionError(name);
     }
 }
 """,
     "SystemClock.java": """
 package android.os;
 public final class SystemClock {
-    public static long elapsedRealtime() { return 1000L; }
+    public static long elapsed = 1000L;
+    public static long elapsedRealtime() { return elapsed; }
 }
 """,
     "CompanionVoiceControls.java": """
 package org.mimikko.launcher.companion;
+import android.content.Context;
 import android.content.SharedPreferences;
 final class CompanionVoiceControls {
+    static SharedPreferences preferences(Context context) {
+        return context.getSharedPreferences("home_bird", Context.MODE_PRIVATE);
+    }
     static boolean muted(SharedPreferences settings) { return settings.getBoolean("muted", false); }
 }
 """,
@@ -99,7 +109,13 @@ package org.mimikko.launcher.companion;
 final class ClassicPerformer {
     int requests;
     String last;
-    void request(String action) { requests++; last = action; }
+    java.time.LocalTime requestedAt;
+    boolean requestReturn(String action, java.time.LocalTime returnedAt) {
+        requests++;
+        last = action;
+        requestedAt = returnedAt;
+        return true;
+    }
 }
 """,
     "GuidePreparationVersion.java": """
@@ -137,8 +153,10 @@ public final class ReturnBranchProbe implements SharedPreferences, SharedPrefere
     final Map<String, Object> values = new HashMap<>();
     final Set<String> reads = new HashSet<>();
     int writes;
+    Runnable readMute = () -> {};
     public boolean getBoolean(String key, boolean fallback) {
         reads.add(key);
+        if ("muted".equals(key)) readMute.run();
         return (Boolean) values.getOrDefault(key, fallback);
     }
     public int getInt(String key, int fallback) {
@@ -171,10 +189,10 @@ public final class ReturnBranchProbe implements SharedPreferences, SharedPrefere
     }
 
     static void accepts(ReturnBranchProbe prefs, ReturnBranchProbe profile, String action) {
-        ClassicReturnInput input = new ClassicReturnInput(prefs);
+        ClassicReturnInput input = new ClassicReturnInput();
         ClassicPerformer performer = new ClassicPerformer();
-        Context context = new Context(profile);
-        input.setResumed(true);
+        Context context = new Context(prefs, profile);
+        input.resume(context);
         check(prefs.writes == 0 && performer.requests == 0, "resume is not presented yet");
         input.frame(context, performer);
         check(prefs.writes == 1 && performer.requests == (action == null ? 0 : 1)
@@ -229,14 +247,15 @@ public final class ReturnBranchProbe implements SharedPreferences, SharedPrefere
         malformed.values.put(RESUME, noon - 1_000L);
         malformed.values.put(PAUSE, noon - 1_000L);
         malformed.values.put(MASK, "not an int");
-        ClassicReturnInput input = new ClassicReturnInput(malformed);
+        ClassicReturnInput input = new ClassicReturnInput();
         ClassicPerformer performer = new ClassicPerformer();
-        input.setResumed(true);
-        input.frame(new Context(profile), performer);
+        Context context = new Context(malformed, profile);
+        input.resume(context);
+        input.frame(context, performer);
         check(malformed.reads.contains(MASK) && malformed.writes == 0 && performer.requests == 0,
                 "invalid active optional settings did not fail closed");
         malformed.values.put(MASK, 59);
-        input.frame(new Context(profile), performer);
+        input.frame(context, performer);
         check(malformed.writes == 0 && performer.requests == 0,
                 "correcting optional data replayed an already consumed return");
     }
@@ -276,15 +295,15 @@ public final class MutedReturnProbe implements SharedPreferences, SharedPreferen
         Context context = new Context(prefs);
 
         prefs.muted = true;
-        ClassicReturnInput startsMuted = new ClassicReturnInput(prefs);
-        startsMuted.setResumed(true);
+        ClassicReturnInput startsMuted = new ClassicReturnInput();
+        startsMuted.resume(context);
         prefs.flags = 32; // A silent settings edit cannot request audio.
         startsMuted.frame(context, performer);
         check(prefs.writes == 0 && performer.requests == 0, "already-muted return requested a cue");
 
         prefs.muted = false;
-        ClassicReturnInput losesVoice = new ClassicReturnInput(prefs);
-        losesVoice.setResumed(true);
+        ClassicReturnInput losesVoice = new ClassicReturnInput();
+        losesVoice.resume(context);
         prefs.muted = true;
         losesVoice.frame(context, performer);
         check(prefs.writes == 0 && performer.requests == 0, "late mute did not cancel the pending cue");
@@ -292,13 +311,199 @@ public final class MutedReturnProbe implements SharedPreferences, SharedPreferen
         losesVoice.frame(context, performer);
         check(prefs.writes == 0 && performer.requests == 0, "unmute replayed the retired cue");
 
-        ClassicReturnInput newForeground = new ClassicReturnInput(prefs);
-        newForeground.setResumed(true);
+        ClassicReturnInput newForeground = new ClassicReturnInput();
+        newForeground.resume(context);
         newForeground.frame(context, performer);
         check(prefs.writes == 1 && performer.requests == 1 && "morning_resume".equals(performer.last),
                 "unmuted positive control did not reach the request boundary");
         newForeground.frame(context, performer);
         check(performer.requests == 1, "duplicate first-presented request");
+    }
+}
+""",
+    "TimedReturnProbe.java": """
+package org.mimikko.launcher.companion;
+
+import android.content.Context;
+import android.os.SystemClock;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+public final class TimedReturnProbe {
+    static ZonedDateTime time;
+    static ZonedDateTime wall() { return time; }
+    static final ZonedDateTime DAY = ZonedDateTime.parse("2026-06-10T12:00:00+08:00");
+
+    static long epoch(ZonedDateTime when) { return when.toInstant().toEpochMilli(); }
+
+    static void check(List<String> failures, boolean ok, String message) {
+        if (!ok) failures.add(message);
+    }
+
+    static void journey(List<String> failures, String name, ZonedDateTime resumeAt, ZonedDateTime prior,
+            ZonedDateTime pauseAt, String expected, boolean duplicate, long frameDelay) {
+        ReturnBranchProbe prefs = new ReturnBranchProbe(), profile = new ReturnBranchProbe();
+        prefs.values.put(ReturnBranchProbe.RESUME, epoch(prior));
+        prefs.values.put(ReturnBranchProbe.PAUSE, epoch(pauseAt));
+        prefs.values.put(ReturnBranchProbe.ENABLED, false);
+        ClassicReturnInput input = new ClassicReturnInput();
+        Context context = new Context(prefs, profile);
+        ClassicPerformer output = new ClassicPerformer();
+
+        time = resumeAt;
+        SystemClock.elapsed = 20_000;
+        input.resume(context);
+        check(failures, prefs.writes == 0 && output.requests == 0 && profile.reads.isEmpty()
+                && !prefs.reads.contains(ReturnBranchProbe.RESUME) && !prefs.reads.contains(ReturnBranchProbe.PAUSE),
+                name + ": read profile/history or produced a cue before a frame");
+        time = resumeAt.plusSeconds(frameDelay);
+        SystemClock.elapsed += 2_000;
+        if (duplicate) input.resume(context);
+        input.frame(context, output);
+        check(failures, expected == null || resumeAt.toLocalTime().equals(output.requestedAt),
+                name + ": performer did not receive the original local time");
+        check(failures, Objects.equals(expected, output.last),
+                name + ": expected " + expected + " but reached request boundary with " + output.last);
+        check(failures, prefs.writes == 1 && Objects.equals(prefs.values.get(ReturnBranchProbe.RESUME), epoch(resumeAt)),
+                name + ": marker did not record the actual resume");
+        input.frame(context, output);
+        check(failures, prefs.writes == 1 && output.requests == (expected == null ? 0 : 1),
+                name + ": wrong number of qualified return requests");
+    }
+
+    static void retiredBeforeFrame(List<String> failures) {
+        ReturnBranchProbe prefs = new ReturnBranchProbe(), profile = new ReturnBranchProbe();
+        prefs.values.put(ReturnBranchProbe.RESUME, epoch(DAY.minusHours(4)));
+        prefs.values.put(ReturnBranchProbe.PAUSE, epoch(DAY.minusHours(2)));
+        prefs.values.put(ReturnBranchProbe.ENABLED, false);
+        ClassicReturnInput input = new ClassicReturnInput();
+        Context context = new Context(prefs, profile);
+        ClassicPerformer output = new ClassicPerformer();
+        time = DAY;
+        SystemClock.elapsed = 20_000;
+        input.resume(context); // An absence cue would have been eligible, but no frame was admitted.
+        input.pause();
+        input.frame(context, output);
+        check(failures, prefs.writes == 0 && output.requests == 0, "retired pre-frame callback emitted a cue");
+        time = DAY.plusDays(1);
+        SystemClock.elapsed = 20_150;
+        input.resume(context);
+        input.frame(context, output);
+        check(failures, prefs.writes == 1 && output.requests == 1 && "morning_resume".equals(output.last)
+                && Objects.equals(prefs.values.get(ReturnBranchProbe.RESUME), epoch(time)),
+                "next actual foreground visit borrowed the retired time");
+    }
+
+    // Lifecycle statements below are extracted from the current native Launcher patch.
+    static final class NativeLauncher extends Context {
+        // LAUNCHER_FIELD
+        // LAUNCHER_ACCESSOR
+        boolean grid, mounted, mDesktopGridActivityResumed;
+        NativeLauncher(ReturnBranchProbe prefs, ReturnBranchProbe profile) { super(prefs, profile); }
+        boolean waitForDesktopGrid() { return grid; }
+        void onResume() {
+            // LAUNCHER_RESUME
+            mounted = true;
+        }
+        void onPause() {
+            // LAUNCHER_PAUSE
+            mounted = false;
+        }
+        void mountReplacement(ClassicPerformer output) {
+            if (!mounted) throw new AssertionError("binder is not authorized to render yet");
+            classicHomeReturnInput().frame(this, output);
+        }
+    }
+
+    static void deferredBindAndRemount(List<String> failures) {
+        ReturnBranchProbe prefs = new ReturnBranchProbe(), profile = new ReturnBranchProbe();
+        prefs.values.put(ReturnBranchProbe.RESUME, epoch(DAY.minusDays(1)));
+        prefs.values.put(ReturnBranchProbe.PAUSE, epoch(DAY.minusHours(3)));
+        prefs.values.put(ReturnBranchProbe.ENABLED, false);
+        NativeLauncher launcher = new NativeLauncher(prefs, profile);
+        ClassicPerformer first = new ClassicPerformer(), replacement = new ClassicPerformer();
+
+        time = DAY.withHour(6).minusSeconds(1);
+        SystemClock.elapsed = 20_000;
+        launcher.grid = true;
+        launcher.onResume();
+        check(failures, !launcher.mounted && prefs.writes == 0 && profile.reads.isEmpty()
+                && !prefs.reads.contains(ReturnBranchProbe.RESUME) && !prefs.reads.contains(ReturnBranchProbe.PAUSE),
+                "grid-deferred activity read early data or mounted a role");
+        time = time.plusSeconds(2);
+        SystemClock.elapsed += 2_000;
+        launcher.grid = false;
+        launcher.onResume(); // A duplicate delivery still represents the same Activity visit.
+        launcher.mountReplacement(first); // The first underlay arrives asynchronously after dawn.
+        launcher.mountReplacement(replacement);
+        check(failures, first.requests == 0 && replacement.requests == 0 && prefs.writes == 1
+                && Objects.equals(prefs.values.get(ReturnBranchProbe.RESUME), epoch(time.minusSeconds(2))),
+                "late bind chose a dawn cue or replacement took the same visit");
+        launcher.onPause();
+        check(failures, prefs.writes == 2, "activity pause did not record previously presented visit");
+
+        time = DAY;
+        SystemClock.elapsed += 10_000;
+        prefs.values.put(ReturnBranchProbe.RESUME, epoch(DAY.minusHours(4)));
+        prefs.values.put(ReturnBranchProbe.PAUSE, epoch(DAY.minusHours(2)));
+        launcher.onResume();
+        launcher.mountReplacement(first);
+        time = DAY.plusSeconds(2);
+        launcher.mountReplacement(replacement);
+        check(failures, first.requests == 1 && "resume_short".equals(first.last)
+                && DAY.toLocalTime().equals(first.requestedAt) && replacement.requests == 0 && prefs.writes == 3,
+                "warm remount replayed return or initial owner lost its visit");
+    }
+
+    static void coldMuteReadCrossingDawn(List<String> failures, boolean observedMute) {
+        ReturnBranchProbe prefs = new ReturnBranchProbe(), profile = new ReturnBranchProbe();
+        prefs.values.put(ReturnBranchProbe.RESUME, epoch(DAY.minusDays(1)));
+        prefs.values.put(ReturnBranchProbe.PAUSE, epoch(DAY.minusHours(3)));
+        prefs.values.put("muted", observedMute);
+        NativeLauncher launcher = new NativeLauncher(prefs, profile);
+        ClassicPerformer output = new ClassicPerformer();
+
+        ZonedDateTime beforeLoad = DAY.withHour(6).minusSeconds(1);
+        time = beforeLoad;
+        SystemClock.elapsed = 20_000;
+        prefs.readMute = () -> {
+            time = beforeLoad.plusSeconds(2);
+            SystemClock.elapsed = 22_000;
+        };
+        launcher.onResume();
+        check(failures, time.equals(beforeLoad.plusSeconds(2)) && prefs.reads.equals(
+                java.util.Collections.singleton("muted")) && prefs.writes == 0 && profile.reads.isEmpty(),
+                "cold mute read did not block, or resume read more than master mute");
+        prefs.readMute = () -> {};
+        prefs.values.put("muted", false); // An observed true gate must survive an unmute before draw.
+        launcher.mountReplacement(output);
+        if (observedMute) {
+            check(failures, output.requests == 0 && prefs.writes == 0,
+                    "observed cold mute request was rearmed by an unmute");
+        } else {
+            check(failures, output.requests == 0 && prefs.writes == 1
+                    && Objects.equals(prefs.values.get(ReturnBranchProbe.RESUME), epoch(beforeLoad)),
+                    "cold mute read moved the sleeping 05:59:59 resume to 06:00:01 and chose " + output.last);
+        }
+    }
+
+    public static void main(String[] args) {
+        List<String> failures = new ArrayList<>();
+        journey(failures, "one-hour boundary", DAY.minusSeconds(1), DAY.minusHours(2),
+                DAY.minusHours(1), null, false, 2);
+        journey(failures, "three-hour boundary and duplicate resume", DAY.minusSeconds(1), DAY.minusHours(4),
+                DAY.minusHours(3), "resume_short", true, 2);
+        journey(failures, "sleeping resume before first frame at dawn",
+                DAY.withHour(6).minusSeconds(1), DAY.minusDays(1), DAY.minusHours(2), null, false, 2);
+        journey(failures, "wall clock rolled back after resume", DAY, DAY.minusHours(3),
+                DAY.minusHours(2), "resume_short", false, -7_200);
+        retiredBeforeFrame(failures);
+        deferredBindAndRemount(failures);
+        coldMuteReadCrossingDawn(failures, false);
+        coldMuteReadCrossingDawn(failures, true);
+        if (!failures.isEmpty()) throw new AssertionError(String.join("\\n", failures));
     }
 }
 """,
@@ -329,16 +534,44 @@ class ClassicReturnPreferencesTest(unittest.TestCase):
     def test_global_mute_still_retires_the_local_return_cue(self):
         self.check_return_frame("MutedReturnProbe")
 
-    def check_return_frame(self, class_name):
+    def test_delayed_owned_frame_keeps_the_actual_home_resume_time(self):
+        self.check_return_frame("TimedReturnProbe", controlled_time=True)
+
+    def check_return_frame(self, class_name, *, controlled_time=False):
         with tempfile.TemporaryDirectory() as temp:
             work = Path(temp)
             cases = []
             for name, source in {**RETURN_CASE, "SharedPreferences.java": PREFS}.items():
+                if name == "TimedReturnProbe.java":
+                    patch = (ROOT / "app/launcher3.patch").read_text(encoding="utf-8")
+                    launcher = patch.split("diff --git a/src/com/android/launcher3/Launcher.java ", 1)[1].split("\ndiff --git ", 1)[0]
+                    lines = [line[1:] for line in launcher.splitlines() if line.startswith("+") and not line.startswith("+++")]
+                    field = next(line for line in lines if "final ClassicReturnInput mClassicHomeReturn =" in line)
+                    accessor = next(line for line in lines if "public ClassicReturnInput classicHomeReturnInput()" in line)
+                    start = lines.index("        mClassicHomeReturn.resume(this);")
+                    self.assertEqual(lines[start + 2], "        if (waitForDesktopGrid()) return;")
+                    stop = lines.index("        mClassicHomeReturn.pause();")
+                    self.assertEqual(lines[stop + 1], "        mHomeResumed = false;")
+                    self.assertEqual(lines.count("        mClassicHomeReturn.pause();"), 2)
+                    source = (source.replace("// LAUNCHER_FIELD", field).replace("// LAUNCHER_ACCESSOR", accessor)
+                              .replace("// LAUNCHER_RESUME", "\n".join(lines[start:start + 3]))
+                              .replace("// LAUNCHER_PAUSE", lines[stop]))
+                    home = (SOURCE.parent / "HomeCompanion.java").read_text(encoding="utf-8")
+                    self.assertIn("returnInput = launcher.classicHomeReturnInput();", home)
+                    self.assertNotIn("returnInput.setResumed(", home)
                 path = work / name
                 path.write_text(source, encoding="utf-8")
                 cases.append(path)
             production = [SOURCE.parent / (name + ".java") for name in (
                 "ClassicReturnInput", "ClassicReturn", "ClassicActionTiming", "CompanionRandomNotices")]
+            if controlled_time:
+                # Replace only the real wall-clock read, not any scheduling/admission decision.
+                return_input = production[0].read_text(encoding="utf-8")
+                return_input = return_input.replace("ZonedDateTime.now()", "TimedReturnProbe.wall()")
+                return_input = return_input.replace("ZonedDateTime::now", "TimedReturnProbe::wall")
+                path = work / "ClassicReturnInput.java"
+                path.write_text(return_input, encoding="utf-8")
+                production[0] = path
             production += [SOURCE.parent.parent / filename for filename in ("GuideProfile.java", "GuidePresenter.java")]
             compiled = subprocess.run(
                 ["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-source", "8",

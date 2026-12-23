@@ -1,0 +1,371 @@
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+
+public final class NotesDrawerSettleProbe {
+    static int tested, paneOpens, paneCloses;
+    static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+        tested++;
+    }
+
+    static class DisplayMetrics { float density=1f; }
+    static class Resources { DisplayMetrics getDisplayMetrics() { return new DisplayMetrics(); } }
+    static class Context { Resources getResources() { return new Resources(); } }
+    static class Activity extends Context {
+        boolean finishing, destroyed;
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+    }
+    static class Gravity { static final int START=1, TOP=2; }
+    static class WindowManager {
+        static class LayoutParams {
+            static final int FLAG_SECURE=8;
+            int flags;
+        }
+    }
+    static class Window {
+        static final int FEATURE_NO_TITLE=1;
+        final WindowManager.LayoutParams attrs=new WindowManager.LayoutParams();
+        int gravity,width,height;
+        void addFlags(int flags) { attrs.flags|=flags; }
+        WindowManager.LayoutParams getAttributes(){return attrs;}
+        void setGravity(int gravity){this.gravity=gravity;}
+        void setLayout(int width,int height){this.width=width;this.height=height;}
+    }
+    static class Dialog {
+        static Dialog last;
+        final Window window=new Window();
+        NotesDrawerSurface content;
+        boolean showing, cancelOutside;
+        Dialog(Activity host){last=this;}
+        void requestWindowFeature(int flag){}
+        Window getWindow(){return window;}
+        void setCancelable(boolean cancelable){}
+        void setCanceledOnTouchOutside(boolean cancelable){cancelOutside=cancelable;}
+        void setContentView(NotesDrawerSurface content){this.content=content;}
+        void show(){
+            check((window.attrs.flags&WindowManager.LayoutParams.FLAG_SECURE)!=0,"drawer lost FLAG_SECURE before show");
+            showing=true;
+            content.attached=true;
+            content.focused=true;
+            content.width=window.width;
+        }
+        boolean isShowing(){return showing;}
+        public void onBackPressed(){}
+        protected void onStop(){}
+        void dismiss(){
+            if(!showing)return;
+            showing=false;
+            content.onDetachedFromWindow();
+            onStop();
+        }
+    }
+    static class View {
+        Object parent;
+        int width=400;
+        float translation;
+        boolean attached=true, shown=true, focused=true;
+        Object getParent(){return parent;}
+        float getTranslationX(){return translation;}
+        void setTranslationX(float value){translation=value;}
+        int getWidth(){return width;}
+        boolean isAttachedToWindow(){return attached;}
+        boolean isShown(){return shown;}
+        boolean hasWindowFocus(){return focused;}
+        void onWindowFocusChanged(boolean value){focused=value;}
+        protected void onDetachedFromWindow(){attached=false;}
+        protected void onSizeChanged(int w,int h,int oldW,int oldH){width=w;}
+    }
+    static class FrameLayout extends View {
+        final Context context;
+        FrameLayout(Context context){this.context=context;}
+        static class LayoutParams { LayoutParams(int w,int h){} }
+        void addView(View child,LayoutParams params){child.parent=this;}
+        void requestDisallowInterceptTouchEvent(boolean disallow){}
+        boolean onInterceptTouchEvent(MotionEvent e){return false;}
+        boolean onTouchEvent(MotionEvent e){return false;}
+    }
+    static class ViewConfiguration {
+        static ViewConfiguration get(Context c){return new ViewConfiguration();}
+        int getScaledTouchSlop(){return 12;}
+        int getScaledMaximumFlingVelocity(){return 6000;}
+    }
+    static class MotionEvent {
+        static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3,
+                ACTION_POINTER_DOWN=5,TOOL_TYPE_FINGER=1;
+        final int action, count, pointer;
+        final float x,y;
+        MotionEvent(int action,float x,float y){this(action,x,y,1,0);}
+        MotionEvent(int action,float x,float y,int count,int pointer){
+            this.action=action;this.x=x;this.y=y;this.count=count;this.pointer=pointer;
+        }
+        int getActionMasked(){return action;}
+        int getPointerCount(){return count;}
+        int getPointerId(int index){return pointer;}
+        int getToolType(int index){return TOOL_TYPE_FINGER;}
+        float getX(){return x;}
+        float getY(){return y;}
+    }
+    static class VelocityTracker {
+        static float speed;
+        static VelocityTracker obtain(){return new VelocityTracker();}
+        void addMovement(MotionEvent event){}
+        void computeCurrentVelocity(int unit,int max){}
+        float getXVelocity(int id){return speed;}
+        void recycle(){}
+    }
+    static class Animator {}
+    static class AnimatorListenerAdapter { public void onAnimationEnd(Animator animation){} }
+    interface Ease { float getInterpolation(float value); }
+    interface Update { void updated(ValueAnimator animation); }
+    static class ValueAnimator extends Animator {
+        static ValueAnimator last;
+        static boolean enabled=true;
+        final float from,to;
+        final List<Update> updates=new ArrayList<>();
+        AnimatorListenerAdapter listener;
+        Ease ease;
+        int duration, cancels;
+        float value;
+        ValueAnimator(float from,float to){this.from=from;this.to=to;last=this;value=from;}
+        static boolean areAnimatorsEnabled(){return enabled;}
+        static ValueAnimator ofFloat(float from,float to){return new ValueAnimator(from,to);}
+        void setDuration(long duration){this.duration=(int)duration;}
+        void setInterpolator(Ease ease){this.ease=ease;}
+        void addUpdateListener(Update callback){updates.add(callback);}
+        void addListener(AnimatorListenerAdapter listener){this.listener=listener;}
+        Object getAnimatedValue(){return value;}
+        void start(){step(0);}
+        void step(float progress){
+            value=from+(to-from)*ease.getInterpolation(progress);
+            for(Update callback:updates)callback.updated(this);
+        }
+        void cancel(){cancels++;end();}
+        void end(){listener.onAnimationEnd(this);}
+    }
+
+// GESTURE
+// SURFACE
+// DRAWER
+
+    static class Fixture {
+        final Activity owner=new Activity();
+        View notebook;
+        boolean paneConsumesBack;
+        final SecureNotesDrawer drawer=new SecureNotesDrawer(owner,(host,window,close)->{
+            check((window.attrs.flags&WindowManager.LayoutParams.FLAG_SECURE)!=0,"pane factory called without secure flag");
+            paneOpens++;
+            View exact=new View();
+            notebook=exact;
+            return new SecureNotesDrawer.Pane(){
+                public View view(){return exact;}
+                public boolean handleBack(){return paneConsumesBack;}
+                public void close(){paneCloses++;}
+            };
+        });
+        final Dialog dialog;
+        final NotesDrawerSurface surface;
+        Fixture(boolean rtl){
+            ValueAnimator.last=null;
+            VelocityTracker.speed=0;
+            check(drawer.openCommitted(400,rtl),"ordinary secure drawer could not open");
+            dialog=Dialog.last;
+            surface=dialog.content;
+        }
+        void move(float start,float end){
+            check(!surface.onInterceptTouchEvent(new MotionEvent(0,start,80)),"drawer stole blank DOWN");
+            MotionEvent move=new MotionEvent(2,end,80);
+            check(surface.onInterceptTouchEvent(move) && surface.onTouchEvent(move),"outward drag not captured");
+        }
+        void release(float end){surface.onTouchEvent(new MotionEvent(1,end,80));}
+    }
+
+    private static void closeFromVisibleProgress() {
+        int startCloses=paneCloses;
+        Fixture f=new Fixture(false);
+        f.move(350,120);
+        check(f.notebook.getTranslationX()==-230,"close drag did not follow selected pointer");
+        f.release(100);
+        ValueAnimator run=ValueAnimator.last;
+        check(run!=null && run.from==-230 && run.to==-400 && run.duration==364,
+                "release snapped to fully open or did not use last drawn pose and donor duration");
+        check(f.notebook.getTranslationX()==-230 && paneCloses==startCloses && f.drawer.isOpen(),
+                "release dismissed or moved the pane before its continuation");
+        run.step(.25f);
+        check(f.notebook.getTranslationX() < -230 && f.notebook.getTranslationX() > -400,
+                "partial settle was not visible in the secure window");
+        run.step(.5f);
+        check(paneCloses==startCloses+1 && !f.drawer.isOpen(),"end must close exactly once");
+        run.end();
+        check(paneCloses==startCloses+1,"late end closed twice");
+    }
+
+    private static void reopenAndBlockOnlyTheInterruptedTap() {
+        Fixture f=new Fixture(false);
+        f.move(340,190);
+        f.release(190);
+        ValueAnimator run=ValueAnimator.last;
+        check(run.from==-150 && run.to==0 && run.duration==352 && f.drawer.isOpen(),"partial close did not settle open");
+        MotionEvent blocked=new MotionEvent(0,175,80);
+        check(f.surface.onInterceptTouchEvent(blocked) && f.surface.onTouchEvent(blocked),
+                "fresh DOWN during settle reached a notebook row");
+        run.step(.5f);
+        check(f.notebook.getTranslationX()==0 && f.drawer.isOpen(),"open settle missed origin");
+        check(f.surface.onTouchEvent(new MotionEvent(1,175,80)),"interrupted UP not consumed");
+        check(!f.surface.onInterceptTouchEvent(new MotionEvent(0,175,80)),"intentional next DOWN was swallowed");
+        check(!f.surface.onInterceptTouchEvent(new MotionEvent(2,179,123)),"vertical native list lost priority");
+        f.drawer.close();
+    }
+
+    private static void cancelOrRetire() {
+        Fixture f=new Fixture(false);
+        f.move(350,120);
+        f.surface.onTouchEvent(new MotionEvent(3,110,80));
+        ValueAnimator canceled=ValueAnimator.last;
+        check(canceled.from==-230 && canceled.to==0 && f.drawer.isOpen(),"cancel did not return from visible pose");
+        canceled.step(.25f);
+        f.surface.onWindowFocusChanged(false);
+        check(canceled.cancels==1 && f.notebook.getTranslationX()==0 && f.drawer.isOpen(),
+                "focus loss retained an in-flight pose or dismissed child owner");
+        canceled.end();
+        check(f.drawer.isOpen(),"retired return did not stay inert");
+        f.drawer.close();
+
+        f=new Fixture(false);
+        f.move(350,120);
+        f.release(100);
+        ValueAnimator backRetired=ValueAnimator.last;
+        f.paneConsumesBack=true;
+        f.dialog.onBackPressed();
+        backRetired.end();
+        check(f.drawer.isOpen() && f.notebook.getTranslationX()==0 && backRetired.cancels==1,
+                "nested Back lost first refusal to a pending close");
+        f.paneConsumesBack=false;
+        f.dialog.onBackPressed();
+        check(!f.drawer.isOpen(),"ordinary second Back did not dismiss");
+
+        f=new Fixture(false);
+        f.move(350,100);
+        f.release(100);
+        ValueAnimator previous=ValueAnimator.last;
+        f.drawer.close(); // Native Home / detach / Back can retire the owner before animation end.
+        check(f.drawer.openCommitted(400,false),"closing window blocked a fresh owner");
+        previous.end();
+        check(f.drawer.isOpen() && Dialog.last!=f.dialog,"stale completion dismissed a fresh secured drawer");
+        f.drawer.close();
+    }
+
+    private static void mirroredFastAndReduced() {
+        Fixture f=new Fixture(true);
+        f.move(40,280);
+        f.release(280);
+        ValueAnimator mirrored=ValueAnimator.last;
+        check(Math.abs(mirrored.from-240f)<.001f && mirrored.to==400 && f.drawer.isOpen(),
+                "RTL release did not mirror the physical position");
+        mirrored.step(1);
+        check(!f.drawer.isOpen(),"mirrored settle did not close");
+        f=new Fixture(false);
+        f.move(300,250);
+        VelocityTracker.speed=-1200;
+        f.release(250);
+        check(ValueAnimator.last.from==-50 && ValueAnimator.last.to==-400,
+                "outward fling should close below the slow offset threshold");
+        ValueAnimator.last.step(1);
+        check(!f.drawer.isOpen(),"fling settle did not close");
+
+        f=new Fixture(false);
+        ValueAnimator.enabled=false;
+        f.move(360,100);
+        f.release(100);
+        check(!f.drawer.isOpen() && ValueAnimator.last==null,"reduced motion did not finish immediately");
+        ValueAnimator.enabled=true;
+    }
+
+    private static void capturedCancellationOwnsTheEntirePointerStream() {
+        Fixture f=new Fixture(false);
+        f.move(350,120);
+        check(f.surface.onTouchEvent(new MotionEvent(5,120,80,2,0)),
+                "captured drag did not own the second finger");
+        ValueAnimator returning=ValueAnimator.last;
+        check(returning.from==-230 && returning.to==0,"second finger should return from the drawn pose");
+        returning.step(.125f);
+        float visible=f.notebook.getTranslationX();
+        check(visible>-230 && visible<0,"return did not visibly start");
+        check(f.surface.onTouchEvent(new MotionEvent(2,117,80,2,0))
+                && returning.cancels==0 && f.notebook.getTranslationX()==visible,
+                "a MOVE from the abandoned drag interrupted its own settle");
+        check(f.surface.onTouchEvent(new MotionEvent(6,117,80,2,0)),
+                "POINTER_UP terminated a stream with one finger remaining");
+        returning.step(1);
+        check(f.drawer.isOpen() && f.notebook.getTranslationX()==0,"the same pane did not reopen");
+        check(f.surface.onTouchEvent(new MotionEvent(2,100,80))
+                && f.surface.onTouchEvent(new MotionEvent(1,100,80))
+                && ValueAnimator.last==returning && f.drawer.isOpen(),
+                "residual one-finger movement after animation reclaimed the gesture");
+        f.move(350,100);
+        f.release(100);
+        check(ValueAnimator.last!=returning && ValueAnimator.last.to==-400,
+                "fresh outward stream did not get its own close");
+        ValueAnimator.last.step(1);
+        check(!f.drawer.isOpen(),"fresh close did not dismiss exactly that pane");
+
+        f=new Fixture(false);
+        f.move(350,120);
+        f.surface.onTouchEvent(new MotionEvent(5,120,80,2,0));
+        returning=ValueAnimator.last;
+        f.surface.onWindowFocusChanged(false);
+        check(returning.cancels==1 && f.notebook.getTranslationX()==0 && f.drawer.isOpen(),
+                "focus loss did not retire the returning animation");
+        check(f.surface.onTouchEvent(new MotionEvent(3,120,80)),
+                "retired captured stream lost its terminal CANCEL");
+        check(!f.surface.onInterceptTouchEvent(new MotionEvent(0,175,80)),
+                "terminal CANCEL blocked the next deliberate DOWN");
+        check(!f.surface.onInterceptTouchEvent(new MotionEvent(2,179,123)),
+                "ordinary vertical list did not keep its new stream");
+        f.drawer.close();
+    }
+
+    private static void noFlingUsesDrawnHalfInEitherDirection() {
+        Fixture f=new Fixture(false);
+        f.move(350,151); // 199px outward, but the untouched terminal coordinate would be 201px.
+        f.release(149);
+        check(Math.abs(ValueAnimator.last.from+199)<.001f && ValueAnimator.last.to==0,
+                "the final UP closed a visibly less-than-half LTR drawer");
+        ValueAnimator.last.step(1);
+        check(f.drawer.isOpen(),"less-than-half drawer did not return to open");
+        f.drawer.close();
+
+        f=new Fixture(false);
+        f.move(350,150); // Exactly half open is not greater than half.
+        f.release(148);
+        check(ValueAnimator.last.from==-200 && ValueAnimator.last.to==-400,
+                "strict donor half offset did not settle closed at equality");
+        ValueAnimator.last.step(1);
+        check(!f.drawer.isOpen(),"half drawer did not finish closing");
+
+        f=new Fixture(true);
+        f.move(40,241); // 201px outward, but the untouched terminal coordinate would be 199px.
+        f.release(239);
+        check(Math.abs(ValueAnimator.last.from-201)<.001f && ValueAnimator.last.to==400,
+                "the final UP reopened a visibly more-than-half RTL drawer");
+        ValueAnimator.last.step(1);
+        check(!f.drawer.isOpen(),"more-than-half RTL drawer did not close");
+    }
+
+    public static void main(String[] args) {
+        capturedCancellationOwnsTheEntirePointerStream();
+        noFlingUsesDrawnHalfInEitherDirection();
+        closeFromVisibleProgress();
+        reopenAndBlockOnlyTheInterruptedTap();
+        cancelOrRetire();
+        mirroredFastAndReduced();
+        check(NotesEdgeGesture.settleDuration(0,400,1200,1)==0
+                && NotesEdgeGesture.settleDuration(100,400,399,1)==320
+                && NotesEdgeGesture.settleDuration(300,400,400,1)==600
+                && NotesEdgeGesture.settleDuration(100,400,2400,1)==296
+                && NotesEdgeGesture.settleProgress(0)==0 && NotesEdgeGesture.settleProgress(1)==1,
+                "bounded source timing did not match static witnesses");
+        System.out.println("P5 secure drawer: "+tested+" native callback/settle/ownership controls");
+    }
+}

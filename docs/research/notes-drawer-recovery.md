@@ -17,6 +17,43 @@ A committed opening creates a separate dialog Window. FLAG_SECURE is required be
 The [private Notes edge gesture choice](notes-edge-setting.md) controls new edge
 gestures and pending peeks, not the manually opened Notebook page.
 
+## Outward release in the committed secured drawer
+
+**PROVISIONAL P5 / #14.** [L3 DrawerLayout.h.onViewReleased](../../reference/source/com/mimikko/mimikkoui/launcher3/views/DrawerLayout.java#L1402-L1418)
+selects the open or closed offset from the direction, minimum fling and
+current fraction, then calls the [native drag helper's settle](../../reference/source/com/mimikko/mimikkoui/launcher3/views/b.java#L225-L292)
+from the actual position. Its [horizontal Smali branch](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/views/b.smali#L744-L848)
+uses a 600 ms cap and a velocity-adjusted distance. The [gesture layout](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/core/GestureDrawerLayout.java#L97-L108)
+selects tension 1.3. These establish the source settle rule, not measured
+motion on official 2.7.6.
+
+After an owned outward swipe, the maintained secure drawer continues from
+its last drawn position toward fully closed or back to open. Without a
+qualified fling, only that drawn fraction determines the target: a last
+UP coordinate can affect velocity but cannot move the half threshold.
+Cancel returns the same pane to open. If a second finger interrupts a
+captured drag, the return keeps running while the remaining pointer
+samples are consumed through the final UP or CANCEL. A vertical note
+list still owns a vertical-first stream. Reduced motion settles
+immediately. The candidate uses the horizontal duration and limits the
+donor curve to first arrival so the modal does not sit empty after
+closing or draw past the secure window. A new touch that begins while settling cannot
+activate a row, even if its UP comes after settle. A later deliberate
+touch is routed normally.
+
+The exact secure window still owns the animation. Focus loss, detach,
+resize, Home or a replacement window retires the continuation and its
+callback; an old callback cannot close a replacement. This does not
+change the neutral pre-commit peek, mount timing, secure flag ownership,
+note access, save semantics or permissions.
+
+Run `python3 -B -m unittest discover -s tests/ci -p test_notes_drawer_settle.py -v`.
+The host runs the real secure drawer, gesture and animation callback logic
+with synthetic platform windows; no real note content is read. Compare
+slow and fling releases, both directions, rotation and touch exploration
+on authorized Android. Device motion, Android rendering and paired L1
+remain **NOT_RUN**.
+
 ## Floating editor chooser
 
 [verified, L3 static] Under `reference/source/com/mimikko/mimikkoui/`, the drawer plug-in (`fetaure_note/b.java`) mounts `NoteMainFragment`, a `NoteListFragment`. The list installs `layout_fab_menu`, listens for editor choice and collapses the menu on row interactions. See the [shared selector evidence](../../app/README.md#ordinary-notebook-floating-editor-chooser) for Note and To-do routes and timing.

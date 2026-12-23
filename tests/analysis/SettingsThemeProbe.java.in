@@ -57,7 +57,7 @@ final class SettingsThemeProbe {
         final Button apply = new Button(this);
         final TextView heading = new TextView(this);
         java.io.File files;
-        final Handler main = new Handler();
+        final Handler main = new Handler(Looper.getMainLooper());
         java.io.File getFilesDir() { return files; }
         void runOnUiThread(Runnable callback) { main.post(callback); }
         boolean destroyed, finished, denied;
@@ -254,7 +254,7 @@ $ACTUAL_PHOTO_READ
         Handler(Looper looper) { ready = looper.queue; }
         void postDelayed(Runnable reply, long delay) { post(reply); }
         void post(Runnable reply) { ready.add(reply); }
-        void removeCallbacks(Runnable job) { ready.remove(job); }
+        void removeCallbacks(Runnable job) { ready.removeIf(queued -> queued == job); }
     }
     static final class WindowManager {
         static final class LayoutParams { static final int FLAG_SECURE = 4; int flags; }
@@ -291,6 +291,11 @@ $ACTUAL_PHOTO_READ
         }
         static final class view { static final class Gravity { static final int CENTER = 0; } }
     }
+    static final class ColorDrawable {
+        final int color;
+        ColorDrawable(int color) { this.color = color; }
+    }
+
     static class View {
         static final int GONE = 8, VISIBLE = 0;
         Object drawable;
@@ -319,8 +324,24 @@ $ACTUAL_PHOTO_READ
             click.accept(this);
         }
         boolean attached = true;
+        final List<OnAttachStateChangeListener> attachments = new ArrayList<>();
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View view);
+            void onViewDetachedFromWindow(View view);
+        }
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener listener) { attachments.add(listener); }
+        void removeOnAttachStateChangeListener(OnAttachStateChangeListener listener) { attachments.remove(listener); }
+        void setAttached(boolean value) {
+            if (value == attached) return;
+            attached = value;
+            for (OnAttachStateChangeListener listener : new ArrayList<>(attachments)) {
+                if (value) listener.onViewAttachedToWindow(this);
+                else listener.onViewDetachedFromWindow(this);
+            }
+        }
         View(Object baseline) { drawable = baseline; }
         boolean isAttachedToWindow() { return attached; }
+        Object getBackground() { return drawable; }
         void setBackground(Object value) { drawable = value; }
         void setBackgroundColor(int color) { drawable = color; }
     }
@@ -421,13 +442,14 @@ $ACTUAL_PALETTE
         final Runnable drawBlur = () -> {};
         final Runnable repaintShell = () -> this.shellRepaints++;
         Phase phase = Phase.READY, renderedPhase = Phase.READY;
+        SettingsTheme.Read record;
         SettingsTheme.Snapshot saved;
         byte[] photo;
         Bitmap savedPhoto, original, rendered;
         int action, previewVersion, color = -1, opacity = 79, blur = 0, notices, shellRepaints;
         int previewedRadius;
         boolean editing = true;
-        AlertDialog frame, defaultPrompt;
+        AlertDialog frame, savedThemePrompt;
         boolean closed, foreground = true;
         PhotoAlbumDialog album;
         PhotoReviewLoad photoRead;
@@ -437,7 +459,14 @@ $ACTUAL_PALETTE
             owner.lastAlbum.choose(0);
         }
 
-        Panel(SettingsTheme store) throws IOException { this.store = store; saved = store.read(); }
+        Panel(SettingsTheme store) throws IOException {
+            this.store = store;
+            showRecord(store.inspect());
+        }
+        boolean reloadIfStale() { return false; }
+        void retireDraftAndReload() { throw new AssertionError("unexpected retired fixture"); }
+        void reloadAfterFailedSave(int error) { throw new AssertionError("unexpected failed fixture save"); }
+        void showRecord(SettingsTheme.Read value) { record = value; saved = value.snapshot; phase = Phase.READY; }
         void render() { renderedPhase = phase; }
         void drawPreview() {}
         void updateApply() {}
@@ -453,19 +482,26 @@ $PANEL
         }
     }
 
-    static final class Surface {
-        final Activity owner = new Activity();
-        final Object originalPaper = new Object(), originalToolbar = new Object();
-        final View paper = new View(originalPaper), toolbar = new View(originalToolbar);
-        boolean showingCustom, ownsSecure, reportedFailure;
-        int generation;
-
 $SURFACE
 
-        void drain() {
-            while (!ForkJoinPool.work.isEmpty()) ForkJoinPool.work.remove().run();
-            while (!owner.main.ready.isEmpty()) owner.main.ready.remove().run();
+    static final class Surface {
+        final Activity owner = new Activity();
+        final Object originalPaper = new Object();
+        final ColorDrawable originalToolbar = new ColorDrawable(0xff334455);
+        final View paper = new View(originalPaper), toolbar = new View(originalToolbar);
+        final SettingsThemeSurface actual;
+
+        Surface(Path root) {
+            owner.files = root.toFile();
+            actual = new SettingsThemeSurface(owner, paper, toolbar);
         }
+
+        boolean showingCustom() { return actual.paintedRevision >= 0; }
+        void resume() { actual.resume(); }
+        void refresh() { actual.refresh(); }
+        void invalidate() { actual.invalidate(); }
+        void close() { actual.close(); }
+        void drain() { drainTheme(); }
     }
 
     private static int assertions;
@@ -514,7 +550,7 @@ $SURFACE
         SettingsTheme.Snapshot saved = store.read();
         check(saved.custom() && saved.color == 10 && saved.opacity == 79 && saved.blur == 0
                 && saved.photo()[0] == 8 && !panel.editing && panel.shellRepaints == 1, "explicit Apply didn't reach actual settings store");
-        panel.commit(SettingsTheme.Snapshot.defaults(), null);
+        panel.commit(SettingsTheme.Snapshot.defaults());
         panel.drain();
         check(!store.read().custom() && panel.shellRepaints == 2, "default did not clear only the active theme");
     }
@@ -549,26 +585,39 @@ $SURFACE
                 "destroyed owner moved image or command to a replacement");
     }
 
-    static void realShellRoute() {
+    static void realShellRoute(Path root) throws Exception {
         SettingsTheme.Snapshot custom = SettingsTheme.Snapshot.custom(9, 20, 40, new byte[]{6});
-        Surface surface = new Surface();
-        surface.display(0, SettingsTheme.Snapshot.defaults(), null);
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        Surface surface = new Surface(root);
+        surface.resume();
+        surface.drain();
         check(surface.paper.drawable == surface.originalPaper && surface.toolbar.drawable == surface.originalToolbar,
                 "ordinary theme altered the existing backgrounds");
-        surface.display(1, custom, new Bitmap(6));
-        check(!surface.showingCustom, "stale draw changed shell");
-        surface.display(0, custom, new Bitmap(6));
-        check(surface.paper.drawable.equals("6:20:true") && surface.toolbar.drawable.equals(custom.accent())
-                && (surface.owner.window.flags.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0,
-                "committed photo/accent did not reach a private Settings shell");
-        surface.display(0, SettingsTheme.Snapshot.defaults(), null);
+
+        store.apply(store.read(), custom);
+        surface.drain();
+        check(surface.paper.drawable.equals("6:20:true")
+                        && ((ColorDrawable) surface.toolbar.drawable).color == custom.accent()
+                        && surface.toolbar.drawable != surface.originalToolbar
+                        && (surface.owner.window.flags.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0,
+                "committed photo/accent did not reach the private shell with its own paint");
+        store.apply(custom, custom.useDefault());
+        surface.drain();
         check(surface.paper.drawable == surface.originalPaper && surface.toolbar.drawable == surface.originalToolbar
-                && surface.owner.window.flags.flags == 0, "default did not restore original shell paints and flags");
+                && surface.owner.window.flags.flags == 0 && surface.originalToolbar.color == 0xff334455,
+                "default did not restore the exact unmutated base paints and owned flag");
+
         surface.owner.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        surface.display(0, custom, new Bitmap(6));
-        surface.display(0, SettingsTheme.Snapshot.defaults(), null);
-        check(surface.owner.window.flags.flags == WindowManager.LayoutParams.FLAG_SECURE,
-                "theme reset cleared another screen’s secure policy");
+        store.apply(custom.useDefault(), custom);
+        surface.drain();
+        Object independentChrome = new Object();
+        surface.toolbar.drawable = independentChrome;
+        store.apply(custom, custom.useDefault());
+        surface.drain();
+        check(surface.owner.window.flags.flags == WindowManager.LayoutParams.FLAG_SECURE
+                        && surface.toolbar.drawable == independentChrome && surface.paper.drawable == surface.originalPaper,
+                "theme retirement overwrote unrelated chrome or a preexisting secure flag");
+        surface.close();
     }
 
     static void allocationInPicker(Path root) throws Exception {
@@ -698,14 +747,44 @@ $SURFACE
         check(store.read().custom() && store.read().blur == 0, "retry could not apply a valid preview");
     }
 
+    static void shellClearsBeforeAck(Path root, boolean forget) throws Exception {
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        SettingsTheme.Snapshot image = SettingsTheme.Snapshot.custom(9, 60, 0, new byte[]{88});
+        store.apply(store.read(), image);
+        Surface shell = new Surface(root);
+        shell.resume();
+        shell.drain();
+        Object displayed = shell.paper.drawable;
+        check(displayed.equals("88:60:true"), "expected private pixels to be painted before the action");
+        LinearLayout content = new LinearLayout(shell.owner);
+        SettingsThemePanel panel = new SettingsThemePanel(shell.owner, content, shell::refresh);
+        drainTheme();
+        themeButton(content, forget ? R.string.settings_theme_forget : R.string.settings_theme_default).tap();
+        shell.owner.lastQuestion.deliverPositive();
+        check(shell.paper.drawable == displayed && store.read().custom(),
+                "uncommitted action cleared the active picture");
+        runWorker(); // Canonical commit occurs, but no UI handler or shell decoder has run.
+        check(!store.read().custom() && store.read().hasPhoto() != forget,
+                "the intended mode/removal did not commit");
+        // The panel's own acknowledgement must retire its backdrop even before
+        // the independently queued surface observer or any decode can run.
+        Looper.MAIN.queue.removeLast().run();
+        check(!panel.saved.custom() && !panel.editing, "the panel did not acknowledge completed mode change");
+        check(shell.paper.drawable == shell.originalPaper && !shell.showingCustom(),
+                "acknowledged/default selector left the already painted private picture visible");
+        check(!ForkJoinPool.work.isEmpty(), "red/green must be observed before the next shell decoder runs");
+        panel.close();
+        shell.close();
+        drainTheme();
+    }
+
     static void allocationInShell(Path root) throws Exception {
         SettingsTheme store = new SettingsTheme(root.toFile());
         SettingsTheme.Snapshot initial = SettingsTheme.Snapshot.custom(9, 59, 0, new byte[]{3});
         store.apply(store.read(), initial);
-        Surface shell = new Surface();
-        shell.owner.files = root.toFile();
+        Surface shell = new Surface(root);
         SettingsThemeImage.refuseOpen = true;
-        shell.refresh();
+        shell.resume();
         shell.drain();
         shell.refresh();
         shell.drain();
@@ -715,22 +794,96 @@ $SURFACE
         shell.refresh();
         shell.drain();
         Object oldPaint = shell.paper.drawable;
-        check(shell.showingCustom && oldPaint.equals("3:59:true"), "fallback could not recover");
-        store.apply(initial, SettingsTheme.Snapshot.custom(3, 60, 12, new byte[]{4}));
-        SettingsThemeImage.refuseBlur = true;
+        check(shell.showingCustom() && oldPaint.equals("3:59:true"), "fallback could not recover");
+
+        SettingsThemeImage.refuseOpen = true;
         shell.refresh();
         shell.drain();
         check(shell.paper.drawable == oldPaint && shell.owner.notices == 2,
-                "new allocation failure did not retain the previous custom shell");
-        shell.refresh();
-        shell.generation++;
+                "same-revision failure did not retain the legitimately current drawable");
+        SettingsThemeImage.refuseOpen = false;
+        SettingsThemeImage.refuseBlur = true;
+        store.apply(initial, SettingsTheme.Snapshot.custom(3, 60, 12, new byte[]{4}));
         shell.drain();
-        check(shell.owner.notices == 2 && shell.paper.drawable == oldPaint,
+        check(shell.paper.drawable == shell.originalPaper && !shell.showingCustom(),
+                "failed decode of a committed replacement left obsolete private paint visible");
+        shell.refresh();
+        shell.invalidate();
+        shell.drain();
+        check(shell.owner.notices == 2 && shell.paper.drawable == shell.originalPaper,
                 "retired shell displayed a stale allocation result");
         SettingsThemeImage.refuseBlur = false;
-        shell.refresh();
+        shell.resume();
         shell.drain();
-        check(shell.paper.drawable.equals("4:60:true"), "new theme did not apply on later refresh");
+        check(shell.paper.drawable.equals("4:60:true"), "new theme did not apply on later resume");
+        shell.close();
+    }
+
+    static void independentShellObservers(Path root) throws Exception {
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        SettingsTheme.Snapshot first = SettingsTheme.Snapshot.custom(2, 40, 0, new byte[]{51});
+        SettingsTheme.Snapshot second = SettingsTheme.Snapshot.custom(3, 60, 0, new byte[]{62});
+        store.apply(store.read(), first);
+        Surface a = new Surface(root), b = new Surface(root);
+        a.resume();
+        b.resume();
+        drainTheme();
+        Object olderA = a.paper.drawable, olderB = b.paper.drawable;
+        check(olderA.equals("51:40:true") && olderB.equals("51:40:true"), "independent native shells were not painted");
+        try {
+            store.apply(SettingsTheme.Snapshot.defaults(), second);
+            throw new AssertionError("expected a failed write");
+        } catch (IOException expected) {
+            check(Looper.MAIN.queue.isEmpty() && ForkJoinPool.work.isEmpty()
+                            && a.paper.drawable == olderA && b.paper.drawable == olderB,
+                    "uncommitted or failed write retired a still-current drawable");
+        }
+
+        store.apply(first, second);
+        check(a.paper.drawable == olderA && b.paper.drawable == olderB,
+                "store notification mutated the Activity view outside its main callback");
+        while (!Looper.MAIN.queue.isEmpty()) runUi(); // No decoder has run.
+        check(a.paper.drawable == a.originalPaper && b.paper.drawable == b.originalPaper,
+                "a visible independent surface kept obsolete private pixels after store notification");
+        drainTheme();
+        check(a.paper.drawable.equals("62:60:true") && b.paper.drawable.equals("62:60:true"),
+                "replacement published a stale drawable or did not reach both visible owners");
+
+        a.refresh();
+        runWorker();
+        Runnable pendingOld = Looper.MAIN.queue.remove(); // Its decoded image has not arrived on UI.
+        store.apply(store.inspect(), SettingsTheme.Snapshot.defaults(), true);
+        pendingOld.run(); // Deliberately before either new revision-notification callback.
+        check(a.paper.drawable == a.originalPaper && !a.showingCustom(),
+                "a queued decoder could reattach private paint after the canonical removal");
+        drainTheme();
+        check(!a.showingCustom() && !b.showingCustom(), "Remove failed to retire both independently painted shells");
+
+        a.invalidate();
+        a.owner.destroyed = true;
+        a.close();
+        b.paper.setAttached(false);
+        store.apply(store.read(), first);
+        check(Looper.MAIN.queue.isEmpty() && ForkJoinPool.work.isEmpty()
+                        && a.paper.attachments.isEmpty() && a.toolbar.attachments.isEmpty(),
+                "paused/detached/destroyed shells were not unsubscribed");
+        Surface fresh = new Surface(root);
+        fresh.paper.setAttached(false);
+        fresh.resume();
+        check(ForkJoinPool.work.isEmpty(), "resume started a decode before the new shell attached");
+        fresh.paper.setAttached(true);
+        b.paper.setAttached(true);
+        drainTheme();
+        check(!a.showingCustom() && b.paper.drawable.equals("51:40:true")
+                        && fresh.paper.drawable.equals("51:40:true"),
+                "reattachment/recreation did not get just the current private image");
+        b.invalidate();
+        store.apply(first, first.useDefault());
+        drainTheme();
+        check(!b.showingCustom() && !fresh.showingCustom(),
+                "a covered/recreated owner repainted an old image after Default");
+        b.close();
+        fresh.close();
     }
 
     static final class RenderedEditor {
@@ -749,6 +902,8 @@ $SURFACE
             runWorker();
             runUi();
             button(R.string.settings_theme_custom).tap();
+            runWorker(); // Load the app-owned picture explicitly inside the editor.
+            runUi();
         }
         Button button(int label) {
             for (View v : content.children) if (v instanceof Button && ((Button) v).textId == label) return (Button) v;
@@ -833,10 +988,13 @@ $SURFACE
         e.owner.lastAlbum.choose(0);
         runWorker(); // Actual replacement decoder completed; its main-thread delivery is still pending.
         check(e.owner.reads == 1 && !e.owner.apply.enabled, "replacement decoder not queued");
+        Runnable earlierDecode = Looper.MAIN.queue.remove();
         check(e.panel.back(), "Back did not retire the decoded result");
         e.button(R.string.settings_theme_custom).tap();
+        runWorker();
+        runUi(); // The new editor's exact local picture has finished loading.
         e.button(R.string.settings_theme_image).tap();
-        runUi(); // Stale result arrives while the new editor owns a different picker.
+        earlierDecode.run(); // Stale result arrives while the new editor owns a different picker.
         check(e.owner.picks == 2 && !e.owner.apply.enabled, "stale result replaced the current chooser");
         e.panel.onPhotoResult(0, null);
         e.editable(true);
@@ -919,6 +1077,380 @@ $SURFACE
         stale.deliverPositive();
         check(!stale.isShowing() && ForkJoinPool.work.isEmpty() && retiring.store.read().same(retiring.before),
                 "closing the owner left a modal or late reset");
+    }
+
+    static void drainTheme() {
+        while (!ForkJoinPool.work.isEmpty() || !Looper.MAIN.queue.isEmpty()) {
+            if (!ForkJoinPool.work.isEmpty()) runWorker();
+            if (!Looper.MAIN.queue.isEmpty()) runUi();
+        }
+    }
+
+    static SettingsThemePanel coldPanel(Path root, Activity owner, LinearLayout body) {
+        owner.files = root.toFile();
+        SettingsThemePanel panel = new SettingsThemePanel(owner, body, () -> {});
+        drainTheme();
+        return panel;
+    }
+
+    static void coveredSavedRemoval(Path root, boolean pending, boolean replacing) throws Exception {
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        SettingsTheme.Snapshot picture = SettingsTheme.Snapshot.custom(3, 65, 0, new byte[]{66});
+        store.apply(store.read(), picture.useDefault());
+        Activity a = new Activity();
+        LinearLayout av = new LinearLayout(a);
+        SettingsThemePanel first = coldPanel(root, a, av);
+        Runnable pendingPreview = null;
+        if (pending) {
+            themeButton(av, R.string.settings_theme_custom).tap();
+            runWorker();
+            // Withhold the decoded bitmap until after the second owner's durable change.
+            pendingPreview = Looper.MAIN.queue.remove();
+        }
+        first.setForeground(false);
+        Activity b = new Activity();
+        LinearLayout bv = new LinearLayout(b);
+        SettingsThemePanel second = coldPanel(root, b, bv);
+        if (replacing) {
+            store.apply(picture.useDefault(), SettingsTheme.Snapshot.custom(3, 65, 0, new byte[]{77}));
+        } else {
+            themeButton(bv, R.string.settings_theme_forget).tap();
+            b.lastQuestion.deliverPositive();
+            runWorker(); // Commit without first running any owner notifications.
+        }
+        check(replacing ? store.read().photo()[0] == 77 : store.read().photo().length == 0,
+                "the second owner must make the durable change before the stale callback");
+        if (pendingPreview != null) {
+            pendingPreview.run();
+            check(first.original == null && first.rendered == null,
+                    "a stale decoded Bitmap was mounted before the change notification");
+        }
+        drainTheme();
+        second.close();
+        first.setForeground(true);
+        drainTheme();
+        check(first.original == null && first.rendered == null && !a.apply.enabled,
+                "foreground reload mounted a stale private image before explicit Custom");
+        if (!first.editing) themeButton(av, R.string.settings_theme_custom).tap();
+        drainTheme();
+        if (replacing) {
+            check(first.original != null && first.original.pixel == 77 && a.apply.enabled
+                            && a.picks == 0 && a.reads == 0,
+                    "new Custom tap did not open just the current replacement picture");
+        } else {
+            check(first.original == null && first.rendered == null && !a.apply.enabled
+                            && a.reads == 0 && a.picks == 1,
+                    "stale owner showed removed private pixels instead of explicit new selection");
+        }
+        first.close();
+    }
+
+    static void unreadableSavedRemoval(Path root, boolean damageRecord) throws Exception {
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        store.apply(store.read(), SettingsTheme.Snapshot.custom(3, 65, 0, new byte[]{66}));
+        if (damageRecord) {
+            Path file = root.resolve("settings-theme.mmt");
+            byte[] data = Files.readAllBytes(file);
+            data[data.length - 5] ^= 1;
+            Files.write(file, data);
+        }
+        SettingsThemeImage.refuseOpen = !damageRecord;
+        Activity a = new Activity();
+        LinearLayout av = new LinearLayout(a);
+        SettingsThemePanel first = coldPanel(root, a, av);
+        try {
+            themeButton(av, R.string.settings_theme_forget).tap();
+            check(a.lastQuestion != null && a.lastQuestion.isShowing(),
+                    "owned unreadable saved record could not be deliberately cleared");
+            a.lastQuestion.deliverPositive();
+            drainTheme();
+            check(store.read().photo().length == 0, "confirmed Remove retained the unreadable record");
+        } finally {
+            SettingsThemeImage.refuseOpen = false;
+            first.close();
+        }
+    }
+
+    static void corruptReplacement(Path root) throws Exception {
+        Path file = root.resolve("settings-theme.mmt");
+        byte[] firstRecord = {77, 77, 84, 1, 12};
+        byte[] secondRecord = {77, 77, 84, 1, 16};
+        Files.write(file, firstRecord);
+        Activity a = new Activity();
+        LinearLayout av = new LinearLayout(a);
+        SettingsThemePanel first = coldPanel(root, a, av);
+        themeButton(av, R.string.settings_theme_forget).tap();
+        AlertDialog stale = a.lastQuestion;
+        Files.write(file, secondRecord);
+        stale.deliverPositive();
+        drainTheme();
+        check(Arrays.equals(Files.readAllBytes(file), secondRecord) && a.notices == 1,
+                "a stale corrupt-record proof removed different durable bytes");
+        themeButton(av, R.string.settings_theme_forget).tap();
+        check(a.lastQuestion != stale, "failed CAS did not return an exact freshly inspectable record");
+        a.lastQuestion.deliverPositive();
+        drainTheme();
+        check(new SettingsTheme(root.toFile()).read().photo().length == 0,
+                "second exact corrupt record could not be deliberately removed");
+        first.close();
+    }
+
+    static void failedOrphanRemoval(Path root) throws Exception {
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        SettingsTheme.Snapshot original = SettingsTheme.Snapshot.custom(0, 65, 0, new byte[]{70});
+        store.apply(store.read(), original);
+        Path orphan = root.resolve("settings-theme-3412.draft");
+        Files.copy(root.resolve("settings-theme.mmt"), orphan);
+        SettingsTheme failing = new SettingsTheme(root.toFile(), candidate -> {
+            check(orphan.toAbsolutePath().normalize().equals(candidate), "failure injection targeted another private file");
+            throw new IOException("synthetic deletion refusal");
+        });
+        SettingsTheme.Read inspect = failing.inspect();
+        try {
+            failing.apply(inspect, SettingsTheme.Snapshot.defaults(), true);
+            throw new AssertionError("failed draft removal claimed success");
+        } catch (IOException expected) {
+            check(store.read().same(original) && Files.isRegularFile(orphan),
+                    "failed orphan removal replaced the canonical image or lost its retry");
+        }
+        store.apply(store.inspect(), SettingsTheme.Snapshot.defaults(), true);
+        check(store.read().photo().length == 0 && !Files.exists(orphan),
+                "exact retry did not clear the canonical picture and orphan");
+    }
+
+    static void orphanSavedRemoval(Path root) throws Exception {
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        store.apply(store.read(), SettingsTheme.Snapshot.custom(3, 65, 0, new byte[]{71}));
+        Path orphan = root.resolve("settings-theme-1234.draft");
+        Path unrelated = root.resolve("settings-theme-3421.draft");
+        Path external = root.resolve("notes.bin");
+        Path symlink = root.resolve("settings-theme-2345.draft");
+        Files.copy(root.resolve("settings-theme.mmt"), orphan);
+        Files.write(unrelated, new byte[]{4, 9, 65, 11, 18});
+        Files.write(external, new byte[]{1});
+        Files.createSymbolicLink(symlink, external.getFileName());
+        Activity a = new Activity();
+        LinearLayout av = new LinearLayout(a);
+        SettingsThemePanel first = coldPanel(root, a, av);
+        themeButton(av, R.string.settings_theme_forget).tap();
+        a.lastQuestion.deliverPositive();
+        drainTheme();
+        check(!Files.exists(orphan) && store.read().photo().length == 0,
+                "confirmed Remove left a readable app-owned crash copy");
+        check(Files.isSymbolicLink(symlink) && Files.readAllBytes(external)[0] == 1
+                        && Files.readAllBytes(unrelated)[0] == 4,
+                "Remove touched unrelated data or followed a symlink");
+        first.close();
+    }
+
+    static void forgetTheme(Path root, boolean dormant) throws Exception {
+        RenderedEditor e = new RenderedEditor(root, 0);
+        check(e.panel.back(), "expected selector before removing a saved image");
+        if (dormant) {
+            e.button(R.string.settings_theme_default).tap();
+            e.owner.lastQuestion.deliverPositive();
+            runWorker();
+            runUi();
+        }
+        SettingsTheme.Snapshot before = e.store.read();
+        check(before.custom() != dormant && Arrays.equals(before.photo(), new byte[]{4}),
+                "expected a saved private image in either mode");
+        Button forget = e.button(R.string.settings_theme_forget);
+        forget.tap();
+        AlertDialog cancel = e.owner.lastQuestion;
+        cancel.getButton(AlertDialog.BUTTON_NEGATIVE).tap();
+        cancel.deliverPositive();
+        check(e.store.read().same(before) && ForkJoinPool.work.isEmpty(),
+                "canceled Forget still removed or staged a write");
+
+        forget.tap();
+        AlertDialog covered = e.owner.lastQuestion;
+        e.panel.setForeground(false);
+        covered.deliverPositive();
+        e.panel.setForeground(true);
+        covered.deliverPositive();
+        check(!covered.isShowing() && e.store.read().same(before) && ForkJoinPool.work.isEmpty(),
+                "retired Forget wrote under or after a covered owner");
+
+        forget.tap();
+        AlertDialog question = e.owner.lastQuestion;
+        question.deliverPositive();
+        question.deliverPositive();
+        check(ForkJoinPool.work.size() == 1 && e.store.read().same(before), "Forget queued twice or wrote too early");
+        runWorker();
+        runUi();
+        SettingsTheme.Snapshot after = new SettingsTheme(root.toFile()).read();
+        check(!after.custom() && after.photo().length == 0 && e.panel.photo == null
+                        && e.panel.original == null && e.panel.rendered == null,
+                "acknowledged Forget retained custom pixels");
+        byte[] file = Files.readAllBytes(root.resolve("settings-theme.mmt"));
+        check(file.length == 15, "Forget did not replace the private file with the empty record");
+        try (java.util.stream.Stream<Path> files = Files.list(root)) {
+            check(files.count() == 1, "Forget left another private or temporary file");
+        }
+        // Inject a preexisting callback without the fixture's tap-time attachment filter.
+        forget.click.accept(forget);
+        check(e.owner.lastQuestion == question && !question.isShowing(), "retired Forget reopened a question");
+        e.button(R.string.settings_theme_custom).tap();
+        check(e.owner.picks == 1 && e.owner.reads == 0 && !e.owner.apply.enabled,
+                "opening Custom after Forget did not return to explicit image selection");
+        e.panel.close();
+    }
+
+    static void retainedFailure(Path root) throws Exception {
+        RenderedEditor e = new RenderedEditor(root, 0);
+        e.panel.back();
+        e.button(R.string.settings_theme_default).tap();
+        AlertDialog failed = e.owner.lastQuestion;
+        failed.deliverPositive();
+        SettingsTheme.Snapshot replacement = SettingsTheme.Snapshot.custom(9, 50, 0, new byte[]{7, 8});
+        e.store.apply(e.before, replacement);
+        drainTheme();
+        check(e.store.read().same(replacement) && e.owner.notices == 1
+                        && e.panel.saved.same(replacement),
+                "stale Default overwrote a concurrent save or failed to reload honest state");
+
+        e.button(R.string.settings_theme_forget).tap();
+        e.owner.lastQuestion.deliverPositive();
+        SettingsTheme.Snapshot newer = SettingsTheme.Snapshot.custom(3, 40, 0, new byte[]{9});
+        e.store.apply(replacement, newer);
+        drainTheme();
+        check(e.store.read().same(newer) && e.owner.notices == 2 && e.panel.saved.same(newer),
+                "stale Forget removed a newer owner's picture or failed to reload honest state");
+        e.panel.close();
+
+        // Simulate opening the stored custom picture failing while the saved mode is Default.
+        // The Default selector remains usable and the user can still explicitly remove the copy.
+        Activity cold = new Activity();
+        cold.files = root.toFile();
+        LinearLayout body = new LinearLayout(cold);
+        SettingsTheme store = new SettingsTheme(cold.files);
+        store.apply(newer, replacement.useDefault());
+        SettingsThemeImage.refuseOpen = true;
+        SettingsThemePanel panel = new SettingsThemePanel(cold, body, () -> {});
+        runWorker();
+        runUi();
+        check(cold.notices == 0 && !panel.editing, "Default selector decoded an unrequested private picture");
+        themeButton(body, R.string.settings_theme_custom).tap();
+        runWorker();
+        runUi();
+        SettingsThemeImage.refuseOpen = false;
+        check(panel.editing && !cold.apply.enabled && cold.notices == 1 && cold.picks == 0
+                        && store.read().same(replacement.useDefault()),
+                "decode failure activated, discarded or implicitly replaced the dormant copy");
+        check(panel.back(), "decode failure lost the route back to the selector");
+        themeButton(body, R.string.settings_theme_forget).tap();
+        cold.lastQuestion.deliverPositive();
+        runWorker();
+        runUi();
+        check(store.read().photo().length == 0, "decode failure made the private copy impossible to clear");
+    }
+
+    static void modesOnDisk(Path root) throws Exception {
+        Path file = root.resolve("settings-theme.mmt");
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        check(!store.read().custom() && !Files.exists(file), "reading missing settings wrote a default record");
+        byte[] picture = {20, 33, 44, 55};
+        java.io.ByteArrayOutputStream raw = new java.io.ByteArrayOutputStream();
+        java.util.zip.CRC32 oldCheck = new java.util.zip.CRC32();
+        oldCheck.update(3);
+        oldCheck.update(61);
+        oldCheck.update(42);
+        oldCheck.update(picture);
+        try (java.io.DataOutputStream legacy = new java.io.DataOutputStream(raw)) {
+            legacy.writeInt(0x4d4d5401);
+            legacy.writeByte(3);
+            legacy.writeByte(61);
+            legacy.writeByte(42);
+            legacy.writeInt(picture.length);
+            legacy.write(picture);
+            legacy.writeInt((int) oldCheck.getValue());
+        }
+        Files.write(file, raw.toByteArray());
+        SettingsTheme.Snapshot legacy = store.read();
+        check(legacy.same(SettingsTheme.Snapshot.custom(3, 61, 42, picture))
+                        && Arrays.equals(Files.readAllBytes(file), raw.toByteArray()),
+                "a previously saved custom record failed or was rewritten on load");
+        store.apply(legacy, legacy.useDefault());
+        SettingsTheme.Snapshot dormant = store.read();
+        check(!dormant.custom() && dormant.hasPhoto() && !dormant.same(legacy)
+                        && dormant.same(legacy.useDefault()),
+                "disk verification conflated dormant and active mode");
+        try {
+            store.apply(legacy, SettingsTheme.Snapshot.defaults());
+            throw new AssertionError("an active-mode stale revision cleared the dormant copy");
+        } catch (IOException expected) {
+            check(store.read().same(dormant), "stale store write changed the confirmed payload");
+        }
+        byte[] damagedMode = Files.readAllBytes(file);
+        damagedMode[3] = 1; // Flipping the format marker cannot reinterpret it as active.
+        Files.write(file, damagedMode);
+        try {
+            store.read();
+            throw new AssertionError("damaged mode marker revealed the dormant image");
+        } catch (IOException expected) {
+            check(Arrays.equals(Files.readAllBytes(file), damagedMode), "failed read modified the file");
+        }
+    }
+
+    static void retainDefaultTheme(Path root) throws Exception {
+        RenderedEditor e = new RenderedEditor(root, 0);
+        check(e.panel.back(), "expected selector before changing its displayed theme");
+        Surface shell = new Surface(root);
+        shell.resume();
+        shell.drain();
+        check(shell.showingCustom() && shell.owner.window.getAttributes().flags == WindowManager.LayoutParams.FLAG_SECURE,
+                "test must start from a visible secure custom shell");
+
+        e.button(R.string.settings_theme_default).tap();
+        e.owner.lastQuestion.deliverPositive();
+        runWorker();
+        runUi();
+        assertRetainedTheme(e, shell, root);
+    }
+
+    static void assertRetainedTheme(RenderedEditor e, Surface shell, Path root) throws Exception {
+        SettingsTheme.Snapshot after = new SettingsTheme(root.toFile()).read();
+        check(!after.custom() && Arrays.equals(after.photo(), e.before.photo())
+                        && after.color == e.before.color && after.blur == e.before.blur
+                        && after.opacity == e.before.opacity,
+                "Default erased the exact saved custom image or its settings");
+        try (java.util.stream.Stream<Path> files = Files.list(root)) {
+            check(files.count() == 1, "switching modes created another private file");
+        }
+        SettingsThemeImage.refuseOpen = true;
+        shell.refresh();
+        shell.drain();
+        SettingsThemeImage.refuseOpen = false;
+        check(!shell.showingCustom() && shell.paper.drawable == shell.originalPaper
+                        && shell.owner.window.getAttributes().flags == 0 && shell.owner.notices == 0,
+                "dormant saved picture was decoded or displayed by the Default shell");
+
+        e.panel.close();
+        Activity cold = new Activity();
+        cold.files = root.toFile();
+        LinearLayout body = new LinearLayout(cold);
+        SettingsThemePanel panel = new SettingsThemePanel(cold, body, () -> {});
+        runWorker();
+        runUi();
+        themeButton(body, R.string.settings_theme_custom).tap();
+        while (!ForkJoinPool.work.isEmpty()) { runWorker(); runUi(); }
+        check(cold.picks == 0 && cold.reads == 0 && panel.editing && cold.apply.enabled
+                        && body.children.get(0).drawable.equals("4:65:false")
+                        && new SettingsTheme(cold.files).read().same(after),
+                "re-entering Custom lost the draft, used a picker or activated before explicit Apply");
+        cold.apply.tap();
+        runWorker();
+        runUi();
+        check(new SettingsTheme(cold.files).read().same(e.before),
+                "explicit Apply did not restore the same image and values");
+    }
+
+    static Button themeButton(LinearLayout body, int label) {
+        for (View view : body.children) {
+            if (view instanceof Button && ((Button) view).textId == label) return (Button) view;
+        }
+        throw new AssertionError("missing theme button " + label);
     }
 
     static void themeAlbum(Path root) throws Exception {
@@ -1004,15 +1536,33 @@ $SURFACE
         Path root = Files.createTempDirectory(java.nio.file.Paths.get("."), "theme");
         switch (ignored[0]) {
             case "ordinary": chooserAndCommit(Files.createDirectory(root.resolve("apply")));
-                interruptedSelection(Files.createDirectory(root.resolve("pick"))); realShellRoute(); break;
+                interruptedSelection(Files.createDirectory(root.resolve("pick")));
+                realShellRoute(Files.createDirectory(root.resolve("shell"))); break;
             case "frame": framing(root); break;
             case "import": allocationInPicker(root); break;
             case "blur": allocationInPreview(root); break;
             case "shell": allocationInShell(root); break;
+            case "shell_ack_remove": shellClearsBeforeAck(root, true); break;
+            case "shell_ack_default": shellClearsBeforeAck(root, false); break;
+            case "shell_observers": independentShellObservers(root); break;
             case "cancel_blur": cancelDuringBlurFailure(root); break;
             case "cancel_ordinary": ordinaryAndUnavailableChooser(root); break;
             case "cancel_stale": staleReplacement(root); break;
             case "default_confirm": defaultConfirmation(root); break;
+            case "retain_default": retainDefaultTheme(root); break;
+            case "forget_active": forgetTheme(root, false); break;
+            case "forget_dormant": forgetTheme(root, true); break;
+            case "retain_failure": retainedFailure(root); break;
+            case "theme_disk": modesOnDisk(root); break;
+            case "covered_remove": coveredSavedRemoval(root, false, false); break;
+            case "pending_remove": coveredSavedRemoval(root, true, false); break;
+            case "covered_replace": coveredSavedRemoval(root, false, true); break;
+            case "pending_replace": coveredSavedRemoval(root, true, true); break;
+            case "unreadable_remove": unreadableSavedRemoval(root, false); break;
+            case "corrupt_remove": unreadableSavedRemoval(root, true); break;
+            case "orphan_remove": orphanSavedRemoval(root); break;
+            case "orphan_failure": failedOrphanRemoval(root); break;
+            case "corrupt_replace": corruptReplacement(root); break;
             case "album": themeAlbum(root); break;
             case "retire_read": retireSelectedPhotoRead(root); break;
             default: throw new AssertionError("unknown check");

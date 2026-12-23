@@ -5,7 +5,11 @@
     <string name="settings_theme_custom">Custom theme</string>
     <string name="settings_theme_default_active">Default theme is applied</string>
     <string name="settings_theme_custom_active">Custom theme is applied</string>
-    <string name="settings_theme_default_confirm">Restore the default Settings theme? This clears the saved custom theme.</string>
+    <string name="settings_theme_default_confirm">Use the default Settings theme? Your custom image and settings stay saved on this device.</string>
+    <string name="settings_theme_forget">Remove saved custom theme</string>
+    <string name="settings_theme_forget_confirm">Remove Mimikko’s saved copy of the custom image and settings, and use the default theme? This won’t change the source photo.</string>
+    <string name="settings_theme_remove">Remove</string>
+    <string name="settings_theme_forget_failed">Could not remove the saved custom theme. Reopen Settings theme to check the saved image.</string>
     <string name="settings_theme_crop">Frame background for this screen</string>
     <string name="settings_theme_image">Choose a background image</string>
     <string name="settings_theme_empty">No background image selected</string>

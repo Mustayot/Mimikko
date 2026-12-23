@@ -5,7 +5,11 @@
     <string name="settings_theme_custom">自定义主题</string>
     <string name="settings_theme_default_active">已应用默认主题</string>
     <string name="settings_theme_custom_active">已应用自定义主题</string>
-    <string name="settings_theme_default_confirm">恢复默认设置主题？已保存的自定义主题将被清除。</string>
+    <string name="settings_theme_default_confirm">使用默认设置主题？自定义图片和设置仍保存在此设备上。</string>
+    <string name="settings_theme_forget">移除已保存的自定义主题</string>
+    <string name="settings_theme_forget_confirm">移除兽耳桌面保存的自定义图片副本和设置，并使用默认主题？这不会更改原始照片。</string>
+    <string name="settings_theme_remove">移除</string>
+    <string name="settings_theme_forget_failed">无法移除已保存的自定义主题。请重新打开设置主题确认图片状态。</string>
     <string name="settings_theme_crop">按屏幕比例裁剪背景</string>
     <string name="settings_theme_image">选择背景图片</string>
     <string name="settings_theme_empty">未选择背景图片</string>

@@ -56,8 +56,9 @@ single accessible action; only a successful save changes the checks. The
 isolated Classic profile displays the two static examples from bh.xml
 (default a0z then custom a0y, each 138 × 247 dp at full size), not a user's
 photo. Ordinary builds have labels and checks without the original images.
-The local reset retains explicit confirmation instead of immediately
-discarding the user's saved photo. The Custom choice enters M202.
+The Default display change retains explicit local confirmation and the saved
+custom photo; the distinct removal action below is the deliberate erase.
+The Custom choice enters M202.
 With no saved
 custom image, entering Custom opens Android's local image picker before the
 [private single-choice album](#choose-a-theme-photo-from-the-album). A saved
@@ -71,15 +72,15 @@ a temporary preview, not a saved theme. Adjust the source palette, opacity range
 quantized blur in the preview. Apply requires an actual chosen color and image.
 Canceling the picker or losing read access does not replace the prior draft.
 Back from the editor discards uncommitted changes. The saved mode and appearance
-return to the same selector and survive cold reopening. Applying Default has a
-separate confirmation and clears only the saved local Settings theme.
+return to the same selector and survive cold reopening. Applying Default
+switches the display without removing the saved custom image.
 
 Only one confirmed image is read through its temporary `content:` grant. It
 uses the same size-checked decoder and JPEG orientation as the existing photo
 tool, then stores a bounded downsampled JPEG without source URI or metadata.
 Preparation, blur, verification and save run off the UI thread. The saved record
-contains only the image and three validated settings. It is verified before
-atomic publication; a stale or failed apply leaves the current setting intact.
+contains the display mode, image and three validated settings. It is verified
+before atomic publication; a stale or failed apply leaves the current setting intact.
 After rotation an in-flight authorized save may already have committed; reopen
 to see the actual record. Unconfirmed drafts or picker results are not replayed
 into the replacement screen.
@@ -209,19 +210,65 @@ doubles for a concurrent blur failure, an ordinary cancel, a missing handler,
 and a retired replacement decode. Installed picker and Android focus are
 NOT_RUN.
 
-### Cancel a Default-theme reset
+### Default display, Custom reuse and deliberate removal
 
-[L3 static] [SelectedSkinActivity.fA](../../reference/source/com/mimikko/user/function/skin/SelectedSkinActivity.java)
-updates both marks from the actual selected mode. Resetting Default in
-this build keeps the separate local confirmation, an intentional safety
-adaptation because it discards the saved custom picture. Cancel and Back
-return to the same selector with its Custom mark and picture unchanged.
-Only the exact current visible, focused confirmation can submit a reset;
-a replaced, dismissed or retired question cannot queue a write. The
-existing local store and successful Default projection are unchanged.
+[L3 static] [SelectedSkinPresenter.aCc](../../reference/source/com/mimikko/user/function/skin/d.java#L21-L35)
+uses the local skin reset when signed out. [SkinLoadHelper.gz](../../reference/source/def/SkinLoadHelper.java#L45-L52)
+selects the non-custom display, but [SkinProcessHelper.avg](../../reference/source/def/SkinProcessHelper.java#L130-L141)
+passes the same color, alpha, blur and image locator through [the settings
+write](../../reference/source/com/mimikko/common/b.java#L112-L125). The saved
+mode and image are distinct: [CustomSkinPresenter.aBX/aBY](../../reference/source/com/mimikko/user/function/skin/b.java#L233-L274)
+reloads the saved controls and image, requesting selection only if the picture
+is absent or cannot load. This is evidence for the local guest path, not the
+signed-in upload or sync path.
 
-[Host callbacks](../../tests/ci/test_settings_theme.py) use the real
-selector and a disposable custom snapshot, covering Cancel, Back, late
-confirmation, re-entry, focus, duplicate activation and one explicit
-reset. The Android modal, its Back/focus behavior, bitmap rendering and
-paired official 2.7.6 are **NOT_RUN**.
+[Provisional] **Settings theme → Default → Custom** restores the existing
+image and three values after a cold reopen. Default requires the maintained
+local confirmation and paints only the stock shell; neither the Default
+shell nor the selector decodes a retained image. An explicit Custom tap
+previews the saved image in the existing secure editor without opening a
+picker. The original picture and values become active again only on Apply.
+A failed decode keeps the saved copy and permits replacement or return to the
+selector, where removal remains available. Another Settings owner changing the
+private record retires the stale editor, preview, dialog and callbacks. A
+covered owner's return, a new Custom action and pending decode all revalidate
+the owning record before showing private pixels. No earlier provider URI is
+reopened. A committed Default, Remove or replacement retires the Settings
+shell's old private backdrop and accent on the UI thread before the active
+selector acknowledges the change. Other visible Settings shells observe the
+same store revisions; they also clear obsolete paint before requesting new
+pixels, and reject decoder results for a different revision. A pending or
+failed write leaves still-current paint alone. Pause, view detachment and
+close retire subscriptions and pending results; recreation reads the current
+choice. Only the shell's own drawables and secure flag are restored, not
+unrelated chrome or a preexisting secure policy.
+
+**Remove saved custom theme** is a separate local privacy affordance, not a
+historical row. Its own confirmation permanently removes the custom image
+and its settings from the app's record and selects Default, whether Custom is
+active or not. Cancel, Back, focus loss and stale callbacks cannot submit
+either change. The exact earlier snapshot, including its mode, must still
+match at commit; a failed or competing write does not show a successful
+change. Removal replaces the private file with an empty Default record and
+does not promise forensic erasure. It does not modify system wallpaper,
+accounts, providers or backup categories.
+
+Active and empty records retain their existing on-disk format. Dormant
+mode uses a distinct checked marker in the same atomic private file. It
+does not create a second private copy, use a source URI or enter desktop,
+Settings or Android autobackup. Older builds do not understand the dormant
+marker; the new reader continues to accept existing records without
+rewriting them on load.
+
+[Host callbacks](../../tests/ci/test_settings_theme.py) run the actual panel
+and display methods with synthetic image/UI doubles and the actual filesystem
+store. Checks cover cold reuse, explicit Apply, unrequested decode, undecodable and
+structurally corrupt exact records, distinct and canceled removal, covered and
+pending-decode owners after Remove/Replace, identified crash copies, unrelated
+files and links, injected deletion failure and retry, existing formats, a
+damaged mode marker and backup isolation. The full-shell host probe also
+checks acknowledgement before its observer/decoder can run, two independently
+visible shells, replacement, old decoder delivery before removal notification,
+failed writes, attach/detach/recreation, teardown and unmodified base chrome.
+Actual Android focus, compositor/rendering and paired official 2.7.6 remain
+**NOT_RUN**.

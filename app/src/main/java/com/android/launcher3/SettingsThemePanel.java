@@ -32,8 +32,9 @@ final class SettingsThemePanel {
     private final Handler main = new Handler(Looper.getMainLooper());
     private Phase phase = Phase.READING;
     private Phase renderedPhase;
+    private SettingsTheme.Read record;
     private SettingsTheme.Snapshot saved;
-    private Bitmap savedPhoto;
+    private final Runnable postStoreChange = () -> main.post(this::savedThemeChanged);
     private byte[] photo;
     private Bitmap original, rendered;
     private int color, opacity, blur;
@@ -43,7 +44,7 @@ final class SettingsThemePanel {
     private View accent;
     private final Button apply;
     private SettingsThemePalette palette;
-    private AlertDialog frame, defaultPrompt;
+    private AlertDialog frame, savedThemePrompt;
     private PhotoAlbumDialog album;
     private PhotoReviewLoad photoRead;
     private final Runnable drawBlur = this::requestBlur;
@@ -54,6 +55,7 @@ final class SettingsThemePanel {
         this.repaintShell = repaintShell;
         apply = owner.findViewById(R.id.settings_theme_toolbar_apply);
         store = new SettingsTheme(owner.getFilesDir());
+        store.observe(postStoreChange);
         load();
     }
 
@@ -62,15 +64,50 @@ final class SettingsThemePanel {
         render();
         int ticket = ++action;
         work(ticket, () -> {
-            SettingsTheme.Snapshot loaded = store.read();
-            Bitmap image = loaded.custom() ? SettingsThemeImage.open(loaded.photo()) : null;
+            SettingsTheme.Read loaded = store.inspect();
             return () -> {
-                saved = loaded;
-                savedPhoto = image;
-                phase = Phase.READY;
-                render();
+                if (!store.publish(loaded, () -> showRecord(loaded))) load();
             };
         }, R.string.settings_theme_load_failed);
+    }
+
+    private void showRecord(SettingsTheme.Read loaded) {
+        record = loaded;
+        saved = loaded.snapshot;
+        phase = Phase.READY;
+        render();
+    }
+
+    private void savedThemeChanged() {
+        if (phase != Phase.APPLYING) reloadIfStale();
+    }
+
+    private boolean reloadIfStale() {
+        if (closed || record == null || store.current(record)) return false;
+        retireDraftAndReload();
+        return true;
+    }
+
+    private void retireDraftAndReload() {
+        if (closed) return;
+        action++;
+        previewVersion++;
+        main.removeCallbacks(drawBlur);
+        retireSavedThemePrompt();
+        retirePhotoRead();
+        closeAlbum();
+        if (frame != null) {
+            AlertDialog retired = frame;
+            frame = null;
+            retired.dismiss();
+        }
+        record = null;
+        saved = null;
+        editing = false;
+        photo = null;
+        original = rendered = null;
+        repaintShell.run();
+        load();
     }
 
     private boolean owns(int ticket) {
@@ -78,8 +115,8 @@ final class SettingsThemePanel {
     }
 
     boolean back() {
-        if (defaultPrompt != null) {
-            defaultPrompt.dismiss();
+        if (savedThemePrompt != null) {
+            retireSavedThemePrompt();
             return true;
         }
         if (phase == Phase.APPLYING) return true;
@@ -106,18 +143,21 @@ final class SettingsThemePanel {
 
     void close() {
         closed = true;
+        store.unobserve();
         retirePhotoRead();
         action++;
         closeAlbum();
-        AlertDialog prompt = defaultPrompt;
-        defaultPrompt = null;
-        if (prompt != null) prompt.dismiss();
+        retireSavedThemePrompt();
         if (frame != null) {
             frame.dismiss();
             frame = null;
         }
         previewVersion++;
         main.removeCallbacks(drawBlur);
+        record = null;
+        saved = null;
+        photo = null;
+        original = rendered = null;
     }
 
     private void render() {
@@ -131,14 +171,19 @@ final class SettingsThemePanel {
         TextView heading = owner.findViewById(R.id.launcher_settings_heading);
         heading.setText(editing ? R.string.settings_theme_custom : R.string.settings_theme_title);
         if (!editing) {
-            if (saved == null) {
-                text(phase == Phase.UNAVAILABLE ? R.string.settings_theme_load_failed
-                        : R.string.settings_theme_loading);
-                if (phase == Phase.UNAVAILABLE) labelButton(R.string.settings_theme_retry, this::load, true);
-                return;
+            if (saved != null) {
+                SettingsThemeChoices.bind(content, saved.custom(), phase == Phase.READY,
+                        this::selectDefault, this::edit);
+            } else {
+                text(phase == Phase.READING ? R.string.settings_theme_loading
+                        : R.string.settings_theme_load_failed);
+                if (phase == Phase.UNAVAILABLE || phase == Phase.READY) {
+                    labelButton(R.string.settings_theme_retry, this::load, true);
+                }
             }
-            SettingsThemeChoices.bind(content, saved.custom(), phase == Phase.READY,
-                    this::selectDefault, this::edit);
+            if (record != null && record.canForget()) {
+                labelButton(R.string.settings_theme_forget, this::forgetSavedTheme, phase == Phase.READY);
+            }
             if (phase == Phase.APPLYING) text(R.string.settings_theme_saving);
             return;
         }
@@ -170,7 +215,8 @@ final class SettingsThemePanel {
         slider(R.string.settings_theme_opacity, SettingsTheme.MAX_OPACITY, opacity, false);
         slider(R.string.settings_theme_blur, SettingsTheme.MAX_BLUR, blur, true);
         apply.setOnClickListener(view -> {
-            if (view.isAttachedToWindow() && view.hasWindowFocus() && owns(ticket)) applyCustom();
+            if (view.isAttachedToWindow() && view.hasWindowFocus() && owns(ticket)
+                    && !reloadIfStale()) applyCustom();
         });
         if (phase == Phase.IMPORTING) text(R.string.settings_theme_loading);
         if (phase == Phase.APPLYING) text(R.string.settings_theme_saving);
@@ -179,62 +225,114 @@ final class SettingsThemePanel {
     }
 
     private void edit() {
-        if (defaultPrompt != null || phase != Phase.READY || saved == null || !owns(action)) return;
+        if (reloadIfStale() || !canChooseSavedTheme() || saved == null) return;
+        SettingsTheme.Read source = record;
+        SettingsTheme.Snapshot values = saved;
         editing = true;
-        color = saved.color;
-        opacity = saved.custom() ? saved.opacity : 151;
-        blur = saved.blur;
-        photo = saved.custom() ? saved.photo() : null;
-        original = rendered = savedPhoto;
+        color = values.color;
+        opacity = values.hasPhoto() ? values.opacity : 151;
+        blur = values.blur;
+        photo = null;
+        original = rendered = null;
         previewedRadius = 0;
-        render();
-        if (photo == null) choosePhoto(Phase.FIRST_PICK);
-        else requestBlur();
+        if (!values.hasPhoto()) {
+            render();
+            choosePhoto(Phase.FIRST_PICK);
+        } else {
+            // A selector never decodes a private image. Open the exact still-owned
+            // stored copy only in response to Custom, never its historical URI.
+            phase = Phase.IMPORTING;
+            int ticket = ++action;
+            render();
+            work(ticket, () -> {
+                try {
+                    store.requireCurrent(source);
+                } catch (IOException changed) {
+                    return this::retireDraftAndReload;
+                }
+                byte[] bytes = values.photo();
+                Bitmap image = SettingsThemeImage.open(bytes);
+                try {
+                    store.requireCurrent(source);
+                } catch (IOException changed) {
+                    return this::retireDraftAndReload;
+                }
+                return () -> {
+                    if (!store.publish(source, () -> {
+                        photo = bytes;
+                        original = rendered = image;
+                        phase = Phase.READY;
+                        render();
+                        requestBlur();
+                    })) retireDraftAndReload();
+                };
+            }, R.string.settings_theme_image_failed);
+        }
+    }
+
+    private boolean canChooseSavedTheme() {
+        return foreground && !editing && savedThemePrompt == null && phase == Phase.READY
+                && record != null && owns(action);
     }
 
     private void selectDefault() {
-        if (editing || defaultPrompt != null || phase != Phase.READY || saved == null
-                || !saved.custom() || !owns(action)) return;
+        if (!reloadIfStale() && canChooseSavedTheme() && saved != null && saved.custom()) {
+            confirmSavedTheme(R.string.settings_theme_default_confirm, R.string.settings_theme_apply,
+                    saved.useDefault());
+        }
+    }
+
+    private void forgetSavedTheme() {
+        if (!reloadIfStale() && canChooseSavedTheme() && record.canForget()) {
+            confirmSavedTheme(R.string.settings_theme_forget_confirm, R.string.settings_theme_remove,
+                    SettingsTheme.Snapshot.defaults());
+        }
+    }
+
+    private void confirmSavedTheme(int message, int positive, SettingsTheme.Snapshot desired) {
         int question = ++action;
         AlertDialog prompt = new AlertDialog.Builder(owner)
-                .setMessage(R.string.settings_theme_default_confirm)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.settings_theme_apply, null).create();
-        defaultPrompt = prompt;
+                .setMessage(message).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(positive, null).create();
+        savedThemePrompt = prompt;
         prompt.setOnDismissListener(dialog -> {
-            if (defaultPrompt == dialog) {
-                defaultPrompt = null;
+            if (savedThemePrompt == dialog) {
+                savedThemePrompt = null;
                 action++;
             }
         });
         try {
             prompt.show();
-            if (defaultPrompt != prompt || !prompt.isShowing()) return;
+            if (savedThemePrompt != prompt || !prompt.isShowing()) return;
             prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-                if (!ownsDefaultAction(prompt, question, view)) return;
-                defaultPrompt = null;
+                if (!ownsSavedThemeAction(prompt, question, view)) return;
+                savedThemePrompt = null;
                 prompt.dismiss();
-                commit(SettingsTheme.Snapshot.defaults(), null);
+                commit(desired);
             });
             prompt.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(view -> {
-                if (!ownsDefaultAction(prompt, question, view)) return;
-                // AlertController's standard Cancel posts dismissal. Revoke this question now.
-                defaultPrompt = null;
-                action++;
-                prompt.dismiss();
+                if (ownsSavedThemeAction(prompt, question, view)) retireSavedThemePrompt();
             });
         } catch (RuntimeException unavailable) {
-            if (defaultPrompt == prompt) {
-                defaultPrompt = null;
-                action++;
-                if (prompt.isShowing()) prompt.dismiss();
-                toast(R.string.settings_theme_apply_failed);
+            if (savedThemePrompt == prompt) {
+                retireSavedThemePrompt();
+                toast(desired.hasPhoto() ? R.string.settings_theme_apply_failed
+                        : R.string.settings_theme_forget_failed);
             }
         }
     }
 
-    private boolean ownsDefaultAction(AlertDialog prompt, int question, View view) {
-        return defaultPrompt == prompt && prompt.isShowing() && owns(question)
+    private void retireSavedThemePrompt() {
+        AlertDialog prompt = savedThemePrompt;
+        if (prompt == null) return;
+        // Revoke before AlertController's posted dismiss callback.
+        savedThemePrompt = null;
+        action++;
+        if (prompt.isShowing()) prompt.dismiss();
+    }
+
+    private boolean ownsSavedThemeAction(AlertDialog prompt, int question, View view) {
+        return foreground && !reloadIfStale() && savedThemePrompt == prompt && prompt.isShowing() && owns(question)
                 && view.isEnabled() && view.isAttachedToWindow()
                 && view.isShown() && view.hasWindowFocus();
     }
@@ -260,7 +358,7 @@ final class SettingsThemePanel {
 
     void onPhotoResult(int result, Intent data) {
         boolean initial = phase == Phase.FIRST_PICK;
-        if (!editing || (!initial && phase != Phase.PICKING) || !owns(action)) return;
+        if (reloadIfStale() || !editing || (!initial && phase != Phase.PICKING) || !owns(action)) return;
         if (result != Activity.RESULT_OK) {
             if (initial) back(); // L3: leave a newly opened editor with no background.
             else {
@@ -293,7 +391,7 @@ final class SettingsThemePanel {
     }
 
     private void takeAlbumPhoto(int albumTicket, List<Uri> chosen) {
-        if (album == null || !foreground || !owns(albumTicket) || phase != Phase.ALBUM) return;
+        if (reloadIfStale() || album == null || !foreground || !owns(albumTicket) || phase != Phase.ALBUM) return;
         if (chosen.size() != 1 || !PhotoAlbumInfo.granted(owner, chosen.get(0))) {
             album.resume();
             return;
@@ -320,7 +418,7 @@ final class SettingsThemePanel {
         }
         Bitmap result = decoded;
         main.post(() -> {
-            if (photoRead != read || !owns(ticket)) return;
+            if (photoRead != read || !owns(ticket) || reloadIfStale()) return;
             photoRead = null;
             if (result != null && foreground && PhotoAlbumInfo.granted(owner, uri)) framePhoto(ticket, result);
             else {
@@ -345,6 +443,8 @@ final class SettingsThemePanel {
 
     void setForeground(boolean active) {
         foreground = active;
+        if (active) reloadIfStale();
+        else retireSavedThemePrompt();
         if (album != null) album.setOwnerForeground(active);
         if (!active && photoRead != null) {
             retirePhotoRead();
@@ -403,28 +503,50 @@ final class SettingsThemePanel {
 
     private void applyCustom() {
         if (!canApply()) return;
-        commit(SettingsTheme.Snapshot.custom(color, opacity, blur, photo), original);
+        commit(SettingsTheme.Snapshot.custom(color, opacity, blur, photo));
     }
 
-    private void commit(SettingsTheme.Snapshot desired, Bitmap pixels) {
-        if (phase != Phase.READY || saved == null || !owns(action)) return;
-        SettingsTheme.Snapshot expected = saved;
+    private void commit(SettingsTheme.Snapshot desired) {
+        if (phase != Phase.READY || record == null || !owns(action) || reloadIfStale()) return;
+        SettingsTheme.Read expected = record;
+        boolean forget = !desired.hasPhoto();
+        boolean editingDraft = editing;
+        int error = forget ? R.string.settings_theme_forget_failed : R.string.settings_theme_apply_failed;
         phase = Phase.APPLYING;
         int ticket = ++action;
         render();
         work(ticket, () -> {
-            store.apply(expected, desired);
+            SettingsTheme.Read written;
+            try {
+                written = store.apply(expected, desired, forget);
+            } catch (IOException failure) {
+                if (editingDraft) {
+                    // An ordinary I/O failure preserves a still-current editor draft,
+                    // but one based on a replaced record must not be offered again.
+                    try {
+                        store.requireCurrent(expected);
+                    } catch (IOException changed) {
+                        return () -> reloadAfterFailedSave(error);
+                    }
+                    throw failure;
+                }
+                return () -> reloadAfterFailedSave(error);
+            }
             return () -> {
-                saved = desired;
-                savedPhoto = pixels;
-                phase = Phase.READY;
-                editing = false;
-                photo = null;
-                original = rendered = null;
-                render();
-                repaintShell.run();
+                if (!store.publish(written, () -> {
+                    editing = false;
+                    photo = null;
+                    original = rendered = null;
+                    repaintShell.run(); // Retire the previous paint before the selector acknowledges.
+                    showRecord(written);
+                })) retireDraftAndReload();
             };
-        }, R.string.settings_theme_apply_failed);
+        }, error);
+    }
+
+    private void reloadAfterFailedSave(int error) {
+        retireDraftAndReload();
+        toast(error);
     }
 
     private void slider(int name, int max, int progress, boolean fuzzy) {
@@ -466,7 +588,7 @@ final class SettingsThemePanel {
             try {
                 Bitmap result = SettingsThemeImage.blur(input, radius);
                 main.post(() -> {
-                    if (owns(ticket) && editing && revision == previewVersion) {
+                    if (owns(ticket) && !reloadIfStale() && editing && revision == previewVersion) {
                         rendered = result;
                         previewedRadius = radius;
                         drawPreview();
@@ -475,7 +597,7 @@ final class SettingsThemePanel {
                 });
             } catch (RuntimeException | OutOfMemoryError unavailable) {
                 main.post(() -> {
-                    if (owns(ticket) && editing && revision == previewVersion) {
+                    if (owns(ticket) && !reloadIfStale() && editing && revision == previewVersion) {
                         // Keep the last effective preview, including its matching draft value.
                         blur = previewedRadius * 10;
                         render();
@@ -497,8 +619,10 @@ final class SettingsThemePanel {
 
     private void drawPreview() {
         if (preview == null) return;
-        preview.setBackground(SettingsThemeImage.paper(rendered, opacity, false));
-        accent.setBackgroundColor(color < 0 ? 0xffeaeaea : SettingsTheme.color(color));
+        if (!store.publish(record, () -> {
+            preview.setBackground(SettingsThemeImage.paper(rendered, opacity, false));
+            accent.setBackgroundColor(color < 0 ? 0xffeaeaea : SettingsTheme.color(color));
+        })) reloadIfStale();
     }
 
     private interface Operation { Runnable run() throws IOException; }
@@ -511,7 +635,11 @@ final class SettingsThemePanel {
             } catch (IOException | RuntimeException | OutOfMemoryError failure) {
                 main.post(() -> {
                     if (!owns(ticket)) return;
-                    phase = saved == null ? Phase.UNAVAILABLE : Phase.READY;
+                    if (reloadIfStale()) {
+                        toast(error);
+                        return;
+                    }
+                    phase = record == null ? Phase.UNAVAILABLE : Phase.READY;
                     render();
                     toast(error);
                     if (error == R.string.settings_theme_image_failed && previewedRadius != blur / 10) {
@@ -538,7 +666,10 @@ final class SettingsThemePanel {
         Button button = new Button(owner);
         button.setText(id);
         button.setEnabled(enabled);
-        button.setOnClickListener(view -> action.run());
+        button.setOnClickListener(view -> {
+            if (view.isEnabled() && view.isAttachedToWindow() && view.isShown()
+                    && view.hasWindowFocus()) action.run();
+        });
         content.addView(button);
         return button;
     }

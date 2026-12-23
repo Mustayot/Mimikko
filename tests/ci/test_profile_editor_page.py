@@ -31,8 +31,15 @@ class ProfileEditorPageTest(unittest.TestCase):
         self.assertEqual("1", scroll.get(A + "layout_weight"))
         for target in ("launcher_info_back", "launcher_info_save"):
             self.assertIsNotNone(bar.find(f".//*[@{A}id='@+id/{target}']"))
-        for name in ("launcher_info_name_row", "launcher_info_career", "launcher_info_birthday"):
+        for name in ("launcher_info_name_row", "launcher_info_career", "launcher_info_birthday",
+                     "launcher_info_region", "launcher_info_gender"):
             self.assertIsNotNone(scroll.find(f".//*[@{A}id='@+id/{name}']"))
+        identifiers = [child.get(A + "id") for child in scroll.find("LinearLayout")]
+        self.assertEqual([name for name in identifiers if name and name in
+                          ("@+id/launcher_info_gender", "@+id/launcher_info_region",
+                           "@+id/launcher_info_career", "@+id/launcher_info_birthday")],
+                         ["@+id/launcher_info_gender", "@+id/launcher_info_region",
+                          "@+id/launcher_info_career", "@+id/launcher_info_birthday"])
         source = SRC.read_text()
         self.assertIn("super(context, R.style.ClassicAssistantPage);", source)
         self.assertIn("setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)", source)

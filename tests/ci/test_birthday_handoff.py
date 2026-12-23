@@ -26,7 +26,13 @@ class BirthdayHandoffTest(unittest.TestCase):
             "$INFO": section("LauncherInfo", "final class LauncherInfo"),
             "$FIELDS": section("LauncherInfoEditor", "private GuidePresenter.Career role;", "public static void attach"),
             "$RESTORE": section("LauncherInfoEditor", "public static LauncherInfoEditor open(", "private LauncherInfoEditor("),
+            "$IDENTITY": section("LauncherInfoEditor", "private int displayedGender()", "private void chooseRole()"),
+            "$CONTROL": section("LauncherInfoEditor", "private void bindIdentityRows()", "private void bindPageActions()")
+                    + section("LauncherInfoEditor", "private boolean acceptsPageAction", "protected void onStop()")
+                            .replace("@Override ", "")
+                    + section("LauncherInfoEditor", "private void back()", "private String[] roles()"),
             "$MODAL": section("LauncherInfoEditor", "private void chooseRole()", "private void save()"),
+            "$SAVE": section("LauncherInfoEditor", "private void save()").rsplit("}", 1)[0],
             "$ADVANCE": section("FirstRun", "private void advance()", "private void showPage("),
             "$INLINE": section("FirstRun", "private BirthdayPicker datePicker(", "private void styleField("),
         }

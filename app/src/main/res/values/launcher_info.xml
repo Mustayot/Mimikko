@@ -10,4 +10,11 @@
     <string name="launcher_info_stale">Launcher info changed. Reopen it to see the latest values.</string>
     <string name="launcher_info_failed">Could not save. Check your details and try again.</string>
     <string name="launcher_info_uncertain">The save could not be verified. Check your launcher info after restarting.</string>
+    <string name="launcher_info_region">Region: %1$s</string>
+    <string name="launcher_info_gender">Gender: %1$s</string>
+    <string name="launcher_info_unset">Not set</string>
+    <string name="launcher_info_gender_male">Male</string>
+    <string name="launcher_info_gender_female">Female</string>
+    <string name="launcher_info_choose_gender">Select gender</string>
+    <string name="launcher_info_choose_region">Select city</string>
 </resources>

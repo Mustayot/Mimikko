@@ -236,6 +236,10 @@ public final class ServiceCards {
         }
     }
 
+    public void setWardrobe(ClassicWardrobeEntry next) {
+        if (!disposed) service.setWardrobe(next);
+    }
+
     public void dispose() {
         disposed = true;
         weatherSettings.dispose();

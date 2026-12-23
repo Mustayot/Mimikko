@@ -4,7 +4,57 @@ import android.view.MotionEvent;
 import android.view.View;
 
 final class LauncherCompanionRegistrationProbe {
-    static class HomePages { static final long COMPANION = 1; }
+    static class HomePages { static final long COMPANION = 0; }
+
+    static class OptionalCompanionStore {
+        static State current = new State(0, true);
+        static boolean block;
+        enum Change { APPLIED, STALE, BLOCKED }
+        static final class State {
+            final int revision;
+            final boolean present;
+            State(int revision, boolean present) { this.revision = revision; this.present = present; }
+            boolean sameAs(State other) {
+                return other != null && revision == other.revision && present == other.present;
+            }
+        }
+        static State read(LauncherCompanionRegistrationProbe owner) { return current; }
+        static Change change(LauncherCompanionRegistrationProbe owner, State expected, boolean present) {
+            if (block) return Change.BLOCKED;
+            if (!expected.sameAs(current)) return Change.STALE;
+            current = new State(current.revision + 1, present);
+            return Change.APPLIED;
+        }
+    }
+
+    static class HomeServices {
+        HomeCompanion role;
+        int disposeCount;
+        static class Controls { final View settings = null, fixtures = null; }
+        HomeServices(LauncherCompanionRegistrationProbe owner, Workspace workspace) {}
+        Controls prepareRoleControls() { return new Controls(); }
+        void attachRole(Controls controls, HomeCompanion role) { this.role = role; }
+        void clearRole() { role = null; }
+        void dispose() { disposeCount++; clearRole(); }
+    }
+
+    static class Header {
+        Runnable action;
+        void setCompanionAction(int label, Runnable action) { this.action = action; }
+    }
+
+    static class R {
+        static class string { static final int overview_companion_add = 1,
+                overview_companion_remove = 2, tool_unavailable = 3; }
+    }
+
+    static class Toast {
+        static final int LENGTH_SHORT = 1;
+        static Toast makeText(LauncherCompanionRegistrationProbe owner, int id, int length) {
+            return new Toast();
+        }
+        void show() {}
+    }
     static class HomeCompanion extends View {
         interface TouchRegistration {
             boolean set(HomeCompanion owner, WorkspaceInput input);
@@ -15,19 +65,29 @@ final class LauncherCompanionRegistrationProbe {
             void cancel() { cancelled++; }
         }
         final TouchRegistration registration;
-        HomeCompanion(LauncherCompanionRegistrationProbe owner) { this(owner, null); }
-        HomeCompanion(LauncherCompanionRegistrationProbe owner, TouchRegistration registration) {
+        boolean disposed;
+        HomeCompanion(LauncherCompanionRegistrationProbe owner) { this(owner, null, null, null); }
+        HomeCompanion(LauncherCompanionRegistrationProbe owner, TouchRegistration registration,
+                View settings, View fixtures) {
             super(null, 10, 20);
             this.registration = registration;
         }
         boolean isAttachedToWindow() { return getParent() != null; }
         void setResumed(boolean resumed) {}
+        void dispose() { disposed = true; }
     }
 
     static class Callbacks {
         void populateCustomContentContainer() { throw new AssertionError("unexpected extension"); }
     }
     final class Workspace {
+        boolean scrolling;
+        int pageIndex;
+        boolean isPageInTransition() { return scrolling; }
+        boolean isTouchActive() { return false; }
+        int getCurrentPage() { return pageIndex; }
+        int getNextPage() { return pageIndex; }
+        long getScreenIdForPageIndex(int page) { return page; }
         CellLayout getScreenWithId(long screenId) {
             return screenId == HomePages.COMPANION ? page : null;
         }
@@ -35,12 +95,21 @@ final class LauncherCompanionRegistrationProbe {
 
     Callbacks mLauncherCallbacks;
     HomeCompanion mHomeCompanion;
+    HomeServices mHomeServices;
+    OptionalCompanionStore.State mCompanionMembership;
+    final Header mOverviewHeader = new Header();
+    boolean overviewActive = true;
+    boolean canActivateOverviewHeader() { return overviewActive; }
     Workspace mWorkspace = new Workspace();
     final CellLayout page = new CellLayout();
     final WorkspaceCompanionTouch mCompanionTouch = new WorkspaceCompanionTouch();
     boolean mHomeResumed = true;
 
 $POPULATE
+$RECONCILE
+$RETIRE
+$ACTION
+$CHANGE
 $REGISTER
 
     void input(MotionEvent ev, boolean nativeHandled) {
@@ -50,7 +119,63 @@ $REGISTER
         if (ev.getX() != 40 || ev.recycled) throw new AssertionError("modified native event");
     }
 
+
+    private static void revisionAndNavigationGuards() {
+        OptionalCompanionStore.current = new OptionalCompanionStore.State(0,true);
+        LauncherCompanionRegistrationProbe l = new LauncherCompanionRegistrationProbe();
+        l.populateCustomContentContainer();
+        HomeCompanion original = l.mHomeCompanion;
+        HomeServices services = l.mHomeServices;
+        Runnable staleRemove = l.mOverviewHeader.action;
+        l.mWorkspace.scrolling = true;
+        staleRemove.run();
+        if(l.mHomeCompanion != original || OptionalCompanionStore.current.revision!=0)
+            throw new AssertionError("in-flight pager allowed membership write");
+        l.mWorkspace.scrolling = false;
+        l.mWorkspace.pageIndex = -1;
+        staleRemove.run();
+        if(l.mHomeCompanion != original || OptionalCompanionStore.current.revision!=0)
+            throw new AssertionError("Services wrote membership from a negative page");
+        l.mWorkspace.pageIndex = 3;
+        OptionalCompanionStore.current = new OptionalCompanionStore.State(1,true);
+        staleRemove.run();
+        HomeCompanion synchronizedRole = l.mHomeCompanion;
+        if(!original.disposed || synchronizedRole==original || services.role!=synchronizedRole ||
+           !OptionalCompanionStore.current.present || OptionalCompanionStore.current.revision!=1 ||
+           l.mWorkspace.pageIndex!=3)
+           throw new AssertionError("stale positive did not synchronize the committed membership without writing");
+        staleRemove.run();
+        if(l.mHomeCompanion!=synchronizedRole || OptionalCompanionStore.current.revision!=1)
+           throw new AssertionError("obsolete revision callback retired the replacement");
+        HomeCompanion.WorkspaceInput oldTouch = new HomeCompanion.WorkspaceInput();
+        if(!synchronizedRole.registration.set(synchronizedRole,oldTouch))
+           throw new AssertionError("expected exact mounted input");
+        Runnable remove=l.mOverviewHeader.action;
+        remove.run();
+        if(OptionalCompanionStore.current.present || OptionalCompanionStore.current.revision!=2 ||
+           !synchronizedRole.disposed || l.mHomeCompanion!=null || services.role!=null ||
+           l.mHomeServices!=services || services.disposeCount!=0)
+           throw new AssertionError("committed remove and independent Services diverged");
+        HomeCompanion.WorkspaceInput late = new HomeCompanion.WorkspaceInput();
+        boolean touched=synchronizedRole.registration.set(synchronizedRole,late);
+        if(touched||l.mCompanionTouch.hasObserver())throw new AssertionError("queued old appearance/geometry input acquired membership after remove");
+        Runnable add=l.mOverviewHeader.action;
+        add.run();
+        HomeCompanion fresh=l.mHomeCompanion;
+        if(!OptionalCompanionStore.current.present || OptionalCompanionStore.current.revision!=3 ||
+           fresh==null || fresh==synchronizedRole || services.role!=fresh || l.mWorkspace.pageIndex!=3)
+           throw new AssertionError("ordinary Add did not preserve selected workspace and exact Services");
+        if(synchronizedRole.registration.set(synchronizedRole,late)||!fresh.registration.set(fresh,late))
+           throw new AssertionError("old async handoff registered on replacement");
+        remove.run(); add.run();
+        if(l.mHomeCompanion!=fresh || OptionalCompanionStore.current.revision!=3)
+           throw new AssertionError("stale captured actions replayed");
+        System.out.println("Launcher revision reconciliation, navigation guards, and stale input PASS");
+        OptionalCompanionStore.current = new OptionalCompanionStore.State(0,true);
+    }
+
     public static void main(String[] ignored) {
+        revisionAndNavigationGuards();
         LauncherCompanionRegistrationProbe launcher = new LauncherCompanionRegistrationProbe();
         launcher.populateCustomContentContainer();
         HomeCompanion home = launcher.mHomeCompanion;
@@ -78,6 +203,48 @@ $REGISTER
         launcher.input(new MotionEvent(MotionEvent.ACTION_DOWN, 3, 3, 0, 1,
                 MotionEvent.TOOL_TYPE_FINGER, 40, 30), false);
         if (target.seen != 1) throw new AssertionError("occupied/unhandled down escaped native ownership");
-        System.out.println("Launcher exact registration glue: ordinary, current owner, clear, occupied and unhandled PASS");
+        HomeServices services = launcher.mHomeServices;
+        Runnable remove = launcher.mOverviewHeader.action;
+        OptionalCompanionStore.block = true;
+        remove.run();
+        if (home.disposed || !OptionalCompanionStore.current.present) {
+            throw new AssertionError("rollback retired current owner");
+        }
+        OptionalCompanionStore.block = false;
+        launcher.overviewActive = false;
+        remove.run();
+        if (home.disposed) throw new AssertionError("retired outside focus");
+        launcher.overviewActive = true;
+        remove.run();
+        if (!home.disposed || home.getParent() != null || launcher.mHomeCompanion != null
+                || OptionalCompanionStore.current.present || services != launcher.mHomeServices
+                || services.disposeCount != 0 || services.role != null
+                || launcher.mCompanionTouch.hasObserver() || launcher.page.ordinaryChildren != 2
+                || home.registration.set(home, target)) {
+            throw new AssertionError("removal damaged ordinary data, Services or old-owner isolation");
+        }
+        remove.run();
+        if (OptionalCompanionStore.current.revision != 1) throw new AssertionError("duplicate remove");
+        LauncherCompanionRegistrationProbe cold = new LauncherCompanionRegistrationProbe();
+        cold.populateCustomContentContainer();
+        if (cold.mHomeServices == null || cold.mHomeCompanion != null) {
+            throw new AssertionError("cold absent started a role or lost Services");
+        }
+        cold.mWorkspace.pageIndex = 2;
+        Runnable add = cold.mOverviewHeader.action;
+        add.run();
+        add.run();
+        HomeCompanion fresh = cold.mHomeCompanion;
+        if (fresh == null || fresh.disposed || fresh == home || cold.mHomeServices.role != fresh
+                || OptionalCompanionStore.current.revision != 2 || !OptionalCompanionStore.current.present
+                || cold.mWorkspace.pageIndex != 2 || cold.page.ordinaryChildren != 2
+                || cold.mCompanionTouch.hasObserver()) {
+            throw new AssertionError("re-add stole selected page, duplicated, or inherited a role callback");
+        }
+        launcher.retireOptionalCompanion();
+        if (fresh.getParent() != cold.page || !fresh.registration.set(fresh, target)) {
+            throw new AssertionError("retired old launcher interfered with new owner");
+        }
+        System.out.println("Launcher exact registration, remove / cold absent / re-add, rollback and stale-owner PASS");
     }
 }

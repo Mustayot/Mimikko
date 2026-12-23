@@ -61,9 +61,13 @@ final class DrawerBatchModesProbe {
     static final class AbstractFloatingView {
         static Object getTopOpenView(Home home) { return home.rival; }
     }
+    static final class OptionalCompanionStore {
+        record State(boolean present) {}
+    }
     static final class Home {
         final Workspace mWorkspace = new Workspace(this), workspace = mWorkspace;
-        final Companion mHomeCompanion = new Companion();
+        Companion mHomeCompanion = new Companion();
+        OptionalCompanionStore.State mCompanionMembership = new OptionalCompanionStore.State(true);
         final Controller mAllAppsController = new Controller(),
                 mDragController = new Controller(), mAccessibilityDelegate = new Controller();
         boolean mHomeResumed = true, drawerVisible = true, workspaceLocked;
@@ -281,7 +285,17 @@ $BATCH
         app.home.current = HomePages.COMPANION;
         app.home.mHomeCompanion.parent = app.home.workspace.page;
         app.open(false);
-        check(!app.active(), "Screen id zero without its own companion underlay cannot place");
+        check(!app.active(), "A present Companion without its own underlay cannot place");
+        Companion original = app.home.mHomeCompanion;
+        app.home.mHomeCompanion = null;
+        app.home.mCompanionMembership = new OptionalCompanionStore.State(false);
+        check(app.home.drawerBatchScreen() == HomePages.COMPANION,
+                "Parked Companion leaves its exact structural screen available for ordinary placement");
+        app.home.workspace.aliasCurrentIndex = true;
+        check(app.home.drawerBatchScreen() < 0, "Parked structural screen still requires its exact pager child");
+        app.home.workspace.aliasCurrentIndex = false;
+        app.home.mCompanionMembership = new OptionalCompanionStore.State(true);
+        app.home.mHomeCompanion = original;
         app.home.mHomeCompanion.parent = app.home.workspace.companion;
         app.home.workspace.aliasCurrentIndex = true;
         app.open(true);

@@ -30,7 +30,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/service_grid_fixtures" />
-        <include layout="@layout/companion_settings" />
+        <FrameLayout
+            android:id="@+id/service_role_settings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
         <LinearLayout
             android:id="@+id/service_fixtures"
             android:layout_width="match_parent"
@@ -49,101 +52,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
-            <TextView
-                android:id="@+id/bird_settings"
+            <FrameLayout
+                android:id="@+id/service_role_fixture"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/bird_settings"
-                android:textColor="#45243D"
-                android:textSize="24sp" />
-            <TextView
-                android:id="@+id/bird_sleep"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginVertical="16dp"
-                android:text="@string/bird_help"
-                android:textColor="#513947"
-                android:textSize="16sp" />
-            <TextView
-                android:id="@+id/local_status"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="#45243D"
-                android:textSize="18sp" />
-            <Button
-                android:id="@+id/local_edit"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/local_edit" />
-            <Button
-                android:id="@+id/local_claim"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/local_no_reward" />
-            <Button
-                android:id="@+id/local_calendar"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/journal_title" />
-            <Button
-                android:id="@+id/local_catalog"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/local_catalog" />
-            <CheckBox
-                android:id="@+id/bird_owl"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:text="@string/bird_owl" />
-            <CheckBox
-                android:id="@+id/bird_cape"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:text="@string/bird_cape" />
-            <CheckBox
-                android:id="@+id/bird_teal"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:text="@string/fixture_alternate" />
-            <CheckBox
-                android:id="@+id/bird_hoot"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:text="@string/bird_hoot" />
-            <CheckBox
-                android:id="@+id/bird_mute"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:text="@string/bird_voice" />
-            <CheckBox
-                android:id="@+id/bird_touch_voice"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:text="@string/bird_touch_voice" />
-            <CheckBox
-                android:id="@+id/bird_missing_clip"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:text="@string/bird_missing_clip" />
-            <CheckBox
-                android:id="@+id/bird_omit"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:text="@string/bird_omit" />
-            <Button
-                android:id="@+id/bird_return"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/bird_return" />
+                android:layout_height="wrap_content" />
         </LinearLayout>
     </LinearLayout>
 </org.mimikko.launcher.assistant.ServiceScroll>

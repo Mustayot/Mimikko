@@ -194,6 +194,12 @@ public final class WorkspaceMenu {
         return floating != null && floating.hasProxyMenu();
     }
 
+    boolean hasHomeIntentOverlay() {
+        // Quick Menu and the Bottom Panel are dialogs, not native floating views.
+        return hasFloatingModeMenu() || (dialog instanceof HomeMenuDialog && dialog.isShowing())
+                || (bottomPage != null && bottomPage.isShowing());
+    }
+
     void retireFloatingModeMenu() {
         if (floating != null) floating.dismissProxyMenu();
     }

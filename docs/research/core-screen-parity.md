@@ -89,24 +89,45 @@ owners. A focused ordinary Workspace with no floating view and no active
 touch can instead move to the existing selected Home page. An external Home
 return keeps the original deferred Workspace and catalog/picker reset path.
 
-[Provisional] The native Home intent now preserves the currently viewed
-workspace page when its first job is closing Overview, Drawer or a floating
-folder. Another Home from an idle desktop may go to the saved default.
-The posted move requires the same focused, ordinary workspace and no
-new drawer/folder, touch or transition. Live or pending picker ownership and
-the existing native callback veto are retained. No settings write, raw
-legacy intent extra, new navigation route or change to Overview actions.
+The [customization presenter](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/c.java#L228-L237)
+asks the [showing gesture manager](../../archived/decoded/smali_classes3/def/ayi.smali#L450-L485)
+to close and consume Home before the inherited pager path. Its separate
+150 ms check passes a close-animation argument, not permission to retarget
+the pager. The [Bottom Panel's native return](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher.java#L634-L638)
+also closes the menu state before the ordinary Workspace return.
+
+[Provisional] The native Home intent preserves the current page when its
+first job is closing Overview, Drawer, a floating folder, an ordinary Old/New
+Quick Menu, or the separate Bottom Panel. The maintained Activity still
+delivers its native callbacks; Quick Menu and Bottom Panel are counted
+from their current showing dialog, not from an old reference or the
+underlying window's focus alone. Another Home from an idle desktop may
+go to the saved default. The pager checks again after native callbacks
+and when its posted work runs, so a newly shown dialog also keeps its
+underlying page. Every MAIN delivery, including a modal-closing or
+external Home, retires any older queued page move and its transient
+resume suppression. The same newest receipt must still own both
+scheduling after native callbacks and the eventual move; unrelated
+intents do not replace the receipt. Existing drawer/folder, touch and
+transition checks, live or pending picker ownership, and the native
+callback veto are retained. No debounce, settings write, raw legacy
+intent extra, new navigation route or change to Overview actions.
 
 [Verified, host] The [actual callback probe](../../tests/analysis/run-home-intent-return-probe.py)
 uses the applied pinned Launcher with surface, intent and pager doubles.
 Previously first Home from Overview moved page 7 to saved-default page 4.
 The candidate keeps page 7, then moves to page 4 on a subsequent settled Home.
-Controls cover active/pending Drawer, folder, external and non-MAIN returns,
-touch, state transition and late owner replacement. **Installed Android and
-paired 2.7.6 NOT_RUN**. On a disposable device, set a different default Home,
-visit an ordinary page and repeat the Home action from Overview, a populated
-Drawer and an open folder, then after returning from a test activity.
-Compare page/selection and view closure separately.
+Controls cover active/pending Drawer, folder, external and non-MAIN
+returns, touch, state transition and late owner replacement. The same
+probe executes the maintained dialog owner and dismissal methods. The
+preceding source snapped underneath both showing dialogs. The maintained
+one preserves the page, honors the next deliberate Home, ignores hidden
+retired references and blocks a queued snap under a newly shown owner.
+Standalone Home CI runs the probe on its pinned applied source. **Installed
+Android and paired 2.7.6 NOT_RUN**. On a disposable device with a different
+saved default, compare the first and subsequent Home from Overview, a
+populated Drawer, a Folder, each Quick Menu and the Bottom Panel, then
+repeat after returning from a test activity.
 
 ### P3.remove automatic empty-page pruning
 

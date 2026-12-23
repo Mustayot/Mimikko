@@ -6,7 +6,9 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.function.BooleanSupplier;
 
@@ -29,6 +31,8 @@ public final class ClassicPerformerTest {
     private boolean touch = true;
     private boolean shakeVoice = true;
     private boolean powerVoice = true;
+    private long regularPolicyDelay;
+    private Runnable duringRegularPolicy = () -> {};
     private boolean failBody;
     private LocalTime local = LocalTime.NOON;
     private final ClassicPerformer performer = new ClassicPerformer(
@@ -283,12 +287,128 @@ public final class ClassicPerformerTest {
         touch = false;
         assertTrue(performer.request("tap_face"));
         expect("resume", "stop", "idle:10:100", "l-idle:10", "b-idle:2000:70:10",
-                "stop", "l-tap_face_day:13", "b-tap_face_day:2000:70:13");
+                "l-tap_face_day:13", "b-tap_face_day:2000:70:13");
         screen.lost();
         assertFalse(window.getAsBoolean());
         touch = true;
         screen.present(displayed, () -> true);
         expect("stop");
+    }
+
+    @Test public void silentActionDoesNotExtendTheOlderAudibleDeadline() {
+        resumeVisible();
+        clock.advance(); // Idle starts at 10 and its own deadline is 110.
+        calls.clear();
+        touch = false;
+        assertTrue(performer.request("tap_face"));
+        expect("l-tap_face_day:13", "b-tap_face_day:2000:70:13");
+        Runnable originalEnd = clock.task;
+        clock.now = 30;
+        shakeVoice = false;
+        assertTrue(performer.shake());
+        assertSame(originalEnd, clock.task);
+        expect("l-shake:30", "b-shake:2000:70:30");
+        clock.runAt(110);
+        expect("stop");
+        originalEnd.run();
+        expect();
+        clock.advance();
+        clock.advance();
+        assertTrue(calls.stream().anyMatch(line -> line.startsWith("idle:")));
+    }
+
+    @Test public void blockedOldPolicyReadStillSchedulesTheOriginalDeadline() {
+        resumeVisible();
+        clock.advance();
+        calls.clear();
+        touch = false;
+        regularPolicyDelay = 40; // Capture at 13, then old-source policy returns at 53.
+        assertTrue(performer.request("tap_face"));
+        assertEquals(53L, clock.now);
+        expect("l-tap_face_day:13", "b-tap_face_day:2000:70:13");
+        clock.runAt(110);
+        expect("stop");
+    }
+
+    @Test public void oldPolicyReturningAfterExpiryStopsWithoutASecondTimer() {
+        resumeVisible();
+        clock.advance();
+        calls.clear();
+        touch = false;
+        regularPolicyDelay = 110; // Old deadline 110, return at 123.
+        assertTrue(performer.request("tap_face"));
+        assertEquals(123L, clock.now);
+        expect("stop", "l-tap_face_day:13", "b-tap_face_day:2000:70:13");
+        // Only the successor's normal idle timer remains.
+        clock.runAt(233);
+        expect();
+    }
+
+    @Test public void aWindowLostDuringOldPolicyReadCannotKeepOrReplayTheLine() {
+        resumeVisible();
+        clock.advance();
+        calls.clear();
+        touch = false;
+        duringRegularPolicy = screen::lost;
+        assertTrue(performer.request("tap_face"));
+        expect("stop", "l-tap_face_day:13", "b-tap_face_day:2000:70:13");
+        screen.present(displayed, () -> true);
+        expect();
+    }
+
+    @Test public void newerAudibleOrderRetiresTheOldDeadlineWithoutInheritingIt() {
+        resumeVisible();
+        clock.advance();
+        calls.clear();
+        touch = false;
+        assertTrue(performer.request("tap_face"));
+        Runnable retired = clock.task;
+        clock.now = 30;
+        assertTrue(performer.shake());
+        expect("l-tap_face_day:13", "b-tap_face_day:2000:70:13",
+                "stop", "shake:30:100", "l-shake:30", "b-shake:2000:70:30");
+        retired.run();
+        expect();
+    }
+
+    @Test public void mutingACarriedVoiceUsesItsOwnSourceAndCannotReviveIt() {
+        resumeVisible();
+        assertTrue(performer.request("tap_face"));
+        calls.clear();
+        shakeVoice = false;
+        assertTrue(performer.shake());
+        expect("l-shake:13", "b-shake:2000:70:13");
+        Runnable retired = clock.task;
+        touch = false; // The old audio source, not the new silent order.
+        performer.voicePolicyChanged();
+        expect("stop");
+        touch = true;
+        performer.voicePolicyChanged();
+        retired.run();
+        expect();
+        screen.lost();
+        screen.present(displayed, () -> true);
+        expect("stop");
+    }
+
+    @Test public void refusingTheCarryTimerStopsTheOlderLineWithoutLosingTheBody() {
+        resumeVisible();
+        clock.advance();
+        calls.clear();
+        touch = false;
+        clock.refuseNext = true;
+        assertTrue(performer.request("tap_face"));
+        expect("stop", "l-tap_face_day:13", "b-tap_face_day:2000:70:13");
+    }
+
+    @Test public void aCarrySchedulerErrorRevokesOnlyOldSpeech() {
+        resumeVisible();
+        clock.advance();
+        calls.clear();
+        touch = false;
+        clock.throwNext = true;
+        assertTrue(performer.request("tap_face"));
+        expect("stop", "l-tap_face_day:13", "b-tap_face_day:2000:70:13");
     }
 
     @Test public void expiredOrderWhileWindowAbsentWaitsForReplacementBeforeIdling() {
@@ -423,6 +543,11 @@ public final class ClassicPerformerTest {
     }
 
     private boolean allowsVoice(ClassicPerformer.VoiceSource source) {
+        if (source == ClassicPerformer.VoiceSource.REGULAR) {
+            clock.now += regularPolicyDelay;
+            regularPolicyDelay = 0;
+            duringRegularPolicy.run();
+        }
         return !muted && (source != ClassicPerformer.VoiceSource.TOUCH || touch)
                 && (source != ClassicPerformer.VoiceSource.SHAKE || shakeVoice)
                 && (source != ClassicPerformer.VoiceSource.BATTERY || powerVoice);
@@ -439,26 +564,53 @@ public final class ClassicPerformerTest {
     }
 
     private static final class Clock implements ClassicSession.Timer {
+        private final Map<Runnable, long[]> pending = new LinkedHashMap<>();
         long now = 10;
-        long delay;
         Runnable task;
+        boolean refuseNext, throwNext;
 
         @Override public long now() { return now; }
         @Override public boolean schedule(Runnable action, long after) {
-            assertNull(task);
-            task = action;
-            delay = after;
+            if (throwNext) {
+                throwNext = false;
+                throw new IllegalStateException("scheduler unavailable");
+            }
+            if (refuseNext) {
+                refuseNext = false;
+                return false;
+            }
+            assertNull(pending.put(action, new long[]{now + after, after}));
+            next();
             return true;
         }
         @Override public void cancel(Runnable action) {
-            assertSame(action, task);
+            assertTrue(pending.remove(action) != null);
+            next();
+        }
+        private void next() {
             task = null;
+            long first = Long.MAX_VALUE;
+            for (Map.Entry<Runnable, long[]> entry : pending.entrySet()) {
+                if (entry.getValue()[0] < first) {
+                    first = entry.getValue()[0];
+                    task = entry.getKey();
+                }
+            }
+        }
+        private void fire() {
+            Runnable action = task;
+            pending.remove(action);
+            next();
+            action.run();
         }
         void advance() {
-            now += delay;
-            Runnable action = task;
-            task = null;
-            action.run();
+            now += pending.get(task)[1]; // Preserve existing relative-clock controls.
+            fire();
+        }
+        void runAt(long absolute) {
+            assertEquals(absolute, pending.get(task)[0]);
+            now = absolute;
+            fire();
         }
     }
 

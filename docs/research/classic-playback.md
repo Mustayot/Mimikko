@@ -15,7 +15,7 @@
 1. Off-thread, pass [ClassicPack](../../app/src/main/java/org/mimikko/launcher/companion/ClassicPack.java) a complete, trusted, read-only mapping of canonical keys to separately authorized local files. The upstream owner must verify provenance, integrity, hit definitions, profile, and model compatibility first. Android JsonReader reads only the four metadata documents above. No archive handling, loose-file discovery, content grant or automatic fallback. Discard the entire new selection on binding, decoding or resource-load failure.
 2. A separately qualified renderer must use that same pack to prepare the model, ordered textures, physics and hit geometry, implement [PreparedSurface](../../app/src/main/java/org/mimikko/launcher/companion/ClassicHomePlayback.java), and queue graphics operations on its own thread. Attach on the UI thread. On refusal, release the proposed surface; on success Home owns it. For every resume, publish [one immutable frame](../../app/src/main/java/org/mimikko/launcher/companion/ClassicFrame.java) at a time on that presentation, including ordered model-space regions and the exact [column-major GLES matrix](https://developer.android.com/reference/android/opengl/Matrix) for the displayed view. This adapter assumes a full-view viewport and model plane z=0. Publish null on resize, loss or non-touchable state. Pass view-local coordinates and the originating presentation on recognized taps or flicks. The inverse projection rejects singular, behind-camera and depth-clipped points. Delayed gestures and late frames cannot enter a later resume interval. A null lip key clears the prior mouth queue. No current provider, graphics load, transformation, gesture recognition or live swap is claimed.
 3. [ClassicPerformer](../../app/src/main/java/org/mimikko/launcher/companion/ClassicPerformer.java) drives one Home client. The [timing source](../../app/src/main/java/org/mimikko/launcher/companion/ClassicActionTiming.java) and its unit test are unchanged from [#124 at 2f87eda](https://github.com/Mustayot/Mimikko/pull/124/commits/2f87edab6ae070dd77a2bec05c73677b6c87b63b). Supply actual time bands, not inferred defaults. After resume or completion post one idle choice outside session dispatch. A new order or pause invalidates it. At night a wake request resets the 20-second sleep-idle delay. Apply master mute to all orders and the touch preference to tap requests.
-4. [ClassicVoice](../../app/src/main/java/org/mimikko/launcher/companion/ClassicVoice.java) prepares a local Ogg descriptor on one media looper. Pass the same elapsed start to motion and mouth, seek past preparation lag and drop expired starts. Stop on replacement, mute, focus loss or pause. Release each focus request on completion or interruption. Motion remains independent of speaker availability. These are provisional host choices, not measured device synchronization. See [MediaPlayer](https://developer.android.com/reference/android/media/MediaPlayer), [supported formats](https://developer.android.com/media/platform/supported-formats) and [audio focus](https://developer.android.com/media/optimize/audio-focus).
+4. [ClassicVoice](../../app/src/main/java/org/mimikko/launcher/companion/ClassicVoice.java) prepares a local Ogg descriptor on one media looper. Pass the same elapsed start to motion and mouth, seek past preparation lag and drop expired starts. Stop on audible replacement, mute, focus loss or pause. Release each focus request on completion or interruption. Motion remains independent of speaker availability. These are provisional host choices, not measured device synchronization. See [MediaPlayer](https://developer.android.com/reference/android/media/MediaPlayer), [supported formats](https://developer.android.com/media/platform/supported-formats) and [audio focus](https://developer.android.com/media/optimize/audio-focus).
 
 [Host tests](../../app/src/test/java/org/mimikko/launcher/companion/ClassicPerformerTest.java) use synthetic schedules, frame, output and clock: accepted-hit preemption, muted lip/body continuity, night wake, stale callbacks and release. [Projection cases](../../app/src/test/java/org/mimikko/launcher/companion/ClassicFrameTest.java) exercise a rotated non-square view, perspective division, clipped planes and geometry retained after the source matrix changes. Android loader, decoder, focus, visual presentation and official paired timing remain NOT_RUN locally. Check off-thread failure before attachment, slow prepare and seek, denial, stale completion during replacement, Home transitions and surface reconstruction on a qualified target.
 
@@ -108,6 +108,33 @@ interleave delayed confirmation with moving or absent synthetic face geometry, i
 confirmation queued ahead of frame delivery, and reject stale gestures and masked trials.
 This checks swap-to-input delivery, not what frame a physical compositor presented or whether
 an original motion/voice played. Android latency, paired 2.7.6 and real assets: NOT_RUN.
+
+## Silent actions during an audible line
+
+**PROVISIONAL #11 / C4–C8.** The [L3 role manager](../../reference/source/com/mimikko/live2d/view/a.java#L198-L212)
+routes each order's sound, lip and body separately. Its [sound helper](../../reference/source/com/mimikko/servant/utils/g.java#L718-L731)
+returns without a media command when the order is silent. A subsequent
+audible order instead reaches the [player reset](../../reference/source/def/SoundPlayer.java#L76-L93).
+A silent higher-priority tap, for example with touch voice off, must not
+cut off an older still-eligible regular line just because its body starts.
+
+The local foreground player can finish that older line on the same
+visible window, bounded by the older order's existing elapsed deadline,
+which subsequent silent actions cannot extend. The remaining interval
+is sampled after the old line's policy query returns; if that query
+runs past its deadline, the line is stopped immediately. A later audible
+order replaces it. Master mute, loss of the older line's source policy, focus,
+or the current window still end playback; the older line cannot follow a
+replacement texture once superseded. The silent action owns its own
+body, lip and idle timing, and can never be replayed as speech.
+
+[Performer host controls](../../app/src/test/java/org/mimikko/launcher/companion/ClassicPerformerTest.java)
+verify silence on recreation, the original cutoff with two successive
+silent actions, immediate replacement by newer speech, old-source policy
+revocation, permission reads that return before or after the cutoff,
+loss of a window during a policy read, and schedulers that refuse the cutoff. These are timed command
+traces; installed Android, audible output, original media and paired 2.7.6
+remain **NOT_RUN**.
 
 ## Ended speech on a replacement window
 

@@ -40,6 +40,8 @@ final class HomeShortcutEditor {
     private ShortcutPickerBack pickerBack;
     private AlertDialog settings;
     private ShortcutDraft<AppInfo> draft;
+    private final ShortcutPoolTransition transition = new ShortcutPoolTransition();
+    private boolean editorTouch, dropTransitionTouch;
     private boolean closed;
 
     HomeShortcutEditor(AlertDialog panel, FrameLayout container, HomeShortcutPool pool,
@@ -104,6 +106,8 @@ final class HomeShortcutEditor {
         panel.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(View.VISIBLE);
         panel.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> openSettings());
         Button done = panel.getButton(AlertDialog.BUTTON_POSITIVE);
+        done.setEnabled(true);
+        panel.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
         done.setText(android.R.string.ok);
         done.setOnClickListener(v -> exitEdit());
         pickerBack = ShortcutPickerBack.attach(panel, this::exitEdit);
@@ -114,12 +118,12 @@ final class HomeShortcutEditor {
 
     /** Start a blank-surface tap against this exact edit or draft visit. */
     Runnable captureBackdrop() {
-        if (closed || !panel.isShowing() || picker != null || settings != null) return null;
+        if (closed || transition.running() || !panel.isShowing() || picker != null || settings != null) return null;
         ShortcutDraft<AppInfo> offered = draft;
         int visit = backdropVisit;
         return () -> {
-            if (closed || visit != backdropVisit || draft != offered || !panel.isShowing()
-                    || picker != null || settings != null) return;
+            if (closed || transition.running() || visit != backdropVisit || draft != offered
+                    || !panel.isShowing() || picker != null || settings != null) return;
             if (offered == null) exitEdit();
             else finishDraft(offered, true);
         };
@@ -129,20 +133,34 @@ final class HomeShortcutEditor {
         if (active()) returned.run();
     }
 
-    void beforeTouch(MotionEvent event) {
+    boolean beforeTouch(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            editorTouch = true;
+            dropTransitionTouch = transition.running();
+        } else if (transition.running()) {
+            dropTransitionTouch = true;
+        }
+        if (dropTransitionTouch) {
+            afterTouch(event);
+            return true;
+        }
         if (active()) grid.onEditorTouch(event);
+        return false;
     }
 
     void afterTouch(MotionEvent event) {
         int action = event.getActionMasked();
-        if (!closed && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
-            grid.endEditorTouch();
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            editorTouch = dropTransitionTouch = false;
+            if (!closed) grid.endEditorTouch();
         }
     }
 
     void close() {
         if (closed) return;
         closed = true;
+        transition.cancel();
         grid.close();
         container.removeView(edit);
         if (choices != null) container.removeView(choices);
@@ -159,7 +177,8 @@ final class HomeShortcutEditor {
     }
 
     private boolean active() {
-        return !closed && panel.isShowing() && draft == null && picker == null && settings == null;
+        return !closed && !transition.running() && panel.isShowing()
+                && draft == null && picker == null && settings == null;
     }
 
     private void openSettings() {
@@ -285,7 +304,7 @@ final class HomeShortcutEditor {
     }
 
     private void openDraft(Item<AppInfo> item) {
-        if (!active()) return;
+        if (!active() || !windowFocused()) return;
         ShortcutDraft<AppInfo> offered = pool.draft(item);
         if (offered == null || offered.options.isEmpty()) {
             Toast.makeText(context, item == null ? R.string.desktop_new_menu_no_choices
@@ -295,14 +314,14 @@ final class HomeShortcutEditor {
         grid.endEditorTouch();
         backdropVisit++;
         draft = offered;
-        edit.setVisibility(View.GONE);
         TextView preview = new TextView(context);
         preview.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         updatePreview(preview, offered);
-        choices = new ShortcutChoiceGrid(context, pool, offered, preview, () -> {
-            if (!closed && draft == offered) updatePreview(preview, offered);
-        });
-        container.addView(choices, new FrameLayout.LayoutParams(-1, -1));
+        ShortcutChoiceGrid incoming = new ShortcutChoiceGrid(context, pool, offered, preview,
+                () -> ownsDraft(offered), () -> updatePreview(preview, offered));
+        choices = incoming;
+        incoming.setVisibility(View.INVISIBLE);
+        container.addView(incoming, new FrameLayout.LayoutParams(-1, -1));
         panel.setTitle(item == null ? context.getText(R.string.shortcut_pool_add)
                 : context.getString(R.string.shortcut_pool_replace_slot, pool.description(item)));
         panel.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(View.GONE);
@@ -311,7 +330,31 @@ final class HomeShortcutEditor {
         cancel.setOnClickListener(v -> finishDraft(offered, false));
         panel.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> finishDraft(offered, true));
         retirePickerBack();
-        pickerBack = ShortcutPickerBack.attach(panel, () -> finishDraft(offered, true));
+        pickerBack = ShortcutPickerBack.attach(panel, () -> ownsDraft(offered),
+                () -> finishDraft(offered, true));
+        blockTransitInput();
+        transition.swap(edit, incoming, true, () -> {
+            if (closed || draft != offered || choices != incoming) return;
+            cancel.setEnabled(true);
+            panel.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+            if (ownsDraft(offered) && !incoming.isInTouchMode()) cancel.requestFocus();
+        });
+    }
+
+    private boolean ownsDraft(ShortcutDraft<AppInfo> offered) {
+        return !closed && !transition.running() && draft == offered && panel.isShowing()
+                && choices != null && choices.isAttachedToWindow() && windowFocused();
+    }
+
+    private boolean windowFocused() {
+        return panel.getWindow() != null && panel.getWindow().getDecorView().hasWindowFocus();
+    }
+
+    private void blockTransitInput() {
+        if (editorTouch) dropTransitionTouch = true;
+        container.cancelPendingInputEvents();
+        panel.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        panel.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
     }
 
     private void showPicker(AlertDialog owner) {
@@ -342,8 +385,10 @@ final class HomeShortcutEditor {
     }
 
     private void finishDraft(ShortcutDraft<AppInfo> offered, boolean commit) {
-        if (closed || draft != offered || !panel.isShowing()) return;
+        if (!ownsDraft(offered)) return;
+        ShortcutChoiceGrid outgoing = choices;
         draft = null;
+        backdropVisit++;
         if (commit) {
             Item<AppInfo> result = offered.preview();
             ShortcutDraft.Result status = pool.finish(offered);
@@ -354,7 +399,13 @@ final class HomeShortcutEditor {
         } else {
             offered.cancel();
         }
-        showEdit();
+        retirePickerBack();
+        // Back is consumed while the old choice surface is retiring, not replayed in Edit.
+        pickerBack = ShortcutPickerBack.attach(panel, () -> false, this::exitEdit);
+        blockTransitInput();
+        transition.swap(outgoing, edit, false, () -> {
+            if (!closed && choices == outgoing) showEdit();
+        });
     }
 
     private void edited(HomeShortcutPool.Removal result) {

@@ -29,7 +29,11 @@ class ShortcutEditTipsTest(unittest.TestCase):
         editor = (SRC / "HomeShortcutEditor.java").read_text()
         self.assertIn('hideTip.setOnClickListener(this::dismissTip)', editor)
         self.assertIn('tipRow.setVisibility(!visible.isEmpty() && prefs.needsTip(HomeMenuPreferences.Tip.ARRANGE)', editor)
-        self.assertIn('edit.setVisibility(View.GONE);', method("HomeShortcutEditor", "private void openDraft("))
+        self.assertIn("transition.swap(edit, incoming, true",
+                      method("HomeShortcutEditor", "private void openDraft("))
+        turnover = (SRC / "ShortcutPoolTransition.java").read_text()
+        self.assertIn("rest(from, View.GONE)", turnover)
+        self.assertIn("arrive.addListener", turnover)
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_actual_normal_edit_and_dismiss_callbacks(self):
@@ -90,10 +94,15 @@ class EditTipsProbe {
         }
     }
     static class Motion { void cancel() {} }
+    static class Transit {
+        boolean unsettled;
+        boolean running() { return unsettled; }
+    }
     static class HomeShortcutEditor {
         final EditTipsProbe panel;
         final HomeMenuPreferences prefs;
         final View tipRow=new View();
+        final Transit transition=new Transit();
         Object draft, picker, settings;
         boolean closed;
         final Runnable backdrop=() -> {};
@@ -140,6 +149,7 @@ class EditTipsProbe {
         View source=new View();
         edit.draft="choice"; edit.dismissTip(source); edit.draft=null;
         edit.settings="child"; edit.dismissTip(source); edit.settings=null;
+        edit.transition.unsettled=true; edit.dismissTip(source); edit.transition.unsettled=false;
         source.focus=false; edit.dismissTip(source); source.focus=true;
         source.attached=false; edit.dismissTip(source); source.attached=true;
         check(store.writes==1 && edit.tipRow.visibility==View.VISIBLE, "foreign owner dismissed edit hint");

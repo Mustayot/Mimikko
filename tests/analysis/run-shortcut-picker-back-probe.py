@@ -8,7 +8,9 @@ HERE = Path(__file__).resolve().parent
 APP = HERE.parents[1] / "app/src/main/java/com/android/launcher3"
 EDITOR = (APP / "HomeShortcutEditor.java").read_text(encoding="utf-8")
 assert "setOnCancelListener" not in EDITOR, "a generic cancel must not commit an edited slot"
-assert "ShortcutPickerBack.attach(panel, () -> finishDraft(offered, true))" in EDITOR
+assert "ShortcutPickerBack.attach(panel, () -> ownsDraft(offered)," in EDITOR
+assert "transition.swap(edit, incoming, true" in EDITOR
+assert "transition.swap(outgoing, edit, false" in EDITOR
 assert ".setOnClickListener(v -> finishDraft(offered, true))" in EDITOR
 assert EDITOR.index("retirePickerBack();", EDITOR.index("void close(")) < EDITOR.index(
     "previous.dismiss();", EDITOR.index("void close("))
@@ -23,16 +25,18 @@ with tempfile.TemporaryDirectory(prefix="mimikko-shortcut-back-") as folder:
         file.write_text(source, encoding="utf-8")
         files[path] = file
     methods = []
-    for signature in ("void showEdit()", "void exitEdit()", "boolean active()", "void openDraft(",
-                      "void finishDraft(", "void retirePickerBack()", "void close()"):
-        start = EDITOR.index("    private " + signature if signature != "void close()" else "    " + signature)
+    for signature in ("private void showEdit()", "private void exitEdit()", "private boolean active()",
+                      "private void openDraft(", "private boolean ownsDraft(", "private boolean windowFocused()",
+                      "private void blockTransitInput(",
+                      "private void finishDraft(", "private void retirePickerBack()", "void close()",
+                      "boolean beforeTouch(", "void afterTouch(", "Runnable captureBackdrop()"):
+        start = EDITOR.index("    " + signature)
         methods.append(EDITOR[start:EDITOR.index("\n    }", start) + 6])
-    start = EDITOR.index("    Runnable captureBackdrop()")
-    methods.append(EDITOR[start:EDITOR.index("\n    }", start) + 6])
     inline = (HERE / "ShortcutInlineProbe.java.in").read_text().replace("$METHODS", "\n".join(methods))
     files["inline"] = root / "ShortcutInlineProbe.java"
     files["inline"].write_text(inline)
-    for name in ("ShortcutDraft", "ShortcutPresets", "ShortcutSelection", "ShortcutProjection"):
+    for name in ("ShortcutDraft", "ShortcutPresets", "ShortcutSelection", "ShortcutProjection",
+                 "ShortcutPoolTransition"):
         files[name] = APP / (name + ".java")
     subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", folder,
                     str(APP / "ShortcutPickerBack.java"), *map(str, files.values())], check=True)

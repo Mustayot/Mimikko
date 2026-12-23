@@ -67,7 +67,7 @@ public final class OldQuickMenuRevealProbe {
     private enum HomeMenuVersion { QUICK, SHORTCUT }
     private enum Decision { UP, DOWN, CAPTURE, NONE }
     private static final class HomeShortcutEditor {
-        void beforeTouch(MotionEvent event) {}
+        boolean beforeTouch(MotionEvent event) { return false; }
         void afterTouch(MotionEvent event) {}
     }
     private static final class Motion {

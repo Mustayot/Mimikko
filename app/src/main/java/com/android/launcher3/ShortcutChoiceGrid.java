@@ -11,13 +11,15 @@ import android.widget.TextView;
 
 import com.android.launcher3.ShortcutProjection.Item;
 
+import java.util.function.BooleanSupplier;
+
 /** The inline mode-3 pool. Selection only exchanges cells; the editor owns the return. */
 final class ShortcutChoiceGrid extends LinearLayout {
     private final HomeShortcutPool pool;
     private final ShortcutDraft<AppInfo> draft;
 
     ShortcutChoiceGrid(Context context, HomeShortcutPool pool, ShortcutDraft<AppInfo> draft,
-            TextView preview, Runnable changed) {
+            TextView preview, BooleanSupplier owns, Runnable changed) {
         super(context);
         this.pool = pool;
         this.draft = draft;
@@ -34,7 +36,7 @@ final class ShortcutChoiceGrid extends LinearLayout {
         ShortcutSpanGrid grid = new ShortcutSpanGrid(context);
         Cells cells = new Cells();
         grid.bindRows(cells, (view, index) -> {
-            if (!isShown() || index < 0 || index >= cells.getCount()) return false;
+            if (!owns.getAsBoolean() || !isShown() || index < 0 || index >= cells.getCount()) return false;
             Item<AppInfo> item = cells.getItem(index);
             if (view.getTag() != item || !draft.exchange(index, item)) return false;
             grid.refreshRows();

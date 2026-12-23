@@ -464,7 +464,7 @@ final class HomeMenuDialog extends AlertDialog {
         if (exchange != null) return super.dispatchTouchEvent(event);
         HomeShortcutEditor editing = editor;
         if (editing != null) {
-            editing.beforeTouch(event);
+            if (editing.beforeTouch(event)) return true;
             try {
                 return super.dispatchTouchEvent(event);
             } finally {

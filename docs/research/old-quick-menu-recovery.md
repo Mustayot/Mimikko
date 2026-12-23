@@ -53,7 +53,7 @@ the ordinary keyboard/accessibility action remain separate. Users can activate t
 explicit action without swiping. Back clears a revealed row; canceling the
 actual picker preserves the saved position, and selecting a visible allowed
 replacement changes exactly that slot. The maintained picker opens
-toward the logical end and preserves inherited focus and dialog ownership.
+toward the logical end and preserves inherited focus and slot ownership.
 The ordinary build keeps already visible installed icons or native fallbacks. The explicit local Classic profile now uses [the original Old catalog marks](#six-slot-catalog-faces-and-replacement-return). The static preview shares the row geometry without interactive content. Old is a solid dark surface, not a
 snapshot of the desktop. Touch browsing now follows the [replacement wheel](#old-replacement-wheel); the optional original marks do not restore the live desktop backdrop or pointer artwork.
 Swipe motion on Android remains untested. Native timing, keyboard/TalkBack and paired 2.7.6 are NOT_RUN.
@@ -113,6 +113,50 @@ probe covers exact replacement, stale candidates and reopen. On Android,
 open Replace for the first and last slots, fling across the boundary,
 cancel, replace, cold reopen and compare keyboard/TalkBack separately.
 Installed Android, native scroll physics and paired 2.7.6: **NOT_RUN**.
+
+## Same-window replacement and return
+
+[Verified, L3 static] The [i8 shell](../../archived/decoded/res/layout/i8.xml)
+places the pool in the same menu as the six-slot recycler.
+[QuickMenuContainer.a and akv](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/quickmenu/QuickMenuContainer.java)
+keep those rows, hide captions while editing and translate the side
+pool over 200 ms. Back retires the pool first, without leaving Old.
+
+[Provisional] Old → Replace binds the existing list and exact-slot
+selection to a logical-end side panel in the live menu, rather than a
+second Android dialog. The icons remain underneath, but the covered
+rows cannot receive input or keyboard/accessibility focus. Back,
+Cancel or the in-window scrim close just the replacement; a later Back
+still closes Old. A real outside touch delivered to the window follows
+Android's existing [close decision](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/view/Window.java),
+including coordinate release on newer Android and coordinate press in
+[older versions](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-8.1.0_r1/core/java/android/view/Window.java).
+While Replace owns the touch, only the pool closes; without a pool the same
+native path still cancels Old. An outer or retired stream cannot click the
+underlying rows or a subsequently opened pool. Opening Replace with the
+keyboard or accessibility also cancels any existing press on the still
+attached Old rows. Closing Replace does not restore that press; a fresh
+touch is required. Native teardown retires the panel immediately and an
+earlier exit callback cannot affect a newer panel. The side list
+fills the existing measured menu without resizing the six-row scene;
+changing that scene's size retires the anchored pool. Accepted wheel
+settles are still committed once per exact replacement and are not
+undone by Back; keyboard and accessibility still get the finite list.
+Opening and closing use the source 200 ms when animations are enabled.
+Narrow layouts, native accessibility controls and local colors are
+maintained adaptations. No catalog, persistence, output artwork, app
+launch or permission changes.
+
+The host runs the actual panel and extracted dialog methods with synthetic
+Android owners. It checks focus suppression/return, late retirement,
+reduced motion, empty pool and separate menu Back. Its native-window
+model covers standalone outside, legacy coordinate DOWN, newer
+coordinate UP, stale touch delivery, child cancellation before release,
+a held Old row across the non-touch Replace/Back round trip, and fresh
+scrim, row and no-pool input. The old route fails the same-window
+contract; the first inline implementation still closed the whole menu
+on standalone outside. Installed Android touch, size, focus and motion,
+and paired official 2.7.6 remain **NOT_RUN**.
 
 ## Six-slot catalog faces and replacement return
 

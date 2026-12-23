@@ -77,6 +77,7 @@ public final class OldQuickMenuRevealProbe {
     }
 
     private static final class OldWindow extends WindowDispatchPeer {
+        Object exchange;
         boolean closing, captured, oldTouchStream, dropOldTouch;
         HomeMenuVersion version = HomeMenuVersion.QUICK;
         HomeShortcutEditor editor;
@@ -85,6 +86,9 @@ public final class OldQuickMenuRevealProbe {
 
         private void closeFromSwipe(Decision result) { throw new AssertionError("unexpected global gesture"); }
 
+        // This probe exercises the no-pool row path. The inline probe runs
+        // actual native-outside routing and current replacement ownership.
+        private boolean dispatchReplaceOutside(MotionEvent event) { return false; }
 $WINDOW_METHODS
     }
 

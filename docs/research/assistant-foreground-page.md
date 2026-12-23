@@ -7,6 +7,39 @@
 - [ServantPageActivity](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java) mounts its own view into [bl](../../archived/decoded/res/layout/bl.xml), sets view type 1 and owns its resume, pause and release. The existing Assistant, Bangumi, Roster and Exit actions stay outside and above that scene. The four activity animations resolve to [open enter](../../archived/decoded/res/anim/am.xml), [open exit](../../archived/decoded/res/anim/an.xml), [close enter](../../archived/decoded/res/anim/ak.xml) and [close exit](../../archived/decoded/res/anim/al.xml). They are 280 ms fades with cubic deceleration on the top opening scene and cubic acceleration on its top leaving scene.
 - [Live2dManager.Zl](../../reference/source/com/mimikko/live2d/view/a.java) maps view type 1 to the distinct matrix index 1. [ServantManager.Zk](../../reference/source/def/ServantManager.java) passes that index into [ServantResolver.B](../../reference/source/com/mimikko/mimikkoui/servant_library/utils/c.java); [ServantProvider](../../reference/source/com/mimikko/servant/provider/ServantProvider.java) reads `getViewMatrix1`, not the Home matrix. When no slot-1 matrix is present, [ServantKeys.cOs](../../reference/source/def/ServantKeys.java) is scale 1.5 on both axes and translation (0, −0.75).
 
+## System wallpaper behind the Assistant stage
+
+**PROVISIONAL #11/#33, M266 → M128.** The [L3 manifest](../../archived/decoded/AndroidManifest.xml)
+assigns `ServantPageActivity` the [theme `ht`](../../archived/decoded/res/values/styles.xml),
+which requests the system wallpaper behind a transparent window background.
+The existing open/close animations and tab layering remain unchanged.
+This establishes the L3 window request, not the wallpaper that appeared
+on an official 2.7.6 device.
+
+The ordinary M128 window now asks Android to composite the current system
+wallpaper behind its transparent stage on API 34 and later. The
+[Android window flag](https://developer.android.com/reference/android/view/WindowManager.LayoutParams#FLAG_SHOW_WALLPAPER)
+can also send touches to an installed live wallpaper. This page sets and
+checks the [public input opt-out](https://developer.android.com/reference/android/view/WindowManager.LayoutParams#setWallpaperTouchEventsEnabled(boolean))
+before publishing the wallpaper flag in the same window attributes.
+Earlier releases have no public input opt-out; the existing opaque page
+and all four controls remain there. The same fallback applies if the window
+or local input setting is unavailable. The app does not query the wallpaper
+provider, read pixels or identifiers, set a wallpaper, add permissions, or
+send any touch event to a separate window itself.
+
+Wallpaper composition does not qualify a figure. The same unavailable hint
+remains when no current role draws, with a light backing that keeps it
+readable over the wallpaper. Showing that hint or a real held frame does not
+change input eligibility, and the four existing routes are unaffected.
+
+[Host controls](../../tests/ci/test_floating_assistant_entry.py) run the actual
+native Activity against window doubles and compare the donor theme. They check
+the API boundary, attribute ordering, input opt-out refusal, no-window
+fallback, missing renderer, and ordinary routes. Actual wallpaper pixels,
+wallpaper-engine input isolation, navigation transitions and paired official
+2.7.6 remain **NOT_RUN**.
+
 ## Maintained ownership
 
 Only a currently presented, already qualified original Home binding can offer an opaque process-local token through the existing explicit floating-button path. The page never prepares a source, looks up an asset by path, borrows the Home view, writes Home placement, reopens saved content, touches system overlays, or substitutes a fixture. Its scoped role and voice actions use the same qualified selection transaction as Home. A current token grants a separate view under the four tabs; only its own held window proof retires the unavailable message. The renderer requires attached, started, resumed, focused and still-current ownership. Pause, background, finish or detach retires action and frame authority, hides the view, pauses/releases playback, then removes it. Returning from a child on the same current visit creates a fresh surface. A stale readiness snapshot, unsupported provider, missing frame or backend failure never promotes or invalidates the Home attachment.

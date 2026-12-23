@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Build;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.Toast;
 
 import com.android.launcher3.R;
@@ -71,7 +72,53 @@ public final class FloatingAssistantPageProbe {
         check(task.pages.isEmpty(), "Exit left a hidden duplicate page");
     }
 
+    private static void wallpaperOnSupportedWindow(int api) {
+        Build.VERSION.SDK_INT = api;
+        ServantProxyActivity unsupported = new ServantProxyActivity();
+        unsupported.onCreate(null);
+        WindowManager.LayoutParams attributes = unsupported.window.getAttributes();
+        check((attributes.flags & WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER) != 0,
+                "supported M128 window did not request system wallpaper");
+        check((attributes.flags & 0x00800000) != 0 && !attributes.areWallpaperTouchEventsEnabled()
+                && unsupported.window.updates == 1,
+                "system wallpaper altered other flags or could receive page input");
+        check(unsupported.window.background == android.R.color.transparent
+                && unsupported.findViewById(R.id.floating_assistant_unavailable).shown
+                && unsupported.findViewById(R.id.floating_assistant_unavailable).background != 0,
+                "wallpaper was not visible behind a readable missing-renderer hint");
+    }
+
+    private static void wallpaperFallbacks() {
+        Build.VERSION.SDK_INT = 34;
+        WindowManager.LayoutParams.acceptsTouchOptOut = false;
+        ServantProxyActivity rejected = new ServantProxyActivity();
+        rejected.onCreate(null);
+        WindowManager.LayoutParams.acceptsTouchOptOut = true;
+        check(rejected.window.updates == 0 && rejected.window.background == 0
+                && rejected.findViewById(R.id.floating_assistant_unavailable).background == 0,
+                "unconfirmed input isolation did not keep the stock page");
+        ServantProxyActivity missing = new ServantProxyActivity();
+        missing.missingWindow = true;
+        missing.onCreate(null);
+        check(missing.window.updates == 0 && missing.layout == R.layout.floating_assistant_page,
+                "missing window capability blocked local navigation");
+
+        for (int api : new int[] {27, 33}) {
+            Build.VERSION.SDK_INT = api;
+            ServantProxyActivity legacy = new ServantProxyActivity();
+            legacy.onCreate(null);
+            check(legacy.window.updates == 0 && legacy.window.background == 0
+                    && legacy.findViewById(R.id.floating_assistant_unavailable).background == 0
+                    && legacy.findViewById(R.id.floating_assistant_unavailable).shown,
+                    "pre-34 M128 did not keep the stock missing-renderer page");
+        }
+        Build.VERSION.SDK_INT = 35;
+    }
+
     public static void main(String[] args) {
+        wallpaperOnSupportedWindow(34);
+        wallpaperOnSupportedWindow(35);
+        wallpaperFallbacks();
         Activity home = new Activity();
         ServantProxyActivity.open(home);
         check(home.launched.target == ServantProxyActivity.class, "not the exact local page");

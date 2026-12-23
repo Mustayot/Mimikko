@@ -220,8 +220,65 @@ final class ClassicHomeReturnOrderProbe {
         System.out.println("M128 night actions: wake, mute, retired input, missing row, resume bounds and day reset passed");
     }
 
+    private static final class Pack {
+        // CLASSIC_PACK_TIMING
+    }
+
+    private static void nighttimeAcrossTheSameExactPack() {
+        LocalTime late = LocalTime.of(23, 30);
+        List<ClassicActionTiming.Band> bands = Collections.emptyList();
+        Pack pack = new Pack();
+        NightPage home = new NightPage(pack.actionTiming(bands, true), late, 2_000, true);
+        home.show();
+        require(home.body.equals(Collections.singletonList("sleeping")), "first Home entry skipped sleeping");
+        home.retire();
+
+        NightPage assistant = new NightPage(pack.actionTiming(bands, true), late, 22_000, true);
+        assistant.show();
+        require(assistant.body.equals(Collections.singletonList("sleep_idle")), "same pack restarted on M128 entry");
+        assistant.clock.now = 30_000;
+        require(assistant.tapFace() && assistant.voice.equals(Collections.singletonList("sleep_idle")),
+                "live M128 wake did not share the observation without speaking touch audio");
+        ClassicGesture.Hit retiredHit = assistant.faceHit();
+        Runnable retiredTimer = assistant.clock.task;
+        assistant.retire();
+        assistant.clock.now = 40_000;
+        require(!assistant.performer.hit(retiredHit), "retired M128 view mutated shared history");
+        retiredTimer.run();
+
+        NightPage homeBeforeBoundary = new NightPage(pack.actionTiming(bands, true), late, 49_999, true);
+        homeBeforeBoundary.show();
+        require(homeBeforeBoundary.body.equals(Collections.singletonList("sleeping")),
+                "Home did not honor the preceding M128 wake");
+        homeBeforeBoundary.retire();
+        NightPage homeAtBoundary = new NightPage(pack.actionTiming(bands, true), late, 50_000, true);
+        homeAtBoundary.show();
+        require(homeAtBoundary.body.equals(Collections.singletonList("sleep_idle")),
+                "boundary moved or retired M128 changed the clock");
+        homeAtBoundary.retire();
+
+        NightPage unqualified = new NightPage(pack.actionTiming(bands, false), late, 55_000, true);
+        unqualified.show();
+        require(unqualified.body.equals(Collections.singletonList("sleeping")),
+                "non-L3 fixture reused the exact original pack clock");
+        unqualified.retire();
+        NightPage replaced = new NightPage(new Pack().actionTiming(bands, true), late, 55_000, true);
+        replaced.show();
+        require(replaced.body.equals(Collections.singletonList("sleeping")), "another pack inherited the clock");
+        replaced.retire();
+        NightPage day = new NightPage(pack.actionTiming(bands, true), LocalTime.of(6, 0), 56_000, true);
+        day.show();
+        require(day.body.equals(Collections.singletonList("idle")), "daytime reset did not select ordinary idle");
+        day.retire();
+        NightPage later = new NightPage(pack.actionTiming(bands, true), late, 80_000, true);
+        later.show();
+        require(later.body.equals(Collections.singletonList("sleeping")), "daytime did not clear the same pack clock");
+        later.retire();
+    }
+
     public static void main(String[] args) {
         nighttimeWakeAndReturn();
+        nighttimeAcrossTheSameExactPack();
         ClassicHomeReturnOrderProbe returning = new ClassicHomeReturnOrderProbe(true, "morning_resume");
         returning.show();
         returning.clock.advance(); // Idle can be dequeued before the first actual texture update.

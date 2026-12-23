@@ -23,9 +23,6 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         ViewTreeObserver.OnPreDrawListener {
     private static final class Offer {
         final String token = UUID.randomUUID().toString();
-        // ServantControllerService.diI survives an individual renderer/client.
-        // Keep that clock within this admitted M128 offer, never across independent launches.
-        final ClassicActionTiming.NightHistory night = new ClassicActionTiming.NightHistory();
         ClassicReadiness.Snapshot snapshot;
         ClassicForeground visit;
         Offer(ClassicReadiness.Snapshot snapshot) { this.snapshot = snapshot; }
@@ -485,9 +482,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                     || !binding.voiceProfile().equals(pack.profile)) {
                 throw new IllegalArgumentException("Foreground pack does not match the original binding");
             }
-            ClassicActionTiming timing = binding.l3Activities()
-                    ? new ClassicActionTiming(binding.schedule(), source.night)
-                    : new ClassicActionTiming(binding.schedule());
+            ClassicActionTiming timing = pack.actionTiming(binding.schedule(), binding.l3Activities());
             candidate.playback = ClassicHomePlayback.createPage(activity, surface, timing,
                     binding.l3Activities(), () -> owns(candidate) && candidate.change == null,
                     () -> owns(candidate) && candidate.change == null && CompanionDisplayControls.allowsTouch(settings),

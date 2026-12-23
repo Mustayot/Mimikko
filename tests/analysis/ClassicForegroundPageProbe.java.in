@@ -780,9 +780,18 @@ final class ClassicForegroundPageProbe {
         f.present();
         ClassicHomePlayback fresh = ClassicHomePlayback.last;
         fresh.presented.accept(() -> true);
-        check(!firstToken.equals(f.token) && "sleeping".equals(fresh.nightIdle(45_000)),
-                "a separate offer reused another visit's nighttime state");
+        check(!firstToken.equals(f.token) && fresh != after && "sleep_idle".equals(fresh.nightIdle(45_000)),
+                "a fresh M128 offer with the same qualified pack restarted its nighttime entry");
         f.done();
+
+        Fixture replacement = new Fixture();
+        replacement.open(true);
+        replacement.present();
+        ClassicHomePlayback different = ClassicHomePlayback.last;
+        different.presented.accept(() -> true);
+        check("sleeping".equals(different.nightIdle(46_000)),
+                "a different qualified pack inherited nighttime state");
+        replacement.done();
     }
 
     public static void main(String... args) {
@@ -1170,12 +1179,13 @@ class Binding extends ClassicWardrobe.Binding {
     public boolean l3Activities(){return l3;}
     int calls;
     FakeSurface last;
+    final ClassicPack pack = new ClassicPack();
     String look="qualified";
     public ClassicHomePlayback.PreparedSurface createPage(Activity owner, Consumer<BooleanSupplier> failure){
         calls++;
         if(!available)return null;
-        last=new FakeSurface(failure,match);
-        if(match) last.pack.variant.appearance=look;
+        last=new FakeSurface(failure,match ? pack : new ClassicPack());
+        last.pack.variant.appearance=match ? look : "other role";
         if(borrow)last.view.parent=new View();
         return last;
     }
@@ -1183,6 +1193,7 @@ class Binding extends ClassicWardrobe.Binding {
     public List<ClassicActionTiming.Band> schedule(){return Collections.emptyList();}
 }
 class ClassicPack {
+    // CLASSIC_PACK_TIMING
     final Variant variant=new Variant();
     final VoiceProfile profile=Binding.VOICE;
     static class Variant {String appearance="qualified";}
@@ -1190,12 +1201,12 @@ class ClassicPack {
 class FakeSurface implements ClassicHomePlayback.PreparedSurface {
     final View view=new View();
     final List<String> events=view.events;
-    final ClassicPack pack=new ClassicPack();
+    final ClassicPack pack;
     final Consumer<BooleanSupplier> failure;
     int paused,released,resetWrites;
-    FakeSurface(Consumer<BooleanSupplier> failure,boolean same){
+    FakeSurface(Consumer<BooleanSupplier> failure,ClassicPack pack){
         this.failure=failure;
-        if(!same)pack.variant.appearance="other role";
+        this.pack=pack;
     }
     public View view(){return view;}
     public ClassicPack pack(){return pack;}

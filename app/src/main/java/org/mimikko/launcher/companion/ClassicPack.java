@@ -9,6 +9,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.function.Predicate;
@@ -21,6 +22,8 @@ final class ClassicPack {
     final ClassicVoiceProfile profile;
     final ClassicGaze.View foregroundResetView;
     private final ClassicVerifiedFiles files;
+    // Only a live, admitted client can observe/update this elapsed clock through its performer.
+    private final ClassicActionTiming.NightHistory night = new ClassicActionTiming.NightHistory();
 
     // Verified immutable inputs only. Budget every JSON document before native or GL decoding.
     ClassicPack(ClassicVerifiedFiles approved, String skin, String color, String language, int level,
@@ -35,6 +38,10 @@ final class ClassicPack {
         visual = new ClassicVisualPack(files, variant.geometry);
         profile = new ClassicVoiceProfile(language, level, nickname);
         actions = variant.actions(profile.language, profile.level, profile.salutation, random);
+    }
+
+    ClassicActionTiming actionTiming(List<ClassicActionTiming.Band> bands, boolean l3Activities) {
+        return l3Activities ? new ClassicActionTiming(bands, night) : new ClassicActionTiming(bands);
     }
 
     static Map<String, Object> decodeIndex(ClassicVerifiedFiles files, Predicate<String> retains)

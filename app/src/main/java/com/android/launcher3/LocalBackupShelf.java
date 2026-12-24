@@ -46,7 +46,15 @@ final class LocalBackupShelf {
                         if (!isSnapshotTitle(name)) continue;
                         BasicFileAttributes attrs = Files.readAttributes(path,
                                 BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-                        if (attrs.isRegularFile()) records.add(new Entry(directory, name, attrs, revision));
+                        if (attrs.isRegularFile()) {
+                            int declared = 0;
+                            try (InputStream in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+                                declared = DesktopSnapshot.declaredSections(in, attrs.size());
+                            } catch (IOException unreadable) {
+                                // A damaged copy remains removable. Never authorize actions by its header.
+                            }
+                            records.add(new Entry(directory, name, attrs, revision, declared));
+                        }
                     }
                 }
             }
@@ -173,6 +181,7 @@ final class LocalBackupShelf {
 
     static final class Entry {
         final String name;
+        final int declaredSections;
         private final Path directory;
         private final FileTime time;
         private final long size, revision;
@@ -180,7 +189,8 @@ final class LocalBackupShelf {
 
         long modifiedMillis() { return time.toMillis(); }
 
-        private Entry(Path directory, String name, BasicFileAttributes attrs, long revision) {
+        private Entry(Path directory, String name, BasicFileAttributes attrs, long revision, int sections) {
+            this.declaredSections = sections;
             this.directory = directory;
             this.name = name;
             this.time = attrs.lastModifiedTime();

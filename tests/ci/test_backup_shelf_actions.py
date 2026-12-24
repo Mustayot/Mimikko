@@ -195,6 +195,7 @@ class BackupShelfActions(unittest.TestCase):
                                                  "share_confirm", "share_failed")]
         # Link the production resource identifiers; this does not exercise Android resources.
         resource = "package com.android.launcher3; final class R { static final class string {"
+        keys += ["snapshot_home", "snapshot_settings", "snapshot_wallpaper"]
         resource += "".join(f"static final int {key} = {i};" for i, key in enumerate(keys, 1))
         resource += "}}"
         inputs = {**DOUBLES,

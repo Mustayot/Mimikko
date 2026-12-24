@@ -4,16 +4,22 @@ import java.io.IOException;
 
 /** UI-owned options, preview and acknowledgement for one verified M160 source. */
 final class DesktopRestoreSession {
-    enum Step { LOADING, OPTIONS, CHECKING, REVIEW, APPLYING, COMPLETE, UNREADABLE }
+    enum Step { LOADING, OPTIONS, CHECKING, REVIEW, APPLYING, COMPLETE, PARTIAL, UNREADABLE }
     enum Back { OPTIONS, LEAVE, STAY }
 
     static final class Plan {
-        final DesktopSnapshot desired;
+        final DesktopSnapshot desired, desktop;
+        private boolean desktopCommitted;
         private DesktopStore.Preview prior;
         private int restorable;
         private Integer wallpaperId;
 
-        private Plan(DesktopSnapshot desired) { this.desired = desired; }
+        private Plan(DesktopSnapshot desired) throws IOException {
+            this.desired = desired;
+            int scope = desired.sections & DesktopSnapshot.BOTH;
+            desktop = scope == 0 ? null : desired.select(scope);
+        }
+        int committedSections() { return desktopCommitted ? restorable & DesktopSnapshot.BOTH : 0; }
         DesktopStore.Preview prior() { return prior; }
         int wallpaperId() {
             if (wallpaperId == null) throw new IllegalStateException("Wallpaper was not reviewed");
@@ -73,19 +79,19 @@ final class DesktopRestoreSession {
 
     boolean reviewed(Plan plan, DesktopStore.Preview prior) {
         if (step != Step.CHECKING || plan == null || plan != current || prior == null
-                || plan.desired.includes(DesktopSnapshot.WALLPAPER)) return false;
+                || plan.desktop == null || plan.prior != null) return false;
         plan.prior = prior;
-        plan.restorable = plan.desired.restorableSections(prior.matches.keySet());
-        step = Step.REVIEW;
+        plan.restorable |= plan.desktop.restorableSections(prior.matches.keySet());
+        if (!plan.desired.includes(DesktopSnapshot.WALLPAPER) || plan.wallpaperId != null) step = Step.REVIEW;
         return true;
     }
 
     boolean reviewedWallpaper(Plan plan, int systemId) {
         if (step != Step.CHECKING || plan == null || plan != current
-                || !plan.desired.includes(DesktopSnapshot.WALLPAPER)) return false;
+                || !plan.desired.includes(DesktopSnapshot.WALLPAPER) || plan.wallpaperId != null) return false;
         plan.wallpaperId = systemId;
-        plan.restorable = DesktopSnapshot.WALLPAPER;
-        step = Step.REVIEW;
+        plan.restorable |= DesktopSnapshot.WALLPAPER;
+        if (plan.desktop == null || plan.prior != null) step = Step.REVIEW;
         return true;
     }
 
@@ -101,9 +107,17 @@ final class DesktopRestoreSession {
         return current;
     }
 
+    boolean desktopCommitted(Plan plan) {
+        if (step != Step.APPLYING || plan != current || plan == null || plan.desktopCommitted
+                || (plan.sections() & DesktopSnapshot.BOTH) == 0) return false;
+        plan.desktopCommitted = true;
+        return true;
+    }
+
     boolean applied(Plan plan, boolean success) {
         if (step != Step.APPLYING || plan == null || plan != current) return false;
         if (success) step = Step.COMPLETE;
+        else if (plan.desktopCommitted) step = Step.PARTIAL;
         else retryOptions();
         return true;
     }

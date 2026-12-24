@@ -1,0 +1,96 @@
+package com.android.launcher3;
+
+import java.io.*;
+import java.nio.file.Files;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+
+/** Compiles the real retained save job and executes its dispatch against an isolated shelf. */
+class NewBackupForm {
+    private int outcome, completions;
+    void completed(ExportJob job, int result) { outcome = result; completions++; }
+    /* INSERT_SAVE_JOB */
+
+    static void check(boolean result) { if (!result) throw new AssertionError(); }
+    static void drain(ArrayDeque<Runnable> q) { while (!q.isEmpty()) q.remove().run(); }
+    static void finish() { drain(LauncherModel.model); drain(ForkJoinPool.io); drain(Looper.main); }
+    public static void main(String[] args) throws Exception {
+        Context app = new Context();
+        LocalBackupShelf shelf = new LocalBackupShelf(app.dir);
+        for (int scope = 1; scope <= 7; scope++) {
+            LocalBackupRequest request = new LocalBackupRequest("selected" + scope, scope);
+            ExportJob job = new ExportJob(0, request);
+            NewBackupForm retired = new NewBackupForm(), live = new NewBackupForm();
+            DesktopStore.scanned = 0; DesktopWallpaperBackup.captures = 0;
+            job.bind(retired); job.start(app, null); job.unbind(retired); job.bind(live);
+            finish();
+            check(retired.completions == 0 && live.completions == 1 && live.outcome == R.string.tool_saved);
+            DesktopSnapshot read = shelf.read(request.documentTitle);
+            check(read.sections == scope && DesktopStore.scanned == (scope & 3));
+            check(DesktopWallpaperBackup.captures == ((scope & 4) == 0 ? 0 : 1));
+            if ((scope & 4) != 0) {
+                check(Arrays.equals(read.wallpaperBytes(), DesktopWallpaperBackup.image));
+                NewBackupForm external = new NewBackupForm();
+                ExportJob refused = new ExportJob(1, request);
+                refused.bind(external); refused.start(app, new Uri()); finish();
+                check(external.outcome == R.string.tool_failed && app.document.size() == 0);
+            }
+        }
+        DesktopWallpaperBackup.available = false;
+        ExportJob failed = new ExportJob(0, new LocalBackupRequest("miss", 7));
+        NewBackupForm owner = new NewBackupForm();
+        failed.bind(owner); failed.start(app, null); finish();
+        check(owner.outcome == R.string.snapshot_wallpaper_unavailable && shelf.list().size() == 7);
+        check(!shelf.list().contains("miss.mmd"));
+        System.out.println("actual save job: seven scopes, retained owner, private-only pictures and no partial save passed");
+    }
+}
+class Uri {}
+class Handler {
+    final ArrayDeque<Runnable> q;
+    Handler(ArrayDeque<Runnable> queue) { q = queue; }
+    boolean post(Runnable run) { return q.add(run); }
+}
+class Looper {
+    static final ArrayDeque<Runnable> main = new ArrayDeque<>();
+    static ArrayDeque<Runnable> getMainLooper() { return main; }
+}
+class LauncherModel {
+    static final ArrayDeque<Runnable> model = new ArrayDeque<>();
+    static ArrayDeque<Runnable> getWorkerLooper() { return model; }
+}
+class ForkJoinPool {
+    static final ArrayDeque<Runnable> io = new ArrayDeque<>();
+    static ForkJoinPool commonPool() { return new ForkJoinPool(); }
+    void execute(Runnable work) { io.add(work); }
+}
+class Context {
+    final File dir = Files.createTempDirectory("shelf").toFile();
+    final ByteArrayOutputStream document = new ByteArrayOutputStream();
+    Context() throws IOException {}
+    File getFilesDir() { return dir; }
+    Context getContentResolver() { return this; }
+    OutputStream openOutputStream(Uri uri, String mode) { return document; }
+    InputStream openInputStream(Uri uri) { return new ByteArrayInputStream(document.toByteArray()); }
+}
+class DesktopStore {
+    static int scanned; DesktopSnapshot local;
+    DesktopStore(Context ignored) {}
+    DesktopStore scan(int selected) throws IOException {
+        if (selected < 1 || selected > 3) throw new IOException();
+        scanned = selected;
+        DesktopSnapshot desktop = new DesktopSnapshot(135, true);
+        desktop.add(new DesktopSnapshot.Spot("test/.Main", 0, 1, 1));
+        local = desktop.select(selected);
+        return this;
+    }
+}
+class DesktopWallpaperBackup {
+    static final byte[] image = {-1,-40,23,-1,-39}; static boolean available = true; static int captures;
+    static DesktopSnapshot capture(Context context) throws IOException {
+        ++captures; if (!available) throw new IOException(); return DesktopSnapshot.wallpaper(image);
+    }
+}
+class R { static class string {
+    static final int tool_failed=1,tool_saved=2,snapshot_wallpaper_unavailable=3,snapshot_device_duplicate=4;
+} }

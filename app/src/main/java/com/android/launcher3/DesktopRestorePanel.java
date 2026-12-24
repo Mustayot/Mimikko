@@ -113,6 +113,13 @@ final class DesktopRestorePanel {
                 metadata();
                 busy(R.string.snapshot_restore_writing);
                 break;
+            case PARTIAL:
+                metadata();
+                status(R.string.snapshot_restore_partial);
+                if ((state.plan().committedSections() & DesktopSnapshot.HOME) != 0) text(owner.getText(R.string.snapshot_home));
+                if ((state.plan().committedSections() & DesktopSnapshot.SETTINGS) != 0) text(owner.getText(R.string.snapshot_settings));
+                action(android.R.string.ok, this::back);
+                break;
             case COMPLETE:
                 metadata();
                 status(R.string.snapshot_restore_complete);
@@ -144,9 +151,10 @@ final class DesktopRestorePanel {
         DesktopSnapshot desired = plan.desired;
         if (desired.includes(DesktopSnapshot.WALLPAPER)) {
             text(owner.getText(R.string.snapshot_wallpaper_replace));
-            return;
+            if (plan.desktop == null) return;
+            if ((plan.sections() & DesktopSnapshot.BOTH) != 0) text(owner.getText(R.string.snapshot_restore_mixed));
         }
-        if (plan.sections() != 0) text(owner.getText(R.string.snapshot_confirm));
+        if ((plan.sections() & DesktopSnapshot.BOTH) != 0) text(owner.getText(R.string.snapshot_confirm));
         if (desired.includes(DesktopSnapshot.HOME)) {
             text((plan.sections() & DesktopSnapshot.HOME) == 0
                     ? owner.getText(R.string.snapshot_nomatch)

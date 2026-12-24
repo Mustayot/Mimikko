@@ -32,6 +32,7 @@ final class DesktopSnapshot {
     static final int SETTINGS = 2;
     static final int BOTH = HOME | SETTINGS;
     static final int WALLPAPER = 4;
+    private static final int MANAGED_MIXED = 0x4d4d4404;
     private static final int IMAGE_FILE = 0x4d4d4403;
     private static final int MAX_IMAGE = 2 * 1024 * 1024;
     private static final int FULL = 0x4d4d4401;
@@ -99,10 +100,23 @@ final class DesktopSnapshot {
     DesktopSnapshot select(int selected) throws IOException {
         if (selected == 0 || !includes(selected)) throw new IOException("Unavailable selection");
         if (selected == sections) return this;
-        boolean home = selected == HOME;
-        DesktopSnapshot subset = new DesktopSnapshot(selected, home ? 0 : flags, home && needsWidgets);
+        boolean home = (selected & HOME) != 0;
+        DesktopSnapshot subset = new DesktopSnapshot(selected, (selected & SETTINGS) != 0 ? flags : 0,
+                home && needsWidgets);
         if (home) subset.spots.putAll(spots);
+        if ((selected & WALLPAPER) != 0) subset.wallpaper = wallpaper;
         return subset;
+    }
+
+    static DesktopSnapshot combine(DesktopSnapshot desktop, DesktopSnapshot image) throws IOException {
+        if (desktop.sections == 0 || (desktop.sections & ~BOTH) != 0 || image.sections != WALLPAPER) {
+            throw new IOException("Invalid managed categories");
+        }
+        DesktopSnapshot result = new DesktopSnapshot(desktop.sections | WALLPAPER,
+                desktop.flags, desktop.needsWidgets);
+        result.spots.putAll(desktop.spots);
+        result.wallpaper = image.wallpaper;
+        return result;
     }
 
     void add(Spot spot) throws IOException {
@@ -120,6 +134,12 @@ final class DesktopSnapshot {
     }
 
     byte[] encode() throws IOException {
+        if (includes(WALLPAPER) && sections != WALLPAPER) {
+            byte[] desktop = select(sections & BOTH).encode();
+            byte[] image = select(WALLPAPER).encode();
+            byte[] body = mixedBody(desktop, image);
+            return ByteBuffer.allocate(body.length + DIGEST).put(body).put(hash(body)).array();
+        }
         if (sections == WALLPAPER) {
             byte[] body = imageBody(wallpaper);
             return ByteBuffer.allocate(body.length + DIGEST).put(body).put(hash(body)).array();
@@ -144,9 +164,30 @@ final class DesktopSnapshot {
         return bytes.toByteArray();
     }
 
+    /** A bounded list label only, never proof the record can be restored or shared. */
+    static int declaredSections(InputStream source, long size) throws IOException {
+        DataInputStream in = new DataInputStream(source);
+        int signature = in.readInt(), extra = 0;
+        if (signature == IMAGE_FILE) return size >= 12 + DIGEST && size <= 8 + MAX_IMAGE + DIGEST ? WALLPAPER : 0;
+        if (signature == MANAGED_MIXED) {
+            int desktopSize = in.readInt(), imageSize = in.readInt();
+            if (desktopSize < 8 + DIGEST || desktopSize > MAX_BYTES || imageSize < 12 + DIGEST
+                    || imageSize > 8 + MAX_IMAGE + DIGEST || size != 12L + desktopSize + imageSize + DIGEST) return 0;
+            extra = WALLPAPER;
+            size = desktopSize;
+            signature = in.readInt();
+        }
+        if (size < 8 + DIGEST || size > MAX_BYTES) return 0;
+        if (signature == FULL) return BOTH | extra;
+        if (signature != PARTIAL) return 0;
+        int desktop = in.readUnsignedByte();
+        return desktop == HOME || desktop == SETTINGS ? desktop | extra : 0;
+    }
+
     static DesktopSnapshot read(InputStream source) throws IOException {
         DataInputStream wire = new DataInputStream(source);
         int signature = wire.readInt();
+        if (signature == MANAGED_MIXED) return readMixed(wire);
         if (signature == IMAGE_FILE) return readImage(wire);
         byte[] data = new byte[MAX_BYTES + 1];
         ByteBuffer.wrap(data).putInt(signature);
@@ -187,6 +228,28 @@ final class DesktopSnapshot {
             result.add(new Spot(digest, in.readByte(), in.readUnsignedByte(), in.readUnsignedByte()));
         }
         return result;
+    }
+
+    private static byte[] mixedBody(byte[] desktop, byte[] image) {
+        return ByteBuffer.allocate(12 + desktop.length + image.length).putInt(MANAGED_MIXED)
+                .putInt(desktop.length).putInt(image.length).put(desktop).put(image).array();
+    }
+
+    private static DesktopSnapshot readMixed(DataInputStream source) throws IOException {
+        int d = source.readInt(), i = source.readInt();
+        if (d < 8 + DIGEST || d > MAX_BYTES || i < 12 + DIGEST || i > 8 + MAX_IMAGE + DIGEST) {
+            throw new IOException("Invalid managed record lengths");
+        }
+        byte[] desktop = new byte[d], image = new byte[i], checksum = new byte[DIGEST];
+        readExact(source, desktop);
+        readExact(source, image);
+        readExact(source, checksum);
+        int version = ByteBuffer.wrap(desktop).getInt();
+        if ((version != FULL && version != PARTIAL) || ByteBuffer.wrap(image).getInt() != IMAGE_FILE
+                || source.read() != -1 || !Arrays.equals(checksum, hash(mixedBody(desktop, image)))) {
+            throw new IOException("Invalid mixed backup");
+        }
+        return combine(read(new ByteArrayInputStream(desktop)), read(new ByteArrayInputStream(image)));
     }
 
     private static byte[] imageBody(byte[] jpeg) {

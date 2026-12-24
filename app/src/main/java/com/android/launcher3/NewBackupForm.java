@@ -69,7 +69,7 @@ final class NewBackupForm {
             if (pendingCode >= FIRST_CREATE && pendingCode < nextCode
                     && LocalBackupRequest.validName(pendingName)
                     && LocalBackupRequest.validSections(pendingMask)
-                    && pendingMask != DesktopSnapshot.WALLPAPER) {
+                    && (pendingMask & DesktopSnapshot.WALLPAPER) == 0) {
                 awaiting = new LocalBackupRequest(pendingName, pendingMask);
                 awaitingCode = pendingCode;
             }
@@ -112,19 +112,7 @@ final class NewBackupForm {
             if (!busy()) activity.finish();
         });
 
-        wallpaper.setOnCheckedChangeListener((ignored, checked) -> {
-            if (checked) {
-                home.setChecked(false);
-                settings.setChecked(false);
-            }
-            refreshControls();
-        });
-        home.setOnCheckedChangeListener((ignored, checked) -> {
-            if (checked) wallpaper.setChecked(false);
-        });
-        settings.setOnCheckedChangeListener((ignored, checked) -> {
-            if (checked) wallpaper.setChecked(false);
-        });
+        wallpaper.setOnCheckedChangeListener((ignored, checked) -> refreshControls());
 
         ScrollView scroll = new ScrollView(activity);
         scroll.setFitsSystemWindows(true);
@@ -162,9 +150,9 @@ final class NewBackupForm {
     }
 
     private int mask() {
-        if (wallpaper.isChecked()) return DesktopSnapshot.WALLPAPER;
         return (home.isChecked() ? DesktopSnapshot.HOME : 0)
-                | (settings.isChecked() ? DesktopSnapshot.SETTINGS : 0);
+                | (settings.isChecked() ? DesktopSnapshot.SETTINGS : 0)
+                | (wallpaper.isChecked() ? DesktopSnapshot.WALLPAPER : 0);
     }
 
     private LocalBackupRequest confirmedRequest() {
@@ -190,7 +178,7 @@ final class NewBackupForm {
 
     private void openDestination() {
         LocalBackupRequest request = confirmedRequest();
-        if (request == null || request.sections == DesktopSnapshot.WALLPAPER) return;
+        if (request == null || (request.sections & DesktopSnapshot.WALLPAPER) != 0) return;
         if (nextCode > LAST_CREATE) {
             showStatus(R.string.tool_unavailable);
             return;
@@ -322,53 +310,21 @@ final class NewBackupForm {
 
         void start(Context app, Uri destination) {
             Handler main = new Handler(Looper.getMainLooper());
-            if (request.sections == DesktopSnapshot.WALLPAPER) {
-                if (destination != null) {
-                    finish(R.string.tool_failed);
-                    return;
-                }
-                ForkJoinPool.commonPool().execute(() -> {
-                    int result;
-                    try {
-                        DesktopSnapshot image = DesktopWallpaperBackup.capture(app);
-                        new LocalBackupShelf(app.getFilesDir()).save(request, image);
-                        result = R.string.tool_saved;
-                    } catch (java.nio.file.FileAlreadyExistsException duplicate) {
-                        result = R.string.snapshot_device_duplicate;
-                    } catch (Exception unavailable) {
-                        result = R.string.snapshot_wallpaper_unavailable;
-                    }
-                    final int report = result;
-                    main.post(() -> finish(report));
-                });
+            boolean picture = (request.sections & DesktopSnapshot.WALLPAPER) != 0;
+            int desktop = request.sections & DesktopSnapshot.BOTH;
+            if (picture && destination != null) {
+                finish(R.string.tool_failed);
+                return;
+            }
+            if (desktop == 0) {
+                save(app, destination, null, picture, main);
                 return;
             }
             try {
                 Handler model = new Handler(LauncherModel.getWorkerLooper());
                 if (!model.post(() -> {
                     try {
-                        DesktopSnapshot snapshot = new DesktopStore(app).scan(request.sections).local;
-                        ForkJoinPool.commonPool().execute(() -> {
-                            int result;
-                            try {
-                                if (destination == null) {
-                                    new LocalBackupShelf(app.getFilesDir()).save(request, snapshot);
-                                } else {
-                                    LocalBackupRequest.export(snapshot,
-                                            () -> app.getContentResolver()
-                                                    .openOutputStream(destination, "wt"),
-                                            () -> app.getContentResolver()
-                                                    .openInputStream(destination));
-                                }
-                                result = R.string.tool_saved;
-                            } catch (java.nio.file.FileAlreadyExistsException duplicate) {
-                                result = R.string.snapshot_device_duplicate;
-                            } catch (Exception unavailable) {
-                                result = R.string.tool_failed;
-                            }
-                            final int report = result;
-                            main.post(() -> finish(report));
-                        });
+                        save(app, destination, new DesktopStore(app).scan(desktop).local, picture, main);
                     } catch (Exception unavailable) {
                         main.post(() -> finish(R.string.tool_failed));
                     }
@@ -376,6 +332,39 @@ final class NewBackupForm {
             } catch (RuntimeException unavailable) {
                 finish(R.string.tool_failed);
             }
+        }
+
+        private void save(Context app, Uri destination, DesktopSnapshot desktop, boolean picture,
+                Handler main) {
+            ForkJoinPool.commonPool().execute(() -> {
+                DesktopSnapshot copy = desktop;
+                if (picture) {
+                    try {
+                        DesktopSnapshot image = DesktopWallpaperBackup.capture(app);
+                        copy = desktop == null ? image : DesktopSnapshot.combine(desktop, image);
+                    } catch (Exception unavailable) {
+                        main.post(() -> finish(R.string.snapshot_wallpaper_unavailable));
+                        return;
+                    }
+                }
+                int result;
+                try {
+                    if (destination == null) {
+                        new LocalBackupShelf(app.getFilesDir()).save(request, copy);
+                    } else {
+                        LocalBackupRequest.export(copy,
+                                () -> app.getContentResolver().openOutputStream(destination, "wt"),
+                                () -> app.getContentResolver().openInputStream(destination));
+                    }
+                    result = R.string.tool_saved;
+                } catch (java.nio.file.FileAlreadyExistsException duplicate) {
+                    result = R.string.snapshot_device_duplicate;
+                } catch (Exception unavailable) {
+                    result = R.string.tool_failed;
+                }
+                final int report = result;
+                main.post(() -> finish(report));
+            });
         }
 
         private void finish(int report) {

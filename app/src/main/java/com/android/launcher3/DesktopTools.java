@@ -67,6 +67,7 @@ public final class DesktopTools extends Activity {
     private int backupScroll;
     private boolean foreground;
     private AtomicBoolean wallpaperRestoreLease;
+    private long wallpaperFocusEpoch;
     private SettingsThemeSurface themeSurface;
     private DefaultHomeNotice homeNotice;
     private HomeTintSettings tintPanel;
@@ -214,6 +215,7 @@ public final class DesktopTools extends Activity {
     }
 
     private void revokeWallpaperRestore() {
+        wallpaperFocusEpoch++;
         if (wallpaperRestoreLease != null) wallpaperRestoreLease.set(false);
     }
 
@@ -598,12 +600,12 @@ public final class DesktopTools extends Activity {
                     if (changed) panel.render();
                 });
             });
-            return;
         }
+        if (plan.desktop == null) return;
         new Handler(LauncherModel.getWorkerLooper()).post(() -> {
             DesktopStore.Preview preview;
             try {
-                preview = new DesktopStore(this).previewRestore(plan.desired);
+                preview = new DesktopStore(this).previewRestore(plan.desktop);
             } catch (IOException | RuntimeException unavailable) {
                 preview = null;
             }
@@ -620,14 +622,16 @@ public final class DesktopTools extends Activity {
     private void applyRestore(DesktopRestoreSession.Plan plan) {
         DesktopRestorePanel panel = restorePanel;
         if (!ownsRestore(panel)) return;
-        if (plan.desired.includes(WALLPAPER)) {
-            applyWallpaperRestore(panel, plan);
+        boolean picture = plan.desired.includes(WALLPAPER);
+        final long confirmedEpoch = wallpaperFocusEpoch;
+        if ((plan.sections() & DesktopSnapshot.BOTH) == 0) {
+            applyWallpaperRestore(panel, plan, confirmedEpoch);
             return;
         }
         new Handler(LauncherModel.getWorkerLooper()).post(() -> {
             boolean applied;
             try {
-                new DesktopStore(this).apply(plan.desired, plan.prior());
+                new DesktopStore(this).apply(plan.desktop, plan.prior());
                 applied = true;
             } catch (IOException | RuntimeException unavailable) {
                 applied = false;
@@ -635,15 +639,23 @@ public final class DesktopTools extends Activity {
             boolean result = applied;
             runOnUiThread(() -> {
                 if (result) LauncherAppState.getInstance(this).getModel().forceReload();
-                if (!ownsRestore(panel) || !panel.state.applied(plan, result)) return;
-                if (result) applyBackground();
+                if (!ownsRestore(panel)) return;
+                if (result) {
+                    applyBackground();
+                    if (picture && panel.state.desktopCommitted(plan)) {
+                        applyWallpaperRestore(panel, plan, confirmedEpoch);
+                        return;
+                    }
+                }
+                if (!panel.state.applied(plan, result)) return;
                 panel.render();
             });
         });
     }
 
-    private void applyWallpaperRestore(DesktopRestorePanel panel, DesktopRestoreSession.Plan plan) {
-        if (!foreground || !hasWindowFocus() || !panel.content.isAttachedToWindow()
+    private void applyWallpaperRestore(DesktopRestorePanel panel, DesktopRestoreSession.Plan plan,
+            long confirmedEpoch) {
+        if (confirmedEpoch != wallpaperFocusEpoch || !foreground || !hasWindowFocus() || !panel.content.isAttachedToWindow()
                 || !panel.content.isShown()) {
             if (panel.state.applied(plan, false)) panel.render();
             return;

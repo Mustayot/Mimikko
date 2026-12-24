@@ -144,6 +144,31 @@ public final class DesktopRestorePanelProbe {
         wallpaper.render();
         click(wallpaper, android.R.string.ok);
         require(exits[0] == 3, "wallpaper restore did not return to owned shelf");
+        DesktopSnapshot multi = DesktopSnapshot.combine(source, DesktopSnapshot.wallpaper(
+                new byte[]{-1, -40, 1, 2, -1, -39}));
+        for (boolean pictureFirst : new boolean[]{false, true}) {
+            DesktopRestorePanel frame = new DesktopRestorePanel(activity, "Mixed.mmd", null, reviews::add, applies::add, () -> {});
+            frame.state.loaded(multi);
+            frame.render();
+            click(frame, R.string.snapshot_restore_review);
+            DesktopRestoreSession.Plan abandoned = frame.state.plan();
+            frame.back();
+            require(!frame.state.reviewedWallpaper(abandoned, 10), "cancelled mixed selection became live");
+            click(frame, R.string.snapshot_restore_review);
+            DesktopRestoreSession.Plan plan = frame.state.plan();
+            DesktopStore.Preview database = new DesktopStore.Preview(Collections.singletonList(pin.fingerprint));
+            require(plan.desktop.sections == DesktopSnapshot.BOTH, "wallpaper entered DB scope");
+            if (pictureFirst) frame.state.reviewedWallpaper(plan, 11); else frame.state.reviewed(plan, database);
+            require(frame.state.authorize() == null, "half-reviewed selection allowed");
+            if (pictureFirst) frame.state.reviewed(plan, database); else frame.state.reviewedWallpaper(plan, 11);
+            frame.render();
+            click(frame, R.string.snapshot_device_restore);
+            require(frame.state.desktopCommitted(plan) && !frame.state.desktopCommitted(plan), "duplicate DB receipt");
+            require(frame.state.applied(plan, false) && frame.state.step() == DesktopRestoreSession.Step.PARTIAL
+                    && plan.committedSections() == DesktopSnapshot.BOTH, "partial wallpaper failure hid DB commit");
+            frame.render();
+            require(button(frame, R.string.snapshot_device_restore) == null, "partial result can replay silently");
+        }
         System.out.println("M160 restore panel: " + checks + " state, retained-choice and callback checks passed");
     }
 }

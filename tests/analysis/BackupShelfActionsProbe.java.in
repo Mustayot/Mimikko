@@ -24,7 +24,7 @@ final class BackupShelfActionsProbe {
     static Button row(LinearLayout parent, String title) {
         LinearLayout entries = (LinearLayout) parent.children.get(1);
         for (Object child : entries.children) {
-            if (child instanceof Button && title.contentEquals(((Button) child).text)) {
+            if (child instanceof Button && title.equals(((Button) child).text.toString().split("\n", 2)[0])) {
                 return (Button) child;
             }
         }
@@ -126,6 +126,9 @@ final class BackupShelfActionsProbe {
         LocalBackupShelf imageShelf = new LocalBackupShelf(privateRoot.toFile());
         imageShelf.save(new LocalBackupRequest("Wall", DesktopSnapshot.WALLPAPER),
                 DesktopSnapshot.wallpaper(new byte[]{(byte)255, (byte)216, (byte)255, (byte)217}));
+        DesktopSnapshot mixed = DesktopSnapshot.combine(new DesktopSnapshot(9, false),
+                DesktopSnapshot.wallpaper(new byte[]{(byte)255, (byte)216, 1, (byte)255, (byte)217}));
+        imageShelf.save(new LocalBackupRequest("Mixed", mixed.sections), mixed);
         Activity imageOwner = new Activity(privateRoot.toFile());
         LinearLayout imageParent = new LinearLayout(imageOwner);
         BackupShelfView imageView = new BackupShelfView(imageOwner, imageParent, restores::add);
@@ -141,6 +144,16 @@ final class BackupShelfActionsProbe {
             throw new AssertionError("private wallpaper was copied to share cache");
         } catch (IOException refused) { }
 
+        Button row = row(imageParent, "Mixed.mmd");
+        require(row.text.toString().equals("Mixed.mmd\n" + R.string.snapshot_home + "\n"
+                + R.string.snapshot_settings + "\n" + R.string.snapshot_wallpaper), "missing category labels");
+        AlertDialog mixedActions = options(imageOwner, row, 2);
+        require(String.valueOf(R.string.snapshot_device_delete).contentEquals(mixedActions.items[1]),
+                "mixed private copy offered share");
+        try {
+            BackupShare.prepare(privateRoot.toFile(), imageShelf, entry(imageShelf, "Mixed.mmd"), 6L);
+            throw new AssertionError("mixed wallpaper crossed share boundary");
+        } catch (IOException refused) { }
         System.out.println("managed backup: restore, delete, share and cache controls passed");
     }
     private static void pausedDeletion(boolean resumeBeforeCallback, boolean startRefresh)

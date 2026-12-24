@@ -18,6 +18,11 @@ MODEL, OS = "Google Pixel 7", "13.0"
 VERSIONS = {"13", "13.0"}
 EID = "element-6066-11e4-a52e-4f735466cecf"
 NOTICES = {"assets/protobuf-NOTICE", "assets/Launcher3-NOTICE"}
+# Launcher3 source pinned by prepare_home.py (51722a312d590cd591ae53a87dcf13c113e8407d).
+# AAPT2 preserves these bytes as a raw input to DbDowngradeHelper; no other raw file is eligible.
+SCHEMA = "res/raw/downgrade_schema.json"
+SCHEMA_SIZE = 1185
+SCHEMA_SHA256 = "73353cdbb7fbf2ee224948f35a950ad7bbaad5269b59471e690b34988ecc19e2"
 
 
 class Blocked(ValueError):
@@ -39,13 +44,25 @@ def audit(payload, expected):
         require(len(set(names)) == len(names), "zip-duplicates")
         require({n for n in names if n.startswith("assets/")} == NOTICES, "assets")
         require({"AndroidManifest.xml", "resources.arsc", "classes.dex"}.issubset(names), "package-shape")
+        require(SCHEMA in names, "launcher-schema-missing")
         for name in names:
-            if name.startswith("META-INF/"):
+            require(name.isascii() and ".." not in name, "package-path-profile")
+            if name == SCHEMA:
+                with apk.open(name) as schema:
+                    # Do not inflate arbitrary data from a same-named ZIP entry.
+                    data = schema.read(SCHEMA_SIZE + 1)
+                require(len(data) == SCHEMA_SIZE and hashlib.sha256(data).hexdigest() == SCHEMA_SHA256,
+                        "launcher-schema-digest")
+            elif name.startswith("META-INF/"):
                 require(re.fullmatch(r"META-INF/(?:MANIFEST\.MF|[A-Za-z0-9_-]{1,16}\.(?:SF|RSA|EC|DSA)|"
                                      r"[A-Za-z0-9_.-]+\.version|com/android/build/gradle/app-metadata\.properties|"
                                      r"version-control-info\.textproto)", name), "metadata-profile")
-            require(re.fullmatch(r"(AndroidManifest\.xml|resources\.arsc|classes(?:[2-9][0-9]*)?\.dex|META-INF/[\w./-]+|res/[\w.-]+/[\w.-]+\.(?:xml|png|webp)|assets/[\w-]+)", name) and
-                    not name.startswith(("res/raw", "res/font")) and ".." not in name, "package-profile")
+            elif name.startswith("res/"):
+                require(not name.startswith(("res/raw", "res/font")), "raw-or-font-profile")
+                require(re.fullmatch(r"res/[\w.-]+/[\w.-]+\.(?:xml|png|webp)", name), "resource-path-profile")
+            else:
+                require(name in NOTICES or re.fullmatch(r"AndroidManifest\.xml|resources\.arsc|classes(?:[2-9][0-9]*)?\.dex", name),
+                        "package-root-profile")
         images = sorted(name for name in names if name.endswith((".png", ".webp")))
         manifest = hashlib.sha256()
         for name in images:
@@ -184,7 +201,8 @@ def main(*args):
     payload = (area / "browserstack-candidate.apk").read_bytes()
     digest = (area / "candidate.sha256").read_text().strip()
     image_count, image_inventory = audit(payload, digest)
-    print(f"Audited upload_sha256={digest} packaged_images={image_count} image_inventory_sha256={image_inventory}",
+    print(f"Audited upload_sha256={digest} launcher_schema=verified "
+          f"packaged_images={image_count} image_inventory_sha256={image_inventory}",
           flush=True)
     if args == ("--audit-only",):
         print("Audited candidate only; no BrowserStack request", flush=True)

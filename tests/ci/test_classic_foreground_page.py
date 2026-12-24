@@ -54,6 +54,15 @@ class ClassicForegroundPageTest(unittest.TestCase):
             java = (COM / (name + ".java")).read_text(encoding="utf-8")
             code = java[java.index("class " + name):]
             probe += "\n" + ("final " if name != "ClassicForeground" else "") + code
+        playback = (COM / "ClassicHomePlayback.java").read_text(encoding="utf-8")
+        update = method(playback, "void activityFrame(")
+        self.assertIn("if (!ordinaryHome) presentPageOutfitCue(live);", update)
+        self.assertIn("pageOutfitCue = null;", method(playback, "void stopActivities("))
+        self.assertIn("pageOutfitCue == null", method(playback, "private ClassicHomePlayback("))
+        probe = probe.replace("// PAGE_OUTFIT_CUE",
+                              method(playback, "void queuePageOutfitCue(") + "\n"
+                              + method(playback, "private void presentPageOutfitCue(")
+                              .replace("private void", "void", 1))
         pack = (COM / "ClassicPack.java").read_text(encoding="utf-8")
         night = next(line for line in pack.splitlines() if " NightHistory" in line or ".NightHistory night" in line)
         probe = probe.replace("// CLASSIC_PACK_TIMING", night + "\n" + method(pack, "ClassicActionTiming actionTiming("))

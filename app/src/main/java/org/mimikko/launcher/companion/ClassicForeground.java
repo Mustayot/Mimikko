@@ -69,12 +69,14 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         final ClassicWardrobeEntry.Owner origin;
         final int announcement;
         final WaitingChoice waiting;
+        final boolean outfitCue;
         ClassicReadiness.Request request;
         ClassicReadiness.Trial trial;
         boolean departing, returned;
 
         Selection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin, int announcement,
-                WaitingChoice waiting) {
+                WaitingChoice waiting, boolean outfitCue) {
+            this.outfitCue = outfitCue;
             this.base = base;
             this.origin = origin;
             this.announcement = announcement;
@@ -251,7 +253,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             if (choice == null) return true;
             shown.begin();
             beginSelection(base, origin, R.string.classic_wardrobe_applied,
-                    new WaitingChoice(shown, shown::canLeaveForApply, shown::retry),
+                    new WaitingChoice(shown, shown::canLeaveForApply, shown::retry), true,
                     (ready, aborted) -> ClassicReadiness.select(base, choice, ready, aborted));
             return false; // Wait inside the grid; the exact prepared result can close it.
         }, this::outfitPreparationStopped);
@@ -275,7 +277,13 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private boolean beginSelection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin,
             int announcement, WaitingChoice waiting,
             BiFunction<Consumer<ClassicReadiness.Trial>, Runnable, ClassicReadiness.Request> stage) {
-        Selection requested = new Selection(base, origin, announcement, waiting);
+        return beginSelection(base, origin, announcement, waiting, false, stage);
+    }
+
+    private boolean beginSelection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin,
+            int announcement, WaitingChoice waiting, boolean outfitCue,
+            BiFunction<Consumer<ClassicReadiness.Trial>, Runnable, ClassicReadiness.Request> stage) {
+        Selection requested = new Selection(base, origin, announcement, waiting, outfitCue);
         selection = requested;
         ClassicReadiness.Request began = stage.apply(trial -> stageSelection(requested, trial),
                 () -> finishPreparation(requested, true));
@@ -544,6 +552,12 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         admitted = source.snapshot;
         clearDeadline(candidate);
         candidate.frame = proof;
+        if (change != null && change.outfitCue) {
+            ClassicReadiness.Snapshot applied = source.snapshot;
+            candidate.playback.queuePageOutfitCue(change.base, applied,
+                    () -> owns(candidate) && source.snapshot == applied
+                            && candidate.frame == proof && proof.getAsBoolean());
+        }
         candidate.playback.acceptPresentation(proof);
         candidate.playback.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         unavailable.setVisibility(View.GONE);

@@ -797,20 +797,38 @@ final class ClassicForegroundPageProbe {
                 "legitimate departure from the chooser canceled its admitted held trial");
         check(trial != old && ClassicReadiness.current == base && !trial.touch.getAsBoolean()
                 && parent.departures==1 && ClassicReadiness.writes==0, "unproved outfit took ownership");
+        check(trial.pageOutfitCue == null, "an unproved outfit armed a reaction");
         trial.presented.accept(() -> false);
         check(ClassicReadiness.current==base && ClassicReadiness.writes==0,"stale outfit frame wrote");
         ClassicReadiness.refuseWrite = outcome==1;
-        trial.presented.accept(() -> true);
-        trial.presented.accept(() -> true);
+        BooleanSupplier committedFrame = () -> true;
+        trial.presented.accept(committedFrame);
+        trial.presented.accept(committedFrame);
         if (outcome==1) {
             f.visit.onPreDraw();
             check(ClassicReadiness.current==base && ClassicReadiness.writes==0 && trial.surface.released==1
                     && ClassicHomePlayback.last!=trial, "failed outfit write lost the previous role");
+            check(trial.pageOutfitCue == null, "failed commit armed an outfit reaction");
         } else {
             check(ClassicReadiness.current.wardrobe()==replacement && ClassicReadiness.writes==1
                     && "Rehearsal coat".equals(profile.currentLabel(ClassicWardrobeEntry.Row.OUTFIT))
                     && "Qualified role".equals(profile.currentProfile().name)
                     && trial.touch.getAsBoolean(), "one held frame did not save the selected outfit");
+            check(trial.pageOutfitCue != null && trial.outfitCues == 0,
+                    "committing a masked frame did not queue exactly one pending cue");
+            trial.presentPageOutfitCue(() -> false);
+            check(trial.outfitCues == 0 && trial.pageOutfitCue != null, "masked frame played dress-up");
+            if (outcome == 0) {
+                trial.presentPageOutfitCue(() -> true);
+                trial.presentPageOutfitCue(() -> true);
+                check(trial.outfitCues == 1 && trial.performer.refreshes == 1 && trial.pageOutfitCue == null,
+                        "the unmasked outfit did not play once before refreshing idle");
+            } else {
+                f.page.focus = false;
+                f.visit.focus(false);
+                trial.presentPageOutfitCue(() -> true);
+                check(trial.outfitCues == 0, "retired M128 surface could play dress-up");
+            }
         }
         f.done();
     }
@@ -1310,7 +1328,25 @@ class ClassicHomePlayback {
     final Consumer<BooleanSupplier> presented;
     final ClassicSession session;
     final ClassicActionTiming timing;
+    final Object shake = new Object();
+    final CuePerformer performer = new CuePerformer();
+    Runnable pageOutfitCue;
+    int outfitCues;
     BooleanSupplier frame = () -> false;
+
+    boolean isForegroundPage() { return true; }
+    void outfitApplied(ClassicReadiness.Snapshot before, ClassicReadiness.Snapshot after, BooleanSupplier window) {
+        if (window.getAsBoolean()) {
+            if (before == after || ClassicReadiness.current != after) throw new AssertionError("wrong outfit snapshots");
+            outfitCues++;
+        }
+    }
+    static class CuePerformer {
+        int refreshes;
+        void refreshPresentation() { refreshes++; }
+    }
+
+    // PAGE_OUTFIT_CUE
     ClassicHomePlayback(FakeSurface s, BooleanSupplier a, BooleanSupplier t,
             Consumer<BooleanSupplier> proof, Runnable dropped, ClassicActionTiming timing) {
         this.timing=timing;

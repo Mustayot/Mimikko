@@ -40,6 +40,7 @@ final class ClassicHomePlayback {
     private final ClassicNetworkInput network;
     private final SharedPreferences settings;
     private boolean idleFrameReady;
+    private Runnable pageOutfitCue;
     final View view;
     final ClassicSession session;
 
@@ -110,6 +111,9 @@ final class ClassicHomePlayback {
         power = l3Activities && home != null ? new ClassicPowerInput(home.getContext()) : null;
         network = power == null ? null : new ClassicNetworkInput(home.getContext());
         if (usesL3Activities()) performer.waitForIdleUntil(() -> idleFrameReady);
+        else if (isForegroundPage() && shake != null) {
+            performer.waitForIdleUntil(() -> pageOutfitCue == null);
+        }
     }
 
     Runnable foregroundPositionReset() {
@@ -122,9 +126,29 @@ final class ClassicHomePlayback {
 
     void outfitApplied(ClassicReadiness.Snapshot before, ClassicReadiness.Snapshot after,
             BooleanSupplier window) {
-        if (usesL3Activities() && window.getAsBoolean() && CompanionVoiceControls.dressUpEnabled(settings)) {
-            performer.outfitChanged(before.wardrobe().appearance(), after.wardrobe().appearance());
+        if (shake == null || !window.getAsBoolean()) return;
+        try {
+            if (CompanionVoiceControls.dressUpEnabled(settings) && window.getAsBoolean()) {
+                performer.outfitChanged(before.wardrobe().appearance(), after.wardrobe().appearance());
+            }
+        } catch (ClassCastException malformed) {
+            // An invalid dress-up preference must not retire a committed renderer.
         }
+    }
+
+    void queuePageOutfitCue(ClassicReadiness.Snapshot before, ClassicReadiness.Snapshot after,
+            BooleanSupplier window) {
+        if (isForegroundPage() && shake != null) {
+            pageOutfitCue = () -> outfitApplied(before, after, window);
+        }
+    }
+
+    private void presentPageOutfitCue(BooleanSupplier live) {
+        if (pageOutfitCue == null || !live.getAsBoolean()) return;
+        Runnable cue = pageOutfitCue;
+        pageOutfitCue = null;
+        cue.run();
+        performer.refreshPresentation();
     }
 
     void setWorkspaceTouchObserved(boolean observed) { surface.setWorkspaceTouchObserved(observed); }
@@ -187,6 +211,7 @@ final class ClassicHomePlayback {
                 performer.refreshPresentation();
             }
         }
+        if (!ordinaryHome) presentPageOutfitCue(live);
         shake.frame(live, performer::shake);
         if (network != null) {
             network.frame(() -> live.getAsBoolean() && observesSystemNotices(),
@@ -205,6 +230,7 @@ final class ClassicHomePlayback {
     ClassicShake.Tilt tilt() { return shake == null ? null : shake.tilt(); }
 
     void stopActivities() {
+        pageOutfitCue = null;
         idleFrameReady = false;
         if (shake != null) shake.stop();
         if (power != null) power.stop();

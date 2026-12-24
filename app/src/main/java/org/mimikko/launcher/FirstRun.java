@@ -73,6 +73,7 @@ public final class FirstRun {
     private int pageOwner = -1;
     private ValueAnimator transition;
     private static final String DRAFT = "org.mimikko.launcher.guide";
+    private static final String PREPARATION_CARD = "org.mimikko.launcher.preparation.card";
     private final Preparation.Source source;
     private boolean observingLifecycle;
     private final Application.ActivityLifecycleCallbacks ownerLifecycle =
@@ -95,6 +96,7 @@ public final class FirstRun {
     private boolean returning;
     private Preparation attempt;
     private PreparationPanel preparationPanel;
+    private int restoredPreparationCard;
     private boolean started;
     private boolean resumed;
     private boolean guideHandoffPending;
@@ -111,6 +113,7 @@ public final class FirstRun {
         source = ClassicPreparation.forOwner(home);
         profile = new GuideProfile(home.getSharedPreferences(GuideProfile.FILE, Context.MODE_PRIVATE));
         guide = new GuidePresenter(new GregorianCalendar(), home.getString(R.string.guide_initial_name));
+        if (saved != null) restoredPreparationCard = saved.getInt(PREPARATION_CARD, 0);
         Bundle draft = saved == null ? null : saved.getBundle(DRAFT);
         if (draft != null && guide.restore(draft.getIntArray("state"), draft.getString("name"))) {
             returning = true;
@@ -119,7 +122,13 @@ public final class FirstRun {
     }
 
     public void saveState(Bundle out) {
-        if (dialog == null || attempt != null) return;
+        if (dialog == null) return;
+        if (attempt != null) {
+            if (preparationPanel != null && preparationPanel.carousel != null) {
+                out.putInt(PREPARATION_CARD, preparationPanel.carousel.currentPage());
+            }
+            return; // Never save readiness, progress or an old guide draft from M144.
+        }
         int[] state = guide.draft(homeRecovery == null);
         if (state == null) return;
         Bundle draft = new Bundle();
@@ -195,6 +204,7 @@ public final class FirstRun {
         observingLifecycle = true;
         window.setLayout(MATCH_PARENT, MATCH_PARENT);
         if (entry == GuidePresenter.Entry.GUIDE) {
+            restoredPreparationCard = 0; // A new guide cannot inherit an earlier preparation visit.
             if (returning && guide.page() == GuidePresenter.Page.CONFIRM) {
                 guide.select(HomeChoice.held(home));
             }
@@ -599,6 +609,7 @@ public final class FirstRun {
         final View checking;
         final Button retry;
         final Button enter;
+        final PreparationCarousel carousel;
         private Preparation retryOwner;
         private Preparation enterOwner;
 
@@ -606,9 +617,11 @@ public final class FirstRun {
             // This constructor is also reached from Guide without recreating the dialog.
             FirstRunWindow.bind(dialog.getWindow(), false);
             page = LayoutInflater.from(context).inflate(R.layout.preparation_panel, pager, false);
-            if (context.getResources().getBoolean(R.bool.guide_original_features)) {
+            carousel = context.getResources().getBoolean(R.bool.guide_original_features)
+                    ? new PreparationCarousel(context, restoredPreparationCard) : null;
+            if (carousel != null) {
                 LinearLayout preview = page.findViewById(R.id.preparation_preview);
-                preview.addView(new PreparationCarousel(context), 0,
+                preview.addView(carousel, 0,
                         new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
             }
             checking = page.findViewById(R.id.preparation_checking);

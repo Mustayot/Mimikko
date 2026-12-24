@@ -10,8 +10,9 @@ and does not replace wallpaper scrolling, contrast or workspace settings.
   [M235 WallpaperMainActivity](../../reference/source/com/mimikko/wallpaper/activity/WallpaperMainActivity.java)
   opens the native `/wallpaper/setting` top action separately from the
   [original Search route](wallpaper-search.md#maintained-journey) and remote
-  wallpaper lists. The candidate exposes Settings and reports
-  the native catalog unavailable, rather than importing fixture art.
+  wallpaper lists. In the candidate, the fixed catalog toolbar offers Search
+  at the start and Settings at the end; Android Back still returns to the
+  caller. Unavailable content remains explicit rather than importing fixture art.
 - [M234 WallpaperSettingActivity](../../reference/source/com/mimikko/wallpaper/activity/WallpaperSettingActivity.java),
   [layout c6](../../archived/decoded/res/layout/c6.xml) and
   [slot layout hq](../../archived/decoded/res/layout/hq.xml) put Local

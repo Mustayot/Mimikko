@@ -1028,6 +1028,94 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 background return: " + (checks - before) + " assertions passed");
     }
 
+    private static android.widget.ScrollView settingsBody(AlertDialog dialog) {
+        return dialog.content.findViewById(R.id.my_assistant_settings_body);
+    }
+
+    private static void m128SettingsViewport() {
+        Context context = new Context();
+        View surface = new View();
+        MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
+        check(entry.openForeground(surface, null, null), "ordinary M128 profile unavailable");
+        settingsRow(AlertDialog.latest).performClick();
+        AlertDialog old = AlertDialog.latest;
+        android.widget.ScrollView first = settingsBody(old);
+        first.maxScroll = 650;
+        first.scrollTo(0, 385);
+
+        MyAssistantWorkspaceEntry.ReturnPage page = entry.pauseForReturn();
+        check(page == MyAssistantWorkspaceEntry.ReturnPage.SETTINGS && !old.isShowing(),
+                "cover must retire the old Settings window");
+        check(entry.pauseForReturn() == null, "duplicate pause created a new route");
+        surface.focused = false;
+        check(!entry.reopenForeground(surface, null, null, page), "unfocused cover restored a page");
+        surface.focused = true;
+        AlertDialog.delayNextFocus = true;
+        check(entry.reopenForeground(surface, null, null, page), "ordinary return refused");
+        AlertDialog waitingParent = AlertDialog.latest;
+        check(entry.pauseForReturn() == page, "second cover changed pending Settings");
+        waitingParent.content.getViewTreeObserver().focus(true);
+        check(AlertDialog.latest == waitingParent && !waitingParent.isShowing(), "old parent reopened");
+        check(entry.reopenForeground(surface, null, null, page), "return after delayed parent refused");
+        AlertDialog notDrawn = AlertDialog.latest;
+        android.widget.ScrollView interim = settingsBody(notDrawn);
+        android.view.ViewTreeObserver.OnPreDrawListener beforeClose =
+                interim.getViewTreeObserver().queuedDraw();
+        check(entry.pauseForReturn() == page, "cover before Settings pre-draw changed the route");
+        check(interim.getViewTreeObserver().pendingDraws() == 0, "closed child retained viewport observer");
+        check(entry.reopenForeground(surface, null, null, page), "return before first draw refused");
+
+        AlertDialog live = AlertDialog.latest;
+        android.widget.ScrollView current = settingsBody(live);
+        check(current != first && current.getScrollY() == 0 && current.calls == 0,
+                "viewport scrolled before the real bounds were available");
+        current.maxScroll = 330;
+        android.view.ViewTreeObserver.OnPreDrawListener queued = current.getViewTreeObserver().queuedDraw();
+        current.moveTreeObserverToWindow();
+        current.getViewTreeObserver().draw();
+        check(current.getScrollY() == 330 && current.calls == 1,
+                "same-visit Settings lost the saved offset or ignored its new bounds");
+        if (beforeClose != null) {
+            interim.maxScroll = 700;
+            beforeClose.onPreDraw();
+            check(interim.calls == 0 && current.calls == 1,
+                    "retired Settings callback used either viewport");
+        }
+        current.getViewTreeObserver().draw();
+        queued.onPreDraw();
+        check(current.getScrollY() == 330 && current.calls == 1
+                && current.getViewTreeObserver().pendingDraws() == 0,
+                "a second frame restored the offset again");
+
+        live.content.<View>findViewById(R.id.my_assistant_screen_back).performClick();
+        check(context.prefs.writes == 0 && context.prefs.observers() == 0,
+                "restoring a viewport changed preferences or kept observers");
+        check(entry.pauseForReturn() == MyAssistantWorkspaceEntry.ReturnPage.PROFILE,
+                "explicit Back did not retire Settings context");
+        check(entry.openForeground(surface, null, null), "an explicit fresh entry was blocked");
+        settingsRow(AlertDialog.latest).performClick();
+        check(settingsBody(AlertDialog.latest).getScrollY() == 0
+                && settingsBody(AlertDialog.latest).getViewTreeObserver().pendingDraws() == 0,
+                "explicit reopening borrowed the previous Settings position");
+        android.widget.ScrollView explicit = settingsBody(AlertDialog.latest);
+        explicit.maxScroll = 500;
+        explicit.scrollTo(0, 200);
+        check(entry.pauseForReturn() == page, "new explicit scroll failed to bookmark");
+        check(entry.reopenForeground(new View(), null, null, page), "other surface's route was blocked");
+        android.widget.ScrollView otherSurface = settingsBody(AlertDialog.latest);
+        check(otherSurface.getScrollY() == 0 && otherSurface.getViewTreeObserver().pendingDraws() == 0,
+                "other surface borrowed the covered view's scroll");
+        entry.dispose();
+
+        MyAssistantWorkspaceEntry fresh = new MyAssistantWorkspaceEntry(context);
+        check(fresh.reopenForeground(surface, null, null, page), "fresh configuration destination was blocked");
+        android.widget.ScrollView newInstance = settingsBody(AlertDialog.latest);
+        check(newInstance.getScrollY() == 0 && newInstance.getViewTreeObserver().pendingDraws() == 0,
+                "new M128 instance borrowed an old Settings viewport");
+        fresh.dispose();
+        System.out.println("Assistant M128 Settings viewport controls passed");
+    }
+
     private static void restoredResetOwnership() {
         int before = checks;
         Context context = new Context();
@@ -1220,5 +1308,6 @@ public final class MyAssistantRouteProbe {
         foregroundColorEntry();
         m128BackgroundNavigation();
         restoredResetOwnership();
+        m128SettingsViewport();
     }
 }

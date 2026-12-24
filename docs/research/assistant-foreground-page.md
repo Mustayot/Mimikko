@@ -170,13 +170,23 @@ configuration changes, task relaunch or process death.
 The maintained dialogs already returned after an ordinary cover, but
 discarded the last step when a configuration destroyed their M128 owner.
 
-The same running M128 visit now retains only the last profile/Settings
-step while away. It closes the old native dialogs and retires their
+The same running M128 visit retains the last profile/Settings step while
+away. It closes the old native dialogs and retires their
 controls/requests as before. On a focused return to its exact attached
 page, it creates a fresh My Assistant dialog from the current source.
 If the last top-level step was Settings, its fresh parent must first
 gain its own focus. Back then returns to that parent. This does not
 require a role or enable an unavailable action.
+
+The original [Settings list](../../archived/decoded/smali_classes3/def/bis.smali#L670-L747)
+is mounted when the view is created; ordinary app cover leaves its viewport
+in the existing Activity. The reconstructed M123 also returns to the last
+visible vertical offset after a cover in the same M128 instance and on the
+same surface, including the stock page with no role. The new Settings
+window applies the offset at its first laid-out draw, clamped to its own
+bounds. A second cover before that draw does not reset the bookmark. Back,
+an explicit new visit or configuration recreation does not carry the offset.
+Profile scroll, focus targets and deeper dialogs are not included.
 
 For a system configuration recreation, the old M128 Activity passes
 only the step and task ID to its own replacement through Android's
@@ -201,6 +211,8 @@ reset never updates Home placement.
 [real route](../../tests/ci/test_my_assistant_entry.py) controls cover
 ordinary and delayed focus orders, exactly one restored Settings owner,
 Back, stale changes, repeated cover and fresh visits with no role. The
+Settings viewport probe covers a clamped return, two delayed windows,
+observer transfer on attachment and a fresh or different surface. The
 Activity probe exercises both child steps after an old-owner teardown and
 checks consumed, cross-task, exit and cold bookmarks. Installed Android
 configuration/focus dispatch and paired 2.7.6 remain **NOT_RUN**.

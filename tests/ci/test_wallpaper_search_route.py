@@ -19,10 +19,54 @@ class WallpaperSearchRoute(unittest.TestCase):
         search = (DONOR / "WallpaperSearchActivity.java").read_text()
         self.assertIn('eA("/wallpaper/searchresult").Q("keyword", str)', search)
         self.assertIn("this.ciP.setText", search)
+        base = ROOT / "reference/source/com/mimikko/mimikkoui/ui_toolkit_library/view/base/activities/BaseActivity.java"
+        reference = base.read_text()
+        self.assertIn("this.cvU.setNavigationOnClickListener(onClickListener);", reference)
+        self.assertIn("this.cvU.setMenuOnClickListener(onClickListener);", reference)
+        self.assertIn("finish();", search[search.index("void aL("):search.index("void acf(")])
         current = (APP / "com/android/launcher3/WallpaperSlotsActivity.java").read_text()
-        self.assertIn("R.string.discover_search_wallpapers, this::openSearch", current,
-                      "P6/P9's maintained Wallpaper entry is missing the original Search action")
-        self.assertIn("R.string.local_wallpaper_settings", current)
+        self.assertTrue("private void bindWallpaperToolbar(" in current,
+                        "M235 still stacks Back, catalog title, Search and Settings in its scroll body")
+        self.assertIn("this::openSearch", current)
+        self.assertIn("this::openSettings", current)
+
+    def test_layout_preserves_donor_roles_without_visual_overflow(self):
+        ns = "{http://schemas.android.com/apk/res/android}"
+        xml = ROOT / "archived/decoded/res/layout"
+        da, d9 = (ET.parse(xml / f"{name}.xml").getroot() for name in ("da", "d9"))
+        dims = {d.get("name"):d.text for d in
+                ET.parse(ROOT / "archived/decoded/res/values/dimens.xml").getroot()}
+        self.assertEqual(dims["g"], "56.0dip")
+        self.assertEqual(dims["d_"], "16.0sp")
+        self.assertEqual(da.find("./RelativeLayout/TextView").get(ns + "layout_centerInParent"), "true")
+        self.assertEqual(d9.find("./LinearLayout/EditText").get(ns + "layout_height"), "32.0dip")
+        self.assertEqual(d9.find("./LinearLayout/TextView").get(ns + "text"), "@string/g4")
+
+        layout = ROOT / "app/src/main/res/layout"
+        bar = ET.parse(layout / "wallpaper_toolbar.xml").getroot()
+        self.assertEqual(bar.get(ns + "minHeight"), "56dp")
+        leading, title, trailing = list(bar)
+        for action in (leading, trailing):
+            self.assertEqual((action.tag, action.get(ns + "layout_width"), action.get(ns + "layout_height")),
+                             ("ImageButton", "56dp", "56dp"))
+            self.assertEqual(action.get(ns + "padding"), "18dp")
+        self.assertEqual(title.get(ns + "layout_width"), "0dp")
+        self.assertEqual(title.get(ns + "layout_weight"), "1")
+        self.assertEqual(title.get(ns + "maxLines"), "2")
+        self.assertEqual(title.get(ns + "ellipsize"), "end")
+        self.assertEqual(title.get(ns + "textSize"), "16sp")
+
+        search_bar = ET.parse(layout / "wallpaper_search_toolbar.xml").getroot()
+        field, cancel = list(search_bar)
+        self.assertEqual(field.get(ns + "minHeight"), "48dp")
+        self.assertEqual(field.get(ns + "layout_weight"), "1")
+        self.assertEqual(cancel.get(ns + "maxWidth"), "112dp")
+        self.assertEqual(cancel.get(ns + "minHeight"), "48dp")
+        for locale in ("values", "values-zh-rCN"):
+            entries = {s.get("name"):s.text for s in
+                       ET.parse(ROOT / "app/src/main/res" / locale / "wallpaper_slots.xml").getroot()}
+            self.assertTrue(entries.get("local_wallpaper_catalog_title"))
+            self.assertTrue(entries.get("local_wallpaper_search_cancel"))
 
     def test_services_task_is_private_and_not_shared_with_home_or_settings(self):
         android = "{http://schemas.android.com/apk/res/android}"
@@ -50,16 +94,20 @@ class WallpaperSearchRoute(unittest.TestCase):
         methods = "\n".join(method(item).replace("@Override ", "") for item in (
             "    @Override protected void onCreate", "    @Override protected void onSaveInstanceState",
             "    @Override public void onBackPressed", "    private void openSearch",
-            "    private void closeSearch", "    private TextView text(", "    private void action(",
-            "    private void render(",
+            "    private void closeSearch", "    private void cancelSearch", "    private void openSettings",
+            "    private TextView text(", "    private void action(", "    private void bindWallpaperToolbar(",
+            "    private void bindToolbarAction(", "    private void render(",
         ))
         methods += "\n" + "\n".join(re.findall(
             r'^    private static final String (?:SETTINGS|INTERRUPTED|SEARCH_STATE) = [^;]+;',
             activity, re.M))
         source = pane.read_text()
-        resources = sorted(set(re.findall(r"R\.string\.(\w+)", source + methods + template)))
-        constants = " ".join(f"static final int {name} = {i + 1};" for i, name in enumerate(resources))
-        resources = "static final class R { static final class string { " + constants + " } }"
+        categories = []
+        for family in ("string", "layout", "id", "drawable"):
+            names = sorted(set(re.findall(rf"R\.{family}\.(\w+)", source + methods + template)))
+            constants = " ".join(f"static final int {name} = {i + 1};" for i, name in enumerate(names))
+            categories.append(f"static final class {family} {{ {constants} }}")
+        resources = "static final class R { " + " ".join(categories) + " }"
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             probe = folder / "WallpaperSearchFlowProbe.java"

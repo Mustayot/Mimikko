@@ -9,6 +9,7 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.widget.CompoundButton;
+import android.widget.ScrollView;
 import android.widget.Toast;
 import android.widget.TextView;
 
@@ -35,6 +36,10 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private AlertDialog menu;
     private AlertDialog settings;
     private AlertDialog settingsOnFocus;
+    private ScrollView settingsViewport;
+    private int pendingSettingsScroll;
+    private ViewTreeObserver settingsScrollTree;
+    private ViewTreeObserver.OnPreDrawListener restoreSettingsScroll;
     private AlertDialog rules;
     private CompanionVoiceControls voiceControls;
     private CompanionDisplayControls displayControls;
@@ -59,14 +64,15 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         servicePage.addOnAttachStateChangeListener(this);
     }
 
-    void open() { open(false); }
+    void open() { open(false, 0); }
 
-    void open(boolean returnToSettings) {
+    void open(boolean returnToSettings, int settingsScroll) {
         if (disposed || menu != null || !servicePage.isAttachedToWindow()) return;
         View content = LayoutInflater.from(context).inflate(R.layout.my_assistant, null);
         AlertDialog prompt = new AlertDialog.Builder(context).setView(content).create();
         menu = prompt;
         settingsOnFocus = returnToSettings ? prompt : null;
+        pendingSettingsScroll = returnToSettings ? settingsScroll : 0;
         content.findViewById(R.id.my_assistant_screen_back).setOnClickListener(v -> {
             if (interactiveParent(prompt) && v.isAttachedToWindow() && v.hasWindowFocus()) close();
         });
@@ -124,6 +130,14 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
     boolean returnsToSettings() {
         return hasReturnPage() && (settingsOnFocus == menu || settings != null && settings.isShowing());
+    }
+
+    View source() { return servicePage; }
+
+    int settingsScrollForReturn() {
+        if (foregroundReset == null) return 0; // This bookmark belongs to M128 only.
+        if (pendingSettingsScroll > 0) return pendingSettingsScroll;
+        return settingsViewport == null ? 0 : settingsViewport.getScrollY();
     }
 
     private void openBookmarkedSettings(AlertDialog parent, View content) {
@@ -294,6 +308,35 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         voiceControls.attach();
         displayControls.attach();
         randomNoticeControls.attach();
+        bindSettingsViewport(parent, prompt, content.findViewById(R.id.my_assistant_settings_body));
+    }
+
+    private void bindSettingsViewport(AlertDialog parent, AlertDialog child, ScrollView viewport) {
+        if (!isCurrent(parent, child)) return;
+        settingsViewport = viewport;
+        if (viewport == null || pendingSettingsScroll <= 0) return;
+        settingsScrollTree = viewport.getViewTreeObserver();
+        restoreSettingsScroll = () -> {
+            if (pendingSettingsScroll <= 0 || settingsViewport != viewport || !isCurrent(parent, child)
+                    || !viewport.isAttachedToWindow()) return true;
+            int offset = pendingSettingsScroll;
+            clearSettingsScrollObserver();
+            pendingSettingsScroll = 0;
+            viewport.scrollTo(0, offset); // After layout, Android clamps to the current range.
+            return true;
+        };
+        settingsScrollTree.addOnPreDrawListener(restoreSettingsScroll);
+    }
+
+    private void clearSettingsScrollObserver() {
+        if (settingsScrollTree != null) {
+            // Dialog.show() can register before the floating tree merges into the window.
+            ViewTreeObserver tree = settingsScrollTree.isAlive()
+                    ? settingsScrollTree : settingsViewport.getViewTreeObserver();
+            if (tree.isAlive()) tree.removeOnPreDrawListener(restoreSettingsScroll);
+        }
+        settingsScrollTree = null;
+        restoreSettingsScroll = null;
     }
 
     private void resetPosition(AlertDialog parent, AlertDialog prompt, String homeRole) {
@@ -334,6 +377,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
     private void clearSettings() {
         settings = null;
+        clearSettingsScrollObserver();
+        settingsViewport = null;
+        pendingSettingsScroll = 0;
         if (voiceControls != null) voiceControls.detach();
         if (displayControls != null) displayControls.detach();
         CompanionRandomNoticeControls notices = randomNoticeControls;

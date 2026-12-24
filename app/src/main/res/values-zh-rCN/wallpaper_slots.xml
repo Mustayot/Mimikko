@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="local_wallpaper_catalog_title">壁纸库</string>
+    <string name="local_wallpaper_search_cancel">取消</string>
     <string name="local_wallpaper_catalog_unavailable">离线时无法查看原版壁纸目录。</string>
     <string name="local_wallpaper_search_unavailable">未连接原版壁纸搜索服务，未请求在线结果。</string>
     <string name="local_wallpaper_search_history_error">无法读取或保存搜索历史。</string>

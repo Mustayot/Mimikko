@@ -12,14 +12,25 @@ final class GuideHandoffProbe {
     private final Callbacks callbacks = new Callbacks();
     private final Object ownerLifecycle = new Object();
     private Dialog dialog, homeRecovery;
-    private Object pager, preparationPanel, next, birthdayPicker;
+    private Object pager, next, birthdayPicker;
+    private PreparationPanel preparationPanel;
     private Field name;
     static final String DRAFT = "guide";
+    static final String PREPARATION_CARD = "org.mimikko.launcher.preparation.card";
+    static final class PreparationCarousel {
+        final int index;
+        PreparationCarousel(int index) { this.index = index; }
+        int currentPage() { return index; }
+    }
+    static final class PreparationPanel {
+        PreparationCarousel carousel;
+    }
     static class Field { String getText() { return ""; } }
     static class Bundle extends java.util.HashMap<String, Object> {
         void putBundle(String key, Bundle value) { put(key, value); }
         void putString(String key, String value) { put(key, value); }
         void putIntArray(String key, int[] value) { put(key, value); }
+        void putInt(String key, int value) { put(key, value); }
     }
     private Preparation attempt;
     private boolean observingLifecycle, resumed, started, guideHandoffPending, coldPreparationFocused;
@@ -125,8 +136,33 @@ final class GuideHandoffProbe {
         check(late.isEmpty(), "post-commit draft escaped");
     }
 
+    private static void preserveOnlyMountedPreparationCard() {
+        GuideHandoffProbe mounted = atLast();
+        mounted.finish();
+        mounted.preparationPanel = new PreparationPanel();
+        mounted.preparationPanel.carousel = new PreparationCarousel(5);
+
+        Bundle selected = new Bundle();
+        mounted.saveState(selected);
+        check(selected.size() == 1 && Integer.valueOf(5).equals(selected.get(PREPARATION_CARD)),
+                "mounted M144 card did not survive the save boundary, or saved unrelated state");
+        check(mounted.profile.packageWrites == 0, "saving the card wrote a package receipt");
+
+        mounted.preparationPanel.carousel = null;
+        Bundle noPreview = new Bundle();
+        mounted.saveState(noPreview);
+        check(noPreview.isEmpty(), "no-art preparation must not save a card");
+
+        mounted.preparationPanel.carousel = new PreparationCarousel(3);
+        mounted.dispose();
+        Bundle retired = new Bundle();
+        mounted.saveState(retired);
+        check(retired.isEmpty(), "closed preparation must not save a card");
+    }
+
     public static void main(String[] ignored) {
         recreateBeforeOrAfterWrite();
+        preserveOnlyMountedPreparationCard();
         GuideHandoffProbe delayed = atLast();
         delayed.pause();
         SystemClock.now = 4999;

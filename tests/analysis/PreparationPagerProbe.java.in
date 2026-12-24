@@ -70,13 +70,22 @@ public class PreparationPagerProbe {
         PagerAdapter adapter;
         SimpleOnPageChangeListener listener;
         int[] padding;
-        int gap;
+        int gap, current;
         boolean clipped = true;
         ViewPager(Context c) { super(c); }
         void setPadding(int l,int t,int r,int b) { padding = new int[] {l,t,r,b}; }
         void setClipToPadding(boolean clip) { clipped = clip; }
         void setPageMargin(int px) { gap = px; }
         void setAdapter(PagerAdapter a) { adapter = a; }
+        int getCurrentItem() { return current; }
+        void setCurrentItem(int item, boolean smooth) {
+            check(adapter != null && 0 <= item && item < adapter.getCount() && !smooth);
+            current = item;
+        }
+        void selectTarget(int position) {
+            current = position;
+            listener.onPageSelected(position);
+        }
         void addOnPageChangeListener(SimpleOnPageChangeListener l) { listener = l; }
         static class SimpleOnPageChangeListener {
             public void onPageSelected(int position) { }
@@ -94,7 +103,7 @@ public class PreparationPagerProbe {
     }
     static class Dots extends LinearLayout {
         int pos;
-        Dots(Context c) { super(c); }
+        Dots(Context c, int initial) { super(c); pos = initial; }
         void select(int i) { pos = i; }
     }
     static final class PreparationCarousel$CAROUSEL
@@ -102,7 +111,7 @@ public class PreparationPagerProbe {
     static void check(boolean ok) { if (!ok) throw new AssertionError(); }
     public static void main(String[] args) {
         Context c = new Context();
-        PreparationCarousel entry = new PreparationCarousel(c);
+        PreparationCarousel entry = new PreparationCarousel(c, 0);
         ViewPager pager = (ViewPager) entry.children.get(0);
         Dots dots = (Dots) entry.children.get(1);
         check(Arrays.equals(pager.padding, new int[]{9,9,9,9}) && pager.gap == 9 && !pager.clipped);
@@ -118,17 +127,23 @@ public class PreparationPagerProbe {
         }
         pager.listener.onPageScrollStateChanged(1);
         pager.listener.onPageScrolled(0,.45f,100);
-        check(dots.pos == 0);
+        check(dots.pos == 0 && entry.currentPage() == 0);
         pager.listener.onPageScrollStateChanged(2);
-        pager.listener.onPageSelected(3);
-        check(dots.pos == 3); // Before idle.
-        pager.listener.onPageSelected(2);
+        pager.selectTarget(3);
+        check(dots.pos == 3 && entry.currentPage() == 3); // Save the target before idle.
+        pager.selectTarget(2);
         pager.listener.onPageScrolled(3,.1f,15);
         check(dots.pos == 2);
         pager.listener.onPageScrollStateChanged(0);
         check(dots.pos == 2);
-        PreparationCarousel cold = new PreparationCarousel(c);
-        pager.listener.onPageSelected(6);
-        check(dots.pos == 6 && ((Dots) cold.children.get(1)).pos == 0);
+        pager.selectTarget(6);
+        PreparationCarousel replacement = new PreparationCarousel(c, entry.currentPage());
+        check(replacement.currentPage() == 6 && ((Dots) replacement.children.get(1)).pos == 6);
+        pager.selectTarget(1);
+        check(replacement.currentPage() == 6 && ((Dots) replacement.children.get(1)).pos == 6);
+        for (int unknown : new int[] { 0, -1, 7, Integer.MAX_VALUE }) {
+            PreparationCarousel cold = new PreparationCarousel(c, unknown);
+            check(cold.currentPage() == 0 && ((Dots) cold.children.get(1)).pos == 0);
+        }
     }
 }

@@ -24,22 +24,26 @@ final class PreparationCarousel extends LinearLayout {
             R.drawable.preparation_card_7
     };
 
-    PreparationCarousel(Context context) {
+    private final ViewPager pages;
+
+    PreparationCarousel(Context context, int restoredPage) {
         super(context);
         setOrientation(VERTICAL);
         setMinimumHeight(dp(184));
 
-        ViewPager pages = new ViewPager(context);
+        pages = new ViewPager(context);
         int gap = dp(6);
         pages.setPadding(gap, gap, gap, gap);
         pages.setClipToPadding(false);
         pages.setPageMargin(gap);
         pages.setAdapter(new Cards());
+        int initialPage = restoredPage >= 0 && restoredPage < CARDS.length ? restoredPage : 0;
+        pages.setCurrentItem(initialPage, false);
         LayoutParams preview = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
         preview.bottomMargin = dp(8);
         addView(pages, preview);
 
-        Dots dots = new Dots(context);
+        Dots dots = new Dots(context, initialPage);
         LayoutParams indicator = new LayoutParams(LayoutParams.MATCH_PARENT, dp(16), Gravity.CENTER);
         indicator.setMargins(dp(8), 0, dp(8), dp(8));
         addView(dots, indicator);
@@ -51,6 +55,8 @@ final class PreparationCarousel extends LinearLayout {
             }
         });
     }
+
+    int currentPage() { return pages.getCurrentItem(); }
 
     // The enclosing ScrollView first measures with unbounded height. Do not let a tall
     // unscaled card push the footer off screen; expand into the filled viewport instead.
@@ -94,7 +100,7 @@ final class PreparationCarousel extends LinearLayout {
         private final ObjectAnimator grow;
         private final ObjectAnimator shrink;
 
-        Dots(Context context) {
+        Dots(Context context, int initialPage) {
             super(context);
             setGravity(Gravity.CENTER);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
@@ -113,7 +119,7 @@ final class PreparationCarousel extends LinearLayout {
             grow = animator();
             shrink = animator();
             shrink.setInterpolator(fraction -> Math.abs(1f - fraction));
-            select(0);
+            select(initialPage);
         }
 
         private ObjectAnimator animator() {

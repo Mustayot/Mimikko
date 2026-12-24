@@ -11,6 +11,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/verification"))
 import classic_parity as parity
@@ -127,6 +128,134 @@ class Synthetic:
                f'text="fixture" enabled="{enabled}" bounds="[0,0][1,1]"/></hierarchy>')
         (directory / f"{index}.xml").write_text(xml, encoding="utf-8")
 
+
+
+# Synthetic markers, not Android observations or copied UI dumps.
+def stage_hierarchy(track, nodes, *, owner=None):
+    package = parity.PACKAGES[track]
+    tree = ET.Element("hierarchy", rotation="0")
+    window = ET.SubElement(tree, "node", package=owner or package, bounds="[0,0][4,4]",
+                           **{"class": "android.widget.FrameLayout"})
+    def add(parent, spec):
+        name, kind, *children = spec
+        node = ET.SubElement(parent, "node", package=package, bounds="[0,0][4,4]",
+                             **{"resource-id": package + ":id/" + name, "class": kind,
+                                "clickable": "true"})
+        for child in children:
+            add(node, child)
+    for spec in nodes:
+        add(window, spec)
+    return tree
+
+
+class StageEvidence(unittest.TestCase):
+    PAGER = "android.support.v4.view.ViewPager"
+    BUTTON = "android.widget.Button"
+    TEXT = "android.widget.TextView"
+    IMAGE = "android.widget.ImageView"
+    COLUMN = "android.widget.LinearLayout"
+
+    @patch.object(parity, "SIZE", (4, 4))
+    def test_only_unambiguous_source_markers_name_a_surface(self):
+        samples = (
+            ("l1", [("aej", self.PAGER, ("sm", self.IMAGE))], "WELCOME"),
+            ("l1", [("aej", self.PAGER)], "GUIDE"),
+            ("l1", [("ne", self.PAGER), ("vj", self.COLUMN)], "PREPARATION"),
+            ("candidate", [("first_run_offline_exit", self.BUTTON),
+                           ("first_run_welcome_title", self.TEXT)], "WELCOME"),
+            ("candidate", [("first_run_offline_exit", self.BUTTON),
+                           ("preparation_retry", self.BUTTON)], "PREPARATION"),
+            ("candidate", [("home_status", self.TEXT), ("home_action", self.BUTTON),
+                           ("home_settings", self.BUTTON)], "SETUP"),
+            ("candidate", [("launcher", "android.widget.FrameLayout",
+                            ("workspace", "com.android.launcher3.Workspace"))], "WORKSPACE"),
+            ("l1", [("sm", self.IMAGE), ("aej", self.PAGER)], "UNKNOWN"),
+            ("l1", [("ne", self.PAGER)], "UNKNOWN"),
+            ("l1", [("aej", self.PAGER), ("ne", self.PAGER), ("vj", self.COLUMN)], "UNKNOWN"),
+            ("candidate", [("first_run_offline_exit", self.BUTTON)], "UNKNOWN"),
+            ("candidate", [("first_run_welcome_title", self.TEXT)], "UNKNOWN"),
+            ("candidate", [("first_run_offline_exit", self.BUTTON),
+                           ("first_run_welcome_title", self.TEXT),
+                           ("preparation_retry", self.BUTTON)], "UNKNOWN"),
+            ("candidate", [("first_run_offline_exit", self.BUTTON),
+                           ("preparation_enter", self.BUTTON), ("preparation_retry", self.BUTTON)], "UNKNOWN"),
+            ("candidate", [("first_run_offline_exit", self.BUTTON),
+                           ("first_run_welcome_title", "android.widget.EditText")], "UNKNOWN"),
+            ("candidate", [("first_run_offline_exit", self.BUTTON),
+                           ("first_run_welcome_title", self.TEXT),
+                           ("first_run_welcome_title", self.TEXT)], "UNKNOWN"),
+        )
+        for track, nodes, expected in samples:
+            with self.subTest(track=track, expected=expected, nodes=nodes):
+                self.assertEqual(parity.observed_stage(stage_hierarchy(track, nodes)[0], track),
+                                 expected)
+
+    @patch.object(parity, "SIZE", (4, 4))
+    def test_wrong_owner_bounds_or_user_text_cannot_create_a_marker(self):
+        track = "candidate"
+        markers = [("first_run_offline_exit", self.BUTTON), ("first_run_welcome_title", self.TEXT)]
+        tree = stage_hierarchy(track, markers, owner="private.external")
+        self.assertEqual(parity.observed_stage(tree[0], track), "EXTERNAL")
+        window = stage_hierarchy(track, markers)[0]
+        window[1].set("package", "private.widget")
+        self.assertEqual(parity.observed_stage(window, track), "UNKNOWN")
+        window = stage_hierarchy(track, markers)[0]
+        window.attrib.pop("package")
+        self.assertEqual(parity.observed_stage(window, track), "UNKNOWN")
+        window = stage_hierarchy(track, markers)[0]
+        window[1].set("bounds", "[4,4][4,4]")
+        self.assertEqual(parity.observed_stage(window, track), "UNKNOWN")
+        window = stage_hierarchy(track, markers)[0]
+        window[0].set("resource-id", "")
+        window[1].set("resource-id", "")
+        window[0].set("text", "Use Home without the assistant")
+        window[1].set("text", "Mimikko Home")
+        window[1].set("content-desc", parity.PACKAGES[track] + ":id/first_run_welcome_title")
+        self.assertEqual(parity.observed_stage(window, track), "UNKNOWN")
+
+    @patch.object(parity, "SIZE", (4, 4))
+    @patch.object(parity.time, "sleep")
+    def test_existing_four_samples_publish_only_fixed_labels_without_changing_gate(self, sleep):
+        steps = [["icon"], ["back"], ["icon"], ["cold"]]
+        plan = dict(steps=steps, reference=None)
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            apk = root / "synthetic.apk"
+            apk.write_bytes(b"synthetic")
+            for track, directory, known in (("l1", "official", True),
+                                              ("candidate", "base", True),
+                                              ("candidate", "candidate", False)):
+                device = Synthetic(False)
+                old_snapshot = device.snapshot
+                if track == "l1":
+                    markers = [("aej", self.PAGER, ("sm", self.IMAGE))]
+                else:
+                    markers = [("first_run_offline_exit", self.BUTTON),
+                               ("first_run_welcome_title", self.TEXT)]
+
+                def snapshot(out, index):
+                    old_snapshot(out, index)
+                    tree = stage_hierarchy(track, markers)
+                    for node in tree.iter("node"):
+                        node.set("text", "PRIVATE_SYNTHETIC_INPUT")
+                        node.set("content-desc", "PRIVATE_SYNTHETIC_DESCRIPTION")
+                        if not known:
+                            node.set("resource-id", "PRIVATE_SYNTHETIC_ID")
+                    (out / f"{index}.xml").write_bytes(ET.tostring(tree))
+                with patch.object(device, "snapshot", snapshot), redirect_stdout(StringIO()):
+                    self.assertEqual(parity.capture(device, track, apk if track == "candidate" else None,
+                                                    root / directory, plan), 0)
+                self.assertEqual(device.actions, steps)
+            self.assertEqual((root / "base/record.json").read_bytes(),
+                             (root / "candidate/record.json").read_bytes())
+            with redirect_stdout(StringIO()) as report:
+                self.assertEqual(parity.gate(root, plan), 0)
+            result = report.getvalue()
+            lines = [line for line in result.splitlines() if " stages " in line]
+            self.assertEqual(lines, [f"Step {i} stages official=WELCOME base=WELCOME candidate=UNKNOWN"
+                                     for i in range(4)])
+            self.assertNotIn("PRIVATE_SYNTHETIC", result)
+            self.assertIn("0 new", result)
 
 class Replay(unittest.TestCase):
     @patch.object(parity, "SIZE", (4, 4))

@@ -25,6 +25,7 @@ import time
 from xml.etree import ElementTree as ET
 
 import ci
+from classic_stages import classify
 
 PLAN = "tests/parity/classic.json"
 L1 = ci.APK_HASHES["upstream/official-2.7.6.apk"]
@@ -107,7 +108,10 @@ class EmptyColdWindow(ValueError):
 
 
 def projection(xml, track, op):
-    root = ET.fromstring(xml)
+    return project_hierarchy(ET.fromstring(xml), track, op)
+
+
+def project_hierarchy(root, track, op):
     require(root.tag == "hierarchy" and root.get("rotation") == "0" and len(root) == 1,
             "Missing or rotated UI")
     package = PACKAGES[track]
@@ -133,10 +137,18 @@ def projection(xml, track, op):
     return encode(node_state(root[0]))
 
 
-def inspect_frame(directory, index, track, op):
+def inspect_frame(directory, index, track, op, *, details=False):
     image = pixels((directory / f"{index}.png").read_bytes())
-    ui = projection((directory / f"{index}.xml").read_bytes(), track, op)
-    return {"pixels": digest(image.tobytes()), "ui": digest(ui)}, image
+    root = ET.fromstring((directory / f"{index}.xml").read_bytes())
+    ui = project_hierarchy(root, track, op)
+    frame = {"pixels": digest(image.tobytes()), "ui": digest(ui)}
+    if details:
+        return frame, image, ui, root[0]
+    return frame, image
+
+
+def observed_stage(window, track):
+    return classify(window, track, PACKAGES[track], SIZE)
 
 
 def compare_records(expected, actual, steps):
@@ -392,14 +404,15 @@ def gate(work, plan):
         require(reference == plan["reference"], "Approved reference changed")
     regressions = after - before
     for i, (op, *_) in enumerate(steps):
-        images, states = [], []
+        images, states, stages = [], [], []
         for name, track, record in (("official", "l1", reference), ("base", "candidate", base),
                                     ("candidate", "candidate", candidate)):
             path = work / name
-            frame, image = inspect_frame(path, i, track, op)
+            frame, image, ui, window = inspect_frame(path, i, track, op, details=True)
             require(frame == record["frames"][i], "Evidence changed after capture")
             images.append(image)
-            states.append(json.loads(projection((path / f"{i}.xml").read_bytes(), track, op)))
+            states.append(json.loads(ui))
+            stages.append(observed_stage(window, track))
         masks = [difference_mask(images[0], other) for other in images[1:]]
         masks[1].save(work / f"step-{i}-diff.png")
         counts = [m.histogram()[255] for m in masks]
@@ -409,6 +422,8 @@ def gate(work, plan):
             print(f"REVIEW REQUIRED step {i} {reason}")
             regressions.add((i, "drift"))
         print(f"Step {i} foreground roles", *("app" if s[0] == "app" else "external" for s in states))
+        print(f"Step {i} stages", *(f"{name}={stage}" for name, stage in
+                                    zip(("official", "base", "candidate"), stages)))
         lost = lost_regions(*masks)
         if lost and all(state[0] == "app" for state in states):
             print(f"REGRESSION step {i} lost {lost} exact app regions")

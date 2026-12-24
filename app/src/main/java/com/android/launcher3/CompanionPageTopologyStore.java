@@ -235,6 +235,27 @@ final class CompanionPageTopologyStore {
         }
     }
 
+    /** Grid reflow appends ordinary pages but may not reorder or change role/default ownership. */
+    void recordGridReflowInCallerTransaction(CompanionPageTopology.Snapshot expected,
+            List<Long> appended) {
+        if (expected == null || expected.revision == Long.MAX_VALUE || appended == null) {
+            throw new SQLiteException("Invalid grid topology scope");
+        }
+        List<Long> order = new ArrayList<>(expected.durableOrder);
+        order.addAll(appended);
+        CompanionPageTopology.Snapshot before = CompanionPageTopology.Snapshot.fromRecord(
+                expected.revision, expected.present, expected.defaultHome, expected.reveal, order);
+        if (before == null || !before.matches(readInCallerTransaction(expected.reveal))) {
+            throw new SQLiteException("Workspace membership changed during grid reflow");
+        }
+        db.execSQL("UPDATE " + TABLE + " SET revision=? WHERE id=1", new Object[]{expected.revision + 1});
+        CompanionPageTopology.Snapshot after = CompanionPageTopology.Snapshot.fromRecord(
+                expected.revision + 1, expected.present, expected.defaultHome, expected.reveal, order);
+        if (!after.matches(readInCallerTransaction(expected.reveal))) {
+            throw new SQLiteException("Grid generation did not persist");
+        }
+    }
+
     private CompanionPageTopology.Snapshot finish(CompanionPageTopology.Snapshot next) {
         for (int index = 0; index < next.durableOrder.size(); index++) {
             db.execSQL("UPDATE " + SCREENS + " SET screenRank=? WHERE _id=? AND screenRank<>?",

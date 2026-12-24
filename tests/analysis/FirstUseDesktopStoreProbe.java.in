@@ -8,6 +8,10 @@ final class FirstUseDesktopStoreProbe {
     public static void main(String[] args) {
         String scenario = args[0];
         String phase = args[1];
+        if ("grid".equals(phase) || "grid-cold".equals(phase)) {
+            grid(scenario, phase);
+            return;
+        }
         boolean cold = "cold".equals(phase) || "stale".equals(phase);
         boolean fault = "rollback".equals(scenario) && "prepare".equals(phase);
         Utilities.emptyFlag = !"nonclassic".equals(scenario)
@@ -51,10 +55,47 @@ final class FirstUseDesktopStoreProbe {
         }
     }
 
+    private static void grid(String scenario, String phase) {
+        Context context = new Context();
+        LauncherProvider.provider = new LauncherProvider();
+        LauncherProvider.DatabaseHelper helper = LauncherProvider.provider.mOpenHelper;
+        helper.screen = 1000;
+        CompanionTopologyActivation.ENABLED = !"gate-off".equals(scenario);
+        try {
+            if ("grid-cold".equals(phase)) {
+                require(DesktopGridStore.startupProfile(context) == 1,
+                        "cold startup did not recover the committed grid profile");
+                System.out.println("grid-cold PASS");
+                return;
+            }
+            DesktopGridStore store = new DesktopGridStore(context, helper);
+            try {
+                DesktopGridStore.Result result = store.apply("stale".equals(scenario) ? 3 : 2,
+                        5, 4, 5, 2, ClassicGridProfile.forId("unchanged".equals(scenario) ? 2 : 1));
+                DesktopGridStore.Result expected = "parked-incompatible".equals(scenario)
+                        || "max-generation".equals(scenario)
+                        ? DesktopGridStore.Result.BLOCKED
+                        : "stale".equals(scenario) ? DesktopGridStore.Result.STALE
+                        : "unchanged".equals(scenario) ? DesktopGridStore.Result.UNCHANGED
+                        : DesktopGridStore.Result.APPLIED;
+                require(result == expected, scenario + " yielded " + result + " not " + expected);
+                require(!"rollback".equals(scenario), "expected profile commit fault");
+            } catch (SQLiteException failure) {
+                require("rollback".equals(scenario), "unexpected grid write error: " + failure);
+            }
+            System.out.println("grid PASS");
+        } finally {
+            helper.db.close();
+        }
+    }
+
     static void require(boolean value, String message) {
         if (!value) throw new AssertionError(message);
     }
 }
+
+// Fixture alone selects the dormant typed paths; production activation is never edited.
+final class CompanionTopologyActivation { static boolean ENABLED = false; }
 
 // Resource, profile and PackageManager doubles. Allocation, store transactions and SQL are real.
 final class R {

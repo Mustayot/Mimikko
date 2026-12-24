@@ -16,8 +16,8 @@ import java.util.function.BooleanSupplier;
  * Launcher loader, first-use writer, and backup paths must migrate together before admitting it.
  */
 final class CompanionPageTopologyStore {
-    private static final String TABLE = "desktop_companion_topology_v1";
-    private static final String SCREENS = "workspaceScreens";
+    static final String TABLE = "desktop_companion_topology_v1";
+    static final String SCREENS = "workspaceScreens";
     private final SQLiteDatabase db;
 
     CompanionPageTopologyStore(SQLiteDatabase db) {

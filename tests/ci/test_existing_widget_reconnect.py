@@ -4,6 +4,7 @@ from pathlib import Path
 import shutil
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -13,11 +14,73 @@ ROOT = Path(__file__).resolve().parents[2]
 HOME = ROOT / "app/src/main/java/com/android/launcher3"
 
 
+SQLITE_DRIVER = r'''
+from pathlib import Path
+import sqlite3
+import sys
+import tempfile
+
+case, where, *args = sys.argv[1:]
+screen = 17 if case.startswith("typed-ordinary-") else 1000
+with tempfile.TemporaryDirectory() as tmp:
+    dbpath = Path(tmp) / "launcher.db"
+    saved = [81, 4, -100, screen, 2, 1, 2, 2, 0, "a/Widget", 15, 1]
+    # Another valid widget on the same page must remain untouched.
+    other = [82, 4, -100, screen, 5, 1, 1, 1, 0, "a/Other",
+             88 if case == "allocated-id-claimed" else 35, 0]
+    with sqlite3.connect(dbpath) as db:
+        db.execute("""CREATE TABLE favorites (_id INTEGER PRIMARY KEY, itemType INTEGER,
+            container INTEGER, screen INTEGER, cellX INTEGER, cellY INTEGER,
+            spanX INTEGER, spanY INTEGER, profileId INTEGER, appWidgetProvider TEXT,
+            appWidgetId INTEGER, restored INTEGER)""")
+        db.execute("CREATE TABLE workspaceScreens (_id INTEGER PRIMARY KEY, screenRank INTEGER)")
+        db.executemany("INSERT INTO workspaceScreens VALUES (?,?)", [(0, 0), (17, 1), (1000, 2)])
+        db.executemany("INSERT INTO favorites VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", [saved, other])
+        if case not in ("legacy-numeric", "assembly-missing"):
+            db.execute("CREATE TABLE desktop_companion_topology_v1 (id INTEGER PRIMARY KEY,"
+                       "revision INTEGER NOT NULL, present INTEGER NOT NULL, defaultHome INTEGER NOT NULL)")
+            db.execute("INSERT INTO desktop_companion_topology_v1 VALUES (1,4,1,0)")
+    if case == "typed-ordinary-parked":
+        with sqlite3.connect(dbpath) as db:
+            db.execute("UPDATE desktop_companion_topology_v1 SET present=0")
+    if case in ("same-id-readd", "parked"):
+        with sqlite3.connect(dbpath) as db:
+            db.execute("UPDATE desktop_companion_topology_v1 SET revision=5,present=0")
+    with sqlite3.connect(dbpath) as db:
+        if case == "same-id-readd":
+            db.execute("UPDATE desktop_companion_topology_v1 SET revision=6,present=1")
+        if case == "parked":
+            # Negative control: even a receipt at the same revision cannot address a parked page.
+            db.execute("UPDATE desktop_companion_topology_v1 SET revision=4")
+        if case == "rank-removed":
+            db.execute("DELETE FROM workspaceScreens WHERE _id=?", [screen])
+        if case == "durable-slot-moved":
+            db.execute("UPDATE favorites SET cellX=3 WHERE _id=81")
+            saved[4] = 3
+    try:
+        with sqlite3.connect(dbpath) as db:
+            count = db.execute("UPDATE favorites SET appWidgetId=88,restored=0 WHERE " + where, args).rowcount
+    except sqlite3.OperationalError as error:
+        if case != "assembly-missing" or "no such table" not in str(error):
+            raise
+        count = "unavailable"
+    if count == 1:
+        saved[10:12] = [88, 0]
+    with sqlite3.connect(dbpath) as db:
+        assert db.execute("SELECT * FROM favorites ORDER BY _id").fetchall() == [tuple(saved), tuple(other)]
+    print(count)
+'''
+
+
 @unittest.skipUnless(shutil.which("java"), "JDK required")
 class ExistingWidgetReconnectTest(unittest.TestCase):
     def test_real_callbacks_and_durable_same_slot(self):
         source = (HOME / "HostedWidgets.java").read_text()
         slot = (HOME / "WidgetRestoreSlot.java").read_text()
+        store = (HOME / "CompanionPageTopologyStore.java").read_text()
+        names = "\n".join(line for line in store.splitlines()
+                          if line.startswith(("    static final String TABLE", "    static final String SCREENS")))
+        peer = "static class CompanionPageTopologyStore {\n" + names + "\n}\n"
         patch = (ROOT / "app/launcher3.patch").read_text()
         writer = next(part for part in patch.split("diff --git ")
                       if part.startswith("a/src/com/android/launcher3/model/ModelWriter.java "))
@@ -37,15 +100,18 @@ class ExistingWidgetReconnectTest(unittest.TestCase):
         probe = (ROOT / "tests/analysis/WidgetExistingReconnectProbe.java.in").read_text()
         probe = probe.replace("// METHODS", methods).replace(
             "// WRITER", method(native, "public void rebindHostedWidget(")).replace(
-            "// SLOT", "static " + slot[slot.index("public final class WidgetRestoreSlot"):])
+            "// SLOT", peer + "static " + slot[slot.index("public final class WidgetRestoreSlot"):])
         with tempfile.TemporaryDirectory(prefix="p8-widget-reconnect-") as tmp:
             fixture = Path(tmp) / "WidgetExistingReconnectProbe.java"
             fixture.write_text(probe)
+            driver = Path(tmp) / "widget_slot_sql.py"
+            driver.write_text(SQLITE_DRIVER)
             compile_run = subprocess.run(
                 ["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp,
-                 fixture, HOME / "WidgetDrop.java"], text=True, capture_output=True, timeout=30)
+                 fixture, HOME / "WidgetDrop.java", HOME / "CompanionPageTopology.java"], text=True, capture_output=True, timeout=30)
             self.assertEqual(compile_run.returncode, 0, compile_run.stderr)
-            cmd = ["java", "-cp", tmp, "com.android.launcher3.WidgetExistingReconnectProbe"]
+            cmd = ["java", f"-Dsqlite.python={sys.executable}", f"-Dsqlite.driver={driver}",
+                   "-cp", tmp, "com.android.launcher3.WidgetExistingReconnectProbe"]
             runtime = subprocess.run(cmd, text=True, capture_output=True, timeout=15)
             self.assertEqual(runtime.returncode, 0, runtime.stderr)
             print(runtime.stdout.strip())

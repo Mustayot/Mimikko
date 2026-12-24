@@ -76,3 +76,33 @@ ordinary-only wire. Before any activation, review manual extra-page drops, work-
 folder placement, grid/rotation normalization and native reload ownership as distinct from the
 isolated automatic placement case. Nothing here claims an active Android build, device result,
 original role media or paired official 2.7.6 acceptance.
+
+### Pending shortcut and widget returns across a native rebind (#10/#12/#18)
+
+A model ticket can retire before Android delivers the UI's next `startBinding`. The inactive
+typed path now holds the first scoped result across that interval and consumes it only on a
+live view. A fresh bind to the same persisted destination may continue; a changed generation,
+missing ordinary page or altered destination cannot use the ordinary shortcut fallback or move a
+widget. A rank in the still-current cached topology does not qualify a dropped layout: a successful
+scoped result must also own the exact currently attached `CellLayout` under this workspace. A
+missing layout is rejected, not replaced by a new page. A genuinely untyped legacy shortcut still
+has its ordinary fallback. Scoped widget bind/configure and existing-slot callbacks likewise do not
+proceed without that layout; rejected widget allocation cleanup remains serialized with favorite
+writes. Existing role-only saved receipts still mean typed role 1000; an untyped launcher never
+creates a typed receipt from the screen number. The host [result/Parcel probe](../../tests/analysis/run-companion-pending-epoch-probe.py)
+exercises the generated native handler and legacy fallback with removed, detached, wrong-owner
+and normally attached layouts, plus requeue and stage-copy logic. Runtime Android result
+delivery, actual widget-host cleanup, work-profile folder creation, manual overflow drops and
+paired migration/restore remain **NOT_RUN**; this is not permission to enable the physical page.
+
+An accepted existing-widget reconnect queues a worker write after closing its consent prompt.
+That write may run after a committed park and re-add of the same page, with the old favorite
+otherwise unchanged. The existing slot CAS now also requires the captured typed topology
+revision, a visible destination, and the exact durable screen rank row in the same SQLite
+statement. It does not allocate a new cell, change order, or repeat consent automatically.
+A genuinely untyped reconnect does not query topology tables, even on numeric screen 1000.
+Verified on the host using the actual reconnect callback and native worker method against
+disposable SQLite, including same-ID re-add, current ordinary and role destinations, lost
+slot/host-ID ownership and missing topology. Android/provider runtime and paired L1 remain
+**NOT_RUN**. This does not qualify new-widget placement or existing-widget configuration writes
+at their own durable boundaries.

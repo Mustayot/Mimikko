@@ -136,7 +136,16 @@ replacement's held swap can commit. Returning from a failed swap still keeps
 the previous saved selection. Home retains its existing Save behavior.
 Keeping the grid during this local staging is an adaptation for the
 reviewed-package loader, not a re-creation of donor downloads or timing.
-No new outfit, reward, service or automatic dressup cue is added.
+The [shared presenter](../../reference/source/com/mimikko/servant/function/appearance/b.java#L110-L119)
+requests `dressup` after a changed outfit is successfully applied with its
+preference enabled. M128 now gives the same action its opportunity on
+the newly committed outfit's first live, unmasked frame, before automatic
+idle. Cancellation, declined/failed writes, a replaced window, unchanged
+Save, color, character and voice choices do not trigger it. The current
+preference and exact presented owner must still permit the request.
+No action row, speech, provider, reward, background service or old
+cover-time routing is added. Does not establish donor callback ownership
+or audible timing when the donor picker covered the scene.
 
 The [host native chooser](../../tests/ci/test_classic_outfit_chooser.py) and
 [foreground owner](../../tests/ci/test_classic_foreground_page.py) probes

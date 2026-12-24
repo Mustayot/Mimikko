@@ -311,6 +311,34 @@ A synthetic dispatch probe runs the actual SetupActivity and HomeEntry with reco
 
 [verified] Host: [GuideWelcomeTest](../../app/src/test/java/org/mimikko/launcher/GuideWelcomeTest.java) exercises these presenter paths. Java 8 source/target against API 35 stubs with a local R double; 41 JUnit 4.13.2 checks passed (`Guide*`, BirthdayWheel and HomeChoice). Resetting the clock on every page in a scratch mutation failed both Back tests. [unverified] The nominal uptime schedule is not an observation of the original animation callbacks. Replay fast and slow Back with real page padding, duration scales, interruption and recreation. L1 and candidate Android comparison NOT_RUN; Classic M46 Back does not navigate through Agreement. No original logo, version art or star layer restored.
 
+### Welcome lift anchor
+
+**PROVISIONAL M143.0, #40/#33.** [Classic replay at #314](https://github.com/Mustayot/Mimikko/actions/runs/51511490372/job/159193729259)
+recognized Welcome in all four official and current candidate checkpoints. That is
+observable surface identity only, not a sampled title trajectory, completed guide, or pixel match.
+
+The [checked L1/L3 layout](classic-reference.md#first-run-resource-comparison)
+uses [ez](../../archived/decoded/res/layout/ez.xml): center the 150 dp logo slot
+and place the existing Next 60 dp from the page bottom. The [L3 lift](../../archived/decoded/smali_classes3/def/awq.smali#L67)
+targets y=130 **pixels** after the original frame span. The candidate previously
+captured the current top when arming a property animator. An attached but unlaid
+view could start with top=0; an existing view's center could also move during a reflow.
+The old translation would then end at 130 plus the change in the layout top.
+
+The existing native [Welcome route](../../app/src/main/java/org/mimikko/launcher/FirstRun.java)
+now applies the same decelerated lift fraction to the live laid-out top. A first
+layout or resize keeps that fraction, including the absolute endpoint after the
+lift. Detachment retires the old layout listener and animator. The 150 dp slot,
+60 dp Next margin, scroll fallback, reveal timeline, action ownership, and
+distinction between the ordinary title and opt-in original art are unchanged.
+
+The [host control](../../tests/ci/test_welcome_anchor.py) exercises the actual
+production binding before first layout, during the same lift after reflow, at a
+settled reflow and after detachment. It checks normal motion and a short viewport
+without device interaction. Stable geometry on physical Android and paired
+pixel comparison remain **NOT_RUN**. Reflow behavior itself is a maintained
+compatibility correction, not a claim about original multi-window support.
+
 ### Local Welcome resources
 
 **PROVISIONAL #40, M143.0.** The [local adapter](../../app/local-guide-art.gradle) runs under the existing offline settings-art build guard. It stages only the pinned `ez` group, `qk`, 18 xxhdpi images and the `m5` version vector from the frozen L3 reference into a temporary debug resource root. It maps the logo and version views to two scoped framework IDs and supplies the accessibility name from the candidate. The standard build keeps the existing programmatic TextView and measurement calls. Only the isolated debug overlay sets `guide_original_welcome` true. The [placeholder layout](../../app/src/main/res/layout/guide_welcome.xml) reserves the opt-in resource ID and is not inflated by the ordinary path.

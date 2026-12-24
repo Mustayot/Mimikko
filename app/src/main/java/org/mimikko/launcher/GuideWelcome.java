@@ -2,6 +2,9 @@ package org.mimikko.launcher;
 
 /** The L3 pager keeps the welcome view alive while Agreement is its immediate neighbor. */
 final class GuideWelcome {
+    static final int TOP_PX = 130;
+    static final int LOGO_DP = 150;
+    static final int NEXT_BOTTOM_DP = 60;
     static final int LIFT_MS = 1200;
     static final int FADE_MS = 700;
     private static final int REVEAL_MS = GuidePresenter.LOGO_MS + LIFT_MS + FADE_MS;

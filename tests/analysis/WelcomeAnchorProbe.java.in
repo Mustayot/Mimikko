@@ -1,0 +1,148 @@
+package org.mimikko.launcher;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public final class WelcomeAnchorProbe {
+    static class SystemClock {
+        static long now;
+        static long uptimeMillis() { return now; }
+    }
+    static class DecelerateInterpolator { }
+    static class ValueAnimator {
+        static ValueAnimator last;
+        interface Listener { void update(ValueAnimator a); }
+        private final List<Listener> listeners = new ArrayList<>();
+        long duration;
+        float fraction;
+        boolean cancelled;
+        ValueAnimator() { last = this; }
+        static ValueAnimator ofFloat(float start, float end) {
+            check(start == 0f && end == 1f, "unexpected animation range");
+            return new ValueAnimator();
+        }
+        void setDuration(long value) { duration = value; }
+        void setInterpolator(DecelerateInterpolator i) { }
+        void addUpdateListener(Listener l) { listeners.add(l); }
+        void setCurrentPlayTime(long elapsed) {
+            float part = Math.min(1f, (float)elapsed/duration);
+            fraction = 1f - (1f-part)*(1f-part);
+            for (Listener l : listeners) l.update(this);
+        }
+        float getAnimatedFraction() { return fraction; }
+        void start() { }
+        void cancel() { cancelled = true; }
+    }
+    static class ObjectAnimator extends ValueAnimator {
+        static ObjectAnimator ofFloat(View view, int property, float from, float to) {
+            ObjectAnimator animator = new ObjectAnimator();
+            check(property == View.TRANSLATION_Y, "unexpected property");
+            animator.addUpdateListener(a -> view.setTranslationY(from + (to - from) * a.getAnimatedFraction()));
+            return animator;
+        }
+    }
+    static class View {
+        static final int TRANSLATION_Y = 1;
+        interface OnLayoutChangeListener {
+            void layout(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob);
+        }
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View view);
+            void onViewDetachedFromWindow(View view);
+        }
+        private final List<OnLayoutChangeListener> layouts = new ArrayList<>();
+        private final List<OnAttachStateChangeListener> attaches = new ArrayList<>();
+        private int top;
+        private float translation;
+        private boolean attached = true;
+        private Runnable callback;
+        long delay = -1;
+        boolean isAttachedToWindow() { return attached; }
+        int getTop() { return top; }
+        void setTranslationY(float y) { translation = y; }
+        float y() { return top + translation; }
+        void postDelayed(Runnable r, long ms) { check(callback == null, "duplicate lift"); callback = r; delay = ms; }
+        void runCallback(long now) { SystemClock.now = now; callback.run(); }
+        void addOnLayoutChangeListener(OnLayoutChangeListener l) { layouts.add(l); }
+        void removeOnLayoutChangeListener(OnLayoutChangeListener l) { check(layouts.remove(l), "did not retire layout owner"); }
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener l) { attaches.add(l); }
+        void removeOnAttachStateChangeListener(OnAttachStateChangeListener l) { check(attaches.remove(l), "did not retire attach owner"); }
+        void layout(int y) {
+            int old = top;
+            top = y;
+            for (OnLayoutChangeListener listener : new ArrayList<>(layouts)) {
+                listener.layout(this, 0, y, 260, y + 150, 0, old, 260, old + 150);
+            }
+        }
+        void detach() {
+            attached = false;
+            for (OnAttachStateChangeListener l : new ArrayList<>(attaches)) l.onViewDetachedFromWindow(this);
+        }
+    }
+    static final class LinearLayout extends View { }
+
+    private final Object dialog = new Object();
+    private final GuideWelcome intro = new GuideWelcome();
+    private final LinearLayout body = new LinearLayout();
+
+    WelcomeAnchorProbe(long created) { intro.onPage(GuidePresenter.Page.WELCOME, created); }
+
+    private void bind(long now) {
+        // PRODUCTION_LIFT
+    }
+
+    static void check(boolean ok, String why) { if (!ok) throw new AssertionError(why); }
+    static void close(float actual, float expect, String why) {
+        check(Math.abs(actual - expect) < .001f, why + ": " + actual + " expected " + expect);
+    }
+
+    public static void main(String[] args) {
+        WelcomeAnchorProbe fresh = new WelcomeAnchorProbe(100);
+        fresh.bind(100);
+        check(fresh.body.delay == 720, "changed native welcome reveal order");
+        fresh.body.layout(280);
+        close(fresh.body.y(), 280, "title moved before logo frames");
+        fresh.body.runCallback(820);
+        ValueAnimator normal = ValueAnimator.last;
+        check(normal.duration == 1200, "changed native lift duration");
+        normal.setCurrentPlayTime(600);
+        close(fresh.body.y(), 167.5f, "no-relayout frame changed");
+        fresh.body.layout(510);
+        close(fresh.body.y(), 225, "running lift lost its proportional anchor on relayout");
+        normal.setCurrentPlayTime(1200);
+        close(fresh.body.y(), 130, "lift no longer ends at the absolute pixel anchor");
+        fresh.body.layout(245);
+        close(fresh.body.y(), 130, "settled title drifts after relayout");
+
+        WelcomeAnchorProbe retained = new WelcomeAnchorProbe(100);
+        retained.bind(1420); // Middle of an existing lift; the new child is attached but not laid out.
+        check(retained.body.delay == 0, "retained lift restarted instead of seeking");
+        retained.body.runCallback(1420);
+        ValueAnimator sought = ValueAnimator.last;
+        retained.body.layout(310);
+        close(retained.body.y(), 175, "pre-layout seek used a stale top coordinate");
+        sought.setCurrentPlayTime(1200);
+        close(retained.body.y(), 130, "retained lift settled at wrong coordinate");
+        retained.body.detach();
+        check(sought.cancelled, "retired body kept the old animator");
+        retained.body.layout(333);
+        close(retained.body.y(), 153, "retired layout listener mutated an old body");
+
+        WelcomeAnchorProbe shortWindow = new WelcomeAnchorProbe(100);
+        shortWindow.body.layout(88);
+        shortWindow.bind(100);
+        shortWindow.body.runCallback(820);
+        ValueAnimator.last.setCurrentPlayTime(1200);
+        close(shortWindow.body.y(), 130, "short-height layout converted or clamped the donor anchor");
+
+        WelcomeAnchorProbe expired = new WelcomeAnchorProbe(100);
+        expired.bind(2020);
+        check(expired.body.delay == -1, "already-settled return started a second lift");
+        WelcomeAnchorProbe released = new WelcomeAnchorProbe(100);
+        released.bind(100);
+        released.body.detach();
+        ValueAnimator previous = ValueAnimator.last;
+        released.body.runCallback(820);
+        check(ValueAnimator.last == previous, "detached child restarted the lift");
+    }
+}

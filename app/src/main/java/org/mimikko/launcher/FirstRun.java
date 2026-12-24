@@ -402,17 +402,18 @@ public final class FirstRun {
             FrameLayout page = new FrameLayout(theme);
             // After the reveal, the logo starts at y=130 px (not dp). Keep Next reachable
             // even in a short landscape window via the page's vertical scroller.
-            page.setMinimumHeight(130 + dp(150 + 60 + 48));
+            page.setMinimumHeight(GuideWelcome.TOP_PX
+                    + dp(GuideWelcome.LOGO_DP + GuideWelcome.NEXT_BOTTOM_DP + 48));
             FrameLayout.LayoutParams logo = new FrameLayout.LayoutParams(
                     WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER);
             if (intro.untilLift(now) <= -GuideWelcome.LIFT_MS) {
                 logo.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-                logo.topMargin = 130;
+                logo.topMargin = GuideWelcome.TOP_PX;
             }
             page.addView(body, logo);
             FrameLayout.LayoutParams reveal = new FrameLayout.LayoutParams(
                     WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-            reveal.bottomMargin = dp(60) - hitPadding(36);
+            reveal.bottomMargin = dp(GuideWelcome.NEXT_BOTTOM_DP) - hitPadding(36);
             page.addView(next, reveal);
             display(page, direction);
         } else {
@@ -738,19 +739,37 @@ public final class FirstRun {
             title.setText(R.string.home_name);
             title.setGravity(Gravity.CENTER);
             body.addView(title, WRAP_CONTENT, WRAP_CONTENT);
-            title.setHeight(dp(150));
+            title.setHeight(dp(GuideWelcome.LOGO_DP));
             title.setTextSize(22);
         }
         long lift = intro.untilLift(now);
         if (lift > -GuideWelcome.LIFT_MS) {
-            // On a quick Career -> Agreement -> Welcome return the lift may be in flight.
-            // Wait for the newly built page to have bounds before seeking the animation.
+            // A retained Back can seek the lift before the new attached body has laid out.
             body.postDelayed(() -> {
                 if (dialog == null || !body.isAttachedToWindow()) return;
-                ObjectAnimator move = ObjectAnimator.ofFloat(body, View.TRANSLATION_Y, 0f,
-                        130f - body.getTop());
+                ValueAnimator move = ValueAnimator.ofFloat(0f, 1f);
                 move.setInterpolator(new DecelerateInterpolator());
                 move.setDuration(GuideWelcome.LIFT_MS);
+                Runnable place = () -> {
+                    if (body.isAttachedToWindow()) {
+                        body.setTranslationY((GuideWelcome.TOP_PX - body.getTop())
+                                * move.getAnimatedFraction());
+                    }
+                };
+                // Preserve the same center-to-anchor fraction after a first layout or resize,
+                // including a resize after the animation has already reached the anchor.
+                View.OnLayoutChangeListener layout = (v, l, t, r, b, oldL, oldT, oldR, oldB) -> place.run();
+                body.addOnLayoutChangeListener(layout);
+                body.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                    @Override public void onViewAttachedToWindow(View view) { }
+
+                    @Override public void onViewDetachedFromWindow(View view) {
+                        view.removeOnLayoutChangeListener(layout);
+                        view.removeOnAttachStateChangeListener(this);
+                        move.cancel();
+                    }
+                });
+                move.addUpdateListener(animation -> place.run());
                 move.setCurrentPlayTime(Math.max(0L, -intro.untilLift(SystemClock.uptimeMillis())));
                 move.start();
             }, Math.max(0L, lift));

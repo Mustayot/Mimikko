@@ -42,3 +42,24 @@ Installed behavior and official paired parity remain NOT_RUN.
 The prior no-op failed four file-backed host controls. The candidate tests use a disposable SQLite database and actual reflow/store, settings controls and equivalent Android stubs; exact extracted Launcher3 lifecycle and LoaderCursor placement branches confirm that post-change rows fit. Fifteen host tests passed, including 432 generated valid layouts across all 36 profile pairs. Checks cover current-choice no-op, stale marker, explicit confirmation boundary, display ratio and rotation, exhausted ordinary pages, unchanged special cells and unknown-profile records, ineligible or malformed source, widget/folder IDs and spans, late rollback before success, and model/UI ordering. Removing the pending-grid loader guard caused the actual captured route control to fail. The pinned source overlay is validated with the same zero-context and whitespace flags as the app build. This does not establish whole Android build or hardware behavior.
 
 On a disposable API 27 and current supported Android device, exercise 5x4→4x4→5x5 on Home with a full page, a widget touching the right/bottom edge, folder children and a pinned dock. Check a confirmed incompatible widget is not removed or rebound, the companion page remains reserved, Home/role and folder navigation recover after resize and cold reopen, and previously saved size preferences still fit. Compare tall and ordinary displays in both orientations and include an interrupted transition. Original overflow/animation, visual and L1 behavior remain unresolved.
+
+### Typed Companion page during grid reflow (#10/#12/#18)
+
+M163 sizing remains a whole-workspace transaction. A separately typed Companion page keeps the
+same ID, cells and durable rank whether present or parked. It is neither an overflow destination
+for ordinary Home nor a source of overflow. If even a parked widget or shortcut cannot fit the
+new shape at its existing coordinates, the grid change is blocked instead of exposing or moving
+it. Ordinary overflow can still open an ordinary page; structural page 0, hotseat and folder
+children follow the existing rules. A genuinely legacy numeric screen 1000 remains ordinary.
+
+When the typed topology path is in use, the committed grid profile, moved favorites, appended
+ordinary ranks and next topology revision are written in the same SQLite transaction. This
+invalidates old typed result receipts even if no page was appended. Failed and unchanged choices
+do not advance it. The original optional-page activation remains off.
+
+The [file-SQLite regression](../../tests/ci/test_first_use_desktop_store.py) reproduced parked
+cell migration, ordinary overflow into a visible or parked role, and stale revision after reflow
+without room growth, then checked the corrected transaction and cold profile recovery. The
+probe includes exact legacy-1000, production-gate-off, original folder/dock/role rows, selected
+role Home, late rollback, stale/no-op, and exhausted-generation controls. Android rotate/rebind,
+widgets in the installed app, and paired official 2.7.6 behavior remain **NOT_RUN**.

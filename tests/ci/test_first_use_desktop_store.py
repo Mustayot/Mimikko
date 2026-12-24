@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = "src/com/android/launcher3/"
 APP = ROOT / "app/src/main/java/com/android/launcher3"
 APP_FILES = ("ClassicGridProfile", "ClassicPresets", "DesktopGridPlan", "DesktopGridStore",
-             "StarterLayout", "WorkspaceGrid", "WorkspaceStore")
+             "StarterLayout", "WorkspaceGrid", "WorkspaceStore", "CompanionPageTopology",
+             "CompanionPageTopologyStore")
 
 
 def bridge_files():
@@ -25,7 +26,7 @@ def bridge_files():
     files = {path: SQLITE_FIXTURE[path] for path in (
         db, cursor, "src/android/database/sqlite/SQLiteException.java", "bridge.py")}
     files[cursor] = files[cursor].replace(
-        "    long getLong", "    boolean isNull(int column);\n    long getLong")
+        "    long getLong", "    boolean isNull(int column);\n    String getString(int column);\n    long getLong")
     files["src/android/database/sqlite/SQLiteException.java"] = files[
         "src/android/database/sqlite/SQLiteException.java"].replace(
         "    private static final", "    public SQLiteException() {}\n"
@@ -34,6 +35,16 @@ def bridge_files():
         "            public void close() {}", '            public boolean isNull(int col) {\n'
         '                return "None".equals(values[position].split(",")[col]);\n'
         "            }\n            public void close() {}")
+    files[db] = files[db].replace("            public long getLong",
+        '            public String getString(int col) { return values[position].split(",")[col]; }\n'
+        '            public long getLong')
+    files[db] = files[db].replace("private boolean success;", "private boolean success, active;")
+    files[db] = files[db].replace('sql("exec", "BEGIN IMMEDIATE", new String[0]);',
+                                  'sql("exec", "BEGIN IMMEDIATE", new String[0]); active = true;')
+    files[db] = files[db].replace('success ? "COMMIT" : "ROLLBACK", new String[0]); }',
+                                  'success ? "COMMIT" : "ROLLBACK", new String[0]); active = false; }')
+    files[db] = files[db].replace("    public Cursor rawQuery",
+                                  "    public boolean inTransaction() { return active; }\n    public Cursor rawQuery")
     files[db] = files[db].replace("    public int delete", r'''    public Cursor query(String table, String[] columns, String where, String[] args,
                         String group, String having, String order) {
         return rawQuery("SELECT " + String.join(",", columns) + " FROM " + table
@@ -163,6 +174,74 @@ class FirstUseDesktopStoreControls(unittest.TestCase):
                              "populated", "explicit"):
                 with self.subTest(scenario=scenario):
                     self.run_scenario(work, java, scenario)
+
+            for scenario in ("parked-incompatible", "overflow", "visible", "no-expansion", "rollback",
+                             "untyped-1000", "gate-off", "unchanged", "stale", "max-generation"):
+                with self.subTest(grid=scenario):
+                    self.exercise_typed_grid(work, java, scenario)
+
+    def exercise_typed_grid(self, work, java, scenario):
+        path = work / ("grid-" + scenario + ".sqlite3")
+        initial_order = [(0, 0), (5, 1), (1000, 2)]
+        if scenario == "visible":
+            initial_order = [(1000, 0), (0, 1), (5, 2)]
+        with sqlite3.connect(path) as db:
+            db.executescript("""
+                CREATE TABLE favorites (_id INTEGER PRIMARY KEY, profileId INTEGER, container INTEGER,
+                    screen INTEGER, cellX INTEGER, cellY INTEGER, spanX INTEGER, spanY INTEGER,
+                    rank INTEGER, itemType INTEGER, intent TEXT, title TEXT, modified INTEGER);
+                CREATE TABLE workspaceScreens (_id INTEGER PRIMARY KEY, screenRank INTEGER NOT NULL);
+                CREATE TABLE desktop_grid_v1 (id INTEGER PRIMARY KEY, profile INTEGER);
+                INSERT INTO desktop_grid_v1 VALUES (1,2);
+            """)
+            if scenario != "untyped-1000":
+                db.execute("CREATE TABLE desktop_companion_topology_v1 (id INTEGER PRIMARY KEY,"
+                           "revision INTEGER NOT NULL, present INTEGER NOT NULL, defaultHome INTEGER NOT NULL)")
+                db.execute("INSERT INTO desktop_companion_topology_v1 VALUES (1,?,?,?)",
+                           (2**63-1 if scenario == "max-generation" else 7,
+                            1 if scenario == "visible" else 0, 1000 if scenario == "visible" else 0))
+            if scenario == "rollback":
+                db.execute("CREATE TRIGGER deny_profile BEFORE INSERT ON desktop_grid_v1 "
+                           "BEGIN SELECT RAISE(ABORT, 'after geometry and topology write'); END")
+            db.executemany("INSERT INTO workspaceScreens VALUES (?,?)", initial_order)
+            n = 0 if scenario == "no-expansion" else 16
+            ordinary = [(i+10, 19, -100, 5, i % 4, i // 4, 1, 1, 0, 0, None, None, 44)
+                        for i in range(n)]
+            overflow = (70, 88, -100, 5, 0, 4, 1, 1, 0, 0, None, None, 44)
+            role = (71, 88, -100, 1000, 2, 4 if scenario == "parked-incompatible" else 1,
+                    2, 1, 0, 4, None, None, 44)
+            dock = (72, 19, -101, 0, 0, 0, 1, 1, 0, 0, None, None, 44)
+            child = (73, 88, 74, 0, 0, 0, 1, 1, 0, 0, None, None, 44)
+            folder = (74, 19, -100, 0, 1, 2, 1, 1, 0, 2, None, "Fixture", 44)
+            db.executemany("INSERT INTO favorites VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                           ordinary + [overflow, role, dock, child, folder])
+        args = [java, "-cp", str(work / "classes"), "-Dtest.sqlite.python=" + sys.executable,
+                "-Dtest.sqlite.path=" + str(path), "-Dtest.sqlite.bridge=" + str(work / "bridge.py"),
+                "com.android.launcher3.FirstUseDesktopStoreProbe", scenario]
+        self.run_probe(args, "grid")
+        with sqlite3.connect(path) as db:
+            changed = scenario not in ("stale", "unchanged", "parked-incompatible",
+                                       "rollback", "max-generation")
+            self.assertEqual(db.execute("SELECT profile FROM desktop_grid_v1").fetchone(), (1 if changed else 2,))
+            if not changed or scenario == "no-expansion":
+                target = 5
+            else:
+                target = 1000 if scenario in ("untyped-1000", "gate-off") else 1001
+            self.assertEqual(db.execute("SELECT screen,cellX,cellY FROM favorites WHERE _id=70").fetchone(),
+                             (target, 0, 0 if changed else 4))
+            stable = db.execute("SELECT * FROM favorites WHERE _id<>70 ORDER BY _id").fetchall()
+            self.assertEqual(stable, ordinary + [role, dock, child, folder])
+            pages = db.execute("SELECT _id,screenRank FROM workspaceScreens ORDER BY screenRank").fetchall()
+            self.assertEqual(pages, initial_order + ([(1001, 3)] if target == 1001 else []))
+            if scenario != "untyped-1000":
+                self.assertEqual(db.execute("SELECT revision,present,defaultHome FROM "
+                                            "desktop_companion_topology_v1").fetchone(),
+                                 (2**63-1 if scenario == "max-generation" else
+                                  8 if changed and scenario != "gate-off" else 7,
+                                  1 if scenario == "visible" else 0,
+                                  1000 if scenario == "visible" else 0))
+        if changed:
+            self.run_probe(args, "grid-cold")
 
     def run_scenario(self, work, java, scenario):
         path = work / (scenario + ".sqlite3")

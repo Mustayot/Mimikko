@@ -83,18 +83,35 @@ final class DesktopGridStore {
             }
             if (chosen.rows == rows && chosen.columns == columns) return Result.UNCHANGED;
 
+            CompanionPageTopologyStore topology = CompanionTopologyActivation.ENABLED
+                    ? new CompanionPageTopologyStore(db) : null;
+            CompanionPageTopology.Snapshot scope = topology == null ? null
+                    : topology.readInCallerTransaction(CompanionPageTopology.MISSING);
+            if (scope != null && scope.revision == Long.MAX_VALUE) return Result.BLOCKED;
+
             List<Long> pages = new ArrayList<>();
             int nextRank = readPages(pages);
             if (hasMissingGeometry()) return Result.BLOCKED;
             int[] rank = {nextRank};
+            List<Long> appended = new ArrayList<>();
+            long reserved = scope == null ? -1 : CompanionPageTopology.COMPANION;
             List<Item> next = DesktopGridPlan.reflow(columns, rows, chosen, dockSize, drawerRank,
-                    pages, workspace.readItems(), () -> addPage(rank));
+                    pages, workspace.readItems(), () -> {
+                        long page = addPage(rank);
+                        appended.add(page);
+                        return page;
+                    }, reserved);
             if (next == null) return Result.BLOCKED;
             for (Item item : next) {
                 if (!item.moved) continue;
-                if (item.dock || item.page <= 0) throw new SQLiteException("Invalid desktop move");
+                if (item.dock || item.page <= 0 || item.page == reserved) {
+                    throw new SQLiteException("Invalid desktop move");
+                }
                 move(item);
             }
+            // Generation advances even when every item still fits: old pending placement
+            // receipts were issued under a different grid and must not outlive this commit.
+            if (scope != null) topology.recordGridReflowInCallerTransaction(scope, appended);
             createProfileTable(db);
             db.execSQL("INSERT OR REPLACE INTO " + TABLE + " (id,profile) VALUES (1,?)",
                     new Object[]{chosen.id});

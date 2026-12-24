@@ -19,11 +19,12 @@ concurrency:
 
 jobs:
   smoke:
-    if: github.repository == 'Mustayot/Mimikko' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'Mustayot/Mimikko' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && !inputs.upload
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+      - &checkout
+        uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
           persist-credentials: false
           sparse-checkout: |
@@ -33,7 +34,8 @@ jobs:
             tools/verification
             experiments/launcher3
             experiments/gradle-recovery/scripts
-      - name: Build and audit one ordinary debug APK (no account credentials)
+      - &build
+        name: Build and audit one ordinary debug APK (no account credentials)
         shell: bash
         env:
           UPLOAD_REQUESTED: ${{ inputs.upload }}
@@ -86,16 +88,45 @@ jobs:
           install -m 0600 "$built" "$RUNNER_TEMP/browserstack-candidate.apk"
           sha256sum "$RUNNER_TEMP/browserstack-candidate.apk" | cut -d' ' -f1 > "$RUNNER_TEMP/candidate.sha256"
           printf 'source=%s upload_sha256=%s\n' "$GITHUB_SHA" "$(cat "$RUNNER_TEMP/candidate.sha256")"
-      - name: Verify candidate disclosure gate (no account credentials)
+      - &audit
+        name: Verify candidate disclosure gate (no account credentials)
         run: python3 -I -B tools/verification/browserstack_candidate.py --audit-only
-      - name: Exercise only the audited candidate on one real device
-        if: inputs.upload
-        env:
-          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
-          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
-        run: python3 -I -B tools/verification/browserstack_candidate.py
-      - name: Discard transient candidate
+      - &cleanup
+        name: Discard transient candidate
         if: always()
         run: |
           rm -f -- "$RUNNER_TEMP/browserstack-candidate.apk" "$RUNNER_TEMP/candidate.sha256"
           sudo rm -rf -- /opt/mimikko-candidate
+
+  physical:
+    if: github.repository == 'Mustayot/Mimikko' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.upload
+    environment: browserstack-physical-main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - &scope
+        name: Confirm main-only environment and current reviewed revision
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWED_SOURCE: ${{ inputs.reviewed_source }}
+        run: |
+          set -euo pipefail
+          test "$REVIEWED_SOURCE" = "$GITHUB_SHA"
+          test "$(gh api repos/Mustayot/Mimikko/git/ref/heads/main --jq '.object.sha')" = "$GITHUB_SHA"
+          scope=repos/Mustayot/Mimikko/environments/browserstack-physical-main
+          gh api "$scope" | jq -e '.deployment_branch_policy | .custom_branch_policies == true and .protected_branches == false' >/dev/null
+          gh api "$scope/deployment-branch-policies" | jq -e '.total_count == 1 and (.branch_policies | length == 1 and .[0].type == "branch" and .[0].name == "main")' >/dev/null
+      - *checkout
+      - *build
+      - *audit
+      - *scope
+      - name: Exercise only the audited candidate on one real device
+        env:
+          BROWSERSTACK_USERNAME: ${{ secrets.MIMIKKO_DEVICE_MAIN_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.MIMIKKO_DEVICE_MAIN_ACCESS_KEY }}
+        run: python3 -I -B tools/verification/browserstack_candidate.py
+      - *cleanup

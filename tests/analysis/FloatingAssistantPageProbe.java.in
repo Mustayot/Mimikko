@@ -3,6 +3,7 @@ package org.mimikko.launcher.proxy;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Build;
+import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Toast;
@@ -173,6 +174,131 @@ public final class FloatingAssistantPageProbe {
         other.onDestroy();
     }
 
+    private static ServantProxyActivity fresh(int task, Object retained, Bundle saved) {
+        ServantProxyActivity page = new ServantProxyActivity();
+        page.taskId = task;
+        page.previousNonConfiguration = retained;
+        page.onCreate(saved);
+        page.onStart();
+        return page;
+    }
+
+    private static Object end(ServantProxyActivity page, boolean changing) {
+        page.changing = changing;
+        page.onWindowFocusChanged(false);
+        page.onPause();
+        page.onStop();
+        Object result = page.onRetainNonConfigurationInstance();
+        page.onDestroy();
+        return result;
+    }
+
+    private static ServantProxyActivity openProfile() {
+        ServantProxyActivity page = fresh(7, null, null);
+        page.onResume();
+        page.onWindowFocusChanged(true);
+        page.findViewById(R.id.floating_assistant_mine).dispatch();
+        check(MyAssistantWorkspaceEntry.active == MyAssistantWorkspaceEntry.ReturnPage.PROFILE,
+                "explicit entry must open the profile before the handoff");
+        return page;
+    }
+
+    private static void configurationReturn() {
+        int oldReopens = MyAssistantWorkspaceEntry.reopened;
+        int oldDisposals = MyAssistantWorkspaceEntry.effectiveDisposals;
+        ServantProxyActivity original = openProfile();
+        MyAssistantWorkspaceEntry.active = MyAssistantWorkspaceEntry.ReturnPage.SETTINGS;
+        // The system can stop an already covered Activity, then recreate it before resume.
+        original.onWindowFocusChanged(false);
+        original.onPause();
+        original.onStop();
+        original.changing = true;
+        Object handoff = original.onRetainNonConfigurationInstance();
+        original.onDestroy();
+        check(MyAssistantWorkspaceEntry.active == null
+                && MyAssistantWorkspaceEntry.effectiveDisposals == oldDisposals + 1,
+                "old dialog is not live or disposed twice at old-instance destruction");
+        original.onWindowFocusChanged(true);
+        check(MyAssistantWorkspaceEntry.reopened == oldReopens,
+                "defunct Activity reopened configuration navigation");
+
+        Object noLongerQualified = new Object();
+        ClassicForeground.nextProfile = noLongerQualified;
+        ClassicForeground.frameProved = false;
+        ServantProxyActivity replacement = fresh(7, handoff, new Bundle());
+        check(ClassicForeground.captured == null, "recreation minted or transferred an offer");
+        View freshSurface = replacement.findViewById(R.id.floating_assistant_surface);
+        freshSurface.attached = false;
+        replacement.onWindowFocusChanged(true);
+        replacement.onResume();
+        check(MyAssistantWorkspaceEntry.reopened == oldReopens,
+                "configuration route opened before the live surface attached");
+        freshSurface.attached = true;
+        replacement.onWindowFocusChanged(true);
+        check(MyAssistantWorkspaceEntry.reopened == oldReopens + 1
+                && MyAssistantWorkspaceEntry.restored == MyAssistantWorkspaceEntry.ReturnPage.SETTINGS,
+                "same-task config change lost the settings route");
+        check(MyAssistantWorkspaceEntry.source == freshSurface
+                && MyAssistantWorkspaceEntry.profile == noLongerQualified
+                && MyAssistantWorkspaceEntry.reset == null,
+                "restored page received a previous view, role or position-reset capability");
+        replacement.onWindowFocusChanged(false);
+        replacement.onWindowFocusChanged(true);
+        check(MyAssistantWorkspaceEntry.reopened == oldReopens + 1, "duplicate focus replayed Settings");
+        MyAssistantWorkspaceEntry.active = null; // Back out of the native route; route probe verifies each step.
+        replacement.finish();
+        check(end(replacement, true) == null, "explicit finish handed a route on to another instance");
+
+        ServantProxyActivity stale = fresh(7, handoff, new Bundle());
+        stale.onWindowFocusChanged(true);
+        stale.onResume();
+        check(MyAssistantWorkspaceEntry.reopened == oldReopens + 1, "used result opened another visit");
+        stale.onDestroy();
+
+        Object wrongTask = end(openProfile(), true);
+        ServantProxyActivity foreign = fresh(9, wrongTask, new Bundle());
+        foreign.onResume();
+        foreign.onWindowFocusChanged(true);
+        check(MyAssistantWorkspaceEntry.reopened == oldReopens + 1, "foreign task received profile route");
+        foreign.onDestroy();
+        ServantProxyActivity cold = fresh(7, null, new Bundle());
+        cold.onResume();
+        cold.onWindowFocusChanged(true);
+        check(MyAssistantWorkspaceEntry.reopened == oldReopens + 1, "cold saved-state restore opened a child");
+        cold.onDestroy();
+        check(end(openProfile(), false) == null, "nonconfiguration destruction retained a route");
+
+        ServantProxyActivity finishing = openProfile();
+        finishing.finish();
+        check(end(finishing, true) == null, "finish while profile is open retained a route");
+
+        Object profile = end(openProfile(), true);
+        ServantProxyActivity profileReplacement = fresh(7, profile, null);
+        profileReplacement.onWindowFocusChanged(true);
+        check(MyAssistantWorkspaceEntry.reopened == oldReopens + 1,
+                "focus before onResume dispatched navigation");
+        profileReplacement.onResume();
+        check(MyAssistantWorkspaceEntry.reopened == oldReopens + 2
+                && MyAssistantWorkspaceEntry.restored == MyAssistantWorkspaceEntry.ReturnPage.PROFILE,
+                "profile-only handoff incorrectly skipped to Settings");
+        profileReplacement.onDestroy();
+
+        Object waiting = end(openProfile(), true);
+        ServantProxyActivity noFocusYet = fresh(7, waiting, null);
+        noFocusYet.onResume();
+        Object secondRotation = end(noFocusYet, true);
+        ServantProxyActivity afterTwo = fresh(7, secondRotation, null);
+        afterTwo.onResume();
+        afterTwo.onWindowFocusChanged(true);
+        check(MyAssistantWorkspaceEntry.reopened == oldReopens + 3
+                && MyAssistantWorkspaceEntry.restored == MyAssistantWorkspaceEntry.ReturnPage.PROFILE,
+                "second recreation dropped a valid bookmark before the first gained focus");
+        afterTwo.onDestroy();
+        ClassicForeground.nextProfile = ClassicForeground.PROFILE;
+        ClassicForeground.frameProved = true;
+        System.out.println("M128 same-task configuration return controls passed");
+    }
+
     public static void main(String[] args) {
         wallpaperOnSupportedWindow(34);
         wallpaperOnSupportedWindow(35);
@@ -262,6 +388,7 @@ public final class FloatingAssistantPageProbe {
         check(legacy.enter == R.anim.servant_page_close_enter && legacy.leave == R.anim.servant_page_close_exit,
                 "API27 closing transition");
         assistantReturn();
+        configurationReturn();
         System.out.println("page, lifecycle, return and offline controls passed");
     }
 }

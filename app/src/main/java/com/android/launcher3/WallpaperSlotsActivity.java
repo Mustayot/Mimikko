@@ -37,6 +37,7 @@ import java.util.function.Consumer;
 public class WallpaperSlotsActivity extends Activity {
     private static final String SETTINGS = "local_wallpaper_settings";
     private static final String INTERRUPTED = "local_wallpaper_interrupted";
+    private static final String SEARCH_STATE = "local_wallpaper_search_state";
     private static final AtomicInteger NEXT_PICK = new AtomicInteger(0x6300);
     private static final ThreadPoolExecutor IO = worker();
     private static final ThreadPoolExecutor ABORT = worker();
@@ -157,6 +158,11 @@ public class WallpaperSlotsActivity extends Activity {
         files = new WallpaperSlotStore(getNoBackupFilesDir().toPath());
         settings = saved != null && saved.getBoolean(SETTINGS);
         message = saved != null && saved.getBoolean(INTERRUPTED) ? R.string.local_wallpaper_interrupted : 0;
+        Bundle previousSearch = saved == null || settings ? null : saved.getBundle(SEARCH_STATE);
+        if (previousSearch != null) {
+            search = WallpaperSearchPane.restore(this, pane -> search == pane && ready(),
+                    this::render, previousSearch);
+        }
         list = column();
         list.setPadding(dp(16), dp(12), dp(16), dp(24));
         ScrollView scroll = new ScrollView(this);
@@ -185,6 +191,7 @@ public class WallpaperSlotsActivity extends Activity {
         super.onSaveInstanceState(saved);
         saved.putBoolean(SETTINGS, settings);
         saved.putBoolean(INTERRUPTED, work != null || pending != null || dialog != null);
+        if (search != null) saved.putBundle(SEARCH_STATE, search.saveState());
     }
 
     @Override protected void onDestroy() {

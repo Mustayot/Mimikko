@@ -4,6 +4,8 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.function.Predicate;
 
@@ -23,11 +25,30 @@ $R
 
         Context(Path dir) { this.dir = dir; }
         File getNoBackupFilesDir() { return dir.toFile(); }
+        protected void onCreate(Bundle saved) {}
+        protected void onSaveInstanceState(Bundle saved) {}
+        Window getWindow() { return new Window(); }
+        void setContentView(ScrollView view) { view.root = true; }
         String getString(int id, Object... arguments) {
             return id + (arguments.length == 0 ? "" : ":" + arguments[0]);
         }
 
         <T> T getSystemService(Class<T> type) { return type.cast(keyboard); }
+    }
+
+    static class Bundle {
+        final Map<String, Object> values = new HashMap<>();
+        boolean getBoolean(String key) { return Boolean.TRUE.equals(values.get(key)); }
+        void putBoolean(String key, boolean value) { values.put(key, value); }
+        Bundle getBundle(String key) { return values.get(key) instanceof Bundle value ? value : null; }
+        void putBundle(String key, Bundle value) { values.put(key, value); }
+        String getString(String key) { return values.get(key) instanceof String value ? value : null; }
+        void putString(String key, String value) { values.put(key, value); }
+    }
+
+    static class Window { void addFlags(int flags) {} }
+    static class WindowManager {
+        static class LayoutParams { static final int FLAG_SECURE = 0x2000; }
     }
 
     static class View {
@@ -57,6 +78,7 @@ $R
         LinearLayout(Context context) {}
         void setOrientation(int orientation) {}
         void addView(View view) { children.add(view); view.parent = this; }
+        void setPadding(int start, int top, int end, int bottom) {}
         void removeAllViews() {
             for (View view : children) view.parent = null;
             children.clear();
@@ -66,6 +88,11 @@ $R
             static final int WRAP_CONTENT = -2;
             LayoutParams(int w, int h, float weight) {}
         }
+    }
+
+    static class ScrollView extends LinearLayout {
+        ScrollView(Context context) { super(context); }
+        void setFillViewport(boolean enabled) {}
     }
 
     static class TextView extends View {
@@ -118,18 +145,28 @@ $R
         enum Mode { WEEKLY, ROTATING }
     }
 
+    static class WallpaperSlotStore { WallpaperSlotStore(Path dir) {} }
+
     static class Owner extends Context {
-        final LinearLayout list = column();
+        LinearLayout list;
+        WallpaperSlotStore files;
         WallpaperSearchPane search;
-        Object work, pending;
+        Object work, pending, dialog;
         WallpaperSlots state;
         boolean settings, resumed = true, closed;
-        int title, message, settingsReads, wallpaperTouches;
+        int title, message, settingsReads, wallpaperTouches, finishes;
 
-        Owner(Path dir) {
+        Owner(Path dir) { this(dir, null); }
+
+        Owner(Path dir, Bundle saved) {
             super(dir);
-            list.root = true;
-            render();
+            onCreate(saved);
+        }
+
+        Bundle snapshot() {
+            Bundle state = new Bundle();
+            onSaveInstanceState(state);
+            return state;
         }
 
         boolean owns() { return !closed; }
@@ -140,7 +177,8 @@ $R
         void deck(WallpaperSlots state, WallpaperSlots.Mode mode, int name) { wallpaperTouches++; }
         void retireThumbnails() { } // Display-only seam; covered by the thumbnail probe.
         void retire() { closed = true; closeSearch(); }
-        void finish() {}
+        void finish() { finishes++; }
+        int dp(int px) { return px; }
         private LinearLayout column() { return new LinearLayout(this); }
 
 $ACTIVITY
@@ -304,6 +342,82 @@ $ACTIVITY
         check(history.read().isEmpty() && Files.readString(unrelated).equals("separate")
                 && owner.wallpaperTouches == 0 && cold.wallpaperTouches == 0
                 && damaged.wallpaperTouches == 0, "search storage touched wallpaper state");
+        recreation(Files.createDirectory(directory.resolve("recreation")));
         System.out.println("Native wallpaper search: " + checks + " host assertions passed");
+    }
+
+    private static void recreation(Path directory) throws Exception {
+        WallpaperSearchHistory history = new WallpaperSearchHistory(directory);
+        Path record = directory.resolve("wallpaper-search");
+        Path pending = directory.resolve("wallpaper-search.pending");
+        Owner original = new Owner(directory);
+        button(original, R.string.discover_search_wallpapers).tap();
+        field(original).setText("unsubmitted draft");
+        Bundle editing = original.snapshot();
+        original.retire();
+
+        Owner restored = new Owner(directory, editing);
+        check(restored.title == R.string.discover_search_wallpapers,
+                "recreating the editor wrongly returned to the wallpaper catalog");
+        check(field(restored).getText().length() == 0 && !Files.exists(record)
+                && !hasLabel(restored, R.string.discover_search_recent),
+                "recreating the editor restored private typing, visible history, or a submission");
+        submit(restored, "  synthetic submitted  ");
+        check(history.read().equals(List.of("synthetic submitted")), "explicit submission was not saved");
+        // A later explicit search in a second owner must stay newer than the restored result.
+        history.submit("newer query");
+        byte[] untouched = Files.readAllBytes(record);
+        Files.writeString(pending, "interrupted separate write");
+        Bundle result = restored.snapshot();
+        restored.retire();
+
+        Owner reopened = new Owner(directory, result);
+        check(reopened.title == R.string.discover_search_results
+                && hasLabel(reopened, R.string.local_wallpaper_search_unavailable)
+                && hasLabel(reopened, R.string.discover_search_match, "synthetic submitted"),
+                "recreating M231 lost its exact submitted term or misreported unavailable service");
+        check(find(reopened.list, EditText.class, v -> true) == null,
+                "results recreated as a hidden or editable draft");
+        check(java.util.Arrays.equals(untouched, Files.readAllBytes(record))
+                && Files.readString(pending).equals("interrupted separate write"),
+                "recreation read, promoted or rewrote search history instead of only restoring the route");
+        reopened.onBackPressed();
+        check(reopened.title == R.string.discover_search_wallpapers
+                && field(reopened).getText().length() == 0 && reopened.finishes == 0,
+                "Back from restored M231 did not reset the M233 editor");
+        reopened.onBackPressed();
+        check(reopened.title == R.string.service_grid_wallpaper && reopened.finishes == 0,
+                "Back from restored M233 did not reach its own M235");
+        reopened.onBackPressed();
+        check(reopened.finishes == 1 && reopened.settingsReads == 0 && reopened.wallpaperTouches == 0,
+                "final Back did not finish the owning instance or a different route was invoked");
+        check(java.util.Arrays.equals(untouched, Files.readAllBytes(record)) && Files.exists(pending),
+                "result Back chain changed committed history or touched a pending write");
+
+        Owner newLaunch = new Owner(directory);
+        check(newLaunch.title == R.string.service_grid_wallpaper && newLaunch.search == null,
+                "an ordinary new launch resumed a private query without saved instance state");
+        button(newLaunch, R.string.local_wallpaper_settings).tap();
+        Bundle settings = newLaunch.snapshot();
+        Owner reopenedSettings = new Owner(directory, settings);
+        check(reopenedSettings.title == R.string.local_wallpaper_settings && reopenedSettings.search == null,
+                "search restoration replaced previously supported Settings recreation");
+        Bundle savedSearch = result.getBundle("local_wallpaper_search_state");
+        check(savedSearch != null && savedSearch.values.size() == 1
+                && savedSearch.values.containsValue("synthetic submitted"),
+                "saved Results contained something other than the explicit submitted term");
+        settings.putBundle("local_wallpaper_search_state", savedSearch);
+        Owner conflicting = new Owner(directory, settings);
+        check(conflicting.title == R.string.local_wallpaper_settings && conflicting.search == null,
+                "conflicting data let Search replace Settings");
+        for (String invalid : new String[]{"", " not canonical ", "x".repeat(161)}) {
+            savedSearch.putString("submitted_query", invalid);
+            Owner recovered = new Owner(directory, result);
+            check(recovered.title == R.string.discover_search_wallpapers
+                            && field(recovered).getText().length() == 0,
+                    "invalid saved term became a Results page instead of a blank editor");
+        }
+        check(java.util.Arrays.equals(untouched, Files.readAllBytes(record)) && Files.exists(pending),
+                "recovering malformed state touched history or a pending write");
     }
 }

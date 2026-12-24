@@ -1,6 +1,7 @@
 package org.mimikko.launcher.discover;
 
 import android.content.Context;
+import android.os.Bundle;
 import android.text.InputFilter;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -18,6 +19,7 @@ import java.util.function.Predicate;
 
 /** Original Wallpaper search and history, without the unavailable remote index. */
 public final class WallpaperSearchPane {
+    private static final String SUBMITTED_QUERY = "submitted_query";
     private final Context context;
     private final Predicate<WallpaperSearchPane> active;
     private final Runnable redraw;
@@ -29,10 +31,7 @@ public final class WallpaperSearchPane {
     private boolean historyFailed;
 
     public WallpaperSearchPane(Context context, Predicate<WallpaperSearchPane> active, Runnable redraw) {
-        this.context = context;
-        this.active = active;
-        this.redraw = redraw;
-        history = new WallpaperSearchHistory(context.getNoBackupFilesDir().toPath());
+        this(context, active, redraw, null);
         try {
             // M233 reads on entry even while recent terms remain hidden. Retire an
             // interrupted write now, and read again when the user opens history.
@@ -40,6 +39,31 @@ public final class WallpaperSearchPane {
         } catch (IOException | SecurityException unavailable) {
             // History failures are shown only when history is opened or a term is submitted.
         }
+    }
+
+    private WallpaperSearchPane(Context context, Predicate<WallpaperSearchPane> active,
+            Runnable redraw, String submittedQuery) {
+        this.context = context;
+        this.active = active;
+        this.redraw = redraw;
+        this.query = submittedQuery;
+        history = new WallpaperSearchHistory(context.getNoBackupFilesDir().toPath());
+    }
+
+    /** Reopen this route without entering history or submitting the restored term again. */
+    public static WallpaperSearchPane restore(Context context, Predicate<WallpaperSearchPane> active,
+            Runnable redraw, Bundle saved) {
+        String term = saved.getString(SUBMITTED_QUERY);
+        if (term != null && (term.isEmpty() || term.length() > WallpaperSearchHistory.MAX_LENGTH
+                || !term.equals(term.trim()))) term = null;
+        return new WallpaperSearchPane(context, active, redraw, term);
+    }
+
+    /** Search is an empty marker; Results carries only its explicit, bounded submission. */
+    public Bundle saveState() {
+        Bundle state = new Bundle();
+        if (query != null) state.putString(SUBMITTED_QUERY, query);
+        return state;
     }
 
     public int title() {
@@ -64,7 +88,7 @@ public final class WallpaperSearchPane {
         input = entry;
         entry.setSingleLine(true);
         entry.setHint(R.string.discover_search_wallpapers);
-        entry.setSaveEnabled(false); // Drafts and result terms are never Activity state.
+        entry.setSaveEnabled(false); // The editor draft is not part of the saved route.
         entry.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         entry.setFilters(new InputFilter[]{new InputFilter.LengthFilter(WallpaperSearchHistory.MAX_LENGTH)});
         current.addView(entry);

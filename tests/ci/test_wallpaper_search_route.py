@@ -48,10 +48,14 @@ class WallpaperSearchRoute(unittest.TestCase):
             return activity[start:activity.index("\n    }", start) + len("\n    }")]
 
         methods = "\n".join(method(item).replace("@Override ", "") for item in (
+            "    @Override protected void onCreate", "    @Override protected void onSaveInstanceState",
             "    @Override public void onBackPressed", "    private void openSearch",
             "    private void closeSearch", "    private TextView text(", "    private void action(",
             "    private void render(",
         ))
+        methods += "\n" + "\n".join(re.findall(
+            r'^    private static final String (?:SETTINGS|INTERRUPTED|SEARCH_STATE) = [^;]+;',
+            activity, re.M))
         source = pane.read_text()
         resources = sorted(set(re.findall(r"R\.string\.(\w+)", source + methods + template)))
         constants = " ".join(f"static final int {name} = {i + 1};" for i, name in enumerate(resources))

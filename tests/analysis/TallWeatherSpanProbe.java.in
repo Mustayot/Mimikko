@@ -1,3 +1,5 @@
+import java.util.Stack;
+
 final class TallWeatherSpanProbe {
     record Context(String pkg, InvariantDeviceProfile grid) {
         Object getSharedPreferences(String name, int permission) { throw new AssertionError(); }
@@ -7,7 +9,17 @@ final class TallWeatherSpanProbe {
         ComponentName(Context owner, Class<?> type) { this(owner.pkg, type); }
     }
     record Point(int x, int y) {}
-    record Rect(int left, int top, int right, int bottom) {}
+    static final class Rect {
+        int left, top, right, bottom;
+        Rect() {}
+        Rect(int l, int t, int r, int b) { set(l, t, r, b); }
+        void set(int l, int t, int r, int b) { left=l; top=t; right=r; bottom=b; }
+        void set(Rect r) { set(r.left, r.top, r.right, r.bottom); }
+        boolean contains(Rect r) {
+            return left < right && top < bottom && left <= r.left && top <= r.top
+                    && right >= r.right && bottom >= r.bottom;
+        }
+    }
     static final class R {
         static class layout { static final int weather_clock = 1, weather_clock_tall = 2,
                 weather_bottle_in = 3, weather_bottle_out = 4; }
@@ -38,12 +50,35 @@ $EXACT_PROVIDER
     static final class TallWeatherClock extends WeatherClock {}
     static final class BottleInWeather extends WeatherClock {}
     static final class BottleOutWeather extends WeatherClock {}
-    static final class AppWidgetInfo {
-        static final int RESIZE_HORIZONTAL = 1, RESIZE_VERTICAL = 2;
+    record PackageManager() {}
+    static class Utilities {
+        static String trim(String value) { return value.trim(); }
+    }
+    static class AppWidgetProviderInfo {
+        static final int RESIZE_NONE = 0, RESIZE_HORIZONTAL = 1, RESIZE_VERTICAL = 2;
         final ComponentName provider;
-        final int minWidth = 56, minHeight = 164, minResizeWidth = 5, minResizeHeight = 5;
-        int spanX, spanY, minSpanX, minSpanY, resizeMode;
-        AppWidgetInfo(ComponentName name) { provider = name; }
+        int resizeMode;
+        AppWidgetProviderInfo(ComponentName provider) { this.provider = provider; }
+    }
+    static final class LauncherAppWidgetProviderInfo extends AppWidgetProviderInfo {
+        boolean isCustomWidget;
+        int previewImage, icon;
+        Object getUser() { return null; }
+        Object getProfile() { return null; }
+        String getLabel(PackageManager pm) { return "Weather and time"; }
+        final int minWidth, minHeight, minResizeWidth = 5, minResizeHeight = 5;
+        int spanX, spanY, minSpanX, minSpanY;
+        LauncherAppWidgetProviderInfo(ComponentName name) {
+            super(name);
+            boolean horizontal = name.type == WeatherClock.class;
+            minWidth = horizontal ? 250 : 56;
+            minHeight = horizontal ? 76 : 164;
+        }
+        static LauncherAppWidgetProviderInfo fromProviderInfo(Context ctx, AppWidgetProviderInfo info) {
+            var result = (LauncherAppWidgetProviderInfo) info;
+            result.initSpans(ctx);
+            return result;
+        }
 $SPANS
         void verify(int spanX, int spanY, int minX, int minY) {
             if (this.spanX != spanX || this.spanY != spanY
@@ -54,6 +89,181 @@ $SPANS
             }
         }
     }
+    static final class LauncherSettings {
+        static final class Favorites {
+            static final int ITEM_TYPE_CUSTOM_APPWIDGET = 5, ITEM_TYPE_APPWIDGET = 4,
+                    CONTAINER_HOTSEAT = -101, CONTAINER_DESKTOP = -100;
+        }
+    }
+    static class PendingAddItemInfo {
+        int itemType, spanX, spanY, minSpanX, minSpanY;
+        Object user;
+        ComponentName componentName;
+    }
+    static final class PendingAddWidgetInfo extends PendingAddItemInfo {
+        LauncherAppWidgetProviderInfo info;
+        int previewImage, icon;
+$PENDING
+    }
+    static class ComponentKey {
+        ComponentKey(ComponentName component, Object profile) {}
+    }
+    static final class WidgetItem extends ComponentKey {
+        final LauncherAppWidgetProviderInfo widgetInfo;
+        final Object activityInfo;
+        final String label;
+        final int spanX, spanY;
+        final boolean fullWidthWeather;
+$WIDGET_ITEM
+    }
+$PICKER_FACTORY
+    static PendingAddWidgetInfo tagFromWidgetCell(WidgetItem item) {
+$PICKER_TAG
+    }
+    static boolean showsInPicker(WidgetItem item, InvariantDeviceProfile idp) {
+$PICKER
+    }
+    static final class Occupied {
+        final boolean[][] cells;
+        Occupied(int cols, int rows) { cells = new boolean[cols][rows]; }
+    }
+    static final class CellLayout {
+        final int mCountX, mCountY, mCellWidth = 64, mCellHeight = 64;
+        final int[] mTmpPoint = new int[2];
+        final Occupied mOccupied;
+        Object parent;
+        final Object cells = new Object();
+        Object getParent() { return parent; }
+        Object getShortcutsAndWidgets() { return cells; }
+        boolean isAttachedToWindow() { return true; }
+        private final Stack<Rect> mTempRectStack = new Stack<>();
+        CellLayout(int countX, int countY) {
+            mCountX = countX;
+            mCountY = countY;
+            mOccupied = new Occupied(countX, countY);
+        }
+        void cellToCenterPoint(int x, int y, int[] result) {
+            result[0] = x * mCellWidth + mCellWidth / 2;
+            result[1] = y * mCellHeight + mCellHeight / 2;
+        }
+$ALLOCATOR
+    }
+    static final class Drag {
+        boolean accessibleDrag;
+        boolean isDragging() { return false; }
+    }
+    static class View {}
+    static final class LauncherAppWidgetHostView extends View {
+        final AppWidgetProviderInfo provider;
+        final Object parent, tag = new Object();
+        LauncherAppWidgetHostView(AppWidgetProviderInfo provider, Object parent) {
+            this.provider = provider;
+            this.parent = parent;
+        }
+        AppWidgetProviderInfo getAppWidgetInfo() { return provider; }
+        Object getTag() { return tag; }
+        Object getParent() { return parent; }
+        int getAppWidgetId() { return 17; }
+        boolean isAttachedToWindow() { return true; }
+    }
+    static final class Launcher {
+        int opened;
+        LauncherAppWidgetHostView host;
+        boolean isFinishing() { return false; }
+        boolean isDestroyed() { return false; }
+        boolean canOpenHomeMenu() { return true; }
+        Launcher getDragLayer() { return this; }
+        void addResizeFrame(LauncherAppWidgetHostView widget, CellLayout page) {
+            host = widget;
+            opened++;
+        }
+    }
+    static final class Workspace {
+        enum State { NORMAL, SPRING_LOADED }
+        final Launcher mLauncher = new Launcher();
+        final Drag mDragController = new Drag();
+        final CellLayout page;
+        State mState = State.NORMAL;
+        boolean mIsSwitchingState;
+        long mWidgetResizeHandoffGeneration;
+        Runnable mDelayedResizeRunnable, mSettlingWidgetResize;
+        Workspace(CellLayout page) { this.page = page; page.parent = this; }
+        CellLayout getScreenWithId(long id) { return id == 42 ? page : null; }
+        Object getChildAt(int i) { return page; }
+        long getScreenIdForPageIndex(int i) { return 42; }
+        int getCurrentPage() { return 0; }
+        int getNextPage() { return 0; }
+        boolean isPageInTransition() { return false; }
+        boolean isAttachedToWindow() { return true; }
+        boolean hasWindowFocus() { return true; }
+        void moved(View cell, boolean accessibleDrag) {
+            Drag d = new Drag();
+            d.accessibleDrag = accessibleDrag;
+            long container = LauncherSettings.Favorites.CONTAINER_DESKTOP, screenId = 42;
+            CellLayout dropTargetLayout = page;
+$BOUND_DROP
+        }
+$BOUND_RESIZE
+    }
+    static void verifyBoundResize(LauncherAppWidgetProviderInfo oldInfo, int columns) {
+        Workspace w = new Workspace(new CellLayout(columns, 4));
+        var existing = new LauncherAppWidgetHostView(oldInfo, w.page.cells);
+        w.moved(existing, false);
+        if (w.mDelayedResizeRunnable == null) throw new AssertionError("existing Weather lost bound Resize");
+        w.mDelayedResizeRunnable.run();
+        w.mDelayedResizeRunnable.run();
+        if (w.mLauncher.opened != 1 || w.mLauncher.host != existing)
+            throw new AssertionError("old Weather Resize did not open once for the existing instance");
+    }
+    static void horizontalRow(int columns) {
+        var grid = new InvariantDeviceProfile(new DeviceProfile(900, 380),
+                new DeviceProfile(380, 900), columns, 5);
+        var ctx = new Context("org.mimikko.launcher", grid);
+        var horizontal = new LauncherAppWidgetProviderInfo(new ComponentName(ctx, WeatherClock.class));
+        horizontal.resizeMode = LauncherAppWidgetProviderInfo.RESIZE_HORIZONTAL
+                | LauncherAppWidgetProviderInfo.RESIZE_VERTICAL;
+        var foreign = new LauncherAppWidgetProviderInfo(new ComponentName("foreign", WeatherClock.class));
+        foreign.resizeMode = LauncherAppWidgetProviderInfo.RESIZE_HORIZONTAL
+                | LauncherAppWidgetProviderInfo.RESIZE_VERTICAL;
+        foreign.initSpans(ctx);
+        var picker = forWidgetPicker(ctx, horizontal, new PackageManager(), grid);
+        horizontal.verify(foreign.spanX, foreign.spanY, foreign.minSpanX, foreign.minSpanY);
+        if (horizontal.resizeMode != foreign.resizeMode || picker.widgetInfo != horizontal
+                || !picker.fullWidthWeather || !"Weather and time".equals(picker.label))
+            throw new AssertionError("picker changed component metadata or label");
+        verifyBoundResize(horizontal, columns);
+        var oldPending = new PendingAddWidgetInfo(horizontal);
+        if (oldPending.spanX != horizontal.spanX || oldPending.spanY != horizontal.spanY
+                || oldPending.minSpanX != horizontal.minSpanX || oldPending.minSpanY != horizontal.minSpanY)
+            throw new AssertionError("provider-driven non-picker paths no longer use legacy geometry");
+        if (showsInPicker(picker, grid) != (columns >= 4))
+            throw new AssertionError("wrong horizontal availability on " + columns + " columns");
+        if (columns < 4) return;
+        var drag = tagFromWidgetCell(picker);
+        horizontal.verify(foreign.spanX, foreign.spanY, foreign.minSpanX, foreign.minSpanY);
+        if (horizontal.resizeMode != foreign.resizeMode)
+            throw new AssertionError("new drop altered the already-bound provider");
+        if (drag.minSpanX != columns || drag.minSpanY != 1 || drag.spanX != columns || drag.spanY != 1)
+            throw new AssertionError("drag can shrink below " + columns + " columns");
+        int[] result = new int[2];
+        var page = new CellLayout(columns, 4);
+        for (int y = 0; y < 4; y++) page.mOccupied.cells[columns - 1][y] = true;
+        int[] item = page.findNearestVacantArea(32, 32, drag.minSpanX, drag.minSpanY,
+                drag.spanX, drag.spanY, null, result);
+        if (item[0] != -1 || item[1] != -1)
+            throw new AssertionError("a partial row was accepted on " + columns + " columns");
+        if (columns > 4) {
+            page.findNearestVacantArea(32, 32, WeatherClock.HORIZONTAL_MIN_COLUMNS, 1,
+                    drag.spanX, 1, null, result);
+            if (result[0] != columns - 1)
+                throw new AssertionError("control: four-cell provider minimum should permit a shrunken drop");
+        }
+        page.mOccupied.cells[columns - 1][2] = false;
+        item = page.findNearestVacantArea(32, 32, drag.minSpanX, drag.minSpanY,
+                drag.spanX, drag.spanY, null, result);
+        if (item[0] != 0 || item[1] != 2 || result[0] != columns || result[1] != 1)
+            throw new AssertionError("did not allocate the exact full vacant row");
+    }
     public static void main(String[] args) {
         var shortGrid = new InvariantDeviceProfile(new DeviceProfile(600, 220),
                 new DeviceProfile(252, 600), 4, 5);
@@ -62,32 +272,43 @@ $SPANS
         for (var grid : new InvariantDeviceProfile[]{shortGrid, tallGrid}) {
             var ctx = new Context("org.mimikko.launcher", grid);
             DeviceProfile.queried = 0;
-            var slender = new AppWidgetInfo(new ComponentName(ctx, TallWeatherClock.class));
+            var slender = new LauncherAppWidgetProviderInfo(new ComponentName(ctx, TallWeatherClock.class));
             slender.initSpans(ctx);
             slender.verify(1, 3, 1, 3);
-            var inside = new AppWidgetInfo(new ComponentName(ctx, BottleInWeather.class));
+            var inside = new LauncherAppWidgetProviderInfo(new ComponentName(ctx, BottleInWeather.class));
             inside.initSpans(ctx);
             inside.verify(2, 3, 2, 3);
-            var outside = new AppWidgetInfo(new ComponentName(ctx, BottleOutWeather.class));
+            var outside = new LauncherAppWidgetProviderInfo(new ComponentName(ctx, BottleOutWeather.class));
             outside.initSpans(ctx);
             outside.verify(1, 3, 1, 3);
+            for (var otherLocal : new LauncherAppWidgetProviderInfo[]{slender, inside, outside}) {
+                var existingShape = forWidgetPicker(ctx, otherLocal, new PackageManager(), grid);
+                var pending = tagFromWidgetCell(existingShape);
+                if (existingShape.fullWidthWeather || pending.spanX != otherLocal.spanX
+                        || pending.spanY != 3 || pending.minSpanX != otherLocal.minSpanX || pending.minSpanY != 3)
+                    throw new AssertionError("tall or Bottle new drop geometry changed");
+            }
             if (DeviceProfile.queried != 0) throw new AssertionError("fixed provider cannot use heuristics");
-            var generic = new AppWidgetInfo(new ComponentName("other", TallWeatherClock.class));
+            var generic = new LauncherAppWidgetProviderInfo(new ComponentName("other", TallWeatherClock.class));
             generic.initSpans(ctx);
             int ordinaryX = grid == shortGrid ? 2 : 1, ordinaryY = grid == shortGrid ? 5 : 3;
             generic.verify(ordinaryX, ordinaryY, ordinaryX, ordinaryY);
-            var foreignBottle = new AppWidgetInfo(new ComponentName("other", BottleInWeather.class));
+            var foreignBottle = new LauncherAppWidgetProviderInfo(new ComponentName("other", BottleInWeather.class));
             foreignBottle.initSpans(ctx);
             foreignBottle.verify(ordinaryX, ordinaryY, ordinaryX, ordinaryY);
-            var horizontal = new AppWidgetInfo(new ComponentName(ctx, WeatherClock.class));
-            horizontal.resizeMode = AppWidgetInfo.RESIZE_HORIZONTAL;
-            horizontal.initSpans(ctx);
-            horizontal.verify(ordinaryX, ordinaryY, 1, ordinaryY);
-            var other = new AppWidgetInfo(new ComponentName(ctx, String.class));
-            other.resizeMode = AppWidgetInfo.RESIZE_VERTICAL;
+            var foreignHorizontal = new LauncherAppWidgetProviderInfo(new ComponentName("other", WeatherClock.class));
+            foreignHorizontal.resizeMode = LauncherAppWidgetProviderInfo.RESIZE_HORIZONTAL;
+            foreignHorizontal.initSpans(ctx);
+            var foreignPicker = forWidgetPicker(ctx, foreignHorizontal, new PackageManager(), grid);
+            if (foreignHorizontal.spanX <= 1 || foreignHorizontal.minSpanX != 1
+                    || foreignPicker.fullWidthWeather || tagFromWidgetCell(foreignPicker).minSpanX != 1)
+                throw new AssertionError("foreign provider was treated as Mimikko's horizontal clock");
+            var other = new LauncherAppWidgetProviderInfo(new ComponentName(ctx, String.class));
+            other.resizeMode = LauncherAppWidgetProviderInfo.RESIZE_VERTICAL;
             other.initSpans(ctx);
             other.verify(ordinaryX, ordinaryY, ordinaryX, 1);
         }
-        System.out.println("P8 native fixed tall + 2×3 and 1×3 Bottle allocations across two profiles, with foreign/resize controls");
+        for (int columns = 3; columns <= 7; columns++) horizontalRow(columns);
+        System.out.println("P8 actual native picker and allocator: unsupported 3-column exclusion, exact 4–7-column row, existing bound Resize, fixed tall/Bottles and foreign controls");
     }
 }

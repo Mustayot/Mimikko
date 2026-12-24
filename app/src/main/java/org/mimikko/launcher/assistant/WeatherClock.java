@@ -18,6 +18,7 @@ import java.util.UUID;
 
 /** App-owned P8 Weather and Weather Bottle widgets. Each installed variant and instance owns its own city. */
 public class WeatherClock extends AppWidgetProvider {
+    public static final int HORIZONTAL_MIN_COLUMNS = 4;
     static final String REVISION = "weather_clock_revision";
     private enum Form {
         HORIZONTAL(WeatherClock.class, "weather_clock.v1", R.layout.weather_clock,
@@ -62,6 +63,10 @@ public class WeatherClock extends AppWidgetProvider {
     public static int fixedProviderSpanX(Context context, ComponentName provider) {
         Form form = providerForm(context, provider);
         return form == null ? 0 : form.fixedSpanX;
+    }
+
+    public static boolean isHorizontalProvider(Context context, ComponentName provider) {
+        return Form.HORIZONTAL.component(context).equals(provider);
     }
 
     public static boolean isLocalProvider(Context context, ComponentName provider) {

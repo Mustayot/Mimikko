@@ -6687,23 +6687,60 @@ index 78ecbc6..8ca1410 100644
 +                            return !(info instanceof LauncherAppWidgetInfo);
 +                        }
 +                    });
+diff --git a/src/com/android/launcher3/model/WidgetItem.java b/src/com/android/launcher3/model/WidgetItem.java
+index 1e96dec20c4fa116fcc7d8ee15e44989ec490c63..837a50f5acf0e09ad9a6947a15c4fcf8655751dc 100644
+--- a/src/com/android/launcher3/model/WidgetItem.java
++++ b/src/com/android/launcher3/model/WidgetItem.java
+@@ -30,0 +31 @@ public class WidgetItem extends ComponentKey implements Comparable<WidgetItem> {
++    public final boolean fullWidthWeather;
+@@ -33,0 +35,5 @@ public class WidgetItem extends ComponentKey implements Comparable<WidgetItem> {
++        this(info, pm, idp, false);
++    }
++
++    WidgetItem(LauncherAppWidgetProviderInfo info, PackageManager pm,
++            InvariantDeviceProfile idp, boolean fullWidthWeather) {
+@@ -40,2 +46,4 @@ public class WidgetItem extends ComponentKey implements Comparable<WidgetItem> {
+-        spanX = Math.min(info.spanX, idp.numColumns);
+-        spanY = Math.min(info.spanY, idp.numRows);
++        // The widget-picker geometry is not metadata of its already-bound instances.
++        this.fullWidthWeather = fullWidthWeather;
++        spanX = fullWidthWeather ? idp.numColumns : Math.min(info.spanX, idp.numColumns);
++        spanY = fullWidthWeather ? 1 : Math.min(info.spanY, idp.numRows);
+@@ -49,0 +58 @@ public class WidgetItem extends ComponentKey implements Comparable<WidgetItem> {
++        fullWidthWeather = false;
 diff --git a/src/com/android/launcher3/model/WidgetsModel.java b/src/com/android/launcher3/model/WidgetsModel.java
-index ed900bf..1239a35 100644
+index ed900bf3589551587d01cd6a4dd3f451c1f4ba0b..e8791123d103767a5ebb0d2d94b5dc9d4920a1ab 100644
 --- a/src/com/android/launcher3/model/WidgetsModel.java
 +++ b/src/com/android/launcher3/model/WidgetsModel.java
 @@ -1,0 +2 @@
 +// Modified for the independent Mimikko Home port.
-@@ -65,2 +66,8 @@ public class WidgetsModel {
+@@ -24,0 +26 @@ import com.android.launcher3.util.Preconditions;
++import org.mimikko.launcher.assistant.WeatherClock;
+@@ -65,2 +67,7 @@ public class WidgetsModel {
 -                widgetsAndShortcuts.add(new WidgetItem(LauncherAppWidgetProviderInfo
 -                        .fromProviderInfo(context, widgetInfo), pm, idp));
 +                try {
 +                    if (Process.myUserHandle().equals(widgetInfo.getProfile())) {
-+                        widgetsAndShortcuts.add(new WidgetItem(LauncherAppWidgetProviderInfo
-+                                .fromProviderInfo(context, widgetInfo), pm, idp));
++                        widgetsAndShortcuts.add(forWidgetPicker(context, widgetInfo, pm, idp));
 +                    }
 +                } catch (RuntimeException unavailable) {
 +                    Log.w(TAG, "Skipping unavailable widget provider");
 +                }
+@@ -88,0 +96,7 @@ public class WidgetsModel {
++    private static WidgetItem forWidgetPicker(Context context, AppWidgetProviderInfo info,
++            PackageManager pm, InvariantDeviceProfile idp) {
++        boolean fullWidthWeather = WeatherClock.isHorizontalProvider(context, info.provider);
++        return new WidgetItem(LauncherAppWidgetProviderInfo.fromProviderInfo(context, info),
++                pm, idp, fullWidthWeather);
++    }
++
+@@ -134,2 +148,4 @@ public class WidgetsModel {
+-                int minSpanX = Math.min(item.widgetInfo.spanX, item.widgetInfo.minSpanX);
+-                int minSpanY = Math.min(item.widgetInfo.spanY, item.widgetInfo.minSpanY);
++                int minSpanX = item.fullWidthWeather ? WeatherClock.HORIZONTAL_MIN_COLUMNS
++                        : Math.min(item.widgetInfo.spanX, item.widgetInfo.minSpanX);
++                int minSpanY = item.fullWidthWeather ? 1
++                        : Math.min(item.widgetInfo.spanY, item.widgetInfo.minSpanY);
 diff --git a/src/com/android/launcher3/pageindicators/PageIndicatorDots.java b/src/com/android/launcher3/pageindicators/PageIndicatorDots.java
 --- a/src/com/android/launcher3/pageindicators/PageIndicatorDots.java
 +++ b/src/com/android/launcher3/pageindicators/PageIndicatorDots.java
@@ -6963,6 +7000,24 @@ index 7b5bcdb..22704b7 100644
 @@ -287 +288 @@ public class RecyclerViewFastScroller extends View {
 -        int saveCount = canvas.save(Canvas.MATRIX_SAVE_FLAG);
 +        int saveCount = canvas.save();
+diff --git a/src/com/android/launcher3/widget/PendingAddWidgetInfo.java b/src/com/android/launcher3/widget/PendingAddWidgetInfo.java
+index ad05ce9171526fff19d7d595e1b66b5311c9189e..1cdd93c5e2f5e66a7e76d65238d1c16034cd3217 100644
+--- a/src/com/android/launcher3/widget/PendingAddWidgetInfo.java
++++ b/src/com/android/launcher3/widget/PendingAddWidgetInfo.java
+@@ -23,0 +24 @@ import com.android.launcher3.PendingAddItemInfo;
++import com.android.launcher3.model.WidgetItem;
+@@ -54,0 +56,11 @@ public class PendingAddWidgetInfo extends PendingAddItemInfo {
++    public PendingAddWidgetInfo(WidgetItem item) {
++        this(item.widgetInfo);
++        spanX = item.spanX;
++        spanY = item.spanY;
++        if (item.fullWidthWeather) {
++            // A new horizontal Weather drop cannot shrink into part of a wider row.
++            minSpanX = spanX;
++            minSpanY = spanY;
++        }
++    }
++
 diff --git a/src/com/android/launcher3/widget/PendingItemDragHelper.java b/src/com/android/launcher3/widget/PendingItemDragHelper.java
 index 19be28d..31dcd31 100644
 --- a/src/com/android/launcher3/widget/PendingItemDragHelper.java
@@ -6973,17 +7028,14 @@ index 19be28d..31dcd31 100644
 -            launcher.getDragController().addDragListener(new WidgetHostViewLoader(launcher, mView));
 +            // Allocate only after the user drops on a vacant desktop rectangle.
 diff --git a/src/com/android/launcher3/widget/WidgetCell.java b/src/com/android/launcher3/widget/WidgetCell.java
-index 40dbd52..de8eb1b 100644
+index 40dbd523cabef6d5926186afe339c99c07a27c83..364feadf15b5a7672c5689e71a77b7d8a372e674 100644
 --- a/src/com/android/launcher3/widget/WidgetCell.java
 +++ b/src/com/android/launcher3/widget/WidgetCell.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -145 +146,4 @@ public class WidgetCell extends LinearLayout implements OnLayoutChangeListener {
+@@ -145 +146 @@ public class WidgetCell extends LinearLayout implements OnLayoutChangeListener {
 -            setTag(new PendingAddWidgetInfo(item.widgetInfo));
-+            PendingAddWidgetInfo pending = new PendingAddWidgetInfo(item.widgetInfo);
-+            pending.spanX = item.spanX;
-+            pending.spanY = item.spanY;
-+            setTag(pending);
++            setTag(new PendingAddWidgetInfo(item));
 diff --git a/src_flags/com/android/launcher3/config/FeatureFlags.java b/src_flags/com/android/launcher3/config/FeatureFlags.java
 index 3ffb6c9..c11261c 100644
 --- a/src_flags/com/android/launcher3/config/FeatureFlags.java

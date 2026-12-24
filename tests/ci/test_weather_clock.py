@@ -1,5 +1,6 @@
 """P8/M309: run real provider and picker lifecycle against local Android seams."""
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -25,6 +26,9 @@ class WeatherClockTest(unittest.TestCase):
         provider = ET.parse(MAIN / "res/xml/weather_clock.xml").getroot()
         self.assertEqual("0", provider.get(A + "updatePeriodMillis"))
         self.assertEqual("@layout/weather_clock", provider.get(A + "initialLayout"))
+        self.assertEqual("horizontal|vertical", provider.get(A + "resizeMode"))
+        self.assertIsNone(provider.get(A + "targetCellWidth"))
+        self.assertIsNone(provider.get(A + "targetCellHeight"))
         layout = ET.parse(MAIN / "res/layout/weather_clock.xml").getroot()
         for item in layout.iter():
             self.assertIn(item.tag, ("LinearLayout", "TextClock", "TextView"))
@@ -180,7 +184,8 @@ class Weekdays {
         advance = hosted[start:hosted.index("\n    }", start) + 6]
         probe = (ROOT / "tests/analysis/WeatherDropProbe.java.in").read_text()
         clock = (JAVA / "WeatherClock.java").read_text()
-        signatures = ["private enum Form", "public static boolean isLocalProvider("]
+        signatures = ["private enum Form", "public static boolean isLocalProvider(",
+                      "public static boolean isHorizontalProvider("]
         # Run the true predicate for both baseline and candidate, not a copied allowlist.
         signatures.append("private static Form providerForm(" if "private static Form providerForm(" in clock
                           else "public static boolean isTallProvider(")
@@ -188,7 +193,12 @@ class Weekdays {
         for signature in signatures:
             begin = clock.index("    " + signature)
             registry.append(clock[begin:clock.index("\n    }", begin) + 6])
-        probe = probe.replace("$REGISTRY", "\n".join(registry).replace("SharedPreferences store", "Object store"))
+        minimum, = re.findall(r"(?m)^    public static final int HORIZONTAL_MIN_COLUMNS = \d+;", clock)
+        probe = probe.replace("$REGISTRY", "\n".join([minimum, *registry])
+                              .replace("SharedPreferences store", "Object store"))
+        start = hosted.index("    private boolean vacant(")
+        vacancy = hosted[start:hosted.index("\n    }", start) + 6]
+        probe = probe.replace("$VACANCY", vacancy)
         with tempfile.TemporaryDirectory() as out:
             source = Path(out) / "WeatherDropProbe.java"
             source.write_text(probe.replace("$ADVANCE", advance))

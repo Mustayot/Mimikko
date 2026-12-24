@@ -143,6 +143,19 @@ if (classic) {
     }
 }
 
+// Original Weather & Time picker previews only. The debug copies preserve provider sizing
+// and do not override live layouts, whose text must still fit existing saved widget sizes.
+if (classic) {
+    def clockProjection = rootProject.file('tools/build/PrepareWeatherClockArt.java')
+    def windows = System.getProperty('os.name').toLowerCase(Locale.ROOT).startsWith('windows')
+    def java = new File(System.getProperty('java.home'), windows ? 'bin/java.exe' : 'bin/java')
+    providers.exec {
+        commandLine java.absolutePath, clockProjection.absolutePath,
+                rootProject.file('archived/decoded/res').absolutePath,
+                file('src/main/res').absolutePath, res.absolutePath
+    }.result.get().assertNormalExitValue()
+}
+
 // The original P4 table is projected from already frozen Smali only in
 // the explicit local Classic profile. Ordinary builds do not read it.
 if (classic) {

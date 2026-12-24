@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise actual pinned LauncherAppWidgetProviderInfo sizing for the P8 Weather variants."""
+"""Exercise the pinned Launcher3 P8 Weather sizing and new-drop allocator."""
 import argparse
 from pathlib import Path
 import re
@@ -8,7 +8,9 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 PIN = "51722a312d590cd591ae53a87dcf13c113e8407d"
-NATIVE = "src/com/android/launcher3/LauncherAppWidgetProviderInfo.java"
+SOURCES = ("LauncherAppWidgetProviderInfo.java", "widget/PendingAddWidgetInfo.java",
+           "CellLayout.java", "model/WidgetsModel.java", "model/WidgetItem.java",
+           "widget/WidgetCell.java", "Workspace.java")
 WEATHER = ROOT / "app/src/main/java/org/mimikko/launcher/assistant/WeatherClock.java"
 
 
@@ -23,28 +25,59 @@ def main():
     arg.add_argument("--patch", type=Path, default=ROOT / "app/launcher3.patch")
     arg.add_argument("--clock", type=Path, default=WEATHER)
     opts = arg.parse_args()
-    with tempfile.TemporaryDirectory(prefix="mimikko-tall-weather-span-") as work:
+    with tempfile.TemporaryDirectory(prefix="mimikko-weather-span-") as work:
         root = Path(work)
-        destination = root / NATIVE
-        destination.parent.mkdir(parents=True)
-        destination.write_bytes(subprocess.check_output(
-            ["git", "-C", str(opts.launcher3), "show", f"{PIN}:{NATIVE}"]))
-        text, = [part for part in re.split(r"(?=^diff --git )", opts.patch.read_text(), flags=re.M)
-                 if part.startswith(f"diff --git a/{NATIVE} ")]
-        patch = root / "provider.patch"
-        patch.write_text(text)
-        for flags in (("--check",), (), ("-R", "--check")):
-            subprocess.run(["git", "apply", "--unidiff-zero", *flags, str(patch)], cwd=root, check=True)
+        patched = {}
+        parts = re.split(r"(?=^diff --git )", opts.patch.read_text(), flags=re.M)
+        for name in SOURCES:
+            native = f"src/com/android/launcher3/{name}"
+            destination = root / native
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(subprocess.check_output(
+                ["git", "-C", str(opts.launcher3), "show", f"{PIN}:{native}"]))
+            sections = [part for part in parts if part.startswith(f"diff --git a/{native} ")]
+            if sections:
+                text, = sections
+                patch = root / "current.patch"
+                patch.write_text(text)
+                for flags in (("--check",), (), ("-R", "--check")):
+                    subprocess.run(["git", "apply", "--unidiff-zero", *flags, str(patch)], cwd=root, check=True)
+            patched[name] = destination.read_text()
         controls = (ROOT / "tests/analysis/TallWeatherSpanProbe.java.in").read_text()
         clock = opts.clock.read_text()
-        controls = controls.replace("$SPANS", method(destination.read_text(), "public void initSpans("))
-        signatures = (("private static Form providerForm(", "public static int fixedProviderSpanX(")
-                      if "public static int fixedProviderSpanX(" in clock
-                      else ("public static boolean isTallProvider(",))
+        provider = patched["LauncherAppWidgetProviderInfo.java"]
+        controls = controls.replace("$SPANS", method(provider, "public void initSpans("))
+        signatures = ("private static Form providerForm(", "public static int fixedProviderSpanX(",
+                      "public static boolean isHorizontalProvider(")
         registry = "\n".join(method(clock, signature) for signature in signatures)
-        controls = controls.replace("$EXACT_PROVIDER", registry)
+        marker, = re.findall(r"(?m)^    public static final int HORIZONTAL_MIN_COLUMNS = \d+;", clock)
+        controls = controls.replace("$EXACT_PROVIDER", marker + "\n" + registry)
         form = method(clock, "private enum Form").replace("SharedPreferences store", "Object store")
         controls = controls.replace("$FORM", form)
+        pending = patched["widget/PendingAddWidgetInfo.java"]
+        controls = controls.replace("$PENDING", "\n".join(method(pending, signature) for signature in (
+            "public PendingAddWidgetInfo(LauncherAppWidgetProviderInfo",
+            "public PendingAddWidgetInfo(WidgetItem")))
+        picker_item = patched["model/WidgetItem.java"]
+        controls = controls.replace("$WIDGET_ITEM", method(picker_item, "WidgetItem(LauncherAppWidgetProviderInfo"))
+        widget_cell = patched["widget/WidgetCell.java"]
+        post, = re.findall(r"(?m)^            setTag\((new PendingAddWidgetInfo\(item\))\);$", widget_cell)
+        controls = controls.replace("$PICKER_TAG", "return " + post + ";")
+        workspace = patched["Workspace.java"]
+        start = workspace.index("                    if (container != LauncherSettings.Favorites.CONTAINER_HOTSEAT")
+        end = workspace.index("                    mLauncher.getModelWriter().modifyItemInDatabase", start)
+        controls = controls.replace("$BOUND_DROP", workspace[start:end])
+        controls = controls.replace("$BOUND_RESIZE", method(workspace, "private Runnable widgetResizeAfterDrop("))
+        allocator = patched["CellLayout.java"]
+        controls = controls.replace("$ALLOCATOR", "\n".join(method(allocator, signature) for signature in (
+            "int[] findNearestVacantArea(", "private void lazyInitTempRectStack(",
+            "private void recycleTempRects(", "private int[] findNearestArea(int pixelX")))
+        source = patched["model/WidgetsModel.java"]
+        controls = controls.replace("$PICKER_FACTORY", method(source, "private static WidgetItem forWidgetPicker("))
+        start = source.index("                int minSpanX = item.fullWidthWeather")
+        end = source.index(" {", source.index("                if (minSpanX", start))
+        gate = source[start:end].replace("                if (", "                return !(") + ";"
+        controls = controls.replace("$PICKER", gate)
         candidate = root / "TallWeatherSpanProbe.java"
         candidate.write_text(controls)
         subprocess.run(["java", candidate], cwd=root, check=True)

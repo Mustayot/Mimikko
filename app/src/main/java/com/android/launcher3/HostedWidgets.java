@@ -63,19 +63,25 @@ final class HostedWidgets {
                 || code == CONFIGURE_EXISTING;
     }
 
-    private boolean vacant(ItemInfo item) {
+    private boolean vacant(ItemInfo item, ComponentName provider) {
         if (item.container != LauncherSettings.Favorites.CONTAINER_DESKTOP || item.screenId < 0
                 || item.spanX <= 0 || item.spanY <= 0 || !Process.myUserHandle().equals(item.user)
                 || home.isWorkspaceLoading()) return false;
         CellLayout layout = home.getWorkspace().getScreenWithId(item.screenId);
-        return layout != null && layout.isRegionVacant(item.cellX, item.cellY, item.spanX, item.spanY);
+        if (layout == null) return false;
+        // Recheck the current grid after system binding and city configuration. Do not
+        // reshape the accepted drop or change the span on any already saved widget.
+        if (WeatherClock.isHorizontalProvider(home, provider)
+                && (layout.getCountX() < WeatherClock.HORIZONTAL_MIN_COLUMNS || item.cellX != 0
+                    || item.spanX != layout.getCountX() || item.spanY != 1)) return false;
+        return layout.isRegionVacant(item.cellX, item.cellY, item.spanX, item.spanY);
     }
 
     void begin(PendingAddWidgetInfo item) {
         int id = INVALID_APPWIDGET_ID;
         PendingRequestArgs bound = null;
         try {
-            if (manager != null && vacant(item) && !item.info.isCustomWidget
+            if (manager != null && vacant(item, item.info.provider) && !item.info.isCustomWidget
                     && item.user.equals(item.info.getProfile())) {
                 Bundle options = WidgetHostViewLoader.getDefaultOptionsForWidget(home, item);
                 id = host.allocateAppWidgetId();
@@ -396,7 +402,8 @@ final class HostedWidgets {
             boolean localClock = provider != null && provider.configure == null
                     && WeatherClock.isLocalProvider(home, provider.provider);
             WidgetDrop.Next next = WidgetDrop.afterResult(id, returned, accepted,
-                    available, vacant(args), localClock || (provider != null && provider.configure != null),
+                    available, vacant(args, identity.getComponent()),
+                    localClock || (provider != null && provider.configure != null),
                     args.getRequestCode() == CONFIGURE);
             if (next == WidgetDrop.Next.CONFIGURE) {
                 home.setWaitingForResult(PendingRequestArgs.forIntent(CONFIGURE, identity, args));

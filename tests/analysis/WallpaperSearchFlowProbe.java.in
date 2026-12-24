@@ -21,6 +21,7 @@ $R
 
     static class Context {
         final Path dir;
+        LinearLayout rootView;
         final InputMethodManager keyboard = new InputMethodManager();
 
         Context(Path dir) { this.dir = dir; }
@@ -28,12 +29,46 @@ $R
         protected void onCreate(Bundle saved) {}
         protected void onSaveInstanceState(Bundle saved) {}
         Window getWindow() { return new Window(); }
-        void setContentView(ScrollView view) { view.root = true; }
+        void setContentView(LinearLayout view) { rootView = view; view.root = true; }
+        LayoutInflater getLayoutInflater() { return LayoutInflater.from(this); }
         String getString(int id, Object... arguments) {
             return id + (arguments.length == 0 ? "" : ":" + arguments[0]);
         }
 
         <T> T getSystemService(Class<T> type) { return type.cast(keyboard); }
+    }
+
+    static class LayoutInflater {
+        final Context context;
+        LayoutInflater(Context context) { this.context = context; }
+        static LayoutInflater from(Context context) { return new LayoutInflater(context); }
+
+        View inflate(int resource, LinearLayout parent, boolean attach) {
+            LinearLayout row = new LinearLayout(context);
+            if (resource == R.layout.wallpaper_toolbar) {
+                ImageButton leading = new ImageButton();
+                leading.id = R.id.wallpaper_toolbar_leading;
+                leading.description = context.getString(R.string.local_wallpaper_back);
+                row.addView(leading);
+                TextView title = new TextView(context);
+                title.id = R.id.wallpaper_toolbar_title;
+                row.addView(title);
+                ImageButton settings = new ImageButton();
+                settings.id = R.id.wallpaper_toolbar_settings;
+                settings.description = context.getString(R.string.local_wallpaper_settings);
+                row.addView(settings);
+            } else if (resource == R.layout.wallpaper_search_toolbar) {
+                EditText field = new EditText(context);
+                field.id = R.id.wallpaper_toolbar_search_field;
+                row.addView(field);
+                Button cancel = new Button(context);
+                cancel.id = R.id.wallpaper_toolbar_cancel;
+                cancel.setText(R.string.local_wallpaper_search_cancel);
+                row.addView(cancel);
+            } else throw new AssertionError("unexpected toolbar resource");
+            if (attach) parent.addView(row);
+            return row;
+        }
     }
 
     static class Bundle {
@@ -52,8 +87,23 @@ $R
     }
 
     static class View {
-        static final int VISIBLE = 0, GONE = 8, ACCESSIBILITY_LIVE_REGION_POLITE = 1;
+        static final int VISIBLE = 0, INVISIBLE = 4, GONE = 8, ACCESSIBILITY_LIVE_REGION_POLITE = 1;
         LinearLayout parent;
+        LinearLayout.LayoutParams params;
+        int id;
+        CharSequence description;
+        boolean enabled = true;
+        View getParent() { return parent; }
+        @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) {
+            if (this.id == id) return (T) this;
+            if (this instanceof LinearLayout row) {
+                for (View child : row.children) {
+                    T hit = child.findViewById(id);
+                    if (hit != null) return hit;
+                }
+            }
+            return null;
+        }
         OnClickListener listener;
         boolean root, focused = true;
         int visibility = VISIBLE;
@@ -65,10 +115,11 @@ $R
         boolean hasWindowFocus() { return focused && (parent == null || parent.hasWindowFocus()); }
         void setVisibility(int value) { visibility = value; }
         int getVisibility() { return visibility; }
-        void setLayoutParams(LinearLayout.LayoutParams params) {}
-        void setContentDescription(CharSequence text) {}
+        void setLayoutParams(LinearLayout.LayoutParams params) { this.params = params; }
+        void setContentDescription(CharSequence text) { description = text; }
         void setAccessibilityLiveRegion(int mode) {}
-        void setEnabled(boolean enabled) {}
+        void setEnabled(boolean enabled) { this.enabled = enabled; }
+        boolean isEnabled() { return enabled; }
         Object getWindowToken() { return this; }
     }
 
@@ -78,6 +129,7 @@ $R
         LinearLayout(Context context) {}
         void setOrientation(int orientation) {}
         void addView(View view) { children.add(view); view.parent = this; }
+        void addView(View view, LayoutParams params) { addView(view); view.setLayoutParams(params); }
         void setPadding(int start, int top, int end, int bottom) {}
         void removeAllViews() {
             for (View view : children) view.parent = null;
@@ -86,13 +138,22 @@ $R
 
         static class LayoutParams {
             static final int WRAP_CONTENT = -2;
-            LayoutParams(int w, int h, float weight) {}
+            final int w, h;
+            final float weight;
+            LayoutParams(int w, int h) { this(w, h, 0); }
+            LayoutParams(int w, int h, float weight) { this.w = w; this.h = h; this.weight = weight; }
         }
     }
 
     static class ScrollView extends LinearLayout {
         ScrollView(Context context) { super(context); }
         void setFillViewport(boolean enabled) {}
+    }
+
+    static class ImageButton extends View {
+        int artwork;
+        void setImageResource(int id) { artwork = id; }
+        void setImageTintList(Object colors) {}
     }
 
     static class TextView extends View {
@@ -102,6 +163,7 @@ $R
         void setText(int id) { setText(context.getString(id)); }
         void setText(CharSequence value) { text = value; }
         void setTextSize(int size) {}
+        Object getTextColors() { return null; }
     }
 
     static class Button extends TextView {
@@ -148,7 +210,7 @@ $R
     static class WallpaperSlotStore { WallpaperSlotStore(Path dir) {} }
 
     static class Owner extends Context {
-        LinearLayout list;
+        LinearLayout toolbar, list;
         WallpaperSlotStore files;
         WallpaperSearchPane search;
         Object work, pending, dialog, readOnlyHelp;
@@ -170,7 +232,7 @@ $R
         }
 
         boolean owns() { return !closed; }
-        boolean ready() { return owns() && resumed && work == null && pending == null; }
+        boolean ready() { return owns() && resumed && work == null && pending == null && dialog == null; }
         void setTitle(int id) { title = id; }
         void reload(int status) { settingsReads++; render(); }
         void gallery() { wallpaperTouches++; }
@@ -195,7 +257,14 @@ $ACTIVITY
         return null;
     }
 
-    private static Button button(Owner owner, int id) { return button(owner, owner.getString(id)); }
+    private static View button(Owner owner, int id) {
+        String name = owner.getString(id);
+        View action = find(owner.rootView, View.class, view -> view.isShown() && (
+                view.description != null && name.contentEquals(view.description)
+                || view instanceof Button button && name.contentEquals(button.text)));
+        check(action != null, "missing action " + name);
+        return action;
+    }
     private static Button button(Owner owner, String name) {
         Button view = find(owner.list, Button.class, button -> name.contentEquals(button.text));
         check(view != null, "missing button " + name);
@@ -208,7 +277,7 @@ $ACTIVITY
     }
 
     private static EditText field(Owner owner) {
-        EditText view = find(owner.list, EditText.class, entry -> true);
+        EditText view = find(owner.rootView, EditText.class, entry -> true);
         check(view != null, "missing M233 field");
         return view;
     }
@@ -235,7 +304,7 @@ $ACTIVITY
                 "entering Search did not discard pending-only history without revealing it");
         owner.onBackPressed();
         check(!Files.exists(pending) && !Files.exists(record)
-                && owner.title == R.string.service_grid_wallpaper,
+                && owner.title == R.string.local_wallpaper_catalog_title,
                 "open and Back promoted an interrupted write");
         history.submit("committed");
         byte[] original = Files.readAllBytes(record);
@@ -248,7 +317,7 @@ $ACTIVITY
 
         history.clear();
 
-        Button staleRoot = button(owner, R.string.discover_search_wallpapers);
+        View staleRoot = button(owner, R.string.discover_search_wallpapers);
         staleRoot.tap();
         check(owner.title == R.string.discover_search_wallpapers, "M235 did not open M233");
         EditText first = field(owner);
@@ -258,7 +327,7 @@ $ACTIVITY
         staleRoot.tap();
         check(field(owner) == first, "a retired M235 action replaced the active owner");
         owner.onBackPressed();
-        check(!Files.exists(record) && owner.title == R.string.service_grid_wallpaper,
+        check(!Files.exists(record) && owner.title == R.string.local_wallpaper_catalog_title,
                 "typing and Back wrote history or left Wallpaper");
         first.setText("retired");
         check(!first.searchFromKeyboard(), "retired field consumed a search");
@@ -308,7 +377,7 @@ $ACTIVITY
         check(history.read().isEmpty() && field(owner).getText().toString().equals("unsaved"),
                 "clear did not affect only the history");
         owner.onBackPressed();
-        check(owner.search == null && !owner.closed && owner.title == R.string.service_grid_wallpaper,
+        check(owner.search == null && !owner.closed && owner.title == R.string.local_wallpaper_catalog_title,
                 "M233 Back did not return to owning M235");
 
         button(owner, R.string.local_wallpaper_settings).tap();
@@ -318,7 +387,7 @@ $ACTIVITY
         button(owner, R.string.discover_search_wallpapers).tap();
         for (int i = 0; i < 10; i++) { submit(owner, "test-" + i); owner.onBackPressed(); }
         Owner cold = new Owner(directory);
-        check(cold.search == null && cold.title == R.string.service_grid_wallpaper,
+        check(cold.search == null && cold.title == R.string.local_wallpaper_catalog_title,
                 "new owner replayed private search state");
         button(cold, R.string.discover_search_wallpapers).tap();
         field(cold).tap();
@@ -343,7 +412,80 @@ $ACTIVITY
                 && owner.wallpaperTouches == 0 && cold.wallpaperTouches == 0
                 && damaged.wallpaperTouches == 0, "search storage touched wallpaper state");
         recreation(Files.createDirectory(directory.resolve("recreation")));
+        toolbarRoutes(Files.createDirectory(directory.resolve("toolbar")));
         System.out.println("Native wallpaper search: " + checks + " host assertions passed");
+    }
+
+    private static void toolbarRoutes(Path directory) throws Exception {
+        WallpaperSearchHistory history = new WallpaperSearchHistory(directory);
+        history.submit("existing record");
+        Path record = directory.resolve("wallpaper-search");
+        byte[] savedHistory = Files.readAllBytes(record);
+        Owner owner = new Owner(directory);
+        View oldSearch = button(owner, R.string.discover_search_wallpapers);
+        View oldSettings = button(owner, R.string.local_wallpaper_settings);
+        LinearLayout originalBar = (LinearLayout) owner.toolbar.children.get(0);
+        ScrollView scroll = (ScrollView) owner.rootView.children.get(1);
+        check(owner.rootView.children.get(0) == owner.toolbar && scroll.children.get(0) == owner.list
+                && scroll.params.h == 0 && scroll.params.weight == 1f,
+                "toolbar moved inside its scrolling content");
+        check(originalBar.children.get(0) == oldSearch && originalBar.children.get(2) == oldSettings
+                && ((ImageButton) oldSearch).artwork == R.drawable.drawer_search_mark
+                && find(owner.rootView, View.class, v -> v.isShown()
+                    && owner.getString(R.string.local_wallpaper_back).contentEquals(
+                            v.description == null ? "" : v.description)) == null,
+                "M235 did not preserve the original independent Search and Settings slots");
+        oldSettings.focused = false;
+        oldSettings.tap();
+        check(!owner.settings && owner.settingsReads == 0, "unfocused catalog control opened Settings");
+        oldSettings.focused = true;
+        oldSettings.tap();
+        check(owner.settings && owner.settingsReads == 1 && owner.search == null,
+                "toolbar Settings did not reach only the existing Settings owner");
+        button(owner, R.string.local_wallpaper_back).tap();
+        oldSearch.tap();
+        oldSettings.tap();
+        check(owner.title == R.string.local_wallpaper_catalog_title && owner.search == null && owner.settingsReads == 1,
+                "retired toolbar could execute an action after returning to the same route");
+
+        button(owner, R.string.discover_search_wallpapers).tap();
+        EditText entry = field(owner);
+        check(entry.parent.parent == owner.toolbar && find(owner.list, EditText.class, v -> true) == null,
+                "search editor does not belong to the persistent M233 toolbar");
+        View cancel = button(owner, R.string.local_wallpaper_search_cancel);
+        entry.setText("unsubmitted");
+        entry.tap();
+        check(hasLabel(owner, R.string.discover_search_recent), "positive control did not reveal private history");
+        owner.onBackPressed();
+        check(owner.search != null && !hasLabel(owner, R.string.discover_search_recent)
+                && entry.getText().toString().equals("unsubmitted"),
+                "system Back did not collapse history ahead of editor exit");
+        entry.tap();
+        cancel.focused = false;
+        cancel.tap();
+        check(owner.search != null && hasLabel(owner, R.string.discover_search_recent), "covered Cancel leaked");
+        cancel.focused = true;
+        cancel.tap();
+        check(owner.search == null && owner.finishes == 0 && owner.keyboard.dismisses > 0
+                && owner.title == R.string.local_wallpaper_catalog_title
+                && java.util.Arrays.equals(savedHistory, Files.readAllBytes(record)),
+                "explicit Cancel collapsed history instead of returning, or wrote the draft");
+        button(owner, R.string.discover_search_wallpapers).tap();
+        submit(owner, "result test");
+        cancel.tap();
+        TextView resultTitle = owner.toolbar.findViewById(R.id.wallpaper_toolbar_title);
+        View hiddenSettings = owner.toolbar.findViewById(R.id.wallpaper_toolbar_settings);
+        check(owner.title == R.string.discover_search_results
+                && owner.getString(R.string.discover_search_wallpapers).contentEquals(resultTitle.text)
+                && !hiddenSettings.isShown() && hiddenSettings.listener == null
+                && hasLabel(owner, R.string.local_wallpaper_search_unavailable),
+                "M231 lost its fixed title/unavailable state or exposed settings/old Cancel");
+        button(owner, R.string.local_wallpaper_back).tap();
+        check(owner.search != null && field(owner).getText().length() == 0, "M231 toolbar Back did not reset M233");
+        button(owner, R.string.local_wallpaper_search_cancel).tap();
+        owner.onBackPressed();
+        check(owner.finishes == 1 && owner.settingsReads == 1 && owner.wallpaperTouches == 0,
+                "Catalog system Back no longer finished its owner or made a wallpaper request");
     }
 
     private static void recreation(Path directory) throws Exception {
@@ -376,7 +518,7 @@ $ACTIVITY
                 && hasLabel(reopened, R.string.local_wallpaper_search_unavailable)
                 && hasLabel(reopened, R.string.discover_search_match, "synthetic submitted"),
                 "recreating M231 lost its exact submitted term or misreported unavailable service");
-        check(find(reopened.list, EditText.class, v -> true) == null,
+        check(find(reopened.rootView, EditText.class, v -> true) == null,
                 "results recreated as a hidden or editable draft");
         check(java.util.Arrays.equals(untouched, Files.readAllBytes(record))
                 && Files.readString(pending).equals("interrupted separate write"),
@@ -386,7 +528,7 @@ $ACTIVITY
                 && field(reopened).getText().length() == 0 && reopened.finishes == 0,
                 "Back from restored M231 did not reset the M233 editor");
         reopened.onBackPressed();
-        check(reopened.title == R.string.service_grid_wallpaper && reopened.finishes == 0,
+        check(reopened.title == R.string.local_wallpaper_catalog_title && reopened.finishes == 0,
                 "Back from restored M233 did not reach its own M235");
         reopened.onBackPressed();
         check(reopened.finishes == 1 && reopened.settingsReads == 0 && reopened.wallpaperTouches == 0,
@@ -395,7 +537,7 @@ $ACTIVITY
                 "result Back chain changed committed history or touched a pending write");
 
         Owner newLaunch = new Owner(directory);
-        check(newLaunch.title == R.string.service_grid_wallpaper && newLaunch.search == null,
+        check(newLaunch.title == R.string.local_wallpaper_catalog_title && newLaunch.search == null,
                 "an ordinary new launch resumed a private query without saved instance state");
         button(newLaunch, R.string.local_wallpaper_settings).tap();
         Bundle settings = newLaunch.snapshot();

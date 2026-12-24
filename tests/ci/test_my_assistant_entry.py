@@ -118,7 +118,7 @@ DOUBLES = {
                         my_assistant_random_notice=51, random_notice_enabled=52,
                         random_notice_identity=53, random_notice_official=54,
                         random_notice_cute=55, random_notice_birthday=56, random_notice_daily=57,
-                        random_notice_unreadable=58;
+                        random_notice_unreadable=58, my_assistant_settings_body=80;
             }
         }
     """,
@@ -137,8 +137,9 @@ DOUBLES = {
             public boolean attached = true, focused = true;
             public int visibility;
             public android.content.Context inflationContext;
-            private final ViewTreeObserver tree = new ViewTreeObserver(this);
+            private ViewTreeObserver tree = new ViewTreeObserver(this);
             public ViewTreeObserver getViewTreeObserver() { return tree; }
+            public void moveTreeObserverToWindow() { tree = tree.moveToWindow(); }
             public boolean hasWindowFocus() { return focused; }
             public void setVisibility(int next) { visibility = next; }
             private final List<OnAttachStateChangeListener> lifecycle = new ArrayList<>();
@@ -191,11 +192,35 @@ DOUBLES = {
     """,
     "ViewTreeObserver.java": """package android.view;
         public final class ViewTreeObserver {
+            public interface OnPreDrawListener { boolean onPreDraw(); }
             public interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean focused); }
+            private OnPreDrawListener preDraw;
+            public int pendingDraws() { return preDraw == null ? 0 : 1; }
+            public OnPreDrawListener queuedDraw() { return preDraw; }
+            public void addOnPreDrawListener(OnPreDrawListener value) {
+                if (preDraw != null) throw new AssertionError("duplicate viewport restore");
+                preDraw=value;
+            }
+            public void removeOnPreDrawListener(OnPreDrawListener value) {
+                if (preDraw == value) preDraw=null;
+            }
+            public void draw() {
+                if (preDraw != null && !preDraw.onPreDraw()) throw new AssertionError("suppressed drawing");
+            }
             private final View owner;
             private OnWindowFocusChangeListener listener;
             public ViewTreeObserver(View owner) { this.owner = owner; }
-            public boolean isAlive() { return true; }
+            private boolean alive = true;
+            public boolean isAlive() { return alive; }
+            ViewTreeObserver moveToWindow() {
+                ViewTreeObserver merged = new ViewTreeObserver(owner);
+                merged.listener = listener;
+                merged.preDraw = preDraw;
+                preDraw = null;
+                listener = null;
+                alive = false;
+                return merged;
+            }
             public boolean observing() { return listener != null; }
             public void addOnWindowFocusChangeListener(OnWindowFocusChangeListener value) { listener=value; }
             public void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener value) {
@@ -204,6 +229,18 @@ DOUBLES = {
             public void focus(boolean value) {
                 owner.focused = value;
                 if (listener != null) listener.onWindowFocusChanged(value);
+            }
+        }
+    """,
+    "ScrollView.java": """package android.widget;
+        public class ScrollView extends android.view.View {
+            public int maxScroll, calls;
+            private int y;
+            public int getScrollY() { return y; }
+            public void scrollTo(int x, int y) {
+                if (x != 0) throw new AssertionError("unexpected horizontal scroll");
+                calls++;
+                this.y = Math.max(0, Math.min(maxScroll, y));
             }
         }
     """,
@@ -318,6 +355,7 @@ DOUBLES = {
                 if (id == R.layout.my_assistant_voice || id == R.layout.my_assistant_settings_screen) {
                     view.add(R.id.my_assistant_screen_back, new View());
                     view.add(R.id.assistant_page_title, new TextView());
+                    view.add(R.id.my_assistant_settings_body, new android.widget.ScrollView());
                     view.add(R.id.my_assistant_voice_master, new Switch());
                     view.add(R.id.my_assistant_touch_voice, new Switch());
                     view.add(R.id.my_assistant_dressup_voice, new Switch());
@@ -484,6 +522,7 @@ class MyAssistantEntryTest(unittest.TestCase):
         root = ElementTree.parse(layout).getroot()
         self.assertEqual(root.tag, "ScrollView")
         android_id = "{http://schemas.android.com/apk/res/android}id"
+        self.assertEqual(root.get(android_id), "@+id/my_assistant_settings_body")
         sections = root.find("LinearLayout")
         self.assertEqual([view.get(android_id) for view in sections], [
             "@+id/my_assistant_reminder_group",
@@ -652,6 +691,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant M128 Color entry passed", result.stdout)
             self.assertIn("Assistant M128 background return: 16 assertions passed", result.stdout)
             self.assertIn("Assistant M128 exact reset after cover: 13 assertions passed", result.stdout)
+            self.assertIn("Assistant M128 Settings viewport controls passed", result.stdout)
 
 
 if __name__ == "__main__":

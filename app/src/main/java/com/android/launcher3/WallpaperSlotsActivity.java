@@ -125,7 +125,7 @@ public class WallpaperSlotsActivity extends Activity {
 
     private WallpaperSlotStore files;
     private WallpaperSlots state;
-    private LinearLayout list;
+    private LinearLayout toolbar, list;
     private AlertDialog dialog;
     private AlertDialog readOnlyHelp;
     private Ticket work;
@@ -171,7 +171,11 @@ public class WallpaperSlotsActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.addView(list);
-        setContentView(scroll);
+        LinearLayout shell = column();
+        toolbar = new LinearLayout(this);
+        shell.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
+        shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(shell);
         render();
     }
 
@@ -270,28 +274,51 @@ public class WallpaperSlotsActivity extends Activity {
         group.addView(control);
     }
 
+    private void bindWallpaperToolbar(int heading, boolean catalog) {
+        View bar = getLayoutInflater().inflate(R.layout.wallpaper_toolbar, toolbar, false);
+        TextView label = bar.findViewById(R.id.wallpaper_toolbar_title);
+        label.setText(heading);
+        ImageButton leading = bar.findViewById(R.id.wallpaper_toolbar_leading);
+        leading.setImageTintList(label.getTextColors());
+        ImageButton settingsAction = bar.findViewById(R.id.wallpaper_toolbar_settings);
+        if (catalog) {
+            // M235 replaces the normal navigation slot with Search, not a second Back icon.
+            leading.setImageResource(R.drawable.drawer_search_mark);
+            leading.setContentDescription(getString(R.string.discover_search_wallpapers));
+            bindToolbarAction(bar, leading, this::openSearch);
+            settingsAction.setImageTintList(label.getTextColors());
+            bindToolbarAction(bar, settingsAction, this::openSettings);
+        } else {
+            bindToolbarAction(bar, leading, this::onBackPressed);
+            settingsAction.setVisibility(View.INVISIBLE); // Keep an equal title gutter on both sides.
+        }
+        toolbar.addView(bar);
+    }
+
+    private void bindToolbarAction(View bar, View button, Runnable choice) {
+        button.setEnabled(work == null && pending == null);
+        button.setOnClickListener(v -> {
+            if (bar.getParent() == toolbar && v.getParent() == bar && ready() && v.isEnabled()
+                    && v.isAttachedToWindow() && v.isShown() && v.hasWindowFocus()) choice.run();
+        });
+    }
+
     private void render() {
         if (!owns()) return;
         retireThumbnails();
         list.removeAllViews();
+        toolbar.removeAllViews();
         if (search != null) {
             setTitle(search.title());
-            action(list, R.string.local_wallpaper_back, this::onBackPressed);
-            text(list, search.title(), 24);
-            search.render(list);
+            if (!search.editing()) bindWallpaperToolbar(R.string.discover_search_wallpapers, false);
+            search.render(list, toolbar, this::cancelSearch);
             return;
         }
-        int heading = settings ? R.string.local_wallpaper_settings : R.string.service_grid_wallpaper;
+        int heading = settings ? R.string.local_wallpaper_settings : R.string.local_wallpaper_catalog_title;
         setTitle(heading);
-        action(list, R.string.local_wallpaper_back, this::onBackPressed);
-        text(list, heading, 24);
+        bindWallpaperToolbar(heading, !settings);
         if (!settings) {
             text(list, R.string.local_wallpaper_catalog_unavailable, 16);
-            action(list, R.string.discover_search_wallpapers, this::openSearch);
-            action(list, R.string.local_wallpaper_settings, () -> {
-                settings = true;
-                reload(0);
-            });
             return;
         }
         action(list, R.string.local_wallpaper_gallery, this::gallery);
@@ -307,6 +334,18 @@ public class WallpaperSlotsActivity extends Activity {
         WallpaperSlots current = state;
         deck(current, WallpaperSlots.Mode.WEEKLY, R.string.local_wallpaper_weekly);
         deck(current, WallpaperSlots.Mode.ROTATING, R.string.local_wallpaper_rotating);
+    }
+
+    private void openSettings() {
+        if (settings || search != null || !ready()) return;
+        settings = true;
+        reload(0);
+    }
+
+    private void cancelSearch() {
+        if (search == null || !search.editing() || !ready()) return;
+        closeSearch();
+        render();
     }
 
     private void openSearch() {

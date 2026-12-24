@@ -3,6 +3,7 @@ package org.mimikko.launcher.discover;
 import android.content.Context;
 import android.os.Bundle;
 import android.text.InputFilter;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -70,7 +71,7 @@ public final class WallpaperSearchPane {
         return query == null ? R.string.discover_search_wallpapers : R.string.discover_search_results;
     }
 
-    public void render(LinearLayout parent) {
+    public void render(LinearLayout parent, LinearLayout toolbar, Runnable cancel) {
         LinearLayout current = new LinearLayout(context);
         current.setOrientation(LinearLayout.VERTICAL);
         parent.addView(current);
@@ -84,14 +85,17 @@ public final class WallpaperSearchPane {
             return;
         }
 
-        EditText entry = new EditText(context);
+        View bar = LayoutInflater.from(context).inflate(R.layout.wallpaper_search_toolbar, toolbar, false);
+        toolbar.addView(bar);
+        EditText entry = bar.findViewById(R.id.wallpaper_toolbar_search_field);
         input = entry;
         entry.setSingleLine(true);
-        entry.setHint(R.string.discover_search_wallpapers);
+        bar.findViewById(R.id.wallpaper_toolbar_cancel).setOnClickListener(view -> {
+            if (owns(current, view)) cancel.run();
+        });
         entry.setSaveEnabled(false); // The editor draft is not part of the saved route.
         entry.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         entry.setFilters(new InputFilter[]{new InputFilter.LengthFilter(WallpaperSearchHistory.MAX_LENGTH)});
-        current.addView(entry);
         Runnable submit = () -> submit(current, entry, entry.getText().toString());
         entry.setOnEditorActionListener((view, action, event) -> {
             if (action != EditorInfo.IME_ACTION_SEARCH || !owns(current, view)) return false;

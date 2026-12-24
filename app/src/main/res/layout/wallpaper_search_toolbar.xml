@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="56dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="10dp"
+    android:paddingEnd="10dp">
+    <EditText
+        android:id="@+id/wallpaper_toolbar_search_field"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="15dp"
+        android:layout_weight="1"
+        android:drawablePadding="4dp"
+        android:drawableStart="@drawable/drawer_search_mark"
+        android:drawableTint="?android:attr/textColorPrimary"
+        android:hint="@string/discover_search_wallpapers"
+        android:inputType="text"
+        android:minHeight="48dp"
+        android:textSize="13sp" />
+    <Button
+        android:id="@+id/wallpaper_toolbar_cancel"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:maxWidth="112dp"
+        android:minHeight="48dp"
+        android:minWidth="48dp"
+        android:text="@string/local_wallpaper_search_cancel"
+        android:textAllCaps="false"
+        android:textSize="16sp" />
+</LinearLayout>

@@ -5,11 +5,20 @@
 ## Reference
 
 [verified, L3 static] [WallpaperMainActivity.acf/aU](../../reference/source/com/mimikko/wallpaper/activity/WallpaperMainActivity.java)
-binds separate Search and Settings actions; Search routes to
-`/wallpaper/search`. In [M233](../../reference/source/com/mimikko/wallpaper/activity/WallpaperSearchActivity.java)
+binds Search to the leading navigation slot and Settings to the trailing
+menu slot. [BaseActivity](../../reference/source/com/mimikko/mimikkoui/ui_toolkit_library/view/base/activities/BaseActivity.java#L146-L165)
+replaces both the leading glyph and its default Back handler when M235
+calls `d`; Android Back still exits the catalog. The [common toolbar](../../archived/decoded/res/layout/da.xml)
+uses a centered 16-sp title and action-bar-sized end controls; the base
+theme's size resolves to [56 dp](../../archived/decoded/res/values/dimens.xml).
+In [M233](../../reference/source/com/mimikko/wallpaper/activity/WallpaperSearchActivity.java)
 and [b1](../../archived/decoded/res/layout/b1.xml), the recent list initially
-starts hidden, opens on field interaction, and Back collapses it before
-leaving Search. Per-item removal, replay and Clear affect history only.
+starts hidden, opens on field interaction, and Android Back collapses it
+before leaving Search. The [search toolbar](../../archived/decoded/res/layout/d9.xml)
+has a weighted field and trailing Cancel. Its explicit Cancel listener
+finishes M233 directly, even if recent terms are open. [M231](../../reference/source/com/mimikko/wallpaper/activity/WallpaperSearchResultActivity.java#L45-L63)
+uses the common title-and-Back bar. Per-item removal, replay and Clear
+affect history only.
 The [archived manifest](../../archived/decoded/AndroidManifest.xml)
 declares M235, M233 and M231 as separate activities. M233 passes the explicit
 term as `keyword` to M231; M233's `onResume` clears the editor. This establishes
@@ -24,13 +33,20 @@ behavior during a forced process recreation.
 
 [provisional #17/#33] From the live P6 Wallpaper shortcut in either menu
 or the P9 tile, open Wallpaper → **Search wallpapers**, independently of
-**Wallpaper settings**. Tapping the field opens recent terms when present.
+**Wallpaper settings**. Catalog keeps Search and Settings in a fixed
+native header above the unavailable content, with Android Back returning to
+the existing caller. Search keeps its editor and Cancel above its scrolling
+body. Cancel exits immediately without a submission; Android Back first
+collapses visible history. Tapping the field opens recent terms when present.
 Submit a nonblank term from the IME or the accessible button, or replay a
 recent term. The distinct results pane names the term and explicitly reports
 that the original search service is not connected; it does not claim that the
-server returned no matches and does not search the fixture catalog. Returning
-to Search clears the field. Back first collapses visible history, then returns
-to the same Wallpaper screen. Android may recreate the unified private Activity:
+server returned no matches and does not search the fixture catalog. Result
+Back returns to a blank Search editor. The common header uses equal end
+gutters and a bounded two-line title; the separate Cancel target and
+48-dp minimum editor adapt the original search bar for modern touch input.
+Platform glyphs, contrast and font-scale behavior are not paired pixels.
+Android may recreate the unified private Activity:
 Search restores as a blank editor with history collapsed; Results restores only
 its explicit submitted term and the unavailable label. Neither path replays the
 search, reads or writes the history at restoration, or restores an unsubmitted
@@ -48,16 +64,18 @@ Both surfaces reuse the same existing app-private history codec. Search terms us
 
 [verified, host] `python3 -m unittest discover -s tests/ci -p 'test_wallpaper*.py'`
 executes the actual M235 dispatch, Back and M233/M231 pane against Android
-doubles and the real disposable history record. The former product route
-fails on the missing Search action. The corrected path covers 79 assertions:
-navigation, IME/button submission, stale callbacks, canceled text, private
+doubles and the real disposable history record. The old stacked route fails the native-header check.
+The updated probe covers 132 host assertions: independent top actions,
+persistent non-scrolling navigation, Cancel versus Back while history is
+shown, IME/button submission, stale callbacks, canceled text, private
 storage and eight-term cold reopen, pending-only open and Back with no
 promotion or changes to another owner, history corruption/recovery, Settings
 return and no wallpaper actions. The same host harness invokes the production
 save/create methods: restored editor, exact offline result, a newer committed term
 and an interrupted write left untouched, the full Back chain, a fresh launch
-and Settings restoration. The P6 local-tools probe keeps both menu entry points.
-Installed task behavior, Android rendering, real IME, accessibility and paired
-2.7.6 remain NOT_RUN.
+and Settings restoration. The P6/P9 entry and task ownership are unchanged.
+The layout test checks actual resource dimensions, distinct labels and both
+locales. Installed task behavior, Android rendering, real IME, font scaling,
+accessibility and paired 2.7.6 remain NOT_RUN.
 
 Fourteen host JUnit tests verify real temporary-file save and reopen, exact-case duplicates, eviction, replay, both deletes, malformed record refusal and recovery, Unicode and separation from applied wallpaper state. The production gallery and search dispatch passed 22 private API-double assertions, including a second JVM opening the persisted terms and retired-dialog and pending-only reopen controls. The earlier candidate fails the lifecycle probe after Back; the corrected dialog leaves the replacement and history unchanged. Use only synthetic terms on an isolated Android target. Open search, type and cancel before submitting, submit through the IME and the button, reopen after process death, replay an older term, remove one, clear all, then apply and reopen an existing fixture scene independently. Repeat with blank, no-match and unavailable storage. Compare offline L1 and L3 separately without sending search requests to the original service. Android, pixels and original result parity NOT_RUN.

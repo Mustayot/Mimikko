@@ -606,3 +606,20 @@ owns its answer, while the [Default fragment](../../archived/decoded/smali_class
 A radio callback delivered after its page departs must not overwrite the current answer, even when Back has reopened the same page. A covered, detached or paused current group, or one waiting on the system chooser, keeps its accepted selection. This preserves the user's career through the final profile write and does not turn a stale Home choice into a role grant.
 
 The [host replay](../../tests/ci/test_guide_choice_ownership.py) drives the actual listener, guide presenter and visit ownership with Android control doubles. The old listener overwrote Career after departure; the corrected path also exercises same-page return, background/foreground, pending picker, denial, confirmation and terminal profile save. Native queued click timing, installed device and paired official 2.7.6 comparison: **NOT_RUN**.
+
+### Guide and preparation system bars
+
+**PROVISIONAL M143 → M144, #40/#33.** The two historical windows were not interchangeable.
+[GuideActivity](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/activity/GuideActivity.java)
+sets fullscreen. Both it and [NewFeaturesActivity](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/activity/NewFeaturesActivity.java)
+call [bhm.ac/ad](../../archived/decoded/smali_classes3/def/bhm.smali): stable layout behind transparent system bars,
+not a request to hide Android navigation. Guide’s b0 sky is outside the inset-aware guide content. M144’s az root
+fits system windows; its g5 theme does not request fullscreen. The local original-art guide now configures its
+own dialog before showing it. Cold preparation and the last-page handoff bind M144 chrome when its panel mounts,
+without changing Home’s window, IME mode or role. The ordinary text-only Welcome retains its current layout.
+
+The host probe checks flag transitions, preservation of an unrelated secure flag, bar colors and inset requests;
+it is not a compositor test. M144 still uses an opaque fallback: turning an overlay transparent would not prove
+that the system wallpaper alone, rather than the underlying workspace, was visible. Android status bar ownership,
+keyboard/inset geometry, actual wallpaper composition and direct L1 comparisons remain unverified. The four
+existing icon/Back/icon/cold checkpoints do not establish which step reached Guide or preparation.

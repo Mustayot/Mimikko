@@ -185,6 +185,10 @@ public final class FirstRun {
         root.addView(offline);
         dialog.setContentView(dialogSurface(root, original, entry));
         Window window = dialog.getWindow();
+        // The ordinary Welcome has no original scene behind its system bars.
+        if (original && entry == GuidePresenter.Entry.GUIDE) {
+            FirstRunWindow.bind(window, true);
+        }
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dialog.show();
         home.getApplication().registerActivityLifecycleCallbacks(ownerLifecycle);
@@ -599,6 +603,8 @@ public final class FirstRun {
         private Preparation enterOwner;
 
         PreparationPanel(Context context) {
+            // This constructor is also reached from Guide without recreating the dialog.
+            FirstRunWindow.bind(dialog.getWindow(), false);
             page = LayoutInflater.from(context).inflate(R.layout.preparation_panel, pager, false);
             if (context.getResources().getBoolean(R.bool.guide_original_features)) {
                 LinearLayout preview = page.findViewById(R.id.preparation_preview);

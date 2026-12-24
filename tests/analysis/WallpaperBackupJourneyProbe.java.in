@@ -35,8 +35,8 @@ final class WallpaperBackupJourneyProbe {
         prove(opened.sections == DesktopSnapshot.WALLPAPER && opened.flags == 0
                 && opened.spots.isEmpty() && !opened.needsWidgets
                 && Arrays.equals(opened.wallpaperBytes(), Bitmap.FIXTURE), "wrong restored private copy");
-        prove(!LocalBackupRequest.validSections(DesktopSnapshot.WALLPAPER | DesktopSnapshot.SETTINGS),
-                "system effect must not be mixed with database scope");
+        prove(LocalBackupRequest.validSections(DesktopSnapshot.WALLPAPER | DesktopSnapshot.SETTINGS),
+                "managed copy can include both categories but must keep their effects separate");
         reject(() -> opened.select(DesktopSnapshot.HOME));
         byte[] encoded = opened.encode();
         byte[] corrupt = encoded.clone();

@@ -6,9 +6,9 @@
     <string name="snapshot_new_destination">选择文件位置</string>
     <string name="snapshot_new_file_hint">请选择可信的本地文件夹保存 .mmd 文件。备份文件未加密。</string>
     <string name="snapshot_new_invalid_name">名称不能为空，不能含有斜杠或控制字符，且最多 240 个 UTF-8 字节。</string>
-    <string name="snapshot_new_empty">请选择桌面、设置或两者。</string>
+    <string name="snapshot_new_empty">请至少选择一项支持的备份内容。</string>
     <string name="snapshot_new_writing">正在写入并检查备份…</string>
     <string name="snapshot_new_interrupted">无法确认上次保存是否成功。请先检查所选文件夹，再重试。</string>
-    <string name="snapshot_new_wallpaper_hint">壁纸单独备份，仅保存在本设备。仅支持兽耳桌面已应用的当前桌面壁纸。</string>
+    <string name="snapshot_new_wallpaper_hint">可同时备份由兽耳桌面设置的当前静态桌面壁纸。含有壁纸的备份仅保存在本设备。</string>
     <string name="snapshot_wallpaper_unavailable">没有可备份的当前桌面壁纸。请先用兽耳桌面设置壁纸。</string>
 </resources>

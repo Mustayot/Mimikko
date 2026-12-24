@@ -1,6 +1,6 @@
 # M159–M161: selective local backup
 
-**PROVISIONAL #14 / #31 / #33.** Select Home, Settings or both when saving. When loading a compatible local snapshot, select only present categories, review the affected items and confirm. Wallpaper has a [separate still-image option](#wallpaper-only-current-home-picture). Notes has a [separate Notes-only copy journey](notebook-backup.md) rather than a mixed-scope backup. Neither is a legacy archive importer or a complete backup.
+**PROVISIONAL #14 / #31 / #33.** A managed copy can include any nonempty subset of Home, Settings and Mimikko’s current still Home wallpaper. When loading a compatible local snapshot, select only present categories, review the affected items and confirm. Wallpaper uses the [app-owned still-image path](#wallpaper-only-current-home-picture). Notes has a [separate Notes-only copy journey](notebook-backup.md) rather than a mixed-scope backup. Neither is a legacy archive importer or a complete backup.
 
 ## Category evidence
 
@@ -10,9 +10,44 @@
 
 ## Local contract
 
-- [Picker and preview](../../app/src/main/java/com/android/launcher3/DesktopTools.java): default both supported sections on; never proceed with none. The [named copy form](#named-backup-creation) owns the output document. The [M160 panel](#restore-preview-and-result) reads and validates the selected local source before offering supported sections and requiring a separate confirmation.
+- [Picker and preview](../../app/src/main/java/com/android/launcher3/DesktopTools.java): default Home and Settings on, Wallpaper opt-in; never proceed with none. The [named copy form](#named-backup-creation) owns the output document. The [M160 panel](#restore-preview-and-result) reads and validates the selected local source before offering supported sections and requiring a separate confirmation.
 - [Format](../../app/src/main/java/com/android/launcher3/DesktopSnapshot.java): both sections retain v1 byte-for-byte. Single-section v2 changes the version word to 0x4d4d4402 and adds one category byte before the v1 flags byte. Only **1** (Home, flags zero) and **2** (Settings, widget bit and pin count zero) are valid. Both retain the existing bounded fixed-width positions, duplicate checks and SHA-256 trailer. No category widening. A settings-only file is 41 bytes. The checksum cannot authenticate a file. Component fingerprints can reveal which apps are pinned.
 - [Apply](../../app/src/main/java/com/android/launcher3/DesktopStore.java): only Home resolves the current profile's individually pinned apps and reads a widget reminder. Still-pinned matches use the existing allocator. With no matches, Home alone shows a notice without an apply action. A widget reminder is shown only for a restorable Home scope. A mixed restore can still apply Settings without planning moves. No import of raw widget IDs, intents, folder contents, credentials or app data. Only Settings reads and writes the eight personalization switches. It does not change newer icon sizes, drawer or shortcut pool preferences. Compare selected local state again inside the existing launcher transaction, update only the selected rows and publish changed flags after commit. No new table or preference key. Changes outside the selected scope are not overwritten.
+
+### Combined managed copies
+
+Home, Settings and Wallpaper can be saved together with one name in the private
+shelf. The existing Home/Settings defaults do not implicitly collect a wallpaper.
+Wallpaper capture requires the same current app-owned still image receipt as
+v3. Capture failure publishes nothing; no silent downgrade to a smaller copy.
+Notes remains a separate opt-in journey: its explicit count preview and additive
+note transaction are not mixed with replacement of desktop state.
+
+Desktop-only v1/v2 and picture-only v3 bytes remain unchanged. A combined
+managed v4 record (0x4d4d4404) has two bounded lengths, one complete v1/v2
+desktop payload, one v3 still-image payload, and a SHA-256 over the header
+and both payloads. Nested bundles, swapped/extra components, trailing bytes
+and invalid checksums fail. Digests detect damage, not authorship. Shelf labels
+read only the bounded category header; preview and actions validate the full
+copy. A record containing a picture cannot be exported, shared or imported
+through an external file. This is not an original archive importer.
+
+Selecting sections is read-only until a distinct confirmation. Both requested
+destinations must finish previewing before the final action is offered.
+When selecting both stores, the launcher transaction commits eligible desktop
+rows first; only then can the still-image write run with its original reviewed
+SYSTEM ID and an uninterrupted foreground window. If the wallpaper cannot be
+confirmed after that transaction, the result names the desktop categories that
+already committed. The app does not attempt cross-store rollback or a silent
+retry. A process exit between destinations can likewise leave just the desktop
+changes. Unselected categories are never restored.
+
+[Host controls](../../tests/ci/test_mixed_managed_backup.py) exercise the seven
+storage masks and their projections through a real temporary shelf. The
+[panel controls](../../tests/ci/test_desktop_restore_panel.py) cover both preview
+orders, canceled/stale review, single-use confirmation and partial results.
+Android installation, actual wallpaper pixels, power-loss behavior and paired
+official 2.7.6 fidelity are **NOT_RUN** for this integration.
 
 ### Ordinary Home ranks and a typed Companion page
 
@@ -24,8 +59,7 @@ typed record keeps the old behavior, including a numeric 1000 used by an
 ordinary page. A malformed record must not fall back to this legacy path.
 
 V1 (Home and Settings) and v2 (selected scope) keep their existing wire bytes
-and ordinary-ordinal meaning; wallpaper v3 is unrelated. There is no new
-record type or role-page export. Scan and placement leave typed role pins and
+and ordinary-ordinal meaning; wallpaper v3 is unrelated. The desktop payload contains no role-page export. Scan and placement leave typed role pins and
 widgets untouched; ordinary widgets still occupy their cells and can trigger
 the existing reminder, without transferring a widget ID. Preview and restore
 use committed, transaction-consistent topology. The restore rechecks the
@@ -124,7 +158,7 @@ verify the stream and read grant, cancellation and unmodified source records.
 
 [provisional] **Settings → Backup and restore → a saved row or an explicit local document** now mounts a Restore screen in the same fixed settings toolbar. Managed rows pass their exact private entry, not a filename to re-resolve; replacing a row with a same-name backup invalidates the old selection. The private source presents its checked filename and file-modified time. The maintained document format does not contain the original name/time metadata, so an external document shows a generic source label and no invented timestamp. A validated snapshot reveals the selectable categories and progress; absent categories remain disabled. Back from Review preserves user choices without writing anything; Back or Done from the flow returns to the mounted backup list at its existing scroll position.
 
-[provisional] Review takes a fresh read-only launcher preview. Only its matching explicit Restore action reaches the existing model-thread transaction, which rechecks local state and atomically applies the allowed scope. While that action is pending, Back cannot start another restore. Unreadable files show no choices; failed scans or writes return to the choices and require another review. Completion is shown only after the transaction and names the actually restorable sections. Widget rebinding advice is shown only when Home was restored. Rotation/process recreation intentionally does not reopen a selected source or replay an accepted write; revisit the Backup list. No document retention, manifest permission, save format, Notes, wallpaper or remote restore is added.
+[provisional] Review takes a fresh read-only launcher preview. Only its matching explicit Restore action reaches the existing model-thread transaction, which rechecks local state and atomically applies the allowed scope. While that action is pending, Back cannot start another restore. Unreadable files show no choices; failed scans or writes return to the choices and require another review. Completion is shown only after the transaction and names the actually restorable sections. Widget rebinding advice is shown only when Home was restored. Rotation/process recreation intentionally does not reopen a selected source or replay an accepted write; revisit the Backup list. External desktop-only restore still grants no document retention or remote restore.
 
 [provisional] Cancel, Back from loading, or destruction retires that Restore page's one inspection. A queued abandoned load does not open its source; an active document-provider read receives a cancellation signal and its open stream is closed off the UI thread. A provider that ignores cancellation cannot update the retired panel. This does not cancel an explicitly confirmed model write or change the storage and reader boundaries.
 
@@ -132,10 +166,10 @@ verify the stream and read grant, cancellation and unmodified source records.
 
 ## Named backup creation
 
-[PROVISIONAL M161, #14/#31/#33] **Desktop settings → Backup and restore → Save a local snapshot.** A separate, private form starts with the source `yyyy-MM-dd HH.mm.ss` timestamp, cursor at the end, and both supported scopes checked. Edit the name before choosing a destination. The [original confirmation](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/NewBackupActivity.smali#L800-L920) validates name and category and passes a chosen name to the file operation. The [document handoff branch](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/NewBackupActivity.smali#L850) uses a temporary grant. The separate [device destination](#device-backup-list) is app-private instead of the original public directory. The candidate additionally rejects whitespace-only, path-like, malformed or oversized names. The safe name stays literal and suggests `.mmd` to Android (not an original `.shed` file); the provider owns the final title.
+[PROVISIONAL M161, #14/#31/#33] **Desktop settings → Backup and restore → Save a local snapshot.** A separate, private form starts with the source `yyyy-MM-dd HH.mm.ss` timestamp, cursor at the end, and Home and Settings checked, Wallpaper unchecked. Edit the name before choosing a destination. The [original confirmation](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/NewBackupActivity.smali#L800-L920) validates name and category and passes a chosen name to the file operation. The [document handoff branch](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/NewBackupActivity.smali#L850) uses a temporary grant. The separate [device destination](#device-backup-list) is app-private instead of the original public directory. The candidate additionally rejects whitespace-only, path-like, malformed or oversized names. The safe name stays literal and suggests `.mmd` to Android (not an original `.shed` file); the provider owns the final title.
 
 - The confirmed name and category mask are independent of later draft state. Disable repeat launch while waiting, and reject unmatched or already-consumed results. Ordinary cancellation, picker failure, an invalid destination or an export error leaves the existing draft available without auto-retrying. The name is part of the destination filename, not the snapshot payload. No separate name preference is written.
-- Once the output is selected, create and close it, reread through the existing codec and compare it to the expected snapshot before automatic return. Keep the currently running job across configuration changes and report its result only to the attached owner. A retained job takes precedence over an older picker Bundle and keeps the confirmed draft and consumed request code; a failed write releases the stale pending state. If the form returns after process loss without that job, explicitly report the unknown result and do not retry. A provider may leave a partial new file; never delete it automatically. The decoder, category set, backup bytes, restore transaction and grants do not change.
+- Once the output is selected, create and close it, reread through the existing codec and compare it to the expected snapshot before automatic return. Keep the currently running job across configuration changes and report its result only to the attached owner. A retained job takes precedence over an older picker Bundle and keeps the confirmed draft and consumed request code; a failed write releases the stale pending state. If the form returns after process loss without that job, explicitly report the unknown result and do not retry. A provider may leave a partial new file; never delete it automatically. Legacy desktop-only bytes and grants are unchanged.
 - [Verified, isolated] The preimage still opens only the category dialog instead of the named child. Candidate: 11 JVM tests and 247 route, SQLite and generated-provider controls through production settings/form/store/codec. Verified each mask, exact typed filename and picker request, cancellation, stale or repeated results, rotation before/during/after write completion, process-cut recovery, refusal/interruption and valid-but-different readback. Restore still requires a separate confirmation and creates no document. A pinned resource link and API 35 compile of the settings/form slice also passed.
 - [NOT_RUN] Full app build/lint, actual Android document providers, device geometry/IME, process behavior and official comparison. Classic replay covers M46 entry, not this settings flow. This historical form probe did not exercise the newer device list. Original provider choice, wallpaper/notes, version metadata and visuals remain gaps.
 

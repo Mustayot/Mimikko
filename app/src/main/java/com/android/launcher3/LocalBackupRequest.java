@@ -32,8 +32,7 @@ final class LocalBackupRequest {
     }
 
     static boolean validSections(int sections) {
-        return sections == DesktopSnapshot.HOME || sections == DesktopSnapshot.SETTINGS
-                || sections == DesktopSnapshot.BOTH || sections == DesktopSnapshot.WALLPAPER;
+        return sections != 0 && (sections & ~(DesktopSnapshot.BOTH | DesktopSnapshot.WALLPAPER)) == 0;
     }
 
     static boolean validName(String name) {

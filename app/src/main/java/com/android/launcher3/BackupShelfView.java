@@ -86,7 +86,12 @@ final class BackupShelfView {
         if (entries.isEmpty()) notice(empty);
         for (LocalBackupShelf.Entry entry : entries) {
             Button row = new Button(owner);
-            row.setText(entry.name);
+            StringBuilder label = new StringBuilder(entry.name);
+            int categories = entry.declaredSections;
+            if ((categories & DesktopSnapshot.HOME) != 0) label.append("\n").append(owner.getText(R.string.snapshot_home));
+            if ((categories & DesktopSnapshot.SETTINGS) != 0) label.append("\n").append(owner.getText(R.string.snapshot_settings));
+            if ((categories & DesktopSnapshot.WALLPAPER) != 0) label.append("\n").append(owner.getText(R.string.snapshot_wallpaper));
+            row.setText(label.toString());
             row.setAllCaps(false);
             row.setOnClickListener(v -> {
                 if (resumed && current(display)) {
@@ -128,7 +133,7 @@ final class BackupShelfView {
     private void showActions(int display, int selected, LocalBackupShelf.Entry entry,
             int sections) {
         boolean restorable = sections != 0;
-        boolean shareable = restorable && sections != DesktopSnapshot.WALLPAPER;
+        boolean shareable = restorable && (sections & DesktopSnapshot.WALLPAPER) == 0;
         CharSequence delete = owner.getText(R.string.snapshot_device_delete);
         CharSequence restore = owner.getText(R.string.snapshot_device_restore);
         CharSequence[] choices = shareable

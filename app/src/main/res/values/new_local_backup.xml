@@ -7,9 +7,9 @@
     <string name="snapshot_new_destination">Choose file location</string>
     <string name="snapshot_new_file_hint">Choose a trusted local folder for the .mmd file. The file is not encrypted.</string>
     <string name="snapshot_new_invalid_name">Use a nonblank file name of up to 240 UTF-8 bytes, without slashes or control characters.</string>
-    <string name="snapshot_new_empty">Select Home, Settings or both.</string>
+    <string name="snapshot_new_empty">Select at least one supported category.</string>
     <string name="snapshot_new_writing">Writing and checking the backup…</string>
     <string name="snapshot_new_interrupted">The previous save could not be verified. Check the selected folder before trying again.</string>
-    <string name="snapshot_new_wallpaper_hint">Wallpaper is saved separately on this device, and only for the current Home wallpaper set by Mimikko.</string>
+    <string name="snapshot_new_wallpaper_hint">You can include the current still Home wallpaper set by Mimikko. Copies containing it stay on this device.</string>
     <string name="snapshot_wallpaper_unavailable">No current Home wallpaper is available. Set one through Mimikko first.</string>
 </resources>

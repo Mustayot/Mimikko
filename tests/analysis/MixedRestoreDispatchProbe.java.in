@@ -1,0 +1,135 @@
+package com.android.launcher3;
+
+import static com.android.launcher3.DesktopSnapshot.WALLPAPER;
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** Exact production dispatch methods, deterministic recording platform and model queues. */
+final class MixedRestoreDispatchProbe extends Context {
+    static final ArrayDeque<Runnable> ui = new ArrayDeque<>(), model = new ArrayDeque<>(), io = new ArrayDeque<>();
+    static void check(boolean condition) { if (!condition) throw new AssertionError(); }
+    static void drain(ArrayDeque<Runnable> queue) { while (!queue.isEmpty()) queue.remove().run(); }
+
+    DesktopRestorePanel restorePanel = new DesktopRestorePanel();
+    boolean foreground = true;
+    AtomicBoolean wallpaperRestoreLease;
+    long wallpaperFocusEpoch;
+    boolean ownsRestore(DesktopRestorePanel panel) { return panel == restorePanel; }
+    boolean hasWindowFocus() { return foreground; }
+    Context getApplicationContext() { return this; }
+    void runOnUiThread(Runnable runnable) { ui.add(runnable); }
+    void applyBackground() {}
+    /* INSERT_PRODUCTION_METHODS */
+
+    public static void main(String[] args) throws Exception {
+        DesktopSnapshot desktop = new DesktopSnapshot(9, true);
+        DesktopSnapshot.Spot pin = new DesktopSnapshot.Spot("synthetic/.Main", 0, 1, 0);
+        desktop.add(pin);
+        DesktopStore.pin = pin.fingerprint;
+        DesktopSnapshot image = DesktopSnapshot.wallpaper(new byte[]{-1,-40,4,-1,-39});
+        DesktopSnapshot source = DesktopSnapshot.combine(desktop, image);
+        for (int selected = 1; selected <= 7; selected++) {
+            MixedRestoreDispatchProbe runner = new MixedRestoreDispatchProbe();
+            DesktopRestoreSession state = runner.restorePanel.state;
+            state.loaded(source);
+            for (int bit : new int[]{1,2,4}) if ((selected & bit) == 0) state.select(bit, false);
+            DesktopRestoreSession.Plan plan = state.review();
+            runner.reviewRestore(plan);
+            drain(io); drain(model); drain(ui);
+            check(state.authorize() == plan);
+            DesktopStore.actual = 0; DesktopWallpaperBackup.writes = 0;
+            runner.applyRestore(plan);
+            drain(model); drain(ui); drain(io); drain(ui);
+            check(state.step() == DesktopRestoreSession.Step.COMPLETE
+                    && DesktopStore.actual == (selected & 3)
+                    && DesktopWallpaperBackup.writes == ((selected & 4) == 0 ? 0 : 1));
+        }
+        for (int failure = 0; failure < 4; failure++) {
+            MixedRestoreDispatchProbe runner = new MixedRestoreDispatchProbe();
+            DesktopRestoreSession state = runner.restorePanel.state;
+            state.loaded(source);
+            DesktopRestoreSession.Plan plan = state.review();
+            runner.reviewRestore(plan);
+            if (failure == 3) state.back();
+            drain(io); drain(model); drain(ui);
+            DesktopStore.actual = 0; DesktopWallpaperBackup.writes = 0;
+            if (failure == 3) {
+                check(state.authorize() == null && DesktopStore.actual == 0 && DesktopWallpaperBackup.writes == 0);
+                continue;
+            }
+            check(state.authorize() == plan);
+            DesktopStore.fail = failure == 0;
+            runner.applyRestore(plan);
+            if (failure == 1) runner.revokeWallpaperRestore();  // loss + return before result
+            drain(model); drain(ui);
+            if (failure == 2) runner.revokeWallpaperRestore(); // already queued wallpaper
+            drain(io); drain(ui);
+            check(DesktopWallpaperBackup.writes == 0);
+            check(DesktopStore.actual == (failure == 0 ? 0 : 3));
+            check(state.step() == (failure == 0 ? DesktopRestoreSession.Step.OPTIONS
+                    : DesktopRestoreSession.Step.PARTIAL));
+            DesktopStore.fail = false;
+        }
+        System.out.println("seven scoped writes; cancel, database refusal and two focus-loss boundaries passed");
+    }
+}
+
+class Context {}
+class Handler {
+    Handler(Object ignored) {}
+    boolean post(Runnable callback) { return MixedRestoreDispatchProbe.model.add(callback); }
+}
+class ForkJoinPool {
+    static ForkJoinPool commonPool() { return new ForkJoinPool(); }
+    void execute(Runnable callback) { MixedRestoreDispatchProbe.io.add(callback); }
+}
+class LauncherModel {
+    static Object getWorkerLooper() { return null; }
+    void forceReload() {}
+}
+class LauncherAppState {
+    static LauncherAppState getInstance(Context context) { return new LauncherAppState(); }
+    LauncherModel getModel() { return new LauncherModel(); }
+}
+class View {
+    interface OnAttachStateChangeListener { void onViewAttachedToWindow(View v); void onViewDetachedFromWindow(View v); }
+    boolean isAttachedToWindow() { return true; }
+    boolean isShown() { return true; }
+    void addOnAttachStateChangeListener(OnAttachStateChangeListener value) {}
+    void removeOnAttachStateChangeListener(OnAttachStateChangeListener value) {}
+}
+class DesktopRestorePanel {
+    final DesktopRestoreSession state = new DesktopRestoreSession();
+    final View content = new View();
+    void render() {}
+}
+class DesktopStore {
+    static int actual;
+    static boolean fail;
+    static String pin;
+    DesktopStore(Context context) {}
+    static class Preview { final Map<String, Long> matches = new HashMap<>(); }
+    Preview previewRestore(DesktopSnapshot desired) throws IOException {
+        if (desired.sections < 1 || desired.sections > 3) throw new IOException();
+        Preview prior = new Preview(); prior.matches.put(pin, 1L); return prior;
+    }
+    void apply(DesktopSnapshot selected, Preview prior) throws IOException {
+        if (fail || selected.sections < 1 || selected.sections > 3 || prior == null) throw new IOException();
+        actual = selected.sections;
+    }
+}
+class WallpaperSlotStore {
+    interface MutationFence { void check() throws IOException; }
+    static class Interrupted extends IOException {}
+}
+class DesktopWallpaperBackup {
+    static int writes;
+    static int review(Context ctx, DesktopSnapshot file) throws IOException { file.wallpaperBytes(); return 42; }
+    static void apply(Context ctx, DesktopSnapshot file, int id, WallpaperSlotStore.MutationFence live) throws IOException {
+        live.check(); file.wallpaperBytes(); if (id != 42) throw new IOException(); writes++;
+    }
+}

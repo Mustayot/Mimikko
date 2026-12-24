@@ -1,0 +1,51 @@
+package com.android.launcher3;
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.Arrays;
+
+public class MixedManagedBackupProbe {
+    interface Op { void run() throws Exception; }
+    static void reject(Op op) throws Exception {
+        try { op.run(); } catch (IOException expected) { return; }
+        throw new AssertionError("Invalid copy accepted");
+    }
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+    static DesktopSnapshot parse(byte[] wire) throws IOException {
+        return DesktopSnapshot.read(new ByteArrayInputStream(wire));
+    }
+    public static void main(String[] args) throws Exception {
+        File dir = new File(args[0]);
+        DesktopSnapshot desktop = new DesktopSnapshot(135, true);
+        desktop.add(new DesktopSnapshot.Spot("app", 1, 2, 3));
+        DesktopSnapshot image = DesktopSnapshot.wallpaper(new byte[]{-1,-40,17,18,-1,-39});
+        DesktopSnapshot all = DesktopSnapshot.combine(desktop, image);
+        for (int mask = 1; mask <= 7; mask++) {
+            DesktopSnapshot copy = all.select(mask);
+            LocalBackupRequest request = new LocalBackupRequest("copy" + mask, mask);
+            LocalBackupShelf shelf = new LocalBackupShelf(dir);
+            shelf.save(request, copy);
+            DesktopSnapshot reopened = new LocalBackupShelf(dir).read(request.documentTitle);
+            check(Arrays.equals(copy.encode(), reopened.encode()) && reopened.sections == mask);
+            for (int selection = 1; selection <= 7; selection++) {
+                final int selected = selection;
+                if ((selection & mask) != selection) { reject(() -> reopened.select(selected)); continue; }
+                DesktopSnapshot part = parse(reopened.select(selected).encode());
+                check(part.sections == selection && part.spots.size() == (selection & 1)
+                        && part.needsWidgets == ((selection & 1) != 0)
+                        && part.flags == ((selection & 2) == 0 ? 0 : 135));
+                if ((selection & 4) != 0) check(Arrays.equals(image.wallpaperBytes(), part.wallpaperBytes()));
+                else reject(part::wallpaperBytes);
+                if (selection < 4) check(Arrays.equals(desktop.select(selection).encode(), part.encode()));
+                if (selection == 4) check(Arrays.equals(image.encode(), part.encode()));
+            }
+            reject(() -> shelf.save(request, copy));
+            byte[] bytes = copy.encode();
+            reject(() -> parse(Arrays.copyOf(bytes, bytes.length - 1)));
+            bytes[bytes.length / 2] ^= 1;
+            reject(() -> parse(bytes));
+            check(Arrays.equals(copy.encode(), shelf.read(request.documentTitle).encode()));
+        }
+        System.out.println("7 save masks, 49 restore selections, legacy bytes, duplicate and damage controls passed");
+    }
+}

@@ -37,6 +37,11 @@ binds the time, date, weekday and city in [m0](../../archived/decoded/res/layout
 [AbsWeatherPluginPresenter](../../reference/source/com/mimikko/mimikkoui/weather_widget_feature/plugins/base/AbsWeatherPluginPresenter.java)
 uses local HH:mm and MM月dd日; the launcher presenter supplies the weekday.
 
+[verified, L3 static] The horizontal clock's [metadata](../../archived/decoded/res/xml/r.xml)
+sets a 4 × 1 minimum and no resize mode. Its [styleable mapping](../../reference/source/com/android/launcher3/ba.java#L5024-L5035)
+joins the full-width flag, and the [original widget manager](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/widget/appwidgets/a.java#L67)
+uses the active grid column count as its initial width.
+
 [provisional] **Widgets → Weather and time** adds a standard Android
 Home widget, not the old private plugin bridge. Like L3
 [base.awb()](../../reference/source/com/mimikko/mimikkoui/weather_widget_feature/plugins/base/b.java),
@@ -48,16 +53,26 @@ a centered title and a leading Back control that finishes without a result.
 The local icon uses the theme indicator and an accessible button; exact
 art and geometry remain unverified. A returned
 choice must still pass the ordinary host profile, provider, ID and vacancy
-checks. Other providers keep their own configuration path. Other launchers
-can add the clock without an initial city; tap the panel to configure it.
+checks. A new horizontal clock from Mimikko's picker requires one
+completely vacant row and cannot shrink to four cells within a wider row.
+Grids narrower than four columns omit it from Widgets. Binding and city
+return both recheck the current row width; a changed grid declines the old
+placement rather than moving anything or rewriting previously saved widgets.
+The provider metadata and post-placement Resize behavior remain as before,
+including for new instances. Restoring the original no-resize policy after
+placement without changing existing instances is deferred. Tall, Bottle
+and foreign providers keep their own geometry and setup paths. Other
+launchers can add the clock without an initial city; tap the panel to
+configure it.
 TextClock displays local time and date without polling. Tap an existing
 panel to change its city. The picker holds the exact installed widget and revision, ignores
 superseded rows, and saves only a selected public city name and its
 Romanized label. Back leaves the choice alone. Removing an instance
 retires its choice. No city is copied to or from Services. The remote
 layout adapts the original panel to two text columns; the forecast is
-explicitly unavailable, not a sample. Temperature, condition art, the
-historical background image and other plugin variants are not restored.
+explicitly unavailable, not a sample. Temperature, live condition art and other plugin variants are not part
+of this clock. The optional [local Classic picker preview](#local-classic-clock-previews)
+does not alter the installed clock layout.
 
 [L3 LauncherWeatherTimePlugin.avF] and the base presenter's time receiver
 change the panel and label palette at 08:00 and 20:00 **device-local** time,
@@ -90,8 +105,14 @@ checks the resource and manifest wiring and runs provider and picker
 code with Android doubles. Controls include two instances, a changed
 index, stale picker revisions, pause/detach, deletion and ID reuse.
 The extracted HostedWidgets.advance method with production WidgetDrop
-checks setup, cancellation, lost placement, mismatched results and other
-providers. API 35 signature compilation for the clock and picker uses
+checks setup, cancellation, lost placement, stale grid width, mismatched
+results and other providers. The [native allocator probe](../../tests/analysis/run-tall-weather-span-probe.py)
+executes the pinned picker filter, provider size initialization, new-drop
+constructor and vacancy allocator: excludes three columns, accepts one
+complete row at widths four through seven, and refuses smaller gaps without
+reordering neighbors. It also exercises the exact native bound move and
+Resize callback using the unchanged provider geometry. API 35 signature
+compilation for the clock and picker uses
 generated resource constants, not the full launcher build.
 [unverified] Exercise the actual Widgets picker, grant and refusal, city
 choice, locale and timezone changes, rebind after restart and removal on
@@ -124,8 +145,9 @@ profile, slot and result on return. Dismissing the pending visit does not
 place anything. An existing tall card reopens only from its city label.
 The weekday/date use local time; no forecasts, locations, VIP behavior,
 background polling or role/provider access are added. Weather unavailable
-is a real status, not a dummy temperature. Original backdrop and preview
-art, forecast refresh and actual widget-picker layout are not restored.
+is a real status, not a dummy temperature. The [local Classic picker
+preview](#local-classic-clock-previews) is optional and does not change
+the live layout or restore forecast refresh.
 
 [Verified, host] [The original widget/city probes](../../tests/ci/test_weather_clock.py)
 execute the real drop advance hook, provider and picker with API doubles.
@@ -141,6 +163,64 @@ on the inherited calculation. The standalone audit admits only these two
 named private clock receivers with their exact update action and each one's
 own metadata; it rejects cross-wiring and export. Android widget display, Android binding/drop
 and cold process behavior, TalkBack and paired official 2.7.6 are **NOT_RUN**.
+
+## Local Classic clock previews
+
+[Verified, L3 static] [P8 picker mapping r.xml](../../archived/decoded/res/xml/r.xml)
+assigns `a2k` to the horizontal clock and `a2n` to the tall clock. The
+horizontal [m0 layout](../../archived/decoded/res/layout/m0.xml) also has
+an independent trailing `a37` decoration. The tall
+[m3 layout](../../archived/decoded/res/layout/m3.xml) fits `a46` under
+the text with the original pink tint.
+
+[Provisional, local Classic only] The isolated debug profile registers
+only the two exact archived picker images with both matching providers.
+They are static picker thumbnails, not actual weather or installed widget
+content. The generated metadata adds only `previewImage` to the maintained
+provider file; it takes the current size, resize, binding and initial-layout
+attributes unchanged. Both live layouts remain byte-identical to stock;
+no weather data, location, network, permission or update path is added.
+When either preview is missing, both components stay stock. Corrupt or
+unexpected supplied preview bytes reject the opt-in projection.
+
+**Live decoration deferred.** Do not infer spare space from a phone
+width class or the current new-placement policy: existing saved widgets
+can be narrower. At the maintained 250-dp horizontal metadata width the
+stock 3:2 live columns leave 114 dp for the left column after the 12-dp
+outer and 48-dp panel padding. A third 1.5-weight art slot would leave
+87.7 dp, less than even the measured 89.65-dp default `23:59`.
+The tall stock text column loses 6 dp to horizontal padding, and `a46`
+has opaque marks across the center where live labels can appear.
+Neither proposed live decoration has a verified nonoverlap region.
+
+[Host model, not Android measurement] This reproduces the text-only
+minimum widths (dp, rounded up) with local Roboto Regular and Pillow;
+pass the path to that font. It does not certify the layout at every
+locale, font or viewport, nor does it change the supported sizing.
+
+```python
+from math import ceil
+from PIL import ImageFont
+import sys
+
+for scale in (1, 1.25):
+    w = lambda sp: ImageFont.truetype(sys.argv[1], int(sp * scale * 100)).getlength("23:59") / 100
+    print(scale, ceil(60 + w(36) * 5 / 3), ceil(60 + w(36) * 6.5 / 3), ceil(6 + w(24)))
+```
+
+Results are horizontal stock **210/247 dp**, rejected third-slot
+model **255/303 dp**, and tall stock **66/81 dp**, at default and
+125% font sizes. The tall 56-dp metadata hint is not proof that it
+fits that text. This preview change preserves, rather than purports to
+fix, all existing live text geometry and night colors.
+
+[Verified, host] `python3 -m unittest discover -s tests/ci -p test_local_weather_clock_art.py`
+executes the production projection on both exact retained resources.
+It verifies no live layout files are generated, exact attribute retention
+(including native cell size and resize settings), partial fallback, and
+invalid-input rejection. Ordinary, Settings preview and fixture builds
+do not project these inputs. Android resource linking, actual picker
+rendering and paired 2.7.6 remain **NOT_RUN**.
 
 ## Browse, search and return
 

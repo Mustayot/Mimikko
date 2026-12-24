@@ -8,8 +8,7 @@ public final class WeatherDropProbe {
     final WeatherDropProbe home = this, host = this;
     PendingRequestArgs waiting;
     boolean vacant = true, placed, rejected;
-    int starts, externalStarts, writes;
-    LauncherAppWidgetProviderInfo source = new LauncherAppWidgetProviderInfo();
+    int starts, externalStarts, writes, writtenWidth, writtenHeight;
 
     record ComponentName(Object home, Class<?> type) {}
     static class Context {
@@ -17,16 +16,29 @@ public final class WeatherDropProbe {
         Object getSharedPreferences(String file, int mode) { throw new AssertionError(); }
     }
     final Context local = new Context();
+    LauncherAppWidgetProviderInfo source = new LauncherAppWidgetProviderInfo();
     record Intent(int id, ComponentName component) {
         int getIntExtra(String key, int fallback) { return id; }
         ComponentName getComponent() { return component; }
     }
-    record PendingRequestArgs(int code, Intent identity) {
-        static final int user = 0;
+    static final class Process {
+        static Integer myUserHandle() { return 0; }
+    }
+    static class ItemInfo {
+        int container = -100, screenId = 1, cellX = 0, cellY = 0, spanX = 5, spanY = 1;
+        Integer user = 0;
+    }
+    static final class PendingRequestArgs extends ItemInfo {
+        final int code;
+        final Intent identity;
+        PendingRequestArgs(int code, Intent identity) { this.code = code; this.identity = identity; }
         int getRequestCode() { return code; }
         Intent getPendingIntent() { return identity; }
         static PendingRequestArgs forIntent(int code, Intent identity, PendingRequestArgs old) {
-            return new PendingRequestArgs(code, identity);
+            PendingRequestArgs copy = new PendingRequestArgs(code, identity);
+            copy.container = old.container; copy.screenId = old.screenId; copy.user = old.user;
+            copy.cellX = old.cellX; copy.cellY = old.cellY; copy.spanX = old.spanX; copy.spanY = old.spanY;
+            return copy;
         }
     }
     static class WeatherClock {
@@ -34,6 +46,9 @@ public final class WeatherDropProbe {
 $REGISTRY
         static boolean isLocalProvider(Object home, ComponentName provider) {
             return isLocalProvider(((WeatherDropProbe) home).local, provider);
+        }
+        static boolean isHorizontalProvider(Object home, ComponentName provider) {
+            return isHorizontalProvider(((WeatherDropProbe) home).local, provider);
         }
     }
     static final class TallWeatherClock extends WeatherClock {}
@@ -44,11 +59,23 @@ $REGISTRY
         Object configure;
     }
     static class LauncherAppWidgetInfo {
-        int itemType, container, screenId, cellX, cellY;
+        int itemType, container, screenId, cellX, cellY, spanX, spanY;
         LauncherAppWidgetInfo(int id, Object provider) {}
-        void copyFrom(PendingRequestArgs args) {}
+        void copyFrom(PendingRequestArgs args) { spanX = args.spanX; spanY = args.spanY; }
     }
-    static class LauncherSettings { static class Favorites { static final int ITEM_TYPE_APPWIDGET = 4; } }
+    static class LauncherSettings {
+        static class Favorites { static final int ITEM_TYPE_APPWIDGET = 4, CONTAINER_DESKTOP = -100; }
+    }
+    final class CellLayout {
+        int columns = 5;
+        int getCountX() { return columns; }
+        boolean isRegionVacant(int x, int y, int width, int height) {
+            return vacant && x >= 0 && y >= 0 && x + width <= columns && y + height <= 5;
+        }
+    }
+    final CellLayout grid = new CellLayout();
+    CellLayout getScreenWithId(int id) { return id == 1 ? grid : null; }
+    boolean isWorkspaceLoading() { return false; }
     static class R {
         static class string { static final int item_added_to_workspace = 9; }
         static class layout { static final int weather_clock = 1, weather_clock_tall = 2,
@@ -73,8 +100,12 @@ $REGISTRY
     void forceReload() {}
     void addInScreen(Object view, Object item) {}
     void editPlacement(Runnable action) { action.run(); }
-    void addItemToDatabase(Object item, int... where) { writes++; }
-    boolean vacant(PendingRequestArgs args) { return vacant; }
+    void addItemToDatabase(LauncherAppWidgetInfo item, int... where) {
+        writes++;
+        writtenWidth = item.spanX;
+        writtenHeight = item.spanY;
+    }
+$VACANCY
     AppWidgetHostView create(Object item, Object provider) { return new AppWidgetHostView(); }
     LauncherAppWidgetProviderInfo resolve(int id, ComponentName component, int user) {
         return source != null && source.provider.equals(component) ? source : null;
@@ -87,7 +118,13 @@ $ADVANCE
         checks++;
     }
     void bind() {
-        advance(new PendingRequestArgs(BIND, new Intent(9, source.provider)), true, null);
+        PendingRequestArgs next = new PendingRequestArgs(BIND, new Intent(9, source.provider));
+        next.spanX = source.provider.type == WeatherClock.class ? grid.columns
+                : (source.provider.type == BottleInWeather.class ? 2 : 1);
+        next.spanY = source.provider.type == TallWeatherClock.class
+                || source.provider.type == BottleInWeather.class
+                || source.provider.type == BottleOutWeather.class ? 3 : 1;
+        advance(next, true, null);
     }
     public static void main(String[] args) {
         for (Class<?> style :
@@ -111,6 +148,45 @@ $ADVANCE
                 check(result.equals("ready") ? p.placed && p.writes == 1 : p.rejected && p.writes == 0);
             }
         }
+        for (int width = 4; width <= 7; width++) {
+            var full = new WeatherDropProbe();
+            full.grid.columns = width;
+            full.bind();
+            check(full.starts == 1 && full.writes == 0 && full.waiting.spanX == width);
+            full.advance(full.waiting, true, null);
+            check(full.placed && full.writes == 1 && full.writtenWidth == width && full.writtenHeight == 1);
+
+            var changed = new WeatherDropProbe();
+            changed.grid.columns = width;
+            changed.bind();
+            changed.grid.columns = width + 1; // Old row still fits, but is no longer full width.
+            changed.advance(changed.waiting, true, null);
+            check(changed.rejected && changed.writes == 0);
+
+            var smaller = new WeatherDropProbe();
+            smaller.grid.columns = width;
+            smaller.bind();
+            smaller.grid.columns = width - 1;
+            smaller.advance(smaller.waiting, true, null);
+            check(smaller.rejected && smaller.writes == 0);
+        }
+        for (String malformed : new String[] {"narrow", "short-grid", "offset", "tall"}) {
+            var bad = new WeatherDropProbe();
+            PendingRequestArgs drop = new PendingRequestArgs(BIND, new Intent(9, bad.source.provider));
+            if (malformed.equals("narrow")) drop.spanX = 4;
+            if (malformed.equals("short-grid")) bad.grid.columns = drop.spanX = 3;
+            if (malformed.equals("offset")) { drop.cellX = 1; drop.spanX = 4; }
+            if (malformed.equals("tall")) drop.spanY = 2;
+            bad.advance(drop, true, null);
+            check(bad.rejected && bad.starts == 0 && bad.writes == 0);
+        }
+        var foreignClock = new WeatherDropProbe();
+        foreignClock.source.provider = new ComponentName(new Context(), WeatherClock.class);
+        PendingRequestArgs foreignClockDrop = new PendingRequestArgs(BIND, new Intent(9, foreignClock.source.provider));
+        foreignClockDrop.spanX = 2;
+        foreignClock.advance(foreignClockDrop, true, null);
+        check(foreignClock.placed && foreignClock.starts == 0 && foreignClock.writtenWidth == 2);
+
         var foreignBottle = new WeatherDropProbe();
         foreignBottle.source.provider = new ComponentName(new Context(), BottleInWeather.class);
         foreignBottle.bind();

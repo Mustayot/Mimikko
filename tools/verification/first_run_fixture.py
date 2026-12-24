@@ -52,7 +52,8 @@ def evidence_failure(error):
         phase = error.phase
         return phase if phase in (
             "uiautomator-dump", "uiautomator-pull", "uiautomator-xml",
-            "uiautomator-cleanup", "target-foreground",
+            "uiautomator-cleanup", "target-foreground", "name-input-owner",
+            "name-ime-state", "name-ime-settle", "name-ime-dismiss",
         ) else "ui-observation"
     if isinstance(error, FixtureBoundaryError):
         return "foreground"
@@ -69,7 +70,6 @@ def evidence_failure(error):
             "Ambiguous fixture control": "ambiguous-control",
             "UI bounds invalid": "bounds",
             "UI control outside viewport": "viewport",
-            "Cannot establish software keyboard visibility": "keyboard",
             "Cannot resolve Home": "home-resolution",
             "Launch failed": "launch",
         }.get(str(error), "invalid-evidence")
@@ -115,20 +115,76 @@ class FirstRun:
         self.wait_title(NAME)
         self.ui.wait_for(lambda root: editor(root, INITIAL))
 
+    def name_window(self):
+        # API 28. Do not log window titles. Pin the *same* focused candidate window,
+        # not just a resumed activity that may have an unrelated overlay above it.
+        raw = self.device.shell("dumpsys", "window", "windows")
+        lines = [line.strip() for line in raw.splitlines() if line.lstrip().startswith("mCurrentFocus=")]
+        pattern = (r"mCurrentFocus=Window\{([0-9a-fA-F]+) u0 "
+                   + re.escape(PACKAGE) + r"/([A-Za-z0-9_.$]+)\}")
+        match = re.fullmatch(pattern, lines[0]) if len(lines) == 1 else None
+        if not match:
+            raise FixtureObservationBlocked("name-input-owner")
+        return match.groups()
+
+    def keyboard_state(self):
+        dump = self.device.shell("dumpsys", "input_method")
+        requested = re.findall(r"(?m)(?<!\S)mInputShown=([^\r\n]*)", dump)
+        visibility = re.findall(r"(?m)^[ \t]*mImeWindowVis=([^\r\n]*)", dump)
+        if (len(re.findall(r"(?<!\S)mInputShown=", dump)) != 1 or
+                len(re.findall(r"(?<!\S)mImeWindowVis=", dump)) != 1 or
+                requested not in (["true"], ["false"]) or
+                visibility not in ([""], ["Active"], ["Visible"], ["Active|Visible"])):
+            raise FixtureObservationBlocked("name-ime-state")
+        # API 28 clears mInputShown at the hide request. The IME separately
+        # reports its window state; Active does not itself imply Visible.
+        return requested[0] == "true", "Visible" in visibility[0].split("|")
+
     def replace_name(self, prior, value):
-        self.ui.tap(self.ui.wait_for(lambda root: editor(root, prior)))
+        editing_stage = self.stage
+        self.stage = editing_stage + "-locate-editor"
+        field = self.ui.wait_for(lambda root: editor(root, prior))
+        self.stage = editing_stage + "-edit"
+        owner = self.name_window()
+        self.ui.tap(field)
+
+        def still_here():
+            if self.name_window() != owner:
+                raise FixtureObservationBlocked("name-input-owner")
+
+        still_here()
         # The device receives only constant, synthetic ASCII input.
         self.device.shell("input", "keyevent", "KEYCODE_MOVE_END")
         if prior:
             self.device.shell("input", "keyevent", *(["KEYCODE_DEL"] * len(prior)))
         if value:
             self.device.shell("input", "text", value)
-        dump = self.device.shell("dumpsys", "input_method")
-        shown = re.findall(r"\bmInputShown=(true|false)\b", dump)
-        require(len(shown) == 1, "Cannot establish software keyboard visibility")
-        if shown[0] == "true":
+        # A disagreement in either direction is in flight, not a safe
+        # time to press Back or take a fresh hierarchy.
+        for _ in range(5):
+            still_here()
+            requested, visible = self.keyboard_state()
+            if requested == visible:
+                break
+            self.device.pause()
+        else:
+            raise FixtureObservationBlocked("name-ime-settle")
+
+        if visible:
+            still_here()
             self.device.act(PACKAGE, ["back"])
+            # One Back only. A hide request alone is not proof of dismissal.
+            for _ in range(5):
+                still_here()
+                if self.keyboard_state() == (False, False):
+                    break
+                self.device.pause()
+            else:
+                raise FixtureObservationBlocked("name-ime-dismiss")
+        still_here()
+        self.stage = editing_stage + "-observe-value"
         self.ui.wait_for(lambda root: editor(root, value))
+        self.stage = editing_stage
 
     def resolved_home(self):
         # On API 28 a chooser may itself resolve HOME. Compare the component, not
@@ -188,7 +244,9 @@ class FirstRun:
         self.open_name(cold=False)
         self.stage = "blank-name"
         self.replace_name(INITIAL, "")
+        self.stage = "blank-name-next"
         self.next()
+        self.stage = "blank-name-rejection"
         self.ui.wait_for(lambda root: editor(root, "") if appears(root, HOME_CHOICE) is None else None)
         print("First-run checkpoint: blank name rejected", flush=True)
 

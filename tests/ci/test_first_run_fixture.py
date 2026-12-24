@@ -107,6 +107,8 @@ class Fixture:
         return root
 
     def shell(self, *args):
+        if args == ("dumpsys", "window", "windows"):
+            return "  mCurrentFocus=Window{a12 u0 " + f.PACKAGE + "/com.android.launcher3.Launcher}"
         if args == ("cmd", "package", "resolve-activity", "--brief",
                     "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME"):
             if self.wrong == "invalid-home":
@@ -156,7 +158,8 @@ class Fixture:
             assert self.keyboard and args[2] in (f.DRAFT, f.PROFILE)
             self.entered += args[2]
         elif args == ("dumpsys", "input_method"):
-            return "mInputShown=" + str(self.keyboard).lower()
+            return (" mShowRequested=true mInputShown=" + str(self.keyboard).lower() +
+                    "\n  mImeWindowVis=" + ("Active|Visible" if self.keyboard else "Active") + "\n")
         else:
             raise AssertionError("Unexpected shell input")
 
@@ -189,9 +192,127 @@ class FirstRunFixtureTest(unittest.TestCase):
         self.assertEqual(device.cold, 2)
         self.assertTrue(device.saved)
 
+    def test_ime_barrier_is_observed_and_never_sends_two_backs(self):
+        class Delayed(Fixture):
+            def __init__(self, dismiss):
+                super().__init__()
+                self.page = f.NAME
+                self.backs = 0
+                self.samples_after_back = 0
+                self.dismiss = dismiss
+
+            def act(self, package, step):
+                assert step == ["back"] and package == f.PACKAGE
+                self.backs += 1
+
+            def shell(self, *args):
+                if args == ("dumpsys", "input_method") and self.backs:
+                    self.samples_after_back += 1
+                    if self.dismiss and self.samples_after_back >= 2:
+                        self.keyboard = False
+                    # API28 IMMS accepts the hide request before the IME reports
+                    # that its previously visible window is actually closed.
+                    return super().shell(*args).replace("mInputShown=true", "mInputShown=false")
+                return super().shell(*args)
+
+            def ui(self):
+                assert not self.keyboard, "hierarchy read before dismissal"
+                return super().ui()
+
+        for dismiss in (True, False):
+            device = Delayed(dismiss)
+            replay = f.FirstRun(device)
+            if dismiss:
+                replay.replace_name(f.INITIAL, "")
+            else:
+                with self.assertRaises(f.FixtureObservationBlocked) as e:
+                    replay.replace_name(f.INITIAL, "")
+                self.assertEqual("name-ime-dismiss", f.evidence_failure(e.exception))
+            self.assertEqual(1, device.backs)
+            self.assertGreaterEqual(device.samples_after_back, 2)
+
+    def test_initial_ime_transition_does_not_send_back(self):
+        class AlreadyHiding(Fixture):
+            def __init__(self, settle):
+                super().__init__()
+                self.page = f.NAME
+                self.samples = 0
+                self.settle = settle
+
+            def act(self, *args):
+                raise AssertionError("Back during a hide already in flight")
+
+            def shell(self, *args):
+                if args == ("dumpsys", "input_method"):
+                    self.samples += 1
+                    if self.settle and self.samples >= 2:
+                        self.keyboard = False
+                    return super().shell(*args).replace("mInputShown=true", "mInputShown=false")
+                return super().shell(*args)
+
+            def ui(self):
+                assert not self.keyboard, "hierarchy read before dismissal"
+                return super().ui()
+
+        device = AlreadyHiding(True)
+        f.FirstRun(device).replace_name(f.INITIAL, "")
+        self.assertEqual(2, device.samples)
+        with self.assertRaises(f.FixtureObservationBlocked) as e:
+            f.FirstRun(AlreadyHiding(False)).replace_name(f.INITIAL, "")
+        self.assertEqual("name-ime-settle", f.evidence_failure(e.exception))
+
+    def test_ime_visibility_requires_both_unambiguous_fields(self):
+        class Report:
+            def __init__(self, text):
+                self.text = text
+
+            def shell(self, *args):
+                assert args == ("dumpsys", "input_method")
+                return self.text
+
+        for vis in ("", "Active", "Visible", "Active|Visible"):
+            for shown in ("true", "false"):
+                with self.subTest(visibility=vis, requested=shown):
+                    report = Report("  mImeWindowVis=" + vis + "\n  mShowRequested=true mInputShown=" + shown)
+                    self.assertEqual((shown == "true", "Visible" in vis),
+                                     f.FirstRun(report).keyboard_state())
+
+        for fields in ("mInputShown=false", "mImeWindowVis=Active",
+                       "mInputShown=false\nmImeWindowVis=Other", "mInputShown=false\nmImeWindowVis=Active|",
+                       "mInputShown=false\nmImeWindowVis=Active | Visible",
+                       "mInputShown=false\nmImeWindowVis=Active|Visible|",
+                       "mInputShown=false\nmImeWindowVis=Visible|Active",
+                       "mInputShown=falseish\nmImeWindowVis=Active",
+                       "mInputShown=false mInputShown=junk\nmImeWindowVis=Active",
+                       "mInputShown=false\nmImeWindowVis=Active\nmImeWindowVis=Private"):
+            with self.subTest(fields=fields), self.assertRaises(f.FixtureObservationBlocked) as e:
+                f.FirstRun(Report(fields)).keyboard_state()
+            self.assertEqual("name-ime-state", f.evidence_failure(e.exception))
+            self.assertNotIn(fields, str(e.exception))
+
+    def test_unknown_or_changed_focus_cannot_receive_name_input(self):
+        primary = "mCurrentFocus=Window{a12 u0 " + f.PACKAGE + "/com.android.launcher3.Launcher}"
+        for other in (primary.replace("a12", "b13"), primary.replace("u0", "u10"),
+                      primary.replace(f.PACKAGE, f.PACKAGE + ".other"),
+                      primary + "\n" + primary, "mCurrentFocus=null"):
+            class Foreign(Fixture):
+                def shell(self, *args):
+                    if args[:2] == ("dumpsys", "window"):
+                        return other if self.keyboard else primary
+                    if args[:2] in (("input", "keyevent"), ("input", "text")):
+                        raise AssertionError("wrote after focus change")
+                    return super().shell(*args)
+
+            device = Foreign()
+            device.page = f.NAME
+            with self.subTest(other=other), self.assertRaises(f.FixtureObservationBlocked) as e:
+                f.FirstRun(device).replace_name(f.INITIAL, "")
+            self.assertEqual("name-input-owner", f.evidence_failure(e.exception))
+            self.assertEqual(f.INITIAL, device.entered)
+
     def test_reject_wrong_transitions(self):
-        for wrong, stage in (("ime-leaves-name", "blank-name"),
-                             ("accept-empty", "blank-name"),
+        for wrong, stage in (("ime-leaves-name", "blank-name-observe-value"),
+                             ("accept-empty", "blank-name-rejection"),
                              ("persist-draft", "discard-unconfirmed-name"),
                              ("granted-role", "confirm-without-home-role"),
                              ("invalid-home", "home-before-decline"),

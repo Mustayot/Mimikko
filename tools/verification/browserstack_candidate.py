@@ -45,6 +45,12 @@ def audit(payload, expected):
         require({n for n in names if n.startswith("assets/")} == NOTICES, "assets")
         require({"AndroidManifest.xml", "resources.arsc", "classes.dex"}.issubset(names), "package-shape")
         require(SCHEMA in names, "launcher-schema-missing")
+        # D8 uses classes.dex, classes2.dex, ...; order in the ZIP is irrelevant.
+        # Generate the permitted contiguous sequence from the inventory count, never
+        # parse an arbitrary suffix or accept a gap, alias or unrelated root .dex.
+        dex_count = sum(name.endswith(".dex") and "/" not in name for name in names)
+        roots = {"AndroidManifest.xml", "resources.arsc", "classes.dex", *NOTICES}
+        roots.update("classes%d.dex" % n for n in range(2, dex_count + 1))
         for name in names:
             require(name.isascii() and ".." not in name, "package-path-profile")
             if name == SCHEMA:
@@ -61,8 +67,7 @@ def audit(payload, expected):
                 require(not name.startswith(("res/raw", "res/font")), "raw-or-font-profile")
                 require(re.fullmatch(r"res/[\w.-]+/[\w.-]+\.(?:xml|png|webp)", name), "resource-path-profile")
             else:
-                require(name in NOTICES or re.fullmatch(r"AndroidManifest\.xml|resources\.arsc|classes(?:[2-9][0-9]*)?\.dex", name),
-                        "package-root-profile")
+                require(name in roots, "package-root-profile")
         images = sorted(name for name in names if name.endswith((".png", ".webp")))
         manifest = hashlib.sha256()
         for name in images:

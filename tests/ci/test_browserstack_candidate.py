@@ -96,6 +96,24 @@ class Controls(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "digest"):
             smoke.audit(sample, "0" * 64)
 
+    def test_indexed_multidex_package_roots(self):
+        # Standalone Home at 366b615 reported 12 DEX entries in the signed ordinary build.
+        # These ZIP fixtures test root names only, not compiler bytes, signing or CI parity.
+        for total in (1, 2, 9, 10, 11, 12, 19, 20, 100):
+            secondaries = ["classes%d.dex" % n for n in range(2, total + 1)]
+            sample = package(*reversed(secondaries))
+            with self.subTest(total=total):
+                self.assertEqual(smoke.audit(sample, hashlib.sha256(sample).hexdigest())[0], 0)
+        full = ["classes%d.dex" % n for n in range(2, 13)]
+        for extra in (["classes0.dex"], ["classes1.dex"], ["classes02.dex"],
+                      ["classes010.dex"], ["classes+2.dex"], ["Classes2.dex"],
+                      ["classes2.DEX"], ["classes3.dex"], ["classes99999999999999999999.dex"],
+                      [*full, "other.dex"], [*full, "unknown-root.bin"],
+                      [*full, "lib/not-a-root.dex"]):
+            sample = package(*extra)
+            with self.subTest(extra=extra[-1]), self.assertRaisesRegex(smoke.Blocked, "^package-root-profile$"):
+                smoke.audit(sample, hashlib.sha256(sample).hexdigest())
+
     def test_schema_exact_name_and_bytes(self):
         for archive, label in [
             (package(smoke.SCHEMA.replace("raw/", "raw-v4/"), schema=None), "launcher-schema-missing"),

@@ -181,6 +181,7 @@ public final class FirstRun {
         root.addView(pager, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
         // A missing agreement or model must never lock a user out of their default launcher.
         Button offline = new Button(theme);
+        offline.setId(R.id.first_run_offline_exit);
         offline.setText(R.string.guide_offline);
         offline.setOnClickListener(view -> {
             if (ownsGuideControl(view)) dispose();
@@ -733,6 +734,7 @@ public final class FirstRun {
             welcomeArt(title, now);
         } else {
             TextView title = new TextView(body.getContext());
+            title.setId(R.id.first_run_welcome_title);
             title.setText(R.string.home_name);
             title.setGravity(Gravity.CENTER);
             body.addView(title, WRAP_CONTENT, WRAP_CONTENT);

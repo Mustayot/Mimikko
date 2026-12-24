@@ -45,7 +45,7 @@ class GuideFormSurfaceTest(unittest.TestCase):
     def test_ordinary_navigation_keeps_native_label_and_existing_action_owner(self):
         route = (GUIDE / "FirstRun.java").read_text()
         nav = (GUIDE / "GuideNavButton.java").read_text()
-        self.assertIn("art != null && guide.page() != GuidePresenter.Page.WELCOME", route)
+        self.assertIn("Button button = art != null", route)
         self.assertIn("new GuideNavButton(context, historical ? art : null, back)", route)
         self.assertIn("binding.accept(back, SystemClock.uptimeMillis())", route)
         self.assertIn("super.onDraw(canvas);", nav)

@@ -456,6 +456,36 @@ gain new actions. Role requests, consent, persisted fields and M144 are unchange
 Host checks exercise real path calls, opacity grouping and source resource joins.
 Installed focus/rotation, RTL presentation and paired official 2.7.6 are NOT_RUN.
 
+### Ordinary Welcome Next
+
+**PROVISIONAL M143.0, #40/#33.** The [checked L1/L3 layouts](classic-reference.md#first-run-resource-comparison)
+give [ez](../../archived/decoded/res/layout/ez.xml)'s Welcome Next an
+[image-button class](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/view/GuideButtonImageView.java)
+with the inactive left image gone. [hv](../../archived/decoded/res/layout/hv.xml)
+places the active 20 dp arrow 10 dp from its label slot. The ordinary
+[Welcome binding](../../app/src/main/java/org/mimikko/launcher/FirstRun.java)
+already allocated that space but selected a plain Button that did not paint
+the arrow. It now selects the same existing native directional renderer used
+by the later guide pages. The translated label and native action, 48 dp touch
+target, focus handling, pager click gate, and reveal timeline are unchanged.
+The original image path remains opt-in and unchanged. No new artwork is included.
+
+The [synthetic native probe](../../tests/ci/test_welcome_next_cue.py) checks
+the real drawing and action branches for a bounded trailing slot, RTL mirroring,
+narrow layouts, and the existing isolated artwork route. Mock clicks exercise
+one local presenter transition and do not act on a device. No installed
+appearance, actual tap geometry, or paired 2.7.6 visual fidelity is claimed.
+
+**Paired replay remains unchanged.** In archived **L3** [awq.aw](../../archived/decoded/smali_classes3/def/awq.smali),
+Welcome Next invokes the sky presentation and selects Guide index 1, whose
+destination in [GuideActivity.acZ](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/activity/GuideActivity.java)
+is the agreement reader. The maintained [presenter](../../app/src/main/java/org/mimikko/launcher/GuidePresenter.java)
+also advances only to the reader at this step. The pinned L1 static layout
+comparison does not establish the shipped L1 click handler, and the four hosted
+Welcome observations were passive. The [replay rules](../development/classic-replay.md#automated-comparison)
+require safe destinations on every track before appending an input. No tap or
+additional sample is scripted, and no consent change is inferred.
+
 ### Confirmation panel
 
 **PROVISIONAL M143.6, #40/#33.** [Code](https://github.com/Mustayot/Mimikko/commit/4e09236ab23ca0ac8cc2d2f792106b877164a0a6) on [01429b0](https://github.com/Mustayot/Mimikko/commit/01429b0543dd433afabdc61332947924f07dfc10). [verified] The L3 [eu layout](../../archived/decoded/res/layout/eu.xml) uses a fixed 220 dp panel, 10 dp left and 17 dp vertical padding, and four rows with 20 dp between 1:2 columns. Values are single-line, 14 sp ([dt](../../archived/decoded/res/values/dimens.xml)), white ([kz](../../archived/decoded/res/values/colors.xml)). [reported] The [pinned L1 resource comparison](classic-reference.md#first-run-resource-comparison) includes eu and dt and records a match, not a measured screen.

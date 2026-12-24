@@ -106,3 +106,24 @@ disposable SQLite, including same-ID re-add, current ordinary and role destinati
 slot/host-ID ownership and missing topology. Android/provider runtime and paired L1 remain
 **NOT_RUN**. This does not qualify new-widget placement or existing-widget configuration writes
 at their own durable boundaries.
+
+### Pending drop ownership before the Android request (#12/#13/#18)
+
+The desktop drag animation freezes the accepted cell and spans instead of reading the next
+hover's mutable geometry. A newer drag, replaced handoff, detached Workspace, or native page clear retires the old
+callback, even when an untyped screen is immediately rebuilt with the same ID. A bound typed desktop additionally requires the same active layout and bind ticket
+before starting Android consent/configuration. While loading or another system request owns
+the launcher, the old animation returns silently without clearing or finishing that request.
+A newly occupied widget cell, stale ticket, or
+uncommitted extra typed screen starts no request. Untyped pages retain their normal admission,
+including a legacy ordinary numeric 1000. The existing #311 receipt/worker checks still own the
+post-request path.
+
+The [applied native callback probe](../../tests/analysis/run-pending-drop-handoff-probe.py)
+reproduces retargeted geometry while an old animation was still finishing, stale untyped
+delivery during and after the actual native page clear, and a superseded pending request. It
+checks current, duplicated, superseded, moved, full, and uncommitted destinations. This is a host qualification,
+not a real system prompt or device claim. The general native extra-page rank and item update
+are still separate worker operations; a typed overflow that needs external consent must not be
+treated as complete until a confirmed page-admission handoff is implemented. This change
+does not enable the optional topology, change legacy allocation, or restore the bulk-drawer path.

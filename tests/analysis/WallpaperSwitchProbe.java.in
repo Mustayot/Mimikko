@@ -15,7 +15,7 @@ public final class WallpaperSwitchProbe {
     private final WallpaperSlotStore files;
     private WallpaperSlots state;
     private boolean settings = true, focused = true;
-    private final ListView list = new ListView();
+    private final LinearLayout list = new LinearLayout();
     private Runnable pending;
     private int writes;
     private boolean fail;
@@ -46,8 +46,9 @@ public final class WallpaperSwitchProbe {
         boolean hasWindowFocus() { return focus; }
     }
 
-    static final class ListView {
+    static final class LinearLayout {
         Switch last;
+        Object getParent() { return null; }
         void addView(Switch child) {
             if (last != null) last.parent = null;
             child.parent = this;
@@ -69,7 +70,7 @@ public final class WallpaperSwitchProbe {
     interface Action<T> { T run(Ticket owner) throws IOException; }
     int dp(int value) { return value; }
     boolean ready() { return focused && pending == null; }
-    void text(ListView destination, int label, int size) { }
+    void text(LinearLayout destination, int label, int size) { }
 
     <T> void performWrite(Object confirmation, Action<T> action, Consumer<T> success, int failure) {
         check(pending == null, "duplicate scheduled setting write");

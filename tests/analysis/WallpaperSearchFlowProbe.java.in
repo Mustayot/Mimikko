@@ -151,7 +151,7 @@ $R
         LinearLayout list;
         WallpaperSlotStore files;
         WallpaperSearchPane search;
-        Object work, pending, dialog;
+        Object work, pending, dialog, readOnlyHelp;
         WallpaperSlots state;
         boolean settings, resumed = true, closed;
         int title, message, settingsReads, wallpaperTouches, finishes;

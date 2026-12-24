@@ -47,4 +47,10 @@
     <string name="local_wallpaper_weekly_automatic_hint">返回兽耳桌面时，把今天保存的图片设为系统桌面壁纸。星期按北京时间计算。关闭每周模式或切换到其他模式后，停止自动更换。</string>
     <string name="local_wallpaper_rotating_automatic">切换桌面页面时轮换壁纸</string>
     <string name="local_wallpaper_rotating_automatic_hint">滑动到另一个桌面页面后，使用下一张已保存的图片作为桌面壁纸，不更改锁屏壁纸。</string>
+    <string name="local_wallpaper_weekly_help">一周壁纸帮助</string>
+    <string name="local_wallpaper_rotating_help">划屏壁纸帮助</string>
+    <string name="local_wallpaper_help_title">帮助</string>
+    <string name="local_wallpaper_help_done">知道了</string>
+    <string name="local_wallpaper_weekly_help_body">原版在每天零点切换到为当天设定的壁纸，未设定时沿用前一天的壁纸。\n\n当前版本需单独开启自动应用，回到兽耳桌面时才切换。当天没有保存图片时，壁纸保持不变。</string>
+    <string name="local_wallpaper_rotating_help_body">原版会在每次划屏时按顺序循环切换已设定的壁纸。\n\n当前版本需单独开启划屏轮换。划到另一个桌面页面并停稳后，才使用下一张可用图片，只更改桌面壁纸。</string>
 </resources>

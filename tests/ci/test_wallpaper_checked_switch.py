@@ -19,8 +19,10 @@ class WallpaperCheckedSwitchTest(unittest.TestCase):
         if "private void bindOwnedSwitch(" not in source:
             self.fail("native thumb drag has no checked-state listener owner")
         deck = method("    private void deck(")
-        self.assertIn("bindOwnedSwitch(select, snapshot", deck)
-        self.assertNotIn("select.setOnClickListener", deck)
+        self.assertIn("bindDeckHeader(snapshot, mode, name);", deck)
+        header = method("    private void bindDeckHeader(")
+        self.assertIn("bindOwnedSwitch(select, snapshot", header)
+        self.assertNotIn("select.setOnClickListener", header)
         activity = "\n".join(method(mark) for mark in (
             "    private void automation(", "    private void bindOwnedSwitch("))
         body = (ROOT / "tests/analysis/WallpaperSwitchProbe.java.in").read_text(encoding="utf-8")

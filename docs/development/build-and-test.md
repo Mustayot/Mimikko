@@ -187,7 +187,15 @@ and no provider request is made. For a single authorized real-device attempt, ex
 and supply the full, independently reviewed current main SHA in `reviewed_source`. The job stops before
 building if that SHA no longer matches the checkout. CLI:
 `gh workflow run browserstack-candidate.yml --repo Mustayot/Mimikko --ref main -f upload=true -f reviewed_source=<FULL_REVIEWED_SHA>`.
-Repository secrets `BROWSERSTACK_USERNAME` and `BROWSERSTACK_ACCESS_KEY` must have App Automate access.
+Provision the GitHub Actions environment `browserstack-physical-main` first: **Selected branches and tags**,
+one **Branch** rule exactly `main`, no tags or other patterns. The physical job checks the effective
+policy and reviewed main tip before building and again before the provider step. A missing, automatically
+created or unrestricted environment cannot qualify. The build-only job uses no environment.
+Register a distinct App Automate account/key pair as environment secrets `MIMIKKO_DEVICE_MAIN_USERNAME`
+and `MIMIKKO_DEVICE_MAIN_ACCESS_KEY` only after applying the rule. These names must not exist as
+repository secrets or inherited organization secrets: GitHub resolves secret names across scopes.
+Do not reuse credentials accessible via earlier repository-wide secrets. Inventory other consumers before
+separately retiring superseded credentials. Never put values into workflow inputs, logs or Git history.
 The one-shot job builds an ordinary APK once in a separate unprivileged process group: no local
 profiles, private inputs, or external attachments. Checked-in candidate resources for this route must
 be XML only, with only the protobuf notice in ordinary assets; external Launcher3 source and Maven

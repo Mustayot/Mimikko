@@ -162,10 +162,13 @@ paired 2.7.6 remain **NOT_RUN**.
 [Assistant page](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java#L96)
 opens My Assistant as a separate Activity. Its
 [Settings row](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L237)
-opens another Activity; a temporary app cover does not finish either route.
-The maintained M128 dialogs previously discarded even a plain profile or
-Settings screen on Activity pause, so coming back dropped the user at the
-Assistant tabs.
+opens another Activity. A temporary app cover does not finish either route.
+The [L3 manifest](../../archived/decoded/AndroidManifest.xml#L122-L130)
+requests portrait for these activities and finish-on-task-launch for
+the two children; that does not establish the original behavior on
+configuration changes, task relaunch or process death.
+The maintained dialogs already returned after an ordinary cover, but
+discarded the last step when a configuration destroyed their M128 owner.
 
 The same running M128 visit now retains only the last profile/Settings
 step while away. It closes the old native dialogs and retires their
@@ -175,21 +178,32 @@ If the last top-level step was Settings, its fresh parent must first
 gain its own focus. Back then returns to that parent. This does not
 require a role or enable an unavailable action.
 
+For a system configuration recreation, the old M128 Activity passes
+only the step and task ID to its own replacement through Android's
+process-local nonconfiguration instance. The replacement consumes it
+once and follows the same focus checks. No intent extra, saved-instance
+state, preference or static map stores the step. Old dialog ownership
+is retired, and reopening reads the new profile and reset eligibility.
+The ordinary no-renderer page can still open this route, without role
+actions becoming available.
+
 Only these two navigation steps are carried: deeper reminder/rules
 dialogs, a reset acknowledgment, and outfit/voice drafts are not
-replayed. An M128 exit, destroyed visit or fresh Activity cannot replay
-a bookmark. If Settings returns before its current M128 view has proved
-a frame, Reset reports that it is unavailable. Back through My Assistant
-to the tabs and an explicit reopen after a proved frame restores the
-qualified control. An M128 reset never updates Home placement.
-These local reopen semantics are not a claim about the donor's window
-implementation, timing or process death.
+replayed. Exit, a different task, a cold launch or process restoration
+cannot replay a bookmark. Nothing in it carries a role, capability or
+provider token or admits a renderer. If Settings returns before its
+current M128 view has proved a frame, Reset reports that it is
+unavailable. Back through My Assistant to the tabs and an explicit
+reopen after a proved frame restores the qualified control. An M128
+reset never updates Home placement.
 
 [Host Activity](../../tests/ci/test_floating_assistant_entry.py) and
 [real route](../../tests/ci/test_my_assistant_entry.py) controls cover
 ordinary and delayed focus orders, exactly one restored Settings owner,
-Back, stale changes, repeated cover and fresh visits with no role.
-Installed Android focus and paired 2.7.6 remain **NOT_RUN**.
+Back, stale changes, repeated cover and fresh visits with no role. The
+Activity probe exercises both child steps after an old-owner teardown and
+checks consumed, cross-task, exit and cold bookmarks. Installed Android
+configuration/focus dispatch and paired 2.7.6 remain **NOT_RUN**.
 
 ### Pending installed role change inside the dedicated Assistant
 

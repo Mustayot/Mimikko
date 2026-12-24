@@ -21,6 +21,23 @@ import org.mimikko.launcher.planner.PlannerActivity;
 /** Native M266 page. Its local routes do not require a renderer, account or network. */
 public final class ServantProxyActivity extends Activity {
     private static final String FOREGROUND = "org.mimikko.launcher.foreground.offer";
+    /** Navigation only; Android hands this to the replacement of the same Activity record. */
+    private static final class ConfigurationReturn {
+        private final int task;
+        private MyAssistantWorkspaceEntry.ReturnPage destination;
+
+        ConfigurationReturn(int task, MyAssistantWorkspaceEntry.ReturnPage destination) {
+            this.task = task;
+            this.destination = destination;
+        }
+
+        MyAssistantWorkspaceEntry.ReturnPage take(int currentTask) {
+            MyAssistantWorkspaceEntry.ReturnPage page = destination;
+            destination = null;
+            return task == currentTask ? page : null;
+        }
+    }
+
     private MyAssistantWorkspaceEntry assistant;
     private MyAssistantWorkspaceEntry.ReturnPage assistantReturn;
     private ClassicForeground foreground;
@@ -56,6 +73,10 @@ public final class ServantProxyActivity extends Activity {
         if (wallpaperBackdrop) unavailable.setBackgroundResource(R.drawable.assistant_wallpaper_notice);
         foreground = new ClassicForeground(this, stage, unavailable, offer);
         assistant = new MyAssistantWorkspaceEntry(this);
+        Object retained = getLastNonConfigurationInstance();
+        if (retained instanceof ConfigurationReturn && !isFinishing()) {
+            assistantReturn = ((ConfigurationReturn) retained).take(getTaskId());
+        }
         View surface = findViewById(R.id.floating_assistant_surface);
         action(R.id.floating_assistant_mine, 0xffff8194,
                 () -> assistant.openForeground(surface, foreground.profileEntry(), foreground.positionResetAction()));
@@ -174,6 +195,17 @@ public final class ServantProxyActivity extends Activity {
         if (Build.VERSION.SDK_INT < 34) {
             overridePendingTransition(R.anim.servant_page_close_enter, R.anim.servant_page_close_exit);
         }
+    }
+
+    @Override public Object onRetainNonConfigurationInstance() {
+        if (!isChangingConfigurations() || isFinishing() || isDestroyed() || assistantReturn == null) {
+            return null;
+        }
+        int task = getTaskId();
+        if (task < 0) return null;
+        ConfigurationReturn retained = new ConfigurationReturn(task, assistantReturn);
+        assistantReturn = null;
+        return retained;
     }
 
     @Override protected void onDestroy() {

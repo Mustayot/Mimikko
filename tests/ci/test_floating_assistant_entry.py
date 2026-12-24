@@ -35,7 +35,13 @@ DOUBLES = {
             private Intent intent = new Intent(this, Object.class);
             public Intent getIntent() { return intent; }
             public void setIntent(Intent input) { intent=input; }
-            public boolean isChangingConfigurations() { return false; }
+            public boolean changing;
+            public int taskId = 7;
+            public Object previousNonConfiguration;
+            public boolean isChangingConfigurations() { return changing; }
+            public int getTaskId() { return taskId; }
+            public Object getLastNonConfigurationInstance() { return previousNonConfiguration; }
+            public Object onRetainNonConfigurationInstance() { return null; }
             public void overrideActivityTransition(int type,int in,int out) {
                 if (type==OVERRIDE_TRANSITION_OPEN) { openedEnter=in; openedLeave=out; }
                 else { closedEnter=in; closedLeave=out; }
@@ -89,7 +95,9 @@ DOUBLES = {
             public static final String SAMPLE = "fixture-offer";
             public static String captured;
             public static final Object PROFILE = new Object();
-            public Object profileEntry() { return PROFILE; }
+            public static Object nextProfile = PROFILE;
+            private final Object profile = nextProfile;
+            public Object profileEntry() { return profile; }
             public static final java.util.function.BooleanSupplier RESET = () -> true;
             public static boolean frameProved = true;
             public java.util.function.BooleanSupplier positionResetAction() { return frameProved ? RESET : null; }
@@ -177,7 +185,7 @@ DOUBLES = {
     "MyAssistantWorkspaceEntry.java": """package org.mimikko.launcher.assistant;
         public final class MyAssistantWorkspaceEntry {
             public enum ReturnPage { PROFILE, SETTINGS }
-            public static int opened, disposed, reopened;
+            public static int opened, disposed, reopened, effectiveDisposals;
             public static ReturnPage active, restored;
             public static boolean canOpen = true;
             public static android.view.View source;
@@ -200,7 +208,11 @@ DOUBLES = {
                 dispose();
                 return saved;
             }
-            public void dispose() { disposed++; active = null; }
+            public void dispose() {
+                disposed++;
+                if (active != null) effectiveDisposals++;
+                active = null;
+            }
         }""",
     "BangumiCenterActivity.java": """package org.mimikko.launcher.bangumi;
         public final class BangumiCenterActivity { }""",
@@ -340,6 +352,7 @@ class FloatingAssistantEntryTest(unittest.TestCase):
                                      mode], cwd=classes, capture_output=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stderr.decode())
             self.assertIn("page, lifecycle, return and offline controls passed", result.stdout.decode())
+            self.assertIn("M128 same-task configuration return controls passed", result.stdout.decode())
 
     @staticmethod
     def page_manifest(path):

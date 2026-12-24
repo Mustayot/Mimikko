@@ -191,7 +191,10 @@ Repository secrets `BROWSERSTACK_USERNAME` and `BROWSERSTACK_ACCESS_KEY` must ha
 The one-shot job builds an ordinary APK once in a separate unprivileged process group: no local
 profiles, private inputs, or external attachments. Checked-in candidate resources for this route must
 be XML only, with only the protobuf notice in ordinary assets; external Launcher3 source and Maven
-dependencies follow the existing verification pins. The package audit checks the ordinary shape and
+dependencies follow the existing verification pins. The only allowed APK raw input is the pinned
+Launcher3 `res/raw/downgrade_schema.json` at its exact packaged path and digest. Every other raw
+resource and changed schema bytes remain blocked. A shape failure reports a fixed category, never
+a ZIP entry name or bytes. The package audit checks the ordinary shape and
 records the exact candidate source, APK byte SHA-256 and deterministic packaged-image inventory digest
 before upload. File types alone cannot establish image rights or sensitivity: the approval boundary is
 the reviewed ordinary source revision and its pinned build inputs, not a generic media filter.

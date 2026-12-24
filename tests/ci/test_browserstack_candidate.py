@@ -15,11 +15,16 @@ smoke = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(smoke)
 
 
-def package(*extra):
+SCHEMA_FIXTURE = b"s" * smoke.SCHEMA_SIZE
+
+
+def package(*extra, schema=SCHEMA_FIXTURE):
     out = io.BytesIO()
     with ZipFile(out, "w") as archive:
         for item in sorted(smoke.NOTICES | {"classes.dex", "AndroidManifest.xml", "resources.arsc", *extra}):
             archive.writestr(item, b"unit-test only")
+        if schema is not None:
+            archive.writestr(smoke.SCHEMA, schema)
     return out.getvalue()
 
 
@@ -74,6 +79,12 @@ class Fake:
 
 
 class Controls(unittest.TestCase):
+    def setUp(self):
+        # Keep the digest gate enabled with synthetic bytes; only a built APK verifies production packaging.
+        digest = patch.object(smoke, "SCHEMA_SHA256", hashlib.sha256(SCHEMA_FIXTURE).hexdigest())
+        digest.start()
+        self.addCleanup(digest.stop)
+
     def test_package(self):
         sample = package("res/drawable-xhdpi/icon.png")
         self.assertEqual(smoke.audit(sample, hashlib.sha256(sample).hexdigest()), (
@@ -84,6 +95,22 @@ class Controls(unittest.TestCase):
                 smoke.audit(data, hashlib.sha256(data).hexdigest())
         with self.assertRaisesRegex(ValueError, "digest"):
             smoke.audit(sample, "0" * 64)
+
+    def test_schema_exact_name_and_bytes(self):
+        for archive, label in [
+            (package(smoke.SCHEMA.replace("raw/", "raw-v4/"), schema=None), "launcher-schema-missing"),
+            (package(schema=b"x" * smoke.SCHEMA_SIZE), "launcher-schema-digest"),
+            (package(schema=SCHEMA_FIXTURE + b"x"), "launcher-schema-digest"),
+            (package("res/raw-v4/downgrade_schema.json"), "raw-or-font-profile"),
+            (package("res/raw/unknown.json"), "raw-or-font-profile"),
+            (package("res/font/personal.ttf"), "raw-or-font-profile"),
+            (package("res/drawable/nested/personal.png"), "resource-path-profile"),
+            (package("personal.bin"), "package-root-profile"),
+            (package("META-INF/personal.bin"), "metadata-profile"),
+            (package("res/../personal.png"), "package-path-profile"),
+        ]:
+            with self.subTest(label=label), self.assertRaisesRegex(smoke.Blocked, "^" + label + "$"):
+                smoke.audit(archive, hashlib.sha256(archive).hexdigest())
 
     def test_protocol_and_cleanup(self):
         # Inject a zero wait into the UI wait loops; a transport double is not runtime evidence.

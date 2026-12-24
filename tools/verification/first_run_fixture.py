@@ -9,7 +9,7 @@ from xml.etree import ElementTree as ET
 
 from companion_fixture import (
     FixtureAssertion, FixtureBoundaryError, FixtureObservationBlocked, Journey, PACKAGE,
-    clickable, owned, require,
+    bounds, clickable, owned, require,
     require_state, resource, verified_device,
 )
 
@@ -24,6 +24,8 @@ UNAVAILABLE = "The original assistant and its runtime are unavailable in this bu
 INITIAL = "兽耳桌面"  # M143.4, values/strings.xml; independent checkpoint expectation.
 DRAFT = "Draft"
 PROFILE = "Hearth"
+SERVICE_GRID_CLASS = "android.support.v7.widget.RecyclerView"
+SERVICE_SWIPE_LEFT, SERVICE_SWIPE_RIGHT, SERVICE_SWIPE_Y = 180, 880, 720
 
 
 def appears(root, text):
@@ -215,10 +217,8 @@ class FirstRun:
 
     def verify_home(self):
         def workspace(root):
-            node = resource(root, "workspace")
-            if (node is not None and node.get("enabled") == "true"
-                    and self.ui.offline_button(root) is None and appears(root, UNAVAILABLE) is None):
-                return node
+            if appears(root, UNAVAILABLE) is None:
+                return self.ui.workspace_page(root)
             return None
         self.ui.wait_for(workspace)
 
@@ -233,11 +233,37 @@ class FirstRun:
         self.stage = "prep-home-workspace"
         self.verify_home()
 
-        # Exercise a real navigation round trip rather than accepting a background Workspace.
-        self.stage = "prep-home-service-round-trip"
-        self.device.shell("input", "swipe", "180", "720", "880", "720", "350")
-        self.ui.tap(self.ui.wait_for(lambda root: resource(root, "service_fixture_toggle")))
-        self.ui.tap(self.ui.scroll_to("bird_return"))
+        # Services belongs to the desktop; its debug-only character deck does not.
+        # Exercise both pager directions on the verified 1080x1920 guest.
+        def ordinary_services(root):
+            if self.ui.offline_button(root) is not None or appears(root, UNAVAILABLE) is not None:
+                return None
+            workspace = resource(root, "workspace")
+            grid = resource(root, "service_grid")
+            if (workspace is None or workspace.get("enabled") != "true"
+                    or grid is None or grid.get("enabled") != "true"
+                    or grid.get("class") != SERVICE_GRID_CLASS
+                    or not any(child is grid for child in workspace.iter("node"))):
+                return None
+            wl, wt, wr, wb = bounds(workspace)
+            gl, _, gr, _ = bounds(grid)
+            # The match_parent grid on the custom Workspace page spans both horizontal
+            # gesture anchors once opened. A clipped preview at either edge cannot count.
+            if (wl <= SERVICE_SWIPE_LEFT < SERVICE_SWIPE_RIGHT < wr
+                    and wt <= SERVICE_SWIPE_Y < wb
+                    and gl <= SERVICE_SWIPE_LEFT < SERVICE_SWIPE_RIGHT < gr):
+                return grid
+            return None
+
+        def swipe(start, end):
+            y = str(SERVICE_SWIPE_Y)
+            self.device.shell("input", "swipe", str(start), y, str(end), y, "350")
+
+        self.stage = "prep-home-open-services"
+        swipe(SERVICE_SWIPE_LEFT, SERVICE_SWIPE_RIGHT)
+        self.ui.wait_for(ordinary_services)
+        self.stage = "prep-services-return-home"
+        swipe(SERVICE_SWIPE_RIGHT, SERVICE_SWIPE_LEFT)
         self.verify_home()
 
     def replay(self):

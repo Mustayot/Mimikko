@@ -36,6 +36,7 @@ class Fixture:
         self.keyboard = False
         self.actions = []
         self.cold = 0
+        self.edge_preview = False
 
     def act(self, package, step):
         assert package == f.PACKAGE
@@ -67,14 +68,14 @@ class Fixture:
         root = ET.Element("hierarchy")
         self.targets = {}
 
-        def node(text, kind="TextView", target=None, **attrs):
+        def node(text, kind="TextView", target=None, parent=root, **attrs):
             x = 20 + len(self.targets) * 50
             if target is not None:
                 self.targets[x + 10] = target
             if "resource_id" in attrs:
                 attrs["resource-id"] = attrs.pop("resource_id")
-            ET.SubElement(root, "node", package=f.PACKAGE, text=text,
-                          bounds=f"[{x},0][{x+20},50]",
+            attrs.setdefault("bounds", f"[{x},0][{x+20},50]")
+            return ET.SubElement(parent, "node", package=f.PACKAGE, text=text,
                           attrib={"class": "android.widget." + kind, "enabled": "true",
                                   "clickable": str(target is not None).lower(), **attrs})
 
@@ -94,14 +95,21 @@ class Fixture:
                 node(maintained_string("guide_offline").upper(), "Button", "offline-exit")
             if self.wrong == "preparation-over-workspace":
                 node("", resource_id=f.PACKAGE + ":id/workspace")
-        elif self.page == "workspace":
-            node("", resource_id=f.PACKAGE + ":id/workspace")
-        elif self.page == "services":
-            if self.wrong != "broken-service":
-                node("", "Button", "service-toggle",
-                     resource_id=f.PACKAGE + ":id/service_fixture_toggle")
-        elif self.page == "fixture-menu":
-            node("", "Button", "return-home", resource_id=f.PACKAGE + ":id/bird_return")
+        elif self.page in ("workspace", "services"):
+            # Services is real Workspace content, even with no companion.
+            workspace = None
+            if self.wrong != "missing-service-workspace" or self.page != "services":
+                workspace = node("", resource_id=f.PACKAGE + ":id/workspace",
+                                 bounds="[0,64][1080,1888]")
+            if (self.page == "services" and self.wrong != "broken-service") or self.edge_preview:
+                parent = workspace if workspace is not None and self.wrong != "wrong-service-parent" else root
+                grid = node("", parent=parent, resource_id=f.PACKAGE + ":id/service_grid",
+                            enabled="false" if self.wrong == "disabled-service" else "true",
+                            bounds="[0,64][1,1584]" if self.edge_preview else "[0,64][1080,1584]")
+                if self.wrong != "wrong-service-class":
+                    grid.set("class", "android.support.v7.widget.RecyclerView")
+            if self.page == "services" and self.wrong == "preparation-over-services":
+                node(f.UNAVAILABLE)
         else:
             node("NEXT", "Button", "next")
         return root
@@ -129,12 +137,6 @@ class Fixture:
                 assert self.page == f.UNAVAILABLE
                 if self.wrong != "preparation-over-workspace":
                     self.page = "workspace"
-            elif target == "service-toggle":
-                assert self.page == "services"
-                self.page = "fixture-menu"
-            elif target == "return-home":
-                assert self.page == "fixture-menu"
-                self.page = "workspace"
             elif target == "next":
                 if self.page == f.NAME and not self.entered and self.wrong != "accept-empty":
                     return
@@ -148,7 +150,17 @@ class Fixture:
                 raise AssertionError("Unexpected action")
         elif args == ("input", "swipe", "180", "720", "880", "720", "350"):
             assert self.page == "workspace"
-            self.page = "services"
+            self.actions.append("swipe-to-services")
+            if self.wrong == "edge-preview-no-switch":
+                self.edge_preview = True
+            else:
+                self.page = "services"
+        elif args == ("input", "swipe", "880", "720", "180", "720", "350"):
+            assert self.page == "services" or self.edge_preview
+            self.actions.append("swipe-to-home")
+            self.edge_preview = False
+            if self.wrong != "stuck-on-services":
+                self.page = "workspace"
         elif args[:2] == ("input", "keyevent"):
             assert self.keyboard
             if args[2] != "KEYCODE_MOVE_END":
@@ -185,8 +197,8 @@ class FirstRunFixtureTest(unittest.TestCase):
             f.FirstRun(device).replay()
         self.assertEqual(report.getvalue().count("First-run checkpoint:"), 7)
         self.assertEqual([action for action in device.actions
-                          if action in {"offline-exit", "service-toggle", "return-home"}],
-                         ["offline-exit", "service-toggle", "return-home"])
+                          if action in {"offline-exit", "swipe-to-services", "swipe-to-home"}],
+                         ["offline-exit", "swipe-to-services", "swipe-to-home"])
         self.assertEqual(f.UNAVAILABLE, device.page)
         self.assertEqual(device.actions.count("decline"), 1)
         self.assertEqual(device.cold, 2)
@@ -321,13 +333,31 @@ class FirstRunFixtureTest(unittest.TestCase):
                              ("forget-completion", "cold-preparation"),
                              ("missing-offline-exit", "prep-offline-exit"),
                              ("preparation-over-workspace", "prep-home-workspace"),
-                             ("broken-service", "prep-home-service-round-trip"),
+                             ("broken-service", "prep-home-open-services"),
+                             ("disabled-service", "prep-home-open-services"),
+                             ("preparation-over-services", "prep-home-open-services"),
+                             ("stuck-on-services", "prep-services-return-home"),
                              ("forget-offline-session", "warm-offline-home")):
             with self.subTest(wrong=wrong):
                 journey = f.FirstRun(Fixture(wrong))
                 with redirect_stdout(StringIO()), self.assertRaises(ValueError):
                     journey.replay()
                 self.assertEqual(journey.stage, stage)
+
+    def test_offline_round_trip_rejects_an_edge_preview_or_unowned_service_page(self):
+        for wrong in ("edge-preview-no-switch", "wrong-service-parent",
+                      "missing-service-workspace", "wrong-service-class"):
+            with self.subTest(wrong=wrong):
+                device = Fixture(wrong)
+                journey = f.FirstRun(device)
+                with redirect_stdout(StringIO()) as report, self.assertRaises(f.FixtureAssertion):
+                    journey.replay()
+                self.assertEqual("prep-home-open-services", journey.stage)
+                self.assertNotIn("swipe-to-home", device.actions)
+                self.assertNotIn("explicit offline exit reached usable Home", report.getvalue())
+                if wrong == "edge-preview-no-switch":
+                    self.assertEqual("workspace", device.page)
+                    self.assertTrue(device.edge_preview)
 
     def test_evidence_failures_are_bounded_and_not_functional_failures(self):
         device = Fixture("invalid-home")

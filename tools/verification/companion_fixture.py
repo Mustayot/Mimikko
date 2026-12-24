@@ -1,6 +1,7 @@
 """Verify existing synthetic Home figure via the ordinary launcher icon on a disposable AVD."""
 
 import argparse
+from dataclasses import dataclass
 from enum import Enum
 from io import BytesIO
 from pathlib import Path
@@ -127,6 +128,20 @@ class FixtureEvidenceError(FixtureObservationBlocked):
         self.evidence = evidence
 
 
+@dataclass
+class CaptureReceipt:
+    # These fields receive fixed buckets, never command output.
+    command: str = "not-run"
+    signal: str = "not-read"
+    pull: str = "not-run"
+    xml: str = "not-run"
+    cleanup: str = "not-run"
+
+    def line(self, native):
+        return (f"observation: command={self.command} signal={self.signal} "
+                f"pull={self.pull} xml={self.xml} cleanup={self.cleanup} native={native}")
+
+
 class ConfirmedNoSnapshot(FixtureEvidenceError):
     """The command completed, but Android explicitly reported no usable snapshot."""
 
@@ -149,8 +164,11 @@ def dump_diagnostic(stderr):
     }.get(stderr.strip()) if isinstance(stderr, bytes) else None
 
 
-def focused_window(device):
-    raw = device.shell("dumpsys", "window", "windows")
+LAUNCHER = "com.android.launcher3.Launcher"
+LAUNCHER_COMPONENT = PACKAGE + "/" + LAUNCHER
+
+
+def focus_identity(raw):
     lines = [line.strip() for line in raw.splitlines() if line.lstrip().startswith("mCurrentFocus=")]
     pattern = (r"mCurrentFocus=Window\{([0-9a-fA-F]+) u0 "
                + re.escape(PACKAGE) + r"/([A-Za-z0-9_.$]+)\}")
@@ -158,12 +176,86 @@ def focused_window(device):
     return match.groups() if match else None
 
 
+def focused_window(device):
+    return focus_identity(device.shell("dumpsys", "window", "windows"))
+
+
+def focused_activity(raw):
+    window = focus_identity(raw)
+    if window is None or window[1] != LAUNCHER:
+        return None
+    app = [line.strip() for line in raw.splitlines() if line.lstrip().startswith("mFocusedApp=")]
+    # API 28 WMS prints the AppWindowToken's exact ActivityRecord identity and task.
+    focus = re.fullmatch(
+        r"mFocusedApp=AppWindowToken\{([0-9a-f]+) token=Token\{[0-9a-f]+ "
+        r"ActivityRecord\{([0-9a-f]+) u0 " + re.escape(LAUNCHER_COMPONENT)
+        + r" t(\d+)\}\}\}", app[0]) if len(app) == 1 else None
+    return (window[0], *focus.groups()) if focus else None
+
+
+def live_activity_tree(raw, owner):
+    # The native dump reaches ActivityThread and is not accessibility state.
+    # Retain only this structural result; no View strings or ids are logged.
+    lines = raw.splitlines()
+    headers = [line for line in lines if line.lstrip().startswith(("TASK ", "ACTIVITY "))]
+    _, _, record, task = owner
+    if (len(headers) != 2 or not re.fullmatch(r"TASK \S+ id=" + task + r" userId=0", headers[0])
+            or not re.fullmatch(r"  ACTIVITY " + re.escape(LAUNCHER_COMPONENT)
+                                + " " + record + r" pid=[1-9]\d*", headers[1])):
+        return False
+
+    def only(prefix, pattern):
+        matches = [i for i, line in enumerate(lines) if line.strip().startswith(prefix)]
+        return matches[0] if len(matches) == 1 and re.fullmatch(pattern, lines[matches[0]]) else -1
+
+    activity = only("Local Activity ", r"    Local Activity [0-9a-f]+ State:")
+    resumed = only("mResumed=", r"      mResumed=true mStopped=false mFinished=false")
+    view = only("ViewRoot:", r"    ViewRoot:")
+    attached = only("mAdded=", r"      mAdded=true mRemoved=false")
+    tree = only("View Hierarchy:", r"    View Hierarchy:")
+    trailer = only("Misc:", r"    Misc:")  # Launcher writes this after super.dump().
+    return (0 <= activity < resumed < view < attached < tree < tree + 2 < trailer
+            and re.fullmatch(r"      DecorView@[0-9a-f]+\[[^\r\n]*\]", lines[tree + 1]) is not None
+            and re.fullmatch(r"        [A-Za-z_$][\w.$]*\{[^\r\n]*\}", lines[tree + 2]) is not None
+            and not re.search(r"DUMP TIMEOUT|Failure while dumping|RemoteException", raw))
+
+
+def native_observation(serial):
+    """One passive API 28 sample, bounded even if ADB or dumpsys stalls."""
+    def read(*args):
+        result = subprocess.run(["adb", "-s", serial, "shell", "dumpsys", "-t", "1", *args],
+                                capture_output=True, stdin=subprocess.DEVNULL, check=True,
+                                timeout=2)
+        if result.stderr.strip() or b"DUMP TIMEOUT" in result.stdout:
+            raise ValueError("Unusable native diagnostic")
+        return result.stdout.decode()
+
+    try:
+        owner = focused_activity(read("window", "windows"))
+        if owner is None:
+            return "unknown"
+        tree = read("activity", LAUNCHER_COMPONENT)
+        after = focused_activity(read("window", "windows"))
+        if after == owner and live_activity_tree(tree, owner):
+            return "live-attached"
+    except Exception:
+        # Diagnostic only. A capture problem cannot replace the original outcome.
+        pass
+    return "unknown"
+
+
 class FixtureAVD(Emulator):
+    report_capture = False
+    capture = None
+
     def dump(self, remote, *, touch_check=False):
         # Same serial, command, stream capture and deadline as Emulator.run; retain stderr here only.
         try:
             result = subprocess.run(["adb", "-s", self.serial, "shell", "uiautomator", "dump", remote],
                                     capture_output=True, stdin=subprocess.DEVNULL, timeout=60, check=True)
+            if self.capture is not None:
+                self.capture.command = "zero"
+                self.capture.signal = self.signal_bucket(result.stderr)
             result.stdout.decode()
             issue = dump_diagnostic(result.stderr)
             if touch_check and issue is not None:
@@ -173,27 +265,71 @@ class FixtureAVD(Emulator):
                 raise FixtureEvidenceError(Evidence.DUMP)
             return issue
         except ADB_ERRORS as error:
+            if self.capture is not None:
+                if isinstance(error, subprocess.TimeoutExpired):
+                    self.capture.command = "timeout"
+                elif isinstance(error, subprocess.CalledProcessError):
+                    self.capture.command = "nonzero"
+                elif self.capture.command != "zero":
+                    self.capture.command = "unknown"
+                if self.capture.command != "zero":
+                    self.capture.signal = self.signal_bucket(getattr(error, "stderr", None))
             raise FixtureEvidenceError(dump_diagnostic(getattr(error, "stderr", None))
                                        or Evidence.DUMP) from None
 
+    @staticmethod
+    def signal_bucket(stderr):
+        signal = dump_diagnostic(stderr)
+        if signal is not None:
+            return signal.value
+        if isinstance(stderr, bytes):
+            return "other" if stderr.strip() else "none"
+        return "not-read"
+
     def ui(self, *, touch_check=False):
+        self.capture = CaptureReceipt() if self.report_capture else None
+        try:
+            return self.read_ui(touch_check=touch_check)
+        except FixtureEvidenceError as error:
+            # Associate only the actual failed read; selectors and input failures
+            # cannot borrow the last successful (or recovered) observation.
+            if self.capture is not None:
+                error.capture = self.capture
+            raise
+        finally:
+            self.capture = None
+
+    def capture_step(self, field, evidence, command, *args):
+        if self.capture is not None:
+            setattr(self.capture, field, "failed")
+        result = observe(evidence, command, *args)
+        if self.capture is not None:
+            setattr(self.capture, field, "ok")
+        return result
+
+    def read_ui(self, *, touch_check):
         remote = "/data/local/tmp/mimikko-fixture-" + str(time.time_ns()) + ".xml"
         try:
             dump_issue = self.dump(remote, touch_check=True) if touch_check else self.dump(remote)
-            xml = observe(dump_issue or Evidence.PULL, self.run, "exec-out", "cat", remote)
+            xml = self.capture_step("pull", dump_issue or Evidence.PULL,
+                                    self.run, "exec-out", "cat", remote)
+            if self.capture is not None:
+                self.capture.xml = "failed"
             try:
                 root = ET.fromstring(xml)
             except (ET.ParseError, LookupError, ValueError):
                 raise FixtureEvidenceError(dump_issue or Evidence.XML) from None
+            if self.capture is not None:
+                self.capture.xml = "ok"
         except Exception as primary:
             # Never recover an explicitly empty capture unless its cleanup succeeded.
             try:
-                observe(Evidence.CLEANUP, self.shell, "rm", "-f", remote)
+                self.capture_step("cleanup", Evidence.CLEANUP, self.shell, "rm", "-f", remote)
             except FixtureEvidenceError:
                 if isinstance(primary, ConfirmedNoSnapshot):
                     raise
             raise
-        observe(Evidence.CLEANUP, self.shell, "rm", "-f", remote)
+        self.capture_step("cleanup", Evidence.CLEANUP, self.shell, "rm", "-f", remote)
         if not (root.tag == "hierarchy" and root.get("rotation") == "0"
                 and len(root) == 1 and root[0].get("package") == PACKAGE):
             raise FixtureEvidenceError(Evidence.FOREGROUND)
@@ -208,6 +344,7 @@ class Journey:
         self.device = device
         self.stage = "launch"
         self.touch_recapture_used = False
+        self.initial_plum_observed = False
 
     def wait_for(self, query, attempts=5, blocked=False):
         for _ in range(attempts):
@@ -284,6 +421,7 @@ class Journey:
         self.enter(cold=False)
         self.stage = "initial-plum"
         self.verify_color(PLUM)
+        self.initial_plum_observed = True
         print("Fixture checkpoint: initial plum rendered", flush=True)
 
         self.stage = "open-service-fixtures"
@@ -420,7 +558,7 @@ class Journey:
         """Only the two Services touch-row observations may reacquire one null root."""
         self.stage = step + "-click"
         owner = focused_window(self.device)
-        if owner is None or owner[1] != "com.android.launcher3.Launcher":
+        if owner is None or owner[1] != LAUNCHER:
             raise FixtureEvidenceError(Evidence.FOREGROUND)
 
         def same_window():
@@ -635,6 +773,8 @@ def main():
             return 0
         if args.case == "companion-missing-renderer":
             return run_missing_renderer(device)
+        # The ordinary synthetic companion case is the only diagnostic observer.
+        device.report_capture = True
         journey = Journey(device)
     except Exception:
         print("BLOCKED candidate-only companion fixture at isolate-and-verify", file=sys.stderr)
@@ -645,8 +785,14 @@ def main():
         print("BLOCKED candidate-only companion fixture at " + journey.stage, file=sys.stderr)
         return 1
     except FixtureEvidenceError as error:
-        print("BLOCKED candidate-only companion fixture at " + journey.stage
-              + " (evidence=" + error.evidence.value + ")", file=sys.stderr)
+        message = ("BLOCKED candidate-only companion fixture at " + journey.stage
+                   + " (evidence=" + error.evidence.value + ")")
+        receipt = getattr(error, "capture", None)
+        if receipt is not None:
+            native = native_observation(device.serial)
+            control = "observed" if journey.initial_plum_observed else "not-observed"
+            message += " (" + receipt.line(native) + " initial-plum=" + control + ")"
+        print(message, file=sys.stderr)
         return 2
     except Exception:
         # Only explicit functional assertions can authorize the aggregate to continue.

@@ -1,7 +1,9 @@
 """Host negative controls for the candidate-only Android journey, not Android evidence."""
 
-from io import BytesIO
+from contextlib import redirect_stderr
+from io import BytesIO, StringIO
 from pathlib import Path
+import subprocess
 import sys
 import unittest
 from unittest.mock import patch
@@ -374,6 +376,160 @@ class TouchCaptureControls(unittest.TestCase):
             self.assertIs(error.exception.evidence, fixture.Evidence.FOREGROUND)
             self.assertEqual(len(self.dumps), 3)
             self.assertEqual(len(self.inputs), 1)
+
+
+class ObservationDiagnosticControls(unittest.TestCase):
+    FOCUS = ("mCurrentFocus=Window{a12 u0 " + fixture.LAUNCHER_COMPONENT + "}\n"
+             "mFocusedApp=AppWindowToken{b23 token=Token{c34 ActivityRecord{d45 u0 "
+             + fixture.LAUNCHER_COMPONENT + " t3}}}\n")
+    TREE = ("TASK private.affinity id=3 userId=0\n"
+            "  ACTIVITY " + fixture.LAUNCHER_COMPONENT + " d45 pid=439\n"
+            "    Local Activity f12 State:\n"
+            "      mResumed=true mStopped=false mFinished=false\n"
+            "    ViewRoot:\n"
+            "      mAdded=true mRemoved=false\n"
+            "    View Hierarchy:\n"
+            "      DecorView@1a[PRIVATE-TITLE]\n"
+            "        android.widget.FrameLayout{b23 V.E...... ........ 0,0-1080,1920}\n"
+            "    Misc:\n")
+    NULL = b"ERROR: null root node returned by UiTestAutomationBridge."
+
+    @staticmethod
+    def result(stdout=b"", stderr=b""):
+        return subprocess.CompletedProcess([], 0, stdout, stderr)
+
+    def test_exact_owner_native_tree_and_bounded_commands(self):
+        with patch.object(fixture.subprocess, "run", side_effect=[
+            self.result(self.FOCUS.encode()), self.result(self.TREE.encode()),
+            self.result(self.FOCUS.encode()),
+        ]) as run:
+            self.assertEqual(fixture.native_observation("emulator-5554"), "live-attached")
+        self.assertEqual([call.args[0] for call in run.call_args_list], [
+            ["adb", "-s", "emulator-5554", "shell", "dumpsys", "-t", "1", "window", "windows"],
+            ["adb", "-s", "emulator-5554", "shell", "dumpsys", "-t", "1", "activity",
+             fixture.LAUNCHER_COMPONENT],
+            ["adb", "-s", "emulator-5554", "shell", "dumpsys", "-t", "1", "window", "windows"],
+        ])
+        for call in run.call_args_list:
+            self.assertEqual(call.kwargs, {"capture_output": True, "stdin": subprocess.DEVNULL,
+                                           "check": True, "timeout": 2})
+
+    def test_native_scope_rejects_foreign_or_changed_owners(self):
+        for focus in (self.FOCUS + self.FOCUS, self.FOCUS.replace(" u0 ", " u10 "),
+                      self.FOCUS.replace(fixture.LAUNCHER_COMPONENT, "foreign/Foreign"),
+                      self.FOCUS.replace(" u0 ", " u1 ", 1),
+                      self.FOCUS + "*** SERVICE 'window' DUMP TIMEOUT (1s) EXPIRED ***",
+                      self.FOCUS.replace("ActivityRecord{d45 u0", "ActivityRecord{d45 u1")):
+            with self.subTest(focus=focus), patch.object(fixture.subprocess, "run",
+                                                        return_value=self.result(focus.encode())) as run:
+                self.assertEqual(fixture.native_observation("emulator-5554"), "unknown")
+                self.assertEqual(run.call_count, 1)
+        for after in (self.FOCUS.replace("Window{a12", "Window{f34"),
+                      self.FOCUS.replace("ActivityRecord{d45", "ActivityRecord{a54"),
+                      self.FOCUS.replace(" t3}", " t4}"),
+                      self.FOCUS + "*** SERVICE 'window' DUMP TIMEOUT (1s) EXPIRED ***"):
+            with self.subTest(after=after), patch.object(fixture.subprocess, "run", side_effect=[
+                self.result(self.FOCUS.encode()), self.result(self.TREE.encode()),
+                self.result(after.encode()),
+            ]):
+                self.assertEqual(fixture.native_observation("emulator-5554"), "unknown")
+
+    def test_rejects_stale_ambiguous_detached_and_truncated_trees(self):
+        owner = fixture.focused_activity(self.FOCUS)
+        self.assertTrue(fixture.live_activity_tree(self.TREE, owner))
+        for tree in (self.TREE + self.TREE, self.TREE.replace(" d45 pid=", " a45 pid="),
+                     self.TREE.replace(" id=3 ", " id=4 "), self.TREE.replace("userId=0", "userId=1"),
+                     self.TREE.replace("mResumed=true", "mResumed=false"),
+                     self.TREE.replace("mFinished=false", "mFinished=true"),
+                     self.TREE.replace("mRemoved=false", "mRemoved=true"),
+                     self.TREE.replace("mAdded=true", "mAdded=false"),
+                     self.TREE.rsplit("\n", 2)[0], self.TREE + "*** DUMP TIMEOUT ***"):
+            with self.subTest(tree=tree):
+                self.assertFalse(fixture.live_activity_tree(tree, owner))
+
+    def test_transport_or_stderr_in_native_sample_is_unknown_without_retry(self):
+        for error in (self.result(self.TREE.encode(), b"private stderr"),
+                      OSError("private path"), subprocess.TimeoutExpired("private command", 2),
+                      subprocess.CalledProcessError(7, "private command")):
+            with self.subTest(error=type(error)), patch.object(fixture.subprocess, "run", side_effect=[
+                self.result(self.FOCUS.encode()), error,
+            ]) as run:
+                self.assertEqual(fixture.native_observation("emulator-5554"), "unknown")
+                self.assertEqual(run.call_count, 2)
+
+    def test_receipt_distinguishes_historical_same_label_without_changing_status(self):
+        valid = f'<hierarchy rotation="0"><node package="{fixture.PACKAGE}"/></hierarchy>'.encode()
+        for dump, pull, cleanup, expected, command, xml_state in (
+            (self.result(stderr=self.NULL), b"<invalid", None, fixture.Evidence.NULL_ROOT, "zero", "failed"),
+            (subprocess.CalledProcessError(7, "private", stderr=self.NULL), None, None,
+             fixture.Evidence.NULL_ROOT, "nonzero", "not-run"),
+            (subprocess.TimeoutExpired("private", 60, stderr=self.NULL), None, None,
+             fixture.Evidence.NULL_ROOT, "timeout", "not-run"),
+            (self.result(), valid, OSError("private"), fixture.Evidence.CLEANUP, "zero", "ok"),
+        ):
+            with self.subTest(command=command, phase=expected):
+                device = fixture.FixtureAVD("emulator-5554")
+                device.report_capture = True
+                with (patch.object(fixture.subprocess, "run", side_effect=[dump]),
+                      patch.object(device, "run", return_value=pull) as cat,
+                      patch.object(device, "shell", side_effect=[cleanup]) as rm,
+                      self.assertRaises(fixture.FixtureEvidenceError) as error):
+                    device.ui()
+                got = error.exception
+                self.assertIs(got.evidence, expected)
+                self.assertEqual(got.capture.command, command)
+                self.assertEqual(got.capture.xml, xml_state)
+                self.assertEqual(got.capture.pull, "ok" if command == "zero" else "not-run")
+                self.assertEqual(got.capture.cleanup, "failed" if cleanup is not None else "ok")
+                self.assertIsNone(device.capture)
+                self.assertEqual(cat.call_count, int(command == "zero"))
+                rm.assert_called_once()
+
+    def test_only_terminal_ordinary_capture_reports_and_stays_exit_two(self):
+        device = fixture.FixtureAVD("emulator-5554")
+        failed = fixture.FixtureEvidenceError(fixture.Evidence.NULL_ROOT)
+        failed.capture = fixture.CaptureReceipt("zero", "ui-dump-null-root", "failed", "not-run", "ok")
+
+        def replay(journey):
+            self.assertTrue(journey.device.report_capture)
+            journey.initial_plum_observed = True
+            journey.stage = "select-teal-confirm-state"
+            raise failed
+
+        args = ["fixture", "--serial", "emulator-5554", "--apk", "not-opened"]
+        out = StringIO()
+        with (patch.object(sys, "argv", args), patch.object(fixture, "verified_device", return_value=device),
+              patch.object(fixture.Journey, "replay", autospec=True, side_effect=replay),
+              patch.object(fixture.subprocess, "run", side_effect=[
+                  self.result(self.FOCUS.encode()), self.result(self.TREE.encode()),
+                  self.result(self.FOCUS.encode()),
+              ]) as run, redirect_stderr(out)):
+            self.assertEqual(fixture.main(), 2)
+        self.assertEqual(run.call_count, 3)
+        self.assertEqual(out.getvalue(), (
+            "BLOCKED candidate-only companion fixture at select-teal-confirm-state "
+            "(evidence=ui-dump-null-root) "
+            "(observation: command=zero signal=ui-dump-null-root pull=failed xml=not-run "
+            "cleanup=ok native=live-attached initial-plum=observed)\n"))
+        for extra, effect, status in (
+            (["--verify-only"], AssertionError("not a journey"), 0),
+            (["--case", "companion-missing-renderer"], AssertionError("not the ordinary journey"), 0),
+            ([], fixture.FixtureEvidenceError(fixture.Evidence.SELECTOR), 2),
+            ([], fixture.FixtureAssertion("private"), 1), ([], None, 0),
+        ):
+            with self.subTest(extra=extra, status=status):
+                device = fixture.FixtureAVD("emulator-5554")
+                out = StringIO()
+                with (patch.object(sys, "argv", args + extra),
+                      patch.object(fixture, "verified_device", return_value=device),
+                      patch.object(fixture, "run_missing_renderer", return_value=0),
+                      patch.object(fixture.Journey, "replay", side_effect=effect),
+                      patch.object(fixture, "native_observation") as probe, redirect_stderr(out)):
+                    self.assertEqual(fixture.main(), status)
+                probe.assert_not_called()
+                self.assertNotIn("observation:", out.getvalue())
+                if extra:
+                    self.assertFalse(device.report_capture)
 
 
 class FixtureControls(unittest.TestCase):

@@ -7,15 +7,17 @@ import android.os.UserHandle;
 
 import com.android.launcher3.LauncherSettings.Favorites;
 
-/** An exact saved ordinary widget slot; never derived from returned activity extras. */
+import java.util.Arrays;
+
+/** An exact saved widget slot and its optional typed destination; never derived from returned extras. */
 public final class WidgetRestoreSlot {
     public final long id;
     private final int widget, status, x, y, w, h;
-    private final long screen, serial;
+    private final long screen, serial, destinationRevision;
     private final ComponentName provider;
     private final UserHandle user;
 
-    WidgetRestoreSlot(LauncherAppWidgetInfo item, long serial) {
+    WidgetRestoreSlot(LauncherAppWidgetInfo item, long serial, long destinationRevision) {
         id = item.id;
         widget = item.appWidgetId;
         status = item.restoreStatus;
@@ -27,6 +29,7 @@ public final class WidgetRestoreSlot {
         provider = item.providerName;
         user = item.user;
         this.serial = serial;
+        this.destinationRevision = destinationRevision;
     }
 
     public boolean matches(LauncherAppWidgetInfo item) {
@@ -58,6 +61,20 @@ public final class WidgetRestoreSlot {
                 Long.toString(serial), provider.flattenToString(), Integer.toString(widget),
                 Integer.toString(status), Integer.toString(Favorites.ITEM_TYPE_APPWIDGET),
                 Integer.toString(newId)};
+        if (destinationRevision > 0) {
+            // The queued writer may run after park/re-add. A preceding lookup would race the
+            // UPDATE; qualify generation and screen in the same SQLite statement as the slot CAS.
+            selection += " AND EXISTS (SELECT 1 FROM " + CompanionPageTopologyStore.TABLE
+                    + " WHERE id=1 AND revision=? AND (present=1 OR CAST(? AS INTEGER)<>"
+                    + CompanionPageTopology.COMPANION + "))"
+                    + " AND EXISTS (SELECT 1 FROM " + CompanionPageTopologyStore.SCREENS + " WHERE _id=?)";
+            int count = args.length;
+            args = Arrays.copyOf(args, count + 3);
+            args[count] = Long.toString(destinationRevision);
+            args[count + 1] = Long.toString(screen);
+            args[count + 2] = Long.toString(screen);
+        }
+        // A missing typed table fails on the worker without a write. No marker needed for legacy.
         return resolver.update(Favorites.CONTENT_URI, values, selection, args) == 1;
     }
 }

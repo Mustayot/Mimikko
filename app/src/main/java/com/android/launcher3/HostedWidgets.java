@@ -269,7 +269,8 @@ final class HostedWidgets {
                         && fitsRestoredProvider(resolve(allocated, item.providerName, item.user), item)) {
                     long serial = UserManagerCompat.getInstance(home).getSerialNumberForUser(item.user);
                     if (serial >= 0) {
-                        WidgetRestoreSlot slot = new WidgetRestoreSlot(item, serial);
+                        WidgetRestoreSlot slot = new WidgetRestoreSlot(item, serial,
+                                args.companionDestinationRevision());
                         if (REBIND_WRITES.putIfAbsent(slot.id, allocated) == null) {
                             try {
                                 // Retire the system stage only after the exact saved slot owns

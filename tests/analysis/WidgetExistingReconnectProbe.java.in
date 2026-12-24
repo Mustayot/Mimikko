@@ -2,6 +2,7 @@ package com.android.launcher3;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,6 +30,8 @@ public final class WidgetExistingReconnectProbe {
     final ArrayDeque<Runnable> worker=new ArrayDeque<>(), ui=new ArrayDeque<>();
     final Set<Integer> allocated=new HashSet<>(), durable=new HashSet<>(), deleted=new HashSet<>();
     PendingRequestArgs waiting;
+    long presentedRevision = -1;
+    String topologyCase;
     Runnable afterSystemStageCleared=()->{};
     LauncherAppWidgetInfo saved=new LauncherAppWidgetInfo();
     PendingAppWidgetHostView placeholder=new PendingAppWidgetHostView(saved);
@@ -146,6 +149,8 @@ public final class WidgetExistingReconnectProbe {
     static class PendingRequestArgs extends ItemInfo {
         Intent identity;
         int request;
+        long revision = -1;
+        long companionDestinationRevision(){return revision;}
         int getRequestCode(){return request;}
         Intent getPendingIntent(){return identity;}
         static PendingRequestArgs forIntent(int request,Intent identity,ItemInfo slot){
@@ -185,6 +190,24 @@ public final class WidgetExistingReconnectProbe {
                 System.out.println("SQL "+enc.encodeToString(where.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
                 for (String arg:args) System.out.println("ARG "+
                         enc.encodeToString(arg.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            }
+            if (topologyCase != null) {
+                ArrayList<String> command = new ArrayList<>(java.util.List.of(
+                        System.getProperty("sqlite.python"), System.getProperty("sqlite.driver"),
+                        topologyCase, where));
+                command.addAll(java.util.Arrays.asList(args));
+                try {
+                    java.lang.Process proc = new ProcessBuilder(command).redirectErrorStream(true).start();
+                    String out = new String(proc.getInputStream().readAllBytes(),
+                            java.nio.charset.StandardCharsets.UTF_8).trim();
+                    if (proc.waitFor() != 0) throw new AssertionError(out);
+                    if ("unavailable".equals(out)) throw new IllegalStateException("topology unavailable");
+                    int changed = Integer.parseInt(out);
+                    if (changed == 0) return 0;
+                    check(changed == 1, "durable reconnect touched more than one slot");
+                } catch (java.io.IOException | InterruptedException error) {
+                    throw new AssertionError(error);
+                }
             }
             if (rejectWrite) return 0;
             check(durable.remove(saved.appWidgetId),"model diverged from durable old ID");
@@ -229,6 +252,7 @@ public final class WidgetExistingReconnectProbe {
     boolean isWorkspaceLocked(){return loading || waiting!=null;}
     void setWaitingForResult(PendingRequestArgs args) {
         waiting=args;
+        if (args!=null) args.revision=presentedRevision;
         if (args==null) afterSystemStageCleared.run();
     }
     LauncherAppWidgetProviderInfo findProvider(ComponentName name,UserHandle user) {
@@ -394,6 +418,32 @@ public final class WidgetExistingReconnectProbe {
                 "fresh legitimate retry did not recover the same saved slot");
     }
 
+    void resultPostThenTopologyChange(String kind) {
+        if (!kind.startsWith("typed-ordinary-")) {
+            saved.screenId = workspace.currentPageId = 1000;
+        }
+        if (!kind.equals("legacy-numeric")) presentedRevision = 4;
+        open();
+        actual=installed;
+        returnStage(waiting,Activity.RESULT_OK,receipt(88));
+        check(waiting==null && worker.size()==1 && writes==0
+                && REBIND_WRITES.get(saved.id)==88, "consent did not hold the exact queued write");
+        // The SQLite driver applies the case's durable state before executing the real UPDATE.
+        topologyCase=kind;
+        if (kind.equals("model-slot-lost")) mBgDataModel.itemsIdMap.remove(saved.id);
+        if (kind.equals("allocated-id-claimed")) durable.add(88);
+        drain();
+        boolean success = Set.of("typed-role-current","typed-ordinary-current","typed-ordinary-parked","legacy-numeric").contains(kind);
+        check(writes == (success ? 1 : 0) && reloads == (success ? 1 : 0)
+                && saved.appWidgetId == (success ? 88 : 15)
+                && REBIND_WRITES.isEmpty() && !ownsRebindAllocation(88),
+                "wrong model/worker result for " + kind);
+        check(deleted.contains(88) == (!success && !kind.equals("allocated-id-claimed")),
+                "wrong durable allocation cleanup for " + kind);
+        check(updates == (kind.equals("model-slot-lost") ? 0 : 1),
+                "exact slot failed to fence write for " + kind);
+    }
+
     public static void main(String[] args) {
         if(args.length>0){
             WidgetExistingReconnectProbe fixture=new WidgetExistingReconnectProbe();
@@ -403,6 +453,12 @@ public final class WidgetExistingReconnectProbe {
         }
         acceptedSlotIsCoalescedButAnotherSlotCanProceed();
         failedWriteReleasesSlotForFreshRetry();
+        for (String kind : java.util.List.of("typed-role-current", "typed-ordinary-current",
+                "typed-ordinary-parked", "same-id-readd",
+                "parked", "rank-removed", "legacy-numeric", "model-slot-lost", "durable-slot-moved",
+                "allocated-id-claimed", "assembly-missing")) {
+            new WidgetExistingReconnectProbe().resultPostThenTopologyChange(kind);
+        }
         check(handles(12)&&handles(13)&&handles(5)&&handles(11)&&!handles(99),"widget stages collided");
         for (String kind: new String[]{"ready","recreated","absent-id","cancel","bad-id","malformed",
                 "provider-changed","other-profile","lost-grant","moved","replaced","gone","closing",

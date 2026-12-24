@@ -1,0 +1,174 @@
+package org.mimikko.launcher;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.GregorianCalendar;
+import java.util.List;
+import java.util.function.Consumer;
+
+public final class WelcomeNextCueProbe {
+    static final class R {
+        static final class bool { static final int guide_original_welcome = 1; }
+        static final class string { static final int guide_next = 2, guide_back = 3; }
+        static final class drawable {
+            static final int guide_nav_left = 11, guide_nav_right = 12, guide_nav_next = 13,
+                    guide_nav_back = 14, guide_nav_confirm_back = 15, guide_nav_confirm_next = 16;
+        }
+    }
+    static final class AndroidR { static final class attr { static final int state_enabled = 100; } }
+    static final class SystemClock { static long uptimeMillis() { return 1000; } }
+    static final class Color { static final int WHITE = -1; }
+    static final class ColorStateList { ColorStateList(int[][] states, int[] colors) { } }
+    static final class Metrics { float density = 1f; }
+    static final class Resources {
+        final boolean historical;
+        final Metrics metrics = new Metrics();
+        Resources(boolean historical) { this.historical = historical; }
+        boolean getBoolean(int id) { check(id == R.bool.guide_original_welcome, "art opt-in key changed"); return historical; }
+        Metrics getDisplayMetrics() { return metrics; }
+    }
+    static class Context {
+        final Resources res;
+        final List<Integer> artRequests = new ArrayList<>();
+        Context(boolean historical) { res = new Resources(historical); }
+        Resources getResources() { return res; }
+        Drawable getDrawable(int id) { artRequests.add(id); return new Drawable(); }
+    }
+    static final class Drawable {
+        Drawable mutate() { return this; }
+        int getIntrinsicWidth() { return 50; }
+        int getIntrinsicHeight() { return 17; }
+        void setBounds(int l, int t, int r, int b) {}
+        void setAlpha(int alpha) {}
+        void draw(Canvas canvas) { canvas.artDraws++; }
+    }
+    static final class Paint {
+        static final int ANTI_ALIAS_FLAG = 1;
+        enum Style { STROKE }
+        enum Cap { ROUND }
+        Paint(int flags) { }
+        void setColor(int color) { }
+        void setStyle(Style style) { }
+        void setStrokeWidth(float width) { }
+        void setStrokeCap(Cap cap) { }
+        void setAlpha(int alpha) { }
+    }
+    static final class Canvas {
+        int arcs, lines, labels, artDraws, mirrored;
+        float firstX = Float.NaN;
+        float firstY = Float.NaN;
+        void translate(float x, float y) {
+            if (Float.isNaN(firstX)) { firstX=x; firstY=y; }
+        }
+        int save() { return 1; }
+        void restoreToCount(int n) { }
+        void scale(float x, float y) { }
+        void scale(float x, float y, float cx, float cy) { if (x < 0f) mirrored++; }
+        void drawArc(float x1,float y1,float x2,float y2,float a,float sweep,boolean center,Paint p) { arcs++; }
+        void drawLine(float x1,float y1,float x2,float y2,Paint p) { lines++; }
+    }
+    static class Button {
+        static final int LAYOUT_DIRECTION_RTL = 1;
+        final Context context;
+        int width=96, height=48, layoutDirection, text, minimumWidth, targetHeight, focus;
+        int[] padding;
+        Consumer<Button> click;
+        Button(Context context) { this.context = context; }
+        Resources getResources() { return context.getResources(); }
+        int getWidth() { return width; }
+        int getHeight() { return height; }
+        int getLayoutDirection() { return layoutDirection; }
+        boolean isEnabled() { return true; }
+        void setText(int v) { text = v; }
+        void setOnClickListener(Consumer<Button> f) { click = f; }
+        void setBackground(Object x) { }
+        void setStateListAnimator(Object x) { }
+        void setAllCaps(boolean x) { check(!x, "native translated case lost"); }
+        void setSingleLine(boolean x) { check(!x, "native label must remain expandable"); }
+        void setTextColor(ColorStateList x) { }
+        void setMinWidth(int value) { minimumWidth = value; }
+        void setPaddingRelative(int start, int top, int end, int bottom) {
+            padding = new int[]{start,top,end,bottom};
+        }
+        protected void onDraw(Canvas c) { c.labels++; }
+    }
+
+    private final GuidePresenter guide = new GuidePresenter(new GregorianCalendar(), "fixture");
+    private final GuideClickGate.Pager gates = new GuideClickGate.Pager();
+    private Preparation attempt;
+    private boolean active, busy;
+    private int advances, backs;
+    private boolean ownsGuideControl(Button v) { return active; }
+    private boolean busy() { return busy; }
+    private void previous() { backs++; }
+    private void advance() {
+        advances++;
+        guide.next("", false, SystemClock.uptimeMillis());
+        gates.show(guide.page());
+    }
+    private int dp(int n) { return n; }
+    private int hitPadding(int n) { return (48-n)/2; }
+    private static void padTarget(Button b, int height, int top, int bottom) { b.targetHeight = height+top+bottom; }
+    private static void focusFeedback(Button b) { b.focus++; }
+
+    // PRODUCTION_NAVIGATION
+
+    private Button next(Context context) { return navigation(context, false, gates.show(guide.page())); }
+
+    static void check(boolean x, String why) { if (!x) throw new AssertionError(why); }
+    public static void main(String[] args) {
+        WelcomeNextCueProbe owner = new WelcomeNextCueProbe();
+        Context ordinary = new Context(false);
+        Button next = owner.next(ordinary);
+        Canvas ltr = new Canvas();
+        next.onDraw(ltr);
+        check(ltr.arcs == 4 && ltr.lines == 5, "ordinary Welcome reserves but never paints the existing Next cue");
+        check(ltr.labels == 1 && ltr.artDraws == 0 && ordinary.artRequests.isEmpty(),
+                "ordinary Welcome lost native translated text or loaded archived art");
+        check(ltr.firstX == 68f && ltr.firstY == 14f && ltr.mirrored == 1, "LTR cue missed its 20 dp end slot");
+        check(next.text == R.string.guide_next && next.focus == 1 && next.minimumWidth == 96
+                && next.targetHeight == 48 && Arrays.equals(next.padding, new int[]{8,8,38,8}),
+                "existing interaction and label hit geometry changed");
+        next.layoutDirection = Button.LAYOUT_DIRECTION_RTL;
+        Canvas rtl = new Canvas();
+        next.onDraw(rtl);
+        check(rtl.firstX == 8f && rtl.firstY == 14f && rtl.mirrored == 0, "RTL cue was not in the mirrored slot");
+        next.width = 32;
+        Canvas narrow = new Canvas();
+        next.onDraw(narrow);
+        check(narrow.firstX == 8f && narrow.firstY == 16f && narrow.arcs == 4 && narrow.labels == 1,
+                "narrow cue ignored the available bounds");
+        next.width = 16;
+        Canvas tooNarrow = new Canvas();
+        next.onDraw(tooNarrow);
+        check(tooNarrow.arcs == 0 && tooNarrow.labels == 1, "no room for an arrow must not erase native text");
+
+        next.click.accept(next);
+        owner.active = true;
+        owner.busy = true;
+        next.click.accept(next);
+        check(owner.advances == 0 && owner.guide.page() == GuidePresenter.Page.WELCOME,
+                "queued inactive or unrevealed action advanced");
+        owner.busy = false;
+        owner.attempt = new Preparation(Preparation.MISSING, ()->{}, ()->{});
+        next.click.accept(next);
+        check(owner.advances == 0, "preparation owner admitted a stale Welcome control");
+        owner.attempt = null;
+        next.click.accept(next);
+        next.click.accept(next);
+        check(owner.advances == 1 && owner.backs == 0 && owner.guide.page() == GuidePresenter.Page.AGREEMENT,
+                "existing click did not only navigate to Agreement or advanced twice");
+        Canvas agreement = new Canvas();
+        owner.next(ordinary).onDraw(agreement);
+        check(agreement.labels == 1 && agreement.arcs == 0, "added visual prompt to Agreement");
+
+        WelcomeNextCueProbe privateOwner = new WelcomeNextCueProbe();
+        Context privateArt = new Context(true);
+        Button privateNext = privateOwner.next(privateArt);
+        Canvas archive = new Canvas();
+        privateNext.onDraw(archive);
+        check(privateArt.artRequests.equals(Arrays.asList(R.drawable.guide_nav_right, R.drawable.guide_nav_next))
+                && archive.artDraws == 2 && archive.arcs == 0,
+                "the separately enabled existing artwork route changed");
+    }
+}

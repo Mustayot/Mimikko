@@ -443,8 +443,7 @@ public final class FirstRun {
         int text = back ? R.string.guide_back : R.string.guide_next;
         GuideNavArtwork.Label art = GuideNavArtwork.label(guide.page(), back);
         boolean historical = context.getResources().getBoolean(R.bool.guide_original_welcome);
-        boolean ordinaryForm = art != null && guide.page() != GuidePresenter.Page.WELCOME;
-        Button button = art != null && (historical || ordinaryForm)
+        Button button = art != null
                 ? new GuideNavButton(context, historical ? art : null, back) : new Button(context);
         button.setText(text);
         button.setOnClickListener(view -> {

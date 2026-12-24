@@ -178,3 +178,31 @@ Do not refresh the [input lock](../../tools/verification/ci.py) to silence a fai
 - [Product acceptance](../product/vision.md#acceptance) and [feature coverage](../research/recovery-status.md#feature-coverage).
 - [Existing test mechanics](testing-and-verification.md), [build tests](../../tests/build/README.md), [surface tests](../../tests/behaviour/README.md), [build guide](build-guide.md).
 - [Recovery route](../decisions/0008-reconstruction-route.md), [tracking policy](../decisions/0009-track-the-build-inputs-in-the-private-remote.md).
+
+### Physical Android candidate smoke (manual only)
+
+On trusted `main`, manually run **Physical Android candidate smoke** after reviewing the workflow and adapter.
+The default, with `upload` unchecked, only builds and audits the APK; no BrowserStack credential is passed
+and no provider request is made. For a single authorized real-device attempt, explicitly check `upload`
+and supply the full, independently reviewed current main SHA in `reviewed_source`. The job stops before
+building if that SHA no longer matches the checkout. CLI:
+`gh workflow run browserstack-candidate.yml --repo Mustayot/Mimikko --ref main -f upload=true -f reviewed_source=<FULL_REVIEWED_SHA>`.
+Repository secrets `BROWSERSTACK_USERNAME` and `BROWSERSTACK_ACCESS_KEY` must have App Automate access.
+The one-shot job builds an ordinary APK once in a separate unprivileged process group: no local
+profiles, private inputs, or external attachments. Checked-in candidate resources for this route must
+be XML only, with only the protobuf notice in ordinary assets; external Launcher3 source and Maven
+dependencies follow the existing verification pins. The package audit checks the ordinary shape and
+records the exact candidate source, APK byte SHA-256 and deterministic packaged-image inventory digest
+before upload. File types alone cannot establish image rights or sensitivity: the approval boundary is
+the reviewed ordinary source revision and its pinned build inputs, not a generic media filter.
+BrowserStack's session must match the returned upload handle and the selected physical Pixel 7 / Android 13. Session close and APK deletion are each attempted if there is a validated identifier, including on
+journey failure. Only BrowserStack's boolean deletion receipt confirms APK removal. Failed cleanup
+produces fixed labels and does not replace a primary test failure. If a remote request times out after
+acceptance or the runner dies, remote cleanup may be unconfirmed; review the private account rather
+than automatically retrying. This workflow does not publish the APK or a session link and does not
+collect screenshots, raw UI dumps or reference input. BrowserStack can issue tokenized links that
+this workflow never sends or publishes. Its Appium text logs cannot be disabled; the provider can retain
+them and session metadata after APK removal. The smoke exercises the launcher-icon intent, explicit offline exit and visible Workspace,
+then tries the hardware HOME key without assigning a default launcher. This does not establish full onboarding,
+installed-byte equality after device provisioning, actual Home role ownership, character rendering or 2.7.6 parity.
+Run the network-free controls with `python3 -B tests/ci/test_browserstack_candidate.py`.

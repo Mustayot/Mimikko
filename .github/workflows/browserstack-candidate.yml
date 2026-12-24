@@ -1,0 +1,101 @@
+name: Physical Android candidate smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Run one physical BrowserStack session (unchecked means build and audit only)
+        type: boolean
+        default: false
+      reviewed_source:
+        description: Full reviewed main commit SHA required to upload
+        type: string
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: physical-android-candidate
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    if: github.repository == 'Mustayot/Mimikko' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            app
+            gradle
+            tools/build
+            tools/verification
+            experiments/launcher3
+            experiments/gradle-recovery/scripts
+      - name: Build and audit one ordinary debug APK (no account credentials)
+        shell: bash
+        env:
+          UPLOAD_REQUESTED: ${{ inputs.upload }}
+          REVIEWED_SOURCE: ${{ inputs.reviewed_source }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [ "$UPLOAD_REQUESTED" = true ] && [ "$REVIEWED_SOURCE" != "$GITHUB_SHA" ]; then
+            echo "BLOCKED: upload requires exactly the full independently reviewed current main SHA"
+            exit 1
+          fi
+          # Reject new local source media roots rather than calling APK suffixes a content review.
+          test -z "$(git ls-files app/src/main/res | grep -v '\.xml$' || :)"
+          test "$(git ls-files app/src/main/assets)" = app/src/main/assets/protobuf-NOTICE
+          sdk="$ANDROID_HOME"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0' >/dev/null
+          build=/opt/mimikko-candidate
+          test ! -e "$build"
+          sudo mkdir -m 0755 "$build"
+          # No access to the runner user, its environment files, Git or daemon sockets.
+          # A separate uid and disposable cgroup keep Gradle away from the later secret step.
+          tar --exclude=.git -cf - . | sudo tar -xf - -C "$build"
+          sudo chown -R nobody:nogroup "$build"
+          sudo systemd-run --quiet --wait --pipe --collect --uid=nobody --gid=nogroup \
+            -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+            -p PrivateTmp=yes -p PrivateDevices=yes -p PrivateIPC=yes -p ProtectProc=invisible \
+            -p 'InaccessiblePaths=-/run/docker.sock -/run/containerd -/run/user -/run/snapd.socket -/run/dbus/system_bus_socket -/run/systemd/private' \
+            -p KillMode=control-group -p WorkingDirectory="$build" \
+            -p ReadWritePaths="$build" -E HOME="$build" -E ANDROID_HOME="$sdk" \
+            -E GRADLE_USER_HOME="$build/gradle-user" -E ANDROID_USER_HOME="$build/android-user" \
+            -E "JAVA_TOOL_OPTIONS=-Duser.home=$build" \
+            -E JAVA_HOME="$JAVA_HOME_21_X64" -E MIMIKKO_USE_MAVEN_CENTRAL_MIRROR=true \
+            /bin/bash -euo pipefail -c '
+              export PATH="$JAVA_HOME/bin:$PATH"
+              test "$(id -u)" = "$(id -u nobody)"
+              test -z "${BROWSERSTACK_USERNAME-}${BROWSERSTACK_ACCESS_KEY-}"
+              test -z "${GITHUB_ENV-}${GITHUB_PATH-}${GITHUB_TOKEN-}"
+              mkdir -m 700 "$GRADLE_USER_HOME" "$ANDROID_USER_HOME"
+              java -XshowSettings:properties -version 2>&1 | grep -Fx "    user.home = $HOME"
+              echo "Isolated identity, Java user.home and writable tool homes verified"
+              echo "Preparing pinned build inputs"
+              python3 -B tools/build/ci_compiler.py > compiler.out 2>&1
+              echo "Assembling ordinary candidate"
+              ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug > build.out 2>&1
+              echo "Auditing signature, manifest and APK"
+              python3 -B tools/verification/home.py > audit.out 2>&1'
+          built="$build/app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$built"
+          test "$(realpath "$built")" = "$built"
+          install -m 0600 "$built" "$RUNNER_TEMP/browserstack-candidate.apk"
+          sha256sum "$RUNNER_TEMP/browserstack-candidate.apk" | cut -d' ' -f1 > "$RUNNER_TEMP/candidate.sha256"
+          printf 'source=%s upload_sha256=%s\n' "$GITHUB_SHA" "$(cat "$RUNNER_TEMP/candidate.sha256")"
+      - name: Verify candidate disclosure gate (no account credentials)
+        run: python3 -I -B tools/verification/browserstack_candidate.py --audit-only
+      - name: Exercise only the audited candidate on one real device
+        if: inputs.upload
+        env:
+          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+        run: python3 -I -B tools/verification/browserstack_candidate.py
+      - name: Discard transient candidate
+        if: always()
+        run: |
+          rm -f -- "$RUNNER_TEMP/browserstack-candidate.apk" "$RUNNER_TEMP/candidate.sha256"
+          sudo rm -rf -- /opt/mimikko-candidate

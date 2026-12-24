@@ -81,6 +81,36 @@ try canceled picking and Back, then compare default labels, artwork,
 gesture and focus transitions separately with L1 and L3. The platform
 gallery glyph is provisional. Android and paired 2.7.6 remain NOT_RUN.
 
+## Help before enabling a deck
+
+[verified, L3 static] [Layout c6](../../archived/decoded/res/layout/c6.xml) places
+a separate 14-dp help mark and an end-aligned switch on each weekly/rotating
+row, outside the conditional horizontal deck. On the supported system
+versions, [M234's `aP` and `aO`](../../reference/source/com/mimikko/wallpaper/activity/WallpaperSettingActivity.java#L297-L313)
+open the distinct weekly and rotating explanations with a dismiss-only
+action. The former explains midnight and leaving the previous wallpaper
+in place when no image is set; the latter explains cycling on page swipes.
+Neither handler changes a setting.
+
+[provisional] Both deck headers expose independent, labeled Help and
+Switch controls even when neither deck is enabled. The 14-dp platform
+help mark has its own 48-dp touch target; the end Switch announces its
+deck name and current checked state. The two dialogs distinguish the
+original explanation from today's separate opt-in: the weekly check
+runs on eligible Mimikko Home returns, and rotation follows an eligible,
+settled Home swipe. Opening or dismissing help neither changes a mode
+nor grants automation, picks media or changes wallpaper. Back dismisses
+help to the same Settings view; configuration recreation discards the
+read-only dialog without reporting an interrupted write. Active mode,
+private slot decks and explicit operations are unchanged.
+
+[verified, host] The new native-header probe tests layout parameters and
+labels, both disabled/active mode explanations, focus and stale control
+rejection, dismissal and saved interruption state. The explicit Switch
+still writes through the existing store; Help leaves that store alone.
+Actual glyph pixels, large-font/RTL layout, accessibility events,
+installed Back/recreation and paired 2.7.6 are **NOT_RUN**.
+
 ## Recognizing a saved slot before replacing it
 
 The L3 [weekly](../../reference/source/com/mimikko/wallpaper/adapters/WallpaperSettingWeeklyAdapter.java)

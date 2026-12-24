@@ -10,12 +10,14 @@ import android.graphics.Point;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.CancellationSignal;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -125,6 +127,7 @@ public class WallpaperSlotsActivity extends Activity {
     private WallpaperSlots state;
     private LinearLayout list;
     private AlertDialog dialog;
+    private AlertDialog readOnlyHelp;
     private Ticket work;
     private Pick pending;
     private WallpaperSearchPane search;
@@ -190,7 +193,8 @@ public class WallpaperSlotsActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle saved) {
         super.onSaveInstanceState(saved);
         saved.putBoolean(SETTINGS, settings);
-        saved.putBoolean(INTERRUPTED, work != null || pending != null || dialog != null);
+        saved.putBoolean(INTERRUPTED, work != null || pending != null
+                || (dialog != null && dialog != readOnlyHelp));
         if (search != null) saved.putBundle(SEARCH_STATE, search.saveState());
     }
 
@@ -334,15 +338,62 @@ public class WallpaperSlotsActivity extends Activity {
         }, R.string.local_wallpaper_state_error);
     }
 
-    private void deck(WallpaperSlots snapshot, WallpaperSlots.Mode mode, int name) {
+    private void bindDeckHeader(WallpaperSlots snapshot, WallpaperSlots.Mode mode, int name) {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setMinimumHeight(dp(48));
+
+        TextView title = new TextView(this);
+        title.setText(name);
+        title.setTextSize(16);
+        // The trailing Switch exposes this name and its checked state.
+        title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+
+        boolean weekly = mode == WallpaperSlots.Mode.WEEKLY;
+        ImageButton help = new ImageButton(this);
+        help.setImageResource(android.R.drawable.ic_menu_help);
+        help.setImageTintList(title.getTextColors());
+        help.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        // 14dp mark inside its own 48dp touch target, adapting c6.
+        help.setPadding(dp(17), dp(17), dp(17), dp(17));
+        help.setContentDescription(getString(weekly ? R.string.local_wallpaper_weekly_help
+                : R.string.local_wallpaper_rotating_help));
+        help.setEnabled(settings && ready());
+        help.setOnClickListener(v -> {
+            if (state != snapshot || !settings || !ready() || !v.isEnabled()
+                    || v.getParent() != header || header.getParent() != list || !v.isAttachedToWindow()
+                    || !v.isShown() || !v.hasWindowFocus()) return;
+            showDeckHelp(weekly ? R.string.local_wallpaper_weekly_help_body
+                    : R.string.local_wallpaper_rotating_help_body);
+        });
+        header.addView(help, new LinearLayout.LayoutParams(dp(48), dp(48)));
+
         Switch select = new Switch(this);
-        select.setText(name);
-        select.setMinHeight(dp(48));
+        select.setShowText(false);
+        select.setContentDescription(getString(name));
+        select.setMinimumWidth(dp(48));
+        select.setMinimumHeight(dp(48));
         bindOwnedSwitch(select, snapshot, () -> state != null && state.mode == mode,
                 selected -> performWrite(null, ticket -> files.mode(snapshot.generation,
                         selected ? mode : WallpaperSlots.Mode.OFF, ticket::checkMutation),
-                        changed -> updated(changed, 0), R.string.local_wallpaper_state_error));
-        list.addView(select);
+                        changed -> updated(changed, 0), R.string.local_wallpaper_state_error), header);
+        header.addView(select, new LinearLayout.LayoutParams(-2, -2));
+        list.addView(header);
+    }
+
+    private void showDeckHelp(int explanation) {
+        AlertDialog choice = new AlertDialog.Builder(this).setTitle(R.string.local_wallpaper_help_title)
+                .setMessage(explanation).setPositiveButton(R.string.local_wallpaper_help_done, null).create();
+        readOnlyHelp = choice;
+        confirm(choice, AlertDialog::dismiss, () -> {
+            if (readOnlyHelp == choice) readOnlyHelp = null;
+        });
+    }
+
+    private void deck(WallpaperSlots snapshot, WallpaperSlots.Mode mode, int name) {
+        bindDeckHeader(snapshot, mode, name);
         if (snapshot.mode != mode) return;
         automation(snapshot, mode);
         action(list, mode == WallpaperSlots.Mode.WEEKLY ? R.string.local_wallpaper_today
@@ -415,14 +466,14 @@ public class WallpaperSlotsActivity extends Activity {
                 enabled -> performWrite(null, ticket -> weekly
                         ? files.automaticWeekly(snapshot.generation, enabled, ticket::checkMutation)
                         : files.automaticRotating(snapshot.generation, enabled, ticket::checkMutation),
-                        changed -> updated(changed, 0), R.string.local_wallpaper_state_error));
+                        changed -> updated(changed, 0), R.string.local_wallpaper_state_error), list);
         list.addView(automatic);
         text(list, weekly ? R.string.local_wallpaper_weekly_automatic_hint
                 : R.string.local_wallpaper_rotating_automatic_hint, 13);
     }
 
     private void bindOwnedSwitch(Switch control, WallpaperSlots snapshot,
-            BooleanSupplier persisted, Consumer<Boolean> change) {
+            BooleanSupplier persisted, Consumer<Boolean> change, LinearLayout owner) {
         control.setChecked(persisted.getAsBoolean());
         control.setEnabled(settings && ready());
         boolean[] rebinding = {false};
@@ -431,8 +482,8 @@ public class WallpaperSlotsActivity extends Activity {
             if (rebinding[0]) return;
             boolean confirmed = persisted.getAsBoolean();
             boolean admit = requested != confirmed && settings && state == snapshot && ready()
-                    && button.getParent() == list && button.isAttachedToWindow()
-                    && button.isShown() && button.hasWindowFocus();
+                    && (owner == list || owner.getParent() == list) && button.getParent() == owner
+                    && button.isAttachedToWindow() && button.isShown() && button.hasWindowFocus();
             // Show only the stored choice until a successful worker result rebinds.
             // Reverting the visual thumb is not another user operation.
             rebinding[0] = true;

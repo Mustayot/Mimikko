@@ -47,4 +47,10 @@
     <string name="local_wallpaper_weekly_automatic_hint">When you return to Mimikko Home, apply today’s saved slot as the system Home wallpaper. The weekday uses China Standard Time. Turning off Weekly mode or switching modes stops automatic changes.</string>
     <string name="local_wallpaper_rotating_automatic">Rotate wallpaper on Home page changes</string>
     <string name="local_wallpaper_rotating_automatic_hint">After you swipe to another Home page, use the next saved image for the Home screen only. This does not change the lock screen.</string>
+    <string name="local_wallpaper_weekly_help">Help for weekly wallpaper</string>
+    <string name="local_wallpaper_rotating_help">Help for rotating wallpaper</string>
+    <string name="local_wallpaper_help_title">Help</string>
+    <string name="local_wallpaper_help_done">Got it</string>
+    <string name="local_wallpaper_weekly_help_body">In the original app, the wallpaper changed at midnight to the saved image for that day and otherwise kept the previous wallpaper.\n\nHere, opt in separately to change the wallpaper when you return to Mimikko Home. If today has no saved image, the wallpaper stays unchanged.</string>
+    <string name="local_wallpaper_rotating_help_body">In the original app, each Home page swipe cycled through your saved wallpapers in order.\n\nHere, opt in separately to change the wallpaper after a swipe that settles on another Home page. The next available saved image applies to Home only.</string>
 </resources>

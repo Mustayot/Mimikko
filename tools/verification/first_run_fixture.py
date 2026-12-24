@@ -10,7 +10,7 @@ from xml.etree import ElementTree as ET
 from companion_fixture import (
     ConfirmedNoSnapshot, Evidence, FixtureAssertion, FixtureAVD, FixtureBoundaryError,
     FixtureObservationBlocked, Journey, PACKAGE,
-    bounds, clickable, owned, require,
+    bounds, clickable, focused_window, owned, require,
     require_state, resource, verified_device,
 )
 
@@ -46,15 +46,6 @@ def editor(root, expected):
     if clickable(node) and node.get("text", "") == expected:
         return node
     return None
-
-
-def focused_window(device):
-    raw = device.shell("dumpsys", "window", "windows")
-    lines = [line.strip() for line in raw.splitlines() if line.lstrip().startswith("mCurrentFocus=")]
-    pattern = (r"mCurrentFocus=Window\{([0-9a-fA-F]+) u0 "
-               + re.escape(PACKAGE) + r"/([A-Za-z0-9_.$]+)\}")
-    match = re.fullmatch(pattern, lines[0]) if len(lines) == 1 else None
-    return match.groups() if match else None
 
 
 class FirstRunAVD(FixtureAVD):

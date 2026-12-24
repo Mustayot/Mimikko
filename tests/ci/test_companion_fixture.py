@@ -4,6 +4,7 @@ from io import BytesIO
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 from PIL import Image
@@ -25,6 +26,24 @@ def xml(*attributes):
 def control(key, top, **attributes):
     return {"resource-id": fixture.PACKAGE + ":id/" + key, "enabled": "true",
             "clickable": "true", "bounds": f"[100,{top}][900,{top + 100}]", **attributes}
+
+
+def settings_group(parent):
+    """Mirror home_services.xml's named slot and companion_settings.xml's rows."""
+    service = ET.SubElement(parent, "node", {"package": fixture.PACKAGE,
+                                           "class": "android.widget.ScrollView",
+                                           "bounds": "[0,0][1080,1920]"})
+    body = ET.SubElement(service, "node", {"package": fixture.PACKAGE,
+                                         "class": "android.widget.LinearLayout",
+                                         "bounds": "[0,0][1080,1920]"})
+    slot = ET.SubElement(body, "node", {"package": fixture.PACKAGE,
+                                       "resource-id": fixture.PACKAGE + ":id/service_role_settings",
+                                       "class": "android.widget.FrameLayout",
+                                       "bounds": "[0,780][1080,1200]"})
+    group = ET.SubElement(slot, "node", {"package": fixture.PACKAGE,
+                                       "class": "android.widget.LinearLayout",
+                                       "bounds": "[0,780][1080,1200]"})
+    return slot, group
 
 
 def frame(*colors):
@@ -120,14 +139,19 @@ class CharacterAVD(AVD):
         if self.cold == 2 and self.reset_settings:
             self.show = self.touch = True
 
-    def ui(self):
+    def ui(self, *, touch_check=False):
         if self.screen == "services":
             switch = {"checkable": "true", "class": "android.widget.CheckBox"}
             settings = [control("companion_show_character", 850, **switch,
                                 checked=str(self.show).lower()),
                         control("companion_touch_character", 1000, **switch,
                                 checked=str(self.touch).lower())]
-            return xml(control("service_fixture_toggle", 100), *settings)
+            root = xml({"resource-id": fixture.PACKAGE + ":id/workspace", "enabled": "true",
+                        "bounds": FIGURE["bounds"]})
+            _, group = settings_group(root[0])
+            group.extend(xml(*settings))
+            root[0].extend(xml(control("service_fixture_toggle", 100)))
+            return root
         if self.screen == "home":
             workspace = {"resource-id": fixture.PACKAGE + ":id/workspace", "enabled": "true",
                          "bounds": FIGURE["bounds"]}
@@ -138,6 +162,8 @@ class CharacterAVD(AVD):
         return super().ui()
 
     def shell(self, *command):
+        if command == ("dumpsys", "window", "windows"):
+            return "mCurrentFocus=Window{a12 u0 " + fixture.PACKAGE + "/com.android.launcher3.Launcher}"
         if (self.wrong_service and self.cold == 1 and self.screen == "home"
                 and command[:2] == ("input", "swipe")):
             # Same package and a stable XML dump, but never the target service page.
@@ -170,6 +196,184 @@ class CharacterAVD(AVD):
                 return self.teal if self.cold == 1 else self.plum
             return self.blank
         return super().run(*args)
+
+
+class TouchCaptureControls(unittest.TestCase):
+    owner = "mCurrentFocus=Window{a12 u0 " + fixture.PACKAGE + "/com.android.launcher3.Launcher}"
+    null = b"ERROR: null root node returned by UiTestAutomationBridge."
+    idle = b"ERROR: could not get idle state."
+
+    def exercise(self, *, step="character-disable-touch", expected="false", trouble=None,
+                 second=False, spent=False):
+        """Drive the real adb adapter; every allowed input is recorded and bounded."""
+        device = fixture.FixtureAVD("emulator-5554")
+        journey = fixture.Journey(device)
+        journey.touch_recapture_used = spent
+        self.dumps, self.reads, self.cleanups, self.inputs = [], [], [], []
+        self.focus_reads = 0
+        prior = "false" if expected == "true" else "true"
+
+        def execute(args, **kwargs):
+            self.assertEqual(args[:3], ["adb", "-s", "emulator-5554"])
+            tail = args[3:]
+            output = err = b""
+            if tail == ["shell", "dumpsys", "window", "windows"]:
+                self.focus_reads += 1
+                owner = self.owner
+                if trouble == "pre-owner" and not self.inputs:
+                    owner = owner.replace("Launcher}", "Other}")
+                if self.focus_reads == 5 and trouble == "changed-before-fresh":
+                    owner = owner.replace("a12", "abc")
+                if self.focus_reads == 6:
+                    if trouble == "changed-after-fresh":
+                        owner = owner.replace("a12", "abc")
+                    if trouble == "foreign-owner":
+                        owner = owner.replace(fixture.PACKAGE, "foreign")
+                    if trouble == "duplicate-focus":
+                        owner += "\n" + owner
+                output = owner.encode()
+            elif tail[:3] == ["shell", "uiautomator", "dump"]:
+                self.dumps.append(tail[3])
+                n = len(self.dumps)
+                if trouble == "pre-null" and n == 1:
+                    err = self.null
+                if n == 2 or (n == 3 and second):
+                    if trouble == "transport-null":
+                        raise fixture.subprocess.CalledProcessError(1, args, stderr=self.null)
+                    if trouble == "timeout":
+                        raise fixture.subprocess.TimeoutExpired(args, 1, stderr=self.null)
+                    err = (self.idle if trouble == "idle" else
+                           b"unexpected status" if trouble == "unknown" else self.null)
+            elif tail[:2] == ["exec-out", "cat"]:
+                self.reads.append(tail[2])
+                n = self.dumps.index(tail[2]) + 1
+                if n == 3 and trouble == "pull":
+                    raise OSError("private-device-output")
+                root = ET.Element("hierarchy", rotation="0")
+                page = ET.SubElement(root, "node", package=fixture.PACKAGE)
+                ws = ET.SubElement(page, "node", **control("workspace", 1), package=fixture.PACKAGE)
+                ws.set("bounds", "[0,0][1080,1920]")
+                slot, group = settings_group(ws)
+                for key, y, value in (("companion_show_character", 850, "true"),
+                                      ("companion_touch_character", 1000, prior if n == 1 else expected)):
+                    attrs = control(key, y, checkable="true", checked=value,
+                                    **{"class": "android.widget.CheckBox", "package": fixture.PACKAGE})
+                    node = ET.SubElement(group, "node", attrs)
+                    if n == 3 and key == "companion_show_character":
+                        if trouble == "changed-show":
+                            node.set("checked", "false")
+                        if trouble == "missing-show":
+                            group.remove(node)
+                    if n == 3 and key == "companion_touch_character":
+                        if trouble == "wrong-touch":
+                            node.set("checked", prior)
+                        elif trouble == "detached":
+                            group.remove(node)
+                            page.append(node)
+                        elif trouble == "duplicate":
+                            group.append(ET.Element("node", attrs))
+                        elif trouble == "foreign-switch":
+                            node.set("package", "foreign")
+                        elif trouble == "disabled":
+                            node.set("enabled", "false")
+                        elif trouble == "wrong-class":
+                            node.set("class", "android.widget.Button")
+                if n == 3 and trouble == "split-page":
+                    other_slot, other = settings_group(ws)
+                    del other_slot.attrib["resource-id"]  # Unnamed sibling page.
+                    touch = group[1]
+                    group.remove(touch)
+                    other.append(touch)
+                if n == 3 and trouble == "edge":
+                    group[0].set("bounds", "[1079,850][1080,950]")
+                    group[1].set("bounds", "[1079,1000][1080,1100]")
+                if n == 3 and trouble == "overlap":
+                    group[1].set("bounds", "[100,900][900,1000]")
+                if n == 3 and trouble == "reverse":
+                    touch = group[1]
+                    group.remove(touch)
+                    group.insert(0, touch)
+                if n == 3 and trouble == "flattened":
+                    ws.extend(list(group))
+                    slot.remove(group)
+                if n == 3 and trouble == "foreign-root":
+                    page.set("package", "foreign")
+                if n == 3 and trouble == "workspace":
+                    ws.set("resource-id", "")
+                if n == 3 and trouble == "outside":
+                    ws.set("bounds", "[0,0][1080,980]")
+                output = b"broken" if n == 3 and trouble == "xml" else ET.tostring(root)
+            elif tail[:3] == ["shell", "rm", "-f"]:
+                self.cleanups.append(tail[3])
+                if trouble == "cleanup" and len(self.cleanups) == 2:
+                    raise OSError("private-device-output")
+            elif tail == ["shell", "input", "tap", "500", "1050"]:
+                self.inputs.append(tuple(tail))
+            else:
+                self.fail("Unexpected device command")
+            return fixture.subprocess.CompletedProcess(args, 0, output, err)
+
+        with patch.object(fixture.subprocess, "run", side_effect=execute):
+            journey.change_touch_setting(step, expected)
+        return journey
+
+    def test_zero_exit_null_recaptures_once_and_never_repeats_either_tap(self):
+        for step, checked in (("character-disable-touch", "false"), ("character-reenable-touch", "true")):
+            with self.subTest(step=step):
+                journey = self.exercise(step=step, expected=checked)
+                self.assertTrue(journey.touch_recapture_used)
+                self.assertEqual(journey.stage, step + "-checked")
+                self.assertEqual(len(set(self.dumps)), 3)
+                self.assertEqual(self.reads, [self.dumps[0], self.dumps[2]])
+                self.assertEqual(self.cleanups, self.dumps)
+                self.assertEqual(len(self.inputs), 1)
+
+    def test_no_recovery_on_failed_transport_or_other_signal(self):
+        for trouble in ("idle", "unknown", "transport-null", "timeout", "cleanup"):
+            with self.subTest(trouble=trouble), self.assertRaises(fixture.FixtureBoundaryError):
+                self.exercise(trouble=trouble)
+            self.assertEqual(len(self.dumps), 2)
+            self.assertEqual(self.reads, self.dumps[:1])
+            self.assertEqual(self.cleanups, self.dumps)
+            self.assertEqual(len(self.inputs), 1)
+        with self.assertRaises(fixture.ConfirmedNoSnapshot):
+            self.exercise(trouble="pre-null")
+        self.assertEqual((len(self.dumps), self.reads, self.inputs), (1, [], []))
+
+    def test_spent_budget_or_second_null_blocks_without_input_replay(self):
+        for second, spent, count in ((False, True, 2), (True, False, 3)):
+            with self.subTest(second=second), self.assertRaises(fixture.ConfirmedNoSnapshot):
+                self.exercise(second=second, spent=spent)
+            self.assertEqual(len(self.dumps), count)
+            self.assertEqual(self.reads, self.dumps[:1])
+            self.assertEqual(self.cleanups, self.dumps)
+            self.assertEqual(len(self.inputs), 1)
+
+    def test_refuses_owner_and_capture_failures(self):
+        for trouble in ("pre-owner", "changed-before-fresh", "changed-after-fresh", "foreign-owner",
+                        "duplicate-focus", "pull", "xml", "foreign-root"):
+            with self.subTest(trouble=trouble), self.assertRaises(fixture.FixtureBoundaryError):
+                self.exercise(trouble=trouble)
+            self.assertEqual(self.cleanups, self.dumps)
+            self.assertEqual(len(self.inputs), int(trouble != "pre-owner"))
+
+    def test_refuses_wrong_page_row_or_independent_setting(self):
+        for trouble in ("changed-show", "missing-show", "wrong-touch", "workspace", "outside",
+                        "duplicate", "foreign-switch", "disabled", "wrong-class"):
+            with self.subTest(trouble=trouble), self.assertRaises(
+                    (fixture.FixtureBoundaryError, fixture.FixtureAssertion)):
+                self.exercise(trouble=trouble)
+            self.assertEqual(len(self.dumps), 3)
+            self.assertEqual(len(self.inputs), 1)
+
+
+    def test_refuses_split_page_edge_overlap_and_detached_controls(self):
+        for trouble in ("split-page", "edge", "overlap", "reverse", "flattened", "detached"):
+            with self.subTest(trouble=trouble), self.assertRaises(fixture.FixtureEvidenceError) as error:
+                self.exercise(trouble=trouble)
+            self.assertIs(error.exception.evidence, fixture.Evidence.FOREGROUND)
+            self.assertEqual(len(self.dumps), 3)
+            self.assertEqual(len(self.inputs), 1)
 
 
 class FixtureControls(unittest.TestCase):

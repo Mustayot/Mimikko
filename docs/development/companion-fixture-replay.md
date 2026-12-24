@@ -22,6 +22,18 @@ accessible Finch view and its rendered, source-authored color. No screenshots,
 UI dumps, logs or APKs are uploaded. Only fixed outcome or blocker stages are
 reported.
 
+At the disable-touch and re-enable-touch checks, the verifier pins the focused
+Launcher window and proves both visible, ordered, nonoverlapping checkboxes as
+siblings in the named Services settings slot inside Workspace. Both rows must
+span the horizontal swipe anchors; the grid and developer toggle need not be
+visible. The [Android 9 verbose dump](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-9.0.0_r61/cmds/uiautomator/cmds/uiautomator/src/com/android/commands/uiautomator/DumpCommand.java#L61-L80)
+[includes non-important views](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-9.0.0_r61/cmds/uiautomator/library/testrunner-src/com/android/uiautomator/core/UiAutomationShellWrapper.java#L73-L79),
+so a tree missing the settings ancestry is not accepted.
+Only a successful dump command that explicitly reports a null root *after* the
+tap can spend a single fresh read per companion journey. The failed capture is
+discarded and cleaned first. The same window, unchanged visibility setting and
+requested touch setting must be observed without repeating any input.
+
 A green result covers appearance change, return and persistence for the existing
 synthetic fixture only. It does not verify tap audio, lip sync, gesture
 interception, renderer preparation, original variant behavior, official timing

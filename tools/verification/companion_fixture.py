@@ -149,22 +149,37 @@ def dump_diagnostic(stderr):
     }.get(stderr.strip()) if isinstance(stderr, bytes) else None
 
 
+def focused_window(device):
+    raw = device.shell("dumpsys", "window", "windows")
+    lines = [line.strip() for line in raw.splitlines() if line.lstrip().startswith("mCurrentFocus=")]
+    pattern = (r"mCurrentFocus=Window\{([0-9a-fA-F]+) u0 "
+               + re.escape(PACKAGE) + r"/([A-Za-z0-9_.$]+)\}")
+    match = re.fullmatch(pattern, lines[0]) if len(lines) == 1 else None
+    return match.groups() if match else None
+
+
 class FixtureAVD(Emulator):
-    def dump(self, remote):
+    def dump(self, remote, *, touch_check=False):
         # Same serial, command, stream capture and deadline as Emulator.run; retain stderr here only.
         try:
             result = subprocess.run(["adb", "-s", self.serial, "shell", "uiautomator", "dump", remote],
                                     capture_output=True, stdin=subprocess.DEVNULL, timeout=60, check=True)
             result.stdout.decode()
-            return dump_diagnostic(result.stderr)
+            issue = dump_diagnostic(result.stderr)
+            if touch_check and issue is not None:
+                # Never pull XML from an explicitly unsuccessful observation.
+                raise ConfirmedNoSnapshot(issue)
+            if touch_check and result.stderr.strip():
+                raise FixtureEvidenceError(Evidence.DUMP)
+            return issue
         except ADB_ERRORS as error:
             raise FixtureEvidenceError(dump_diagnostic(getattr(error, "stderr", None))
                                        or Evidence.DUMP) from None
 
-    def ui(self):
+    def ui(self, *, touch_check=False):
         remote = "/data/local/tmp/mimikko-fixture-" + str(time.time_ns()) + ".xml"
         try:
-            dump_issue = self.dump(remote)
+            dump_issue = self.dump(remote, touch_check=True) if touch_check else self.dump(remote)
             xml = observe(dump_issue or Evidence.PULL, self.run, "exec-out", "cat", remote)
             try:
                 root = ET.fromstring(xml)
@@ -192,6 +207,7 @@ class Journey:
     def __init__(self, device):
         self.device = device
         self.stage = "launch"
+        self.touch_recapture_used = False
 
     def wait_for(self, query, attempts=5, blocked=False):
         for _ in range(attempts):
@@ -356,6 +372,90 @@ class Journey:
         self.wait_for(lambda root: True if self.character_switch(resource(root, key), expected)
                       else None)
 
+    @classmethod
+    def touch_settings_pair(cls, root):
+        # Services can be scrolled past its grid or developer toggle. Require its
+        # named native settings slot and one direct sibling pair instead.
+        workspace = resource(root, "workspace")
+        slot = resource(root, "service_role_settings")
+        show = resource(root, "companion_show_character")
+        touch = resource(root, "companion_touch_character")
+        if (cls.offline_button(root) is not None or workspace is None
+                or workspace.get("enabled") != "true" or slot is None
+                or slot.get("class") != "android.widget.FrameLayout"
+                or not any(node is slot for node in workspace.iter("node"))
+                or not cls.character_switch(show) or not cls.character_switch(touch)):
+            raise FixtureEvidenceError(Evidence.FOREGROUND)
+
+        # API 28's uncompressed dump includes visible non-important layout
+        # ancestors. Do not infer shared ownership from flattened controls.
+        owners = [group for group in slot if group.tag == "node"
+                  and group.get("package") == PACKAGE
+                  and group.get("class") == "android.widget.LinearLayout"
+                  and show in group and touch in group]
+        if len(owners) != 1:
+            raise FixtureEvidenceError(Evidence.FOREGROUND)
+        group = owners[0]
+        if list(group).index(show) >= list(group).index(touch):
+            raise FixtureEvidenceError(Evidence.FOREGROUND)
+
+        def inside(outer, inner):
+            ol, ot, oright, ob = outer
+            il, it, ir, ib = inner
+            return ol <= il < ir <= oright and ot <= it < ib <= ob
+
+        region = bounds(group)
+        slot_bounds = bounds(slot)
+        show_bounds, touch_bounds = bounds(show), bounds(touch)
+        if (not inside(bounds(workspace), slot_bounds) or not inside(slot_bounds, region)
+                or not all(inside(region, row) and row[0] <= 180 < 880 < row[2]
+                           for row in (show_bounds, touch_bounds))
+                or show_bounds[3] > touch_bounds[1]):
+            # Both match_parent rows must expose the two existing swipe x anchors;
+            # a clipped edge preview or overlapping rows cannot prove Services.
+            raise FixtureEvidenceError(Evidence.FOREGROUND)
+        return show, touch
+
+    def change_touch_setting(self, step, expected):
+        """Only the two Services touch-row observations may reacquire one null root."""
+        self.stage = step + "-click"
+        owner = focused_window(self.device)
+        if owner is None or owner[1] != "com.android.launcher3.Launcher":
+            raise FixtureEvidenceError(Evidence.FOREGROUND)
+
+        def same_window():
+            if focused_window(self.device) != owner:
+                raise FixtureEvidenceError(Evidence.FOREGROUND)
+
+        def read_pair():
+            same_window()
+            root = self.device.ui(touch_check=True)
+            same_window()
+            return self.touch_settings_pair(root)
+
+        # Tie a fresh actionable row and the input to the same pre-tap owner.
+        show, touch = read_pair()
+        require_state(self.character_switch(show, "true") and touch.get("checked") != expected,
+                      "Unexpected character settings before touch change")
+        self.tap(touch)
+        self.stage = step + "-checked"
+        for attempt in range(5):
+            recovered = False
+            try:
+                show, touch = read_pair()
+            except ConfirmedNoSnapshot as error:
+                if error.evidence is not Evidence.NULL_ROOT or self.touch_recapture_used:
+                    raise
+                self.touch_recapture_used = True
+                recovered = True
+                show, touch = read_pair()  # Independent path and evidence; no input.
+            require_state(self.character_switch(show, "true"), "Touch change also hid character")
+            if self.character_switch(touch, expected):
+                return
+            if recovered or attempt == 4:
+                raise FixtureAssertion("Expected touch setting not observed")
+            self.device.pause()
+
     def return_to_figure_page(self, step):
         self.stage = step + "-return-origin-service"
         self.wait_for(self.service_page, blocked=True)
@@ -415,7 +515,7 @@ class Journey:
         self.stage = step + "-defaults"
         require_state(self.character_switch(show, "true") and self.character_switch(touch, "true"),
                       "Expected independent character defaults on")
-        self.change_character_setting(step, "companion_touch_character", touch, "false")
+        self.change_touch_setting(step, "false")
         self.return_to_figure_page(step)
         self.stage = step + "-visible"
         self.verify_color(TEAL)
@@ -456,8 +556,8 @@ class Journey:
                       "Showing character should not also re-enable touch")
 
         step = "character-reenable-touch"
-        _, touch = self.open_character_settings(step)
-        self.change_character_setting(step, "companion_touch_character", touch, "true")
+        self.open_character_settings(step)
+        self.change_touch_setting(step, "true")
         self.return_to_figure_page(step)
         self.stage = step + "-visible"
         self.verify_color(TEAL)

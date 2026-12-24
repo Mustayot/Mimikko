@@ -8,7 +8,8 @@ import sys
 from xml.etree import ElementTree as ET
 
 from companion_fixture import (
-    FixtureAssertion, FixtureBoundaryError, FixtureObservationBlocked, Journey, PACKAGE,
+    ConfirmedNoSnapshot, Evidence, FixtureAssertion, FixtureAVD, FixtureBoundaryError,
+    FixtureObservationBlocked, Journey, PACKAGE,
     bounds, clickable, owned, require,
     require_state, resource, verified_device,
 )
@@ -47,14 +48,54 @@ def editor(root, expected):
     return None
 
 
+def focused_window(device):
+    raw = device.shell("dumpsys", "window", "windows")
+    lines = [line.strip() for line in raw.splitlines() if line.lstrip().startswith("mCurrentFocus=")]
+    pattern = (r"mCurrentFocus=Window\{([0-9a-fA-F]+) u0 "
+               + re.escape(PACKAGE) + r"/([A-Za-z0-9_.$]+)\}")
+    match = re.fullmatch(pattern, lines[0]) if len(lines) == 1 else None
+    return match.groups() if match else None
+
+
+class FirstRunAVD(FixtureAVD):
+    # One fresh capture for the entire journey; no input, pause, or relaunch.
+    recovered_snapshot = False
+
+    def dump(self, remote):
+        signal = super().dump(remote)
+        if signal in (Evidence.IDLE_TIMEOUT, Evidence.NULL_ROOT):
+            raise ConfirmedNoSnapshot(signal)
+        return signal
+
+    def ui(self):
+        try:
+            return super().ui()
+        except ConfirmedNoSnapshot:
+            if self.recovered_snapshot:
+                raise
+            self.recovered_snapshot = True
+        owner = focused_window(self)
+        # SetupActivity dispatches to native Launcher; only Launcher owns the
+        # guide, offline preparation, Workspace and its ordinary Services page.
+        if not owner or owner[1] != "com.android.launcher3.Launcher":
+            raise FixtureObservationBlocked("capture-window-owner")
+        root = super().ui()
+        if focused_window(self) != owner:
+            raise FixtureObservationBlocked("capture-window-owner")
+        return root
+
+
 def evidence_failure(error):
     """Never surface raw device output or arbitrary exception text in hosted logs."""
+    if isinstance(error, ConfirmedNoSnapshot):
+        return {Evidence.IDLE_TIMEOUT: "uiautomator-idle", Evidence.NULL_ROOT: "uiautomator-null-root"}.get(
+            error.evidence, "uiautomator-dump")
     # Keep fixed observation phases distinct from the general foreground boundary.
     if isinstance(error, FixtureObservationBlocked):
         phase = error.phase
         return phase if phase in (
             "uiautomator-dump", "uiautomator-pull", "uiautomator-xml",
-            "uiautomator-cleanup", "target-foreground", "name-input-owner",
+            "uiautomator-cleanup", "target-foreground", "capture-window-owner", "name-input-owner",
             "name-ime-state", "name-ime-settle", "name-ime-dismiss",
         ) else "ui-observation"
     if isinstance(error, FixtureBoundaryError):
@@ -120,14 +161,10 @@ class FirstRun:
     def name_window(self):
         # API 28. Do not log window titles. Pin the *same* focused candidate window,
         # not just a resumed activity that may have an unrelated overlay above it.
-        raw = self.device.shell("dumpsys", "window", "windows")
-        lines = [line.strip() for line in raw.splitlines() if line.lstrip().startswith("mCurrentFocus=")]
-        pattern = (r"mCurrentFocus=Window\{([0-9a-fA-F]+) u0 "
-                   + re.escape(PACKAGE) + r"/([A-Za-z0-9_.$]+)\}")
-        match = re.fullmatch(pattern, lines[0]) if len(lines) == 1 else None
-        if not match:
+        owner = focused_window(self.device)
+        if not owner:
             raise FixtureObservationBlocked("name-input-owner")
-        return match.groups()
+        return owner
 
     def keyboard_state(self):
         dump = self.device.shell("dumpsys", "input_method")
@@ -327,7 +364,7 @@ def main():
     parser.add_argument("--apk", type=Path, required=True)
     args = parser.parse_args()
     try:
-        journey = FirstRun(verified_device(args.serial, args.apk))
+        journey = FirstRun(verified_device(args.serial, args.apk, FirstRunAVD))
     except Exception:
         print("BLOCKED candidate-only first-run at isolate-and-verify", file=sys.stderr)
         return 2

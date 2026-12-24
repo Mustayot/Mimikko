@@ -5,6 +5,7 @@ from io import StringIO
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -174,6 +175,88 @@ class Fixture:
                     "\n  mImeWindowVis=" + ("Active|Visible" if self.keyboard else "Active") + "\n")
         else:
             raise AssertionError("Unexpected shell input")
+
+
+class CaptureControls(unittest.TestCase):
+    target = "mCurrentFocus=Window{a12 u0 " + f.PACKAGE + "/com.android.launcher3.Launcher}"
+    idle = b"ERROR: could not get idle state."
+    null = b"ERROR: null root node returned by UiTestAutomationBridge."
+
+    def capture(self, dumps, windows=(), *, cleanup=True, foreign=False):
+        device = f.FirstRunAVD("emulator-5554")
+        remaining = iter(windows)
+        paths, reads, removed = [], [], []
+        self.operations = (paths, reads, removed)
+
+        def execute(args, **kwargs):
+            self.assertEqual(args[:3], ["adb", "-s", "emulator-5554"])
+            tail = args[3:]
+            output = err = b""
+            if tail[:3] == ["shell", "uiautomator", "dump"]:
+                paths.append(tail[3])
+                status, err = dumps[len(paths) - 1]
+                if status:
+                    raise f.subprocess.CalledProcessError(status, args, stderr=err)
+            elif tail[:2] == ["exec-out", "cat"]:
+                reads.append(tail[2])
+                # Even a failed capture would return convincing, owned XML if read.
+                package = "other" if foreign else f.PACKAGE
+                serial = paths.index(tail[2])
+                output = f'<hierarchy rotation="0"><node package="{package}" text="{serial}"/></hierarchy>'.encode()
+            elif tail[:3] == ["shell", "rm", "-f"]:
+                removed.append(tail[3])
+                if not cleanup:
+                    raise OSError("private cleanup")
+            elif tail == ["shell", "dumpsys", "window", "windows"]:
+                output = next(remaining).encode()
+            else:
+                self.fail("Unexpected input or command")
+            return f.subprocess.CompletedProcess(args, 0, output, err)
+
+        with patch.object(f.subprocess, "run", side_effect=execute):
+            return device, device.ui()
+
+    def test_recaptures_only_the_fresh_coherent_window(self):
+        for signal in (self.idle, self.null):
+            with self.subTest(signal=signal):
+                device, root = self.capture([(0, signal), (0, b"")], (self.target, self.target))
+                paths, reads, removed = self.operations
+                self.assertEqual(2, len(set(paths)))
+                self.assertEqual([paths[1]], reads)
+                self.assertEqual(paths, removed)
+                self.assertEqual("1", root[0].get("text"))
+                self.assertTrue(device.recovered_snapshot)
+                with patch.object(f.FixtureAVD, "dump", return_value=f.Evidence.NULL_ROOT), patch.object(
+                        device, "shell", return_value="") as shell:
+                    with self.assertRaises(f.ConfirmedNoSnapshot):
+                        device.ui()
+                    self.assertEqual(["rm"], [call.args[0] for call in shell.call_args_list])
+
+    def test_capture_refuses_changed_foreign_or_ambiguous_window(self):
+        for owner in (self.target.replace("a12", "a13"), self.target + "\n" + self.target,
+                      self.target.replace("u0", "u10"), self.target.replace("Launcher}", "Other}")):
+            with self.subTest(owner=owner), self.assertRaises(f.FixtureObservationBlocked) as err:
+                self.capture([(0, self.idle), (0, b"")], (self.target, owner))
+            self.assertEqual("capture-window-owner", f.evidence_failure(err.exception))
+        with self.assertRaises(f.FixtureObservationBlocked) as err:
+            self.capture([(0, self.null)], ("mCurrentFocus=null",))
+        self.assertEqual("capture-window-owner", f.evidence_failure(err.exception))
+        self.assertEqual([], self.operations[1])
+
+    def test_recovery_does_not_relax_transport_cleanup_or_foreground(self):
+        for dumps, windows, cleanup, foreign, label, count, reads in (
+                ([(1, self.null)], (), True, False, "uiautomator-dump", 1, 0),
+                ([(9, b"private")], (), True, False, "uiautomator-dump", 1, 0),
+                ([(0, self.idle)], (), False, False, "uiautomator-cleanup", 1, 0),
+                ([(0, self.null), (0, self.idle)], (self.target,), True, False, "uiautomator-idle", 2, 0),
+                ([(0, self.idle), (0, self.null)], (self.target,), True, False, "uiautomator-null-root", 2, 0),
+                ([(0, self.idle), (0, b"")], (self.target,), True, True, "target-foreground", 2, 1)):
+            with self.subTest(label=label), self.assertRaises(f.FixtureObservationBlocked) as err:
+                self.capture(dumps, windows, cleanup=cleanup, foreign=foreign)
+            self.assertEqual(label, f.evidence_failure(err.exception))
+            self.assertEqual(count, len(self.operations[0]))
+            self.assertEqual(reads, len(self.operations[1]))
+            self.assertNotIn("private", str(err.exception))
 
 
 class FirstRunFixtureTest(unittest.TestCase):

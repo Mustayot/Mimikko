@@ -127,6 +127,10 @@ class FixtureEvidenceError(FixtureObservationBlocked):
         self.evidence = evidence
 
 
+class ConfirmedNoSnapshot(FixtureEvidenceError):
+    """The command completed, but Android explicitly reported no usable snapshot."""
+
+
 ADB_ERRORS = (OSError, subprocess.SubprocessError, UnicodeError)
 
 
@@ -166,12 +170,13 @@ class FixtureAVD(Emulator):
                 root = ET.fromstring(xml)
             except (ET.ParseError, LookupError, ValueError):
                 raise FixtureEvidenceError(dump_issue or Evidence.XML) from None
-        except Exception:
-            # Preserve the original observation failure if cleanup also fails.
+        except Exception as primary:
+            # Never recover an explicitly empty capture unless its cleanup succeeded.
             try:
                 observe(Evidence.CLEANUP, self.shell, "rm", "-f", remote)
             except FixtureEvidenceError:
-                pass
+                if isinstance(primary, ConfirmedNoSnapshot):
+                    raise
             raise
         observe(Evidence.CLEANUP, self.shell, "rm", "-f", remote)
         if not (root.tag == "hierarchy" and root.get("rotation") == "0"
@@ -479,13 +484,13 @@ class Journey:
         return None
 
 
-def verified_device(serial, apk):
+def verified_device(serial, apk, device_class=FixtureAVD):
     """Verify the one candidate APK on the existing isolated device profile."""
     links = subprocess.run(["ip", "-o", "link", "show"], capture_output=True, check=True,
                            timeout=4).stdout.splitlines()
     require(len(links) == 1 and re.match(rb"^\d+: lo:", links[0]),
             "Isolated loopback-only namespace required")
-    device = FixtureAVD(serial)
+    device = device_class(serial)
     device.profile()
     require(device.shell("settings", "get", "global", "airplane_mode_on") == "1",
             "Guest airplane mode required")

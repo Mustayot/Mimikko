@@ -50,6 +50,7 @@ jobs:
           # Reject new local source media roots rather than calling APK suffixes a content review.
           test -z "$(git ls-files app/src/main/res | grep -v '\.xml$' || :)"
           test "$(git ls-files app/src/main/assets)" = app/src/main/assets/protobuf-NOTICE
+          git archive HEAD -- archived/decoded/assets/china_cities.db | tar -x
           sdk="$ANDROID_HOME"
           "$sdk/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0' >/dev/null
           build=/opt/mimikko-candidate

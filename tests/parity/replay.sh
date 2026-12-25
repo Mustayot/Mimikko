@@ -40,7 +40,7 @@ fi
 
 base="$work/base-source"
 mkdir "$base"
-git archive HEAD^1 -- app gradle gradlew gradlew.bat settings.gradle gradle.properties \
+git archive HEAD^1 -- archived/decoded/assets/china_cities.db app gradle gradlew gradlew.bat settings.gradle gradle.properties \
     tools/build tools/verification tests/device experiments/launcher3 experiments/gradle-recovery/scripts | tar -x -C "$base"
 sdkmanager "platforms;android-35" "build-tools;35.0.0" > "$work/build-sdk.log"
 df -h --output=avail "$work" 2>/dev/null || true

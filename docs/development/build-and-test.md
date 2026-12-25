@@ -199,7 +199,9 @@ separately retiring superseded credentials. Never put values into workflow input
 The one-shot job builds an ordinary APK once in a separate unprivileged process group: no local
 profiles, private inputs, or external attachments. Checked-in candidate resources for this route must
 be XML only, with only the protobuf notice in ordinary assets; external Launcher3 source and Maven
-dependencies follow the existing verification pins. The only allowed APK raw input is the pinned
+dependencies follow the existing verification pins. The two generated CityPicker assets are admitted
+only at their exact reviewed paths, lengths and SHA-256 hashes: the 5,812-byte offline
+weather index projection and its separate Apache-2.0 attribution. No raw DB is eligible. The only allowed APK raw input is the pinned
 Launcher3 `res/raw/downgrade_schema.json` at its exact packaged path and digest. Every other raw
 resource and changed schema bytes remain blocked. A shape failure reports a fixed category, never
 a ZIP entry name or bytes. The package audit checks the ordinary shape and

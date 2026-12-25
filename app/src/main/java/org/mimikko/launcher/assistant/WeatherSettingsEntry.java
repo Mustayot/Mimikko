@@ -98,7 +98,7 @@ final class WeatherSettingsEntry implements View.OnAttachStateChangeListener {
         Context app = home.getApplicationContext();
         Handler main = new Handler(Looper.getMainLooper());
         INDEX_LOADER.execute(() -> {
-            WeatherCityIndex resolved = WeatherCityAsset.load(app);
+            WeatherCityIndex resolved = WeatherCityAsset.loadWeather(app);
             main.post(() -> applyIndex(resolved));
         });
     }

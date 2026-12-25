@@ -86,6 +86,8 @@ jobs:
             tools/verification
             experiments/launcher3
             experiments/gradle-recovery/scripts
+      - name: Materialize only the pinned city database from this revision
+        run: git archive HEAD -- archived/decoded/assets/china_cities.db | tar -x
       - name: Prepare the verified nano compiler
         run: python3 -B tools/build/ci_compiler.py
       - name: Build, unit-test and lint the standalone debug target
@@ -143,6 +145,8 @@ jobs:
             experiments/launcher3
             experiments/gradle-recovery/scripts
             upstream
+      - name: Materialize only the pinned city database from this revision
+        run: git archive HEAD -- archived/decoded/assets/china_cities.db | tar -x
       - name: Prepare the verified nano compiler
         run: python3 -B tools/build/ci_compiler.py
       - name: Provision an x86 emulator and sample official 2.7.6 offline

@@ -4,6 +4,7 @@ from io import BytesIO
 from pathlib import Path
 import sys
 import unittest
+from unittest import mock
 from xml.etree import ElementTree as ET
 
 from PIL import Image
@@ -46,6 +47,9 @@ class AVD:
         self.ambiguous = ambiguous
         self.events = []
         self.guide_label = fixture.SKIP.upper() if capitalize else fixture.SKIP
+
+    def focus(self):
+        return None
 
     def act(self, package, action):
         assert package == fixture.PACKAGE
@@ -295,6 +299,182 @@ class FixtureControls(unittest.TestCase):
                 FailedDevice(phase).ui()
             self.assertEqual(error.exception.phase, phase)
             self.assertEqual(str(error.exception), phase)
+
+    def test_activity_identity_changes_with_window_app_token_record_or_task(self):
+        component = fixture.LAUNCHER_COMPONENT
+        def sample(window="aa", token="bb", record="cc", task="11"):
+            return (f"  mCurrentFocus=Window{{{window} u0 {component}}}\n"
+                    f"  mFocusedApp=AppWindowToken{{{token} token=Token{{dd ActivityRecord{{{record} u0 "
+                    f"{component} t{task}}}}}}}")
+        identity = fixture.focused_activity(sample())
+        self.assertEqual(identity, ("aa", "bb", "cc", "11"))
+        for k in ("window", "token", "record", "task"):
+            self.assertNotEqual(identity, fixture.focused_activity(sample(**{k: "99"})))
+        self.assertIsNone(fixture.focused_activity(sample() + "\n" + sample()))
+        self.assertIsNone(fixture.focused_activity(sample().replace(component, "other/app")))
+
+    def test_only_zero_exit_exact_null_and_cleaned_file_can_be_reacquired(self):
+        marker = b"ERROR: null root node returned by UiTestAutomationBridge."
+        dev = fixture.FixtureAVD("emulator-5554")
+        import subprocess
+        for code, stderr, cleanup, recoverable in (
+                (0, marker, True, True), (1, marker, True, False),
+                (0, marker, False, False), (0, b"another failure", True, False)):
+            with self.subTest(code=code, cleanup=cleanup, stderr=stderr):
+                def run(*args, **kwargs):
+                    if code:
+                        raise subprocess.CalledProcessError(code, "adb", stderr=stderr)
+                    return subprocess.CompletedProcess(args, code, b"", stderr)
+                with mock.patch.object(fixture.subprocess, "run", side_effect=run), \
+                     mock.patch.object(dev, "run", side_effect=OSError), \
+                     mock.patch.object(dev, "shell", side_effect=None if cleanup else OSError) as clean:
+                    with self.assertRaises(fixture.FixtureEvidenceError) as err:
+                        dev.ui(confirming_teal=True)
+                    self.assertEqual(isinstance(err.exception, fixture.TealNullRoot), recoverable)
+                    clean.assert_called_once()
+
+    def test_normal_fresh_xml_keeps_baseline_stderr_policy_but_recovery_is_strict(self):
+        dev = fixture.FixtureAVD("emulator-5554")
+        warning = b"unrecognized utility warning"
+        result = fixture.subprocess.CompletedProcess(["adb"], 0, b"", warning)
+        valid = b'<hierarchy rotation="0"><node package="org.mimikko.launcher"/></hierarchy>'
+        foreign = valid.replace(b"org.mimikko.launcher", b"other.app")
+        with mock.patch.object(fixture.subprocess, "run", return_value=result), \
+             mock.patch.object(dev, "shell", return_value=b""):
+            with mock.patch.object(dev, "run", return_value=valid) as pull:
+                self.assertEqual(dev.ui(confirming_teal=True).tag, "hierarchy")
+                pull.assert_called_once()
+                pull.reset_mock()
+                with self.assertRaises(fixture.FixtureEvidenceError) as err:
+                    dev.ui(recovery_read=True)
+                self.assertEqual(err.exception.evidence, fixture.Evidence.DUMP)
+                self.assertNotIsInstance(err.exception, fixture.TealNullRoot)
+                pull.assert_not_called()
+            for invalid in (b"", b"not XML", foreign):
+                with self.subTest(invalid=invalid), mock.patch.object(dev, "run", return_value=invalid):
+                    with self.assertRaises(fixture.FixtureEvidenceError) as err:
+                        dev.ui(confirming_teal=True)
+                    self.assertNotIsInstance(err.exception, fixture.TealNullRoot)
+
+    def test_missing_or_changed_focus_proof_never_overrules_ordinary_xml_or_allows_retry(self):
+        class Probe(AVD):
+            def __init__(self, unavailable_at, sample, null_root):
+                super().__init__()
+                self.unavailable_at = unavailable_at
+                self.sample = sample
+                self.null_root = null_root
+                self.probes = 0
+                self.confirmations = []
+
+            def focus(self):
+                self.probes += 1
+                return self.sample if self.probes == self.unavailable_at else ("a", "b", "c", "1")
+
+            def ui(self, *, confirming_teal=False, recovery_read=False):
+                root = super().ui()
+                if self.screen != "options":
+                    return root
+                slot = ET.SubElement(root, "node",
+                                     {"package": fixture.PACKAGE, **control("service_role_fixture", 0),
+                                      "class": "android.widget.FrameLayout"})
+                for node in list(root)[:-1]:
+                    root.remove(node)
+                    slot.append(node)
+                fixture.resource(root, "bird_teal").set("class", "android.widget.CheckBox")
+                if self.checked and not self.confirmations:
+                    self.confirmations.append((confirming_teal, recovery_read))
+                    if self.null_root:
+                        marker = fixture.TealNullRoot if confirming_teal else fixture.FixtureEvidenceError
+                        raise marker(fixture.Evidence.NULL_ROOT)
+                elif self.checked and (confirming_teal or recovery_read):
+                    self.confirmations.append((confirming_teal, recovery_read))
+                return root
+
+        # Proof absent before locating, immediately before tapping, or before
+        # the first post-tap read. Also test a positively different Launcher token.
+        for attempt, sample in ((1, None), (2, None), (3, None), (2, ("x", "b", "c", "1"))):
+            for null in (False, True):
+                with self.subTest(probe=attempt, sample=sample, null=null):
+                    device = Probe(attempt, sample, null)
+                    if null:
+                        with self.assertRaises(fixture.FixtureEvidenceError) as err:
+                            fixture.Journey(device).replay_appearance()
+                        self.assertEqual(err.exception.evidence, fixture.Evidence.NULL_ROOT)
+                        self.assertNotIn("return", device.events)
+                    else:
+                        fixture.Journey(device).replay_appearance()
+                        self.assertIn("cold", device.events)
+                    self.assertEqual(device.confirmations, [(False, False)])
+                    self.assertEqual(device.events.count("choose-teal"), 1)
+
+    def test_teal_reacquisition_is_owned_read_only_and_bounded(self):
+        class Probe(AVD):
+            def __init__(self, mode):
+                super().__init__()
+                self.mode = mode
+                self.reads = 0
+                self.owner = ("a", "b", "c", "1")
+
+            def focus(self):
+                return self.owner
+
+            def ui(self, *, confirming_teal=False, recovery_read=False):
+                root = super().ui()
+                if self.screen != "options":
+                    return root
+                slot = ET.SubElement(root, "node",
+                                     {"package": fixture.PACKAGE, **control("service_role_fixture", 0),
+                                      "class": "android.widget.FrameLayout"})
+                for node in list(root)[:-1]:
+                    root.remove(node)
+                    slot.append(node)
+                node = fixture.resource(root, "bird_teal")
+                node.set("class", "android.widget.CheckBox")
+                if confirming_teal or recovery_read:
+                    self.reads += 1
+                    if self.mode in ("saving", "save-stuck"):
+                        assert node.get("checked") == "true"
+                        if self.mode == "save-stuck" or self.reads == 1:
+                            node.set("enabled", "false")
+                        return root
+                    if self.reads == 1:
+                        if self.mode == "changed":
+                            self.owner = ("b", "b", "c", "1")
+                        if self.mode == "lost-proof":
+                            self.owner = None
+                        if self.mode in ("cleanup", "nonzero"):
+                            raise fixture.FixtureEvidenceError(fixture.Evidence.CLEANUP
+                                if self.mode == "cleanup" else fixture.Evidence.NULL_ROOT)
+                        raise fixture.TealNullRoot(fixture.Evidence.NULL_ROOT)
+                    if self.mode == "second-null":
+                        raise fixture.TealNullRoot(fixture.Evidence.NULL_ROOT)
+                    if self.mode == "wrong-page":
+                        root.remove(slot)
+                    if self.mode == "unchecked":
+                        node.set("checked", "false")
+                    if self.mode == "disabled":
+                        node.set("enabled", "false")
+                    if self.mode == "wrong-slot":
+                        slot.set("class", "android.widget.LinearLayout")
+                    if self.mode == "changed-after":
+                        self.owner = None
+                return root
+
+        for mode, reads in (("ok", 2), ("saving", 2), ("save-stuck", 5),
+                            ("changed", 1), ("lost-proof", 1), ("changed-after", 2), ("nonzero", 1),
+                            ("cleanup", 1), ("second-null", 2), ("wrong-page", 2),
+                            ("wrong-slot", 2), ("unchecked", 2), ("disabled", 2)):
+            with self.subTest(mode=mode):
+                device = Probe(mode)
+                if mode in ("ok", "saving"):
+                    fixture.Journey(device).replay_appearance()
+                    self.assertIn("cold", device.events)
+                else:
+                    with self.assertRaises((fixture.FixtureAssertion, fixture.FixtureEvidenceError)):
+                        fixture.Journey(device).replay_appearance()
+                    self.assertNotIn("return", device.events)
+                self.assertEqual(device.reads, reads)
+                self.assertEqual(device.events.count("choose-teal"), 1)
 
     def test_requires_render_before_after_return_and_after_cold(self):
         avd = AVD()

@@ -18,11 +18,19 @@ spec.loader.exec_module(smoke)
 SCHEMA_FIXTURE = b"s" * smoke.SCHEMA_SIZE
 
 
-def package(*extra, schema=SCHEMA_FIXTURE):
+CITY_FIXTURE = b"synthetic city test"
+NOTICE_FIXTURE = b"synthetic notice test"
+
+
+def package(*extra, schema=SCHEMA_FIXTURE, city=CITY_FIXTURE, notice=NOTICE_FIXTURE):
     out = io.BytesIO()
     with ZipFile(out, "w") as archive:
         for item in sorted(smoke.NOTICES | {"classes.dex", "AndroidManifest.xml", "resources.arsc", *extra}):
             archive.writestr(item, b"unit-test only")
+        if city is not None:
+            archive.writestr("assets/weather-cities.tsv", city)
+        if notice is not None:
+            archive.writestr("assets/CityPicker-NOTICE", notice)
         if schema is not None:
             archive.writestr(smoke.SCHEMA, schema)
     return out.getvalue()
@@ -82,6 +90,12 @@ class Controls(unittest.TestCase):
     def setUp(self):
         # Keep the digest gate enabled with synthetic bytes; only a built APK verifies production packaging.
         digest = patch.object(smoke, "SCHEMA_SHA256", hashlib.sha256(SCHEMA_FIXTURE).hexdigest())
+        city_members = patch.object(smoke, "CITY_MEMBERS", {
+            "assets/weather-cities.tsv": (len(CITY_FIXTURE), hashlib.sha256(CITY_FIXTURE).hexdigest()),
+            "assets/CityPicker-NOTICE": (len(NOTICE_FIXTURE), hashlib.sha256(NOTICE_FIXTURE).hexdigest()),
+        })
+        city_members.start()
+        self.addCleanup(city_members.stop)
         digest.start()
         self.addCleanup(digest.stop)
 
@@ -116,6 +130,11 @@ class Controls(unittest.TestCase):
 
     def test_schema_exact_name_and_bytes(self):
         for archive, label in [
+            (package(city=None), "assets"),
+            (package(notice=None), "assets"),
+            (package(city=CITY_FIXTURE + b"x"), "city-member-digest"),
+            (package(notice=b"x" * len(NOTICE_FIXTURE)), "city-member-digest"),
+            (package("assets/china_cities.db"), "assets"),
             (package(smoke.SCHEMA.replace("raw/", "raw-v4/"), schema=None), "launcher-schema-missing"),
             (package(schema=b"x" * smoke.SCHEMA_SIZE), "launcher-schema-digest"),
             (package(schema=SCHEMA_FIXTURE + b"x"), "launcher-schema-digest"),

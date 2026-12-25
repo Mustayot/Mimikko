@@ -16,6 +16,7 @@ import android.os.UserHandle;
 import android.os.UserManager;
 
 import com.android.launcher3.DesktopSnapshot.Spot;
+import com.android.launcher3.DesktopSnapshot.Options;
 import com.android.launcher3.LauncherSettings.WorkspaceScreens;
 import com.android.launcher3.WorkspaceGrid.Item;
 
@@ -78,6 +79,161 @@ public final class DesktopStore {
         }
         db = helper.getWritableDatabase();
         db.execSQL("CREATE TABLE IF NOT EXISTS desktop_v1 (id INTEGER PRIMARY KEY, flags INTEGER NOT NULL)");
+    }
+
+    // Field numbers belong to our local wire format. Existing private preferences are a
+    // read-only upgrade source, consulted only when this exact field has no SQLite row.
+    private static String oldKey(int bit) {
+        switch (bit) {
+            case Options.ICON: return "desktop.icon-scale.v1";
+            case Options.LABEL: return "desktop.label-scale.v1";
+            case Options.COLUMNS: return "drawer.columns";
+            case Options.EFFECT: return "workspace.scroll.effect";
+            case Options.COMPANION_SCROLL: return "workspace.scroll.companion";
+            default: throw new IllegalArgumentException("Unknown desktop option");
+        }
+    }
+
+    private Options readOptions(int mask) throws IOException {
+        return readOptions(mask, false);
+    }
+
+    private Options readOptions(int mask, boolean renderOnly) throws IOException {
+        if (mask == 0) return Options.EMPTY;
+        Options result = Options.EMPTY;
+        android.content.SharedPreferences prefs = Utilities.getPrefs(context);
+        try {
+            if (android.database.DatabaseUtils.longForQuery(db,
+                    "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='desktop_options_v1'", null) != 0) {
+                try (Cursor rows = db.rawQuery("SELECT field,value,typeof(value) FROM desktop_options_v1 WHERE (field & ?) != 0",
+                        new String[]{String.valueOf(mask)})) {
+                    while (rows.moveToNext()) {
+                        long value = rows.getLong(1), field = rows.getLong(0);
+                        if (!"integer".equals(rows.getString(2)) || value < 0 || value > 255
+                                || field < 1 || field > Options.COMPANION_SCROLL) {
+                            throw new IOException("Invalid stored desktop option");
+                        }
+                        result = result.with((int) field, (int) value);
+                    }
+                }
+            }
+            for (int bit = 1; bit <= Options.COMPANION_SCROLL; bit <<= 1) {
+                if ((mask & bit) == 0 || (result.mask & bit) != 0) continue;
+                String key = oldKey(bit);
+                if (!prefs.contains(key)) continue;
+                try {
+                    int value = bit == Options.COMPANION_SCROLL
+                            ? (prefs.getBoolean(key, false) ? 1 : 0) : prefs.getInt(key, -1);
+                    result = result.with(bit, value);
+                } catch (ClassCastException | IllegalArgumentException invalid) {
+                    if (!renderOnly) throw invalid; // Do not export a guessed value.
+                }
+            }
+        } catch (ClassCastException | IllegalArgumentException invalid) {
+            throw new IOException("Invalid local desktop option", invalid);
+        }
+        return result;
+    }
+
+    private int writeOptions(Options desired, Options now) {
+        int changed = 0;
+        for (int bit = 1; bit <= Options.COMPANION_SCROLL; bit <<= 1) {
+            if ((desired.mask & bit) == 0 || desired.value(bit, -1) == now.value(bit, -1)) continue;
+            if (changed == 0) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS desktop_options_v1 "
+                        + "(field INTEGER PRIMARY KEY, value INTEGER NOT NULL)");
+            }
+            db.execSQL("INSERT OR REPLACE INTO desktop_options_v1(field,value) VALUES (?,?)",
+                    new Object[]{bit, desired.value(bit, -1)});
+            changed |= bit;
+        }
+        return changed;
+    }
+
+    // The committed SQLite row already wins, including after a crash before cleanup.
+    // Only retire superseded allowlisted keys after commit; an interrupted or failed restore
+    // must leave the old setting intact. There is no reverse synchronization to preferences.
+    private void retireLegacy(int mask) {
+        if (mask == 0) return;
+        try {
+            android.content.SharedPreferences prefs = Utilities.getPrefs(context);
+            android.content.SharedPreferences.Editor editor = null;
+            for (int bit = 1; bit <= Options.COMPANION_SCROLL; bit <<= 1) {
+                if ((mask & bit) == 0 || !prefs.contains(oldKey(bit))) continue;
+                if (editor == null) editor = prefs.edit();
+                editor.remove(oldKey(bit));
+            }
+            if (editor != null) editor.apply();
+        } catch (RuntimeException unavailable) {
+            // Cleanup is optional; it cannot change the already committed outcome.
+        }
+    }
+
+    private static Context visualOwner;
+    private static Options visualCache = Options.EMPTY;
+
+    private static int visualKnown;
+
+    static synchronized Options visual(Context context, int mask) {
+        Context app = context.getApplicationContext();
+        if (visualOwner != app) {
+            invalidateOptions();
+            visualOwner = app;
+        }
+        if ((visualKnown & mask) != mask) {
+            try {
+                DesktopStore store = new DesktopStore(app);
+                // Both axes (and both scroll fields) are observed in a single generation.
+                // An absent value is cached as absent; rendering a default never persists it.
+                int read = mask;
+                store.db.beginTransactionNonExclusive();
+                try {
+                    Options readBack = store.readOptions(read, true);
+                    for (int bit = 1; bit <= Options.COMPANION_SCROLL; bit <<= 1) {
+                        if ((readBack.mask & bit) != 0) visualCache = visualCache.with(bit, readBack.value(bit, -1));
+                    }
+                    store.db.setTransactionSuccessful();
+                } finally {
+                    store.db.endTransaction();
+                }
+                visualKnown |= read;
+            } catch (IOException | RuntimeException unavailable) {
+                return Options.EMPTY;
+            }
+        }
+        return visualCache;
+    }
+
+    static int option(Context context, int bit, int fallback) {
+        return visual(context, bit).value(bit, fallback);
+    }
+
+    private static synchronized void invalidateOptions() {
+        visualKnown = 0;
+        visualCache = Options.EMPTY;
+    }
+
+    static void setOptions(Context context, Options changes) {
+        DesktopStore store = new DesktopStore(context);
+        store.db.beginTransaction();
+        try {
+            // Explicit user edits may repair malformed legacy preferences without adopting them.
+            store.writeOptions(changes, Options.EMPTY);
+            store.db.setTransactionSuccessful();
+        } finally {
+            store.db.endTransaction();
+        }
+        invalidateOptions();
+        store.retireLegacy(changes.mask);
+    }
+
+    /** Read/write the drawer's single shared width; never read Home grid dimensions here. */
+    public static int drawerColumns(Context context) {
+        return option(context, Options.COLUMNS, 4);
+    }
+
+    public static void setDrawerColumns(Context context, int columns) {
+        setOptions(context, Options.EMPTY.with(Options.COLUMNS, columns));
     }
 
     static int flags(Context context) {
@@ -180,16 +336,20 @@ public final class DesktopStore {
     }
 
     Preview previewRestore(DesktopSnapshot desired) throws IOException {
-        Preview result = scan(desired.sections);
+        Preview result = scan(desired.sections, desired.options.mask);
         result.checkDestinations(desired);
         return result;
     }
 
     Preview scan(int sections) throws IOException {
-        if (sections == DesktopSnapshot.SETTINGS || db.inTransaction()) return scanInside(sections);
+        return scan(sections, Options.ALL);
+    }
+
+    private Preview scan(int sections, int fields) throws IOException {
+        if (db.inTransaction()) return scanInside(sections, fields);
         db.beginTransactionNonExclusive();
         try {
-            Preview result = scanInside(sections);
+            Preview result = scanInside(sections, fields);
             db.setTransactionSuccessful();
             return result;
         } finally {
@@ -197,10 +357,11 @@ public final class DesktopStore {
         }
     }
 
-    private Preview scanInside(int sections) throws IOException {
+    private Preview scanInside(int sections, int fields) throws IOException {
+        Options options = readOptions((sections & DesktopSnapshot.SETTINGS) != 0 ? fields : 0);
         int flags = (sections & DesktopSnapshot.SETTINGS) != 0 ? readFlags() : 0;
         if (sections == DesktopSnapshot.SETTINGS) {
-            return new Preview(new DesktopSnapshot(flags, false).select(sections),
+            return new Preview(new DesktopSnapshot(flags, false, options).select(sections),
                     new LinkedHashMap<>(), Collections.emptyList(), null);
         }
         if (sections != DesktopSnapshot.HOME && sections != DesktopSnapshot.BOTH) throw new IOException();
@@ -259,7 +420,7 @@ public final class DesktopStore {
         try (Cursor c = db.rawQuery(widgetQuery + " LIMIT 1", widgetArgs)) {
             widgets = c.moveToFirst();
         }
-        DesktopSnapshot local = new DesktopSnapshot(flags, widgets).select(sections);
+        DesktopSnapshot local = new DesktopSnapshot(flags, widgets, options).select(sections);
         for (Spot spot : spots) local.add(spot);
         return new Preview(local, matches, pages, topology);
     }
@@ -273,12 +434,16 @@ public final class DesktopStore {
         return false;
     }
 
-    void apply(DesktopSnapshot desired, Preview prior) throws IOException {
+    enum RestoreChange { NO_CHANGE, REBIND, REINFLATE }
+
+    RestoreChange apply(DesktopSnapshot desired, Preview prior) throws IOException {
+        int optionsWritten = 0;
+        boolean reload = false;
         InvariantDeviceProfile profile = desired.includes(DesktopSnapshot.HOME)
                 ? LauncherAppState.getIDP(context) : null;
         db.beginTransaction();
         try {
-            Preview now = scanInside(desired.sections);
+            Preview now = scanInside(desired.sections, desired.options.mask);
             if (!prior.sameTopology(now) || !Arrays.equals(prior.local.encode(), now.local.encode())
                     || !prior.matches.equals(now.matches) || !prior.pages.equals(now.pages)) {
                 throw new IOException("Reopen preview");
@@ -286,13 +451,30 @@ public final class DesktopStore {
             now.checkDestinations(desired);
             int sections = desired.restorableSections(now.matches.keySet());
             if (sections == 0) throw new IOException("No matching pins");
-            if ((sections & DesktopSnapshot.HOME) != 0) movePins(desired, now, profile);
-            if (desired.includes(DesktopSnapshot.SETTINGS)) write(desired.flags);
+            if ((sections & DesktopSnapshot.HOME) != 0) {
+                movePins(desired, now, profile);
+                reload = true;
+            }
+            if (desired.includes(DesktopSnapshot.SETTINGS)) {
+                if (now.local.flags != desired.flags) {
+                    write(desired.flags);
+                    reload = true;
+                }
+                optionsWritten = writeOptions(desired.options, now.local.options);
+            }
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
         }
-        if (desired.includes(DesktopSnapshot.SETTINGS)) current = desired.flags;
+        if (desired.includes(DesktopSnapshot.SETTINGS)) {
+            current = desired.flags;
+            if (optionsWritten != 0) {
+                invalidateOptions();
+                retireLegacy(optionsWritten);
+            }
+        }
+        if ((optionsWritten & (Options.ICON | Options.LABEL)) != 0) return RestoreChange.REINFLATE;
+        return reload || optionsWritten != 0 ? RestoreChange.REBIND : RestoreChange.NO_CHANGE;
     }
 
     private void movePins(DesktopSnapshot desired, Preview now, InvariantDeviceProfile profile)

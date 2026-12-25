@@ -11,8 +11,70 @@
 ## Local contract
 
 - [Picker and preview](../../app/src/main/java/com/android/launcher3/DesktopTools.java): default Home and Settings on, Wallpaper opt-in; never proceed with none. The [named copy form](#named-backup-creation) owns the output document. The [M160 panel](#restore-preview-and-result) reads and validates the selected local source before offering supported sections and requiring a separate confirmation.
-- [Format](../../app/src/main/java/com/android/launcher3/DesktopSnapshot.java): both sections retain v1 byte-for-byte. Single-section v2 changes the version word to 0x4d4d4402 and adds one category byte before the v1 flags byte. Only **1** (Home, flags zero) and **2** (Settings, widget bit and pin count zero) are valid. Both retain the existing bounded fixed-width positions, duplicate checks and SHA-256 trailer. No category widening. A settings-only file is 41 bytes. The checksum cannot authenticate a file. Component fingerprints can reveal which apps are pinned.
-- [Apply](../../app/src/main/java/com/android/launcher3/DesktopStore.java): only Home resolves the current profile's individually pinned apps and reads a widget reminder. Still-pinned matches use the existing allocator. With no matches, Home alone shows a notice without an apply action. A widget reminder is shown only for a restorable Home scope. A mixed restore can still apply Settings without planning moves. No import of raw widget IDs, intents, folder contents, credentials or app data. Only Settings reads and writes the eight personalization switches. It does not change newer icon sizes, drawer or shortcut pool preferences. Compare selected local state again inside the existing launcher transaction, update only the selected rows and publish changed flags after commit. No new table or preference key. Changes outside the selected scope are not overwritten.
+- [Format](../../app/src/main/java/com/android/launcher3/DesktopSnapshot.java): without explicit native visual options, both sections retain v1 byte-for-byte. Single-section v2 changes the version word to 0x4d4d4402 and adds one category byte before the v1 flags byte. Only **1** (Home, flags zero) and **2** (Settings, widget bit and pin count zero) are valid. Both retain the existing bounded fixed-width positions, duplicate checks and SHA-256 trailer. No category widening. A legacy settings-only file is 41 bytes. The checksum cannot authenticate a file. Component fingerprints can reveal which apps are pinned.
+- [Apply](../../app/src/main/java/com/android/launcher3/DesktopStore.java): only Home resolves the current profile's individually pinned apps and reads a widget reminder. Still-pinned matches use the existing allocator. With no matches, Home alone shows a notice without an apply action. A widget reminder is shown only for a restorable Home scope. A mixed restore can still apply Settings without planning moves. No import of raw widget IDs, intents, folder contents, credentials or app data. Only Settings reads and writes the eight personalization switches and the [explicit native options](#native-settings-in-a-selective-copy). Compare the selected state again inside the same launcher transaction; settings, flags and eligible pin writes commit or roll back together. Shortcut pool, Home grid and changes outside the selected scope are not overwritten.
+
+### Native settings in a selective copy
+
+**L3 source ownership, not installed parity.** M163 [writes the two integer
+percentages](../../reference/source/def/DesktopSettingFragment.java#L47-L67);
+M162 [reads/writes the drawer width](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/allapps/e.java#L54-L76).
+M165 [reads its effect and companion-page switch](../../reference/source/def/ScrollSettingFragment.java#L37-L62)
+and [writes the effect ID, not the dialog index](../../reference/source/def/ScrollSettingFragment.java#L89).
+All use [SettingsUtils](../../reference/source/com/mimikko/common/utils/h.java), whose
+[PreferenceUtils owner](../../reference/source/def/PreferenceUtils.java#L28-L32) is
+`mimikko_sp`. The [backup manager](../../reference/source/def/MimikkoBackupManager.java#L47-L51)
+registers that file; the [writer](../../reference/source/def/BackupImpl.java#L229-L243)
+selects the registered settings group on bit 2. This does not authorize copying the
+whole file. The companion-page **scroll switch** controls an animation on an existing
+page; it cannot add, select or restore a character.
+
+**Local v5.** Capture only explicitly held native settings, never render-time
+defaults: Home icon and label 75–125%, drawer columns 3–5, scroll effect wire IDs
+0, 1, 2, 3, 4, 7 or 8, and companion scroll false/true. After the v5 magic
+(0x4d4d4405) come the category byte (Settings or Home+Settings), a nonzero
+five-bit presence mask and one unsigned byte per present field in that order.
+The flags, widget notice, placement count/records and integrity trailer follow
+as before. Unknown bits, unsupported values and inconsistent lengths are refused.
+No explicit fields means legacy encoding, not a v5 record of defaults. A v5
+desktop plus a private still image uses a separate v6 envelope (0x4d4d4406)
+with the v4 length/integrity scheme; v4 never admits v5 children and vice
+versa. Projection drops all native fields when Settings is unselected.
+
+**Ownership and confirmation.** M160 lists each incoming value and ignores
+absent fields, even when the target has different choices or another valid
+grid. Read-only preview captures only the selected fields; recheck those
+fields in the pin/flags transaction. The native controls and secondary
+hidden-picker width now use the same per-field launcher SQLite owner:
+`desktop_options_v1`. Existing explicit launcher preferences supply a field
+only while it has no row. A changed edit or restore writes the row first;
+after commit the app retires that exact old key. An uncleared old key is
+shadowed, never replayed over a row. The visual cache holds only rendered
+state and is invalidated after commit. A slider pause saves only edited axes;
+it cannot manufacture an unedited default. Restoring a saved default to an
+absent target does record that explicit choice. Legacy files leave later
+customization alone. Reselecting the same stored settings makes no row write or model reload.
+A committed size change is delivered to the current Launcher model owner, even
+if its Settings panel is gone. An already-resumed Home is reinflated without
+rebinding the retiring hierarchy. A paused Home defers to its normal resume
+and only the successor loads if the old hierarchy is still stale; if sizing
+already matches, the ordinary scoped reload proceeds instead.
+No source grid, account data, shortcut pool, Notes or role state is read.
+
+[Host SQLite controls](../../tests/ci/test_desktop_backup_topology.py) cover an
+edit, capture, restore into a different grid with parked role rows, new edit,
+cold reopen, malformed source preference, concurrent edits inside and outside
+scope, no-op and transaction rollback after pin/flag/option writes.
+[Codec and shelf controls](../../tests/ci/test_mixed_managed_backup.py) cover
+31 native masks, seven projections, strict malformed values and v4/v6 envelope
+separation. [Restore review](../../tests/ci/test_desktop_restore_panel.py)
+and [choice controllers](../../tests/ci/test_layout_choices.py) are host peers.
+The mixed-backup host test also executes the Launcher/LauncherModel refresh
+methods at both resume/commit orders and with a retired owner.
+On Android, verify both changed sliders on returning Home, drawer/prediction
+width on remeasure, and transitions after ordinary pause/resume and cold
+restart. Actual installation, device rendering, Android power-loss durability
+and paired official M159–M165 comparison are **NOT_RUN**.
 
 ### Combined managed copies
 

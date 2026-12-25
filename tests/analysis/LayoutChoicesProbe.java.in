@@ -217,6 +217,24 @@ final class LayoutChoicesProbe {
         public void clear() {shown=false;}
     }
 
+    $OPTIONS
+    // Recording peer only. The separate DesktopBackupTopologyProbe executes the actual SQLite owner.
+    static class DesktopStore {
+        static Options visual(Context c, int mask) {
+            if (mask != (Options.EFFECT | Options.COMPANION_SCROLL)) throw new AssertionError("wrong scope");
+            return Options.EMPTY.with(Options.EFFECT,c.prefs.getInt("workspace.scroll.effect",0))
+                    .with(Options.COMPANION_SCROLL,c.prefs.getBoolean("workspace.scroll.companion",false)?1:0);
+        }
+        static void setOptions(Context c, Options o) {
+            if (o.mask == Options.EFFECT) c.prefs.edit().putInt("workspace.scroll.effect",o.value(o.mask, -1)).apply();
+            else if (o.mask == Options.COMPANION_SCROLL)
+                c.prefs.edit().putBoolean("workspace.scroll.companion", o.value(o.mask,-1)==1).apply();
+            else throw new AssertionError("unexpected field");
+        }
+        static int drawerColumns(Context c) { return c.prefs.getInt(DrawerColumns.KEY, 4); }
+        static void setDrawerColumns(Context c, int n) { c.prefs.edit().putInt(DrawerColumns.KEY,n).apply(); }
+    }
+
 $CONTROLLERS
 
     static int checks;

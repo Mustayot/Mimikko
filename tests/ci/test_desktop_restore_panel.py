@@ -87,6 +87,7 @@ DOUBLES = {
     "R.java": """package android;
         public class R { public static class string { public static final int ok=-1, cancel=-2; } }
     """,
+    "WorkspaceScrollSettings.java": "package com.android.launcher3; final class WorkspaceScrollSettings { static int effectLabel(int id) { return 600+id; } }",
     "DesktopTools.java": """package com.android.launcher3;
         final class DesktopTools { static final int[] SNAPSHOT_SETTING_LABELS = {50, 51}; }
     """,

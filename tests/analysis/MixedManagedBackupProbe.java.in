@@ -14,11 +14,70 @@ public class MixedManagedBackupProbe {
     static DesktopSnapshot parse(byte[] wire) throws IOException {
         return DesktopSnapshot.read(new ByteArrayInputStream(wire));
     }
+    // Synthetic bytes only. Recompute the unkeyed integrity trailer so the parser must
+    // reject the structure or the value, rather than only noticing a changed checksum.
+    static byte[] packet(byte[] body) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(body);
+        out.write(java.security.MessageDigest.getInstance("SHA-256").digest(body));
+        return out.toByteArray();
+    }
+    static void testNativeOptions(File dir, DesktopSnapshot image) throws Exception {
+        int[] values = {75,125,5,8,0};
+        for (int mask = 1; mask < 32; mask++) {
+            DesktopSnapshot.Options options = DesktopSnapshot.Options.EMPTY;
+            for (int i=0;i<5;i++) if ((mask & (1<<i)) != 0) options = options.with(1<<i, values[i]);
+            DesktopSnapshot full = new DesktopSnapshot(165, true, options);
+            full.add(new DesktopSnapshot.Spot("test/Only", 0, 2, 3));
+            DesktopSnapshot mixed = DesktopSnapshot.combine(full, image);
+            for (int scope=1; scope<=7; scope++) {
+                DesktopSnapshot selected = mixed.select(scope);
+                byte[] bytes = selected.encode();
+                int expect = new int[]{0,2,5,5,3,4,6,6}[scope];
+                check(bytes[3]==expect && DesktopSnapshot.declaredSections(
+                        new ByteArrayInputStream(bytes),bytes.length)==scope);
+                DesktopSnapshot decoded = parse(bytes);
+                check(Arrays.equals(decoded.encode(),bytes));
+                check(decoded.options.mask == ((scope & 2)==0?0:mask));
+                for (int i=0;i<5;i++) check(decoded.options.value(1<<i,-1)
+                        == (((scope & 2)!=0 && (mask & (1<<i))!=0) ? values[i]:-1));
+                if (mask==31) {
+                    LocalBackupShelf shelf = new LocalBackupShelf(dir);
+                    LocalBackupRequest request = new LocalBackupRequest("extended"+scope, scope);
+                    shelf.save(request, selected);
+                    check(Arrays.equals(bytes,shelf.read(request.documentTitle).encode()));
+                }
+            }
+        }
+        for (int[] field : new int[][]{{1,74},{1,126},{2,0},{2,255},{4,2},{4,6},
+                {8,5},{8,6},{8,9},{16,2},{32,1},{0,0}}) {
+            byte[] malformed = packet(new byte[]{0x4d,0x4d,0x44,5,2,(byte)field[0],(byte)field[1],0,0,0,0});
+            reject(() -> parse(malformed));
+        }
+        byte[] validBody = {0x4d,0x4d,0x44,5,2,8,7,0,0,0,0};
+        for (int scope: new int[]{0,1,4,6,7,255}) {
+            byte[] b=validBody.clone(); b[4]=(byte)scope; reject(() -> parse(packet(b)));
+        }
+        reject(() -> parse(packet(Arrays.copyOf(validBody, validBody.length+1))));
+        reject(() -> parse(packet(Arrays.copyOf(validBody, validBody.length-1))));
+        DesktopSnapshot sizeOnly = new DesktopSnapshot(0,false,DesktopSnapshot.Options.EMPTY.with(1,100));
+        for (DesktopSnapshot d : new DesktopSnapshot[]{sizeOnly,new DesktopSnapshot(0,false)}) {
+            byte[] bytes=DesktopSnapshot.combine(d,image).encode();
+            byte[] swapped=Arrays.copyOf(bytes,bytes.length-32);swapped[3]=(byte)(swapped[3]==4?6:4);
+            reject(() -> parse(packet(swapped)));
+        }
+        check(Arrays.equals(new DesktopSnapshot(2,false).encode(),
+                packet(new byte[]{0x4d,0x4d,0x44,1,2,0,0,0})));
+        check(Arrays.equals(new DesktopSnapshot(2,false).select(2).encode(),
+                packet(new byte[]{0x4d,0x4d,0x44,2,2,2,0,0,0})));
+        System.out.println("31 field masks x 7 projections; v5/v6 input bounds, envelope and shelf controls passed");
+    }
     public static void main(String[] args) throws Exception {
         File dir = new File(args[0]);
         DesktopSnapshot desktop = new DesktopSnapshot(135, true);
         desktop.add(new DesktopSnapshot.Spot("app", 1, 2, 3));
         DesktopSnapshot image = DesktopSnapshot.wallpaper(new byte[]{-1,-40,17,18,-1,-39});
+        testNativeOptions(dir, image);
         DesktopSnapshot all = DesktopSnapshot.combine(desktop, image);
         for (int mask = 1; mask <= 7; mask++) {
             DesktopSnapshot copy = all.select(mask);

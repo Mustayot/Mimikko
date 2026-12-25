@@ -13,6 +13,14 @@ from test_workspace_page_removal_store import FIXTURE_FILES, PACKAGE, ROOT
 
 APP = ROOT / "app/src/main/java/com/android/launcher3"
 PEERS = {
+    "android/content/SharedPreferences.java": """package android.content;
+public interface SharedPreferences {
+    boolean contains(String key);
+    boolean getBoolean(String key, boolean fallback);
+    int getInt(String key, int fallback);
+    Editor edit();
+    interface Editor { Editor remove(String key); void apply(); }
+}""",
     "android/content/ContentProviderClient.java": """package android.content;
 public final class ContentProviderClient implements AutoCloseable {
     private final Object owner;
@@ -32,6 +40,7 @@ import com.android.launcher3.LauncherProvider;
 public final class Context {
     private final LauncherProvider provider;
     public Context(SQLiteDatabase db) { provider = new LauncherProvider(db); }
+    public Context getApplicationContext() { return this; }
     public Context getContentResolver() { return this; }
     public ContentProviderClient acquireContentProviderClient(String name) {
         return new ContentProviderClient(provider);
@@ -130,9 +139,19 @@ class InvariantDeviceProfile {
     int getAllAppsButtonRank() { return 1; }
 }""",
     "com/android/launcher3/Utilities.java": """package com.android.launcher3;
-class Utilities {
+class Utilities implements android.content.SharedPreferences {
+    static final java.util.Map<String,Object> legacy = new java.util.HashMap<>();
     static Utilities getPrefs(android.content.Context c) { return new Utilities(); }
-    boolean getBoolean(String key, boolean fallback) { return fallback; }
+    public boolean contains(String key) { return legacy.containsKey(key); }
+    public int getInt(String key, int fallback) { return (int) legacy.getOrDefault(key, fallback); }
+    public boolean getBoolean(String key, boolean fallback) { return (boolean) legacy.getOrDefault(key, fallback); }
+    public Editor edit() {
+        return new Editor() {
+            final java.util.Set<String> keys = new java.util.HashSet<>();
+            public Editor remove(String k) { keys.add(k); return this; }
+            public void apply() { for (String k : keys) legacy.remove(k); }
+        };
+    }
 }""",
     "org/mimikko/launcher/companion/HomePages.java": """package org.mimikko.launcher.companion;
 public final class HomePages { public static final long COMPANION=0; }""",
@@ -189,7 +208,7 @@ def sources():
         'SCREEN = "screen",', 'SCREEN = "screen", CELLX = "cellX", CELLY = "cellY", MODIFIED = "modified",')
     settings = settings.replace("CONTAINER_DESKTOP = -100,", "CONTAINER_DESKTOP=-100, CONTAINER_HOTSEAT=-101, ITEM_TYPE_APPLICATION=0,")
     files[package + "LauncherSettings.java"] = settings
-    for name in ("DesktopStore.java", "DesktopSnapshot.java", "DesktopLayout.java", "WorkspaceGrid.java",
+    for name in ("DesktopStore.java", "DesktopIconSizing.java", "DesktopIconPreferences.java", "DesktopSnapshot.java", "DesktopLayout.java", "WorkspaceGrid.java",
                  "CompanionBackupTopology.java", "CompanionTopologyActivation.java",
                  "CompanionPageTopology.java", "CompanionPageTopologyStore.java"):
         files[package + name] = (APP / name).read_text()
@@ -297,6 +316,38 @@ class DesktopBackupTopologyTest(unittest.TestCase):
                     return (db.execute("SELECT * FROM workspaceScreens ORDER BY _id").fetchall(),
                             db.execute("SELECT * FROM favorites ORDER BY _id").fetchall(),
                             db.execute("SELECT * FROM desktop_v1 ORDER BY id").fetchall())
+
+            src, target = opened("visual-src"), opened("visual-target", "parked")
+            before = rows(target)
+            for path, profile in ((src, 1), (target, 6)):  # 4x4 to a retained 6x5
+                with sqlite3.connect(path) as db:
+                    db.execute("CREATE TABLE desktop_grid_v1(id,profile)")
+                    db.execute("INSERT INTO desktop_grid_v1 VALUES(1,?)", (profile,))
+            case("visual-capture", src)
+            case("visual-restore", target)
+            case("visual-cold", target)
+            after = rows(target)
+            self.assertEqual(before[:2], after[:2])  # no pin, rank, widget or role writes
+            with sqlite3.connect(target) as db:
+                self.assertEqual(db.execute("SELECT * FROM desktop_grid_v1").fetchall(), [(1, 6)])
+                db.executescript("""
+                    CREATE TRIGGER no_opt BEFORE INSERT ON desktop_options_v1 BEGIN SELECT RAISE(ABORT,'noop'); END;
+                    CREATE TRIGGER no_flags BEFORE INSERT ON desktop_v1 BEGIN SELECT RAISE(ABORT,'noop'); END;
+                """)
+            case("visual-noop", target)
+            failed = opened("visual-failure")
+            before = rows(failed)
+            with sqlite3.connect(failed) as db:
+                db.executescript("""
+                    CREATE TABLE desktop_options_v1(field INTEGER PRIMARY KEY,value INTEGER NOT NULL);
+                    CREATE TRIGGER deny_column BEFORE INSERT ON desktop_options_v1 WHEN new.field=4
+                    BEGIN SELECT RAISE(ABORT,'failed placement option'); END;
+                """)
+            case("visual-rollback", failed)
+            self.assertEqual(rows(failed), before)
+            with sqlite3.connect(failed) as db:
+                self.assertEqual(db.execute("SELECT * FROM desktop_options_v1").fetchall(), [])
+            case("visual-absent", opened("visual-absent"))
 
             journey = opened("journey")
             case("legacy-capture", journey)

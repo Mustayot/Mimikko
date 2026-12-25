@@ -169,7 +169,7 @@
     <string name="snapshot_notice">请选择可信的本地文件夹。主屏幕快照中的应用指纹可能透露你固定了哪些应用。文件不含照片、文件夹内容、小组件数据或计划数据。</string>
     <string name="desktop_preview">主屏幕：移动仍固定的 %1$d 个应用（共 %2$d 个）。保留其他项目，冲突时分配桌面空位。</string>
     <string name="snapshot_home">主屏幕 · 单独固定的应用位置</string>
-    <string name="snapshot_settings">设置 · 仅八项个性化开关</string>
+    <string name="snapshot_settings">设置 · 个性化开关与已保存的布局选项</string>
     <string name="snapshot_wallpaper">壁纸（暂不支持）</string>
     <string name="snapshot_notes">便签（暂不支持）</string>
     <string name="snapshot_choose">请选择要恢复的内容。快照中缺少的项目不可选。下一步将预览更改。</string>

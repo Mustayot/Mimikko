@@ -31,7 +31,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.android.launcher3.allapps.AppInfoComparator;
-import com.android.launcher3.allapps.DrawerColumns;
 import com.android.launcher3.allapps.HiddenPickerIndex;
 
 import java.util.ArrayList;
@@ -355,7 +354,7 @@ final class HiddenAppsUi {
             int railWidth = indexed ? dp(32) : 0;
             widthPx -= railWidth;
             int widthDp = (int) (widthPx / density);
-            int preferred = DrawerColumns.normalize(prefs.getInt(DrawerColumns.KEY, DrawerColumns.DEFAULT));
+            int preferred = DesktopStore.drawerColumns(home);
             int columns = HiddenAppPresentation.pickerColumns(preferred, widthDp,
                     home.getResources().getConfiguration().fontScale);
             if (!indexed) sections = java.util.Collections.singletonMap("",

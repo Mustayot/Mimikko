@@ -16,4 +16,6 @@
     <string name="snapshot_wallpaper_replace">This replaces the current Home wallpaper. It does not set a separate lock-screen wallpaper or change wallpaper rotation or desktop layout.</string>
     <string name="snapshot_restore_mixed">Desktop changes are applied first. If the wallpaper cannot be restored, those changes remain.</string>
     <string name="snapshot_restore_partial">The desktop categories below were restored. The wallpaper change could not be confirmed. Check the wallpaper before retrying.</string>
+    <string name="snapshot_drawer_columns">App drawer columns: %1$d</string>
+    <string name="snapshot_scroll_effect">Scroll effect: %1$s</string>
 </resources>

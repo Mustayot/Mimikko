@@ -1,30 +1,21 @@
 package com.android.launcher3;
 
 import android.content.Context;
-import android.content.SharedPreferences;
+import com.android.launcher3.DesktopSnapshot.Options;
 
-/** Local visual preferences, intentionally outside layout rows and snapshot import/export. */
+/** The visual settings are independent of desktop grid and pin placement. */
 final class DesktopIconPreferences {
-    private static final String ICON = "desktop.icon-scale.v1";
-    private static final String LABEL = "desktop.label-scale.v1";
-
     private DesktopIconPreferences() {}
 
     static DesktopIconSizing read(Context context) {
-        SharedPreferences prefs = Utilities.getPrefs(context);
-        return new DesktopIconSizing(read(prefs, ICON), read(prefs, LABEL));
+        Options values = DesktopStore.visual(context, Options.ICON | Options.LABEL);
+        return new DesktopIconSizing(values.value(Options.ICON, 100), values.value(Options.LABEL, 100));
     }
 
-    static void write(Context context, DesktopIconSizing sizing) {
-        Utilities.getPrefs(context).edit().putInt(ICON, sizing.iconPercent)
-                .putInt(LABEL, sizing.labelPercent).apply();
-    }
-
-    private static int read(SharedPreferences prefs, String key) {
-        try {
-            return prefs.getInt(key, 100);
-        } catch (ClassCastException invalid) {
-            return 100;
-        }
+    static void write(Context context, DesktopIconSizing before, DesktopIconSizing after) {
+        Options edited = Options.EMPTY;
+        if (before.iconPercent != after.iconPercent) edited = edited.with(Options.ICON, after.iconPercent);
+        if (before.labelPercent != after.labelPercent) edited = edited.with(Options.LABEL, after.labelPercent);
+        if (edited.mask != 0) DesktopStore.setOptions(context, edited);
     }
 }

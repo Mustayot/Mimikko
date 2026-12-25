@@ -93,7 +93,7 @@ final class DesktopSizingSettings {
         grids.close(); // DesktopTools.onPause retires any grid prompt, even with no slider edits.
         DesktopIconSizing selected = new DesktopIconSizing(icon, label);
         if (saved.equals(selected)) return;
-        DesktopIconPreferences.write(context, selected);
+        DesktopIconPreferences.write(context, saved, selected);
         saved = selected;
     }
 }

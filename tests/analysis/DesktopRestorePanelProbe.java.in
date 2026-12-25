@@ -41,7 +41,8 @@ public final class DesktopRestorePanelProbe {
         require(panel.state.step() == DesktopRestoreSession.Step.LOADING
                 && button(panel, R.string.snapshot_device_restore) == null,
                 "unread bytes offered restore");
-        DesktopSnapshot source = new DesktopSnapshot(DesktopSnapshot.WARM, true);
+        DesktopSnapshot source = new DesktopSnapshot(DesktopSnapshot.WARM, true, DesktopSnapshot.Options.EMPTY
+                .with(DesktopSnapshot.Options.COLUMNS, 5).with(DesktopSnapshot.Options.EFFECT, 7));
         DesktopSnapshot.Spot pin = new DesktopSnapshot.Spot("synthetic/.Local", 0, 0, 0);
         source.add(pin);
         require(panel.state.loaded(source), "validated source could not be installed");
@@ -82,6 +83,13 @@ public final class DesktopRestorePanelProbe {
                 && mixed.sections() == DesktopSnapshot.SETTINGS && !mixed.needsWidgets(),
                 "unmatched placement affected available settings or reported fake widget transfer");
         panel.render();
+        List<String> lines = new ArrayList<>();
+        for (Object v : panel.content.children)
+            if (v instanceof android.widget.TextView) lines.add(((android.widget.TextView)v).text);
+        require(lines.contains(String.valueOf(R.string.snapshot_drawer_columns))
+                && lines.contains(String.valueOf(R.string.snapshot_scroll_effect))
+                && !lines.contains(String.valueOf(R.string.desktop_sizing_summary)),
+                "restore review omitted a present setting or promised to replace an absent size");
         Button apply = button(panel, R.string.snapshot_device_restore);
         apply.click();
         panel.back();

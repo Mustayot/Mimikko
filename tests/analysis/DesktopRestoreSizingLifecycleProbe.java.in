@@ -1,0 +1,122 @@
+package com.android.launcher3;
+
+import java.util.ArrayDeque;
+
+final class DesktopRestoreSizingLifecycleProbe {
+    static DesktopIconSizing stored = DesktopIconSizing.NORMAL;
+    static final DesktopIconSizing RESTORED = new DesktopIconSizing(125, 75);
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+
+    public static void main(String[] args) {
+        LauncherModel model = new LauncherModel();
+        Launcher home = new Launcher(model);
+        home.resume(); // Home returned before the model worker committed the new sizing.
+        check(home.desktopIconSizing().equals(DesktopIconSizing.NORMAL) && home.workspace.isEmpty());
+        stored = RESTORED;
+        model.reloadAfterDesktopRestore(true);
+        check(home.requests == 1 && model.loads == 0 && model.invalidated == 1);
+        model.reloadAfterDesktopRestore(true);
+        home.returnFromSettings();
+        home.drain();
+        check(home.requests == 1 && model.loads == 0);
+        Launcher next = new Launcher(model);
+        check(next.desktopIconSizing().equals(RESTORED));
+        next.resume();
+        check(next.requests == 0);
+
+        stored = DesktopIconSizing.NORMAL;
+        Launcher other = new Launcher(model);
+        stored = RESTORED;
+        model.reloadAfterDesktopRestore(true); // SQL commit first, Activity still paused.
+        check(other.requests == 0 && model.loads == 0 && other.mOnResumeNeedsLoad);
+        other.resume();
+        other.drain();
+        check(other.requests == 1 && model.loads == 0 && !other.mOnResumeNeedsLoad);
+
+        stored = DesktopIconSizing.NORMAL;
+        Launcher reverted = new Launcher(model);
+        stored = RESTORED;
+        model.reloadAfterDesktopRestore(true);
+        stored = DesktopIconSizing.NORMAL;
+        reverted.resume();
+        check(reverted.requests == 0 && model.loads == 1); // Still bind the committed layout.
+
+        Launcher stale = new Launcher(model);
+        stale.resume();
+        stored = RESTORED;
+        stale.returnFromSettings(); // Posted by an ordinary settings return.
+        Launcher current = new Launcher(model);
+        stale.drain();
+        model.reloadAfterDesktopRestore(true); // Current owner was already created with restored values.
+        current.resume();
+        check(stale.requests == 0 && current.requests == 0 && model.loads == 2);
+        current.destroyed = true;
+        model.reloadAfterDesktopRestore(true);
+        check(current.requests == 0 && model.loads == 2);
+
+        Launcher flags = new Launcher(model);
+        flags.resume();
+        model.reloadAfterDesktopRestore(false);
+        check(flags.requests == 0 && model.loads == 3);
+        System.out.println("committed sizing: resume order, retired owner, reverted sizing and single reload PASS");
+    }
+}
+
+class Launcher implements LauncherModel.Callbacks {
+    private final LauncherModel mModel;
+    private final DesktopIconSizing mDesktopIconSizing;
+    boolean mHomeResumed, mPaused = true, mOnResumeNeedsLoad;
+    boolean mDesktopIconRecreating, mDesktopGridRecreating, destroyed;
+    int requests;
+    final ArrayDeque<Runnable> workspace = new ArrayDeque<>();
+    class Workspace { void post(Runnable task) { workspace.add(task); } }
+    final Workspace mWorkspace = new Workspace();
+    Launcher(LauncherModel model) {
+        mModel = model;
+        mDesktopIconSizing = DesktopIconPreferences.read(this);
+        model.current = this;
+    }
+    void resume() {
+        mPaused = false;
+        if (mOnResumeNeedsLoad) {
+            setWorkspaceLoading(true);
+            /* DEFERRED_LOAD */
+            mOnResumeNeedsLoad = false;
+        }
+        mHomeResumed = true;
+        refreshDesktopIconSizing();
+    }
+    boolean isFinishing() { return false; }
+    boolean isDestroyed() { return destroyed; }
+    void clearPendingBinds() {}
+    void setWorkspaceLoading(boolean loading) {}
+    int getCurrentWorkspaceScreen() { return 0; }
+    void recreate() { requests++; }
+    void returnFromSettings() { refreshDesktopIconSizing(); }
+    void drain() { while (!workspace.isEmpty()) workspace.remove().run(); }
+
+    /* LAUNCHER_METHODS */
+}
+
+class LauncherModel {
+    interface Callbacks {}
+    final Object mLock = new Object();
+    boolean mModelLoaded = true;
+    Callbacks current;
+    int invalidated, loads;
+    void stopLoader() { invalidated++; }
+    Callbacks getCallback() { return current; }
+    boolean isCurrentCallbacks(Callbacks callback) { return current == callback; }
+    void startLoader(int page) { loads++; }
+    void startLoaderFromBackground() {
+        if (current == null) return;
+        Launcher home = (Launcher) current;
+        if (home.mPaused) home.mOnResumeNeedsLoad = true;
+        else startLoader(home.getCurrentWorkspaceScreen());
+    }
+    /* MODEL_METHODS */
+}
+
+class DesktopIconPreferences {
+    static DesktopIconSizing read(Launcher owner) { return DesktopRestoreSizingLifecycleProbe.stored; }
+}

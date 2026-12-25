@@ -147,3 +147,5 @@
 
 # Excluded-but-present residue is never tracked, so the rules above cannot fire
 # on it; the directory-level rule above is what keeps the decoded tree intact.
+
+/app/third-party/CityPicker-NOTICE text eol=lf

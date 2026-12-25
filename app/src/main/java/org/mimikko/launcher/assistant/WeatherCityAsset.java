@@ -23,6 +23,15 @@ final class WeatherCityAsset {
 
     private WeatherCityAsset() {}
 
+    /** Ordinary debug has a fixed projection; Classic can also resolve its original SQLite asset. */
+    static WeatherCityIndex loadWeather(Context app) {
+        try (InputStream stream = app.getAssets().open("weather-cities.tsv")) {
+            return WeatherCityProjection.read(stream);
+        } catch (IOException missing) {
+            return load(app);
+        }
+    }
+
     static WeatherCityIndex load(Context app) {
         File copy = null;
         try (InputStream source = app.getAssets().open(PATH)) {

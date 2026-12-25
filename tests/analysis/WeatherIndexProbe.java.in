@@ -51,7 +51,16 @@ final class WeatherIndexProbe {
         if (args.length > 0) {
             List<String[]> original = new ArrayList<>();
             for (String line : Files.readAllLines(Path.of(args[0]))) original.add(line.split("\\t", -1));
-            WeatherCityIndex historical = WeatherCityIndex.fromRows(original, 374);
+            byte[] bytes = Files.readAllBytes(Path.of(args[0]));
+            WeatherCityIndex historical = WeatherCityProjection.read(new java.io.ByteArrayInputStream(bytes));
+            expect(WeatherCityIndex.fromRows(original, 374).isComplete(), "original index joins");
+            byte[] tampered = bytes.clone();
+            tampered[0] ^= 1;
+            for (byte[] bad : new byte[][] {tampered, Arrays.copyOf(bytes, bytes.length - 1),
+                    Arrays.copyOf(bytes, bytes.length + 1), new byte[0]}) {
+                expect(WeatherCityProjection.read(new java.io.ByteArrayInputStream(bad)) == fallback,
+                        "unqualified projected bytes must not expose partial catalog");
+            }
             expect(historical.isComplete() && historical.all().size() == 374
                     && historical.letters().size() == 22, "exact frozen coverage and sections");
             expect(historical.search("西安").get(0) == historical.find("index:xian")

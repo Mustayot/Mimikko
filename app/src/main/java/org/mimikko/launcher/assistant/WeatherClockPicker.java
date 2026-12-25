@@ -65,7 +65,7 @@ public final class WeatherClockPicker extends Activity {
         if (!loading) return;
         Context app = getApplicationContext();
         LOADER.execute(() -> {
-            WeatherCityIndex loaded = WeatherCityAsset.load(app);
+            WeatherCityIndex loaded = WeatherCityAsset.loadWeather(app);
             runOnUiThread(() -> {
                 if (browser == null || !current()) return;
                 index = loaded;

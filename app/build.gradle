@@ -26,6 +26,8 @@ android {
         buildConfigField 'String', 'CLASSIC_ORIGINAL_CATALOG_SHA256', '""'
     }
 
+    sourceSets.debug.assets.srcDir('.launcher3/weather')
+
     buildTypes {
         debug { buildConfigField 'boolean', 'COMPANION_FIXTURE', companionFixture.toString() }
         release { buildConfigField 'boolean', 'COMPANION_FIXTURE', 'false' }

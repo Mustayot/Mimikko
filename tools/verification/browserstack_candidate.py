@@ -18,6 +18,11 @@ MODEL, OS = "Google Pixel 7", "13.0"
 VERSIONS = {"13", "13.0"}
 EID = "element-6066-11e4-a52e-4f735466cecf"
 NOTICES = {"assets/protobuf-NOTICE", "assets/Launcher3-NOTICE"}
+# Only these two exact projected CityPicker package members are eligible.
+CITY_MEMBERS = {
+    "assets/weather-cities.tsv": (5812, "664874c1e8884a0a3f7ddbe42993bc56eb983bdd9eaa9b4f5cbd7d4fbde2593e"),
+    "assets/CityPicker-NOTICE": (11611, "be5d23021509aea2d7537acb0271028031a444bb1a0d05497a3b3a5ca8479fc3"),
+}
 # Launcher3 source pinned by prepare_home.py (51722a312d590cd591ae53a87dcf13c113e8407d).
 # AAPT2 preserves these bytes as a raw input to DbDowngradeHelper; no other raw file is eligible.
 SCHEMA = "res/raw/downgrade_schema.json"
@@ -42,18 +47,23 @@ def audit(payload, expected):
     with ZipFile(io.BytesIO(payload)) as apk:
         names = apk.namelist()
         require(len(set(names)) == len(names), "zip-duplicates")
-        require({n for n in names if n.startswith("assets/")} == NOTICES, "assets")
+        require({n for n in names if n.startswith("assets/")} == NOTICES | CITY_MEMBERS.keys(), "assets")
         require({"AndroidManifest.xml", "resources.arsc", "classes.dex"}.issubset(names), "package-shape")
         require(SCHEMA in names, "launcher-schema-missing")
         # D8 uses classes.dex, classes2.dex, ...; order in the ZIP is irrelevant.
         # Generate the permitted contiguous sequence from the inventory count, never
         # parse an arbitrary suffix or accept a gap, alias or unrelated root .dex.
         dex_count = sum(name.endswith(".dex") and "/" not in name for name in names)
-        roots = {"AndroidManifest.xml", "resources.arsc", "classes.dex", *NOTICES}
+        roots = {"AndroidManifest.xml", "resources.arsc", "classes.dex", *NOTICES, *CITY_MEMBERS}
         roots.update("classes%d.dex" % n for n in range(2, dex_count + 1))
         for name in names:
             require(name.isascii() and ".." not in name, "package-path-profile")
-            if name == SCHEMA:
+            if name in CITY_MEMBERS:
+                size, digest = CITY_MEMBERS[name]
+                with apk.open(name) as member:
+                    data = member.read(size + 1)
+                require(len(data) == size and hashlib.sha256(data).hexdigest() == digest, "city-member-digest")
+            elif name == SCHEMA:
                 with apk.open(name) as schema:
                     # Do not inflate arbitrary data from a same-named ZIP entry.
                     data = schema.read(SCHEMA_SIZE + 1)

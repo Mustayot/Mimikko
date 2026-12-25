@@ -1,4 +1,5 @@
 """Inspect only the standalone debug build. Emit counts, never DEX or signer dumps."""
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -140,6 +141,15 @@ def apk_audit(path):
                 "Unexpected native payload")
         require({"assets/Launcher3-NOTICE", "assets/protobuf-NOTICE"}.issubset(names),
                 "Missing notices")
+        for asset, size, digest in (
+            ("weather-cities.tsv", 5812, "664874c1e8884a0a3f7ddbe42993bc56eb983bdd9eaa9b4f5cbd7d4fbde2593e"),
+            ("CityPicker-NOTICE", 11611, "be5d23021509aea2d7537acb0271028031a444bb1a0d05497a3b3a5ca8479fc3"),
+        ):
+            with apk.open("assets/" + asset) as member:
+                payload = member.read(size + 1)
+            require(len(payload) == size and hashlib.sha256(payload).hexdigest() == digest,
+                    "Missing or unqualified packaged weather city catalog")
+        require(not any(n.endswith("/china_cities.db") for n in names), "Unexpected raw city database")
         require("res/layout/home_services.xml" in names, "Missing companion service controls")
         for resource in ("photo_capture_paths.xml", "backup_share_paths.xml"):
             require([n for n in names if re.fullmatch(r"res/xml[^/]*/" + re.escape(resource), n)]

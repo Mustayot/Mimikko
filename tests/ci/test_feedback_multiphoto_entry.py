@@ -15,11 +15,13 @@ class FeedbackMultiphotoEntryProbe {
         static final String ACTION_OPEN_DOCUMENT="document", CATEGORY_OPENABLE="openable";
         static final String EXTRA_LOCAL_ONLY="local", EXTRA_ALLOW_MULTIPLE="multiple";
         final String action;
-        String type;
+        static final String EXTRA_MIME_TYPES="mimes";
+        String type; String[] mimes;
         final Map<String,Boolean> flags=new HashMap<>();
         Intent(String action) { this.action=action; }
         Intent setType(String type) { this.type=type; return this; }
         Intent addCategory(String category) { return this; }
+        Intent putExtra(String key,String[] values) { if (EXTRA_MIME_TYPES.equals(key)) mimes=values; return this; }
         Intent putExtra(String key,boolean value) { flags.put(key,value); return this; }
     }
     static class ActivityNotFoundException extends RuntimeException {}
@@ -45,8 +47,8 @@ class FeedbackMultiphotoEntryProbe {
         FeedbackMultiphotoEntryProbe first=new FeedbackMultiphotoEntryProbe();
         first.pick();
         check(first.started!=null && "document".equals(first.started.action)
-                && "image/*".equals(first.started.type) && Boolean.TRUE.equals(first.started.flags.get("local")),
-                "the footer lost the private still-document path");
+                && "*/*".equals(first.started.type) && Arrays.equals(first.started.mimes, new String[]{"image/*","video/*"}) && Boolean.TRUE.equals(first.started.flags.get("local")),
+                "the footer lost the private mixed-document path");
         check(Boolean.TRUE.equals(first.started.flags.get("multiple")),
                 "M207 Add still opens a one-image picker when five slots are free");
         first.pick();

@@ -38,7 +38,7 @@ class FeedbackDraftRoute(unittest.TestCase):
                             "openOutputStream", "Build.MODEL", "getAccount", "startService(",
                             "getFilesDir(", "Log.", "ACTION_IMAGE_CAPTURE"):
             self.assertNotIn(unsupported, source)
-        self.assertIn('Intent.ACTION_OPEN_DOCUMENT).setType("image/*")', source)
+        self.assertIn('Intent.ACTION_OPEN_DOCUMENT).setType("*/*")', source)
         self.assertIn("Intent.EXTRA_LOCAL_ONLY, true", source)
         self.assertIn("getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE)", source)
         self.assertIn('openAssetFileDescriptor(uri, "r", signal)', source)
@@ -59,6 +59,8 @@ class FeedbackDraftRoute(unittest.TestCase):
                  "private void addPhotoSource(LinkedHashSet<Uri> batch, Uri source)",
                  "private Uri requirePhotoSource(Uri source)",
                  "private void preparePhotos()",
+                 "private Bitmap readMedia(Uri uri, PhotoRead job) throws IOException",
+                 "private void commitReview(FeedbackMediaReview sender, List<Uri> selected, Map<Uri, Bitmap> offered, Map<Uri, Long> videos)",
                  "private Bitmap readPhoto(Uri uri, CancellationSignal signal) throws IOException",
                  "private void acceptPhotos(PhotoRead job)",
                  "private static void discardPhotos(Map<Uri, Bitmap> unowned)",
@@ -70,7 +72,7 @@ class FeedbackDraftRoute(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "FeedbackPhotoOwnerProbe.java"
             path.write_text(code, encoding="utf-8")
-            for fixture in ("duplicate", "dispose", "journey"):
+            for fixture in ("duplicate", "dispose", "journey", "mixed"):
                 with self.subTest(fixture=fixture):
                     args = [] if fixture == "journey" else [fixture]
                     subprocess.run(["java", str(path), *args], check=True, timeout=30)
@@ -89,4 +91,6 @@ class FeedbackDraftRoute(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "FeedbackInspectionProbe.java"
             path.write_text(code, encoding="utf-8")
-            subprocess.run(["java", str(path)], check=True, timeout=30)
+            for fixture in ([], ["inspection-focus"]):
+                with self.subTest(fixture=fixture):
+                    subprocess.run(["java", str(path), *fixture], check=True, timeout=30)

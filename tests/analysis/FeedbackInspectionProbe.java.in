@@ -26,9 +26,24 @@ final class FeedbackInspectionProbe {
         void setBackgroundColor(int color) {}
         void display(Bitmap image) { inspected = image; }
     }
+    static class ViewTreeObserver {
+        interface OnWindowFocusChangeListener {void onWindowFocusChanged(boolean focus);}
+        OnWindowFocusChangeListener listener;
+        boolean isAlive(){return true;}
+        void addOnWindowFocusChangeListener(OnWindowFocusChangeListener value){listener=value;}
+        void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener value){
+            if(listener==value) listener=null;
+        }
+    }
     static class AlertDialog extends Dialog {}
     static class Dialog {
         int theme, w, h;
+        final View decor = new View(null);
+        View getDecorView(){return decor;}
+        void focus(boolean value){
+            decor.focused=value;
+            if(decor.tree.listener!=null) decor.tree.listener.onWindowFocusChanged(value);
+        }
         Dialog() {}
         Dialog(Object unused, int theme) { this.theme = theme; }
         void setContentView(PhotoReviewImage image) { this.image = image; }
@@ -60,7 +75,11 @@ final class FeedbackInspectionProbe {
         void setOnDismissListener(Consumer<Dialog> action) { dismissed = action; }
         Dialog getWindow() { return this; }
         void addFlags(int flags) { secure = (flags & WindowManager.LayoutParams.FLAG_SECURE) != 0; }
-        void show() { showing = true; }
+        void show() {
+            if(image!=null) check(secure && image.inspected==null);
+            showing = true;
+            focus(true);
+        }
         boolean isShowing() { return showing; }
         void dismiss() { showing = false; dismissed.accept(this); }
         void cancel() {
@@ -75,7 +94,10 @@ final class FeedbackInspectionProbe {
         static int VISIBLE = 0, GONE = 8;
         Consumer<View> tap;
         Predicate<View> hold;
-        boolean enabled;
+        boolean enabled, focused;
+        final ViewTreeObserver tree=new ViewTreeObserver();
+        boolean hasWindowFocus(){return focused;}
+        ViewTreeObserver getViewTreeObserver(){return tree;}
         int visibility;
         final List<View> children = new ArrayList<>();
         View(Object owner) {}
@@ -102,7 +124,15 @@ final class FeedbackInspectionProbe {
         void setImageResource(int icon) {}
     }
 
+    static class PhotoAlbumInfo {static boolean granted(Screen owner,Uri item){return owner.revoked!=item;}}
     static class Screen {
+        private final Map<Uri,Long> videoDurations = new HashMap<>();
+        Uri revoked;
+        void pruneRevoked() {
+            photos.keySet().removeIf(item->!PhotoAlbumInfo.granted(this,item));
+            videoDurations.keySet().retainAll(photos.keySet());
+        }
+        void addDuration(FrameLayout cell,Uri uri) {}
         final Map<Uri, Bitmap> photos = new LinkedHashMap<>();
         final LinearLayout attachments = new LinearLayout();
         final Button manage = new Button(this);
@@ -111,7 +141,7 @@ final class FeedbackInspectionProbe {
         int pickRequest;
         Object read, pendingPhotos;
         int exits, picks;
-        Dialog dialog;
+        Dialog dialog, inspection;
         int dp(int size) { return size; }
         String getString(int id, int... ints) { return "fixture"; }
         boolean isFinishing() { return finishing; }
@@ -190,7 +220,56 @@ $GRID
     static $INSPECT
 
     static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+    static void inspectionFocus() {
+        Screen s=new Screen();
+        Uri item=new Uri(), other=new Uri();
+        Bitmap poster=new Bitmap(), keep=new Bitmap();
+        s.photos.put(item,poster);
+        s.photos.put(other,keep);
+        s.videoDurations.put(item,6000L);
+        s.preview(item,poster);
+        Dialog viewer=s.dialog;
+        check(viewer.image.inspected==poster);
+        viewer.focus(false);
+        check(viewer.image.inspected==null && viewer.isShowing());
+        viewer.focus(true);
+        check(viewer.image.inspected==poster);
+        viewer.focus(false);
+        s.revoked=item;
+        viewer.focus(true);
+        check(!viewer.isShowing() && viewer.image.inspected==null && s.dialog==null);
+        check(!s.photos.containsKey(item) && !s.videoDurations.containsKey(item) && s.photos.get(other)==keep);
+
+        s.revoked=null;
+        s.photos.put(item,poster);
+        s.preview(item,poster);
+        Dialog stale=s.dialog;
+        stale.focus(false);
+        ViewTreeObserver.OnWindowFocusChangeListener queued=stale.decor.tree.listener;
+        stale.dismiss();
+        s.preview(other,keep);
+        Dialog replacement=s.dialog;
+        stale.decor.focused=true;
+        queued.onWindowFocusChanged(true);
+        check(stale.image.inspected==null && s.dialog==replacement && replacement.image.inspected==keep);
+        replacement.focus(false);
+        Bitmap newer=new Bitmap();
+        s.photos.put(other,newer);
+        replacement.focus(true);
+        check(!replacement.isShowing() && replacement.image.inspected==null && s.photos.get(other)==newer);
+        s.preview(item,poster);
+        Dialog paused=s.dialog;
+        paused.focus(false);
+        s.resumed=false;
+        paused.focus(true);
+        check(!paused.isShowing() && paused.image.inspected==null);
+    }
+
     public static void main(String[] args) {
+        if(args.length>0 && "inspection-focus".equals(args[0])){
+            inspectionFocus();
+            return;
+        }
         Screen s = new Screen();
         Uri first = new Uri();
         Bitmap original = new Bitmap();

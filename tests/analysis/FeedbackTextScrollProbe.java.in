@@ -77,6 +77,10 @@ public final class FeedbackTextScrollProbe extends DraftOwner {
     EditText text;
     ViewParent editorGestureParent;
     boolean resumed=true, finishing, destroyed;
+    Object attachments; void displayPhotos() {}
+    Review mediaReview;
+    static class Review { Review window; boolean isShowing(){return false;} void dismiss(){} }
+    Review inspection;
     int stops;
     boolean isFinishing() { return finishing; }
     boolean isDestroyed() { return destroyed; }

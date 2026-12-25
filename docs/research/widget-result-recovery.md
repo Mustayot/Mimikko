@@ -45,8 +45,7 @@ observation of 2.7.6 platform grants or cold restore.
 
 In ordinary Home, a settled, attached placeholder can now reconnect a saved
 current-profile Android widget whose binding no longer exists. The exact
-provider must still be available and fit the saved rectangle without a
-configuration activity; app-owned Weather and cross-profile or custom
+provider must still be available and fit the saved rectangle; app-owned Weather and cross-profile or custom
 providers are excluded. Only an explicit tap opens Android's resolved
 system permission dialog for a **new host-owned allocation**. No direct
 bind attempt runs during inflation, app install, startup, or after cancel.
@@ -57,14 +56,21 @@ other allocations are not taken from a callback or deleted.
 The owned result uses the existing warm/deferred widget snapshot and
 writes only the binding ID and restore state on the native model worker.
 The row must still have the captured state in both the model and SQLite;
-a second saved owner of the replacement ID prevents the update. Success
-reloads Home through the existing loader. While the write is pending,
+a second saved owner of the replacement ID prevents the update. A provider without setup completes immediately. If Android declares a configuration
+activity, request 12 instead saves the new ID and UI-not-ready state together.
+Only the same current Home owner, on the same focused existing cell and topology
+revision, may immediately open the provider's own configuration flow (request 13).
+Otherwise the committed placeholder remains available to tap; a cancel, cold reopen
+or failed launch does not start new consent or release an already bound ID.
+An accepted request 13 only clears the exact pending row if the worker and SQLite
+still agree on its provider, ID, profile, geometry and destination revision.
+Canceled, moved, superseded, and duplicate cases do not create another widget. While the write is pending,
 another tap on that same saved favorite opens no new consent screen;
 another favorite can still be selected. Failure releases the slot for
 a deliberate retry. Failed/canceled allocation cleanup checks that no
 saved widget owns it and does not sweep other IDs.
-This is not an automatic restore, a path for providers with config screens,
-or a change to Fresh Drop, user/profile access or Manifest permissions.
+This is not an automatic restore or a change to Fresh Drop, user/profile
+access or Manifest permissions.
 
 Run `python3 -B -m unittest discover -s tests/ci -p 'test_*widget*.py' -v`.
 The reconnect probe exercises the real consent dispatch, callbacks and

@@ -68,6 +68,7 @@ public final class PendingWidgetSetupProbe {
             args.spanX = item.spanX; args.spanY = item.spanY;
             return args;
         }
+        long companionDestinationRevision() { return -1; }
         int getRequestCode() { return code; }
         Intent getPendingIntent() { return identity; }
     }
@@ -93,6 +94,8 @@ public final class PendingWidgetSetupProbe {
         boolean attached = true;
         PendingAppWidgetHostView(LauncherAppWidgetInfo item) { super(item); }
         boolean isAttachedToWindow() { return attached; }
+        boolean isShown(){return attached;}
+        boolean hasWindowFocus(){return attached;}
     }
     static class R { static class string { static final int widget_unavailable = 0; } }
     static class Toast {
@@ -125,6 +128,30 @@ public final class PendingWidgetSetupProbe {
     void updateItemInDatabase(LauncherAppWidgetInfo item) {
         check(item == current.item && item.restoreStatus == 0 && item.pendingItemInfo == null, "wrong save");
         writes++;
+    }
+    boolean isFinishing(){return false;}
+    boolean isDestroyed(){return false;}
+    boolean canOpenHomeMenu(){return !isWorkspaceLocked() && !isDragging();}
+    int getCurrentPage(){return 0;}
+    long getScreenIdForPageIndex(int page){return 17;}
+    boolean isCurrentCallbacks(Object owner){return owner==this;}
+    void runOnUiThread(Runnable completion){completion.run();}
+    static class UserManagerCompat {
+        static UserManagerCompat getInstance(Object home){return new UserManagerCompat();}
+        long getSerialNumberForUser(UserHandle user){return user==OWNER?0:-1;}
+    }
+    static class WidgetRestoreSlot {
+        long id; LauncherAppWidgetInfo item;
+        WidgetRestoreSlot(LauncherAppWidgetInfo item,long serial,long epoch,boolean configure) {
+            check(serial==0 && !configure && epoch==-1,"unexpected finalization");this.item=item;id=item.id;
+        }
+    }
+    // SQL and the real worker are exercised separately in WidgetExistingReconnectProbe.
+    void rebindHostedWidget(WidgetRestoreSlot slot,int id,java.util.function.BooleanSupplier binding,
+            java.util.function.Consumer<Boolean> callback) {
+        boolean match=slot.item==current.item && id==9 && slot.item.appWidgetId==id && binding.getAsBoolean();
+        if(match) {slot.item.restoreStatus=0;slot.item.pendingItemInfo=null;updateItemInDatabase(slot.item);}
+        callback.accept(match);
     }
     PendingWidgetSetupProbe getModel() { return this; }
     boolean removeItem(LauncherAppWidgetHostView view, LauncherAppWidgetInfo item, boolean delete) {

@@ -180,6 +180,10 @@ class CandidateFixtureCasesTest(unittest.TestCase):
 
                 def executed(args, **kwargs):
                     self.assertEqual(args[:3], ["adb", "-s", "emulator-5554"])
+                    if args[3:] == ["shell", "dumpsys", "-t", "1", "window", "windows"]:
+                        self.assertEqual(kwargs, dict(capture_output=True, stdin=subprocess.DEVNULL,
+                                                     timeout=2, check=True))
+                        return subprocess.CompletedProcess(args, 0, b"", b"")
                     self.assertEqual(kwargs, dict(capture_output=True, stdin=subprocess.DEVNULL,
                                                   timeout=60, check=True))
                     tail = args[3:]

@@ -1,0 +1,33 @@
+name: Synthetic Cubism 2 Android render
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  visual:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+          show-progress: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tests/parity/*.sh
+            /tests/parity/classic-visual-result.py
+            /experiments/classic-runtime/stage.py
+            /experiments/classic-runtime/android/
+            /experiments/classic-runtime/android-visual/
+            /experiments/classic-runtime/device-smoke/
+            /app/src/main/java/org/mimikko/launcher/companion/
+            /archived/decoded/smali_classes2/jp/live2d/
+            /archived/decoded/smali_classes3/def/b[tuv]*.smali
+            /reference/source/jp/live2d/
+            /reference/source/def/b[tuv]*.java
+      - name: Run synthetic visible and blank phases on one isolated emulator
+        run: bash tests/parity/companion-fixture.sh classic-visual-synthetic

@@ -59,6 +59,14 @@ Require both a successful instrumentation result and
 default mode remains the separate private-original procedure below and
 does not fall back to synthetic after an error.
 
+The manual **Synthetic Cubism 2 Android render** GitHub Actions workflow on
+`main` runs this pair on a disposable API 28 x86 SwiftShader emulator in
+the existing loopback-only namespace, using only the standalone APK. It
+does not run as part of `all`, pull requests or ordinary CI. A passing
+receipt is synthetic emulator evidence only. A blocked setup, incomplete
+receipt or timeout is not an observed render defect. No screenshots,
+APKs, donor assets or physical-device outcomes are delivered by this job.
+
 To verify the generated input, real staged Cubism part selection and the
 pixel predicates without Android, first run the source-only compile above:
 

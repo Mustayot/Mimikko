@@ -221,6 +221,13 @@ profile_phase=locale
 adb shell am get-config | head -1 | grep -o "en-rUS"
 profile_phase=
 guest_offline || { report_offline_failure install; exit 1; }
+# This mode never enters the ordinary install, UI automation or replay paths.
+if [[ "${4:-}" == classic-visual-synthetic ]]; then
+    [[ "$name" == companion-fixture && "$apk" == "$work/visual/classic-visual-probe.apk" ]] ||
+        { echo 'BLOCKED unexpected synthetic target'; exit 2; }
+    bash tests/parity/classic-visual-synthetic.sh "$apk"
+    exit
+fi
 echo "Installing single track"
 track=candidate
 args=(--apk "$apk")

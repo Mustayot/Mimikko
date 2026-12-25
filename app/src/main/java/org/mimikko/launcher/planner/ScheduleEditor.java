@@ -28,6 +28,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 
 import com.android.launcher3.R;
+import com.android.launcher3.RosterSkin;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -295,6 +296,7 @@ final class ScheduleEditor extends AlertDialog {
         }
         show();
         if (rosterPage != null) {
+            RosterSkin.bind(owner, getWindow(), rosterPage, (View) pageBack.getParent(), null, new TextView[0], once, recurring, vibration);
             getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             pageSave.setOnClickListener(v -> {
                 if (ownsPageAction(v)) save();

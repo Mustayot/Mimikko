@@ -286,7 +286,7 @@ $ACTUAL_PHOTO_READ
     // Platform stand-ins used to instantiate the actual panel (including its render()).
     static final class android {
         static final class R {
-            static final class attr { static final int selectableItemBackgroundBorderless = 0; }
+            static final class attr { static final int state_checked=1; static final int selectableItemBackgroundBorderless = 0; }
             static final class string { static final int cancel = 0; }
         }
         static final class view { static final class Gravity { static final int CENTER = 0; } }
@@ -296,7 +296,48 @@ $ACTUAL_PHOTO_READ
         ColorDrawable(int color) { this.color = color; }
     }
 
+    static final class ColorStateList {
+        final int[] colors;
+        ColorStateList(int[][] states, int[] colors) { this.colors=colors; }
+        static ColorStateList valueOf(int c) { return new ColorStateList(null,new int[]{c}); }
+        int getDefaultColor() { return colors[colors.length-1]; }
+        int getColorForState(int[] state,int fallback) { return state.length==0 ? getDefaultColor():colors[0]; }
+    }
+    static final class ViewTreeObserver {
+        interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean f); }
+        final List<OnWindowFocusChangeListener> watchers = new ArrayList<>();
+        boolean isAlive() { return true; }
+        void addOnWindowFocusChangeListener(OnWindowFocusChangeListener w) { watchers.add(w); }
+        void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener w) { watchers.remove(w); }
+    }
+    static class CompoundButton extends TextView {
+        CompoundButton(Context owner) { super(owner); }
+        ColorStateList buttonTint;
+        void setButtonTintList(ColorStateList t) { buttonTint=t; }
+        ColorStateList getButtonTintList() { return buttonTint; }
+    }
+    static final class Switch extends CompoundButton {
+        Switch(Context owner) { super(owner); }
+        ColorStateList thumb;
+        ColorStateList getThumbTintList() { return thumb; }
+        void setThumbTintList(ColorStateList t) { thumb=t; }
+    }
+    static final class Color {
+        static final int WHITE = 0xffffffff;
+    }
+    static final class GradientDrawable {
+        static final int OVAL = 1;
+        int color, shape;
+        void setColor(int value) { color = value; }
+        void setShape(int value) { shape = value; }
+    }
     static class View {
+        final ViewTreeObserver tree = new ViewTreeObserver();
+        ViewTreeObserver getViewTreeObserver() { return tree; }
+        void focus(boolean f) { focused=f; for (ViewTreeObserver.OnWindowFocusChangeListener l:new ArrayList<>(tree.watchers)) l.onWindowFocusChanged(f); }
+        ColorStateList tint;
+        ColorStateList getBackgroundTintList() { return tint; }
+        void setBackgroundTintList(ColorStateList t) { tint=t; }
         static final int GONE = 8, VISIBLE = 0;
         Object drawable;
         int visibility;
@@ -304,6 +345,9 @@ $ACTUAL_PHOTO_READ
         String description;
         java.util.function.Consumer<View> click;
         View(Context owner) {}
+        @SuppressWarnings("unchecked")
+        <T extends View> T findViewById(int id) { return (T) lookup.get(id); }
+        final java.util.Map<Integer, View> lookup = new java.util.HashMap<>();
         void setVisibility(int value) { visibility = value; }
         void setOnClickListener(java.util.function.Consumer<View> listener) { click = listener; }
         void setEnabled(boolean value) { enabled = value; }
@@ -347,6 +391,10 @@ $ACTUAL_PHOTO_READ
     }
 
     static class TextView extends View {
+        ColorStateList ink=ColorStateList.valueOf(0xffffffff);
+        ColorStateList getTextColors() { return ink; }
+        void setTextColor(ColorStateList t) { ink=t; }
+        void setTextColor(int c) { ink=ColorStateList.valueOf(c); }
         int textId;
         TextView(Context owner) { super(owner); }
         void setText(int id) { textId = id; }
@@ -483,6 +531,7 @@ $PANEL
     }
 
 $SURFACE
+$ROSTER_SKIN
 
     static final class Surface {
         final Activity owner = new Activity();
@@ -817,6 +866,94 @@ $SURFACE
         shell.drain();
         check(shell.paper.drawable.equals("4:60:true"), "new theme did not apply on later resume");
         shell.close();
+    }
+
+    static final class Week {
+        final LinearLayout content = new LinearLayout(null);
+    }
+    static final class CalendarPalette {
+        final LinearLayout weeks = new LinearLayout(null);
+        final int accent = 0xfff7657c;
+        Integer customWeekAccent;
+        void dayTab(Week holder, int index, int cell) {
+            View tile = new View(null);
+            tile.setSelected(cell == 0);
+            tile.lookup.put(R.id.roster_calendar_cell_number, new TextView(null));
+            View marker = new View(null);
+            marker.setVisibility(index % 2 == 0 ? View.VISIBLE : View.GONE);
+            tile.lookup.put(R.id.roster_calendar_cell_marker, marker);
+            holder.content.addView(tile);
+        }
+        $CALENDAR_PALETTE
+    }
+
+    static void assertWeek(Week week, int backdrop, int selected) {
+        check(week.content.drawable.equals(backdrop) && week.content.getChildCount() == 7,
+                "week has wrong background or cells");
+        for (int i=0; i<7; i++) {
+            View tile = week.content.getChildAt(i);
+            TextView number = tile.findViewById(R.id.roster_calendar_cell_number);
+            View marker = tile.findViewById(R.id.roster_calendar_cell_marker);
+            int expected = i == 0 ? selected : Color.WHITE;
+            check(number.ink.getDefaultColor() == expected
+                    && ((GradientDrawable)marker.drawable).color == expected
+                    && ((GradientDrawable)marker.drawable).shape == GradientDrawable.OVAL
+                    && marker.visibility == (i % 2 == 0 ? View.VISIBLE : View.GONE),
+                    "week number, task mark tint or its presence is wrong");
+        }
+    }
+
+    static void rosterSkin(Path root) throws Exception {
+        Activity a=new Activity(); a.files=root.toFile();
+        Window dialog=new Window();
+        View paper=new View("paper"), header=new View("header"), fab=new View(a);
+        TextView label=new TextView(a);
+        Switch toggle=new Switch(a);
+        ColorStateList normal=label.ink;
+        SettingsTheme store=new SettingsTheme(a.files);
+        SettingsTheme.Snapshot first=SettingsTheme.Snapshot.custom(2,40,0,new byte[]{51});
+        store.apply(store.read(),first);
+        RosterSkin.bind(a,dialog,paper,header,fab,new TextView[]{label},toggle);
+        drainTheme();
+        check(paper.drawable.equals("paper") && paper.tree.watchers.isEmpty(),"nonsecure dialog painted");
+        dialog.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        CalendarPalette calendar = new CalendarPalette();
+        Week current = new Week(), recycled = new Week();
+        calendar.onBindViewHolder(current, 0);
+        calendar.weeks.addView(current.content);
+        calendar.onBindViewHolder(recycled, 0);
+        RosterSkin.bindWithAccent(a,dialog,paper,header,fab,new TextView[]{label},calendar::setWeekAccent,toggle);
+        runWorker(); paper.focus(false); drainTheme();
+        check(paper.drawable.equals("paper"),"late decode after cover");
+        paper.focus(true); drainTheme();
+        check(paper.drawable.equals("51:40:true") && fab.tint.getDefaultColor()==first.accent()
+                && label.ink.getDefaultColor()==0xff38202b && toggle.thumb.colors[0]==first.accent(),
+                "current window did not bind paper/chrome");
+        check(first.accent() != calendar.accent, "control requires a nondefault color");
+        assertWeek(current, 0x66ffffff, first.accent());
+        calendar.onViewAttachedToWindow(recycled); // RecyclerView may attach from cache without rebinding.
+        assertWeek(recycled, 0x66ffffff, first.accent());
+        calendar.onViewDetachedFromWindow(recycled);
+        assertWeek(recycled, calendar.accent, calendar.accent);
+        calendar.onBindViewHolder(recycled, 2); // Reusing a holder for a different week under Custom.
+        assertWeek(recycled, 0x66ffffff, first.accent());
+        store.apply(first,first.useDefault()); drainTheme();
+        assertWeek(current, calendar.accent, calendar.accent);
+        calendar.onViewAttachedToWindow(recycled);
+        assertWeek(recycled, calendar.accent, calendar.accent);
+        check(paper.drawable.equals("paper") && header.drawable.equals("header") && label.ink==normal
+                && fab.tint==null && toggle.thumb==null && !store.read().custom(),"default didn't restore base");
+        store.apply(store.read(),first); drainTheme();
+        paper.focus(false); drainTheme();
+        assertWeek(current, calendar.accent, calendar.accent);
+        paper.focus(true); drainTheme();
+        assertWeek(current, 0x66ffffff, first.accent());
+        paper.setAttached(false); drainTheme();
+        assertWeek(current, calendar.accent, calendar.accent);
+        check(paper.tree.watchers.isEmpty() && paper.drawable.equals("paper") && a.window.flags.flags==0
+                && dialog.flags.flags==WindowManager.LayoutParams.FLAG_SECURE,"detach changed wrong window");
+        paper.setAttached(true); drainTheme();
+        check(paper.drawable.equals("51:40:true") && paper.tree.watchers.size()==1,"reattach failed");
     }
 
     static void independentShellObservers(Path root) throws Exception {
@@ -1541,6 +1678,7 @@ $SURFACE
             case "frame": framing(root); break;
             case "import": allocationInPicker(root); break;
             case "blur": allocationInPreview(root); break;
+            case "roster_shell": rosterSkin(root); break;
             case "shell": allocationInShell(root); break;
             case "shell_ack_remove": shellClearsBeforeAck(root, true); break;
             case "shell_ack_default": shellClearsBeforeAck(root, false); break;

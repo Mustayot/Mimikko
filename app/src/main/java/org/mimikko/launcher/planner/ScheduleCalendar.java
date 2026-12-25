@@ -17,6 +17,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.android.launcher3.R;
+import com.android.launcher3.RosterSkin;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -45,6 +46,7 @@ final class ScheduleCalendar {
     private final TextView day, month, weekday;
     private final DateTimeFormatter monthLabel;
     private final int accent;
+    private Integer customWeekAccent;
     private AlertDialog dialog;
     private final String[] labels;
 
@@ -93,6 +95,9 @@ final class ScheduleCalendar {
         try {
             window.show();
             window.getWindow().setLayout(-1, -1);
+            RosterSkin.bindWithAccent(activity, window.getWindow(), body,
+                    body.findViewById(R.id.roster_calendar_header), null,
+                    new TextView[]{day, month, weekday, taskList}, this::setWeekAccent);
             if (dialog == window && window.isShowing()) {
                 dayFocusTree = days.getViewTreeObserver();
                 dayFocusTree.addOnWindowFocusChangeListener(dayFocus);
@@ -187,6 +192,26 @@ final class ScheduleCalendar {
         dayPages.refresh();
     }
 
+    private void setWeekAccent(Integer customAccent) {
+        customWeekAccent = customAccent;
+        for (int i = 0; i < weeks.getChildCount(); i++) {
+            paintWeek((LinearLayout) weeks.getChildAt(i), customAccent);
+        }
+    }
+
+    private void paintWeek(LinearLayout week, Integer customAccent) {
+        week.setBackgroundColor(customAccent == null ? accent : RosterSkin.CUSTOM_TOOLBAR_COLOR);
+        int selectedAccent = customAccent == null ? accent : customAccent;
+        for (int i = 0; i < week.getChildCount(); i++) {
+            View tab = week.getChildAt(i);
+            int foreground = tab.isSelected() ? selectedAccent : Color.WHITE;
+            TextView number = tab.findViewById(R.id.roster_calendar_cell_number);
+            number.setTextColor(foreground);
+            View mark = tab.findViewById(R.id.roster_calendar_cell_marker);
+            mark.setBackground(circle(foreground));
+        }
+    }
+
     private final class WeekAdapter extends RecyclerView.Adapter<Week> {
         @Override public int getItemCount() { return Roster.DAYS / 7; }
 
@@ -198,6 +223,16 @@ final class ScheduleCalendar {
         @Override public void onBindViewHolder(Week holder, int position) {
             holder.content.removeAllViews();
             for (int i = 0; i < 7; i++) dayTab(holder, 7 * position + i, i);
+            paintWeek(holder.content, customWeekAccent);
+        }
+
+        @Override public void onViewAttachedToWindow(Week holder) {
+            // A cached week can attach without another bind.
+            paintWeek(holder.content, customWeekAccent);
+        }
+
+        @Override public void onViewDetachedFromWindow(Week holder) {
+            paintWeek(holder.content, null);
         }
     }
 
@@ -261,12 +296,9 @@ final class ScheduleCalendar {
         weekday.setText(labels[index % 7]);
         TextView number = tab.findViewById(R.id.roster_calendar_cell_number);
         number.setText(String.format(Locale.getDefault(), "%02d", day.getDayOfMonth()));
-        int foreground = selected ? accent : Color.WHITE;
-        number.setTextColor(foreground);
         View disk = tab.findViewById(R.id.roster_calendar_cell_disk);
         if (selected) disk.setBackground(circle(Color.WHITE));
         View mark = tab.findViewById(R.id.roster_calendar_cell_marker);
-        mark.setBackground(circle(foreground));
         mark.setVisibility(tasks ? View.VISIBLE : View.GONE);
         holder.content.addView(tab);
     }

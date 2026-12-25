@@ -57,12 +57,14 @@ public final class ScheduleEditorPageProbe {
         }
     }
     static class DisplayMetrics { float density = 1; }
+    static class RosterSkin { static void bind(Activity a, Window w, View page, View header, View fab, TextView[] ink, View... controls) { if (controls.length != 3) throw new AssertionError(); } }
     static class View {
         static final int GONE = 8, VISIBLE = 0, ACCESSIBILITY_LIVE_REGION_POLITE = 1,
                 IMPORTANT_FOR_ACCESSIBILITY_NO = 2;
         boolean attached = true, shown = true, focused = true, enabled = true, fits;
         int visibility = VISIBLE, id;
         ViewGroup parent;
+        View getParent() { return parent; }
         Consumer<View> click;
         void setOnClickListener(Consumer<View> action) { click = action; }
         void click() { if (click != null) click.accept(this); }

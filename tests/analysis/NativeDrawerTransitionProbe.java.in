@@ -1,0 +1,285 @@
+import java.util.ArrayList;
+import java.util.List;
+
+final class NativeDrawerTransitionProbe {
+    private final Launcher mLauncher = new Launcher();
+    private final Detector mDetector = new Detector();
+    private final ArgbEvaluator mEvaluator = new ArgbEvaluator();
+    private final Interpolator mWorkspaceAccelnterpolator = f -> f;
+    private final Interpolator mHotseatAccelInterpolator = f -> f;
+    private final Interpolator mDecelInterpolator = f -> f;
+    private final Interpolator mFastOutSlowInInterpolator = f -> f;
+    private final ScrollInterpolator mScrollInterpolator = new ScrollInterpolator();
+    private AllAppsContainerView mAppsView;
+    private Workspace mWorkspace;
+    private Hotseat mHotseat;
+    private AllAppsCaretController mCaretController;
+    private AnimatorSet mCurrentAnimation;
+    private GradientView mGradientView;
+    private SpringAnimationHandler mSpringAnimationHandler;
+    private Object mSearchSpring;
+    private long mAnimationDuration = 173;
+    private float mShiftRange = 400, mShiftStart, mStatusBarHeight, mContainerVelocity;
+    private float mProgress = 1f;
+    private int mHotseatBackgroundColor, mAllAppsBackgroundColor;
+    private boolean mIsTranslateWithoutWorkspace;
+    private static final int SINGLE_FRAME_MS = 16;
+    private static final float PARALLAX_COEFFICIENT = .125f;
+
+    $CONTROLLER
+
+    private void updateLightStatusBar(float shift) {}
+    private void cancelDiscoveryAnimation() {}
+
+    private static void check(String name, boolean ok) {
+        if (!ok) throw new AssertionError(name);
+    }
+
+    private AnimatorSet open(boolean request) {
+        AnimatorSet a = new AnimatorSet();
+        requestClassicButton(request);
+        animateToAllApps(a, 173);
+        requestClassicButton(false);
+        mLauncher.apps = true;
+        return a;
+    }
+
+    private AnimatorSet returnHome(boolean request) {
+        AnimatorSet a = new AnimatorSet();
+        requestClassicReturn(request);
+        animateToWorkspace(a, 173);
+        requestClassicReturn(false);
+        mLauncher.apps = false;
+        return a;
+    }
+
+    private void run(boolean gradientEnabled) {
+        FeatureFlags.LAUNCHER3_GRADIENT_ALL_APPS = gradientEnabled;
+        AllAppsContainerView drawer = new AllAppsContainerView();
+        setupViews(drawer, new Hotseat(), new Workspace());
+        AnimatorSet opening = open(true);
+        check("ordinary opening uses 250 ms", opening.child.duration == 250);
+        opening.child.frame(.5f);
+        check("only content moves", drawer.y == 0 && drawer.content.y == 135
+                && drawer.content.alpha == .5f && drawer.getVisibility() == View.VISIBLE);
+        opening.end();
+        check("ordinary opening leaves stock endpoint", mProgress == 0 && drawer.content.y == 0);
+
+        AnimatorSet closing = returnHome(true);
+        closing.child.frame(.49f);
+        check("drawer stays visible before 125 ms", drawer.hitTest() && drawer.content.alpha > 0);
+        closing.child.frame(.5f);
+        check("125 ms must remove the actual native drawer from hit-testing", !drawer.hitTest()
+                && drawer.getVisibility() == View.INVISIBLE && drawer.content.alpha == 0);
+        if (gradientEnabled) check("neutral backdrop dismissed", mLauncher.gradient.progress == 0);
+        closing.child.frame(.7f);
+        check("hidden through late exit", !drawer.hitTest() && mProgress == .7f);
+        closing.child.frame(.49f);
+        check("owner can reverse across midpoint", drawer.hitTest() && drawer.y == 0);
+        closing.child.frame(.6f);
+        closing.cancel();
+        check("cancel restores ordinary frame", drawer.hitTest() && drawer.content.y == 0
+                && drawer.y == .6f * mShiftRange && Math.abs(drawer.content.alpha - .4f) < .0001f);
+
+        AnimatorSet reverse = open(true);
+        check("off-endpoint button reversal uses stock", reverse.child.duration == 173);
+        closing.notifyEnd();
+        check("stale canceled listener cannot hide new owner", drawer.hitTest()
+                && drawer.y == .6f * mShiftRange);
+        reverse.end();
+        AnimatorSet superseded = returnHome(true);
+        superseded.child.frame(.55f);
+        AnimatorSet successor = open(true);
+        superseded.notifyEnd();
+        check("stale noncurrent completion cannot hide successor", drawer.hitTest()
+                && drawer.y == .55f * mShiftRange);
+        successor.end();
+
+        AnimatorSet lost = returnHome(true);
+        lost.child.frame(.55f);
+        drawer.focus = false;
+        lost.child.frame(.65f);
+        check("focus loss restores stock position", drawer.hitTest() && drawer.y == .65f * mShiftRange
+                && drawer.content.y == 0);
+        drawer.focus = true;
+        lost.child.frame(.75f);
+        check("focus regain does not retake classic presentation", drawer.hitTest() && drawer.y == .75f * mShiftRange);
+        lost.end();
+
+        open(true).end();
+        AnimatorSet paused = returnHome(true);
+        paused.child.frame(.55f);
+        retireClassicPaint(); // Exact Launcher.onPause call.
+        check("pause retires visibility and paint", drawer.hitTest() && drawer.y == .55f * mShiftRange);
+        paused.end();
+
+        open(false).end();
+        AnimatorSet teardown = returnHome(true);
+        teardown.child.frame(.55f);
+        AllAppsContainerView next = new AllAppsContainerView();
+        next.setVisibility(View.GONE);
+        setupViews(next, new Hotseat(), new Workspace());
+        check("setup restores old root without revealing replacement", drawer.hitTest()
+                && next.getVisibility() == View.GONE);
+        cancelAnimation();
+
+        open(true).end();
+        AnimatorSet externallyHidden = returnHome(true);
+        externallyHidden.child.frame(.55f);
+        next.setVisibility(View.GONE);
+        externallyHidden.cancel();
+        check("never reveal unrelated nonvisible state", next.getVisibility() == View.GONE);
+
+        open(false).end();
+        AnimatorSet complete = returnHome(true);
+        complete.child.frame(.55f);
+        int visibleWrites = next.visibleWrites;
+        complete.end();
+        check("normal finish preserves hit retirement without a visible frame",
+                !next.hitTest() && next.visibleWrites == visibleWrites && next.resets > 0 && mProgress == 1f);
+
+        open(false).end();
+        AnimatorSet recaught = returnHome(true);
+        recaught.child.frame(.55f);
+        onDragStart(false);
+        check("stock recatch starts from restored native position", next.hitTest()
+                && mShiftStart == .55f * mShiftRange && next.content.y == 0);
+        finishPullUp();
+
+        mDetector.idle = false;
+        AnimatorSet gesture = returnHome(true);
+        gesture.child.frame(.55f);
+        check("settling route still uses stock visibility/translation", next.hitTest()
+                && next.y == .55f * mShiftRange);
+        gesture.end();
+    }
+
+    public static void main(String[] args) {
+        new NativeDrawerTransitionProbe().run(true);
+        new NativeDrawerTransitionProbe().run(false);
+        System.out.println("Native drawer 125 ms hit retirement, generations, lifecycle and stock fallbacks passed");
+    }
+
+    // Observe only the native methods and modeled framework interactions; not a device test.
+    static class Animator {
+        final List<AnimatorListenerAdapter> listeners = new ArrayList<>();
+        void addListener(AnimatorListenerAdapter l) { listeners.add(l); }
+    }
+    static class AnimatorListenerAdapter {
+        public void onAnimationCancel(Animator a) {}
+        public void onAnimationEnd(Animator a) {}
+    }
+    static class AnimatorSet extends Animator {
+        ObjectAnimator child;
+        boolean canceled;
+        void play(ObjectAnimator a) { child = a; }
+        void cancel() { canceled = true; listeners.forEach(l -> l.onAnimationCancel(this)); end(); }
+        void end() { if (!canceled) child.frame(child.end); notifyEnd(); }
+        void notifyEnd() { listeners.forEach(l -> l.onAnimationEnd(this)); }
+    }
+    static class LauncherAnimUtils {
+        static AnimatorSet createAnimatorSet() { return new AnimatorSet(); }
+    }
+    static class ObjectAnimator {
+        NativeDrawerTransitionProbe owner;
+        long duration;
+        float end;
+        static ObjectAnimator ofFloat(NativeDrawerTransitionProbe target, String property, float from, float to) {
+            check("native animator drives progress", "progress".equals(property));
+            ObjectAnimator a = new ObjectAnimator();
+            a.owner = target; a.end = to; return a;
+        }
+        void setDuration(long ms) { duration = ms; }
+        void setInterpolator(Interpolator i) {}
+        void frame(float p) { owner.setProgress(p); }
+    }
+    interface Interpolator { float getInterpolation(float f); }
+    static class ScrollInterpolator implements Interpolator {
+        void setVelocityAtZero(float velocity) {}
+        public float getInterpolation(float f) { return f; }
+    }
+    static class LinearInterpolator extends ScrollInterpolator {}
+    static class LinearOutSlowInInterpolator extends ScrollInterpolator {}
+    static class Detector {
+        boolean idle = true;
+        boolean isIdleState() { return idle; }
+        boolean isDraggingState() { return !idle; }
+        void finishedScrolling() { idle = true; }
+        float computeVelocity(float ignored, long time) { return 0; }
+    }
+    static class View {
+        static final int VISIBLE = 0, INVISIBLE = 4, GONE = 8;
+        int visibility = VISIBLE, visibleWrites;
+        boolean attached = true, focus = true;
+        float y, alpha = 1;
+        void setVisibility(int v) { if (v == VISIBLE) visibleWrites++; visibility = v; }
+        int getVisibility() { return visibility; }
+        boolean hitTest() { return visibility == VISIBLE; } // alpha is deliberately not an input gate
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return focus; }
+        int getHeight() { return 1080; }
+        void setTranslationY(float n) { y = n; }
+        float getTranslationY() { return y; }
+        void setAlpha(float n) { alpha = n; }
+    }
+    static class AllAppsContainerView extends View {
+        final View content = new View();
+        int resets;
+        View getContentView() { return content; }
+        void setRevealDrawableColor(int c) {}
+        void reset() { resets++; }
+        SearchManager getSearchUiManager() { return new SearchManager(); }
+        SpringAnimationHandler getSpringAnimationHandler() { return null; }
+    }
+    static class SearchManager {
+        void addOnScrollRangeChangeListener(Object listener) {}
+        Object getSpringForFling() { return null; }
+    }
+    static class Hotseat extends View {
+        int getBackgroundDrawableColor() { return 0; }
+        void setBackgroundTransparent(boolean b) {}
+        void bringToFront() {}
+    }
+    static class Workspace {
+        enum Direction { Y }
+        void setHotseatTranslationAndAlpha(Direction d, float y, float a) {}
+        void setWorkspaceYTranslationAndAlpha(float y, float a) {}
+        Workspace getPageIndicator() { return this; }
+        Object getCaretDrawable() { return null; }
+    }
+    static class AllAppsCaretController {
+        AllAppsCaretController(Object drawable, Launcher launcher) {}
+        void onDragStart() {}
+        void updateCaret(float p, float v, boolean drag) {}
+    }
+    static class SpringAnimationHandler {
+        void skipToEnd() {}
+        void remove(Object o) {}
+        void reset() {}
+    }
+    static class Launcher {
+        final GradientView gradient = new GradientView();
+        boolean apps;
+        GradientView findViewById(int id) { return gradient; }
+        boolean isAllAppsVisible() { return apps; }
+        Launcher getDragLayer() { return this; }
+        Launcher getInsets() { return this; }
+        final int top = 0;
+        Launcher getDeviceProfile() { return this; }
+        boolean isVerticalBarLayout() { return false; }
+        void tryAndUpdatePredictedApps() {}
+        void revokeWeeklyWallpaperVisit() {}
+    }
+    static class GradientView extends View {
+        float progress;
+        void setProgress(float p) { progress = p; }
+    }
+    static class ArgbEvaluator { Object evaluate(float f, int a, int b) { return b; } }
+    static class Color { static int alpha(int color) { return color >>> 24; } }
+    static class ColorUtils { static int setAlphaComponent(int c, int a) { return c; } }
+    static class Utilities {
+        static float boundToRange(float v, float a, float b) { return Math.min(b, Math.max(a, v)); }
+    }
+    static class FeatureFlags { static boolean LAUNCHER3_GRADIENT_ALL_APPS, LAUNCHER3_PHYSICS; }
+    static class R { static class id { static final int gradient_bg = 1; } }
+}

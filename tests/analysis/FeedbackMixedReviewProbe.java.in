@@ -1,0 +1,118 @@
+import java.util.*;
+import java.util.function.*;
+import java.io.*;
+
+/** Android-facing code runs against in-memory controls and a synthetic native retriever. */
+class FeedbackMixedReviewProbe {
+    static class Uri {}
+    static class Bitmap {int w=128,h=72;boolean recycled;
+        int getWidth(){return w;}int getHeight(){return h;}void recycle(){recycled=true;}}
+    static class CancellationSignal { boolean cancel; void throwIfCanceled(){if(cancel)throw new IllegalStateException();} }
+    static class ContentResolver {final AssetFileDescriptor fd = new AssetFileDescriptor();
+        AssetFileDescriptor openAssetFileDescriptor(Uri uri,String mode,CancellationSignal s){
+            check("r".equals(mode),"descriptor not read only");return fd;}}
+    static class AssetFileDescriptor implements AutoCloseable {long size=500, offset=23;int closes;
+        long getLength(){return size;} long getStartOffset(){return offset;}Object getFileDescriptor(){return this;}
+        public void close(){closes++;}}
+    static class MediaMetadataRetriever {
+        static final int METADATA_KEY_HAS_VIDEO=1,METADATA_KEY_DURATION=2,METADATA_KEY_VIDEO_WIDTH=3,
+            METADATA_KEY_VIDEO_HEIGHT=4,OPTION_CLOSEST_SYNC=5;
+        static String has="yes"; static int w=4096,h=2304,reads,releases;
+        static Bitmap result; static Runnable afterDecode;
+        void setDataSource(Object fd,long pos,long length){check(pos==23 && length==500,"descriptor boundaries");}
+        String extractMetadata(int key){return switch(key){case 1 -> has; case 2 -> "3661001";
+                case 3 -> Integer.toString(w); default -> Integer.toString(h);};}
+        Bitmap getScaledFrameAtTime(long time,int option,int width,int height){
+            check(time==0 && option==5 && width==768 && height==432,"bounded frame request");
+            reads++; result=new Bitmap(); if(afterDecode!=null)afterDecode.run(); return result;}
+        void release(){releases++;}
+    }
+    static class R {
+        static class layout {static int photo_album_review=1;}
+        static class style {static int PhotoAlbumReviewPage=1;}
+        static class id {static int photo_album_review_viewport=1,photo_album_review_position=2,photo_album_review_status=3,
+          photo_album_review_previous=4,photo_album_review_next=5,photo_album_review_checked=6,photo_album_review_finish=7,photo_album_review_back=8;}
+        static class string {static int feedback_include=3,photo_album_review_position=1,photo_album_review_done=2;}
+    }
+    static class View {
+        static final int VISIBLE=0,GONE=8;
+        int visibility; boolean enabled=true,focus=true;
+        Consumer<View> click; Consumer<Boolean> focusListener;
+        void setOnClickListener(Consumer<View> c){click=c;} void setEnabled(boolean b){enabled=b;}
+        void tap(){if(enabled && click!=null)click.accept(this);}
+        void setVisibility(int v){visibility=v;} boolean hasWindowFocus(){return focus;}
+        View getViewTreeObserver(){return this;}
+        void addOnWindowFocusChangeListener(Consumer<Boolean> c){focusListener=c;}
+        void focus(boolean state){focus=state;if(focusListener!=null)focusListener.accept(state);}
+    }
+    static class FrameLayout extends View {
+        static class LayoutParams {LayoutParams(int w,int h){}}
+        PhotoReviewImage image; void addView(PhotoReviewImage v, LayoutParams p){ image=v; }
+    }
+    static class TextView extends View{String text="";void setText(String t){text=t;}void setText(int id){}}
+    static class Button extends TextView{}
+    static class CheckBox extends Button{boolean checked;void setChecked(boolean b){checked=b;}}
+    static class PhotoReviewImage extends View {
+        IntConsumer swipe; Bitmap frame;PhotoReviewImage(Object owner,IntConsumer cb){swipe=cb;}
+        void display(Bitmap b){frame=b;}}
+    static class WindowManager {static class LayoutParams {static int FLAG_SECURE=64;}}
+    static class Dialog {
+        int flags; boolean showing;
+        View decor=new View();
+        View[] v={null,new FrameLayout(),new TextView(),new TextView(),new Button(),new Button(),new CheckBox(),new Button(),new Button()};
+        Dialog(Object a,int t){} Dialog getWindow(){return this;}
+        void setLayout(int w,int h){} void addFlags(int f){flags|=f;}
+        void setContentView(int l){check(flags==64,"review inflated before FLAG_SECURE");}
+        void setCanceledOnTouchOutside(boolean b){} View getDecorView(){return decor;}
+        @SuppressWarnings("unchecked") <T extends View>T findViewById(int id){return (T)v[id];}
+        boolean isShowing(){return showing;} void dismiss(){showing=false;}
+    }
+    static class PhotoAlbumInfo {static boolean granted(FeedbackDraftActivity a,Uri u){return a.revoked!=u;}}
+    static class FeedbackDraftActivity {
+        FeedbackMediaReview active; Uri revoked;
+        boolean ownsReview(FeedbackMediaReview review){return review==active;}
+        String getString(int id,int a,int b){return a+"/"+b;}
+    }
+    $SELECTION
+    $VIDEO
+    $REVIEW
+    static void check(boolean value,String m){if(!value)throw new AssertionError(m);}
+    public static void main(String[] args)throws Exception{
+        Uri a=new Uri(), b=new Uri(); Bitmap one=new Bitmap(),two=new Bitmap();
+        Map<Uri,Bitmap> offered=new LinkedHashMap<>();offered.put(a,one);offered.put(b,two);
+        FeedbackDraftActivity owner=new FeedbackDraftActivity();List<List<Uri>> finishes=new ArrayList<>();
+        FeedbackMediaReview review=new FeedbackMediaReview(owner,offered,Map.of(b,3661001L),(sender,list)->finishes.add(list));
+        owner.active=review; Dialog d=review.window;d.showing=true; d.decor.focus(true);
+        PhotoReviewImage img=((FrameLayout)d.v[1]).image; TextView pos=(TextView)d.v[2],dur=(TextView)d.v[3];
+        check(img.frame==one && "1/2".equals(pos.text) && dur.visibility==View.GONE,"wrong still page");
+        d.v[6].tap(); img.swipe.accept(1);
+        check(img.frame==two && "2/2".equals(pos.text) && "01:01:01".equals(dur.text)
+                && dur.visibility==View.VISIBLE && "1/2".equals(((Button)d.v[7]).text),"video page/duration/count");
+        d.decor.focus(false);check(img.frame==null,"covered page retained frame");d.v[7].tap();
+        check(finishes.isEmpty(),"covered Finish changed selection");d.decor.focus(true);
+        d.v[7].tap();check(finishes.equals(List.of(List.of(b))) && !d.showing,"wrong commit or return");
+        d.showing=true;d.v[4].tap();d.v[8].tap();check(finishes.size()==1 && !d.showing,"Back published a selection");
+        d.showing=true;owner.active=null;d.v[7].tap();check(finishes.size()==1,"retired review committed");
+        owner.active=review;d.showing=true;owner.revoked=b;d.decor.focus(true);
+        check(!d.showing && img.frame==null && finishes.size()==1,"revoked review disclosed or published");
+
+        ContentResolver resolver=new ContentResolver();CancellationSignal c=new CancellationSignal();
+        FeedbackVideoPoster poster=FeedbackVideoPoster.read(resolver,b,c,768);
+        check(poster.durationMs==3661001L && !poster.bitmap.recycled && resolver.fd.closes==1
+                && MediaMetadataRetriever.releases==1,"video resource ownership");
+        check("00:00".equals(FeedbackVideoPoster.time(999)) && "01:01".equals(FeedbackVideoPoster.time(61000)),
+                "duration below one hour");
+        MediaMetadataRetriever.has="no";
+        try{FeedbackVideoPoster.read(resolver,b,c,768);throw new AssertionError("audio masqueraded as video");}
+        catch(IOException expected){}
+        check(MediaMetadataRetriever.reads==1 && resolver.fd.closes==2,"decoded non-video");
+        MediaMetadataRetriever.has="yes";MediaMetadataRetriever.afterDecode=()->c.cancel=true;
+        try{FeedbackVideoPoster.read(resolver,b,c,768);throw new AssertionError("canceled frame accepted");}
+        catch(IllegalStateException expected){}
+        check(MediaMetadataRetriever.result.recycled && resolver.fd.closes==3 && MediaMetadataRetriever.releases==3,
+                "cancellation leaked native frame or descriptor");
+        resolver.fd.size=-1;
+        try{FeedbackVideoPoster.read(resolver,b,new CancellationSignal(),768);throw new AssertionError("unknown descriptor overread");}
+        catch(IOException expected){}
+    }
+}

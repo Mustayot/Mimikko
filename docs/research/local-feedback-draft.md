@@ -2,7 +2,7 @@
 
 **PROVISIONAL #17/#33, M213 → M207 and a local M211-style preview.**
 The original endpoint and history are not used. No login, submission, camera,
-video, contacts, device model, shared cache, photo export or network calls. Only
+video playback, contacts, device model, shared cache, photo export or network calls. Only
 text, a type and a module are retained locally when the user keeps the draft.
 
 ## Source and verification
@@ -21,8 +21,8 @@ text, a type and a module are retained locally when the user keeps the draft.
   budgets six cells including the add footer. The [M207 picker call](../../archived/decoded/smali_classes2/com/mimikko/user/function/feedback/edit/d.smali)
   passes `6 - list.size()` to [`bbh.mx`](../../archived/decoded/smali_classes3/def/bbh.smali),
   which stores the remaining selection count. It returns an array. The
-  maintained branch recovers multiple stills in one visit, up to five in
-  total, not the original media scan, video, retries, or upload.
+  maintained branch accepts mixed photos and video posters in one visit, up to five
+  attachments in total. It does not restore the original media scan, playback, retries or upload.
   [On destruction](../../reference/source/com/mimikko/user/function/feedback/edit/FeedbackActivity.java#L355-L369)
   M207 records the draft; the maintained path keeps text on Back or explicit
   Keep. Discard explicitly deletes the local text draft.
@@ -81,7 +81,7 @@ physics, IME, selection handles, TalkBack and paired 2.7.6 are
 
 ### Attachments
 
-An explicit **Add photos** opens one local still-document chooser for the
+An explicit **Add photos or videos** opens one local image/video document chooser for the
 current draft. When more than one slot is free, the chooser can return a
 group; the last slot still opens the single-document path. Android owns the
 picker, so the app validates the returned count against the budget from the
@@ -92,29 +92,39 @@ redundant data field does not count as a second selection. If a URI actually
 occurs twice in the selected items, or already belongs to the current
 attachment grid, reject the whole receipt without opening any photo. The
 donor passed existing items separately via `KEY_INPUT_FILTER_LIST`, not as
-checked items to append again. Valid new photos are staged in the chooser's
+checked items to append again. Valid new attachments are staged in the chooser's
 returned order, not a claim about its tap order.
 
 The actual read runs only for the exact resumed draft using the
 [bounded still decoder](../../app/src/main/java/com/android/launcher3/PhotoActivity.java),
-read-only descriptors, cancellation, and a 768 px preview cap. The selected
-group appends together or not at all; an unreadable still leaves the prior
-grid intact. Leaving the foreground cancels an outstanding read and retires
+read-only descriptors, cancellation, and a 768 px preview cap. For videos the API 27+ retriever checks an explicit local descriptor range and video
+track, reads duration and requests one bounded sync-frame poster; an unavailable or
+unknown-length descriptor cannot be used as a URL or playback fallback. An unreadable
+item rejects the whole offer. No decoder is started for an unrelated MIME type.
+
+The [L3 gallery](../../reference/source/com/mimikko/mimikkoui/photo_process/album/ui/GalleryAlbumActivity.java#L45-L57)
+initially checks every offered page. The local review reuses the M301 full-window layout:
+swipe or use the page buttons, see position and video-only duration, check/uncheck, then
+Finish to attach the chosen items. The duration format follows `bcv.cy` (optional hours,
+two-digit minutes/seconds); the [album adapter](../../reference/source/def/AlbumFileAdapter.java#L234-L254)
+binds preview and duration to the selected file. The draft does not change on Back,
+a revoked grant, retirement of the review or all items unchecked. A known video can be
+inspected as a still poster, not played. Leaving the foreground cancels an outstanding read and retires
 an unpublished offer even if its delivery callback is queued. Rejected or
 replaced raw decode buffers and unadmitted previews are explicitly recycled.
 An admitted bitmap, shared thumbnail or visible preview is not recycled by
 the decoder, even on late callback or removal. An old picker result cannot
 enter a new visit or a recreated screen. Thumbnail and photo preview exist
 only in memory. The three-column grid reserves the
-last used cell for Add photos, disabled while choosing, decoding, or at
-capacity. Cells can shrink to fit. Hold a photo or choose Manage photos
+last used cell for Add, disabled while choosing, decoding, or at
+capacity. Cells can shrink to fit. Hold an attachment or choose Manage attachments
 to show removal controls, then confirm a single removal. Back leaves this
 mode before leaving the draft. Picker cancellation retains every prior row.
 
 Tap to inspect the in-memory still in a full-window, translucent, screen-secure viewer. The M211 minimum is 0.6 times fit; the sequence from fit is 1.75, 3, then 0.6, distinct from the regular gallery's 1.0 minimum. Pinch, double-tap or drag via the
 [shared photo control](photo-review.md). Tap outside the transformed image
 or fling at fit scale to dismiss; multi-touch is not a dismissal. There
-is no adjacent photo navigation or read. The viewer is read-only. Only the
+is no adjacent photo navigation or read. The viewer is read-only and clears its image when covered. It can show the same poster again only with the same live dialog, attachment and read grant. Only the
 grid's confirmed removal drops an attachment, matching the exact in-memory
 snapshot rather than a possibly stale index. The live draft uses the URI
 as an in-memory key; it does not persist the URI or modify the source file. A recreated
@@ -132,7 +142,10 @@ viewer dismissal, cancellation and owner-bound removal with host doubles. It doe
 Android layout or event dispatch. The grid update compiled against API 35
 with resource and external glue stand-ins and checked EN/ZH resource keys;
 no APK build or resource link was run for this delta.
-On a disposable target use throwaway text and generated stills only: walk from
+[Mixed synthetic peer checks](../../tests/ci/test_feedback_mixed_review.py) exercise page turns,
+video-only duration, selected count, secure layout setup, Back/Finish, grant loss and
+cancellation at the bounded poster reader. This is not a native codec or installed run.
+On a disposable target use throwaway text and generated image/video only: walk from
 P9 to Mine, exercise all three types and module cancellation, 499 units plus a
 supplementary character, picker cancel, add several stills in one visit, reject excess or an unreadable receipt,
 fill the last slot, inspect and zoom,

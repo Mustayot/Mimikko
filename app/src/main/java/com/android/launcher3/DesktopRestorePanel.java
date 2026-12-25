@@ -168,6 +168,20 @@ final class DesktopRestorePanel {
                 text(((desired.flags & (1 << i)) == 0 ? "○ " : "● ")
                         + owner.getString(DesktopTools.SNAPSHOT_SETTING_LABELS[i]));
             }
+            DesktopSnapshot.Options options = desired.options;
+            int icon = options.value(DesktopSnapshot.Options.ICON, -1);
+            int label = options.value(DesktopSnapshot.Options.LABEL, -1);
+            int columns = options.value(DesktopSnapshot.Options.COLUMNS, -1);
+            int effect = options.value(DesktopSnapshot.Options.EFFECT, -1);
+            int companion = options.value(DesktopSnapshot.Options.COMPANION_SCROLL, -1);
+            if (icon >= 0) text(owner.getString(R.string.desktop_sizing_summary,
+                    owner.getText(R.string.desktop_sizing_icon), icon));
+            if (label >= 0) text(owner.getString(R.string.desktop_sizing_summary,
+                    owner.getText(R.string.desktop_sizing_labels), label));
+            if (columns >= 0) text(owner.getString(R.string.snapshot_drawer_columns, columns));
+            if (effect >= 0) text(owner.getString(R.string.snapshot_scroll_effect,
+                    owner.getText(WorkspaceScrollSettings.effectLabel(effect))));
+            if (companion >= 0) text((companion == 0 ? "○ " : "● ") + owner.getText(R.string.scroll_companion));
         }
     }
 

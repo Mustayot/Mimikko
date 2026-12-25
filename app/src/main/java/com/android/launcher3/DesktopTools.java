@@ -629,16 +629,19 @@ public final class DesktopTools extends Activity {
             return;
         }
         new Handler(LauncherModel.getWorkerLooper()).post(() -> {
-            boolean applied;
+            DesktopStore.RestoreChange changed;
             try {
-                new DesktopStore(this).apply(plan.desktop, plan.prior());
-                applied = true;
+                changed = new DesktopStore(this).apply(plan.desktop, plan.prior());
             } catch (IOException | RuntimeException unavailable) {
-                applied = false;
+                changed = null;
             }
-            boolean result = applied;
+            DesktopStore.RestoreChange receipt = changed;
             runOnUiThread(() -> {
-                if (result) LauncherAppState.getInstance(this).getModel().forceReload();
+                boolean result = receipt != null;
+                if (result && receipt != DesktopStore.RestoreChange.NO_CHANGE) {
+                    LauncherAppState.getInstance(this).getModel().reloadAfterDesktopRestore(
+                            receipt == DesktopStore.RestoreChange.REINFLATE);
+                }
                 if (!ownsRestore(panel)) return;
                 if (result) {
                     applyBackground();

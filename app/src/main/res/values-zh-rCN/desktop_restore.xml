@@ -16,4 +16,6 @@
     <string name="snapshot_wallpaper_replace">这将替换当前桌面壁纸，不会单独设置锁屏壁纸，也不会修改壁纸轮播或桌面布局。</string>
     <string name="snapshot_restore_mixed">先恢复桌面数据。如果无法恢复壁纸，已恢复的数据将保留。</string>
     <string name="snapshot_restore_partial">下列桌面数据已恢复，但未能确认壁纸是否已更改。重试前请先检查壁纸。</string>
+    <string name="snapshot_drawer_columns">抽屉列数：%1$d</string>
+    <string name="snapshot_scroll_effect">滑动效果：%1$s</string>
 </resources>

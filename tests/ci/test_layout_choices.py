@@ -91,6 +91,9 @@ class LayoutChoicesTest(unittest.TestCase):
                                "NotesDrawerTouch", "NotesEdgeGesture", "NotesEdgeSession")) + "\n"
                               + (nested("NotesEdgeSettings") if (JAVA / "NotesEdgeSettings.java").exists()
                                  else "static class NotesEdgeSettings { static void bind(Activity a, LinearLayout b, BooleanSupplier own) {} }"))
+        snapshot = (JAVA / "DesktopSnapshot.java").read_text()
+        options = snapshot[snapshot.index("    static final class Options"):snapshot.index("    static final class Spot")]
+        probe = probe.replace("$OPTIONS", options)
         probe = probe.replace("$EFFECT", body)
         identifiers = sorted(set(re.findall(r"(?<!android\.)R\.(\w+)\.(\w+)", probe)))
         resources = []

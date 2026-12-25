@@ -38,6 +38,36 @@ class MixedManagedBackupTest(unittest.TestCase):
             subprocess.run(["java", "-cp", work, "com.android.launcher3.MixedRestoreDispatchProbe"], check=True)
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_live_home_sizing_restore_order(self):
+        patch = (ROOT / "app/launcher3.patch").read_text(encoding="utf-8")
+
+        def added(owner):
+            source = patch.split("diff --git a/src/com/android/launcher3/" + owner + ".java ", 1)[1]
+            source = source.split("\ndiff --git ", 1)[0]
+            return "\n".join(line[1:] for line in source.splitlines()
+                             if line.startswith("+") and not line.startswith("+++"))
+
+        launcher = added("Launcher")
+        model = added("LauncherModel")
+        begin = launcher.index("    DesktopIconSizing desktopIconSizing() {")
+        end = launcher.index("        mClassicHomeReturn.pause();", begin)
+        load = launcher.index("            // A confirmed resize while Home was away")
+        load_end = launcher.index("            }", load) + len("            }")
+        model_begin = model.index("    void reloadAfterDesktopRestore(")
+        model_end = model.index("            if (mApp.desktopGridChange().isPending())", model_begin)
+        template = (ROOT / "tests/analysis/DesktopRestoreSizingLifecycleProbe.java.in").read_text(encoding="utf-8")
+        source = (template.replace("/* DEFERRED_LOAD */", launcher[load:load_end])
+                  .replace("/* LAUNCHER_METHODS */", launcher[begin:end])
+                  .replace("/* MODEL_METHODS */", model[model_begin:model_end]))
+        with tempfile.TemporaryDirectory() as work:
+            probe = Path(work) / "DesktopRestoreSizingLifecycleProbe.java"
+            probe.write_text(source, encoding="utf-8")
+            subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", work,
+                            APP / "DesktopIconSizing.java", probe], check=True)
+            subprocess.run(["java", "-cp", work, "com.android.launcher3.DesktopRestoreSizingLifecycleProbe"],
+                           check=True)
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_exact_retained_save_job(self):
         form = (APP / "NewBackupForm.java").read_text(encoding="utf-8")
         job = form[form.index("    static final class ExportJob {"):form.rindex("\n}")]

@@ -42,9 +42,12 @@ final class MixedRestoreDispatchProbe extends Context {
             drain(io); drain(model); drain(ui);
             check(state.authorize() == plan);
             DesktopStore.actual = 0; DesktopWallpaperBackup.writes = 0;
+            LauncherModel.reloads = LauncherModel.reinflations = 0;
             runner.applyRestore(plan);
             drain(model); drain(ui); drain(io); drain(ui);
             check(state.step() == DesktopRestoreSession.Step.COMPLETE
+                    && LauncherModel.reloads == ((selected & 3) == 0 ? 0 : 1)
+                    && LauncherModel.reinflations == 0
                     && DesktopStore.actual == (selected & 3)
                     && DesktopWallpaperBackup.writes == ((selected & 4) == 0 ? 0 : 1));
         }
@@ -74,6 +77,22 @@ final class MixedRestoreDispatchProbe extends Context {
                     : DesktopRestoreSession.Step.PARTIAL));
             DesktopStore.fail = false;
         }
+        for (DesktopStore.RestoreChange outcome : DesktopStore.RestoreChange.values()) {
+            MixedRestoreDispatchProbe runner = new MixedRestoreDispatchProbe();
+            DesktopRestoreSession state = runner.restorePanel.state;
+            state.loaded(source.select(DesktopSnapshot.SETTINGS));
+            DesktopRestoreSession.Plan plan = state.review();
+            runner.reviewRestore(plan);
+            drain(model); drain(ui);
+            check(state.authorize() == plan);
+            DesktopStore.change = outcome;
+            LauncherModel.reloads = LauncherModel.reinflations = 0;
+            runner.applyRestore(plan);
+            runner.restorePanel = null; // A committed model change must outlive its Settings panel.
+            drain(model); drain(ui);
+            check(LauncherModel.reloads == (outcome == DesktopStore.RestoreChange.NO_CHANGE ? 0 : 1));
+            check(LauncherModel.reinflations == (outcome == DesktopStore.RestoreChange.REINFLATE ? 1 : 0));
+        }
         System.out.println("seven scoped writes; cancel, database refusal and two focus-loss boundaries passed");
     }
 }
@@ -89,7 +108,11 @@ class ForkJoinPool {
 }
 class LauncherModel {
     static Object getWorkerLooper() { return null; }
-    void forceReload() {}
+    static int reloads, reinflations;
+    void reloadAfterDesktopRestore(boolean sizingChanged) {
+        reloads++;
+        if (sizingChanged) reinflations++;
+    }
 }
 class LauncherAppState {
     static LauncherAppState getInstance(Context context) { return new LauncherAppState(); }
@@ -108,8 +131,10 @@ class DesktopRestorePanel {
     void render() {}
 }
 class DesktopStore {
+    enum RestoreChange { NO_CHANGE, REBIND, REINFLATE }
     static int actual;
     static boolean fail;
+    static RestoreChange change = RestoreChange.REBIND;
     static String pin;
     DesktopStore(Context context) {}
     static class Preview { final Map<String, Long> matches = new HashMap<>(); }
@@ -117,9 +142,10 @@ class DesktopStore {
         if (desired.sections < 1 || desired.sections > 3) throw new IOException();
         Preview prior = new Preview(); prior.matches.put(pin, 1L); return prior;
     }
-    void apply(DesktopSnapshot selected, Preview prior) throws IOException {
+    RestoreChange apply(DesktopSnapshot selected, Preview prior) throws IOException {
         if (fail || selected.sections < 1 || selected.sections > 3 || prior == null) throw new IOException();
         actual = selected.sections;
+        return change;
     }
 }
 class WallpaperSlotStore {

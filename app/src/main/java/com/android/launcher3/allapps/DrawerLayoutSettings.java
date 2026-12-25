@@ -8,15 +8,14 @@ import android.widget.TextView;
 
 import com.android.launcher3.LayoutPreference;
 import com.android.launcher3.R;
-import com.android.launcher3.Utilities;
+import com.android.launcher3.DesktopStore;
 
 /** M162: publish the stored count in the settings row and write only on a changed selection. */
 public final class DrawerLayoutSettings {
     private DrawerLayoutSettings() {}
 
     public static int columns(Context context) {
-        return DrawerColumns.normalize(Utilities.getPrefs(context)
-                .getInt(DrawerColumns.KEY, DrawerColumns.DEFAULT));
+        return DesktopStore.drawerColumns(context);
     }
 
     public static void addRow(Activity context, LinearLayout body) {
@@ -28,7 +27,7 @@ public final class DrawerLayoutSettings {
         LayoutPreference.bindChoice(context, row, R.string.drawer_choose_columns, options,
                 () -> DrawerColumns.choice(columns(context)),
                 index -> DrawerColumns.select(columns(context), index, value ->
-                        Utilities.getPrefs(context).edit().putInt(DrawerColumns.KEY, value).apply()),
+                        DesktopStore.setDrawerColumns(context, value)),
                 () -> update(row, columns(context)));
         body.addView(row);
     }

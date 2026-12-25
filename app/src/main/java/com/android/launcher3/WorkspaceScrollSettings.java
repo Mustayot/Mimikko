@@ -2,7 +2,7 @@ package com.android.launcher3;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.SharedPreferences;
+import com.android.launcher3.DesktopSnapshot.Options;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.ImageView;
@@ -12,8 +12,6 @@ import android.widget.TextView;
 
 /** M165's two independent preferences. Opening or canceling the chooser never writes. */
 final class WorkspaceScrollSettings {
-    private static final String EFFECT = "workspace.scroll.effect";
-    private static final String COMPANION = "workspace.scroll.companion";
     private static final int[] LABELS = {
         R.string.scroll_classic, R.string.scroll_bounce, R.string.scroll_fade, R.string.scroll_wheel,
         R.string.scroll_cube, R.string.scroll_stack, R.string.scroll_rotate
@@ -27,11 +25,14 @@ final class WorkspaceScrollSettings {
         this.companion = companion;
     }
 
+    static int effectLabel(int id) {
+        return LABELS[WorkspaceMotion.Effect.fromId(id).ordinal()];
+    }
+
     static WorkspaceScrollSettings read(Context context) {
-        SharedPreferences prefs = Utilities.getPrefs(context);
-        return new WorkspaceScrollSettings(
-                WorkspaceMotion.Effect.fromId(prefs.getInt(EFFECT, 0)),
-                prefs.getBoolean(COMPANION, false));
+        Options values = DesktopStore.visual(context, Options.EFFECT | Options.COMPANION_SCROLL);
+        return new WorkspaceScrollSettings(WorkspaceMotion.Effect.fromId(values.value(Options.EFFECT, 0)),
+                values.value(Options.COMPANION_SCROLL, 0) == 1);
     }
 
     static void bind(Activity owner, LinearLayout body) {
@@ -44,8 +45,8 @@ final class WorkspaceScrollSettings {
         for (int i = 0; i < LABELS.length; i++) choices[i] = owner.getString(LABELS[i]);
         LayoutPreference.bindChoice(owner, effect, R.string.scroll_choose_effect, choices,
                 () -> read(owner).effect.ordinal(),
-                index -> Utilities.getPrefs(owner).edit()
-                        .putInt(EFFECT, WorkspaceMotion.Effect.values()[index].id).apply(),
+                index -> DesktopStore.setOptions(owner,
+                        Options.EMPTY.with(Options.EFFECT, WorkspaceMotion.Effect.values()[index].id)),
                 () -> {
                     value.setText(choices[read(owner).effect.ordinal()]);
                     LayoutPreference.describe(effect, owner.getString(R.string.scroll_effect_title),
@@ -73,7 +74,7 @@ final class WorkspaceScrollSettings {
                     || !view.isShown() || !view.hasWindowFocus()) return;
             boolean requested = !mark.isChecked();
             if (read(owner).companion != requested) {
-                Utilities.getPrefs(owner).edit().putBoolean(COMPANION, requested).apply();
+                DesktopStore.setOptions(owner, Options.EMPTY.with(Options.COMPANION_SCROLL, requested ? 1 : 0));
             }
             mark.setChecked(requested);
         });

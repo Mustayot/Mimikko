@@ -169,7 +169,7 @@
     <string name="snapshot_notice">Choose a trusted local folder. Home app fingerprints can reveal which apps are pinned. No photos, folder contents, widget data or planner data are included.</string>
     <string name="desktop_preview">Home: move %1$d of %2$d pinned apps. Keep all other items. Overflow goes to free desktop space.</string>
     <string name="snapshot_home">Home screen · individual pin positions</string>
-    <string name="snapshot_settings">Settings · eight personalization switches only</string>
+    <string name="snapshot_settings">Settings · personalization switches and saved layout choices</string>
     <string name="snapshot_wallpaper">Wallpaper (unavailable)</string>
     <string name="snapshot_notes">Notes (unavailable)</string>
     <string name="snapshot_choose">Choose what to restore. Missing sections are disabled. You can review changes next.</string>

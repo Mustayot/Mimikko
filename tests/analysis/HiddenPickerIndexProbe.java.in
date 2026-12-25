@@ -22,6 +22,7 @@ final class HiddenPickerIndexProbe {
 
     public static void main(String[] args) {
         Owner ui = new Owner();
+        ui.home.drawerColumns = 3;
         ui.apps.add(new AppInfo("a@main", "Alpha"));
         ui.apps.add(new AppInfo("x@main", "Xenon"));
         ui.apps.add(new AppInfo("a@work", "Alpha"));
@@ -30,6 +31,11 @@ final class HiddenPickerIndexProbe {
         ui.apps.add(new AppInfo("empty@main", ""));
         ui.addApps();
         check(ui.pickerIndex != null, "secure Add did not bind original alphabet rail");
+        LinearLayout firstRow = (LinearLayout) ui.boxes.get(0).getParent();
+        View remainder = firstRow.getChildAt(2);
+        check(firstRow.getChildAt(1) == ui.boxes.get(1) && remainder instanceof Space
+                && ((LinearLayout.LayoutParams) remainder.getLayoutParams()).weight == 1,
+                "two A tiles must leave one slot at the selected three-column width");
         DrawerSectionRail old = ui.rail();
         check(old.labels.equals(List.of("A", "X", "B", "#")), "labels not derived from this eligible list");
         check(ui.boxes.stream().map(b -> b.name).toList()
@@ -148,10 +154,8 @@ class Build { static final int VERSION_SDK=35;
 }
 class Color { static final int WHITE=-1; }
 class WindowManager { static class LayoutParams { static final int FLAG_SECURE=0x2000; } }
-class DrawerColumns {
-    static final String KEY="columns";
-    static final int DEFAULT=4;
-    static int normalize(int value){return value;}
+class DesktopStore {
+    static int drawerColumns(Context home){return home.drawerColumns;}
 }
 class HiddenAppPresentation {
     static int pickerColumns(int requested,int width,float scale){return width < 220 ? 1 : requested;}
@@ -174,7 +178,10 @@ class Resources {
     Metrics getDisplayMetrics(){return new Metrics();}
     Configuration getConfiguration(){return new Configuration();}
 }
-class Context { Resources getResources(){return new Resources();} }
+class Context {
+    int drawerColumns=4;
+    Resources getResources(){return new Resources();}
+}
 final class ContextThemeWrapper extends Context {
     ContextThemeWrapper(Context c,int style){}
 }
@@ -233,7 +240,8 @@ class LinearLayout extends ViewGroup {
     static final int HORIZONTAL=0;
     static class LayoutParams extends ViewGroup.LayoutParams {
         LayoutParams(int w,int h){super(w,h);}
-        LayoutParams(int w,int h,float weight){this(w,h);}
+        float weight;
+        LayoutParams(int w,int h,float weight){this(w,h);this.weight=weight;}
     }
     LinearLayout(Context c){super(c);}
     void setOrientation(int value){}
@@ -308,7 +316,6 @@ final class Owner {
     final List<Set<String>> applied=new ArrayList<>();
     final List<CheckBox> boxes=new ArrayList<>();
     final Function<AppInfo,String> exactKey=item->item.key;
-    final Prefs prefs=new Prefs();
     Object currentRow;
     HiddenAppPicker picker;
     HiddenPickerIndex pickerIndex;
@@ -342,6 +349,5 @@ final class Owner {
                 return (DrawerSectionRail)sub;
         throw new AssertionError("picker rail is not inside the mounted panel");
     }
-    static class Prefs { int getInt(String key, int fallback){return fallback;} }
 $ACTUAL
 }

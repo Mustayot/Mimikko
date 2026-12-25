@@ -20,14 +20,17 @@ import sqlite3
 import sys
 import tempfile
 
-case, where, *args = sys.argv[1:]
-screen = 17 if case.startswith("typed-ordinary-") else 1000
+case, status, where, *args = sys.argv[1:]
+finalizing = case.startswith("configured-")
+screen = 17 if case.startswith("typed-ordinary-") or finalizing else 1000
 with tempfile.TemporaryDirectory() as tmp:
     dbpath = Path(tmp) / "launcher.db"
     saved = [81, 4, -100, screen, 2, 1, 2, 2, 0, "a/Widget", 15, 1]
+    if finalizing:
+        saved[10:12] = [88, 4]
     # Another valid widget on the same page must remain untouched.
     other = [82, 4, -100, screen, 5, 1, 1, 1, 0, "a/Other",
-             88 if case == "allocated-id-claimed" else 35, 0]
+             88 if case in ("allocated-id-claimed", "configured-claimed") else 35, 0]
     with sqlite3.connect(dbpath) as db:
         db.execute("""CREATE TABLE favorites (_id INTEGER PRIMARY KEY, itemType INTEGER,
             container INTEGER, screen INTEGER, cellX INTEGER, cellY INTEGER,
@@ -54,18 +57,20 @@ with tempfile.TemporaryDirectory() as tmp:
             db.execute("UPDATE desktop_companion_topology_v1 SET revision=4")
         if case == "rank-removed":
             db.execute("DELETE FROM workspaceScreens WHERE _id=?", [screen])
-        if case == "durable-slot-moved":
+        if case == "configured-epoch":
+            db.execute("UPDATE desktop_companion_topology_v1 SET revision=5")
+        if case in ("durable-slot-moved", "configured-moved"):
             db.execute("UPDATE favorites SET cellX=3 WHERE _id=81")
             saved[4] = 3
     try:
         with sqlite3.connect(dbpath) as db:
-            count = db.execute("UPDATE favorites SET appWidgetId=88,restored=0 WHERE " + where, args).rowcount
+            count = db.execute("UPDATE favorites SET appWidgetId=88,restored=? WHERE " + where, [int(status), *args]).rowcount
     except sqlite3.OperationalError as error:
         if case != "assembly-missing" or "no such table" not in str(error):
             raise
         count = "unavailable"
     if count == 1:
-        saved[10:12] = [88, 0]
+        saved[10:12] = [88, int(status)]
     with sqlite3.connect(dbpath) as db:
         assert db.execute("SELECT * FROM favorites ORDER BY _id").fetchall() == [tuple(saved), tuple(other)]
     print(count)
@@ -93,7 +98,7 @@ class ExistingWidgetReconnectTest(unittest.TestCase):
             "private LauncherAppWidgetProviderInfo reconnectProvider(",
             "private boolean fitsRestoredProvider(", "private boolean beginRebind(",
             "private LauncherAppWidgetInfo originalRebindSlot(", "private void finishRebind(",
-            "private void finishRebindWrite(", "private void showReconnectFailure(",
+            "private boolean tryConfigureReconnected(", "private void finishExisting(", "private void finishRebindWrite(", "private void showReconnectFailure(",
             "private static boolean ownsRebindAllocation(", "private void discardRebindAllocation(",
             "private LauncherAppWidgetProviderInfo configurableProvider(", "void abandon(",
             "private LauncherAppWidgetProviderInfo resolve("))

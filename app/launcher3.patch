@@ -6730,7 +6730,7 @@ index 032ed78..2033513 100644
 +                        if (slot.matches(widget) && exactBinding.getAsBoolean()
 +                                && slot.commit(mContext.getContentResolver(), newId)) {
 +                            widget.appWidgetId = newId;
-+                            widget.restoreStatus = LauncherAppWidgetInfo.RESTORE_COMPLETED;
++                            widget.restoreStatus = slot.boundStatus;
 +                            widget.pendingItemInfo = null;
 +                            committed = true;
 +                        }

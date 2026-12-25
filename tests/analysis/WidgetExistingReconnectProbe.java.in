@@ -133,7 +133,12 @@ public final class WidgetExistingReconnectProbe {
             return new Bundle();
         }
     }
-    static class View { Object getTag(){return null;} }
+    static class View {
+        Object getTag(){return null;}
+        boolean isAttachedToWindow(){return false;}
+        boolean isShown(){return false;}
+        boolean hasWindowFocus(){return false;}
+    }
     static class LauncherAppWidgetHostView extends View {
         final LauncherAppWidgetInfo item;
         LauncherAppWidgetHostView(LauncherAppWidgetInfo item){this.item=item;}
@@ -194,7 +199,7 @@ public final class WidgetExistingReconnectProbe {
             if (topologyCase != null) {
                 ArrayList<String> command = new ArrayList<>(java.util.List.of(
                         System.getProperty("sqlite.python"), System.getProperty("sqlite.driver"),
-                        topologyCase, where));
+                        topologyCase, values.get(Favorites.RESTORED).toString(), where));
                 command.addAll(java.util.Arrays.asList(args));
                 try {
                     java.lang.Process proc = new ProcessBuilder(command).redirectErrorStream(true).start();
@@ -210,6 +215,7 @@ public final class WidgetExistingReconnectProbe {
                 }
             }
             if (rejectWrite) return 0;
+            if (saved.appWidgetId == values.get(Favorites.APPWIDGET_ID)) configuredWrites++;
             check(durable.remove(saved.appWidgetId),"model diverged from durable old ID");
             durable.add(values.get(Favorites.APPWIDGET_ID));
             writes++;
@@ -248,7 +254,7 @@ public final class WidgetExistingReconnectProbe {
     boolean isDragging(){return dragging;}
     boolean isFinishing(){return finished;}
     boolean isDestroyed(){return destroyed;}
-    boolean canOpenHomeMenu(){return visible && !loading && waiting==null;}
+    boolean canOpenHomeMenu(){return visible && !loading && !dragging && waiting==null;}
     boolean isWorkspaceLocked(){return loading || waiting!=null;}
     void setWaitingForResult(PendingRequestArgs args) {
         waiting=args;
@@ -280,9 +286,19 @@ public final class WidgetExistingReconnectProbe {
         if (deniedLaunch) throw new SecurityException("consent unavailable");
     }
     void startAppWidgetConfigureActivityForResult(Object c,int id,int f,int code,Object options){
-        throw new AssertionError("reconnect must not auto-configure");
+        check(c==home && id==88 && f==0 && options==null && code==CONFIGURE_EXISTING
+                && waiting!=null && waiting.request==CONFIGURE_EXISTING && waiting.identity.component.equals(PROVIDER)
+                && waiting.identity.getLongExtra(SLOT_ID,-1)==81 && waiting.identity.getIntExtra(EXTRA_APPWIDGET_ID,-1)==88
+                && saved.restoreStatus==4 && durable.equals(Set.of(88)), "configuration preceded durable exact grant");
+        configs++;
+        if (failConfig) throw new IllegalStateException("provider cannot start");
     }
-    void finishExisting(PendingRequestArgs a,boolean ok,Intent i){throw new AssertionError("reconnect entered setup");}
+    boolean currentOwner=true, failConfig;
+    int configs, configuredWrites, binds;
+    boolean isCurrentCallbacks(Object launcher){return currentOwner && launcher==home;}
+    void updateItemInDatabase(LauncherAppWidgetInfo item){check(item==saved,"unrelated update");configuredWrites++;}
+    boolean removeItem(Object view,Object item,boolean deleting){return !deleting && view==placeholder && item==saved;}
+    void bindAppWidget(Object item){check(item==saved,"wrong newly configured widget");binds++;}
     void advance(PendingRequestArgs a,boolean ok,Intent i){throw new AssertionError("reconnect entered fresh drop");}
     void forceReload(){reloads++;}
     void deleteAppWidgetId(int id){
@@ -444,6 +460,62 @@ public final class WidgetExistingReconnectProbe {
                 "exact slot failed to fence write for " + kind);
     }
 
+    static void configurableFlow(String scenario) {
+        WidgetExistingReconnectProbe h=new WidgetExistingReconnectProbe();
+        h.installed.configure=new ComponentName("a/Config"); h.presentedRevision=4;
+        h.open(); h.actual=h.installed;
+        PendingRequestArgs consent=h.waiting;
+        h.returnStage(consent,Activity.RESULT_OK,h.receipt(88));
+        if ("provider-before-write".equals(scenario)) h.installed.configure=new ComponentName("a/Changed");
+        if ("cas-rejected".equals(scenario)) h.rejectWrite=true;
+        if ("cold-retry".equals(scenario)) h.topologyCase="typed-ordinary-current";
+        h.worker.remove().run();
+        if ("owner-replaced".equals(scenario)) h.currentOwner=false;
+        if ("view-replaced".equals(scenario)) h.placeholder=new PendingAppWidgetHostView(h.saved);
+        if ("screen-switched".equals(scenario)) h.workspace.currentPageId=33;
+        if ("pending-new-stage".equals(scenario)) h.waiting=new PendingRequestArgs();
+        if ("provider-after-write".equals(scenario)) h.actual.configure=new ComponentName("a/Changed");
+        if ("lost-focus".equals(scenario)) h.visible=false;
+        if ("detached".equals(scenario)) h.placeholder.attached=false;
+        if ("close".equals(scenario)) h.finished=true;
+        if ("epoch-changed".equals(scenario)) h.presentedRevision++;
+        if ("launch-fails".equals(scenario)) h.failConfig=true;
+        h.drain();
+        if (Set.of("provider-before-write","cas-rejected").contains(scenario)) {
+            check(h.configs==0 && h.deleted.equals(Set.of(88)) && h.saved.restoreStatus==1
+                    && h.saved.appWidgetId==15 && h.durable.equals(Set.of(15)), "failed bind promoted or leaked");return;
+        }
+        check(h.writes==1 && h.saved.appWidgetId==88 && h.saved.restoreStatus==4
+                && h.deleted.isEmpty() && h.durable.equals(Set.of(88)), "bound row did not preserve configuration");
+        if ("pending-new-stage".equals(scenario)) check(h.waiting!=null && h.waiting.request==0, "new stage consumed");
+        if (!scenario.startsWith("configured-") && !Set.of("ready","cancel-retry","cold-retry","foreign-result").contains(scenario)) {
+            check(h.configs==("launch-fails".equals(scenario)?1:0) && h.reloads==1, "stale config launch "+scenario);return;
+        }
+        check(h.configs==1 && h.waiting!=null && h.waiting.request==CONFIGURE_EXISTING, "no native configuration");
+        if (scenario.contains("retry")) {
+            h.result(h.waiting,CONFIGURE_EXISTING,0,null);
+            check(h.waiting==null && h.binds==0 && h.configuredWrites==0 && h.saved.restoreStatus==4,
+                    "cancel unexpectedly completed a bound row");
+            if ("cold-retry".equals(scenario)) {
+                // Restore a fresh hierarchy from the fields of the persisted row; no old view or receipt.
+                WidgetExistingReconnectProbe cold=new WidgetExistingReconnectProbe();
+                cold.durable.clear();cold.durable.add(88);cold.allocated.add(88);cold.saved.appWidgetId=88;
+                cold.saved.restoreStatus=4;cold.actual=cold.installed;cold.installed.configure=new ComponentName("a/Config");
+                h=cold;
+            }
+            int priorConfig=h.configs, priorBind=h.starts;
+            h.configurePending(h.placeholder,false);
+            check(h.starts==priorBind && h.configs==priorConfig+1 && h.nextId==(priorBind==0?88:89)
+                    && h.allocated.equals(Set.of(88)), "retry allocated or asked system consent twice");
+        }
+        boolean ok=!Set.of("foreign-result","configured-epoch","configured-moved","configured-claimed").contains(scenario);
+        if (scenario.startsWith("configured-")) h.topologyCase=scenario;
+        h.result(h.waiting,CONFIGURE_EXISTING,Activity.RESULT_OK,h.receipt("foreign-result".equals(scenario)?94:88));
+        h.drain();
+        check(h.saved.restoreStatus==(ok?0:4) && h.configuredWrites==(ok?1:0) && h.binds==(ok?1:0)
+                && h.deleted.isEmpty() && h.durable.equals(Set.of(88)), "incorrect final state "+scenario);
+    }
+
     public static void main(String[] args) {
         if(args.length>0){
             WidgetExistingReconnectProbe fixture=new WidgetExistingReconnectProbe();
@@ -451,6 +523,11 @@ public final class WidgetExistingReconnectProbe {
             fixture.roundTrip("ready");
             return;
         }
+        for (String kind: java.util.List.of("ready","cancel-retry","cold-retry","foreign-result",
+                "owner-replaced","view-replaced","screen-switched","lost-focus","close","detached",
+                "epoch-changed","provider-before-write","provider-after-write","cas-rejected",
+                "pending-new-stage","launch-fails","configured-exact","configured-epoch","configured-moved",
+                "configured-claimed")) configurableFlow(kind);
         acceptedSlotIsCoalescedButAnotherSlotCanProceed();
         failedWriteReleasesSlotForFreshRetry();
         for (String kind : java.util.List.of("typed-role-current", "typed-ordinary-current",
@@ -464,7 +541,7 @@ public final class WidgetExistingReconnectProbe {
                 "provider-changed","other-profile","lost-grant","moved","replaced","gone","closing",
                 "queued-write-race","provider-race","sql-changed"}) new WidgetExistingReconnectProbe().roundTrip(kind);
         for (String unavailable: new String[]{"no-system-target","system-denies","hidden","wrong-profile",
-                "provider-not-installed","larger-provider","configured-provider","safe-mode","detached",
+                "provider-not-installed","larger-provider","safe-mode","detached",
                 "offscreen","weather"}) {
             WidgetExistingReconnectProbe h=new WidgetExistingReconnectProbe();
             switch(unavailable){
@@ -474,7 +551,6 @@ public final class WidgetExistingReconnectProbe {
                 case "wrong-profile": h.saved.user=OTHER; break;
                 case "provider-not-installed": h.installed=null; break;
                 case "larger-provider": h.installed.minSpanX=3; break;
-                case "configured-provider": h.installed.configure=new ComponentName("a/Config"); break;
                 case "safe-mode": h.safeMode=true; break;
                 case "detached": h.placeholder.attached=false; break;
                 case "offscreen": h.workspace.currentPageId=33; break;

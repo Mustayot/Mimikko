@@ -155,7 +155,9 @@ final class HostedWidgets {
             if (!safeMode && view.getTag() instanceof LauncherAppWidgetInfo) {
                 LauncherAppWidgetInfo item = (LauncherAppWidgetInfo) view.getTag();
                 if (REBIND_WRITES.containsKey(item.id)) return;
-                if (configurableProvider(item) != null
+                if (configurableProvider(item) != null && home.getModel().isCurrentCallbacks(home)
+                        && home.canOpenHomeMenu() && view.isShown() && view.hasWindowFocus()
+                        && home.getWorkspace().getScreenIdForPageIndex(home.getWorkspace().getCurrentPage()) == item.screenId
                         && home.getWorkspace().getWidgetForAppWidgetId(item.appWidgetId) == view) {
                     Intent identity = new Intent().setComponent(item.providerName)
                             .putExtra(EXTRA_APPWIDGET_ID, item.appWidgetId)
@@ -195,7 +197,7 @@ final class HostedWidgets {
 
     private boolean fitsRestoredProvider(LauncherAppWidgetProviderInfo provider,
             LauncherAppWidgetInfo slot) {
-        if (provider == null || provider.isCustomWidget || provider.configure != null
+        if (provider == null || provider.isCustomWidget
                 || !slot.providerName.equals(provider.provider)
                 || !slot.user.equals(provider.getProfile())) return false;
         int w = (provider.resizeMode & AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0
@@ -271,22 +273,29 @@ final class HostedWidgets {
             if (accepted && allocated > 0 && allocated == returned && !home.isFinishing()
                     && !home.isDestroyed() && !home.getPackageManager().isSafeMode()) {
                 LauncherAppWidgetInfo item = originalRebindSlot(args, identity);
-                if (item != null && allocated != item.appWidgetId
-                        && fitsRestoredProvider(resolve(allocated, item.providerName, item.user), item)) {
+                LauncherAppWidgetProviderInfo bound = item == null ? null
+                        : resolve(allocated, item.providerName, item.user);
+                if (item != null && allocated != item.appWidgetId && fitsRestoredProvider(bound, item)) {
+                    ComponentName configure = bound.configure;
+                    View owner = home.getWorkspace().getHomescreenIconByItemId(item.id);
                     long serial = UserManagerCompat.getInstance(home).getSerialNumberForUser(item.user);
                     if (serial >= 0) {
                         WidgetRestoreSlot slot = new WidgetRestoreSlot(item, serial,
-                                args.companionDestinationRevision());
+                                args.companionDestinationRevision(), configure != null);
                         if (REBIND_WRITES.putIfAbsent(slot.id, allocated) == null) {
                             try {
                                 // Retire the system stage only after the exact saved slot owns
                                 // the accepted write. Other slots remain independently usable.
                                 home.setWaitingForResult(null);
                                 home.getModelWriter().rebindHostedWidget(slot, allocated,
-                                        () -> fitsRestoredProvider(resolve(allocated,
-                                                identity.getComponent(), args.user), item),
-                                        committed -> home.runOnUiThread(
-                                                () -> finishRebindWrite(slot.id, allocated, committed)));
+                                        () -> {
+                                            LauncherAppWidgetProviderInfo current = resolve(allocated,
+                                                    identity.getComponent(), args.user);
+                                            return fitsRestoredProvider(current, item)
+                                                    && java.util.Objects.equals(configure, current.configure);
+                                        },
+                                        committed -> home.runOnUiThread(() -> finishRebindWrite(
+                                                slot.id, allocated, committed, args, owner, item, configure)));
                                 return;
                             } catch (RuntimeException unavailable) {
                                 REBIND_WRITES.remove(slot.id, allocated);
@@ -304,14 +313,52 @@ final class HostedWidgets {
         if (accepted) showReconnectFailure();
     }
 
-    private void finishRebindWrite(long slot, int id, boolean committed) {
+    private void finishRebindWrite(long slot, int id, boolean committed, PendingRequestArgs consent,
+            View owner, LauncherAppWidgetInfo item, ComponentName configure) {
         if (!REBIND_WRITES.remove(slot, id)) return;
         if (committed) {
+            // The ID is now durable even if Home was replaced or Android refuses to open setup.
+            // A fresh visible placeholder can retry the same binding on its next explicit tap.
+            if (configure != null && tryConfigureReconnected(consent, owner, item, id, configure)) return;
             home.getModel().forceReload();
         } else {
             discardRebindAllocation(id);
             showReconnectFailure();
         }
+    }
+
+    private boolean tryConfigureReconnected(PendingRequestArgs consent, View owner,
+            LauncherAppWidgetInfo item, int id, ComponentName configure) {
+        if (!(owner instanceof PendingAppWidgetHostView) || home.isFinishing() || home.isDestroyed()
+                || !home.getModel().isCurrentCallbacks(home) || !home.canOpenHomeMenu()
+                || !owner.isAttachedToWindow() || !owner.isShown() || !owner.hasWindowFocus()
+                || home.getPackageManager().isSafeMode() || owner.getTag() != item
+                || home.getWorkspace().getHomescreenIconByItemId(item.id) != owner
+                || home.getWorkspace().getScreenIdForPageIndex(home.getWorkspace().getCurrentPage())
+                        != consent.screenId || item.screenId != consent.screenId
+                || item.container != consent.container || item.cellX != consent.cellX
+                || item.cellY != consent.cellY || item.spanX != consent.spanX || item.spanY != consent.spanY
+                || item.appWidgetId != id || item.id != consent.getPendingIntent().getLongExtra(SLOT_ID, -1)
+                || !consent.user.equals(item.user)
+                || !consent.getPendingIntent().getComponent().equals(item.providerName)) return false;
+        boolean staged = false;
+        try {
+            LauncherAppWidgetProviderInfo live = configurableProvider(item);
+            if (live == null || !configure.equals(live.configure)) return false;
+            PendingRequestArgs next = PendingRequestArgs.forIntent(CONFIGURE_EXISTING,
+                    new Intent().setComponent(item.providerName)
+                            .putExtra(EXTRA_APPWIDGET_ID, id).putExtra(SLOT_ID, item.id), item);
+            home.setWaitingForResult(next);
+            staged = true;
+            if (next.companionDestinationRevision() == consent.companionDestinationRevision()) {
+                host.startAppWidgetConfigureActivityForResult(home, id, 0, CONFIGURE_EXISTING, null);
+                return true;
+            }
+        } catch (RuntimeException unavailable) {
+            Log.w("Widgets", "Could not continue existing widget configuration");
+        }
+        if (staged) home.setWaitingForResult(null);
+        return false;
     }
 
     private void showReconnectFailure() {
@@ -377,14 +424,32 @@ final class HostedWidgets {
                     || item.cellX != args.cellX || item.cellY != args.cellY
                     || item.spanX != args.spanX || item.spanY != args.spanY
                     || configurableProvider(item) == null) return;
-            // Canonical Launcher3 restore completion: keep ID and placement and clear only pending state.
-            item.restoreStatus = LauncherAppWidgetInfo.RESTORE_COMPLETED;
-            item.pendingItemInfo = null;
-            home.getModelWriter().updateItemInDatabase(item);
-            // Use the same remove-without-delete/rebind operations as Workspace reinflation,
-            // but only for the one placeholder identified by this explicit result.
-            if (home.removeItem(view, item, false)) home.bindAppWidget(item);
-            else home.getModel().forceReload();
+            // The row can move or be parked after Android returns but before the worker writes.
+            // Finalize only this bound ID/slot/status at the receipt's own topology revision.
+            long serial = UserManagerCompat.getInstance(home).getSerialNumberForUser(item.user);
+            if (serial < 0 || home.isFinishing() || home.isDestroyed()
+                    || !home.getModel().isCurrentCallbacks(home)) return;
+            WidgetRestoreSlot slot = new WidgetRestoreSlot(item, serial,
+                    args.companionDestinationRevision(), false);
+            if (REBIND_WRITES.putIfAbsent(slot.id, id) != null) return;
+            try {
+                home.getModelWriter().rebindHostedWidget(slot, id, () -> {
+                    LauncherAppWidgetProviderInfo provider = resolve(id, identity.getComponent(), args.user);
+                    return provider != null && provider.configure != null;
+                }, committed -> home.runOnUiThread(() -> {
+                    if (!REBIND_WRITES.remove(slot.id, id)) return;
+                    // A failed final CAS never discards the ID: this was an existing durable binding.
+                    if (!committed) return;
+                    if (home.getModel().isCurrentCallbacks(home) && !home.isFinishing()
+                            && !home.isDestroyed() && home.getWorkspace().getWidgetForAppWidgetId(id) == view
+                            && view.getTag() == item && item.restoreStatus == LauncherAppWidgetInfo.RESTORE_COMPLETED
+                            && home.removeItem(view, item, false)) home.bindAppWidget(item);
+                    else home.getModel().forceReload();
+                }));
+            } catch (RuntimeException unavailable) {
+                REBIND_WRITES.remove(slot.id, id);
+                throw unavailable;
+            }
         } catch (RuntimeException unavailable) {
             Log.w("Widgets", "Could not finish pending widget configuration");
         }

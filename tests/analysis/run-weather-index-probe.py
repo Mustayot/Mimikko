@@ -46,7 +46,7 @@ def main():
                            .replace("$ASSET", "\n".join(pinned)
                                     + "\n" + method(asset, "private static boolean copyQualified(")))
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", work, *(str(ASSISTANT / filename) for filename in
-                       ("WeatherCities.java", "WeatherCityIndex.java")), str(probe), str(browser)], check=True)
+                       ("WeatherCities.java", "WeatherCityIndex.java", "WeatherCityProjection.java")), str(probe), str(browser)], check=True)
         cmd = ["java", "-cp", work, "org.mimikko.launcher.assistant.WeatherIndexProbe"]
         ui = ["java", "-cp", work, "org.mimikko.launcher.assistant.WeatherBrowserProbe"]
         if args.original:

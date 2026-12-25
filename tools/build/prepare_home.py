@@ -291,6 +291,8 @@ def prepare():
                        check=True, cwd=stage)
         (stage / "notices").mkdir()
         (stage / "NOTICE").rename(stage / "notices/Launcher3-NOTICE")
+        from weather_catalog import project
+        project(ROOT, stage / "weather")
         dest = APP / ".launcher3"
         if dest.exists():
             shutil.rmtree(dest)

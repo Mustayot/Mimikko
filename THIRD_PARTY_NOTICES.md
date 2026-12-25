@@ -186,3 +186,15 @@ legitimate and welcome change; an unsupported licence claim is a defect.
 - `tools/assets/live2d-viewer/lib/*.min.js` (version banners)
 - `tools/assets/live2d-viewer/index.html`, `tools/assets/live2d-viewer/voice.js`
 - `.gitignore` (this repository, exclusion classes 1.5, 1.6, 1.7)
+
+### CityPicker weather index
+
+The archive's city database is byte-identical (Git blob
+`f6eeef3b6d06da5817057335fb08319bc5c3e0a9`) to the asset bundled by
+[CityPicker 1.1](https://github.com/zaaach/CityPicker/tree/6d0edc66f854b33187fe2f29274d119b1001df42).
+Its [published module metadata](https://github.com/zaaach/CityPicker/blob/6d0edc66f854b33187fe2f29274d119b1001df42/citypicker/build.gradle)
+declares Apache-2.0. Ordinary debug derives only ordered city name/pinyin pairs.
+The [attribution, modification notice and license](app/third-party/CityPicker-NOTICE)
+accompany that projection. No upstream library, location SDK or service is included;
+this identification is for the matched city asset, not a license determination for
+every bundled dependency or Mimikko as a whole.

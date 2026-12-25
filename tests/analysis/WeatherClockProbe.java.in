@@ -614,7 +614,7 @@ class Executors {
     static void run() { queue.forEach(Runnable::run); queue.clear(); }
 }
 class WeatherCityAsset {
-    static WeatherCityIndex load(Context context) {
+    static WeatherCityIndex loadWeather(Context context) {
         List<String[]> cities = new ArrayList<>();
         for (var c : WeatherCities.values()) cities.add(new String[] {c.name, c.key});
         cities.add(new String[]{"西安", "xian"});

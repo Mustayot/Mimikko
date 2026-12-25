@@ -9,6 +9,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.android.launcher3.R;
+import com.android.launcher3.RosterSkin;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +30,7 @@ final class RosterTaskPicker {
     private final RosterTaskReturn ownership = new RosterTaskReturn();
     private final List<Button> options = new ArrayList<>();
     private AlertDialog dialog;
+    private Button back;
 
     RosterTaskPicker(Activity activity, Editor editor, Runnable committed) {
         this.activity = activity;
@@ -62,9 +64,20 @@ final class RosterTaskPicker {
             line.addView(option, new LinearLayout.LayoutParams(0, -2, 1));
         }
         ScrollView scroll = new ScrollView(activity);
+        scroll.setFillViewport(true);
         scroll.addView(choices);
-        AlertDialog window = new AlertDialog.Builder(activity).setTitle(R.string.roster_new).setView(scroll)
-                .setNegativeButton(android.R.string.cancel, null).create();
+        LinearLayout header = new LinearLayout(activity);
+        back = new Button(activity);
+        back.setText(R.string.schedule_editor_back);
+        back.setAllCaps(false);
+        back.setOnClickListener(v -> {
+            if (live() && !ownership.waiting() && v.hasWindowFocus() && v.isShown()) close();
+        });
+        header.addView(back);
+        TextView heading = new TextView(activity);
+        heading.setText(R.string.roster_new);
+        header.addView(heading);
+        AlertDialog window = new AlertDialog.Builder(activity).setCustomTitle(header).setView(scroll).create();
         NotebookActions.secure(window);
         window.setCanceledOnTouchOutside(false);
         window.setOnDismissListener(d -> {
@@ -76,6 +89,7 @@ final class RosterTaskPicker {
         try {
             window.show();
             templates.expand(window);
+            RosterSkin.bind(activity, window.getWindow(), scroll, choices, null, new TextView[]{notice});
         } catch (RuntimeException unavailable) {
             close();
             throw unavailable;
@@ -115,7 +129,7 @@ final class RosterTaskPicker {
     private void controls() {
         boolean idle = !ownership.waiting();
         dialog.setCancelable(idle);
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(idle);
+        back.setEnabled(idle);
         for (Button option : options) option.setEnabled(idle);
     }
 

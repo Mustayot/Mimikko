@@ -320,3 +320,28 @@ ordinary build uses an explicit instructional label without reproducing the
 art. The dialog mounts the guide in the visible calendar content area;
 status-bar tint, device insets, accessibility focus, pixels and paired
 official 2.7.6 behavior are NOT_RUN. No date, reminder or alarm is written.
+
+
+## Private skin on the roster route
+
+**PROVISIONAL M217/M219/M220/M221.** L3 BaseSkinActivity.aeq applies the
+selected skin to the window background. ScheduleAllTasksActivity.o tints the Add
+action. ScheduleActivity.o and ScheduleNewTaskActivity.o use the custom toolbar
+overlay (resource ld, #66ffffff); on that same calendar,
+ScheduleTabLayoutAdapter.convert also applies ld to the week strip and oz takes
+the selected number/task-dot color from the active skin. Unselected numbers and
+dots remain white. ScheduleEditActivity.o binds the reminder mode and vibration
+controls. M220's eP(true) requests visible navigation in
+BaseActivity. These are source contracts, not installed 2.7.6 evidence.
+
+The existing secure roster, calendar, twelve-template grid and reminder editor
+now share the private local Settings picture, blur and opacity. The template
+has a fixed native Back/title above the grid rather than a platform Cancel
+footer. Existing masked/readable paper, roster list heading contrast, text
+contrast and platform tints are adaptations; icons, date selection, calendar
+Add visibility, alarm persistence and template results are unchanged. While a
+window is covered its private paint is retired, including attached calendar
+weeks; cached weeks rebind to the current palette on attachment. Returning
+reads the current selection without deleting the saved file. This does not style general Notes
+or alarm pages. Paired device pixels, system bars, navigation and runtime
+transitions are NOT_RUN; the existing replay does not visit these pages.

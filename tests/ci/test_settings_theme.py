@@ -22,9 +22,10 @@ class SettingsThemeTest(unittest.TestCase):
         surface = (JAVA / "SettingsThemeSurface.java").read_text(encoding="utf-8")
 
         def method(source, name):
-            start = re.search(rf"^    (?:@Override )?(?:private |protected )?\w+ {name}\(", source, re.M)
+            start = re.search(rf"^    +(?! )(?:@Override )?(?:private |protected |public )?\w+ {name}\(", source, re.M)
             self.assertIsNotNone(start, name)
-            end = source.index("\n    }", start.end()) + len("\n    }")
+            closing = "\n" + " " * (len(start.group()) - len(start.group().lstrip())) + "}"
+            end = source.index(closing, start.end()) + len(closing)
             return source[start.start():end]
 
         code = (ROOT / "tests/analysis/SettingsThemeProbe.java.in").read_text(encoding="utf-8")
@@ -33,6 +34,12 @@ class SettingsThemeTest(unittest.TestCase):
             "takeAlbumPhoto", "readAlbumPhoto", "retirePhotoRead", "closeAlbum", "setForeground", "resumeAfterPicker", "applyCustom", "commit", "requestBlur", "canApply", "work")))
         code = code.replace("$SURFACE", "static " + re.sub(r"\bDrawable\b", "Object",
                             surface[surface.index("final class "):]))
+        roster = (JAVA / "RosterSkin.java").read_text(encoding="utf-8")
+        code = code.replace("$ROSTER_SKIN", "static " + roster[roster.index("final class "):])
+        calendar = (ROOT / "app/src/main/java/org/mimikko/launcher/planner/ScheduleCalendar.java").read_text()
+        code = code.replace("$CALENDAR_PALETTE", "\n\n".join(method(calendar, n).strip().removeprefix("@Override ")
+                            for n in ("setWeekAccent", "paintWeek", "circle", "onBindViewHolder",
+                                      "onViewAttachedToWindow", "onViewDetachedFromWindow")))
         for key, declaration in (("$PHASE", "enum Phase"), ("$OPERATION", "interface Operation")):
             found = re.search(r"    private " + declaration + r" \{[^}]+}", panel)
             self.assertIsNotNone(found, declaration)
@@ -68,7 +75,7 @@ class SettingsThemeTest(unittest.TestCase):
                                    "-d", root, probe, JAVA / "SettingsTheme.java", JAVA / "SquareCrop.java"],
                                    capture_output=True, text=True, timeout=30)
             self.assertEqual(build.returncode, 0, build.stderr)
-            for mode in ("ordinary", "frame", "import", "blur", "shell", "shell_ack_remove", "shell_ack_default", "shell_observers", "cancel_blur",
+            for mode in ("ordinary", "frame", "import", "blur", "shell", "shell_ack_remove", "shell_ack_default", "shell_observers", "roster_shell", "cancel_blur",
                          "cancel_ordinary", "cancel_stale", "default_confirm", "retain_default",
                          "forget_active", "forget_dormant", "retain_failure", "theme_disk",
                          "covered_remove", "pending_remove", "covered_replace", "pending_replace",

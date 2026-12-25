@@ -21,6 +21,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.android.launcher3.R;
+import com.android.launcher3.RosterSkin;
 
 import java.text.DateFormat;
 import java.time.Instant;
@@ -113,6 +114,8 @@ public final class PlannerActivity extends Activity {
                     AlarmTarget.parse(getIntent().getDataString()), fromDelivery(getIntent()));
         } else if (roster) {
             setContentView(R.layout.roster_home);
+            RosterSkin.bind(this, getWindow(), findViewById(R.id.roster_skin_page),
+                    findViewById(R.id.roster_skin_heading), findViewById(R.id.roster_create), new TextView[0]);
             list = findViewById(R.id.roster_entries);
             rosterView = new RosterView(this, this::newTask, this::editRosterTask,
                     actions::confirmRosterDelete, this::toggle, this::openAlert, () -> guard(this::render));

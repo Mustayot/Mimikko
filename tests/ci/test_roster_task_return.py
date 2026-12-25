@@ -37,12 +37,12 @@ class RosterTaskReturnTest(unittest.TestCase):
             root = Path(tmp)
             picker = root / "RosterTaskPicker.java"
             source = (PLANNER / picker.name).read_text(encoding="utf-8")
-            picker.write_text(re.sub(r"(?m)^import (?:android\.[^;]+|com\.android\.launcher3\.R);\n",
+            picker.write_text(re.sub(r"(?m)^import (?:android\.[^;]+|com\.android\.launcher3\.(?:R|RosterSkin));\n",
                                      "", source), encoding="utf-8")
 
             templates = root / "RosterTemplates.java"
             source = (PLANNER / templates.name).read_text(encoding="utf-8")
-            templates.write_text(re.sub(r"(?m)^import (?:android\.[^;]+|com\.android\.launcher3\.R);\n",
+            templates.write_text(re.sub(r"(?m)^import (?:android\.[^;]+|com\.android\.launcher3\.(?:R|RosterSkin));\n",
                                         "", source), encoding="utf-8")
             owner_source = (PLANNER / "RosterView.java").read_text(encoding="utf-8")
 

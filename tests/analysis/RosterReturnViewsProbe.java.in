@@ -140,6 +140,8 @@ $CALENDAR
         first.tap();
         require(editor.launched == 1 && editor.type == Roster.Template.values()[0] && editor.request == 2233
                 && !child.cancelable && activity.visible == child);
+        child.header.children.get(0).tap();
+        if (!child.isShowing()) throw new AssertionError("covered template Back");
         custom.tap();
         require(editor.launched == 1);
         RosterTaskPicker.Result old = editor.receipt;
@@ -309,6 +311,7 @@ $DISPATCH
 final class android { static final class R { static final class string { static final int cancel=0; } } }
 final class R {
     static final class string {
+        static final int schedule_editor_back=99;
         static final int roster_notice=1, roster_new=2, plan_error=3, roster_calendar_today_date=4;
     }
     static final class array { static final int roster_templates=1, roster_days=2, roster_art=3, roster_template_documents=4; }
@@ -353,6 +356,7 @@ final class Resources {
         return labels;
     }
 }
+final class RosterSkin { static void bind(Activity a, AlertDialog w, View paper, View chrome, View fab, TextView[] ink) { if (!w.secure || !w.showing) throw new AssertionError(); } }
 class View {
     boolean enabled=true, focused=true, requestedFocus, attached=true, shown=true;
     LinearLayout.LayoutParams layout;
@@ -414,6 +418,7 @@ class LinearLayout extends ViewGroup {
     void addView(View view, LayoutParams size) { view.layout = size; addView(view); }
 }
 final class ScrollView extends LinearLayout {
+    void setFillViewport(boolean fill) { }
     ScrollView(Activity activity) { super(activity); }
     LinearLayout getContent() { return (LinearLayout) getChildAt(0); }
 }
@@ -427,6 +432,7 @@ final class AlertDialog {
     void close() { dismiss(); }
     Consumer<AlertDialog> dismiss;
     View body;
+    LinearLayout header;
     AlertDialog(Activity activity) { this.activity=activity; cancel=new Button(activity); }
     void setCanceledOnTouchOutside(boolean value) { }
     void setCancelable(boolean value) { cancelable=value; }
@@ -438,6 +444,7 @@ final class AlertDialog {
     static final class Builder {
         final AlertDialog dialog;
         Builder(Activity activity) { dialog=new AlertDialog(activity); }
+        Builder setCustomTitle(View header) { dialog.header=(LinearLayout) header; return this; }
         Builder setTitle(int id) { return this; }
         Builder setView(View body) { dialog.body=body; return this; }
         Builder setNegativeButton(int id, Object cb) { return this; }

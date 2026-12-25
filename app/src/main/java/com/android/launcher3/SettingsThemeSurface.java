@@ -7,14 +7,22 @@ import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Toast;
 
 import java.io.IOException;
 import java.util.concurrent.ForkJoinPool;
 
-/** Applies only the app's Settings shell; ordinary chrome remains the base of its private paint. */
+/** Revision-bound private paint for Settings and the opt-in secure roster windows. */
 final class SettingsThemeSurface {
+    interface Chrome {
+        int heading(int accent);
+        void color(int accent);
+        void reset();
+    }
+    private final Window window;
+    private final Chrome chrome;
     private final Activity owner;
     private final View paper, toolbar;
     private final SettingsTheme store;
@@ -30,6 +38,12 @@ final class SettingsThemeSurface {
     };
 
     SettingsThemeSurface(Activity owner, View paper, View toolbar) {
+        this(owner, owner.getWindow(), paper, toolbar, null);
+    }
+
+    SettingsThemeSurface(Activity owner, Window window, View paper, View toolbar, Chrome chrome) {
+        this.window = window;
+        this.chrome = chrome;
         this.owner = owner;
         this.paper = paper;
         this.toolbar = toolbar;
@@ -129,15 +143,18 @@ final class SettingsThemeSurface {
     private void display(long revision, SettingsTheme.Snapshot value, Bitmap image) {
         reportedFailure = false;
         if (value.custom()) {
-            if ((owner.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0) {
-                owner.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            if ((window.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0) {
+                if (chrome != null) { clearOwnedTheme(); return; } // Roster never owns this flag.
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
                 ownsSecure = true;
             }
             // Don't mutate the original toolbar ColorDrawable when applying the accent.
             if (ownedPaper == null || paper.getBackground() != ownedPaper) basePaper = paper.getBackground();
             if (ownedToolbar == null || toolbar.getBackground() != ownedToolbar) baseToolbar = toolbar.getBackground();
             ownedPaper = SettingsThemeImage.paper(image, value.opacity, true);
-            ownedToolbar = new ColorDrawable(SettingsThemeImage.headingColor(value.accent()));
+            ownedToolbar = new ColorDrawable(chrome == null ? SettingsThemeImage.headingColor(value.accent())
+                    : chrome.heading(value.accent()));
+            if (chrome != null) chrome.color(value.accent());
             paper.setBackground(ownedPaper);
             toolbar.setBackground(ownedToolbar);
             paintedRevision = revision;
@@ -147,12 +164,13 @@ final class SettingsThemeSurface {
     }
 
     private void clearOwnedTheme() {
+        if (chrome != null && ownedPaper != null) chrome.reset();
         if (ownedPaper != null && paper.getBackground() == ownedPaper) paper.setBackground(basePaper);
         if (ownedToolbar != null && toolbar.getBackground() == ownedToolbar) toolbar.setBackground(baseToolbar);
         ownedPaper = ownedToolbar = basePaper = baseToolbar = null;
         paintedRevision = -1L;
         if (ownsSecure) {
-            owner.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
             ownsSecure = false;
         }
     }

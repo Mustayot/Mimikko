@@ -8,8 +8,9 @@ import sys
 from xml.etree import ElementTree as ET
 
 from companion_fixture import (
-    FixtureAssertion, FixtureBoundaryError, FixtureObservationBlocked, Journey, PACKAGE,
-    clickable, owned, require,
+    ConfirmedNoSnapshot, Evidence, FixtureAssertion, FixtureAVD, FixtureBoundaryError,
+    FixtureObservationBlocked, Journey, PACKAGE,
+    bounds, clickable, focused_window, owned, require,
     require_state, resource, verified_device,
 )
 
@@ -24,6 +25,8 @@ UNAVAILABLE = "The original assistant and its runtime are unavailable in this bu
 INITIAL = "兽耳桌面"  # M143.4, values/strings.xml; independent checkpoint expectation.
 DRAFT = "Draft"
 PROFILE = "Hearth"
+SERVICE_GRID_CLASS = "android.support.v7.widget.RecyclerView"
+SERVICE_SWIPE_LEFT, SERVICE_SWIPE_RIGHT, SERVICE_SWIPE_Y = 180, 880, 720
 
 
 def appears(root, text):
@@ -45,14 +48,46 @@ def editor(root, expected):
     return None
 
 
+class FirstRunAVD(FixtureAVD):
+    # One fresh capture for the entire journey; no input, pause, or relaunch.
+    recovered_snapshot = False
+
+    def dump(self, remote):
+        signal = super().dump(remote)
+        if signal in (Evidence.IDLE_TIMEOUT, Evidence.NULL_ROOT):
+            raise ConfirmedNoSnapshot(signal)
+        return signal
+
+    def ui(self):
+        try:
+            return super().ui()
+        except ConfirmedNoSnapshot:
+            if self.recovered_snapshot:
+                raise
+            self.recovered_snapshot = True
+        owner = focused_window(self)
+        # SetupActivity dispatches to native Launcher; only Launcher owns the
+        # guide, offline preparation, Workspace and its ordinary Services page.
+        if not owner or owner[1] != "com.android.launcher3.Launcher":
+            raise FixtureObservationBlocked("capture-window-owner")
+        root = super().ui()
+        if focused_window(self) != owner:
+            raise FixtureObservationBlocked("capture-window-owner")
+        return root
+
+
 def evidence_failure(error):
     """Never surface raw device output or arbitrary exception text in hosted logs."""
+    if isinstance(error, ConfirmedNoSnapshot):
+        return {Evidence.IDLE_TIMEOUT: "uiautomator-idle", Evidence.NULL_ROOT: "uiautomator-null-root"}.get(
+            error.evidence, "uiautomator-dump")
     # Keep fixed observation phases distinct from the general foreground boundary.
     if isinstance(error, FixtureObservationBlocked):
         phase = error.phase
         return phase if phase in (
             "uiautomator-dump", "uiautomator-pull", "uiautomator-xml",
-            "uiautomator-cleanup", "target-foreground",
+            "uiautomator-cleanup", "target-foreground", "capture-window-owner", "name-input-owner",
+            "name-ime-state", "name-ime-settle", "name-ime-dismiss",
         ) else "ui-observation"
     if isinstance(error, FixtureBoundaryError):
         return "foreground"
@@ -69,7 +104,6 @@ def evidence_failure(error):
             "Ambiguous fixture control": "ambiguous-control",
             "UI bounds invalid": "bounds",
             "UI control outside viewport": "viewport",
-            "Cannot establish software keyboard visibility": "keyboard",
             "Cannot resolve Home": "home-resolution",
             "Launch failed": "launch",
         }.get(str(error), "invalid-evidence")
@@ -115,20 +149,72 @@ class FirstRun:
         self.wait_title(NAME)
         self.ui.wait_for(lambda root: editor(root, INITIAL))
 
+    def name_window(self):
+        # API 28. Do not log window titles. Pin the *same* focused candidate window,
+        # not just a resumed activity that may have an unrelated overlay above it.
+        owner = focused_window(self.device)
+        if not owner:
+            raise FixtureObservationBlocked("name-input-owner")
+        return owner
+
+    def keyboard_state(self):
+        dump = self.device.shell("dumpsys", "input_method")
+        requested = re.findall(r"(?m)(?<!\S)mInputShown=([^\r\n]*)", dump)
+        visibility = re.findall(r"(?m)^[ \t]*mImeWindowVis=([^\r\n]*)", dump)
+        if (len(re.findall(r"(?<!\S)mInputShown=", dump)) != 1 or
+                len(re.findall(r"(?<!\S)mImeWindowVis=", dump)) != 1 or
+                requested not in (["true"], ["false"]) or
+                visibility not in ([""], ["Active"], ["Visible"], ["Active|Visible"])):
+            raise FixtureObservationBlocked("name-ime-state")
+        # API 28 clears mInputShown at the hide request. The IME separately
+        # reports its window state; Active does not itself imply Visible.
+        return requested[0] == "true", "Visible" in visibility[0].split("|")
+
     def replace_name(self, prior, value):
-        self.ui.tap(self.ui.wait_for(lambda root: editor(root, prior)))
+        editing_stage = self.stage
+        self.stage = editing_stage + "-locate-editor"
+        field = self.ui.wait_for(lambda root: editor(root, prior))
+        self.stage = editing_stage + "-edit"
+        owner = self.name_window()
+        self.ui.tap(field)
+
+        def still_here():
+            if self.name_window() != owner:
+                raise FixtureObservationBlocked("name-input-owner")
+
+        still_here()
         # The device receives only constant, synthetic ASCII input.
         self.device.shell("input", "keyevent", "KEYCODE_MOVE_END")
         if prior:
             self.device.shell("input", "keyevent", *(["KEYCODE_DEL"] * len(prior)))
         if value:
             self.device.shell("input", "text", value)
-        dump = self.device.shell("dumpsys", "input_method")
-        shown = re.findall(r"\bmInputShown=(true|false)\b", dump)
-        require(len(shown) == 1, "Cannot establish software keyboard visibility")
-        if shown[0] == "true":
+        # A disagreement in either direction is in flight, not a safe
+        # time to press Back or take a fresh hierarchy.
+        for _ in range(5):
+            still_here()
+            requested, visible = self.keyboard_state()
+            if requested == visible:
+                break
+            self.device.pause()
+        else:
+            raise FixtureObservationBlocked("name-ime-settle")
+
+        if visible:
+            still_here()
             self.device.act(PACKAGE, ["back"])
+            # One Back only. A hide request alone is not proof of dismissal.
+            for _ in range(5):
+                still_here()
+                if self.keyboard_state() == (False, False):
+                    break
+                self.device.pause()
+            else:
+                raise FixtureObservationBlocked("name-ime-dismiss")
+        still_here()
+        self.stage = editing_stage + "-observe-value"
         self.ui.wait_for(lambda root: editor(root, value))
+        self.stage = editing_stage
 
     def resolved_home(self):
         # On API 28 a chooser may itself resolve HOME. Compare the component, not
@@ -159,10 +245,8 @@ class FirstRun:
 
     def verify_home(self):
         def workspace(root):
-            node = resource(root, "workspace")
-            if (node is not None and node.get("enabled") == "true"
-                    and self.ui.offline_button(root) is None and appears(root, UNAVAILABLE) is None):
-                return node
+            if appears(root, UNAVAILABLE) is None:
+                return self.ui.workspace_page(root)
             return None
         self.ui.wait_for(workspace)
 
@@ -177,18 +261,46 @@ class FirstRun:
         self.stage = "prep-home-workspace"
         self.verify_home()
 
-        # Exercise a real navigation round trip rather than accepting a background Workspace.
-        self.stage = "prep-home-service-round-trip"
-        self.device.shell("input", "swipe", "180", "720", "880", "720", "350")
-        self.ui.tap(self.ui.wait_for(lambda root: resource(root, "service_fixture_toggle")))
-        self.ui.tap(self.ui.scroll_to("bird_return"))
+        # Services belongs to the desktop; its debug-only character deck does not.
+        # Exercise both pager directions on the verified 1080x1920 guest.
+        def ordinary_services(root):
+            if self.ui.offline_button(root) is not None or appears(root, UNAVAILABLE) is not None:
+                return None
+            workspace = resource(root, "workspace")
+            grid = resource(root, "service_grid")
+            if (workspace is None or workspace.get("enabled") != "true"
+                    or grid is None or grid.get("enabled") != "true"
+                    or grid.get("class") != SERVICE_GRID_CLASS
+                    or not any(child is grid for child in workspace.iter("node"))):
+                return None
+            wl, wt, wr, wb = bounds(workspace)
+            gl, _, gr, _ = bounds(grid)
+            # The match_parent grid on the custom Workspace page spans both horizontal
+            # gesture anchors once opened. A clipped preview at either edge cannot count.
+            if (wl <= SERVICE_SWIPE_LEFT < SERVICE_SWIPE_RIGHT < wr
+                    and wt <= SERVICE_SWIPE_Y < wb
+                    and gl <= SERVICE_SWIPE_LEFT < SERVICE_SWIPE_RIGHT < gr):
+                return grid
+            return None
+
+        def swipe(start, end):
+            y = str(SERVICE_SWIPE_Y)
+            self.device.shell("input", "swipe", str(start), y, str(end), y, "350")
+
+        self.stage = "prep-home-open-services"
+        swipe(SERVICE_SWIPE_LEFT, SERVICE_SWIPE_RIGHT)
+        self.ui.wait_for(ordinary_services)
+        self.stage = "prep-services-return-home"
+        swipe(SERVICE_SWIPE_RIGHT, SERVICE_SWIPE_LEFT)
         self.verify_home()
 
     def replay(self):
         self.open_name(cold=False)
         self.stage = "blank-name"
         self.replace_name(INITIAL, "")
+        self.stage = "blank-name-next"
         self.next()
+        self.stage = "blank-name-rejection"
         self.ui.wait_for(lambda root: editor(root, "") if appears(root, HOME_CHOICE) is None else None)
         print("First-run checkpoint: blank name rejected", flush=True)
 
@@ -243,7 +355,7 @@ def main():
     parser.add_argument("--apk", type=Path, required=True)
     args = parser.parse_args()
     try:
-        journey = FirstRun(verified_device(args.serial, args.apk))
+        journey = FirstRun(verified_device(args.serial, args.apk, FirstRunAVD))
     except Exception:
         print("BLOCKED candidate-only first-run at isolate-and-verify", file=sys.stderr)
         return 2

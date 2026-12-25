@@ -9,9 +9,12 @@ Use the [existing candidate workflow](../../.github/workflows/companion-fixture.
 | Invalid name | Enter through MAIN/LAUNCHER, pass welcome, agreement, occupation and birthday, delete the name, and press Next. An empty name editor is still present after sufficient transition time. Toast contents are not asserted. |
 | Incomplete cold re-entry | Type the synthetic draft without submitting; force-stop and reopen through the icon. Welcome returns and revisiting the editor shows the initial name. |
 | Confirmation | Enter the synthetic name and explicitly choose Do not set. Confirm the displayed name, occupation and current Home No. No system picker is requested. |
-| Completion and cold re-entry | Advance from confirmation. Unavailable preparation and Retry appear. Force-stop and reopen through the icon; the same preparation state returns without requiring the guide. No real assistant is prepared. |
+| Completion and offline Home | Advance from confirmation. Unavailable preparation and Retry appear. Choose the offline exit; verify the Workspace, swipe right to the ordinary Services grid visibly inside Workspace and spanning both swipe anchors, then swipe left and verify the Workspace without Services. This path needs no character or development menu. |
+| Warm and cold re-entry | Reopen through the icon without stopping: the Workspace returns without preparation. Force-stop and reopen through the icon; the same preparation state returns without requiring the guide. No real assistant is prepared. |
 
 Only unique, enabled controls owned by the verified candidate can be tapped. The [API 28 input tool](https://android.googlesource.com/platform/frameworks/base/+/android-9.0.0_r61/cmds/input/src/com/android/commands/input/Input.java) supports batched delete keys. The [API 28 input method service](https://android.googlesource.com/platform/frameworks/base/+/android-9.0.0_r61/services/core/java/com/android/server/InputMethodManagerService.java) reports whether the keyboard is visible before Back. Transient XML is deleted; only fixed checkpoints and failure stages are emitted.
+
+If the API 28 dump command returns success but explicitly reports that it did not obtain an idle state or a root node, first-run discards that capture even if XML is readable. Once per journey it may take a new read-only capture, using a fresh path, bracketed by the same focused candidate Launcher window. It still requires the normal owned hierarchy and the original stage-specific controls. A transport, ownership or cleanup failure blocks; no tap, swipe, Back, launch, or entire workflow is repeated.
 
 ## Workflow and limits
 

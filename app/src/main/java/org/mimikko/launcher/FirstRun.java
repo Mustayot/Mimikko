@@ -28,6 +28,8 @@ import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.DatePicker;
 import android.widget.EditText;
@@ -69,6 +71,7 @@ public final class FirstRun {
     private FrameLayout pager;
     private View next;
     private Button offline;
+    private View agreementPage;
     private EditText name;
     private Toast emptyNameToast;
     private final GuidePageTravel travel = new GuidePageTravel();
@@ -314,6 +317,7 @@ public final class FirstRun {
     }
 
     private void closeSky() {
+        releaseAgreement();
         if (sky != null) sky.close();
         sky = null;
     }
@@ -373,6 +377,7 @@ public final class FirstRun {
         intro.onPage(guide.page(), now);
         if (sky != null) {
             sky.page(guide.page());
+            if (guide.page().ordinal() > GuidePresenter.Page.CAREER.ordinal()) releaseAgreement();
             offline.setVisibility(guide.page() == GuidePresenter.Page.WELCOME ? View.GONE : View.VISIBLE);
         }
         Context theme = dialog.getContext();
@@ -386,7 +391,13 @@ public final class FirstRun {
         name = null;
         birthdayPicker = null;
         if (sky != null && guide.page() == GuidePresenter.Page.WELCOME) {
-            next = welcomeNext(theme, binding);
+            FrameLayout control = new FrameLayout(theme);
+            control.setId(R.id.first_run_welcome_next);
+            bindImageControl(control, false, R.drawable.guide_nav_next, binding);
+            next = control;
+        } else if (sky != null && guide.page() == GuidePresenter.Page.AGREEMENT
+                && showAgreement(theme, binding, direction)) {
+            return;
         } else {
             next = guide.page() == GuidePresenter.Page.LAST ? null : navigation(theme, false, binding);
         }
@@ -501,19 +512,72 @@ public final class FirstRun {
         nav.addView(slot, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
     }
 
-    private View welcomeNext(Context context, GuideClickGate.Pager.Binding binding) {
-        FrameLayout control = new FrameLayout(context);
-        control.setId(R.id.first_run_welcome_next);
-        LayoutInflater.from(context).inflate(R.layout.guide_button_images, control);
-        control.findViewById(android.R.id.icon).setVisibility(View.GONE);
-        ((ImageView) control.findViewById(android.R.id.title)).setImageResource(R.drawable.guide_nav_next);
-        ((ImageView) control.findViewById(android.R.id.icon2)).setImageResource(R.drawable.guide_nav_right);
+    private void bindImageControl(FrameLayout control, boolean back, int label,
+                                  GuideClickGate.Pager.Binding binding) {
+        if (control.getChildCount() == 0) {
+            LayoutInflater.from(control.getContext()).inflate(R.layout.guide_button_images, control);
+            ImageView left = control.findViewById(android.R.id.icon);
+            ImageView right = control.findViewById(android.R.id.icon2);
+            left.setImageResource(R.drawable.guide_nav_left);
+            right.setImageResource(R.drawable.guide_nav_right);
+            left.setVisibility(back ? View.VISIBLE : View.GONE);
+            right.setVisibility(back ? View.GONE : View.VISIBLE);
+            ((ImageView) control.findViewById(android.R.id.title)).setImageResource(label);
+        }
+        control.cancelPendingInputEvents();
+        control.setPressed(false);
         control.setOnClickListener(view -> {
             if (ownsGuideControl(view) && !busy() && attempt == null
-                    && binding.accept(false, SystemClock.uptimeMillis())) advance();
+                    && binding.accept(back, SystemClock.uptimeMillis())) {
+                if (back) previous();
+                else advance();
+            }
         });
         control.setFocusable(true);
-        return control;
+    }
+
+    // AgreementFragment keeps the same reader while either adjacent page is active.
+    // These historical buttons only move the local pager. There is no consent or account write.
+    private boolean showAgreement(Context theme, GuideClickGate.Pager.Binding binding, int direction) {
+        if (agreementPage == null) {
+            try {
+                if (WebView.getCurrentWebViewPackage() == null) return false;
+                agreementPage = LayoutInflater.from(theme).inflate(R.layout.guide_agreement_page, pager, false);
+                if (Build.VERSION.SDK_INT >= 28) {
+                    LinearLayout heading = agreementPage.findViewById(R.id.guide_terms_heading);
+                    ((TextView) heading.getChildAt(1)).setFallbackLineSpacing(false);
+                }
+                WebView reader = agreementPage.findViewById(R.id.guide_terms_browser);
+                reader.setBackgroundColor(Color.TRANSPARENT);
+                reader.getBackground().setAlpha(51);
+                reader.getSettings().setAllowFileAccess(false);
+                reader.getSettings().setAllowContentAccess(false);
+                reader.getSettings().setBlockNetworkLoads(true);
+                reader.setWebViewClient(new WebViewClient());
+                reader.loadUrl("file:///android_asset/agreement.html");
+            } catch (RuntimeException unavailable) {
+                releaseAgreement();
+                return false;
+            }
+        }
+        offline.setVisibility(View.GONE);
+        FrameLayout back = agreementPage.findViewById(R.id.guide_disagree);
+        FrameLayout forward = agreementPage.findViewById(R.id.guide_agree);
+        bindImageControl(back, true, R.drawable.guide_disagree, binding);
+        bindImageControl(forward, false, R.drawable.guide_agree, binding);
+        next = forward;
+        setPageEnabled(agreementPage, true);
+        agreementPage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        swap(agreementPage, direction);
+        return true;
+    }
+
+    private void releaseAgreement() {
+        if (agreementPage == null) return;
+        WebView reader = agreementPage.findViewById(R.id.guide_terms_browser);
+        ((ViewGroup) reader.getParent()).removeView(reader);
+        reader.destroy();
+        agreementPage = null;
     }
 
     private Button navigation(Context context, boolean back, GuideClickGate.Pager.Binding binding) {
@@ -781,8 +845,10 @@ public final class FirstRun {
         ImageView logo = group.findViewById(android.R.id.icon);
         ImageView version = group.findViewById(android.R.id.icon2);
         AnimationDrawable frames = (AnimationDrawable) logo.getDrawable();
-        // Seek against the same uptime as the lift, including after a quick Back.
-        logo.post(new Runnable() {
+        // awq.adm starts the one-shot qk drawable. Seek only on a retained visit.
+        if (intro.untilLift(now) == GuidePresenter.LOGO_MS) {
+            frames.start();
+        } else logo.post(new Runnable() {
             @Override public void run() {
                 if (dialog == null || !logo.isAttachedToWindow()) return;
                 long time = SystemClock.uptimeMillis();
@@ -1082,7 +1148,7 @@ public final class FirstRun {
 
         View outgoing = pageLayers[pageOwner];
         outgoing.clearFocus();
-        blockTouches(outgoing);
+        setPageEnabled(outgoing, false);
         outgoing.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         GuidePageTravel.Trip trip = travel.retarget(target);
         cancelTransition();
@@ -1158,11 +1224,11 @@ public final class FirstRun {
         java.util.Arrays.fill(pageLayers, null);
     }
 
-    private static void blockTouches(View view) {
-        view.setEnabled(false);
+    private static void setPageEnabled(View view, boolean enabled) {
+        view.setEnabled(enabled);
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) blockTouches(group.getChildAt(i));
+            for (int i = 0; i < group.getChildCount(); i++) setPageEnabled(group.getChildAt(i), enabled);
         }
     }
 

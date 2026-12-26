@@ -50,7 +50,7 @@ def stars = new String(read('res/layout/is.xml',
         .replace('android:visibility="gone"', 'android:visibility="invisible"')
 new File(layouts, 'shell_stars.xml').setText(stars, 'UTF-8')
 
-// Display the historical body as inert paragraphs. No WebView, link handler or consent state.
+// Keep the inert native paragraph reader for devices without an installed WebView provider.
 def agreement = new String(read('assets/agreement.html',
         '03ba9836ddbd1e0be7ec00925eb7ecf09f7433ef34d87fbdca64eecea9615d4d'), 'UTF-8')
 def body = agreement.substring(agreement.indexOf('<body>') + 6, agreement.indexOf('</body>'))
@@ -84,3 +84,9 @@ headings.each { xml.append('<item>').append(it).append('</item>') }
 new File(values, 'shell_scene.xml').setText(xml.append('</integer-array></resources>').toString(), 'UTF-8')
 
 android.sourceSets.debug.res.srcDir(res)
+
+// Only the validated, self-contained HTML document is exposed to the offline reader.
+def assets = new File(parent, 'guide-assets')
+assets.mkdirs()
+new File(assets, 'agreement.html').setText(agreement, 'UTF-8')
+android.sourceSets.debug.assets.srcDir(assets)

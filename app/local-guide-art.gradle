@@ -83,6 +83,8 @@ def button = new String(original('layout/hv.xml',
 new File(layouts, 'guide_button_images.xml').setText(button, 'UTF-8')
 
 def navigation = [
+        m2: ['guide_disagree', 'd500c760493f8b5f8e4fd72e9d8bd64dc4761313c6e1160a1addb4543a83c60b'],
+        lz: ['guide_agree', '651395f4d6126f6cc12e8936ce23ef1d96bcd1f113f5c354e767db6d52948e32'],
         e2: ['guide_nav_left', 'f8b7e0d92b1ffd4a597cbdb0ccb8642330ef7291ee172fda86e3a8c68d815389'],
         eb: ['guide_nav_right', 'efe2f2eb5381e8eb4f78904e56d4198b2967a21ca97f3ca85b6ed6a6425f8e64'],
         m0: ['guide_nav_back', '841935a45899c14a265659d98f7eaccda0153acc93937f889d1c03f95dc4e3c3'],
@@ -93,4 +95,22 @@ def navigation = [
 navigation.each { key, spec ->
     new File(drawables, spec[0] + '.xml').bytes = original('drawable/' + key + '.xml', spec[1])
 }
+// M143.1 er. Keep its actual RelativeLayout rules and WebView scrollbar dimensions.
+def reader = new String(original('layout/er.xml',
+        '70840f89abc8e53ea452cdc0ccb586f1033ff475a30d6adc948505875f982a7d'), 'UTF-8')
+        .replace('@id/t6', '@id/guide_terms_heading')
+        .replace('@id/af2', '@id/guide_terms_browser')
+        .replace('@id/a26', '@id/guide_terms_footer')
+        .replace('@id/c4', '@id/guide_disagree')
+        .replace('@id/c5', '@id/guide_agree')
+        .replace('@color/mg', '@android:color/white')
+        .replace('@string/bz', '@string/guide_agreement')
+        .replace('@style/qr', '@style/GuideAgreementTitle')
+        .replace('@drawable/ag', '@drawable/guide_terms_panel')
+        .replace('@color/lj', '@android:color/transparent')
+        .replace('@drawable/p5', '@drawable/guide_terms_thumb')
+        .replace('@drawable/p6', '@drawable/guide_terms_track')
+        .replace('com.mimikko.mimikkoui.feature_launcher_init.view.GuideButtonImageView', 'FrameLayout')
+        .replaceAll(' app:(ch|jo)="[^"]+"', '')
+new File(layouts, 'guide_agreement_page.xml').setText(reader, 'UTF-8')
 android.sourceSets.debug.res.srcDir(res)

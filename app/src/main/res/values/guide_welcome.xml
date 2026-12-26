@@ -9,4 +9,20 @@
     <item name="guide_nav_next" type="drawable">@android:color/transparent</item>
     <item name="guide_nav_confirm_back" type="drawable">@android:color/transparent</item>
     <item name="guide_nav_confirm_next" type="drawable">@android:color/transparent</item>
+    <item name="guide_agreement_page" type="layout">@layout/guide_terms_reader</item>
+    <item name="guide_agree" type="drawable">@android:color/transparent</item>
+    <item name="guide_disagree" type="drawable">@android:color/transparent</item>
+    <item name="guide_terms_heading" type="id" />
+    <item name="guide_terms_footer" type="id" />
+    <item name="guide_terms_browser" type="id" />
+    <item name="guide_agree" type="id" />
+    <item name="guide_disagree" type="id" />
+    <style name="GuideAgreementTitle">
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:shadowColor">@android:color/white</item>
+        <item name="android:shadowRadius">10</item>
+    </style>
 </resources>

@@ -32,12 +32,15 @@ archived/decoded/res/drawable-xxhdpi/a1t.png
 archived/decoded/res/drawable-xxhdpi/tq.png
 archived/decoded/res/drawable/e2.xml
 archived/decoded/res/drawable/eb.xml
+archived/decoded/res/drawable/lz.xml
 archived/decoded/res/drawable/m0.xml
 archived/decoded/res/drawable/m1.xml
+archived/decoded/res/drawable/m2.xml
 archived/decoded/res/drawable/m3.xml
 archived/decoded/res/drawable/m4.xml
 archived/decoded/res/drawable/m5.xml
 archived/decoded/res/drawable/qk.xml
+archived/decoded/res/layout/er.xml
 archived/decoded/res/layout/ez.xml
 archived/decoded/res/layout/hv.xml
 archived/decoded/res/layout/is.xml

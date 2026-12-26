@@ -41,8 +41,8 @@ class AgreementTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("groovy") or os.environ.get("MIMIKKO_TEST_GROOVY_JAR"),
                          "optional local Gradle Groovy runtime required for private generation")
     def test_private_generation_preserves_every_paragraph_and_strong_boundary(self):
-        source = (ROOT / "app/local-classic.gradle").read_text()
-        stage = source[source.index("def agreement ="):source.index("// L3 u.xml")]
+        source = (ROOT / "app/guide-scene.gradle").read_text()
+        stage = source[source.index("def agreement ="):source.index("android.sourceSets.debug.res")]
         # Execute the production conversion, providing only the same hash-verified private input.
         harness = """
 class GradleException extends RuntimeException { GradleException(String message) { super(message) } }

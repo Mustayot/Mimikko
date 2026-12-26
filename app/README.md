@@ -27,7 +27,7 @@ The icon cache checks metadata only for enumerated launchables. Grid migration p
 
 ## First-run guide
 
-Icon entry and direct system Home now share the [provisional guide](../docs/research/first-run-recovery.md). On an isolated profile test the icon first, not the manual setup action below. Complete the guide or use the offline exit before trying workspace actions. No role request on startup. On the default page choose **Set** and **Next** to open the system picker when eligible. On return, use **Next** to see the actual status. Back and choose a different option to retry. The offline exit does not persist unfinished choices, change the role or mark an assistant installed. A new Launcher instance can show the gate again. The original terms and character runtime are unavailable. The development fixture remains separate from preparation.
+Icon entry and direct system Home now share the [provisional guide](../docs/research/first-run-recovery.md). On an isolated profile test the icon first, not the manual setup action below. Complete the guide or use the offline exit before trying workspace actions. No role request on startup. On the default page choose **Set** and **Next** to open the system picker when eligible. On return, use **Next** to see the actual status. Back and choose a different option to retry. The offline exit does not persist unfinished choices, change the role or mark an assistant installed. A new Launcher instance can show the gate again. The debug guide stages the original Welcome scene and historical agreement. The external device smoke build omits those inputs. Character readiness is separate. The development fixture remains separate from preparation.
 
 ## Isolated installation and recovery
 

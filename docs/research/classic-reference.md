@@ -1,6 +1,6 @@
 # Classic reference ledger
 
-**No observed matches.** [reported] At [6348b0a](https://github.com/Mustayot/Mimikko/commit/6348b0a3de24d6aeebeaecdadf3141ab47680d60) the maintained app has engineering evidence only. [Feature coverage](recovery-status.md#feature-coverage) records its implementation and tests; this ledger records what to compare against, not what the replacement happens to offer. [#31](https://github.com/Mustayot/Mimikko/issues/31) remains open. No exhaustive inventory or runnable reference is claimed.
+**Limited paired observations.** See the [API 35 Welcome comparison](recovery-status.md#welcome-on-offline-mumu). The following earlier inventory predates that run. [reported] At [6348b0a](https://github.com/Mustayot/Mimikko/commit/6348b0a3de24d6aeebeaecdadf3141ab47680d60) the maintained app has engineering evidence only. [Feature coverage](recovery-status.md#feature-coverage) records its implementation and tests; this ledger records what to compare against, not what the replacement happens to offer. [#31](https://github.com/Mustayot/Mimikko/issues/31) remains open. No exhaustive inventory or runnable reference is claimed.
 
 ## Reference pins
 

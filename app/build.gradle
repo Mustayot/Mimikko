@@ -81,6 +81,12 @@ if (previewProperties.containsKey('localClassic')) {
     apply from: 'local-layout-art.gradle'
 }
 
+// Keep external device testing and the synthetic fixture free of original guide assets.
+if (!companionFixture && previewProperties['externalDeviceSmoke'] != 'true') {
+    apply from: 'local-guide-art.gradle'
+    apply from: 'guide-scene.gradle'
+}
+
 if (previewProperties.containsKey('localServantProxy')) {
     apply from: 'local-servant-proxy.gradle'
 }

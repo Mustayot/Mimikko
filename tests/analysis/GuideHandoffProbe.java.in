@@ -12,7 +12,7 @@ final class GuideHandoffProbe {
     private final Callbacks callbacks = new Callbacks();
     private final Object ownerLifecycle = new Object();
     private Dialog dialog, homeRecovery;
-    private Object pager, next, birthdayPicker;
+    private Object pager, next, offline, birthdayPicker;
     private PreparationPanel preparationPanel;
     private Field name;
     static final String DRAFT = "guide";

@@ -2,4 +2,5 @@
 <resources>
     <item name="first_run_offline_exit" type="id" />
     <item name="first_run_welcome_title" type="id" />
+    <item name="first_run_welcome_next" type="id" />
 </resources>

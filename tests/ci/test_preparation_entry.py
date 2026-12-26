@@ -346,6 +346,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 final class GuideSurfaceProbe {
+    static final class Color { static final int BLACK = 0xff000000; }
     static final int MATCH_PARENT = -1;
     static class View {
         Object getContext() { return this; }
@@ -353,7 +354,9 @@ final class GuideSurfaceProbe {
     static final class LinearLayout extends View { }
     static final class FrameLayout extends View {
         final List<View> children = new ArrayList<>();
+        int background;
         FrameLayout(Object context) { }
+        void setBackgroundColor(int color) { background = color; }
         void addView(View child, int w, int h) { children.add(child); }
     }
     static final class GuidePresenter {
@@ -376,8 +379,11 @@ $SURFACE
             LinearLayout root = new LinearLayout();
             check(owner.dialogSurface(root, false, entry) == root && owner.sky == null,
                     "ordinary entry must keep the existing root and never stage sky");
-            FrameLayout art = (FrameLayout) owner.dialogSurface(root, true, entry);
+            FrameLayout content = (FrameLayout) owner.dialogSurface(root, true, entry);
+            check(content.children.size() == 1, "one content surface");
+            FrameLayout art = (FrameLayout) content.children.get(0);
             boolean guide = entry == GuidePresenter.Entry.GUIDE;
+            check(art.background == (guide ? Color.BLACK : 0), "only Guide uses the black underlay");
             check((owner.sky != null) == guide && art.children.size() == (guide ? 2 : 1),
                     "isolated Classic sky not scoped to guide entry");
             check(art.children.get(art.children.size() - 1) == root,
@@ -470,7 +476,7 @@ class PreparationEntryTest(unittest.TestCase):
 
     def test_ordinary_content_root_and_classic_layer_order(self):
         first_run = (JAVA / "FirstRun.java").read_text(encoding="utf-8")
-        self.assertIn("dialog.setContentView(dialogSurface(root, original, entry));", first_run)
+        self.assertIn("root.addView(dialogSurface(pager, original, entry),", first_run)
         start = first_run.index("    private View dialogSurface(")
         end = first_run.index("\n    }", start) + len("\n    }")
         with tempfile.TemporaryDirectory() as temp:

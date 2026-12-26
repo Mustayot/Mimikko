@@ -44,6 +44,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.android.launcher3.BuildConfig;
 import com.android.launcher3.R;
 
 import java.util.Calendar;
@@ -72,6 +73,7 @@ public final class FirstRun {
     private View next;
     private Button offline;
     private View agreementPage;
+    private View hiddenDesktop;
     private EditText name;
     private Toast emptyNameToast;
     private final GuidePageTravel travel = new GuidePageTravel();
@@ -202,6 +204,9 @@ public final class FirstRun {
         root.addView(offline);
         dialog.setContentView(root);
         Window window = dialog.getWindow();
+        // This one window changes from g4 to g5. Allocate an alpha surface before
+        // the first draw so the later wallpaper can show through the card panel.
+        window.setFormat(android.graphics.PixelFormat.TRANSLUCENT);
         if (original && entry == GuidePresenter.Entry.GUIDE) {
             FirstRunWindow.bind(window, true);
         }
@@ -307,6 +312,10 @@ public final class FirstRun {
         Preparation previous = attempt;
         attempt = null;
         if (previous != null) previous.detach();
+        if (hiddenDesktop != null) {
+            hiddenDesktop.setVisibility(View.VISIBLE);
+            hiddenDesktop = null;
+        }
         if (dialog != null) dialog.dismiss();
         dialog = null;
         pager = null;
@@ -765,6 +774,7 @@ public final class FirstRun {
         final Button retry;
         final Button enter;
         final PreparationCarousel carousel;
+        final boolean localGeometry = BuildConfig.LOCAL_HOME_GEOMETRY && source == Preparation.MISSING;
         private Preparation retryOwner;
         private Preparation enterOwner;
 
@@ -772,7 +782,19 @@ public final class FirstRun {
             // This constructor is also reached from Guide without recreating the dialog.
             offline.setVisibility(View.VISIBLE);
             FirstRunWindow.bind(dialog.getWindow(), false);
+            // g5 owns the wallpaper without Launcher icons behind az. Retire the
+            // guide's opaque g4 backing and dim through the status inset as well.
+            ((View) pager.getParent()).setBackgroundColor(Color.TRANSPARENT);
+            dialog.getWindow().getDecorView().setBackgroundColor(0x99000000);
+            // Launcher.findViewById searches inside mLauncherView, below the content root.
+            View dragLayer = home.findViewById(R.id.drag_layer);
+            View desktop = dragLayer == null ? null : dragLayer.getRootView().findViewById(android.R.id.content);
+            if (desktop != null && desktop.getVisibility() == View.VISIBLE) {
+                hiddenDesktop = desktop;
+                desktop.setVisibility(View.INVISIBLE);
+            }
             page = LayoutInflater.from(context).inflate(R.layout.preparation_panel, pager, false);
+            page.setBackgroundColor(Color.TRANSPARENT);
             carousel = context.getResources().getBoolean(R.bool.guide_original_features)
                     ? new PreparationCarousel(context, restoredPreparationCard) : null;
             if (carousel != null) {
@@ -786,9 +808,19 @@ public final class FirstRun {
             notice = page.findViewById(R.id.preparation_notice);
             retry = action(R.id.preparation_retry);
             enter = action(R.id.preparation_enter);
+            if (localGeometry) {
+                // Keep the local exit separate from Enter. Geometry alone supplies no
+                // playback receipt and must never satisfy the cold preparation gate.
+                ((ViewGroup) offline.getParent()).removeView(offline);
+                offline.setText(R.string.guide_enter);
+                styleAction(offline);
+                GuideForm.textMetrics(offline);
+                ((LinearLayout) enter.getParent()).addView(offline, WRAP_CONTENT, dp(36));
+            }
         }
 
         void checking() {
+            if (localGeometry) offline.setVisibility(View.GONE);
             checking.setVisibility(View.VISIBLE);
             progress.setVisibility(View.GONE);
             notice.setVisibility(View.GONE);
@@ -798,6 +830,14 @@ public final class FirstRun {
         void bind(Preparation owner) {
             checking.setVisibility(View.GONE);
             Preparation.State state = owner.state();
+            if (localGeometry && state == Preparation.State.UNAVAILABLE) {
+                progress.setVisibility(View.GONE);
+                notice.setVisibility(View.GONE);
+                bindActions(null, null);
+                offline.setVisibility(View.VISIBLE);
+                return;
+            }
+            if (localGeometry) offline.setVisibility(View.GONE);
             boolean loading = state == Preparation.State.PREPARING || state == Preparation.State.PROGRESS;
             if (loading) {
                 bar.setIndeterminate(state == Preparation.State.PREPARING);
@@ -830,6 +870,13 @@ public final class FirstRun {
 
         private Button action(int id) {
             Button button = page.findViewById(id);
+            styleAction(button);
+            int inset = hitPadding(36);
+            padTarget(button, dp(36), inset, inset);
+            return button;
+        }
+
+        private void styleAction(Button button) {
             StateListDrawable states = new StateListDrawable();
             states.addState(new int[]{android.R.attr.state_pressed}, preparationButton(0x66ffffff));
             states.addState(new int[0], preparationButton(Color.TRANSPARENT));
@@ -838,9 +885,6 @@ public final class FirstRun {
             button.setBackgroundTintList(null);
             button.setBackground(states);
             button.setPadding(dp(16), 0, dp(16), 0);
-            int inset = hitPadding(36);
-            padTarget(button, dp(36), inset, inset);
-            return button;
         }
     }
 

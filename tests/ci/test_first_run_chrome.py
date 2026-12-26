@@ -22,8 +22,11 @@ class FirstRunChrome(unittest.TestCase):
     def test_fullscreen_ownership_and_insets(self):
         sources = {
             "android/graphics/Color.java": "package android.graphics; public class Color {public static final int TRANSPARENT=0;}",
+            "android/graphics/drawable/ColorDrawable.java": """package android.graphics.drawable;
+            public class ColorDrawable {public final int color; public ColorDrawable(int c){color=c;}}""",
             "android/view/WindowManager.java": """package android.view; public interface WindowManager {
             class LayoutParams {public static final int FLAG_FULLSCREEN=1024, FLAG_TRANSLUCENT_STATUS=0x4000000,
+            FLAG_SHOW_WALLPAPER=0x100000,FLAG_DIM_BEHIND=2,
             FLAG_TRANSLUCENT_NAVIGATION=0x8000000,FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS=0x80000000;} }""",
             "android/view/View.java": """package android.view; public class View {
             public static final int SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN=1024,SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION=512,
@@ -32,6 +35,8 @@ class FirstRunChrome(unittest.TestCase):
             public void requestApplyInsets(){requests++;}}""",
             "android/view/Window.java": """package android.view; public class Window {
             public int bits=0x0c002400, status=-1,nav=-1; public View view=new View();
+            public int background=-1;
+            public void setBackgroundDrawable(android.graphics.drawable.ColorDrawable d){background=d.color;}
             public void setFlags(int set,int mask){bits=(bits & ~mask)|(set & mask);}
             public void setStatusBarColor(int c){status=c;} public void setNavigationBarColor(int c){nav=c;}
             public View getDecorView(){return view;}}""",
@@ -42,8 +47,11 @@ class FirstRunChrome(unittest.TestCase):
             FirstRunWindow.bind(guide,true);
             check(guide.bits==0x80002400 && guide.view.flags==0x710 && guide.view.requests==1
                 && guide.status==0 && guide.nav==0);
+            check(guide.background==-1);
+            cold.bits |= 2;
             FirstRunWindow.bind(guide,false); FirstRunWindow.bind(cold,false);
-            check(guide.bits==0x80002000 && guide.bits==cold.bits && guide.view.flags==cold.view.flags
+            check(guide.background==0 && cold.background==0);
+            check(guide.bits==0x80102000 && guide.bits==cold.bits && guide.view.flags==cold.view.flags
                 && cold.view.flags==0x710 && cold.status==0 && cold.nav==0);
             check(guide.view.requests==2 && cold.view.requests==1);
             }}""",

@@ -189,6 +189,8 @@ final class PreparationPanelProbe {
         final ProgressBar bar = new ProgressBar();
         final TextView notice = new TextView(), checking = new TextView();
         final Button retry = new Button(), enter = new Button();
+        final Button offline = new Button();
+        boolean localGeometry;
         Preparation retryOwner, enterOwner;
         PreparationPanel(Object context) {}
 $BINDING
@@ -244,6 +246,13 @@ $SHOW
         attempt.unavailable();
         check(panel.retry.visible() && !panel.progress.visible() && !panel.enter.visible());
         check(displays == 1 && panel == preparationPanel);
+        panel.localGeometry = true;
+        start(false);
+        check(!panel.offline.visible());
+        attempt.unavailable();
+        check(panel.offline.visible() && !panel.retry.visible() && !panel.enter.visible());
+        check(!panel.notice.visible() && !panel.progress.visible() && panel.enter.click == null);
+        check(attempt.state() == Preparation.State.UNAVAILABLE);
     }
     public static void main(String[] args) { new PreparationPanelProbe().run(); }
 }

@@ -1,5 +1,4 @@
-// Companion to the existing isolated offline debug settings-art guard.
-import java.nio.file.Files
+// M144 shares the same debug-only input boundary as the other guide pages.
 import java.security.MessageDigest
 
 def frozen = { String path, String expected ->
@@ -8,6 +7,9 @@ def frozen = { String path, String expected ->
         throw new GradleException('Missing or redirected preparation image: ' + path)
     }
     byte[] bytes = input.bytes
+    if (path.endsWith('.xml')) {
+        bytes = new String(bytes, 'UTF-8').replace('\r\n', '\n').getBytes('UTF-8')
+    }
     if (MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() != expected) {
         throw new GradleException('Unexpected preparation image: ' + path)
     }
@@ -24,12 +26,11 @@ def cards = [
         ['ua', '9600ee6090dead9c7915902ea78c259d39c99a5e697920f1fd0621ba2c7c23b3'],
         ['ub', '14c503045263cc5346cf2cd48df6efa248dca4b8b198091959deb6b57772abe7'],
 ]
-def base = layout.buildDirectory.dir('local-inputs').get().asFile
-def resources = Files.createTempDirectory(base.toPath(), 'preparation-').toFile()
+def resources = file('.launcher3/first-run/preparation')
 def drawables = new File(resources, 'drawable')
 def images = new File(resources, 'drawable-xxhdpi')
 def values = new File(resources, 'values')
-[drawables, images, values].each { it.mkdir() }
+[drawables, images, values].each { it.mkdirs() }
 def aliases = new StringBuilder('<resources><bool name="guide_original_features">true</bool>')
 cards.eachWithIndex { card, index ->
     // Override the unqualified public alias, not its density. A transparent

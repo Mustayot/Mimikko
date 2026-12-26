@@ -16,7 +16,14 @@ clock-based breath, posture and hair physics. The 33 ms minimum delay per comple
 bounds the preview cadence; it does not claim the original frame rate. The first
 footprint remains a single sealed frame until its normal readback succeeds. This does not
 load an authored idle motion or connect lips, speech or an action catalog.
-The label never claims official 2.7.6 or an admitted original role.
+
+The 400 × 560 check still runs before presentation. On Home the passive layer
+then occupies the content window behind Launcher, including the dock. The GL
+worker draws at the current EGL size. The page owns retirement and maps its
+touches into window coordinates. An embedded fallback retains the diagnostic
+caption. The portrait view scale and top inset are provisional estimates from
+the [MuMu comparison](../../../docs/research/recovery-status.md#welcome-on-offline-mumu).
+The private local exit can open this view without writing a playback receipt.
 
 Use only the existing isolated local Classic runtime profile:
 ```

@@ -44,7 +44,8 @@ final class PreparationCarousel extends LinearLayout {
         addView(pages, preview);
 
         Dots dots = new Dots(context, initialPage);
-        LayoutParams indicator = new LayoutParams(LayoutParams.MATCH_PARENT, dp(16), Gravity.CENTER);
+        // LinearLayout's third constructor argument is weight. Only the pager expands in az.
+        LayoutParams indicator = new LayoutParams(LayoutParams.MATCH_PARENT, dp(16));
         indicator.setMargins(dp(8), 0, dp(8), dp(8));
         addView(dots, indicator);
 

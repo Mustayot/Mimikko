@@ -93,9 +93,13 @@ final class ClassicAndroidVisualProbe {
             return new Result(width, height, visible, renderer);
         }
 
-        void drawPose(boolean tracking, float x, float y, BooleanSupplier beforeSwap) {
-            model.look(tracking, x, y, width, height);
-            model.draw(width, height);
+        // Only the Home owner resizes after the fixed, independently checked first frame.
+        // Query EGL on its worker. A swap can be required before the new buffer size takes effect.
+        void drawPose(ClassicGaze.View view, boolean tracking, float x, float y, BooleanSupplier beforeSwap) {
+            int w = window.width(), h = window.height();
+            if (view != null) model.position(view);
+            model.look(tracking, x, y, w, h);
+            model.draw(w, h);
             if (beforeSwap.getAsBoolean()) window.swap();
         }
 

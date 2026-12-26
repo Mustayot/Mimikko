@@ -30,6 +30,13 @@ archived/decoded/res/drawable-xxhdpi/a1r.png
 archived/decoded/res/drawable-xxhdpi/a1s.png
 archived/decoded/res/drawable-xxhdpi/a1t.png
 archived/decoded/res/drawable-xxhdpi/tq.png
+archived/decoded/res/drawable-xxhdpi/u6.png
+archived/decoded/res/drawable-xxhdpi/u7.png
+archived/decoded/res/drawable-xxhdpi/u8.png
+archived/decoded/res/drawable-xxhdpi/u9.png
+archived/decoded/res/drawable-xxhdpi/u_.png
+archived/decoded/res/drawable-xxhdpi/ua.png
+archived/decoded/res/drawable-xxhdpi/ub.png
 archived/decoded/res/drawable/cx.xml
 archived/decoded/res/drawable/e2.xml
 archived/decoded/res/drawable/eb.xml
@@ -43,6 +50,7 @@ archived/decoded/res/drawable/m2.xml
 archived/decoded/res/drawable/m3.xml
 archived/decoded/res/drawable/m4.xml
 archived/decoded/res/drawable/m5.xml
+archived/decoded/res/drawable/pw.xml
 archived/decoded/res/drawable/qk.xml
 archived/decoded/res/layout/er.xml
 archived/decoded/res/layout/ez.xml

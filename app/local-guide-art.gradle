@@ -82,7 +82,10 @@ def button = new String(original('layout/hv.xml',
         .replace('@id/rj', '@android:id/icon2')
 new File(layouts, 'guide_button_images.xml').setText(button, 'UTF-8')
 
-def navigation = [
+def artwork = [
+        k_: ['guide_option_checked', '28e8a18c8e6c41a4a82ac3bff7e8686502d86c9a8e0fdcc4672d4274b3695617'],
+        kd: ['guide_field_surface', '444a72a6feb526b442d9445b8e651685442910e1bc2f52ff12582ab694cf8a72'],
+        f1: ['guide_summary_surface', '9b34524bf72213a52838da70c39eb063a0c7b3134065f28f8da8337f3c145e87'],
         m2: ['guide_disagree', 'd500c760493f8b5f8e4fd72e9d8bd64dc4761313c6e1160a1addb4543a83c60b'],
         lz: ['guide_agree', '651395f4d6126f6cc12e8936ce23ef1d96bcd1f113f5c354e767db6d52948e32'],
         e2: ['guide_nav_left', 'f8b7e0d92b1ffd4a597cbdb0ccb8642330ef7291ee172fda86e3a8c68d815389'],
@@ -92,9 +95,14 @@ def navigation = [
         m4: ['guide_nav_confirm_back', '4969b76e643279b2b641aeb089950af33850b3cb0aa8196a8c3011e4a41a51e9'],
         m1: ['guide_nav_confirm_next', '96215a09e8515cc77fb04b1883f5f067e8657db537d26edf47b52beddfe88709'],
 ]
-navigation.each { key, spec ->
+artwork.each { key, spec ->
     new File(drawables, spec[0] + '.xml').bytes = original('drawable/' + key + '.xml', spec[1])
 }
+def choice = new String(original('drawable/cx.xml',
+        '29729ece182cfd22bdbe028a512759f327bdc367d6dc76bb41f3db7dffcdcd45'), 'UTF-8')
+        .replace('@drawable/k_', '@drawable/guide_option_checked')
+        .replace('@drawable/kd', '@drawable/guide_field_surface')
+new File(drawables, 'guide_option.xml').setText(choice, 'UTF-8')
 // M143.1 er. Keep its actual RelativeLayout rules and WebView scrollbar dimensions.
 def reader = new String(original('layout/er.xml',
         '70840f89abc8e53ea452cdc0ccb586f1033ff475a30d6adc948505875f982a7d'), 'UTF-8')

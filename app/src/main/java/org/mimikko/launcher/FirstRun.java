@@ -378,7 +378,8 @@ public final class FirstRun {
         if (sky != null) {
             sky.page(guide.page());
             if (guide.page().ordinal() > GuidePresenter.Page.CAREER.ordinal()) releaseAgreement();
-            offline.setVisibility(guide.page() == GuidePresenter.Page.WELCOME ? View.GONE : View.VISIBLE);
+            // The separate offline exit belongs to preparation or the native fallback.
+            offline.setVisibility(guide.page() == GuidePresenter.Page.AGREEMENT ? View.VISIBLE : View.GONE);
         }
         Context theme = dialog.getContext();
         LinearLayout body = column(theme);
@@ -399,7 +400,7 @@ public final class FirstRun {
                 && showAgreement(theme, binding, direction)) {
             return;
         } else {
-            next = guide.page() == GuidePresenter.Page.LAST ? null : navigation(theme, false, binding);
+            next = guide.page() == GuidePresenter.Page.LAST ? null : pageButton(theme, false, binding);
         }
         switch (guide.page()) {
             case WELCOME:
@@ -433,11 +434,13 @@ public final class FirstRun {
                     name.setTextCursorDrawable(cursor);
                 }
                 name.setContentDescription(home.getString(R.string.guide_name));
-                styleField(name, new GuideSurface(GuideSurface.Kind.FIELD));
+                styleField(name, sky == null ? new GuideSurface(GuideSurface.Kind.FIELD)
+                        : theme.getDrawable(R.drawable.guide_field_surface));
                 name.setPaddingRelative(dp(8), 0, 0, 0);
                 name.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                int fieldInset = hitPadding(25);
-                padTarget(name, dp(25), fieldInset, fieldInset);
+                int fieldInset = sky == null ? hitPadding(25) : 0;
+                if (sky == null) padTarget(name, dp(25), fieldInset, fieldInset);
+                else name.setHeight(dp(25));
                 form(body, R.string.guide_name, 0, name, fieldInset);
                 break;
             case DEFAULT:
@@ -496,10 +499,10 @@ public final class FirstRun {
             page.addView(body, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
             LinearLayout nav = new LinearLayout(theme);
             nav.setGravity(Gravity.CENTER_VERTICAL);
-            addEdge(nav, navigation(theme, true, binding), Gravity.START);
+            addEdge(nav, pageButton(theme, true, binding), Gravity.START);
             addEdge(nav, next, Gravity.END);
             LinearLayout.LayoutParams edges = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
-            edges.setMargins(dp(20), 0, dp(20), dp(30) - hitPadding(36));
+            edges.setMargins(dp(20), 0, dp(20), dp(30) - (next instanceof Button ? hitPadding(36) : 0));
             page.addView(nav, edges);
             display(page, direction);
         }
@@ -510,6 +513,14 @@ public final class FirstRun {
         FrameLayout slot = new FrameLayout(nav.getContext());
         slot.addView(button, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, edge | Gravity.CENTER_VERTICAL));
         nav.addView(slot, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+    }
+
+    private View pageButton(Context context, boolean back, GuideClickGate.Pager.Binding binding) {
+        GuideNavArtwork.Label art = GuideNavArtwork.label(guide.page(), back);
+        if (sky == null || art == null) return navigation(context, back, binding);
+        FrameLayout control = new FrameLayout(context);
+        bindImageControl(control, back, GuideNavButton.labelId(art), binding);
+        return control;
     }
 
     private void bindImageControl(FrameLayout control, boolean back, int label,
@@ -527,7 +538,7 @@ public final class FirstRun {
         control.cancelPendingInputEvents();
         control.setPressed(false);
         control.setOnClickListener(view -> {
-            if (ownsGuideControl(view) && !busy() && attempt == null
+            if (ownsGuideControl(view) && !busy() && attempt == null && !guide.pickerPending()
                     && binding.accept(back, SystemClock.uptimeMillis())) {
                 if (back) previous();
                 else advance();
@@ -1009,7 +1020,7 @@ public final class FirstRun {
     private void styleField(TextView view, Drawable surface) {
         view.setBackgroundTintList(null);
         view.setBackground(surface);
-        view.setTextSize(14);
+        GuideForm.textMetrics(view);
         view.setTextColor(Color.WHITE);
         if (view instanceof EditText) view.setWidth(dp(GuideSurfaceGeometry.CONTROL_DP));
         else view.setMinWidth(dp(GuideSurfaceGeometry.CONTROL_DP));
@@ -1022,7 +1033,7 @@ public final class FirstRun {
         RadioGroup group = new RadioGroup(context);
         int gap = dp(spacing);
         int visible = dp(29);
-        int outside = GuideTouchGeometry.selectorOutsidePadding(dp(48), visible, gap, dp(15));
+        int outside = sky == null ? GuideTouchGeometry.selectorOutsidePadding(dp(48), visible, gap, dp(15)) : 0;
         group.setOrientation(RadioGroup.VERTICAL);
         group.setGravity(Gravity.CENTER_HORIZONTAL);
         for (int i = 0; i < labels.length; i++) {
@@ -1030,12 +1041,19 @@ public final class FirstRun {
             item.setId(View.generateViewId());
             item.setText(labels[i]);
             item.setButtonDrawable(null);
-            focusFeedback(item);
             item.setGravity(Gravity.CENTER);
+            int referenceWidth = dp(GuideSurfaceGeometry.CONTROL_DP);
+            if (sky != null) {
+                styleField(item, context.getDrawable(R.drawable.guide_option));
+                RadioGroup.LayoutParams params = new RadioGroup.LayoutParams(referenceWidth, visible);
+                if (i > 0) params.topMargin = gap;
+                group.addView(item, params);
+                continue;
+            }
+            focusFeedback(item);
             styleField(item, GuideSurface.choice());
             padTarget(item, visible, GuideTouchGeometry.selectorTop(i, gap, outside),
                     GuideTouchGeometry.selectorBottom(i, labels.length, gap, outside));
-            int referenceWidth = dp(GuideSurfaceGeometry.CONTROL_DP);
             boolean fixed = GuideSurfaceGeometry.fixedSelectorWidth(
                     context.getResources().getConfiguration().fontScale,
                     android.text.Layout.getDesiredWidth(item.getText(), item.getPaint()), referenceWidth);

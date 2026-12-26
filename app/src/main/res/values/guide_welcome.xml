@@ -10,6 +10,10 @@
     <item name="guide_nav_confirm_back" type="drawable">@android:color/transparent</item>
     <item name="guide_nav_confirm_next" type="drawable">@android:color/transparent</item>
     <item name="guide_agreement_page" type="layout">@layout/guide_terms_reader</item>
+    <item name="guide_option" type="drawable">@android:color/transparent</item>
+    <item name="guide_field_surface" type="drawable">@android:color/transparent</item>
+    <item name="guide_summary_surface" type="drawable">@android:color/transparent</item>
+    <dimen name="guide_form_text">14sp</dimen>
     <item name="guide_agree" type="drawable">@android:color/transparent</item>
     <item name="guide_disagree" type="drawable">@android:color/transparent</item>
     <item name="guide_terms_heading" type="id" />

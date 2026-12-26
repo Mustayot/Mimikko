@@ -7,6 +7,8 @@ import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.android.launcher3.R;
+
 /** M143.6 confirmation panel, with an untruncated layout for larger text and narrow windows. */
 final class GuideSummary extends LinearLayout {
     private final int referenceWidth;
@@ -19,7 +21,9 @@ final class GuideSummary extends LinearLayout {
         columnGap = GuideForm.dp(context, 20);
         int vertical = GuideForm.dp(context, 17);
         setPaddingRelative(GuideForm.dp(context, 10), vertical, 0, vertical);
-        setBackground(new GuideSurface(GuideSurface.Kind.SUMMARY));
+        setBackground(context.getResources().getBoolean(R.bool.shell_original_scene)
+                ? context.getDrawable(R.drawable.guide_summary_surface)
+                : new GuideSurface(GuideSurface.Kind.SUMMARY));
     }
 
     void addRow(int label, String value) {
@@ -99,7 +103,7 @@ final class GuideSummary extends LinearLayout {
 
     private static TextView text(Context context) {
         TextView view = new TextView(context);
-        view.setTextSize(14);
+        GuideForm.textMetrics(view);
         view.setTextColor(Color.WHITE);
         view.setGravity(Gravity.START);
         return view;

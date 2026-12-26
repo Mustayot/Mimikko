@@ -28,7 +28,7 @@ final class GuideNavButton extends Button {
         ink.setStrokeCap(Paint.Cap.ROUND);
     }
 
-    private static int labelId(GuideNavArtwork.Label art) {
+    static int labelId(GuideNavArtwork.Label art) {
         switch (art) {
             case BACK: return R.drawable.guide_nav_back;
             case NEXT: return R.drawable.guide_nav_next;

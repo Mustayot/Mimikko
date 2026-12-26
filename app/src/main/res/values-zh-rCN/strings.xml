@@ -225,11 +225,11 @@
     <string name="guide_date">请设置阁下的生日</string>
     <string name="guide_name">请为本系统取个名字</string>
     <string name="guide_empty">桌面名称不能为空</string>
-    <string name="guide_question">要设置为默认桌面吗？</string>
+    <string name="guide_question">要设置为默认桌面吗?</string>
     <string name="guide_hint">设置为默认桌面有更好的体验</string>
-    <string name="guide_role_label">身　　份</string>
-    <string name="guide_date_label">生　　日</string>
-    <string name="guide_name_label">名　　称</string>
+    <string name="guide_role_label">身\u3000\u3000份</string>
+    <string name="guide_date_label">生\u3000\u3000日</string>
+    <string name="guide_name_label">名\u3000\u3000称</string>
     <string name="guide_home_label">默认桌面</string>
     <string name="guide_yes">是</string>
     <string name="guide_no">否</string>

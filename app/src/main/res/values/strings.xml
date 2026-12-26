@@ -1,4 +1,5 @@
 <resources>
+    <string name="home_wait_for_unlock">Unlock to open Mimikko Home</string>
     <string name="home_name">Mimikko Home</string>
     <string name="home_intro">Swipe up for apps. Touch and hold an app, then drag it onto your desktop. To change launchers later, open Home settings. Swipe right from the character page for test bird settings.</string>
     <string name="home_choose">Choose Home</string>

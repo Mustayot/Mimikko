@@ -49,6 +49,7 @@
         </activity>
         <activity
             android:name="com.android.launcher3.Launcher"
+            android:directBootAware="true"
             android:exported="true"
             android:launchMode="singleTask"
             android:clearTaskOnLaunch="true"
@@ -63,6 +64,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <activity
+            android:name="org.mimikko.launcher.LockedHomeActivity"
+            android:directBootAware="true"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name="com.android.launcher3.SettingsActivity"
             android:exported="false"

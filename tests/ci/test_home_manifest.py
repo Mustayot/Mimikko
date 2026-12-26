@@ -2,11 +2,13 @@
 import copy
 import io
 import os
+from types import SimpleNamespace
 from pathlib import Path
 import runpy
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 with patch.dict(os.environ, {"ANDROID_HOME": "unused"}):
@@ -16,6 +18,29 @@ PACKAGE = audit["PACKAGE"]
 
 
 class HomeManifestTest(unittest.TestCase):
+    def test_all_dex_members_are_inspected(self):
+        with ZipFile(io.BytesIO(), "w") as apk:
+            apk.writestr("classes.dex", b"first")
+            apk.writestr("ignored.txt", b"other")
+            apk.writestr("classes2.dex", b"second")
+            seen = []
+
+            def dump(args, capture_output, check):
+                self.assertTrue(capture_output and check)
+                seen.append(args[1].read_bytes())
+                return SimpleNamespace(stdout=b"Class descriptor : 'L" + seen[-1] + b";'")
+
+            with patch("subprocess.run", side_effect=dump):
+                self.assertEqual(audit["dex_classes"](apk, "dexdump"), [b"Lfirst;", b"Lsecond;"])
+                self.assertEqual(seen, [b"first", b"second"])
+                apk.writestr("classes3.dex", b"getInstalledApplications\0")
+                with self.assertRaisesRegex(SystemExit, "Blanket package inventory"):
+                    audit["dex_classes"](apk, "dexdump")
+            with patch("subprocess.run") as run:
+                run.return_value.stdout = b""
+                with self.assertRaisesRegex(SystemExit, "No class descriptors"):
+                    audit["dex_classes"](apk, "dexdump")
+
     def setUp(self):
         # Stand in only for the application ID substitutions; CI inspects the actual merged XML.
         text = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
@@ -33,6 +58,29 @@ class HomeManifestTest(unittest.TestCase):
                 self.check_manifest()
         finally:
             parent.remove(child)
+
+    def test_classic_keeps_the_portrait_request_at_startup(self):
+        home = self.app.find("activity[@" + A + "name='" + audit["HOME"] + "']")
+        self.assertNotIn(A + "screenOrientation", home.attrib)
+        overlay = ET.parse(ROOT / "app/src/localClassic/AndroidManifest.xml")
+        self.assertEqual([node.attrib for node in overlay.findall("application/activity")],
+                         [{A + "name": audit["HOME"], A + "screenOrientation": "portrait"}])
+        config = (ROOT / "app/local-classic.gradle").read_text(encoding="utf-8")
+        self.assertIn("debug.manifest.srcFile('src/localClassic/AndroidManifest.xml')", config)
+        launcher = (ROOT / "app/launcher3.patch").read_text(encoding="utf-8")
+        self.assertIn("+        if (getResources().getBoolean(R.bool.shell_original_scene)) return;", launcher)
+
+    def test_only_home_and_waiting_screen_run_before_unlock(self):
+        self.check_manifest()
+        for node in [self.app, *self.app]:
+            with self.subTest(name=node.get(A + "name", node.tag)):
+                attr = A + "directBootAware"
+                flipped = "false" if node.get(attr) == "true" else "true"
+                with patch.dict(node.attrib, {attr: flipped}), self.assertRaises(SystemExit):
+                    self.check_manifest()
+        with patch.dict(self.app.attrib, {A + "defaultToDeviceProtectedStorage": "true"}):
+            with self.assertRaises(SystemExit):
+                self.check_manifest()
 
     def test_exact_permissions(self):
         self.check_manifest()

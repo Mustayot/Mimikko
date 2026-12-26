@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+from tempfile import TemporaryDirectory
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
@@ -87,6 +88,12 @@ def manifest_audit(path):
     require(len(activities) == len(app.findall("activity")), "Duplicate activity")
     exported = {k for k, v in activities.items() if v.get(ANDROID + "exported") == "true"}
     require(exported == {HOME, SETUP}, "Unexpected exports")
+    waiting = PACKAGE + ".LockedHomeActivity"
+    direct_boot = {node for node in app.iter() if node.get(ANDROID + "directBootAware") == "true"}
+    require(waiting in activities and direct_boot == {activities[HOME], activities[waiting]}
+            and not activities[waiting].findall("intent-filter")
+            and app.get(ANDROID + "defaultToDeviceProtectedStorage", "false") == "false",
+            "Only Home and its private waiting screen may run before unlock")
     require(all(a.get(ANDROID + "exported") in ("true", "false") for a in activities.values()),
             "Implicit activity export")
     for name, categories in [(HOME, {"HOME", "DEFAULT"}), (SETUP, {"LAUNCHER"})]:
@@ -130,6 +137,26 @@ def manifest_audit(path):
           f"permissions={len(permissions)} internet=0 services=0 receivers={len(receivers)}")
 
 
+def dex_classes(apk, tool):
+    # Windows Build Tools 35 can map a raw DEX but fail on compressed APK entries.
+    # Use a fixed private filename, never an archive path, and check every member.
+    classes = []
+    with TemporaryDirectory() as scratch:
+        path = Path(scratch) / "input.dex"
+        for member in apk.infolist():
+            if not member.filename.endswith(".dex"):
+                continue
+            data = apk.read(member)
+            require(b"getInstalledPackages\0" not in data and b"getInstalledApplications\0" not in data,
+                    "Blanket package inventory is out of scope")
+            path.write_bytes(data)
+            result = subprocess.run([tool, path], capture_output=True, check=True)
+            descriptors = re.findall(rb"Class descriptor\s*:\s*'([^']+)'", result.stdout)
+            require(descriptors, "No class descriptors in a packaged DEX")
+            classes.extend(descriptors)
+    return classes
+
+
 def apk_audit(path):
     suffix = ".exe" if os.name == "nt" else ""
     signed = subprocess.run([SDK / ("apksigner.bat" if suffix else "apksigner"),
@@ -154,12 +181,8 @@ def apk_audit(path):
         for resource in ("photo_capture_paths.xml", "backup_share_paths.xml"):
             require([n for n in names if re.fullmatch(r"res/xml[^/]*/" + re.escape(resource), n)]
                     == ["res/xml/" + resource], "Unexpected file provider path variants: " + resource)
-        dexes = [n for n in names if n.endswith(".dex")]
-        dex = len(dexes)
-        for name in dexes:
-            data = apk.read(name)
-            require(b"getInstalledPackages\0" not in data and b"getInstalledApplications\0" not in data,
-                    "Blanket package inventory is out of scope")
+        dex = sum(n.endswith(".dex") for n in names)
+        classes = dex_classes(apk, SDK / ("dexdump" + suffix))
     settings = subprocess.run([SDK / ("aapt2" + suffix), "dump", "xmltree", path,
                                "--file", "res/xml/launcher_preferences.xml"],
                               capture_output=True, check=True, text=True).stdout
@@ -170,12 +193,10 @@ def apk_audit(path):
         audit(subprocess.run(
             [SDK / ("aapt2" + suffix), "dump", "xmltree", path, "--file", "res/xml/" + resource],
             capture_output=True, check=True, text=True).stdout)
-    result = subprocess.run([SDK / ("dexdump" + suffix), path], capture_output=True, check=True)
-    classes = re.findall(rb"Class descriptor\s*:\s*'([^']+)'", result.stdout)
     allowed = (b"Landroid/support/", b"Landroid/arch/", b"Landroidx/",
                b"Lcom/android/launcher3/", b"Lorg/mimikko/launcher/", b"Lcom/google/protobuf/")
     require(all(c.startswith(allowed) for c in classes), "Unexpected class namespace")
-    for name in (HOME, SETUP, CAMERA, BACKUP_SHARE, "com.android.launcher3.Workspace",
+    for name in (HOME, SETUP, PACKAGE + ".LockedHomeActivity", CAMERA, BACKUP_SHARE, "com.android.launcher3.Workspace",
                  "com.android.launcher3.LauncherProvider"):
         require(("L" + name.replace(".", "/") + ";").encode() in classes, "Missing launcher class")
     for name in ("HomeCompanion", "HomeFigure", "ReactionController"):

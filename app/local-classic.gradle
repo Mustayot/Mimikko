@@ -248,3 +248,4 @@ new File(values, 'roster_calendar_hint_art.xml').setText(
         '<resources><array name="roster_calendar_hint_art"><item>@drawable/classic_calendar_hot_area</item></array></resources>', 'UTF-8')
 
 android.sourceSets.debug.res.srcDir(res)
+android.sourceSets.debug.manifest.srcFile('src/localClassic/AndroidManifest.xml')

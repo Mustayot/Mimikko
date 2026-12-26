@@ -13,6 +13,12 @@ final class GuideHandoffProbe {
     private final Object ownerLifecycle = new Object();
     private Dialog dialog, homeRecovery;
     private Object pager, next, offline, birthdayPicker;
+    private View hiddenDesktop;
+    static final class View {
+        static final int VISIBLE = 0;
+        int visibility = 4;
+        void setVisibility(int value) { visibility = value; }
+    }
     private PreparationPanel preparationPanel;
     private Field name;
     static final String DRAFT = "guide";
@@ -228,7 +234,11 @@ final class GuideHandoffProbe {
         GuideHandoffProbe offline = atLast();
         offline.pause();
         offline.birthdayPicker = new Object();
+        View workspace = new View();
+        offline.hiddenDesktop = workspace;
         offline.dispose();
+        check(workspace.visibility == View.VISIBLE && offline.hiddenDesktop == null,
+                "leaving the feature cards did not restore the covered desktop");
         check(offline.birthdayPicker == null, "disposed guide kept ownership of birthday input");
         offline.finish();
         check(offline.profile.writes == 0 && offline.profile.checks == 0,

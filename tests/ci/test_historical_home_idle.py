@@ -15,6 +15,7 @@ class HistoricalHomeIdleTest(unittest.TestCase):
         methods = "\n".join(re.search(r"(?ms)^    private (?:void|boolean) " + name +
                             r"\(.*?^    }", source).group()
                             for name in ("latch", "requestFrame", "retire", "active", "reject"))
+        methods += "\n" + re.search(r"(?ms)^    private static ClassicGaze.View homeView\(.*?^    }", source).group()
         render = (ROOT / "experiments/classic-runtime/android-visual/ClassicAndroidVisualProbe.java").read_text()
         pose = re.search(r"(?ms)^        void drawPose\(.*?^        }", render).group()
         with tempfile.TemporaryDirectory() as work:
@@ -45,8 +46,24 @@ class PreviewHost {
         void recycle(){}
     }
     static class View {void invalidate(){}}
+    static class LayoutParams {
+        static final int MATCH_PARENT=-1;
+        final int width,height;
+        LayoutParams(int w,int h){width=w;height=h;}
+    }
+    static class ClassicGaze {
+        static class View {
+            final float sx,sy,x,y;
+            View(float sx,float sy,float x,float y){this.sx=sx;this.sy=sy;this.x=x;this.y=y;}
+        }
+    }
     final class Image extends View {
         Surface texture;
+        LayoutParams layout;
+        int getWidth(){return WIDTH;}
+        int getHeight(){return HEIGHT;}
+        void setLayoutParams(LayoutParams params){layout=params;}
+        Object getParent(){return PreviewHost.this;}
         Surface getSurfaceTexture(){return texture;}
         boolean isAvailable(){return texture!=null;}
         void setVisibility(int state){}
@@ -64,18 +81,27 @@ class PreviewHost {
         int swaps,draws,width=400,height=560;boolean tracking,closed;
         Runnable duringDraw=()->{};
         final class Model {
-            void look(boolean t,float x,float y,int w,int h){tracking=t;}
-            void draw(int w,int h){if(closed)throw new AssertionError("draw after close");draws++;duringDraw.run();}
+            ClassicGaze.View view;
+            int lookWidth,lookHeight,drawWidth,drawHeight;
+            void position(ClassicGaze.View next){view=next;}
+            void look(boolean t,float x,float y,int w,int h){tracking=t;lookWidth=w;lookHeight=h;}
+            void draw(int w,int h){if(closed)throw new AssertionError("draw after close");
+                drawWidth=w;drawHeight=h;draws++;duringDraw.run();}
         }
-        final class Graphics {void swap(){swaps++;}}
+        final class Graphics {
+            int width(){return width;}
+            int height(){return height;}
+            void swap(){swaps++;}
+        }
         final Model model=new Model();final Graphics window=new Graphics();
         /* POSE */
         void close(){closed=true;}
     }
     static class Window {Surface surface=new Surface();boolean retired,framePending;
+        ClassicGaze.View placement;
         Scene scene=new Scene();VisualSurfaceLease lease=new VisualSurfaceLease();
         HistoricalGeometryInput input=new HistoricalGeometryInput();}
-    final Image image=new Image(),label=new Image();
+    final Image image=new Image(),label=new Image(),layer=new Image();
     static int VISIBLE=1,INVISIBLE=0,FRAME_MS=33,WIDTH=400,HEIGHT=560;
     Window current;boolean presented;boolean isAttachedToWindow(){return true;}
     Object getParent(){return null;}int[] copy(Bitmap b,int sentinel)throws IOException{return new int[1];}
@@ -88,10 +114,15 @@ class PreviewHost {
         h.requestFrame(w);expect(h.ui.q.isEmpty(),"speculative render before admission");
         h.latch(w,new ClassicAndroidVisualProbe.Result(),3000);
         expect(h.presented && h.ui.q.size()==1,"no idle frame queued after first visible footprint");
+        expect(h.image.layout.width==-1 && h.image.layout.height==-1,"preview stayed at readback size");
+        w.scene.width=1080;w.scene.height=1920;w.placement=homeView(1080,1920);
         for(int i=1;i<=4;i++){
             h.requestFrame(w);expect(h.ui.q.size()==1,"duplicate work");
             h.oneFrame();expect(w.scene.swaps==i && h.ui.q.size()==1,"stationary role stopped animating");
         }
+        Scene.Model model=w.scene.model;
+        expect(model.view==w.placement && model.drawWidth==1080 && model.drawHeight==1920
+                && model.lookWidth==1080 && model.lookHeight==1920,"render and gaze disagree with EGL");
         w.input.p=new HistoricalGeometryInput.Point();h.requestFrame(w);h.oneFrame();
         expect(w.scene.tracking,"updated gaze lost");w.input.cancel();h.oneFrame();
         expect(!w.scene.tracking && h.ui.q.size()==1,"release stopped idle");
@@ -99,6 +130,8 @@ class PreviewHost {
         h.oneFrame();expect(w.scene.draws==7 && w.scene.swaps==6,"stale touch pose swapped");
         w.scene.duringDraw=()->{};h.oneFrame();
         expect(!w.scene.tracking && w.scene.swaps==7,"fresh neutral input failed to resume");
+        w.scene.duringDraw=()->w.placement=homeView(720,1280);
+        h.oneFrame();expect(w.scene.swaps==7,"stale placement swapped during resize");
         h.ui.step();h.retire();RENDER.step();RENDER.step();h.ui.step();
         expect(w.scene.closed && w.scene.swaps==7 && h.ui.q.isEmpty(),"retired worker still drawing");
         Window replacement=h.fresh();ClassicAndroidVisualProbe.Result bad=new ClassicAndroidVisualProbe.Result();

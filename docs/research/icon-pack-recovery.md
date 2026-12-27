@@ -55,7 +55,10 @@ the list unchecked instead of marking Default.
 A catalog response cannot open the panel while Settings is covered. A list
 callback needs the exact, focused, live list and dialog. A rejected row
 restores the displayed check to the committed choice; pressing Cancel retires
-that prompt before dismissal so already queued row callbacks cannot apply it.
+that prompt before dismissal. Back and a tap outside close it without saving,
+as in the [original nonfullscreen prompt](../../reference/source/def/PromptDialog.java#L353-L362).
+A queued row cannot apply after native dismissal, even before the dismissal
+listener runs.
 
 The synthetic ordinary-entry/attach tests exercise committed value, stale
 callbacks, missing packs and duplicate labels, same choice, Cancel, failure,

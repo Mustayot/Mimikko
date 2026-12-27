@@ -217,7 +217,6 @@ final class IconPackSettings {
                 closePackPicker(dialog);
             }
         });
-        dialog.setCanceledOnTouchOutside(false);
         dialog.setOnDismissListener(dismissed -> {
             if (visible == dialog) visible = null;
         });

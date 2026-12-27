@@ -199,6 +199,13 @@ $FOCUS
             else if (no.click != null) no.click.accept(no);
             else posted.add(this::dismiss);
         }
+        void touchOutside() {
+            if (showing && cancelable && outside) {
+                // Dialog marks the window closed before its OnDismiss message can run.
+                showing = false;
+                posted.add(this::completeDismiss);
+            }
+        }
         void back() { if (cancelable) dismiss(); }
         Button getButton(int id) { return id == BUTTON_NEGATIVE ? no : yes; }
         void show() {
@@ -352,7 +359,7 @@ $NATIVE
         ChoicePanel panel = (ChoicePanel) same.body;
         check("Choose an icon pack".equals(panel.title.text)
                 && panel.list.mode == ListView.CHOICE_MODE_SINGLE && panel.list.selected == 0
-                && same.window.width == 293 && !same.outside, "original native choice geometry and mark missing");
+                && same.window.width == 293, "original native choice geometry and mark missing");
         same.pick(0);
         check(same.showing && owner.icons.writes == 0, "same selection dismissed or wrote");
         same.dismiss();
@@ -702,9 +709,42 @@ $NATIVE
                 "fresh focused native selection did not use its exact package");
     }
 
+    private static void outsideCancel() {
+        ReturnOwner owner = new ReturnOwner();
+        IconPackSettings settings = new IconPackSettings(owner, owner::returnFromIconPack);
+        LinearLayout mounted = row();
+        mounted.attach(true);
+        settings.bind(mounted);
+        settings.resume();
+        settings.choose();
+        owner.icons.discover(A, B);
+        AlertDialog dismissed = AlertDialog.last;
+
+        AlertDialog.posted.add(() -> dismissed.pick(2));
+        dismissed.touchOutside();
+        check(!dismissed.isShowing() && AlertDialog.posted.size() == 2,
+                "original touch outside did not close the chooser before onDismiss");
+        AlertDialog.posted.remove(0).run();
+        check(owner.icons.writes == 0 && owner.finishes == 0 && owner.toasts.isEmpty(),
+                "already queued row applied before asynchronous onDismiss");
+
+        settings.choose();
+        owner.icons.discover(A, B);
+        AlertDialog reopened = AlertDialog.last;
+        check(reopened != dismissed && reopened.isShowing() && reopened.checked == 0,
+                "outside cancel crossed visits or altered the committed check");
+        AlertDialog.posted.remove(0).run();
+        reopened.pick(2);
+        reopened.pick(2);
+        check(owner.icons.writes == 1 && "".equals(owner.icons.expected)
+                        && B.packageName.equals(owner.icons.picked),
+                "delayed dismissal retired the current dialog or admitted a duplicate");
+    }
+
     public static void main(String[] args) {
         if (args.length != 0 && args[0].equals("covered-discovery")) { coveredDiscovery(); return; }
         if (args.length != 0 && args[0].equals("covered-choice")) { coveredChoice(); return; }
+        if (args.length != 0 && args[0].equals("outside-cancel")) { outsideCancel(); return; }
         coveredDiscovery();
         coveredChoice();
         clearRoundTrip();

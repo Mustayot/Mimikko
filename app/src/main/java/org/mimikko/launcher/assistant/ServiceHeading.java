@@ -32,7 +32,7 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
     private final Rect visible = new Rect();
     private final Random random = new Random();
     private final Runnable returnToDate = this::expire;
-    private final ViewTreeObserver.OnPreDrawListener frame = () -> { inspectVisibility(); return true; };
+    private final ViewTreeObserver.OnPreDrawListener frame = this::drawFrame;
     private final ViewTreeObserver.OnWindowFocusChangeListener focus = ignored -> inspectVisibility();
     private final BroadcastReceiver time = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { onClock(); }
@@ -43,6 +43,7 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
     private ServiceGreetingSource source;
     private int renderedBucket = -1;
     private ValueAnimator motion;
+    private View bottomHinge;
 
     ServiceHeading(View heading, BooleanSupplier settledServices) {
         this.heading = heading;
@@ -55,15 +56,47 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
         if (heading.isAttachedToWindow()) onViewAttachedToWindow(heading);
     }
 
-    private boolean ready() {
+    private boolean ownsWindow() {
         return heading.isAttachedToWindow() && heading.hasWindowFocus() && heading.isShown()
-                && settledServices.getAsBoolean() && heading.getHeight() > 0
-                && heading.getGlobalVisibleRect(visible) && visible.height() * 2 >= heading.getHeight();
+                && settledServices.getAsBoolean();
+    }
+
+    private boolean ready() {
+        return ownsWindow() && heading.getHeight() > 0 && heading.getGlobalVisibleRect(visible)
+                && visible.height() * 2 >= heading.getHeight();
+    }
+
+    private void retireInvisible() {
+        if (ownsWindow()) {
+            if (cycle.active()) {
+                // RecyclerView can clip the card before its native detach. Keep
+                // only the unexpired face, not its animation/timer, until then.
+                cycle.clip(SystemClock.uptimeMillis());
+                retirePresentation();
+            }
+        } else if (cycle.active()) {
+            leave();
+        } else {
+            cycle.discardClipped();
+        }
+    }
+
+    private boolean drawFrame() {
+        inspectVisibility();
+        // AnimationViewpager.anP and the accordion use the panel's current
+        // laid-out height, including when the geometry changes between steps.
+        if (bottomHinge != null) updateBottomHinge(bottomHinge);
+        return true;
+    }
+
+    private void updateBottomHinge(View panel) {
+        int height = panel.getHeight();
+        panel.setPivotY(height > 0 ? height : heading.getHeight());
     }
 
     private void inspectVisibility() {
         if (!ready()) {
-            if (cycle.active()) leave();
+            retireInvisible();
             return;
         }
         if (cycle.active()) return;
@@ -72,8 +105,8 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
             loaded = true;
         }
         beginClock();
-        cycle.enter(hour(), source != null, SystemClock.uptimeMillis());
-        if (cycle.welcoming()) render(true);
+        boolean animate = cycle.enter(hour(), source != null, SystemClock.uptimeMillis());
+        if (cycle.welcoming()) render(animate);
     }
 
     private void tap() {
@@ -88,7 +121,7 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
 
     private void onClock() {
         if (!ready()) {
-            if (cycle.active()) leave();
+            retireInvisible();
             return;
         }
         if (!cycle.active()) return;
@@ -128,6 +161,10 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
 
     private void leave() {
         cycle.leave();
+        retirePresentation();
+    }
+
+    private void retirePresentation() {
         heading.removeCallbacks(returnToDate);
         if (watchingClock) {
             watchingClock = false;
@@ -147,13 +184,14 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
 
     private void expire() {
         if (!ready()) {
-            if (cycle.active()) leave();
+            retireInvisible();
             return;
         }
         long now = SystemClock.uptimeMillis();
         if (cycle.expire(now)) {
             render(true);
         } else if (cycle.welcoming()) {
+            heading.removeCallbacks(returnToDate);
             heading.postDelayed(returnToDate, cycle.remaining(now));
         }
     }
@@ -186,6 +224,7 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
         if (interrupted) {
             ValueAnimator previous = motion;
             motion = null;
+            bottomHinge = null;
             previous.cancel();
         }
         View incoming = welcome ? welcomePanel : datePanel;
@@ -199,15 +238,15 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
         // bottom. Neither panel takes a new native swipe away from Workspace.
         View negative = welcome ? outgoing : incoming;
         View positive = welcome ? incoming : outgoing;
-        float hingeHeight = heading.getHeight();
         negative.setPivotY(0);
-        positive.setPivotY(hingeHeight);
+        updateBottomHinge(positive);
         outgoing.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         incoming.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         incoming.setVisibility(View.VISIBLE);
         incoming.setScaleY(0f);
         ValueAnimator next = ValueAnimator.ofFloat(0f, 1f);
         motion = next;
+        bottomHinge = positive;
         next.setDuration(heading.getResources().getInteger(android.R.integer.config_shortAnimTime));
         next.addUpdateListener(animation -> {
             if (motion != next) return;
@@ -219,6 +258,7 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
             @Override public void onAnimationEnd(Animator animation) {
                 if (motion != next) return;
                 motion = null;
+                bottomHinge = null;
                 settle(incoming, outgoing);
             }
         });
@@ -236,17 +276,20 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
 
     @Override public void onViewAttachedToWindow(View view) {
         if (observer != null) return;
+        cycle.reattach(SystemClock.uptimeMillis(), SystemClock.elapsedRealtime());
         observer = view.getViewTreeObserver();
         observer.addOnPreDrawListener(frame);
         observer.addOnWindowFocusChangeListener(focus);
     }
 
     @Override public void onViewDetachedFromWindow(View view) {
-        if (observer != null && observer.isAlive()) {
+        if (observer == null) return;
+        if (observer.isAlive()) {
             observer.removeOnPreDrawListener(frame);
             observer.removeOnWindowFocusChangeListener(focus);
         }
         observer = null;
-        leave();
+        cycle.detach(SystemClock.uptimeMillis(), SystemClock.elapsedRealtime());
+        retirePresentation();
     }
 }

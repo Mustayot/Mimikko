@@ -6,8 +6,19 @@ import java.util.function.BooleanSupplier;
 
 final class ServiceGreetingOwnerProbe {
     static final class View {
+        static final int VISIBLE = 0, GONE = 8, IMPORTANT_FOR_ACCESSIBILITY_AUTO = 0,
+                IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS = 4;
         boolean attached = true, focused = true, shown = true, intersects = true;
-        int height = 75, exposed = 75;
+        int height = 75, exposed = 75, visibility = VISIBLE, accessibility;
+        float pivot, scale = 1f;
+        final ViewTreeObserver observer = new ViewTreeObserver();
+        ViewTreeObserver getViewTreeObserver() { return observer; }
+        boolean isLaidOut() { return height > 0; }
+        int getVisibility() { return visibility; }
+        void setVisibility(int visible) { visibility = visible; }
+        void setPivotY(float y) { pivot = y; }
+        void setScaleY(float value) { scale = value; }
+        void setImportantForAccessibility(int value) { accessibility = value; }
         int queued, cancelled;
         long delay;
         final Context context = new Context();
@@ -25,7 +36,43 @@ final class ServiceGreetingOwnerProbe {
         int height;
         int height() { return height; }
     }
+    static final class ViewTreeObserver {
+        interface OnPreDrawListener { boolean onPreDraw(); }
+        interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean value); }
+        OnPreDrawListener draw;
+        OnWindowFocusChangeListener focus;
+        boolean isAlive() { return true; }
+        void addOnPreDrawListener(OnPreDrawListener value) { draw = value; }
+        void addOnWindowFocusChangeListener(OnWindowFocusChangeListener value) { focus = value; }
+        void removeOnPreDrawListener(OnPreDrawListener value) { if (draw == value) draw = null; }
+        void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener value) {
+            if (focus == value) focus = null;
+        }
+        void render() { if (draw != null) draw.onPreDraw(); }
+    }
+    static class Animator {}
+    static class AnimatorListenerAdapter { public void onAnimationEnd(Animator value) {} }
+    static final class ValueAnimator extends Animator {
+        static boolean enabled;
+        float value;
+        java.util.function.Consumer<ValueAnimator> update;
+        AnimatorListenerAdapter listener;
+        static boolean areAnimatorsEnabled() { return enabled; }
+        static ValueAnimator ofFloat(float from, float to) { return new ValueAnimator(); }
+        void setDuration(int ms) {}
+        void addUpdateListener(java.util.function.Consumer<ValueAnimator> callback) { update = callback; }
+        void addListener(AnimatorListenerAdapter callback) { listener = callback; }
+        void start() { step(0f); }
+        void cancel() { listener.onAnimationEnd(this); }
+        void step(float progress) { value = progress; update.accept(this); }
+        Object getAnimatedValue() { return value; }
+        void finish() { step(1f); listener.onAnimationEnd(this); }
+    }
+    static final class android {
+        static final class R { static final class integer { static final int config_shortAnimTime = 1; } }
+    }
     static final class Resources {
+        int getInteger(int id) { return 200; }
         String[] getStringArray(int id) { return new String[]{"0", "1", "2", "3", "4", "5"}; }
     }
     static final class Text {
@@ -70,12 +117,20 @@ final class ServiceGreetingOwnerProbe {
         }
     }
     static final class SystemClock {
-        static long now;
+        static long now, elapsed;
         static long uptimeMillis() { return now; }
+        static long elapsedRealtime() { return elapsed; }
     }
 
     private final Rect visible = new Rect();
     private final View heading = new View();
+    private final View datePanel = new View(), welcomePanel = new View();
+    private ValueAnimator motion;
+    private View bottomHinge;
+    private ViewTreeObserver observer;
+    private final ViewTreeObserver.OnWindowFocusChangeListener focus = ignored -> inspectVisibility();
+$FRAME
+    ServiceGreetingOwnerProbe() { welcomePanel.setVisibility(View.GONE); }
     private boolean services = true;
     private final BooleanSupplier settledServices = () -> services;
     private final ServiceGreetingPolicy cycle = new ServiceGreetingPolicy();
@@ -90,15 +145,171 @@ final class ServiceGreetingOwnerProbe {
     private int clockRegistrations, rendered, resetDate;
     private int hour() { return currentHour; }
     private void beginClock() { clockRegistrations++; watchingClock = true; }
-    private void showPanels(boolean welcome, boolean animate) {
-        rendered++;
-        if (!welcome && !animate) resetDate++;
-    }
-
 $METHODS
 
     private static void expect(boolean condition, String label) {
         if (!condition) throw new AssertionError(label);
+    }
+
+    private static ServiceGreetingOwnerProbe mount(boolean original, long uptime, long elapsed) {
+        SystemClock.now = uptime;
+        SystemClock.elapsed = elapsed;
+        var p = new ServiceGreetingOwnerProbe();
+        p.heading.context.originalAvailable = original;
+        p.onViewAttachedToWindow(p.heading);
+        p.heading.observer.render();
+        return p;
+    }
+
+    private static void checkNativeHeadingReturn() {
+        var p = mount(false, 100, 10_000);
+        p.tap();
+        String selected = p.greeting.shown;
+        SystemClock.now = 1_200;
+        SystemClock.elapsed = 12_000;
+        p.heading.attached = false;
+        p.onViewDetachedFromWindow(p.heading);
+        expect(!p.cycle.active() && p.heading.queued == 0 && p.heading.observer.draw == null
+                && p.heading.context.unregistered == 1, "detach retires presentation and native observers");
+        // Elapsed time since detach is much larger than the time elapsed on the UI clock.
+        SystemClock.now = 1_300;
+        SystemClock.elapsed = 13_250;
+        p.heading.attached = true;
+        p.heading.focused = false;
+        p.onViewAttachedToWindow(p.heading);
+        p.heading.observer.render();
+        expect(!p.cycle.active() && p.heading.queued == 0, "attachment alone must not publish a greeting");
+        SystemClock.now = 1_500;
+        p.heading.focused = true;
+        p.heading.observer.render();
+        expect(p.cycle.welcoming() && p.heading.delay == 3_550 && p.heading.queued == 1
+                && selected.equals(p.greeting.shown) && p.heading.context.prefs.writes == 0
+                && p.motion == null, "same heading must resume its greeting with detached time deducted");
+        p.onViewAttachedToWindow(p.heading);
+        p.heading.observer.render();
+        expect(p.heading.queued == 1 && p.heading.delay == 3_550,
+                "duplicate attachment/predraw must not restart the deadline");
+        SystemClock.now = 5_049;
+        p.expire();
+        expect(p.cycle.welcoming() && p.heading.queued == 1 && p.heading.delay == 1,
+                "old or early callback cannot extend or duplicate the current timer");
+        SystemClock.now = 5_050;
+        p.expire();
+        expect(!p.cycle.welcoming() && p.heading.queued == 0, "return hides at exact retained deadline");
+
+        var q = mount(true, 6000, 20_000);
+        String original = q.greeting.shown;
+        q.heading.attached = false;
+        q.onViewDetachedFromWindow(q.heading);
+        SystemClock.now = 6100;
+        SystemClock.elapsed = 21_000;
+        q.heading.attached = true;
+        q.onViewAttachedToWindow(q.heading);
+        q.heading.observer.render();
+        expect(q.cycle.welcoming() && original.equals(q.greeting.shown)
+                && q.heading.context.prefs.writes == 1 && q.heading.delay == 4000,
+                "retained qualified greeting neither rolls nor increments its existing selector");
+
+        q.heading.attached = false;
+        q.onViewDetachedFromWindow(q.heading);
+        SystemClock.now = 6200;
+        SystemClock.elapsed = 26_000;
+        q.heading.attached = true;
+        q.onViewAttachedToWindow(q.heading);
+        q.heading.observer.render();
+        expect(!q.cycle.welcoming() && q.heading.queued == 0, "five detached seconds expire the face");
+        // The RecyclerView can clip the row before recycling its native holder.
+        var slow = mount(false, 6300, 27_000);
+        slow.tap();
+        SystemClock.now = 7_000;
+        slow.heading.exposed = 20;
+        slow.heading.observer.render();
+        expect(!slow.cycle.active() && slow.heading.queued == 0,
+                "clipped row stops presentation without a hidden timer");
+        SystemClock.now = 7_200;
+        SystemClock.elapsed = 28_000;
+        slow.heading.attached = false;
+        slow.onViewDetachedFromWindow(slow.heading);
+        SystemClock.now = 7_900;
+        SystemClock.elapsed = 29_000;
+        slow.heading.attached = true;
+        slow.heading.exposed = 75;
+        slow.onViewAttachedToWindow(slow.heading);
+        slow.heading.observer.render();
+        expect(slow.cycle.welcoming() && slow.heading.delay == 4000,
+                "clipping before RecyclerView detachment does not lose the still-current native face");
+        slow.heading.exposed = 10;
+        slow.heading.observer.render();
+        slow.heading.exposed = 75;
+        slow.heading.observer.render();
+        expect(!slow.cycle.welcoming(), "clipped-only return without actual detach does not replay");
+
+        var departed = mount(false, 8000, 29_100);
+        departed.tap();
+        departed.heading.exposed = 10;
+        departed.heading.observer.render();
+        departed.services = false;
+        departed.heading.observer.render();
+        departed.heading.attached = false;
+        departed.onViewDetachedFromWindow(departed.heading);
+        departed.services = true;
+        departed.heading.attached = true;
+        departed.heading.exposed = 75;
+        departed.onViewAttachedToWindow(departed.heading);
+        departed.heading.observer.render();
+        expect(!departed.cycle.welcoming(), "page loss retires clipped face before a later detach");
+
+        var unfocused = mount(false, 9000, 30_000);
+        unfocused.tap();
+        unfocused.heading.attached = false;
+        unfocused.onViewDetachedFromWindow(unfocused.heading);
+        SystemClock.now = 9_500;
+        SystemClock.elapsed = 31_000;
+        unfocused.heading.attached = true;
+        unfocused.heading.focused = false;
+        unfocused.onViewAttachedToWindow(unfocused.heading);
+        SystemClock.now = 13_500;
+        unfocused.heading.focused = true;
+        unfocused.heading.observer.focus.onWindowFocusChanged(true);
+        expect(!unfocused.cycle.welcoming() && unfocused.heading.queued == 0,
+                "an attachment that becomes focused after its deadline returns as date");
+
+        var replacement = mount(false, 14000, 36_000);
+        expect(!replacement.cycle.welcoming() && replacement.greeting.shown == null,
+                "a replacement heading cannot inherit another view's greeting");
+    }
+
+    private static void checkFoldGeometry() {
+        var p = mount(false, 1000, 1000);
+        ValueAnimator.enabled = true;
+        p.tap();
+        ValueAnimator turn = p.motion;
+        expect(turn != null && p.datePanel.pivot == 0 && p.welcomePanel.pivot == 75,
+                "original top/bottom accordion hinges");
+        turn.step(.25f);
+        p.heading.height = p.heading.exposed = 95;
+        p.welcomePanel.height = 92;
+        p.heading.observer.render();
+        expect(p.welcomePanel.pivot == 92 && p.datePanel.pivot == 0
+                && p.welcomePanel.scale == .25f && p.datePanel.scale == .75f,
+                "new native height reprojects the current fold without restarting progress");
+        turn.finish();
+        p.tap();
+        ValueAnimator returning = p.motion;
+        expect(returning != null && p.datePanel.pivot == 0 && p.welcomePanel.pivot == 92,
+                "return uses the same docked hinges");
+        returning.step(.25f);
+        p.heading.height = p.heading.exposed = 60;
+        p.welcomePanel.height = 58;
+        p.heading.observer.render();
+        expect(p.welcomePanel.pivot == 58 && p.datePanel.scale == .25f && p.welcomePanel.scale == .75f,
+                "returning fold uses current native height in reverse");
+        p.heading.attached = false;
+        p.onViewDetachedFromWindow(p.heading);
+        returning.step(.75f);
+        expect(p.motion == null && p.datePanel.scale == 1f
+                && p.welcomePanel.visibility == View.GONE, "retired turn cannot redraw either face");
+        ValueAnimator.enabled = false;
     }
 
     public static void main(String[] unused) {
@@ -185,6 +396,8 @@ $METHODS
         expect(fallback.cycle.welcoming() && "fallback-5".equals(fallback.greeting.shown)
                 && fallback.heading.context.prefs.writes == 0 && fallback.heading.delay == 5000,
                 "ordinary tap renders fallback without writing a selection");
-        System.out.println("P9 exact heading methods: settled/obscured/focus/clock/return/exit/fresh-period controls PASS");
+        checkNativeHeadingReturn();
+        checkFoldGeometry();
+        System.out.println("P9 exact heading methods: focus, clock, same-owner reattachment and both measured folds PASS");
     }
 }

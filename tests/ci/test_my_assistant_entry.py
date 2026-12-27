@@ -467,7 +467,7 @@ class MyAssistantEntryTest(unittest.TestCase):
         self.assertIn("getBooleanExtra(SETTINGS_THEME, false)", method(tools, "render"))
         self.assertIn("new SettingsThemePanel(", method(tools, "render"))
         self.assertIn("themePanel.back()", method(tools, "onBackPressed"))
-        heading_methods = "\n\n".join(method(heading, name) for name in ("ready", "tap"))
+        heading_methods = "\n\n".join(method(heading, name) for name in ("ownsWindow", "ready", "tap"))
         heading_click = re.search(r"(?m)^        heading\.setOnClickListener\([^;]+;", heading)
         self.assertIsNotNone(heading_click)
         editor_owner = re.search(

@@ -14,7 +14,7 @@ SHA = "42970050c22cec3298b255f725076271fe74824df146a5471c187a716a59c589"
 
 
 def extract(text, method):
-    start = text.index("    private " + method + " {")
+    start = text.index("    " + method + " {")
     return text[start:text.index("\n    }", start) + len("\n    }")]
 
 
@@ -44,15 +44,34 @@ def run():
     assert "new ServiceHeading(panel.findViewById(R.id.service_heading)," in product
     assert "() -> editorOwnerReady() && !launcher.isWorkspaceLocked()" in product
     actual = (ASSISTANT / "ServiceHeading.java").read_text()
-    methods = ("boolean ready()", "void inspectVisibility()", "void tap()", "void onClock()", "void expire()", "void leave()",
-               "void render(boolean animate)", "void refreshGreeting()", "void resampleHour()")
+    methods = [
+        "private boolean ready()", "private void inspectVisibility()", "private void tap()",
+        "private void onClock()", "private void expire()", "private void leave()",
+        "private void render(boolean animate)", "private void refreshGreeting()", "private void resampleHour()",
+        "private void showPanels(boolean welcome, boolean animate)",
+        "private static void settle(View incoming, View outgoing)",
+        "@Override public void onViewAttachedToWindow(View view)",
+        "@Override public void onViewDetachedFromWindow(View view)",
+    ]
+    methods.extend(method for method in ("private void retirePresentation()", "private boolean drawFrame()",
+                                  "private void updateBottomHinge(View panel)", "private boolean ownsWindow()",
+                                  "private void retireInvisible()")
+                   if "    " + method + " {" in actual)
+    content = "\n\n".join(extract(actual, method) for method in methods)
+    content = content.replace("@Override public void onView", "public void onView")
+    # Count presentation calls using the existing assertions while running the actual animator body.
+    content = content.replace("void showPanels(boolean welcome, boolean animate) {",
+                              "void showPanels(boolean welcome, boolean animate) {\n"
+                              "        rendered++; if (!welcome && !animate) resetDate++;")
+    frame = next(line for line in actual.splitlines()
+                 if "ViewTreeObserver.OnPreDrawListener frame =" in line)
     with tempfile.TemporaryDirectory(prefix="mimikko-p9-heading-") as tmp:
         folder = Path(tmp)
         state = folder / "ServiceGreetingProbe.java"
         owner = folder / "ServiceGreetingOwnerProbe.java"
         state.write_text((here / "ServiceGreetingProbe.java.in").read_text())
         owner.write_text((here / "ServiceGreetingOwnerProbe.java.in").read_text().replace(
-            "$METHODS", "\n\n".join(extract(actual, method) for method in methods)))
+            "$METHODS", content).replace("$FRAME", frame))
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp,
                         str(ASSISTANT / "WelcomeTime.java"), str(ASSISTANT / "ServiceGreetingPolicy.java"),
                         str(state), str(owner)], check=True)

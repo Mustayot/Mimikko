@@ -11,11 +11,17 @@ not change.
 [UserCardPresenter](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.java)
 `gL` consumes a pending greeting on Services entry, `anW` schedules its
 five-second return, the two heading taps switch views, and its receiver
-resamples day/hour/time zone. [AnimationViewpager](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/AnimationViewpager.java)
+resamples day/hour/time zone. On the same retained user-card view,
+`anT` records elapsed time and removes its pending work at detach;
+`ajF` restores an existing greeting with `max(0, 5000 - detachedMillis)`
+on attach and calls `anP` to refresh the date face's geometry.
+[AnimationViewpager](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/AnimationViewpager.java)
 uses two title/subtitle panels, and the [L3 accordion](../../archived/decoded/smali_classes3/def/ban.smali)
-hinges the negative panel at the top and positive at the bottom. The
-maintained heading restores that vertical scale shape with the framework
-short animation duration, not a claimed original animation time curve.
+hinges the negative panel at the top and positive at its current measured
+bottom. While a fold is active, the maintained heading reprojects that
+hinge before drawing after a size change, without restarting animation
+progress. The existing framework short animation duration is unchanged;
+it is not a claimed original animation time curve.
 It does not add a horizontal swipe, steal Workspace touch, or change
 focus for adjacent controls.
 
@@ -46,26 +52,35 @@ not enabled in an account-free Home.
    original overnight greeting interval. A changed qualified period
    prepares a fresh greeting for the next settled entry; it can update a
    currently visible greeting without extending the current timeout.
-3. Leaving the visible row/Services, window focus loss, or detaching the
-   row cancels its timer and animation and removes the clock listener.
-   Returning in the same period does not silently replay the timer for
-   that heading instance. Only a displayed qualified greeting writes its
-   period's nonrepeat index to private local preferences. A fresh card
-   instance can show a new greeting, excluding the last exact stored
-   index in that period. There are no card setting or order writes.
+3. Scrolling the row out of sight stops its timer, animation and clock
+   listener. If the RecyclerView detaches that same heading, even after
+   first clipping it, reattaching before five elapsed seconds can return
+   to the same greeting. The return delay is five seconds minus detached
+   time, counted from attachment, not from the first visible frame. A
+   retained face uses the existing selection without restarting the fold
+   or writing the selector again. Clipping alone, ordinary Services page
+   or focus exits, expired faces and a replacement heading do not replay
+   a retained face. A new qualified time period still follows the
+   existing fresh entry rule. Only a newly displayed qualified greeting
+   writes its period's nonrepeat index; no card setting or order changes.
 
 ## Verification
 
 `python3 -B tests/analysis/run-service-greeting-probe.py` exercises the
-pure state and exact static owner/resource wiring; pass `--original` for
-the already available repository input, exact digest and all 24 hours
-against the seven source records. No greeting text or Android state is
-printed. Installed Android rendering, scale/gesture race, locale/clock
-broadcasts, actual cold process restart and paired official 2.7.6 remain
-**NOT_RUN**. On an authorized isolated Android run, compare ordinary and
-Chinese local Classic: enter, tap back, wait on and off-screen, change
-time/timezone, reopen, and confirm there is only one active heading and
-all six original card routes are unchanged.
+pure state and actual heading owner/animator callbacks against host
+doubles, and runs under repository integrity. It reproduces the old date
+reset and current same-owner return, measures both panel hinges across
+size changes, and covers timing, retirement, selection and resource
+wiring. Pass `--original` to test all 24 hours against the seven records
+from the already available exact repository input. No greeting text or
+Android state is printed. Scoped compilation of the real heading sources
+with API 35 and linked normal app resources passes; installed rendering,
+RecyclerView recycling timing, locale/clock broadcasts, cold process
+restart and paired official 2.7.6 remain **NOT_RUN**. The existing
+first-run fixture reaches offline Services but does not exercise this
+heading. An isolated Android comparison should tap the greeting, scroll
+away to recycle the user card and return inside/outside the deadline,
+including an ordinary Home swipe or focus exit control.
 
 ## Pull at a Services scroll edge
 

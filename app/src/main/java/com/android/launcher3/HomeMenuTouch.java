@@ -9,7 +9,7 @@ import com.android.launcher3.util.TouchController;
 
 import java.util.function.Consumer;
 
-/** DragLayer arbitrates native blank-cell and ordinary app-icon streams. */
+/** DragLayer arbitrates native blank-cell, workspace and hotseat app-icon streams. */
 public final class HomeMenuTouch implements TouchController {
     private final Launcher home;
     private final HomeMenuMotion motion;
@@ -18,7 +18,8 @@ public final class HomeMenuTouch implements TouchController {
     private boolean deferDrawer;
     private BubbleTextView appIcon;
     private ShortcutInfo appItem;
-    private long appScreen;
+    private CellLayout appLayout;
+    private long appContainer, appScreen, appPageScreen;
     private int appCellX, appCellY;
     private final View.OnAttachStateChangeListener appAttachment = new View.OnAttachStateChangeListener() {
         @Override public void onViewAttachedToWindow(View view) {}
@@ -37,6 +38,7 @@ public final class HomeMenuTouch implements TouchController {
         BubbleTextView oldIcon = appIcon;
         appIcon = null;
         appItem = null;
+        appLayout = null;
         page = null;
         deferDrawer = false;
         if (oldIcon != null) oldIcon.removeOnAttachStateChangeListener(appAttachment);
@@ -61,32 +63,71 @@ public final class HomeMenuTouch implements TouchController {
         if (!(source.getTag() instanceof ShortcutInfo)) return;
         ShortcutInfo item = (ShortcutInfo) source.getTag();
         CellLayout owner = currentPage();
-        if (!ownsAppIcon(owner, source, item, item.screenId, item.cellX, item.cellY)) return;
+        if (owner == null) return;
+        long pageScreen = home.getWorkspace().getIdForScreen(owner);
+        long container = item.container;
+        long screen = item.screenId;
+        CellLayout layout = owner;
+        int x = item.cellX;
+        int y = item.cellY;
+        if (container == Favorites.CONTAINER_HOTSEAT) {
+            Hotseat dock = liveHotseat();
+            if (dock == null) return;
+            layout = dock.getLayout();
+            if (!fitsDockRank(layout, screen)) return;
+            // The native binding uses screenId as the dock rank, not the saved cellX/cellY.
+            x = dock.getCellXFromOrder((int) screen);
+            y = dock.getCellYFromOrder((int) screen);
+        }
+        if (!ownsAppIcon(owner, pageScreen, source, item, layout, container, screen, x, y)) return;
         page = owner;
         appIcon = source;
         appItem = item;
-        appScreen = item.screenId;
-        appCellX = item.cellX;
-        appCellY = item.cellY;
+        appLayout = layout;
+        appContainer = container;
+        appScreen = screen;
+        appPageScreen = pageScreen;
+        appCellX = x;
+        appCellY = y;
         source.addOnAttachStateChangeListener(appAttachment);
     }
 
-    private boolean ownsAppIcon(CellLayout owner, BubbleTextView source, ShortcutInfo item,
-            long screen, int x, int y) {
+    private Hotseat liveHotseat() {
+        Hotseat dock = home.getHotseat();
+        return dock != null && dock.isAttachedToWindow() && dock.isShown() ? dock : null;
+    }
+
+    private static boolean fitsDockRank(CellLayout layout, long rank) {
+        return layout != null && rank >= 0 && rank < Math.max(layout.getCountX(), layout.getCountY());
+    }
+
+    private boolean ownsAppIcon(CellLayout owner, long pageScreen, BubbleTextView source,
+            ShortcutInfo item, CellLayout layout, long container, long screen, int x, int y) {
         Workspace workspace = home.getWorkspace();
-        return owner != null && owner.getParent() == workspace && owner.isAttachedToWindow()
-                && !home.ownsCompanionDesktopCell(owner) && workspace.getIdForScreen(owner) == screen
-                && source.getParent() == owner.getShortcutsAndWidgets() && source.isAttachedToWindow()
-                && source.isShown() && source.isEnabled() && source.getTag() == item
-                && item.itemType == Favorites.ITEM_TYPE_APPLICATION
-                && item.container == Favorites.CONTAINER_DESKTOP && item.screenId == screen
-                && item.cellX == x && item.cellY == y && owner.getChildAt(x, y) == source
-                && !item.isDisabled() && !item.isPromise();
+        if (owner.getParent() != workspace || !owner.isAttachedToWindow()
+                || pageScreen < 0 || workspace.getIdForScreen(owner) != pageScreen
+                || home.ownsCompanionDesktopCell(owner)
+                || source.getParent() != layout.getShortcutsAndWidgets() || !layout.isAttachedToWindow()
+                || !source.isAttachedToWindow() || !source.isShown() || !source.isEnabled()
+                || source.getTag() != item || item.itemType != Favorites.ITEM_TYPE_APPLICATION
+                || item.container != container || item.screenId != screen
+                || item.isDisabled() || item.isPromise()
+                || x < 0 || y < 0 || x >= layout.getCountX() || y >= layout.getCountY()
+                || layout.getChildAt(x, y) != source) return false;
+        if (container == Favorites.CONTAINER_DESKTOP) {
+            return layout == owner && pageScreen == screen && item.cellX == x && item.cellY == y;
+        }
+        if (container != Favorites.CONTAINER_HOTSEAT) return false;
+        Hotseat dock = liveHotseat();
+        return dock != null && dock.getLayout() == layout && layout.getParent() == dock
+                && fitsDockRank(layout, screen)
+                && dock.getCellXFromOrder((int) screen) == x && dock.getCellYFromOrder((int) screen) == y;
     }
 
     private boolean ownsStream() {
         return page != null && page == currentPage()
-                && (appIcon == null || ownsAppIcon(page, appIcon, appItem, appScreen, appCellX, appCellY));
+                && (appIcon == null || ownsAppIcon(page, appPageScreen, appIcon, appItem, appLayout,
+                        appContainer, appScreen, appCellX, appCellY));
     }
 
     private CellLayout currentPage() {

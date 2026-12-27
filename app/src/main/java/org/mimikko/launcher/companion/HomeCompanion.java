@@ -56,6 +56,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private Owner wardrobeApplyOrigin;
     private VoiceHandoff voiceHandoff;
     private int wardrobeOriginPage;
+    private long foregroundOriginEpoch;
     private long wardrobeDialogRevision;
     private boolean resumed;
     private boolean active;
@@ -446,6 +447,19 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         // "Show on desktop" pauses Home's view, not a dedicated visit. Offer only the
         // previously admitted current binding, not an unproved preparation or a fixture.
         return originalHomeOwner() ? admittedOriginalAttachment() : null;
+    }
+
+    long foregroundOriginEpoch() { return foregroundOriginEpoch; }
+
+    boolean canPrepareHiddenForegroundRole() {
+        return resumed && retainsHiddenForegroundOrigin(foregroundOriginEpoch);
+    }
+
+    boolean retainsHiddenForegroundOrigin(long epoch) {
+        // M128 takes focus and pauses Home, but cannot inherit a retired attachment.
+        return epoch == foregroundOriginEpoch && !disposed && isAttachedToWindow()
+                && !(BuildConfig.COMPANION_FIXTURE && settings.getBoolean(OMIT, false))
+                && classic == null && !showCharacter() && ClassicReadiness.hasOriginalSource();
     }
 
     /** Service/assistant entry point. Keep the caller's unavailable state when no catalog qualifies. */
@@ -1479,6 +1493,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     @Override
     protected void onDetachedFromWindow() {
+        foregroundOriginEpoch++;
         wardrobeDialogRevision++;
         wardrobeOrigin = null;
         cancelStartup();

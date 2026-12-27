@@ -21,14 +21,22 @@ import org.mimikko.launcher.planner.PlannerActivity;
 /** Native M266 page. Its local routes do not require a renderer, account or network. */
 public final class ServantProxyActivity extends Activity {
     private static final String FOREGROUND = "org.mimikko.launcher.foreground.offer";
-    /** Navigation only; Android hands this to the replacement of the same Activity record. */
+    /** Android hands these process-local capabilities to the replacement of the same record. */
     private static final class ConfigurationReturn {
         private final int task;
         private MyAssistantWorkspaceEntry.ReturnPage destination;
+        private Object foreground;
 
-        ConfigurationReturn(int task, MyAssistantWorkspaceEntry.ReturnPage destination) {
+        ConfigurationReturn(int task, MyAssistantWorkspaceEntry.ReturnPage destination, Object foreground) {
             this.task = task;
             this.destination = destination;
+            this.foreground = foreground;
+        }
+
+        Object takeForeground(int currentTask) {
+            Object source = foreground;
+            foreground = null;
+            return task == currentTask ? source : null;
         }
 
         MyAssistantWorkspaceEntry.ReturnPage take(int currentTask) {
@@ -71,12 +79,13 @@ public final class ServantProxyActivity extends Activity {
         FrameLayout stage = findViewById(R.id.floating_assistant_character);
         View unavailable = findViewById(R.id.floating_assistant_unavailable);
         if (wallpaperBackdrop) unavailable.setBackgroundResource(R.drawable.assistant_wallpaper_notice);
-        foreground = new ClassicForeground(this, stage, unavailable, offer);
+        Object remembered = getLastNonConfigurationInstance();
+        ConfigurationReturn retained = remembered instanceof ConfigurationReturn && !isFinishing()
+                ? (ConfigurationReturn) remembered : null;
+        foreground = new ClassicForeground(this, stage, unavailable, offer,
+                retained == null ? null : retained.takeForeground(getTaskId()));
         assistant = new MyAssistantWorkspaceEntry(this);
-        Object retained = getLastNonConfigurationInstance();
-        if (retained instanceof ConfigurationReturn && !isFinishing()) {
-            assistantReturn = ((ConfigurationReturn) retained).take(getTaskId());
-        }
+        if (retained != null) assistantReturn = retained.take(getTaskId());
         View surface = findViewById(R.id.floating_assistant_surface);
         action(R.id.floating_assistant_mine, 0xffff8194,
                 () -> assistant.openForeground(surface, foreground.profileEntry(), foreground.positionResetAction()));
@@ -198,12 +207,14 @@ public final class ServantProxyActivity extends Activity {
     }
 
     @Override public Object onRetainNonConfigurationInstance() {
-        if (!isChangingConfigurations() || isFinishing() || isDestroyed() || assistantReturn == null) {
+        if (!isChangingConfigurations() || isFinishing() || isDestroyed()) {
             return null;
         }
         int task = getTaskId();
         if (task < 0) return null;
-        ConfigurationReturn retained = new ConfigurationReturn(task, assistantReturn);
+        Object role = foreground == null ? null : foreground.retainForConfiguration();
+        if (assistantReturn == null && role == null) return null;
+        ConfigurationReturn retained = new ConfigurationReturn(task, assistantReturn, role);
         assistantReturn = null;
         return retained;
     }
@@ -211,7 +222,6 @@ public final class ServantProxyActivity extends Activity {
     @Override protected void onDestroy() {
         assistantReturn = null;
         if (foreground != null) foreground.destroy();
-        if (!isChangingConfigurations()) ClassicForeground.revoke(offer);
         if (assistant != null) assistant.dispose();
         super.onDestroy();
     }

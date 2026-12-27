@@ -103,8 +103,13 @@ DOUBLES = {
             public java.util.function.BooleanSupplier positionResetAction() { return frameProved ? RESET : null; }
             public static String offer(android.app.Activity owner) { return SAMPLE; }
             public static void revoke(String value) {}
+            public static Object retainedGrant, launchGrant;
+            public Object retainForConfiguration() { return retainedGrant; }
             public ClassicForeground(android.app.Activity activity, android.widget.FrameLayout view,
-                    android.view.View hint, String token) { captured = token; }
+                    android.view.View hint, String token, Object retained) {
+                captured = token;
+                launchGrant = retained;
+            }
             public void start() { started++; }
             public void resume() { resumed++; }
             public void focus(boolean yes) { focused++; }

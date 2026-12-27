@@ -29,6 +29,7 @@ final class ClassicRenderLoop {
         }
         default void restoreBody(String key, int in, int out, long start) { body(key, in, out, start); }
         default void frameSwapped(BooleanSupplier live) {}
+        default Runnable frameEffect() { return null; }
         default void fadingBody(String key, int in, int out, long start, long interrupted) {}
         void lip(String key, long start);
         ClassicFrame draw();
@@ -158,9 +159,11 @@ final class ClassicRenderLoop {
                 // the follow-up frame; no autonomous GL work may invalidate the sealed trial.
                 boolean sealed = held;
                 if (!sealed && frame != null && live()) scene.frameSwapped(liveWindow);
-                // Publish a complete swap for hit queries even if UI delivery queues behind input.
+                // Publish the swap before delivering any corresponding UI/audio effect.
                 latestPose = new SwappedPose(frame, sealed);
                 if (deliveryQueued.compareAndSet(false, true)) ui.accept(this::deliverPose);
+                Runnable effect = scene.frameEffect();
+                if (effect != null) ui.accept(effect);
                 // L3 Live2dRenderer waits only the remainder of a 16 ms frame. Even
                 // an overrun posts one queued frame, never a synchronous catch-up loop.
                 if (!sealed && live()) {

@@ -80,6 +80,9 @@ final class ClassicPerformer implements ClassicSession.Backend {
         void lip(String key, long start, int duration);
         void body(String key, int fadeIn, int fadeOut, long start, int duration);
         default void omitBody() {}
+        default void useDrawOrders() {}
+        default boolean queueOrder(ClassicSession.Order order, long start,
+                Consumer<BooleanSupplier> drawn) { return false; }
     }
 
     enum VoiceSource { REGULAR, TOUCH, SHAKE, BATTERY, NETWORK, APP_LAUNCH }
@@ -115,6 +118,8 @@ final class ClassicPerformer implements ClassicSession.Backend {
     // leave an older recording playing on this same window until its own end.
     private Speech continuingVoice;
     private Runnable continuingEnd;
+    private long nextOrder, heardOrder, pendingDrawOrder;
+    private final long[] voicePolicy = new long[VoiceSource.values().length];
 
     ClassicPerformer(ClassicActions actions, ClassicActionTiming timing, ClassicSession.Timer clock,
             Supplier<LocalTime> localTime, BooleanSupplier canPresent, Predicate<VoiceSource> voiceAllowed,
@@ -207,6 +212,9 @@ final class ClassicPerformer implements ClassicSession.Backend {
     }
 
     void voicePolicyChanged() {
+        for (VoiceSource source : VoiceSource.values()) {
+            if (!allowsVoice(source)) voicePolicy[source.ordinal()]++;
+        }
         Speech playing = currentVoice != null ? currentVoice : continuingVoice;
         if (playing != null && !allowsVoice(playing.source)) {
             currentVoice = null;
@@ -235,8 +243,9 @@ final class ClassicPerformer implements ClassicSession.Backend {
                 if (!canDispatch()) return;
                 if (idleDue) {
                     scheduleIdle();
-                } else if (interrupted != null && currentVoice == interrupted) {
-                    // Re-seek an interrupted order, never one just issued by the acceptance callback.
+                } else if (interrupted != null && currentVoice == interrupted && pendingDrawOrder == 0) {
+                    // The replacement frame's pending action owns its cue. Re-seek only when
+                    // this really is the same audible order without a queued successor.
                     speak(interrupted);
                 }
             }
@@ -295,9 +304,51 @@ final class ClassicPerformer implements ClassicSession.Backend {
         nextIdle = null;
     }
 
+    @Override public void dispatch(ClassicSession.Order order, boolean audible, long start) {
+        Presentation owner = presentation;
+        VoiceSource source = voiceSource;
+        long number = ++nextOrder;
+        int policy = source.ordinal();
+        long allowed = voicePolicy[policy];
+        Speech speech = audible ? new Speech(order.voice, start, order.duration, source) : null;
+        // Give only an audible app launch its existing pre-cover speech opportunity.
+        // A silent launch affects continuing speech only after its own successful draw.
+        boolean immediate = source == VoiceSource.APP_LAUNCH && speech != null;
+        if (!surface.queueOrder(order, start, live -> {
+            if (!immediate) heard(number, owner, live, speech, policy, allowed);
+        })) {
+            ClassicSession.Backend.super.dispatch(order, audible, start);
+            return;
+        }
+        pendingDrawOrder = immediate ? 0 : number;
+        cancelIdle();
+        idleDue = false;
+        if (immediate) heard(number, owner, owner.lease(), speech, policy, allowed);
+    }
+
+    private void heard(long number, Presentation owner, BooleanSupplier window,
+            Speech speech, int policy, long allowed) {
+        if (number <= heardOrder || presentation != owner || !window.getAsBoolean() || !canDispatch()) return;
+        heardOrder = number;
+        if (pendingDrawOrder == number) pendingDrawOrder = 0;
+        // Receipts for two real frames arrive in order, including a silent successor.
+        // Merely submitting an undrawn replacement cannot stop the previous line.
+        continueSpeech();
+        if (speech != null && heardOrder == number && voicePolicy[policy] == allowed && presentation == owner
+                && window.getAsBoolean() && clock.now() - speech.start < speech.duration) {
+            play(speech);
+        }
+    }
+
     @Override public void begin(long elapsedMillis, int duration) {
         cancelIdle();
         idleDue = false;
+        continueSpeech();
+        start = elapsedMillis;
+        this.duration = duration;
+    }
+
+    private void continueSpeech() {
         // The silent L3 dispatch does not reset the media player.
         if (currentVoice != null) {
             clearContinuingVoice();
@@ -305,8 +356,6 @@ final class ClassicPerformer implements ClassicSession.Backend {
             currentVoice = null;
         }
         reconcileContinuingVoice();
-        start = elapsedMillis;
-        this.duration = duration;
     }
 
     private void reconcileContinuingVoice() {
@@ -387,12 +436,16 @@ final class ClassicPerformer implements ClassicSession.Backend {
     }
 
     @Override public void voice(String key) {
+        play(new Speech(key, start, duration, voiceSource));
+    }
+
+    private void play(Speech speech) {
         if (continuingVoice != null) {
             clearContinuingVoice();
             speaker.stop();
         }
-        currentVoice = new Speech(key, start, duration, voiceSource);
-        speak(currentVoice);
+        currentVoice = speech;
+        speak(speech);
     }
 
     private void speak(Speech speech) {
@@ -433,6 +486,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
 
     @Override public void pause() {
         presentation = null;
+        pendingDrawOrder = 0;
         idleDue = false;
         currentVoice = null;
         clearContinuingVoice();
@@ -443,6 +497,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
 
     @Override public void release() {
         presentation = null;
+        pendingDrawOrder = 0;
         idleDue = false;
         currentVoice = null;
         clearContinuingVoice();

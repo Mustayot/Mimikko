@@ -36,6 +36,9 @@ class MotionEnqueueTest(unittest.TestCase):
         begin = surface.index("    @Override public void omitBody()")
         end = surface.index("    @Override public void lip", begin)
         surface_omission = surface[begin:end].replace("@Override ", "").replace("Graphics.LOOP", "loop")
+        begin = surface.index("    @Override public boolean queueOrder(")
+        end = surface.index("    @Override public void onSurfaceTextureAvailable", begin)
+        surface_order = surface[begin:end].replace("@Override ", "")
         with tempfile.TemporaryDirectory() as out:
             tmp = Path(out)
             paths = []
@@ -60,7 +63,8 @@ public class b {
 public final class bvi { public static void n(String format, Object... args) {} }""",
                 "Probe.java": (PROBE.replace("IMPORTS", "\n".join(imports)).replace("COMMANDS", commands)
                                .replace("EXACT_MODEL", model).replace("EXACT_SCENE", scene)
-                               .replace("EXACT_SURFACE_OMISSION", surface_omission)),
+                               .replace("EXACT_SURFACE_OMISSION", surface_omission)
+                               .replace("EXACT_SURFACE_ORDER", surface_order)),
                 "ClassicGles.java": """package org.mimikko.launcher.companion;
 class ClassicGles {
     static void fadeAt(jp.live2d.motion.d queue, long now) { Probe.fadeAt(queue, now); }
@@ -464,23 +468,30 @@ public final class Probe {
             static void mask(HeldBuffer buffer, int w, int h, int bw, int bh) {}
         }
         static final class HeldBuffer { HeldBuffer(GL10 gl) {} }
+        boolean drawOrders;
         ClassicPositionInput position;
         final ClassicPack pack = new ClassicPack();
         final ClassicMotionState motion = new ClassicMotionState();
         final ArrayDeque<Runnable> work = new ArrayDeque<>();
         final ArrayDeque<Runnable> frames = new ArrayDeque<>();
+        final ArrayDeque<Runnable> ui = new ArrayDeque<>();
+        boolean delayUi;
+        Consumer<Runnable> onNative = Runnable::run;
         final ClassicRenderLoop loop = new ClassicRenderLoop(new ClassicRenderLoop.Queue() {
             @Override public void post(Runnable task) { work.add(task); }
             @Override public long nowMillis() { return SystemClock.time; }
             @Override public void nextFrame(Runnable task, long delay) { frames.add(task); }
-        }, Runnable::run);
+        }, callback -> { if (delayUi) ui.add(callback); else callback.run(); });
         ClassicPerformer.Presentation target =
                 new ClassicPerformer.Presentation((owner, available) -> {});
         Probe engine;
         boolean holdPresentation;
         boolean loseSwap;
         Runnable beforePose, beforeSwap;
-        int errors, speech;
+        int errors, speech, stops;
+        boolean permitsVoice = true, permitsAppVoice = true;
+        final List<String> audible = new java.util.ArrayList<>();
+        ClassicPerformer performer;
         Clock orderClock;
         final SurfaceTexture surface = new SurfaceTexture();
         interface Factory { Model create(); }
@@ -545,25 +556,37 @@ public final class Probe {
         void body(String key, long at) { loop.command(target, motion.body(key, 0, 400, at, 800)); }
         void lip(String key, long at) { loop.command(target, motion.lip(key, at, 800)); }
         void draw(long at) {
-            SystemClock.time = at;
-            flush();
-            for (int left = frames.size(); left > 0; left--) frames.remove().run();
+            onNative.accept(() -> {
+                SystemClock.time = at;
+                flush();
+                for (int left = frames.size(); left > 0; left--) frames.remove().run();
+            });
         }
+        void drainUi() { while (!ui.isEmpty()) ui.remove().run(); }
         EXACT_SURFACE_OMISSION
+        EXACT_SURFACE_ORDER
         EXACT_MODEL
         EXACT_SCENE
     }
 
     private static ClassicSession orders(TextureRun run) {
         Clock clock = new Clock();
+        Thread uiOwner = Thread.currentThread();
         ClassicPerformer performer = new ClassicPerformer(
-                new ClassicActions(Collections.emptyList(), "exact", "zh", 1, "默认称呼", new Random(1)),
+                new ClassicActions(Arrays.asList(
+                        appRow("com.example.fixture", 4, "speech", "line", null),
+                        appRow("com.example.quiet", 4, null, null, "tap"),
+                        appRow("com.example.voiced", 4, "forced", "line", "tap"),
+                        appRow("com.example.denied", 2, null, null, "tap")),
+                        "exact", "zh", 1, "默认称呼", new Random(1)),
                 new ClassicActionTiming(Collections.emptyList()), clock, () -> LocalTime.NOON,
-                () -> true, source -> true, new ClassicPerformer.Surface() {
+                () -> true, source -> run.permitsVoice
+                        && (source != ClassicPerformer.VoiceSource.APP_LAUNCH || run.permitsAppVoice),
+                new ClassicPerformer.Surface() {
                     @Override public void resume(ClassicPerformer.Presentation current) {
                         run.target = current;
                         run.open(1000, false);
-                        run.flush();
+                        run.onNative.accept(run::flush);
                     }
                     @Override public void pause() {}
                     @Override public void release() {}
@@ -572,17 +595,26 @@ public final class Probe {
                         run.loop.command(run.target, run.motion.body(key, in, out, at, duration));
                     }
                     @Override public void omitBody() { run.omitBody(); }
+                    @Override public boolean queueOrder(ClassicSession.Order order, long at,
+                            Consumer<BooleanSupplier> drawn) {
+                        return run.queueOrder(order, at, drawn);
+                    }
                     @Override public void lip(String key, long at, int duration) {
                         run.loop.command(run.target, run.motion.lip(key, at, duration));
                     }
                 }, new ClassicPerformer.Speaker() {
                     @Override public void play(String key, long at, int duration,
                             ClassicPerformer.VoiceSource source, BooleanSupplier window) {
-                        check("speech".equals(key) && at == 1130 && duration == 800 && window.getAsBoolean(),
-                                "voice-only order lost its own action time/window");
+                        boolean expected = "speech".equals(key) && at == 1130
+                                || "forced".equals(key) && at == 1240
+                                    && source == ClassicPerformer.VoiceSource.APP_LAUNCH;
+                        check(expected && duration == 800 && window.getAsBoolean()
+                                && Thread.currentThread() == uiOwner,
+                                "voice order lost its action time, current window or UI owner");
                         run.speech++;
+                        run.audible.add(key);
                     }
-                    @Override public void stop() {}
+                    @Override public void stop() { run.stops++; }
                     @Override public void release() {}
                 });
         performer.waitForIdleUntil(() -> false);
@@ -590,7 +622,13 @@ public final class Probe {
         performer.bind(session);
         session.resume();
         run.orderClock = clock;
+        run.performer = performer;
         return session;
+    }
+
+    private static ClassicActions.Row appRow(String name, int priority, String voice, String mouth, String body) {
+        return new ClassicActions.Row(name, "exact", "zh", 1, "默认称呼",
+                new ClassicSession.Order(priority, 800, voice, mouth, body, 1, 400));
     }
 
     private static void firstTwoOrders(TextureRun run, ClassicSession session) {
@@ -681,6 +719,257 @@ public final class Probe {
         near(newer.engine.model.get("unshown"), 0f, "later order revived the omitted body");
         near(newer.engine.model.get("body"), .2f, "earlier omission erased a later valid body");
         System.out.println("PASS: bodyless orders omit only an unsampled body, on live and replacement frames");
+    }
+
+    private static void undrawnVoiceAndLipCannotEnterTheNextOrder() {
+        TextureRun run = new TextureRun();
+        run.drawOrders = true;
+        ClassicSession session = orders(run);
+        firstTwoOrders(run, session);
+        check(voiceOnly(run, session, 3), "B voice missed legitimate priority admission");
+        run.flush(); // B has reached queued GL work, but no draw has consumed it.
+        run.orderClock.time = 1140;
+        check(session.submit(0, new ClassicSession.Order(4, 800, null, null, "tap", 1, 400), true),
+                "C silent touch lost its explicit claim");
+        run.draw(1240);
+        System.out.println("UNDRAWN_VOICE_AND_LIP auditions=" + run.speech
+                + " mouth=" + run.engine.model.get("mouth"));
+        check(run.speech == 0, "a voiced B overwritten before any draw opened its media");
+        near(run.engine.model.get("mouth"), 0f, "undrawn B put a mouth motion into C's frame");
+        near(run.engine.model.get("body"), .2f, "C lost its authored pose");
+    }
+
+    private static TextureRun wholeOrderTexture() {
+        TextureRun run = new TextureRun();
+        run.drawOrders = true;
+        return run;
+    }
+
+    private static boolean silentSuccessor(TextureRun run, ClassicSession session, int priority) {
+        run.orderClock.time = 1240;
+        return session.submit(0, new ClassicSession.Order(priority, 800, null, null, "tap", 1, 400), true);
+    }
+
+    private static void sampledVoiceCanContinueThroughASilentSuccessor() {
+        TextureRun run = wholeOrderTexture();
+        ClassicSession session = orders(run);
+        firstTwoOrders(run, session);
+        check(voiceOnly(run, session, 3), "the voiced action was not eligible");
+        run.flush();
+        check(run.speech == 0, "the renderer callback was mistaken for a swap");
+        run.beforeSwap = () -> {
+            check(run.speech == 0, "mouth alone started the speaker before the frame succeeded");
+            check(silentSuccessor(run, session, 4), "a silent action could not arrive during the swap");
+        };
+        run.draw(1230);
+        check(run.speech == 1, "a genuine voiced B swap could not start the line captured for that frame");
+        near(run.engine.model.get("mouth"), .25f, "B's actual first frame lost its authored start");
+        int stops = run.stops;
+        run.draw(1340);
+        check(run.speech == 1 && run.stops == stops, "silent drawn C restarted or stopped live B speech");
+        near(run.engine.model.get("mouth"), .525f, "silent C cleared B's actually drawn mouth");
+        near(run.engine.model.get("body"), .2f, "silent C lost its original body epoch");
+    }
+
+    private static void appLaunchBetweenActualSwapAndUiAudio() {
+        java.util.concurrent.ExecutorService graphics = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            for (String mode : Arrays.asList("silent", "voiced", "expired", "retired",
+                    "denied", "muted-app", "muted-line", "before-draw", "late-silent",
+                    "failed-silent", "failed-replacement")) {
+                TextureRun run = wholeOrderTexture();
+                run.delayUi = true;
+                Thread uiOwner = Thread.currentThread();
+                run.onNative = task -> {
+                    try {
+                        graphics.submit(() -> {
+                            check(Thread.currentThread() != uiOwner, "GL ran on the UI thread");
+                            task.run();
+                        }).get(5, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (Exception failure) {
+                        throw new AssertionError("separate native draw failed", failure);
+                    }
+                };
+                ClassicSession session = orders(run);
+                run.drainUi();
+                firstTwoOrders(run, session);
+                run.drainUi();
+                check(voiceOnly(run, session, 3), "the pending B voice did not enter the actual session");
+                boolean drawn = !mode.equals("before-draw");
+                if (drawn) {
+                    run.draw(1230);
+                    near(run.engine.model.get("mouth"), .25f, "B mouth was not consumed by the separate native frame");
+                    check(run.target.lease().getAsBoolean() && run.ui.size() >= 2 && run.audible.isEmpty(),
+                            "a posted successful B swap did not leave a live undelivered UI receipt");
+                }
+                run.orderClock.time = 1240;
+                run.permitsAppVoice = !mode.equals("muted-app");
+                String category = mode.equals("voiced") || mode.equals("muted-app") ? "com.example.voiced"
+                        : mode.equals("denied") ? "com.example.denied" : "com.example.quiet";
+                check(run.performer.appLaunch(category) != mode.equals("denied"),
+                        "the actual successful app-start cue did not obey admission");
+                if (mode.equals("voiced")) {
+                    check(run.audible.equals(Collections.singletonList("forced")),
+                            "real voiced forced launch lost immediate speech");
+                } else {
+                    check(run.audible.isEmpty(), "silent or denied forced launch touched the speaker");
+                }
+                if (mode.equals("expired")) run.orderClock.time = 1930; // B started at 1130, duration 800.
+                if (mode.equals("retired")) run.loop.stop(run.target);
+                if (mode.equals("muted-line")) {
+                    run.permitsVoice = false;
+                    run.performer.voicePolicyChanged();
+                    run.permitsVoice = true;
+                    run.performer.voicePolicyChanged();
+                }
+                run.drainUi();
+                boolean quietReplacement = Arrays.asList("silent", "muted-app", "late-silent",
+                        "failed-silent", "failed-replacement").contains(mode);
+                String expected = mode.equals("voiced") ? "forced"
+                        : quietReplacement || mode.equals("denied") ? "speech" : null;
+                if (mode.equals("silent")) System.out.println("SWAPPED_B_THEN_SILENT_APP auditions="
+                        + run.audible.size() + " mouth=" + run.engine.model.get("mouth"));
+                check(run.audible.equals(expected == null ? Collections.emptyList() : Collections.singletonList(expected)),
+                        mode + " app launch changed the already-swapped ordinary voice receipt: " + run.audible);
+                if (quietReplacement || mode.equals("voiced") || mode.equals("before-draw")) {
+                    boolean failC = mode.equals("failed-silent");
+                    boolean lateC = mode.equals("late-silent");
+                    run.loseSwap = failC;
+                    run.orderClock.time = 1340;
+                    run.draw(1340);
+                    if (!lateC) run.drainUi();
+                    near(run.engine.model.get("body"), .2f, "forced body missed its original epoch");
+                    float cMouth = (mode.equals("voiced") || mode.equals("muted-app")) ? .25f
+                            : mode.equals("before-draw") ? 0f : .525f;
+                    near(run.engine.model.get("mouth"), cMouth, "forced launch replaced or revived the wrong mouth");
+                    check(run.audible.size() == (expected == null ? 0 : 1),
+                            "a later forced draw played the wrong audio or replayed its own speech");
+                    if (failC) check(run.errors == 1, "C did not actually fail its swap");
+                    if (lateC) check(run.ui.size() >= 2 && run.target.lease().getAsBoolean(),
+                            "actual C receipt was not queued before retiring its EGL window");
+                    if (quietReplacement || mode.equals("voiced")) {
+                        ClassicPerformer.Presentation presentation = run.target;
+                        BooleanSupplier oldLease = presentation.lease();
+                        Probe oldRenderer = run.engine;
+                        if (mode.equals("failed-replacement")) {
+                            run.loseSwap = true;
+                            run.orderClock.time = 1360;
+                            run.open(1360, false);
+                            run.onNative.accept(run::flush);
+                            run.drainUi();
+                            check(run.errors == 1 && run.audible.equals(Collections.singletonList("speech")),
+                                    "failed replacement published another audible B");
+                        }
+                        run.orderClock.time = 1380;
+                        run.open(1380, false);
+                        run.onNative.accept(run::flush);
+                        run.drainUi();
+                        check(run.target == presentation && run.engine != oldRenderer
+                                && !oldLease.getAsBoolean() && presentation.lease().getAsBoolean(),
+                                "the replacement was not a different window of the same live presentation");
+                        float mouth = mode.equals("voiced") || mode.equals("muted-app") ? .35f : .625f;
+                        near(run.engine.model.get("mouth"), mouth,
+                                "replacement discarded the actually shown mouth or its timeline");
+                        if (mode.equals("silent")) System.out.println("SILENT_FORCE_DRAWN_THEN_REPLACE auditions="
+                                + run.audible + " mouth=" + run.engine.model.get("mouth"));
+                        // A genuinely audible C remains the sole current line and
+                        // may re-seek on a replacement. A silent C must not revive B.
+                        List<String> shots = mode.equals("voiced") ? Arrays.asList("forced", "forced")
+                                : Collections.singletonList("speech");
+                        check(run.audible.equals(shots),
+                                mode + " replacement changed the exact continuing/current recording: " + run.audible);
+                    }
+                }
+            }
+        } finally {
+            graphics.shutdownNow();
+        }
+        System.out.println("PASS: separate GL/UI forced-launch continuity, audio eligibility and exact EGL replacement");
+    }
+
+    private static void wholeOrderSubmissionKeepsPermissionAndDeadline() {
+        TextureRun denied = wholeOrderTexture();
+        ClassicSession admitted = orders(denied);
+        firstTwoOrders(denied, admitted);
+        check(voiceOnly(denied, admitted, 3), "voiced order did not enter its draw slot");
+        check(!silentSuccessor(denied, admitted, 2), "denied C replaced the original winning action");
+        denied.draw(1230);
+        check(denied.speech == 1, "a denied C silenced the still-current B");
+        near(denied.engine.model.get("mouth"), .25f, "a denied C displaced B's mouth");
+
+        TextureRun muted = wholeOrderTexture();
+        ClassicSession quiet = orders(muted);
+        firstTwoOrders(muted, quiet);
+        check(voiceOnly(muted, quiet, 3), "an audible row did not stage before mute");
+        muted.permitsVoice = false;
+        muted.performer.voicePolicyChanged();
+        muted.permitsVoice = true;
+        muted.performer.voicePolicyChanged();
+        muted.draw(1230);
+        check(muted.speech == 0, "re-enabling voice rearmed the revoked pending line");
+        near(muted.engine.model.get("mouth"), .25f, "a voice setting erased authored mouth");
+
+        TextureRun timed = wholeOrderTexture();
+        ClassicSession boundary = orders(timed);
+        firstTwoOrders(timed, boundary);
+        check(voiceOnly(timed, boundary, 3), "audio deadline probe lacked its order");
+        timed.orderClock.time = 1930;
+        timed.draw(1930);
+        check(timed.speech == 0, "exact expired order started on a delayed frame");
+
+        TextureRun app = wholeOrderTexture();
+        ClassicSession appSession = orders(app);
+        firstTwoOrders(app, appSession);
+        app.orderClock.time = 1130;
+        check(app.performer.appLaunch("com.example.fixture") && app.speech == 1,
+                "native app-launch voice lost its existing pre-cover opportunity");
+        app.draw(1230);
+        check(app.speech == 1, "the app-launch swap replayed the same recording");
+    }
+
+    private static void wholeOrdersRetireFailuresAndWindows() {
+        TextureRun failed = wholeOrderTexture();
+        ClassicSession retry = orders(failed);
+        firstTwoOrders(failed, retry);
+        check(voiceOnly(failed, retry, 3), "the failing frame did not own a real action");
+        failed.loseSwap = true;
+        failed.draw(1230);
+        check(failed.errors == 1 && failed.speech == 0, "a failed swap granted speech");
+        failed.open(1230, false);
+        failed.flush();
+        check(failed.speech == 1, "current action could not retry after a failed swap");
+        near(failed.engine.model.get("mouth"), .25f, "replacement lost the still-current mouth");
+        check(silentSuccessor(failed, retry, 4), "silent successor missed the replacement");
+        failed.open(1340, false);
+        failed.flush();
+        check(failed.speech == 1, "a replacement frame reopened the predecessor before the pending silent receipt");
+        near(failed.engine.model.get("mouth"), .525f, "a shown mouth did not survive resize");
+        near(failed.engine.model.get("body"), .2f, "replacement lost its complete current order");
+
+        TextureRun stale = wholeOrderTexture();
+        ClassicSession retired = orders(stale);
+        firstTwoOrders(stale, retired);
+        check(voiceOnly(stale, retired, 3), "stale-delivery control lacked its action");
+        stale.delayUi = true;
+        stale.draw(1230);
+        check(!stale.ui.isEmpty() && stale.speech == 0, "fixture did not hold a real posted frame effect");
+        stale.loop.stop(stale.target);
+        while (!stale.ui.isEmpty()) stale.ui.remove().run();
+        check(stale.speech == 0, "a receipt from a replaced window started voice");
+
+        TextureRun abandoned = wholeOrderTexture();
+        ClassicSession active = orders(abandoned);
+        firstTwoOrders(abandoned, active);
+        check(voiceOnly(abandoned, active, 3), "failed attempt B did not stage");
+        abandoned.loseSwap = true;
+        abandoned.beforeSwap = () -> check(silentSuccessor(abandoned, active, 4), "C did not overlap B");
+        abandoned.draw(1230);
+        abandoned.open(1340, false);
+        abandoned.flush();
+        check(abandoned.speech == 0, "a superseded failed swap revived speech");
+        near(abandoned.engine.model.get("mouth"), 0f, "a failed swap preserved B's mouth behind C");
+        near(abandoned.engine.model.get("body"), .2f, "C lost its authored model time");
+        System.out.println("PASS: whole frame receipt, muted/expired/retired voice and last drawn mouth");
     }
 
     private static void overdueFrameConsumesTheExactCurrentBody(int winnerPriority, int hold) {
@@ -887,6 +1176,11 @@ public final class Probe {
     }
 
     public static void main(String[] arguments) throws Exception {
+        undrawnVoiceAndLipCannotEnterTheNextOrder();
+        sampledVoiceCanContinueThroughASilentSuccessor();
+        appLaunchBetweenActualSwapAndUiAudio();
+        wholeOrderSubmissionKeepsPermissionAndDeadline();
+        wholeOrdersRetireFailuresAndWindows();
         restoredSceneDoesNotResurrectAnUnshownBody();
         receiptsRespectFailedRetiredAndAcceptedSwaps();
         voiceOnlyWinsBeforeDraw(true);

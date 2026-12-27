@@ -1,5 +1,6 @@
 package com.android.launcher3.allapps;
 
+import android.content.Context;
 import android.graphics.drawable.Drawable;
 import android.text.Editable;
 import android.text.InputType;
@@ -19,6 +20,7 @@ import com.android.launcher3.R;
 
 /** The original inline mode uses the same drawer header and does not create another app list. */
 public final class DrawerBatchEntry {
+    private final FrameLayout header;
     private final EditText field;
     private final View leading;
     private final Button clearSearch;
@@ -33,6 +35,8 @@ public final class DrawerBatchEntry {
     private final ImageView selectionMark;
     private final Button cancelAction;
     private final Runnable cancelSelection;
+    private final Runnable confirmSelection;
+    private Button confirmAction;
     private boolean selecting;
     private boolean folderSelecting;
     private boolean fieldEnabled;
@@ -56,36 +60,26 @@ public final class DrawerBatchEntry {
 
     private DrawerBatchEntry(FrameLayout header, EditText input, Runnable open, Runnable create,
             Runnable confirm, Runnable cancel) {
+        this.header = header;
+        confirmSelection = confirm;
         field = input;
         leading = header.findViewById(R.id.drawer_search_leading);
         originalArt = field.getResources().getBoolean(R.bool.desktop_drawer_art);
-        folder = new Button(header.getContext(), null, android.R.attr.borderlessButtonStyle);
+        folder = new ModeButton(header.getContext());
         style(folder);
         folder.setId(R.id.desktop_create_folder);
         label(folder, R.string.desktop_create_folder, R.drawable.desktop_batch_folder,
                 R.drawable.drawer_create_folder_mark);
         folder.setOnClickListener(view -> {
-            if (!selecting) create.run();
+            if (!selecting && ownsAction(view)) create.run();
         });
-        action = new Button(header.getContext(), null, android.R.attr.borderlessButtonStyle) {
-            @Override protected void onVisibilityChanged(View changed, int visibility) {
-                super.onVisibilityChanged(changed, visibility);
-                if (visibility != VISIBLE && selecting) cancel.run();
-            }
-        };
+        action = new ModeButton(header.getContext());
         style(action);
         action.setId(R.id.drawer_batch_action);
         label(action, R.string.drawer_batch_add, R.drawable.desktop_batch_apps,
                 R.drawable.drawer_add_apps_mark);
         action.setOnClickListener(view -> {
-            if (selecting) confirm.run();
-            else open.run();
-        });
-        action.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(View view) { }
-            @Override public void onViewDetachedFromWindow(View view) {
-                if (selecting) cancel.run();
-            }
+            if (!selecting && ownsAction(view)) open.run();
         });
         int width = dp(header, originalArt ? 30 : 48);
         int buttonHeight = width;
@@ -131,10 +125,13 @@ public final class DrawerBatchEntry {
         selectionBar.setOrientation(LinearLayout.HORIZONTAL);
         selectionBar.setGravity(Gravity.CENTER_VERTICAL);
         selectionBar.setVisibility(View.GONE);
-        cancelAction = new Button(header.getContext(), null, android.R.attr.borderlessButtonStyle);
+        cancelAction = new ModeButton(header.getContext());
         style(cancelAction);
         cancelAction.setText(android.R.string.cancel);
-        cancelAction.setOnClickListener(view -> cancelFromUser());
+        cancelAction.setOnClickListener(view -> {
+            if (view.getParent() == selectionBar && selectionBar.getParent() == header
+                    && isLiveAction(view)) cancelFromUser();
+        });
         if (originalArt) cancelAction.setVisibility(View.GONE);
         cancelSelection = cancel;
         selectionBar.addView(cancelAction,
@@ -227,8 +224,7 @@ public final class DrawerBatchEntry {
         folderName.setVisibility(createFolder ? View.VISIBLE : View.GONE);
         remaining.setVisibility(createFolder ? View.GONE : View.VISIBLE);
         if (createFolder) folderName.setText(R.string.desktop_folder_default);
-        label(action, android.R.string.ok, R.drawable.desktop_batch_confirm,
-                R.drawable.drawer_batch_confirm_mark);
+        showConfirmAction();
         selectionBar.setVisibility(View.VISIBLE);
         showRemaining(capacity, false);
         if (!originalArt) cancelAction.requestFocus();
@@ -241,7 +237,93 @@ public final class DrawerBatchEntry {
     public void showRemaining(int count, boolean canConfirm) {
         remaining.setText(remaining.getResources().getQuantityString(
                 R.plurals.drawer_batch_remaining, count, count));
-        action.setEnabled(canConfirm);
+        if (confirmAction != null) confirmAction.setEnabled(canConfirm);
+    }
+
+    private boolean ownsAction(View view) {
+        return view.getParent() == header && isLiveAction(view);
+    }
+
+    private static boolean isLiveAction(View view) {
+        return view.isAttachedToWindow() && view.isShown() && view.isEnabled()
+                && view.getWindowVisibility() == View.VISIBLE && view.hasWindowFocus();
+    }
+
+    private static final class ModeButton extends Button {
+        ModeButton(Context context) {
+            super(context, null, android.R.attr.borderlessButtonStyle);
+        }
+
+        // View queues touch UP as PerformClick. Hiding a still-attached control
+        // does not revoke that click. Remove it before the same control can enter
+        // a new selection/search visit, without replacing native click dispatch.
+        // Clear an unfinished press too: its later UP must not post a fresh click.
+        private void retireInput() {
+            cancelPendingInputEvents();
+            setPressed(false);
+        }
+
+        @Override protected void onVisibilityChanged(View changed, int visibility) {
+            super.onVisibilityChanged(changed, visibility);
+            if (visibility != VISIBLE) retireInput();
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility != VISIBLE) retireInput();
+        }
+
+        @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
+            super.onWindowFocusChanged(hasWindowFocus);
+            if (!hasWindowFocus) retireInput();
+        }
+    }
+
+    private void showConfirmAction() {
+        // A posted View click resolves its listener at delivery. Never reuse the Add
+        // target or a previous mode's Confirm for an action with a different meaning.
+        Button visit = new Button(header.getContext(), null, android.R.attr.borderlessButtonStyle) {
+            @Override protected void onVisibilityChanged(View changed, int visibility) {
+                super.onVisibilityChanged(changed, visibility);
+                if (visibility != VISIBLE && confirmAction == this) cancelSelection.run();
+            }
+        };
+        style(visit);
+        visit.setId(R.id.drawer_batch_action);
+        label(visit, android.R.string.ok, R.drawable.desktop_batch_confirm,
+                R.drawable.drawer_batch_confirm_mark);
+        visit.setEnabled(false);
+        visit.setOnClickListener(view -> {
+            if (confirmAction == view && ownsAction(view)) confirmSelection.run();
+        });
+        visit.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) { }
+            @Override public void onViewDetachedFromWindow(View view) {
+                if (confirmAction == view) cancelSelection.run();
+            }
+        });
+        boolean keepKeyboardFocus = originalArt && action.hasFocus() && !action.isInTouchMode();
+        action.setVisibility(View.INVISIBLE);
+        action.setId(View.NO_ID);
+        confirmAction = visit;
+        header.addView(visit, new FrameLayout.LayoutParams((FrameLayout.LayoutParams) action.getLayoutParams()));
+        if (keepKeyboardFocus) visit.requestFocus();
+    }
+
+    private void retireConfirmAction() {
+        Button old = confirmAction;
+        confirmAction = null;
+        if (old != null) {
+            old.setId(View.NO_ID);
+            old.setVisibility(View.GONE);
+            // Retire immediately, but don't mutate ViewGroup children during its
+            // visibility or detach traversal.
+            header.post(() -> {
+                if (old.getParent() == header) header.removeView(old);
+            });
+        }
+        action.setId(R.id.drawer_batch_action);
+        action.setVisibility(View.VISIBLE);
     }
 
     public void cancelFromUser() {
@@ -262,6 +344,7 @@ public final class DrawerBatchEntry {
         if (!selecting) return;
         selecting = false;
         folderSelecting = false;
+        retireConfirmAction();
         if (folderName.hasFocus()) {
             InputMethodManager keyboard = field.getContext().getSystemService(InputMethodManager.class);
             if (keyboard != null) keyboard.hideSoftInputFromWindow(folderName.getWindowToken(), 0);
@@ -274,15 +357,11 @@ public final class DrawerBatchEntry {
         field.setVisibility(fieldVisibility);
         if (leading != null) leading.setVisibility(fieldVisibility);
         updateClearSearch();
-        label(action, R.string.drawer_batch_add, R.drawable.desktop_batch_apps,
-                R.drawable.drawer_add_apps_mark);
-        action.setEnabled(true);
     }
 
     private void label(Button button, int text, int original, int ordinary) {
         Drawable mark = icon(original, ordinary);
         CharSequence label = button.getContext().getText(text);
-        // Keep the same native Button, gesture and keyboard target in each mode.
         button.setText(mark == null ? label : null);
         button.setContentDescription(label);
         button.setTooltipText(label);

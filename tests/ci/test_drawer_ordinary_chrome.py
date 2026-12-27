@@ -1,7 +1,9 @@
 """Ordinary P4 header source and selected user journeys, without vendor art or device state."""
 from pathlib import Path
+import re
 import shutil
 import subprocess
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -51,3 +53,31 @@ class OrdinaryDrawerChromeTest(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn(marker, result.stdout)
+
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_native_queued_actions_cannot_cross_drawer_modes(self):
+        source = (JAVA / "DrawerBatchEntry.java").read_text(encoding="utf-8")
+        entry = source[source.index("public final class DrawerBatchEntry"):]
+        constants = {}
+        for kind, name in re.findall(r"(?<!android\.)R\.(\w+)\.(\w+)", entry):
+            constants.setdefault(kind, set()).add(name)
+        resources = "static class R { " + " ".join(
+            "static class " + kind + " { " + " ".join(
+                f"static final int {name} = {index};" for index, name in enumerate(sorted(names), 1))
+            + " }" for kind, names in sorted(constants.items())) + " }"
+        template = (ROOT / "tests/analysis/DrawerBatchActionProbe.java.in").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            probe = Path(tmp) / "DrawerBatchActionProbe.java"
+            probe.write_text(template.replace("$ENTRY", "static " + entry).replace("$RESOURCES", resources),
+                             encoding="utf-8")
+            for mode in (
+                "normal", "retired", "replacement", "detached", "add-back", "create-back",
+                "cancel-back", "covered-cancel", "hidden", "covered", "window-hidden", "reattached",
+                "pressed",
+            ):
+                with self.subTest(mode=mode):
+                    result = subprocess.run(["java", str(probe), mode], capture_output=True,
+                                            text=True, timeout=30)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn("queued clicks on their original action", result.stdout)

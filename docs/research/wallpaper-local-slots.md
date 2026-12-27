@@ -159,15 +159,28 @@ The active deck keeps its horizontal reading position through those rebinds
 instead of jumping to the first card. Weekly and Rotating keep independent
 positions until leaving Wallpaper Settings. Offsets are measured from logical
 start, clamped to the measured viewport, and carried through a replacement
-that has not yet been laid out. They are not saved to disk or carried into
-another Activity instance. No picker, preview, applied image, placement,
-rotation cursor or slot transaction changes.
+that has not yet been laid out.
+
+The two L3 RecyclerViews have distinct, state-enabled IDs in
+[layout c6](../../archived/decoded/res/layout/c6.xml#L17-L23). The original
+horizontal layout managers support native saved anchors. The reconstructed
+decks are mounted after loading, so Activity state retains only their two
+logical positions and the old tile pitch. Recreation preserves the slot
+and displacement at a new density or layout direction; a wider viewport
+can clamp the result. A fresh Catalog or Settings entry still starts at
+the beginning. No value is added to the private deck file. Picker
+receipts, pending writes, previews, applied images and the rotation cursor
+are not part of this presentation checkpoint.
 
 The [host probe](../../tests/ci/test_wallpaper_deck_position.py) reruns the
 actual viewport and owner callbacks on layout doubles, covering later slots,
 multiple rebinds before layout, RTL, clamping, independent decks and fresh
-entry. Installed gesture/focus behavior, pixels, recreation and paired
-official 2.7.6 remain **NOT_RUN**.
+entry. On the exact predecessor, recreating with a changed density lost
+the later Rotating slot and started at zero. The updated callback probe
+keeps both positions even if the visible replacement has not measured,
+rejects malformed anchors, and checks that a pending picker remains
+interrupted rather than resuming. Installed gesture/focus behavior,
+pixels, recreation and paired official 2.7.6 remain **NOT_RUN**.
 
 ## Connected path
 

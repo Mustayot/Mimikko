@@ -263,8 +263,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private void open(boolean replacement, ClassicShake.Roll resizedRoll) {
         if (released || texture == null || target == null || width < 1 || height < 1) return;
         if (position != null) position.start();
-        Scene scene = new Scene(texture, width, height);
-        scene.resizedRoll = resizedRoll;
+        Scene scene = new Scene(texture, width, height, resizedRoll);
         ClassicPerformer.Presentation expected = target;
         trackingScene = scene;
         Graphics.LOOP.start(expected, scene, motion.restore(SystemClock::elapsedRealtime),
@@ -295,6 +294,11 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     }
 
     private void stop() {
+        stopInputs();
+        if (target != null) Graphics.LOOP.stop(target);
+    }
+
+    private void stopInputs() {
         faceAccessibilityOffer = null;
         faceAccessibilityWindow = null;
         if (workspaceWindow != null) workspaceWindow.accept(null);
@@ -302,7 +306,6 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         trackingScene = null;
         if (position != null) position.stop();
         if (playback != null) playback.stopActivities();
-        if (target != null) Graphics.LOOP.stop(target);
     }
 
     @Override public void resume(ClassicPerformer.Presentation presentation) {
@@ -372,13 +375,24 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         if (surface != texture) return;
         ClassicPerformer.Presentation expected = target;
         Scene previous = trackingScene;
-        // Only an already shown and qualified scene on this same surface can
-        // bridge its prior paint. The input subscription still stops below.
-        ClassicShake.Roll shown = previous != null && expected != null && !holdPresentation
-                && playback != null && playback.canTrackPose()
-                && Graphics.LOOP.inputWindow(expected) != null ? previous.lastShownRoll() : null;
-        stop();
-        if (texture != surface || target != expected) return;
+        ClassicHomePlayback owner = playback;
+        ClassicShake.Roll shown = null;
+        if (previous != null && previous.surface == surface && !holdPresentation
+                && owner != null && owner.ownsResize(expected)) {
+            // Anchor a lineage only in independently admitted paint. A second
+            // native size callback can keep that paint while the replacement
+            // is queued or its unmasked swap has not reached the UI yet.
+            boolean admitted = owner.canTrackPose() && Graphics.LOOP.inputWindow(expected) != null;
+            stopInputs();
+            if (Graphics.LOOP.stopForResize(expected, previous)
+                    && owner == playback && owner.ownsResize(expected)
+                    && (admitted || previous.resizedRoll != null)) {
+                shown = previous.rollForResize();
+            }
+        } else {
+            stop();
+        }
+        if (texture != surface || target != expected || trackingScene != null) return;
         width = w;
         height = h;
         open(false, shown);
@@ -683,7 +697,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         private final Model.HairHistory drawnHair = hairHistory;
         private final ClassicShake.Roll frameRoll = new ClassicShake.Roll();
         private final ClassicShake.Roll shownRoll = new ClassicShake.Roll();
-        private ClassicShake.Roll resizedRoll;
+        private boolean swappedRoll; // Guarded by shownRoll; an accepted neutral differs from no swap.
+        // Sealed paint only. Set before GL start, never mutated or replaced.
+        // Also available to a coalesced native size callback before our first swap.
+        private final ClassicShake.Roll resizedRoll;
         private boolean bridgingRoll, firstRoll;
         private ClassicGlWindow window;
         private GL10 gl;
@@ -696,8 +713,9 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         volatile ClassicShake.Tilt tilt;
         volatile LookPoint point; // Latest sample, no queued MOVE work surviving this window.
 
-        Scene(SurfaceTexture surface, int w, int h) {
+        Scene(SurfaceTexture surface, int w, int h, ClassicShake.Roll resizedRoll) {
             this.surface = surface;
+            this.resizedRoll = resizedRoll;
             this.w = w;
             this.h = h;
         }
@@ -713,7 +731,6 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
                 frameRoll.copy(resizedRoll);
                 bridgingRoll = firstRoll = true;
             }
-            resizedRoll = null;
         }
 
         @Override public void bodyWindow(BooleanSupplier live) { bodyWindow = live; }
@@ -748,8 +765,9 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             return result;
         }
 
-        private ClassicShake.Roll lastShownRoll() {
+        private ClassicShake.Roll rollForResize() {
             synchronized (shownRoll) {
+                if (!swappedRoll) return resizedRoll;
                 if (!shownRoll.painted()) return null;
                 ClassicShake.Roll snapshot = new ClassicShake.Roll();
                 snapshot.copy(shownRoll);
@@ -805,6 +823,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
                 synchronized (shownRoll) {
                     if (live.getAsBoolean()) {
                         shownRoll.copy(frameRoll);
+                        swappedRoll = true;
                         firstRoll = false;
                     }
                 }

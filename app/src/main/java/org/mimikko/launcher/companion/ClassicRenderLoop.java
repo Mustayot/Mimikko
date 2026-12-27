@@ -90,7 +90,24 @@ final class ClassicRenderLoop {
         Run run = current;
         if (run == null || run.target != target) return;
         current = null;
-        target.lost();
+        finishStop(run);
+    }
+
+    /** UI only. Order an exact same-surface size replacement against a GL failure. */
+    boolean stopForResize(ClassicPerformer.Presentation target, Scene scene) {
+        Run run = current;
+        if (run == null || run.target != target || run.scene != scene) return false;
+        boolean mayCarryPaint;
+        synchronized (run) {
+            mayCarryPaint = !run.failed && !run.held;
+            current = null;
+        }
+        finishStop(run);
+        return mayCarryPaint;
+    }
+
+    private void finishStop(Run run) {
+        run.target.lost();
         gl.post(run::dispose);
     }
 
@@ -201,7 +218,9 @@ final class ClassicRenderLoop {
         private boolean live() { return this == current && !failed; }
 
         void fail(boolean contextLost) {
-            failed = true;
+            synchronized (this) {
+                failed = true;
+            }
             dispose();
             ui.accept(() -> {
                 if (this != current) return;

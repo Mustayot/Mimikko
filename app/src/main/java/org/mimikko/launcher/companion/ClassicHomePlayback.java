@@ -188,6 +188,8 @@ final class ClassicHomePlayback {
         return isForegroundPage() || usesL3Activities() ? performer.canDispatch() : touchable();
     }
 
+    boolean ownsResize(ClassicPerformer.Presentation expected) { return performer.ownsResize(expected); }
+
     // Only createPage constructs a playback with no Launcher owner.
     boolean isForegroundPage() { return home == null; }
 

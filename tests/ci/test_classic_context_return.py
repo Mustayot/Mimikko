@@ -139,10 +139,11 @@ final class ClassicSurfaceContextProbe {
         final SurfaceTexture surface;
         final ClassicGaze.Drawn gaze = gazeHistory;
         final Model.HairHistory hair = hairHistory;
-        ClassicShake.Roll resizedRoll;
         final ClassicGlWindow egl=new ClassicGlWindow();
         final List<String> motion=new ArrayList<>();
-        Scene(SurfaceTexture surface,int width,int height){this.surface=surface;scenes.add(this);}
+        Scene(SurfaceTexture surface,int width,int height, ClassicShake.Roll resizedRoll){
+            this.surface=surface;scenes.add(this);
+        }
         public void open(){opens++;egl.open(surface);}
         public ClassicFrame draw(){egl.swap();return missingPose ? null : new ClassicFrame();}
         public void close(){closes++;egl.close();}
@@ -383,7 +384,7 @@ class ClassicContextReturnTest(unittest.TestCase):
         signatures = ("private void open()", "private void open(boolean replacement)",
                       "private void open(boolean replacement, ClassicShake.Roll resizedRoll)", "public void resume(", "public void body(",
                       "public void lip(", "private boolean recoverContext(", "private boolean ownsFailedScene(",
-                      "private void stop()", "public void pause()")
+                      "private void stop()", "private void stopInputs()", "public void pause()")
         adapter = "\n".join(block(base, signature) for signature in signatures if signature in base)
         callbacks = "\n".join(block(performer, signature) for signature in
                               ("static final class Speech", "private void windowChanged(",

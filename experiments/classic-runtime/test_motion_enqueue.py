@@ -80,6 +80,8 @@ class MotionEnqueueTest(unittest.TestCase):
         resize = surface[surface.index("    @Override public void onSurfaceTextureSizeChanged("):
                          surface.index("    @Override public boolean onSurfaceTextureDestroyed(")]
         resize = resize.replace("@Override ", "").replace("Graphics.LOOP", "loop")
+        bridge = (ROOT / "app/src/main/java/org/mimikko/launcher/companion/ClassicHomePlayback.java").read_text()
+        resize_owner = next(line for line in bridge.splitlines() if "boolean ownsResize(" in line)
         model = surface[surface.index("    interface Model {"):surface.index("    interface Factory ")]
         scene = surface[surface.index("    private final class Scene implements "):surface.rindex("\n}")]
         begin = surface.index("    @Override public void omitBody()")
@@ -112,6 +114,7 @@ public class b {
                 "bvi.java": """package def;
 public final class bvi { public static void n(String format, Object... args) {} }""",
                 "Probe.java": (PROBE.replace("IMPORTS", "\n".join(imports)).replace("COMMANDS", commands)
+                               .replace("EXACT_RESIZE_OWNER", resize_owner)
                                .replace("EXACT_RESIZE", resize).replace("EXACT_MODEL", model).replace("EXACT_SCENE", scene)
                                .replace("EXACT_LOOK", look)
                                .replace("EXACT_PHYSICS_DRAW", physics_draw)
@@ -666,21 +669,26 @@ public final class Probe {
         float modelRoll;
 
         void stop() {
-            if (latest != null && latest.tilt != null) latest.tilt.retire();
+            stopInputs();
             loop.stop(target);
         }
 
+        void stopInputs() {
+            if (trackingScene != null && trackingScene.tilt != null) trackingScene.tilt.retire();
+            trackingScene = null;
+        }
+
         Scene trackingScene;
-        final Playback playback = new Playback();
-        final class Playback {
+        final ClassicHomePlayback playback = new ClassicHomePlayback();
+        final class ClassicHomePlayback {
             boolean focused = true;
-            boolean canTrackPose() { return focused && target != null && target.visible(); }
+            EXACT_RESIZE_OWNER
+            boolean canTrackPose() { return performer.canDispatch(); }
         }
 
         void open(boolean replacement, ClassicShake.Roll shown) {
             check(!replacement, "resize used context retry");
-            open(SystemClock.time, holdPresentation, width, height);
-            latest.resizedRoll = shown;
+            open(SystemClock.time, holdPresentation, width, height, shown);
         }
         interface Factory { Model create(); }
         EXACT_PHYSICS_FRAME
@@ -759,9 +767,12 @@ public final class Probe {
         void flush() { while (!work.isEmpty()) work.remove().run(); }
         void open(long at, boolean held) { open(at, held, 100, 160); }
         void open(long at, boolean held, int width, int height) {
+            open(at, held, width, height, null);
+        }
+        void open(long at, boolean held, int width, int height, ClassicShake.Roll shown) {
             SystemClock.time = at;
             holdPresentation = held;
-            latest = trackingScene = new Scene(surface, width, height);
+            latest = trackingScene = new Scene(surface, width, height, shown);
             loop.start(target, latest, motion.restore(SystemClock::elapsedRealtime),
                     current -> { if (current.getAsBoolean()) errors++; }, held);
         }
@@ -802,7 +813,7 @@ public final class Probe {
         ClassicPerformer performer = new ClassicPerformer(actions,
                 new ClassicActionTiming(timedDraws ? ClassicActionTiming.l3NamedActionBands()
                         : Collections.emptyList()), clock, () -> run.wallTime,
-                () -> true, source -> run.permitsVoice
+                () -> run.playback.focused, source -> run.permitsVoice
                         && (source != ClassicPerformer.VoiceSource.APP_LAUNCH || run.permitsAppVoice),
                 new ClassicPerformer.Surface() {
                     @Override public void resume(ClassicPerformer.Presentation current) {
@@ -1484,8 +1495,8 @@ public final class Probe {
 
     private static TextureRun displayedRoll() {
         TextureRun run = new TextureRun();
-        run.open(1000, false);
-        run.flush();
+        orders(run);
+        check(run.performer.canDispatch(), "fixture did not show a qualified first viewport");
         run.latest.tilt = lean(-9.80665f).tilt;
         for (long now = 1016; now < 1250; now += 16) run.draw(now);
         check(run.modelRoll > 35f, "no displayed tilt established before resize");
@@ -1567,6 +1578,93 @@ public final class Probe {
         System.out.println("PASS: same resize tilt, fresh/opposite input, neutral fallback and window ownership");
     }
 
+    private static void rollSurvivesCoalescedNativeSizes() {
+        int failures = 0;
+        for (boolean swapped : new boolean[]{false, true}) {
+            TextureRun run = displayedRoll();
+            float shown = run.modelRoll;
+            ClassicShake.Tilt old = run.latest.tilt;
+            run.delayUi = true;
+            run.onSurfaceTextureSizeChanged(run.surface, 140, 200);
+            if (swapped) {
+                run.flush(); // first native frame swaps, proof intentionally not yet delivered
+                near(run.modelRoll, shown, "first replacement before UI proof lost the prior paint");
+                check(!run.ui.isEmpty(), "receipt control did not isolate UI delivery");
+            }
+            check(run.loop.inputWindow(run.target) == null && !run.target.visible(),
+                    "intermediate replacement had already published its own input proof");
+            run.onSurfaceTextureSizeChanged(run.surface, 170, 220);
+            run.flush();
+            check(run.loop.inputWindow(run.target) == null, "resize itself improperly published input");
+            float after = run.modelRoll;
+            // One more native size callback before the final queued UI receipt.
+            run.onSurfaceTextureSizeChanged(run.surface, 180, 240);
+            run.flush();
+            check(run.loop.inputWindow(run.target) == null, "repeat resize promoted input admission");
+            near(run.modelRoll, shown, "third coalesced resize lost the original paint");
+            run.drainUi();
+            check(run.loop.inputWindow(run.target) != null && run.target.visible()
+                    && run.width == 180 && run.height == 240, "the final viewport never proved itself");
+            near(old.degrees(1264), 0, "the original sensor was still active at final qualification");
+            check(run.latest.tilt == null, "coalesced resize retained an old subscription");
+            System.out.println("COALESCED_ROLE_TILT afterIntermediateSwap=" + swapped
+                    + " shown=" + shown + " final=" + after);
+            if (Math.abs(after - shown) > .0001f) failures++;
+            run.latest.tilt = lean(9.80665f).tilt;
+            run.draw(1264);
+            check(run.modelRoll > 20f, "first fresh pair reset the bridged filter");
+            for (long now = 1280; now < 2300; now += 16) run.draw(now);
+            check(run.modelRoll < -75f, "fresh opposite pair did not replace coalesced tilt");
+        }
+        check(failures == 0, "same owner resize lineage reset the displayed roll in " + failures + " cases");
+    }
+
+    private static void coalescedSizesDiscardRetiredPaint() {
+        for (String boundary : Arrays.asList("cover", "failed", "retired", "non-resize")) {
+            TextureRun run = displayedRoll();
+            run.delayUi = true;
+            run.onSurfaceTextureSizeChanged(run.surface, 140, 200);
+            switch (boundary) {
+                case "cover":
+                    // Scope can expire even before the owner receives its pause callback.
+                    run.playback.focused = false;
+                    break;
+                case "failed":
+                    run.loseSwap = true;
+                    run.flush();
+                    check(!run.loseSwap && !run.ui.isEmpty(), "the intermediate live swap did not fail");
+                    break;
+                case "retired":
+                    run.loop.stop(run.target);
+                    break;
+                case "non-resize":
+                    run.open(1264, false); // Same Presentation, ordinary open, not native resize.
+                    break;
+                default: throw new AssertionError(boundary);
+            }
+            check(run.loop.inputWindow(run.target) == null, "negative control retained an input window");
+            run.onSurfaceTextureSizeChanged(run.surface, 170, 220);
+            run.playback.focused = true;
+            run.flush();
+            near(run.modelRoll, 0f, boundary + " leaked earlier resize paint");
+            run.drainUi();
+            check(run.loop.inputWindow(run.target) != null, "neutral replacement failed its independent proof");
+        }
+        TextureRun neutral = displayedRoll();
+        neutral.onSurfaceTextureSizeChanged(neutral.surface, 140, 200);
+        neutral.flush();
+        ClassicShake.Tilt fresh = lean(9.80665f).tilt;
+        neutral.latest.tilt = fresh;
+        neutral.draw(1264);
+        fresh.retire();
+        neutral.draw(1280);
+        near(neutral.modelRoll, 0f, "neutral swap control did not supersede the inherited pose");
+        neutral.onSurfaceTextureSizeChanged(neutral.surface, 170, 220);
+        neutral.flush();
+        near(neutral.modelRoll, 0f, "a displayed neutral frame revived an older inherited pose");
+        System.out.println("PASS: coalesced size paint clears on cover, failure, retirement, ordinary open and neutral paint");
+    }
+
     private static TextureRun displayedHair() {
         TextureRun run = new TextureRun();
         run.simulateHair = true;
@@ -1645,6 +1743,8 @@ public final class Probe {
         gazeSurvivesNativeSceneReplacement();
         hairSurvivesNativeSceneReplacement();
         rollSurvivesNativeResize();
+        rollSurvivesCoalescedNativeSizes();
+        coalescedSizesDiscardRetiredPaint();
         idleCannotEraseTheFirstTapFrame();
         onlyTheConsumedVisitOwnsTheNextIdle();
         undrawnVoiceAndLipCannotEnterTheNextOrder();

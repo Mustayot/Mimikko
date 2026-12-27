@@ -29,6 +29,7 @@ final class ClassicHomePlayback {
 
     boolean touchable() { return performer.canDispatch(); }
     boolean canTrackPose() { return touchable(); }
+    boolean ownsResize(ClassicPerformer.Presentation expected) { return false; } // No ordinary activity owner.
     boolean isForegroundPage() { return false; }
 
     boolean hit(ClassicGesture.Hit input) {

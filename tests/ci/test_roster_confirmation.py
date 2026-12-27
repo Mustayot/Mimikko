@@ -34,13 +34,16 @@ DOUBLES = {
             private final Activity owner;
             private final Window window = new Window();
             private final View positiveButton = new View(window.peekDecorView());
+            private final View negativeButton = new View(window.peekDecorView());
             private OnDismissListener dismissed;
             public OnClickListener positive, negative;
             public CharSequence title;
             public int message, positiveId, negativeId;
             private AlertDialog(Activity owner) { this.owner = owner; }
             public Window getWindow() { return window; }
-            public View getButton(int which) { return positiveButton; }
+            public View getButton(int which) {
+                return which == BUTTON_POSITIVE ? positiveButton : negativeButton;
+            }
             public View getListView() { return window.peekDecorView(); }
             public boolean isShowing() { return owner.shown == this; }
             public void setOnDismissListener(OnDismissListener cb) { dismissed = cb; }
@@ -51,8 +54,9 @@ DOUBLES = {
             }
             public void press(int which) {
                 if (owner.shown != this) throw new AssertionError("Dialog not shown");
-                if (which == BUTTON_POSITIVE && positiveButton.click != null) {
-                    positiveButton.click.onClick(positiveButton);
+                View button = getButton(which);
+                if (button.click != null) {
+                    button.click.onClick(button);
                     return;
                 }
                 OnClickListener choice = which == BUTTON_POSITIVE ? positive : negative;

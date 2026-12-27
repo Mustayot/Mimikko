@@ -45,3 +45,8 @@ class NotebookDeleteOwnershipTest(unittest.TestCase):
     def test_only_live_native_affirmative_can_commit_once(self):
         self.verify("valid-and-paused:file", "valid-and-paused:folder",
                     "valid-alternative:file", "valid-alternative:folder")
+
+    def test_cancel_disarms_before_the_queued_framework_dismiss(self):
+        for target in ("file", "folder"):
+            with self.subTest(target=target):
+                self.verify("cancel-fifo:" + target)

@@ -71,17 +71,19 @@ final class NotebookDeleteOwnershipProbe {
     interface DialogClick { void click(DialogInterface dialog, int which); }
 
     static final class AlertDialog implements DialogInterface {
-        static final int BUTTON_POSITIVE = -1;
+        static final int BUTTON_POSITIVE = -1, BUTTON_NEGATIVE = -2;
         static AlertDialog last;
         final Window window = new Window();
         final View positive = new View(window.decor);
+        final View negative = new View(window.decor);
         final View list = new View(window.decor);
-        boolean showing;
+        final Deque<Runnable> mainQueue = new ArrayDeque<>();
+        boolean showing, deferWindowDismiss;
         String title, message;
-        DialogClick positiveAction, itemAction;
+        DialogClick positiveAction, negativeAction, itemAction;
         Consumer<AlertDialog> dismissed;
         Window getWindow() { return window; }
-        View getButton(int button) { return positive; }
+        View getButton(int button) { return button == BUTTON_POSITIVE ? positive : negative; }
         View getListView() { return list; }
         boolean isShowing() { return showing; }
         void show() {
@@ -91,12 +93,22 @@ final class NotebookDeleteOwnershipProbe {
                 if (positiveAction != null) positiveAction.click(this, BUTTON_POSITIVE);
                 dismiss();
             });
+            negative.setOnClickListener(view -> {
+                // AlertController posts the optional button callback and then MSG_DISMISS_DIALOG.
+                if (negativeAction != null)
+                    mainQueue.addLast(() -> negativeAction.click(this, BUTTON_NEGATIVE));
+                mainQueue.addLast(this::finishDismiss);
+            });
         }
         void setOnDismissListener(Consumer<AlertDialog> callback) { dismissed = callback; }
         public void dismiss() {
+            if (deferWindowDismiss) mainQueue.addLast(this::finishDismiss);
+            else finishDismiss();
+        }
+        private void finishDismiss() {
             if (!showing) return;
             showing = false;
-            positive.attached = list.attached = false;
+            positive.attached = negative.attached = list.attached = false;
             if (dismissed != null) dismissed.accept(this);
         }
         Runnable postedSystemPositive() {
@@ -118,7 +130,7 @@ final class NotebookDeleteOwnershipProbe {
             Builder setTitle(int id) { dialog.title = String.valueOf(id); return this; }
             Builder setTitle(String title) { dialog.title = title; return this; }
             Builder setView(EditText edit) { edit.root = dialog.window.decor; return this; }
-            Builder setNegativeButton(int id, DialogClick click) { return this; }
+            Builder setNegativeButton(int id, DialogClick click) { dialog.negativeAction = click; return this; }
             Builder setNeutralButton(int id, DialogClick click) { return this; }
             Builder setPositiveButton(int id, DialogClick click) { dialog.positiveAction = click; return this; }
             Builder setItems(String[] options, DialogClick click) { dialog.itemAction = click; return this; }
@@ -260,6 +272,37 @@ final class NotebookDeleteOwnershipProbe {
                 && host.planner.deleted == host.target && host.refreshes == 1, "one exact file deletion");
     }
 
+    static void cancelBeforeDismiss(boolean folder) {
+        Fixture host = new Fixture();
+        AlertDialog confirmation = host.deletion(folder);
+        Runnable postedCancel = confirmation.negative.postedClick();
+        confirmation.mainQueue.addLast(postedCancel);
+        confirmation.mainQueue.addLast(confirmation.postedSystemPositive());
+        // Also prove that the repaired path does not rely on a platform dismissal
+        // completing before the next queued view callback.
+        confirmation.deferWindowDismiss = true;
+        confirmation.mainQueue.removeFirst().run();
+        check(confirmation.isShowing() && confirmation.positive.attached && confirmation.positive.focused
+                        && confirmation.mainQueue.size() == 2 && host.effects() == 0,
+                "positive is already queued ahead of the physical window dismissal");
+        confirmation.mainQueue.removeFirst().run();
+        check(host.effects() == 0, "FIFO Cancel then positive before physical dismissal deleted "
+                + (folder ? "the occupied folder" : "the file"));
+        while (!confirmation.mainQueue.isEmpty()) confirmation.mainQueue.removeFirst().run();
+        check(!confirmation.isShowing(), "old confirmation retired");
+
+        AlertDialog replacement = host.deletion(folder);
+        postedCancel.run();
+        check(replacement.isShowing() && AlertDialog.last == replacement,
+                "old Cancel cannot retire a replacement confirmation");
+        Runnable accept = replacement.postedSystemPositive();
+        accept.run();
+        accept.run();
+        check(!replacement.isShowing() && host.planner.deletes == (folder ? 0 : 1)
+                && host.planner.folderDeletes == (folder ? 1 : 0),
+                "fresh focused explicit confirmation commits exactly once");
+    }
+
     static void validAlternative(boolean folder) {
         Fixture host = new Fixture();
         host.menu(folder).choose(1);
@@ -273,7 +316,8 @@ final class NotebookDeleteOwnershipProbe {
         for (String value : cases) {
             String[] split = value.split(":");
             boolean folder = split[1].equals("folder");
-            if (split[0].equals("valid-and-paused")) validAndPaused(folder);
+            if (split[0].equals("cancel-fifo")) cancelBeforeDismiss(folder);
+            else if (split[0].equals("valid-and-paused")) validAndPaused(folder);
             else if (split[0].equals("valid-alternative")) validAlternative(folder);
             else checkStale(split[0], folder);
             System.out.println("PASS " + value);

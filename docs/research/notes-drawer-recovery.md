@@ -208,6 +208,16 @@ unchanged Move and lock entries. This test uses platform and database
 boundary doubles and does not exercise Android dispatch or prove
 deletion on a real device.
 
+[verified, host only] The
+[API 35 alert controller](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/com/android/internal/app/AlertController.java#L134-L155)
+queues its stock button dismissal. The initial recovery at `c54e17ae`
+still allowed a queued Delete between Cancel and that dismissal. Both
+the exact note and occupied-folder probes reproduced it. Cancel now
+retires its own focused confirmation in the click callback, before
+dismissing. The FIFO probe holds the window visibly attached until the
+dismissal is delivered; the intervening Delete cannot act or affect a
+replacement. A fresh explicit Delete still commits exactly once.
+
 Candidate-only Android retest: reach ordinary Home via **Use Home
 offline** on the supported post-Guide fixture, open P5 from the start
 edge, and create a disposable note and a folder containing one

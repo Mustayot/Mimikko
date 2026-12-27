@@ -498,27 +498,34 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             openOutfits(base, binding);
             return true;
         }
-        if (row == Row.COLOR) {
-            openColors(base, binding, binding.catalog.colors(selected.look));
-            return true;
-        }
-        String[] rows = {
-                getContext().getString(R.string.classic_wardrobe_outfit_row, selected.outfit),
-                getContext().getString(R.string.classic_wardrobe_color_row, selected.color)
-        };
+        List<ClassicWardrobe.Choice> colors = binding.catalog.colors(selected.look);
+        if (row == Row.COLOR) return openColors(base, binding, colors);
+        String outfit = getContext().getString(R.string.classic_wardrobe_outfit_row, selected.outfit);
+        String[] rows = colors.size() > 1
+                ? new String[] {outfit, getContext().getString(R.string.classic_wardrobe_color_row, selected.color)}
+                : new String[] {outfit};
         showWardrobeDialog(new AlertDialog.Builder(getContext())
                 .setTitle(R.string.classic_wardrobe_title)
                 .setItems(rows, (shown, index) -> {
                     if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe() || base != classic.snapshot) return;
                     if (index == 0) openOutfits(base, binding);
-                    else openColors(base, binding, binding.catalog.colors(selected.look));
+                    else if (index == 1) openColors(base, binding, colors);
                 })
                 .setNegativeButton(android.R.string.cancel, null).create());
         return true;
     }
 
+    @Override public boolean offersAppearanceActions(Row row) {
+        if (row != Row.COLOR) return true;
+        ClassicWardrobe.Binding selected = profileBinding();
+        // Preserve the existing preparation entry while no catalog owns the profile.
+        // Once known, the donor displays a lone color without offering a reload.
+        return selected == null || selected.catalog.colors(selected.appearance()).size() > 1;
+    }
+
     @Override public boolean openAppearance(Row row, Owner origin) {
-        if (row == null || origin == null || !origin.current() || disposed || !resumed
+        if (row == null || origin == null || !origin.current() || !offersAppearanceActions(row)
+                || disposed || !resumed
                 || !isAttachedToWindow() || !origin.source().hasWindowFocus()
                 || wardrobeRequest != null || wardrobeDialog != null) return false;
         if ((row == Row.LANGUAGE || row == Row.LEVEL || row == Row.SALUTATION)
@@ -697,9 +704,9 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         }));
     }
 
-    private void openColors(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding,
+    private boolean openColors(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding,
             List<ClassicWardrobe.Choice> colors) {
-        if (colors.isEmpty()) return;
+        if (colors.size() <= 1) return false;
         List<ClassicWardrobeColorSheet.Row<ClassicWardrobe.Choice>> rows = new ArrayList<>();
         int checked = -1;
         for (ClassicWardrobe.Choice color : colors) {
@@ -714,6 +721,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                             && (wardrobeOrigin == null || workspace.getCurrentPage() == wardrobeOriginPage)
                             && selectClassic(base, choice);
                 }));
+        return true;
     }
 
     private void showWardrobeDialog(AlertDialog dialog) {

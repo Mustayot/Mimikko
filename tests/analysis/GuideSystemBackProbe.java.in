@@ -18,7 +18,8 @@ final class GuideSystemBackProbe {
     private final Dialog dialog = new Dialog();
     private Object attempt, sky;
     private boolean revealing, coldPreparationFocused;
-    private Dialog coldPreparationOwner;
+    private Dialog coldPreparationOwner, guideSaveRetryOwner;
+    private View guideSaveRetryPager;
     private static final int MATCH_PARENT = -1, WRAP_CONTENT = -2;
 
     static final class Dialog {

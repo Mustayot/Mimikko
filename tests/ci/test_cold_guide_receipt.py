@@ -20,7 +20,7 @@ class ColdGuideReceiptTest(unittest.TestCase):
         for signature in (
             "void beginColdPreparation", "void prepare", "void preparationAction", "void showPreparation",
             "void pause", "boolean ownsColdPreparationWindow", "void coldPreparationFocusChanged",
-            "boolean finishColdPreparation", "void retireColdPreparation", "void pagerDetached",
+            "boolean finishColdPreparation", "void retireColdPreparation", "void pagerDetached", "void retireGuideSaveRetry",
         ):
             start = source.index(f"    private {signature}(")
             end = source.index("\n    }", start) + len("\n    }")

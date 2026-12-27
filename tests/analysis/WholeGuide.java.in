@@ -112,7 +112,7 @@ final class WholeGuide {
         }
         candidate.next("", false, 0);
         prefs.writes.clear();
-        prefs.applies = 0;
+        prefs.applies = prefs.commits = 0;
         prefs.data.clear();
         GuideProfile profile = new GuideProfile(prefs);
         legacy.x(legacy::ads);
@@ -130,7 +130,7 @@ final class WholeGuide {
             require(store.getBirthday().equals(legacy.adv()) && log.size() == 4);
             legacy.onDestroy();
         }
-        require(log.equals(prefs.writes) && prefs.applies == (cancel ? 0 : 1));
+        require(log.equals(prefs.writes) && prefs.commits == (cancel ? 0 : 1) && prefs.applies == 0);
         // Entry checks are not a migration or import of the legacy keys.
         Map<String, Object> previous = new LinkedHashMap<>(prefs.data);
         Locale.setDefault(Locale.US);

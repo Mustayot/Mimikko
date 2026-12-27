@@ -6,7 +6,7 @@ import java.util.*;
 public final class SharedPreferences {
     public final Map<String, Object> data = new LinkedHashMap<>();
     public final List<String> writes = new ArrayList<>();
-    public int applies;
+    public int applies, commits;
     public int getInt(String k, int value) { return (Integer) data.getOrDefault(k, value); }
     public boolean getBoolean(String k, boolean value) { return (Boolean) data.getOrDefault(k, value); }
     public Map<String, ?> getAll() { return new LinkedHashMap<>(data); }
@@ -16,11 +16,18 @@ public final class SharedPreferences {
         public Editor putString(String k, String v) { changes.put(k, v); return this; }
         public Editor putInt(String k, int v) { changes.put(k, v); return this; }
         public Editor putBoolean(String k, boolean v) { changes.put(k, v); return this; }
+        public Editor putLong(String k, long v) { changes.put(k, v); return this; }
+        public Editor putFloat(String k, float v) { changes.put(k, v); return this; }
+        public Editor putStringSet(String k, Set<String> v) {
+            if (v == null) return remove(k);
+            changes.put(k, new LinkedHashSet<>(v));
+            return this;
+        }
         // Stage removals just like puts: the last operation on each key wins.
         public Editor remove(String k) { changes.put(k, this); return this; }
-        public boolean commit() { apply(); return true; }
-        public void apply() {
-            applies++;
+        public boolean commit() { commits++; publish(); return true; }
+        public void apply() { applies++; publish(); }
+        private void publish() {
             changes.forEach((k, v) -> {
                 if (v == this) data.remove(k);
                 else data.put(k, v);

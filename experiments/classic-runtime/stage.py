@@ -243,6 +243,30 @@ def repair(name, source):
 """
     if name in ("jp/live2d/motion/a", "jp/live2d/motion/b"):
         source = re.sub(r"(\) / )((?:this|aVar2)\.[abno])\)", r"\1(float) \2)", source)
+    if name == "jp/live2d/Live2D":
+        # A load/update error is consumed on that same renderer's GL thread.
+        # Keep the legacy last-error-wins and read-clear behavior within it.
+        for before, after in (
+                ("static int c = 0;", "private static final ThreadLocal<int[]> error = "
+                 "ThreadLocal.withInitial(() -> new int[1]);"),
+                ("int i = c;\n        c = 0;",
+                 "int[] slot = error.get();\n        int i = slot[0];\n        slot[0] = 0;"),
+                ("        c = i;", "        error.get()[0] = i;")):
+            if source.count(before) != 1:
+                raise ValueError("Unexpected Cubism error source")
+            source = source.replace(before, after)
+    intern = {"def/buo": "mM", "def/bup": "mN", "def/bur": "mO", "def/bus": "mP"}
+    if name in intern:
+        # Live model joins compare these IDs by object identity. A synchronized map
+        # alone would not make the original get-or-insert pair atomic.
+        owner = name.rpartition("/")[2]
+        signatures = [f"public static {owner} {intern[name]}(", "static void a()"]
+        if name == "def/buo":
+            signatures.append("public static buo aLC(")
+        for signature in signatures:
+            if source.count(signature) != 1:
+                raise ValueError("Unexpected Cubism model ID source")
+            source = source.replace(signature, signature.replace("static ", "static synchronized ", 1))
     if name == "def/bvl":
         # Each prepared Home or Assistant surface owns a separate GL looper. The
         # donor's implicit time override is safe for one loop only. Preserve its

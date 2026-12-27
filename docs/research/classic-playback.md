@@ -41,6 +41,28 @@ the no-optional-pose path. This is a candidate runtime correction, not an
 observation of an official 2.7.6 overlapping-window session. Android, original
 character pixels, and original audible/lip timing on this revision: **NOT_RUN**.
 
+## Model identity and errors across renderer workers
+
+The staged Java Cubism engine preserves one canonical object for each
+deformer, drawable, parameter and part ID. The original model context
+[uses reference equality](../../reference/source/jp/live2d/b.java),
+so lookup and insertion must form one operation if Home and the Assistant
+page open models on different workers. Synchronize lookup and removal on
+each of the four intern tables, including the default root deformer.
+Do not synchronize a model load or a frame. Also keep Cubism's
+last-error/read-and-clear flag on the renderer thread which recorded the
+error, rather than letting another window consume it.
+
+The [host control](../../tests/ci/test_classic_render_runtime_ownership.py)
+blocks the first lookup immediately after a miss and lets another worker
+try the same ID. The predecessor returned two identities for one string
+in each of the four tables, and a healthy Home read consumed the
+Assistant's error. The repaired stage returns one identity per table
+without aliasing distinct IDs; each worker reads and clears only its own
+errors. The full staged source and visual probe compile against Android
+API 35. Multi-window Android execution and paired original 2.7.6 remain
+**NOT_RUN**.
+
 ## Declared initial role state on the first draw
 
 **PROVISIONAL #11/#32, Home and M128.** The L3

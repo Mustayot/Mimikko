@@ -1,0 +1,366 @@
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+
+final class WallpaperFocusedKeyProbe {
+    static final class KeyEvent {
+        static final int ACTION_DOWN = 0, ACTION_UP = 1, ACTION_MULTIPLE = 2;
+        static final int KEYCODE_DPAD_UP = 19, KEYCODE_DPAD_DOWN = 20, KEYCODE_DPAD_LEFT = 21,
+                KEYCODE_DPAD_RIGHT = 22, KEYCODE_PAGE_UP = 92, KEYCODE_PAGE_DOWN = 93,
+                KEYCODE_MOVE_HOME = 122, KEYCODE_MOVE_END = 123, KEYCODE_DEL = 67;
+        final int action, code;
+        boolean canceled;
+        KeyEvent(int action, int code) { this.action = action; this.code = code; }
+        int getAction() { return action; }
+        int getKeyCode() { return code; }
+        boolean isCanceled() { return canceled; }
+        static String keyCodeToString(int code) { return Integer.toString(code); }
+    }
+    static final class Log { static void v(String tag, String text) {} static void e(String tag, String text) {} }
+    static final class SoundEffectConstants {
+        static final int NAVIGATION_LEFT = 1, NAVIGATION_RIGHT = 2, NAVIGATION_DOWN = 3, NAVIGATION_UP = 4;
+    }
+    static final class FeatureFlags { static final boolean NO_ALL_APPS_ICON = false; }
+    static final class R {
+        static final class id { static final int workspace = 1, hotseat = 2, drop_target_bar = 3; }
+    }
+    static final class Utilities { static boolean isRtl(Launcher launcher) { return launcher.workspace.mIsRtl; } }
+    static final class ItemInfo {}
+    static final class DeviceProfile {
+        boolean vertical;
+        final Invariant inv = new Invariant();
+        boolean isVerticalBarLayout() { return vertical; }
+        static final class Invariant { int getAllAppsButtonRank() { return 1; } }
+    }
+    interface OnKey { boolean onKey(View v, int keyCode, KeyEvent event); }
+    @interface Thunk {}
+    interface TimeInterpolator { float getInterpolation(float fraction); }
+    static final class Canvas {}
+    static final class Bundle {}
+    static final class AccessibilityNodeInfo {
+        static final int ACTION_SCROLL_FORWARD = 4096, ACTION_SCROLL_BACKWARD = 8192;
+    }
+    static class View {
+        interface OnKeyListener extends OnKey {}
+        static final int FOCUS_LEFT = 17, FOCUS_RIGHT = 66;
+        ViewGroup parent;
+        Launcher launcher;
+        CellLayout.LayoutParams params = new CellLayout.LayoutParams(0, 0);
+        final Object tag = new ItemInfo();
+        boolean attached = true;
+        boolean enabled = true;
+        boolean focusable = true;
+        ViewGroup getParent() { return parent; }
+        View getRootView() { return launcher.root; }
+        Launcher getContext() { return launcher; }
+        Launcher getResources() { return launcher; }
+        View findViewById(int id) { return launcher.lookup.get(id); }
+        Object getTag() { return tag; }
+        Object getLayoutParams() { return params; }
+        boolean isFocusable() { return focusable; }
+        boolean isEnabled() { return enabled; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return attached; }
+        boolean isFocused() { return launcher.focus == this; }
+        boolean hasWindowFocus() { return launcher.foreground; }
+        void playSoundEffect(int ignored) { launcher.sounds++; }
+        boolean requestFocus() {
+            if (!focusable) return false;
+            launcher.focus = this;
+            if (parent != null) parent.requestChildFocus(this, this);
+            return true;
+        }
+        boolean dispatchUnhandledMove(View focused, int direction) { return false; }
+        boolean performAccessibilityAction(int action, Bundle arguments) { return false; }
+    }
+
+    static class ViewGroup extends View {
+        final ArrayList<View> children = new ArrayList<>();
+        View getChildAt(int i) { return i < 0 || i >= children.size() ? null : children.get(i); }
+        int getChildCount() { return children.size(); }
+        int indexOfChild(View child) { return children.indexOf(child); }
+        void addView(View view) { children.add(view); view.launcher = launcher; view.parent = this; }
+        public void requestChildFocus(View child, View focused) {
+            if (parent != null) parent.requestChildFocus(this, focused);
+        }
+    }
+
+    static class ShortcutAndWidgetContainer extends ViewGroup {
+        boolean invertLayoutHorizontally() { return launcher.workspace.mIsRtl; }
+        View getChildAt(int x, int y) {
+            for (View view : children) if (view.params.cellX == x && view.params.cellY == y) return view;
+            return null;
+        }
+    }
+    static class CellLayout extends ViewGroup {
+        static final class LayoutParams {
+            final int cellX, cellY;
+            boolean isFullscreen;
+            LayoutParams(int x, int y) { cellX=x; cellY=y; }
+        }
+        final ShortcutAndWidgetContainer cells = new ShortcutAndWidgetContainer();
+        final int columns, rows;
+        CellLayout(Launcher launcher, int columns, int rows) {
+            this.launcher=launcher; this.columns=columns; this.rows=rows;
+            addView(cells);
+        }
+        int getCountX() { return columns; }
+        int getCountY() { return rows; }
+        View getChildAt(int x, int y) { return cells.getChildAt(x, y); }
+        ShortcutAndWidgetContainer getShortcutsAndWidgets() { return cells; }
+        View icon(int x, int y) {
+            View view = new View();
+            view.params = new LayoutParams(x, y);
+            cells.addView(view);
+            return view;
+        }
+    }
+    static final class Hotseat extends ViewGroup {
+        final CellLayout layout;
+        Hotseat(Launcher launcher) {
+            this.launcher=launcher;
+            layout = new CellLayout(launcher, 3, 1);
+            addView(layout);
+        }
+        CellLayout getLayout() { return layout; }
+    }
+
+    static class PagedView extends ViewGroup {
+        boolean mIsRtl, moving;
+        int current, next;
+        boolean isInTouchMode() { return false; }
+        boolean isPageInTransition() { return moving; }
+        boolean isTouchActive() { return false; }
+        int indexToPage(int directIndex) { return directIndex; }
+        int getCurrentPage() { return current; }
+        int getNextPage() { return next; }
+        int getPageCount() { return getChildCount(); }
+        View getPageAt(int index) { return getChildAt(index); }
+        void snapToPage(int index) { snapToPage(index, 100, 100, false, null); }
+        protected void snapToPage(int whichPage, int delta, int duration, boolean immediate,
+                TimeInterpolator interpolator) {
+            next = whichPage;
+            if (immediate) current = next;
+            moving = !immediate;
+        }
+        protected void dispatchDraw(Canvas canvas) {}
+$PAGER
+    }
+
+    static final class WorkspaceMotion {
+        static final class Effect { float tension; }
+        static int duration(Effect effect, int duration) { return duration; }
+        static float interpolate(Effect effect, float fraction) { return fraction; }
+    }
+    static final class PageEffects {
+        WorkspaceMotion.Effect snapEffect(Workspace workspace, int oldPage, int newPage) { return null; }
+        void draw(Workspace host, boolean eligible) {}
+    }
+
+$OWNER
+$LOGIC
+$LISTENERS
+    static final class FocusHelper {
+        private static final boolean DEBUG = false;
+        private static final String TAG = "FocusHelper";
+$FOCUS
+    }
+
+    static final class Launcher {
+        final Map<Integer, View> lookup = new HashMap<>();
+        final ViewGroup root = new ViewGroup();
+        final Workspace workspace;
+        final Hotseat hotseat;
+        final DeviceProfile profile = new DeviceProfile();
+        final WallpaperPageTurn wallpaper = new WallpaperPageTurn(() -> {});
+        boolean foreground = true, locked;
+        Runnable beforeProfile;
+        View focus;
+        int rotations, sounds;
+        Launcher(boolean rtl) {
+            root.launcher = this;
+            workspace = new Workspace(this);
+            workspace.mIsRtl = rtl;
+            hotseat = new Hotseat(this);
+            root.addView(workspace);
+            root.addView(hotseat);
+            lookup.put(R.id.workspace, workspace);
+            lookup.put(R.id.hotseat, hotseat);
+            lookup.put(R.id.drop_target_bar, new ViewGroup());
+        }
+        static Launcher getLauncher(Launcher same) { return same; }
+        Workspace getWorkspace() { return workspace; }
+        Hotseat getHotseat() { return hotseat; }
+        DeviceProfile getDeviceProfile() {
+            Runnable work = beforeProfile;
+            beforeProfile = null;
+            if (work != null) work.run();
+            return profile;
+        }
+        boolean canOpenHomeMenu() { return foreground && !locked && !workspace.moving; }
+        WallpaperPageTurn wallpaperPageTurn() { return wallpaper; }
+        void rememberWorkspacePage() {}
+        void wallpaperPageSettled() { rotations++; }
+    }
+
+    static final class Workspace extends PagedView {
+        final Launcher mLauncher;
+        final PageEffects mPageEffects = new PageEffects();
+        Workspace(Launcher launcher) {
+            this.launcher=mLauncher=launcher;
+            for (int i=0; i<3; i++) addView(new CellLayout(launcher, 3, 1));
+        }
+        boolean canApplyPageEffect(boolean pageMoving) { return false; }
+        void updateClassicDock() {}
+        CellLayout page(int index) { return (CellLayout) getChildAt(index); }
+        void settle() {
+            current = next;
+            moving = false;
+            dispatchDraw(new Canvas());
+        }
+$WORKSPACE
+    }
+
+    static int controls;
+    static void check(boolean ok, String message) {
+        controls++;
+        if (!ok) throw new AssertionError(message);
+    }
+    static boolean down(OnKey listener, View view, int key) {
+        return listener.onKey(view, key, new KeyEvent(KeyEvent.ACTION_DOWN, key));
+    }
+    static void hotseatArrows(boolean rtl) {
+        Launcher l = new Launcher(rtl);
+        View key = l.hotseat.getLayout().icon(2, 0);
+        key.requestFocus();
+        OnKey listener = new HotseatIconKeyEventListener();
+        int toward = rtl ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT;
+        int away = rtl ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT;
+        check(down(listener, key, toward), "hotseat forward not consumed");
+        check(l.workspace.next == 1 && l.focus == key && l.rotations == 0, "hotseat forward focus or timing changed");
+        l.workspace.settle();
+        int afterForward = l.rotations;
+        check(down(listener, key, away), "hotseat back not consumed");
+        l.workspace.settle();
+        check(l.workspace.current == 0 && l.focus == key, "hotseat backward did not settle at the expected page");
+        check(afterForward == 1 && l.rotations == 2, "real hotseat forward=" + afterForward
+                + " backward=" + (l.rotations - afterForward) + " on settled native pages");
+        listener.onKey(key, away, new KeyEvent(KeyEvent.ACTION_UP, away));
+        down(listener, key, away);
+        l.workspace.settle();
+        check(l.rotations == 2, "keyup, no-op edge or repeat draw rotated");
+    }
+    static void occupiedBoundary(boolean rtl) {
+        Launcher l = new Launcher(rtl);
+        View first = l.workspace.page(0).icon(2, 0);
+        View second = l.workspace.page(1).icon(0, 0);
+        first.requestFocus();
+        OnKey listener = new IconKeyEventListener();
+        int toward = rtl ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT;
+        int away = rtl ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT;
+        check(down(listener, first, toward), "workspace forward not consumed");
+        check(l.workspace.next == 1 && l.focus == second && l.rotations == 0, "workspace forward did not focus across pages");
+        l.workspace.settle();
+        int afterForward = l.rotations;
+        check(down(listener, second, away), "workspace backward not consumed");
+        l.workspace.settle();
+        check(l.workspace.current == 0 && l.focus == first, "workspace backward did not return focus");
+        check(afterForward == 1 && l.rotations == 2, "native occupied icon forward=" + afterForward
+                + " backward=" + (l.rotations - afterForward) + " after real focus and page moves");
+        down(listener, first, KeyEvent.KEYCODE_PAGE_DOWN);
+        l.workspace.settle();
+        check(l.workspace.current == 1 && l.rotations == 3, "native PAGE_DOWN did not rotate");
+    }
+    public static void main(String[] args) {
+        if (args.length != 0 && args[0].equals("hotseat")) { hotseatArrows(false); return; }
+        if (args.length != 0 && args[0].equals("occupied")) { occupiedBoundary(false); return; }
+        hotseatArrows(false);
+        hotseatArrows(true);
+        occupiedBoundary(false);
+        occupiedBoundary(true);
+
+        Launcher l = new Launcher(false);
+        View dock = l.hotseat.getLayout().icon(2, 0);
+        View second = l.workspace.page(1).icon(0, 0);
+        HotseatIconKeyEventListener listener = new HotseatIconKeyEventListener();
+        second.requestFocus(); // real PagedView.requestChildFocus, no key owner
+        l.workspace.settle();
+        check(l.workspace.current == 1 && l.rotations == 0, "programmatic focus rotated");
+        l.workspace.snapToPage(0, 0, 0, true, null);
+        l.workspace.settle();
+        check(l.rotations == 0, "immediate programmatic navigation rotated");
+
+        dock.requestFocus();
+        l.locked = true;
+        down(listener, dock, KeyEvent.KEYCODE_DPAD_RIGHT);
+        l.workspace.settle();
+        check(l.workspace.current == 1 && l.rotations == 0, "locked key armed rotation or changed native focus");
+        l.locked = false;
+        down(listener, dock, KeyEvent.KEYCODE_DPAD_LEFT);
+        CellLayout replacement = new CellLayout(l, 3, 1);
+        l.workspace.children.set(0, replacement);
+        replacement.parent = l.workspace;
+        l.workspace.settle();
+        check(l.rotations == 0, "replacement child consumed a retired key");
+        second.requestFocus();
+        l.workspace.settle();
+        down(listener, dock, KeyEvent.KEYCODE_DPAD_LEFT);
+        l.workspace.settle();
+        check(l.rotations == 0, "nonfocused key source qualified");
+
+        dock.requestFocus();
+        KeyEvent canceled = new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT);
+        canceled.canceled = true;
+        listener.onKey(dock, canceled.getKeyCode(), canceled);
+        l.workspace.settle();
+        check(l.rotations == 0, "canceled key source qualified");
+        down(listener, dock, KeyEvent.KEYCODE_DPAD_LEFT);
+        l.foreground=false;
+        l.workspace.settle();
+        l.foreground=true;
+        l.workspace.dispatchDraw(new Canvas());
+        check(l.rotations == 0, "covered/retired key replayed");
+        down(listener, dock, KeyEvent.KEYCODE_DPAD_RIGHT);
+        l.workspace.settle();
+        l.workspace.dispatchDraw(new Canvas());
+        check(l.rotations == 1, "fresh focused key unavailable or replayed after retirement");
+
+        Launcher replacementDuringKey = new Launcher(false);
+        View movingDock = replacementDuringKey.hotseat.getLayout().icon(2, 0);
+        movingDock.requestFocus();
+        replacementDuringKey.beforeProfile = () -> {
+            CellLayout next = new CellLayout(replacementDuringKey, 3, 1);
+            replacementDuringKey.workspace.children.set(1, next);
+            next.parent = replacementDuringKey.workspace;
+        };
+        down(listener, movingDock, KeyEvent.KEYCODE_DPAD_RIGHT);
+        replacementDuringKey.workspace.settle();
+        check(replacementDuringKey.workspace.current == 1 && replacementDuringKey.rotations == 0,
+                "replacement during FocusHelper inherited the captured neighbor");
+
+        Launcher menu = new Launcher(false);
+        View menuDock = menu.hotseat.getLayout().icon(2, 0);
+        menuDock.requestFocus();
+        menu.foreground = false; // An owned shortcut/menu window, not the underlying Home window.
+        down(listener, menuDock, KeyEvent.KEYCODE_DPAD_RIGHT);
+        menu.workspace.settle();
+        menu.foreground = true;
+        menu.workspace.dispatchDraw(new Canvas());
+        check(menu.workspace.current == 1 && menu.rotations == 0, "covered shortcut/window armed a deck turn");
+        down(listener, menuDock, KeyEvent.KEYCODE_DPAD_LEFT);
+        menu.workspace.settle();
+        check(menu.workspace.current == 0 && menu.rotations == 1, "return to focused Home did not accept a new key");
+
+        Launcher lateral = new Launcher(false);
+        View a = lateral.hotseat.getLayout().icon(0, 0);
+        View b = lateral.hotseat.getLayout().icon(2, 0);
+        a.requestFocus();
+        down(listener, a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        lateral.workspace.settle();
+        check(lateral.focus == b && lateral.workspace.current == 0 && lateral.rotations == 0,
+                "same page hotseat focus moved pages or rotated");
+        System.out.println("Native focused Home wallpaper keys: " + controls + " controls passed");
+    }
+}

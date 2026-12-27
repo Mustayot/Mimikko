@@ -301,11 +301,22 @@ use that same native path. In spite of the log text “preFlingSnapPage”,
 [the common method](../../reference/source/com/android/launcher3/PagedView.java#L1480-L1509)
 passes the earlier pending page to [MimikkoWorkspace.at](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/workspace/MimikkoWorkspace.java#L153-L160)
 for any non-immediate snap. A changed destination can notify the same
-rotating wallpaper controller, not a second picker or setting.
+rotating wallpaper controller, not a second picker or setting. The installed
+donor [hotseat listener](../../reference/source/com/android/launcher3/s.java)
+and [workspace icon listener](../../reference/source/com/android/launcher3/u.java)
+also route actual directional keys through [FocusHelper p](../../reference/source/com/android/launcher3/p.java).
+The hotseat path can snap directly; a focus request to an occupied page reaches
+the [pager's child-focus snap](../../reference/source/com/android/launcher3/PagedView.java#L1380-L1386)
+inside the explicit key dispatch.
 
 [Provisional] When M234 already has the rotating opt-in, the Workspace’s
 native page-boundary keyboard moves and explicit accessibility page scrolls
-now count on both sides of the current page. The native handlers still decide
+now count on both sides of the current page. Directional or Page Up/Down
+key-down from a live focused hotseat or workspace shortcut is also eligible
+when the actual native focus handler turns to one of the prior attached neighbors.
+FocusHelper still decides navigation, focus, orientation and sound; bare
+focus callbacks and the fullscreen and folder listeners do not gain authority.
+The native handlers still decide
 whether to move and which direction to use. The exact attached starting page
 and adjacent target must own the synchronous command and its non-immediate
 snap; only that destination may consume the single receipt after settlement.
@@ -322,7 +333,14 @@ the next page without delivering a candidate rotation before the change.
 runs the actual Workspace/PagedView callback chain, LTR/RTL and both
 accessibility directions, repeat draw, replacement/covered owners, immediate
 snap and unrelated input with synthetic views and a recording deck callback.
-Run it with the applied `app/.launcher3/src/com/android/launcher3` directory.
+[The focused-key probe](../../tests/analysis/run-wallpaper-focused-key-probe.py)
+likewise runs the actual installed key listeners, FocusHelper, FocusLogic and
+native pager focus callback: both hotseat directions and both occupied
+workspace directions settled on the earlier candidate without a deck turn.
+The corrected probe covers the native focus path, RTL, duplicate native
+snaps, no-op, locked or covered Home, exact replacements during and after
+the key, canceled/late input, and direct programmatic focus.
+Run both with the applied `app/.launcher3/src/com/android/launcher3` directory.
 The existing private cursor/lifecycle tests use disposable state and fake
 Android write receipts. The first-run and two-app folder emulator fixtures
 do not enable M234; installed Android and paired 2.7.6 are **NOT_RUN**.

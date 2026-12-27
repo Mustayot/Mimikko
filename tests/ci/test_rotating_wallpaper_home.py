@@ -46,6 +46,22 @@ class RotatingWallpaperHomeTest(unittest.TestCase):
         self.assertIn("if (i != getNextPage())", workspace)
         self.assertIn("this.pD.kn();", workspace)
 
+    def test_only_installed_focused_key_listeners_arm_wallpaper_navigation(self):
+        patch = (ROOT / "app/launcher3.patch").read_text(encoding="utf-8")
+        helper = patch.split("diff --git a/src/com/android/launcher3/FocusHelper.java ", 1)[1].split(
+            "diff --git ", 1)[0]
+        self.assertEqual(helper.count("return FocusHelper.dispatchWallpaperKey(v, keyCode, event,"), 2)
+        self.assertIn("() -> FocusHelper.handleIconKeyEvent(v, keyCode, event)", helper)
+        self.assertIn("() -> FocusHelper.handleHotseatButtonKeyEvent(v, keyCode, event)", helper)
+        self.assertIn("event.getAction() != KeyEvent.ACTION_DOWN", helper)
+        self.assertIn("event.isCanceled()", helper)
+        self.assertNotIn("FullscreenKeyEventListener", helper)
+        workspace = patch.split("diff --git a/src/com/android/launcher3/Workspace.java ", 1)[1].split(
+            "diff --git ", 1)[0]
+        self.assertIn("!source.isFocused() || !source.hasWindowFocus()", workspace)
+        self.assertIn("wallpaperNavigationPage(start - 1), wallpaperNavigationPage(start + 1)", workspace)
+        self.assertIn("handled && source.isAttachedToWindow() && source.hasWindowFocus()", workspace)
+
     def test_page_identity_and_foreground_owner(self):
         sources = STUBS | {
             name: (APP / name).read_text(encoding="utf-8")

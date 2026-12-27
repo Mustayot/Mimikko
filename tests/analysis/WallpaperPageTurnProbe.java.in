@@ -97,6 +97,19 @@ public final class WallpaperPageTurnProbe {
         turn.finishNavigation(successor, true);
         check(turn.take(second, second, false, true), "successor lost its own action");
 
+        WallpaperPageTurn.Navigation nativeKeys = turn.beginNavigation(first, second, other);
+        turn.expect(first, other, false);
+        turn.expect(first, other, false); // A real focus command can also cause a duplicate native snap.
+        turn.finishNavigation(nativeKeys, other);
+        check(turn.take(other, other, false, true) && !turn.take(other, other, false, true),
+                "accepted alternate neighbor was missing or queued twice");
+
+        WallpaperPageTurn.Navigation mismatched = turn.beginNavigation(first, second, other);
+        turn.expect(first, other, false);
+        turn.finishNavigation(mismatched, second);
+        check(!turn.take(other, other, false, true),
+                "focused key could redeem a different settled target from the matched snap");
+
         turn.begin(first);
         check(turn.beginNavigation(first, second) == null, "keyboard stole the current finger stream");
         turn.beginRelease();

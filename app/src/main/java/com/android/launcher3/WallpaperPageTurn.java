@@ -8,12 +8,13 @@ final class WallpaperPageTurn {
     private Navigation navigation;
 
     static final class Navigation {
-        private final Object from, to;
-        private boolean matched;
+        private final Object from, to, alternate;
+        private Object matched;
 
-        private Navigation(Object from, Object to) {
+        private Navigation(Object from, Object to, Object alternate) {
             this.from = from;
             this.to = to;
+            this.alternate = alternate;
         }
     }
 
@@ -37,21 +38,31 @@ final class WallpaperPageTurn {
         revokePrior.run();
         target = releasing && current == origin && next != origin ? next : null;
         if (navigation != null) {
-            navigation.matched = !immediate && current == navigation.from && next == navigation.to;
+            navigation.matched = !immediate && current == navigation.from && next != null
+                    && (next == navigation.to || next == navigation.alternate) ? next : null;
         }
     }
 
     Navigation beginNavigation(Object from, Object to) {
-        if (origin != null || releasing || navigation != null || from == null || to == null || from == to) {
-            return null;
-        }
-        return navigation = new Navigation(from, to);
+        return beginNavigation(from, to, null);
+    }
+
+    Navigation beginNavigation(Object from, Object to, Object alternate) {
+        if (from == to) to = null;
+        if (from == alternate) alternate = null;
+        if (origin != null || releasing || navigation != null || from == null
+                || (to == null && alternate == null)) return null;
+        return navigation = new Navigation(from, to, alternate);
     }
 
     void finishNavigation(Navigation receipt, boolean handled) {
+        finishNavigation(receipt, handled && receipt != null ? receipt.to : null);
+    }
+
+    void finishNavigation(Navigation receipt, Object selected) {
         if (receipt == null || navigation != receipt) return;
         navigation = null;
-        if (handled && receipt.matched) target = receipt.to;
+        if (selected != null && selected == receipt.matched) target = selected;
     }
 
     void finishRelease() {

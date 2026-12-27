@@ -42,7 +42,7 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
                  .replace("// CLASSIC_PACK_TIMING", timing)
                  .replace("// PLAYBACK_METHODS", "\n".join(method(playback, name) for name in
                           ("boolean usesL3Activities(", "boolean isForegroundPage(", "void activityFrame(",
-                           "private boolean pageReadyForIdle(", "private void presentPageFrame(",
+                           "private boolean recordFirstPageFrame(", "private void presentPageOutfitCue(",
                            "private boolean observesSystemNotices(", "void stopActivities("))))
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / "ClassicHomeReturnOrderProbe.java"

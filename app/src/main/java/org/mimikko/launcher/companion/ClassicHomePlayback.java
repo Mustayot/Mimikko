@@ -113,7 +113,8 @@ final class ClassicHomePlayback {
         network = power == null ? null : new ClassicNetworkInput(home.getContext());
         if (usesL3Activities()) performer.waitForIdleUntil(() -> idleFrameReady);
         else if (isForegroundPage() && shake != null) {
-            performer.waitForIdleUntil(this::pageReadyForIdle);
+            performer.waitForIdleUntil(() -> pageIdleWindow != null
+                    && pageIdleWindow.getAsBoolean() && pageOutfitCue == null);
         }
     }
 
@@ -144,20 +145,20 @@ final class ClassicHomePlayback {
         }
     }
 
-    private boolean pageReadyForIdle() {
-        return pageIdleWindow != null && pageIdleWindow.getAsBoolean() && pageOutfitCue == null;
+    private boolean recordFirstPageFrame(BooleanSupplier window, BooleanSupplier live) {
+        if (!live.getAsBoolean() || (pageIdleWindow != null && pageIdleWindow.getAsBoolean())) return false;
+        // The transparent admission swap is not a shown figure. Only this exact
+        // window's unmasked native update can release its initial idle.
+        pageIdleWindow = window;
+        return true;
     }
 
-    private void presentPageFrame(BooleanSupplier window, BooleanSupplier live) {
-        if (!live.getAsBoolean()) return;
-        // The admission frame can be transparent. Grant idle only to the
-        // window that owns this unmasked native update.
-        boolean first = pageIdleWindow == null || !pageIdleWindow.getAsBoolean();
-        if (first) pageIdleWindow = window;
+    private void presentPageOutfitCue(BooleanSupplier live) {
+        if (pageOutfitCue == null || !live.getAsBoolean()) return;
         Runnable cue = pageOutfitCue;
         pageOutfitCue = null;
-        if (cue != null) cue.run();
-        if ((first || cue != null) && live.getAsBoolean()) performer.refreshPresentation();
+        cue.run();
+        performer.refreshPresentation();
     }
 
     void setWorkspaceTouchObserved(boolean observed) { surface.setWorkspaceTouchObserved(observed); }
@@ -220,7 +221,10 @@ final class ClassicHomePlayback {
                 performer.refreshPresentation();
             }
         }
-        if (!ordinaryHome) presentPageFrame(window, live);
+        boolean initialPageWithoutCue = !ordinaryHome && recordFirstPageFrame(window, live)
+                && pageOutfitCue == null;
+        if (!ordinaryHome) presentPageOutfitCue(live);
+        if (initialPageWithoutCue) performer.refreshPresentation();
         shake.frame(live, performer::shake);
         if (network != null) {
             network.frame(() -> live.getAsBoolean() && observesSystemNotices(),

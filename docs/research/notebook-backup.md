@@ -39,10 +39,15 @@ recreation; a new attempt requires another user choice. The document is
 unencrypted and outside Mimikko's private shelf. No provider receives
 backup data merely by opening the picker.
 
-The existing lock revision and owner are checked before preparing bytes
-and again before any bytes reach the selected file, even if opening the
-provider blocked while a lock or owner changed. Provider I/O holds no
-Notebook monitor. A file failure does not delete or automatically retry the
+Android 15 [delivers pending Activity results before resume](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/app/ActivityThread.java#L5295-L5299).
+The picker round trip keeps one reviewed result in memory, without opening the
+file until the same attached, visible Notes page is resumed and focused.
+An ordinary cover, focus loss or owner detach retires active export before it
+can hand off any further chunks or show a late success. A later provider
+return cannot reuse that authority. Bytes from an already-issued write
+cannot be recalled. Provider I/O holds no Notebook monitor; the existing
+lock revision and output owner are rechecked before open, after a blocked
+return and at write boundaries. A file failure does not delete or retry the
 user-selected destination. Android may leave an empty or unfinished document;
 the checksum still rejects a partial copy. No legacy format, mixed-scope
 archive, implicit destination, new permission or retained grant is added.
@@ -102,8 +107,9 @@ grant with host doubles. The [owner probe](../../tests/analysis/run-notebook-bac
 checks import cancellation, result ownership, preview confirmation and no
 unfocused chooser launch. The [file-output probe](../../tests/analysis/run-notebook-document-output-probe.py)
 exercises the exact system-picker request, write grant and URI admission,
-current result, Cancel-before-dismiss, late locks/retired visits/provider
-failures, and a synthetic write of the reviewed bytes. The import's
+current result in either resume/focus order, Cancel-before-dismiss, late
+locks, focus/window/owner loss during provider open and active writes, stale
+success and a synthetic round trip of the reviewed bytes. The import's
 read-only controls remain separate and unchanged. No actual external
 provider or recipient was contacted. The existing hosted fixture does not
 cover Notes document picking; real Android Save/Open/Share, provider grants

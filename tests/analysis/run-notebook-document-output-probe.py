@@ -30,11 +30,26 @@ def main():
         output = source[source.index("final class NotebookBackupOutput"):]
         methods = "\n".join(method(flow, signature) for signature in (
             "private void openOutputDocument(", "boolean outputResult(", "private void choose(",
-        )).replace("android.view.View", "View")
+            "private <T> void performOwned(OwnedAction<T> operation, Consumer<T> success, int failure)",
+            "private <T> void performOwned(OwnedAction<T> operation, Consumer<T> success, int failure, boolean output)",
+            "private boolean ready(", "void resume(", "void pause(", "void focusChanged(",
+            "private void outputVisibilityChanged(", "private void outputDetached(", "private boolean liveOutput(",
+            "private void retireOutput(", "private void drainOutput(", "private void retire(",
+        ))
+        work = method(flow, "private static final class Work {").replace("private static", "static", 1)
+        receipt = method(flow, "private static final class OutputReceipt {").replace("private static", "static", 1)
+        hooks = (
+            ("notesBackup.resume();", "resume();"),
+            ("notesBackup.pause();", "pause();"),
+            ("notesBackup.focusChanged(hasFocus);", "focusChanged(focused);"),
+        )
+        resume, pause, focus = [call if owner in activity else "" for owner, call in hooks]
         planner = (PLANNER / "Planner.java").read_text()
         lock = method(planner, "synchronized void admitNotesDocument(").replace("java.io.IOException", "IOException")
         probe.write_text(template.replace("$OUTPUT", "static " + output).replace("$FLOW", methods)
-                         .replace("$LOCK_OWNER", lock))
+                         .replace("$LOCK_OWNER", lock).replace("$WORK", work)
+                         .replace("$RESUME_HOOK", resume).replace("$PAUSE_HOOK", pause)
+                         .replace("$FOCUS_HOOK", focus).replace("$RECEIPT", receipt))
         names = ("NotebookArchive", "Notebook", "NoteDocument", "TodoDocument", "Reminder",
                  "FolderIndex", "Roster", "Recurrence")
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", folder,

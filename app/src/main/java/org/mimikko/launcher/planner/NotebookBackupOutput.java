@@ -68,8 +68,8 @@ final class NotebookBackupOutput {
         try (OutputStream stream = new ParcelFileDescriptor.AutoCloseOutputStream(descriptor)) {
             // Resolution can block in a document provider. Do not let an old lock revision, or a
             // retired owner, disclose bytes when it returns. No provider call holds Planner's lock.
-            admission.verify();
             for (int offset = 0; offset < bytes.length; ) {
+                admission.verify();
                 cancel.throwIfCanceled();
                 int count = Math.min(8192, bytes.length - offset);
                 stream.write(bytes, offset, count);
@@ -77,6 +77,7 @@ final class NotebookBackupOutput {
             }
             cancel.throwIfCanceled();
         }
+        admission.verify();
     }
 
     private NotebookBackupOutput() { }

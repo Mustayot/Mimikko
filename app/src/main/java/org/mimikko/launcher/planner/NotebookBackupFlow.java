@@ -6,6 +6,9 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.CancellationSignal;
+import android.view.View;
+import android.view.ViewTreeObserver;
+import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -41,7 +44,10 @@ final class NotebookBackupFlow {
 
     private static final class Work {
         final CancellationSignal cancel = new CancellationSignal();
+        final boolean output;
         volatile boolean retired;
+
+        Work(boolean output) { this.output = output; }
 
         synchronized void retire() { retired = true; }
 
@@ -56,10 +62,21 @@ final class NotebookBackupFlow {
         }
     }
 
+    private static final class OutputReceipt {
+        final Planner.NotesExport offer;
+        final Uri destination;
+
+        OutputReceipt(Planner.NotesExport offer, Uri destination) {
+            this.offer = offer;
+            this.destination = destination;
+        }
+    }
+
     private interface Action<T> { T run(CancellationSignal cancel) throws Exception; }
     private interface OwnedAction<T> { T run(Work ticket) throws Exception; }
 
     private final Activity activity;
+    private final LinearLayout page;
     private final Planner planner;
     private final TextView status;
     private final LinearLayout saved;
@@ -69,10 +86,27 @@ final class NotebookBackupFlow {
     private Work work;
     private int pending;
     private Planner.NotesExport outputOffer;
-    private boolean closed;
+    private OutputReceipt outputReceipt;
+    private boolean resumed, outputInterrupted, closed;
+
+    private ViewTreeObserver outputWindow;
+    private final ViewTreeObserver.OnWindowVisibilityChangeListener outputVisibility =
+            this::outputVisibilityChanged;
+    private final View.OnAttachStateChangeListener outputAttachment =
+            new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View view) {
+                    watchOutputWindow();
+                    drainOutput();
+                }
+                @Override public void onViewDetachedFromWindow(View view) {
+                    unwatchOutputWindow();
+                    outputDetached();
+                }
+            };
 
     NotebookBackupFlow(Activity activity, LinearLayout view, Planner planner, boolean interrupted) {
         this.activity = activity;
+        page = view;
         this.planner = planner;
         files = new NotebookBackupFiles(activity.getNoBackupFilesDir());
         activity.setTitle(R.string.notes_backup_title);
@@ -94,6 +128,8 @@ final class NotebookBackupFlow {
         saved = new LinearLayout(activity);
         saved.setOrientation(LinearLayout.VERTICAL);
         view.addView(saved);
+        page.addOnAttachStateChangeListener(outputAttachment);
+        if (page.isAttachedToWindow()) watchOutputWindow();
         refresh(interrupted ? R.string.notes_backup_interrupted : 0);
     }
 
@@ -107,7 +143,7 @@ final class NotebookBackupFlow {
     }
 
     private boolean ready() {
-        return owns() && work == null && dialog == null && pending == 0;
+        return owns() && work == null && dialog == null && pending == 0 && outputReceipt == null;
     }
 
     private boolean owns() {
@@ -115,6 +151,72 @@ final class NotebookBackupFlow {
     }
 
     boolean inProgress() { return !ready(); }
+
+    void resume() {
+        resumed = true;
+        drainOutput();
+    }
+
+    void pause() {
+        boolean interruptedReturn = resumed;
+        resumed = false;
+        // The system picker itself pauses Notes before returning. An outstanding offer
+        // (or a result delivered before its first resume) is not an active worker.
+        retireOutput(interruptedReturn);
+    }
+
+    void focusChanged(boolean focused) {
+        if (focused) drainOutput();
+        else retireOutput(false);
+    }
+
+    private void outputVisibilityChanged(int visibility) {
+        if (visibility == View.VISIBLE) drainOutput();
+        else retireOutput(false);
+    }
+
+    private void watchOutputWindow() {
+        unwatchOutputWindow();
+        outputWindow = page.getViewTreeObserver();
+        outputWindow.addOnWindowVisibilityChangeListener(outputVisibility);
+    }
+
+    private void unwatchOutputWindow() {
+        if (outputWindow != null && outputWindow.isAlive()) {
+            outputWindow.removeOnWindowVisibilityChangeListener(outputVisibility);
+        }
+        outputWindow = null;
+    }
+
+    private void outputDetached() {
+        if (outputOffer != null) {
+            outputOffer = null;
+            pending = 0;
+            outputInterrupted = true;
+        }
+        retireOutput(true);
+    }
+
+    private boolean liveOutput() {
+        if (!resumed || !owns() || !page.isAttachedToWindow() || !page.isShown()
+                || page.getWindowVisibility() != View.VISIBLE || !activity.hasWindowFocus()) return false;
+        Window window = activity.getWindow();
+        return window != null && page.getRootView() == window.getDecorView();
+    }
+
+    private void retireOutput(boolean includeReceipt) {
+        boolean active = work != null && work.output;
+        boolean deferred = includeReceipt && outputReceipt != null;
+        if (!active && !deferred) return;
+        if (deferred) outputReceipt = null;
+        if (active) {
+            Work old = work;
+            work = null;
+            retire(old);
+        }
+        outputInterrupted = true;
+        if (owns()) controls();
+    }
 
     private void controls() {
         boolean enabled = ready();
@@ -266,19 +368,37 @@ final class NotebookBackupFlow {
             status.setText(R.string.notes_backup_output_invalid);
             return true;
         }
+        // Android can deliver Activity results before onResume. Keep only this
+        // reviewed result in memory until this exact page owns a focused window.
+        outputReceipt = new OutputReceipt(offer, destination);
+        controls();
+        drainOutput();
+        return true;
+    }
+
+    private void drainOutput() {
+        if (!liveOutput()) return;
+        if (outputInterrupted) {
+            outputInterrupted = false;
+            status.setText(R.string.notes_backup_interrupted);
+            controls();
+        }
+        if (work != null || dialog != null || pending != 0 || outputReceipt == null) return;
+        OutputReceipt result = outputReceipt;
+        outputReceipt = null;
         performOwned(ticket -> {
+            Planner.NotesExport offer = result.offer;
             planner.admitNotesDocument(offer, ticket::check);
             byte[] bytes = offer.archive.encode();
             try {
-                NotebookBackupOutput.write(activity.getContentResolver(), destination, bytes, ticket.cancel,
+                NotebookBackupOutput.write(activity.getContentResolver(), result.destination, bytes, ticket.cancel,
                         () -> planner.admitNotesDocument(offer, ticket::check));
             } finally {
                 Arrays.fill(bytes, (byte) 0);
             }
             return null;
         }, savedFile -> status.setText(R.string.notes_backup_output_saved),
-                R.string.notes_backup_output_failed);
-        return true;
+                R.string.notes_backup_output_failed, true);
     }
 
     void result(int request, int result, Intent receipt) {
@@ -363,7 +483,7 @@ final class NotebookBackupFlow {
         if (!owns() || dialog != choice || !choice.isShowing()) return;
         if (requireFocus) {
             if (choice.getWindow() == null) return;
-            android.view.View decor = choice.getWindow().getDecorView();
+            View decor = choice.getWindow().getDecorView();
             if (!decor.isAttachedToWindow() || !decor.hasWindowFocus()) return;
         }
         dialog = null;
@@ -377,8 +497,12 @@ final class NotebookBackupFlow {
     }
 
     private <T> void performOwned(OwnedAction<T> operation, Consumer<T> success, int failure) {
-        if (!ready()) return;
-        Work ticket = new Work();
+        performOwned(operation, success, failure, false);
+    }
+
+    private <T> void performOwned(OwnedAction<T> operation, Consumer<T> success, int failure, boolean output) {
+        if (!ready() || (output && !liveOutput())) return;
+        Work ticket = new Work(output);
         work = ticket;
         status.setText(R.string.notes_backup_busy);
         controls();
@@ -402,6 +526,10 @@ final class NotebookBackupFlow {
                 int message = error;
                 activity.runOnUiThread(() -> {
                     if (!owns() || work != ticket) return;
+                    if (ticket.output && !liveOutput()) {
+                        retireOutput(false);
+                        return;
+                    }
                     work = null;
                     controls();
                     if (done) status.setText(null);
@@ -420,16 +548,21 @@ final class NotebookBackupFlow {
         closed = true;
         pending = 0;
         outputOffer = null;
+        outputReceipt = null;
+        page.removeOnAttachStateChangeListener(outputAttachment);
+        unwatchOutputWindow();
         if (dialog != null) dialog.dismiss();
         Work retired = work;
         work = null;
-        if (retired != null) {
-            retired.retire();
-            try {
-                ABORT.execute(retired.cancel::cancel);
-            } catch (RejectedExecutionException busy) {
-                // Provider-side cancellation can be delayed; retired owners cannot publish results.
-            }
+        if (retired != null) retire(retired);
+    }
+
+    private void retire(Work ticket) {
+        ticket.retire();
+        try {
+            ABORT.execute(ticket.cancel::cancel);
+        } catch (RejectedExecutionException busy) {
+            // Even a delayed provider cancellation cannot restore this ticket's authority.
         }
     }
 }

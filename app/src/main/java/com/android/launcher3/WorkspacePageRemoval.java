@@ -13,6 +13,8 @@ import android.os.Looper;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.widget.Button;
 import android.widget.Toast;
 
 import com.android.launcher3.LauncherSettings.Favorites;
@@ -59,17 +61,35 @@ final class WorkspacePageRemoval {
             submit(screen, page, rows);
             return;
         }
-        prompt = new AlertDialog.Builder(home)
+        AlertDialog offered = new AlertDialog.Builder(home)
                 .setTitle(R.string.overview_remove_page_title)
                 .setMessage(R.string.overview_remove_page_confirm)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.overview_remove_page, (dialog, item) -> {
-                    if (prompt == dialog) submit(screen, page, rows);
-                }).create();
-        prompt.setOnDismissListener(dialog -> {
-            if (prompt == dialog) prompt = null;
+                .setPositiveButton(R.string.overview_remove_page, null)
+                .create();
+        prompt = offered;
+        offered.setOnDismissListener(dialog -> {
+            if (prompt == offered) prompt = null;
         });
-        prompt.show();
+        offered.show();
+        Button cancel = offered.getButton(AlertDialog.BUTTON_NEGATIVE);
+        Button confirm = offered.getButton(AlertDialog.BUTTON_POSITIVE);
+        // Do not leave confirmation behind AlertController's queued callback and dismissal.
+        // Both controls retire this exact prompt before returning from the current input.
+        cancel.setOnClickListener(view -> dismissOwnedPrompt(offered, view));
+        confirm.setOnClickListener(view -> {
+            if (dismissOwnedPrompt(offered, view)) submit(screen, page, rows);
+        });
+    }
+
+    private boolean dismissOwnedPrompt(AlertDialog offered, View control) {
+        Window window = offered.getWindow();
+        if (prompt != offered || !offered.isShowing() || window == null
+                || !control.isAttachedToWindow() || !control.isShown() || !control.hasWindowFocus()
+                || control.getRootView() != window.getDecorView()) return false;
+        prompt = null;
+        offered.dismiss();
+        return true;
     }
 
     void cancel() {

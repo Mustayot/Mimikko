@@ -285,7 +285,7 @@ slot ordering and persistence on the same matched profile.
 
 [verified, L3 static] The same layout in `res/layout/j6.xml` and `SlideBar.smali` lines 418–628, 647–1020 and 1035–1145 show the touch, drawing and measurement rules. Use the height of the # glyph plus the interval for each section, capped by available height. Style 1 means NONE in `SlideBar$ChosenStyle.smali`: no additional scrub background.
 
-[provisional] The maintained rail centers the weighted labels between the search and navigation insets. Scrubbing uses each laid-out label’s actual half-open bounds, excluding empty or unlaid labels and blank space. Dividing the whole strip would disagree with keyboard and accessible click targets when weighted layout rounds rows unevenly. A visible section changes color even without a press. Scrubbing bolds all labels until release, cancellation, loss of the owning pointer, catalog replacement or detachment. Preserve accessible child clicks, the launcher’s 32 dp gutter and theme colors when the page uses dark text. Those are not verified original geometry, typography or light-surface colors.
+[provisional] The maintained rail centers the weighted labels between the search and navigation insets. Scrubbing uses each laid-out label’s actual half-open bounds, excluding empty or unlaid labels and blank space. Dividing the whole strip would disagree with keyboard and accessible click targets when weighted layout rounds rows unevenly. A visible section changes color even without a press. Scrubbing bolds all labels until release, cancellation, loss of the owning pointer, catalog replacement or detachment. Preserve accessible child clicks and theme colors when the page uses dark text. The [native full-width follow-up](#p4-classic-rail-footprint) removes the 32 dp gutter for the actual P4 list, not the separate pickers. Typography and light-surface colors are not verified original values.
 
 [verified, host only] Seven DrawerLayout JVM tests and 19 private API-double assertions passed. With three labels, a synthetic 10 px glyph and 8 px interval in 420 usable pixels, the prior host stretched the strip to the entire column; the candidate used [183, 237). Also tested a cramped height, selection during a scrub, release without a second jump, pointer loss and replacement during a press. In an 89 px model of Android’s iterative weighted allocation, uniform division disagreed with 19 of 26 actual label centers. The corrected host matched accessible clicks at all 26 centers; JUnit covers exact edges, gaps and zero-height children. The double simulates weighted layout, not the Android layout engine. On both reference tracks and the candidate, compare actual text contrast and clipping, drag across bounds, search, rotation, accessibility and navigation insets. Android and pixel comparison NOT_RUN.
 
@@ -326,16 +326,32 @@ uses the 13sp `#` glyph bounds, an 8dp interval and 8dp right padding.
 The measured width includes the right padding; the draw code centers ink
 in that whole width. Default and visible-section ink are #ffc1c1c1 and white.
 
-[provisional] Only the qualified Classic P4 now releases the stock 32dp
-list reservation. Its measured, accessible index lies over the actual grid;
-bottom system insets apply to the host before centering, not to the letters.
-Existing labels, per-app input, search and fast-scroll control still own
-their state. The distinct hidden-app picker and standalone keep their
-previous layouts. The installed geometry, font baselines, individual icon
-bounds, RTL, gestures and full RGB still need a new L1 comparison.
-`python3 -B -m unittest discover -s tests/ci -p test_classic_drawer_overlay.py`
-exercises the production binding, dimensions, ordering and insets with host
-view doubles, including profile, unrelated-anchor and repeated-bind controls.
+[provisional] The ordinary P4 list now gets the same available width as
+qualified Classic. Both replace the stock 32 dp list reservation with the
+original short, physical-right overlay, centered beneath the actual search
+header and above the bottom navigation inset. Its wrapper does not own touch
+outside its measured rail and does not add an accessibility node. Existing
+section labels, native search and fast-scroll callbacks keep their owners.
+The ordinary drawer keeps readable theme ink; qualified Classic keeps white
+and gray. The separate placement rules, which can admit existing pinned
+apps in qualified Classic, stay gated exactly as before. A different
+layout/anchor and the Hidden Apps picker do not adopt the P4 overlay.
+No art, catalog data or preferences were added or changed.
+
+[verified, host] `python3 -B -m unittest discover -s tests/ci -p test_classic_drawer_overlay.py`
+reproduces the reserved-width rule in the previous ordinary drawer and
+exercises current and qualified Classic bounds, insets, tight size caps,
+sibling order, fallback anchors, repeated binding and the actual rail's
+scrub, release and cancel methods with view doubles. The changed Java
+and its section helper compile against Android API 35 with AAPT2-linked
+resources and verified native layout IDs.
+The existing [disposable folder journey](../../tools/verification/desktop_fixture.py)
+can reach the ordinary grid, but does not compare rail geometry or scrub.
+Installed Android touch routing, accessibility, RTL, font baselines,
+individual icon bounds, full RGB and fresh paired 2.7.6: **NOT_RUN**.
+On matched disposable profiles, scrub the short rail, then tap the same
+rightmost column above and below it; repeat with a short window, RTL,
+search, Add/Create and native dismissal.
 
 ### P4 localized Han sections
 

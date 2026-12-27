@@ -346,3 +346,29 @@ reload. Existing My Assistant and color sheet probes still pass. No Android
 layout, focus, accessibility, cover rendering, device swap, speech or paired
 selection persisted across official and candidate restarts was tested. The
 entry replay does not exercise this grid.
+
+## Read-only Color for one installed choice on Home
+
+**PROVISIONAL M122/#11/#33.** The donor
+[My Assistant presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java#L524)
+updates the committed color label but enables selection only if the current
+outfit has more than one color. The [profile Activity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L370)
+sets those independently. A different outfit or a different role's palette
+does not make the current outfit selectable.
+
+Ordinary Home or Services → My Assistant now reads Color from only its
+current admitted original look. A single installed color is still shown,
+but cannot open a palette or start a replacement of the already displayed
+model. The Home color receiver also refuses an empty or single-color
+list if reached through an old callback. The existing preparation status
+before admission, Outfit inspection, separate M128 flow, and explicit
+selection from a qualified multi-color list are unchanged. No artwork,
+media or catalog entries are added.
+
+The [actual picker and Home receiver host controls](../../tests/ci/test_classic_wardrobe_color.py)
+reproduced one replacement request for a lone installed color. They now
+check read-only row availability for that outfit, refusal at the receiver,
+preservation of existing status and other rows, and exact selected and
+alternate choices on a multi-color list. Stale ownership still cannot
+submit. Installed layouts, rendering/audio, and paired official 2.7.6 are
+**NOT_RUN**.

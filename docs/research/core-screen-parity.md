@@ -352,8 +352,8 @@ selected article. Back from detail returns to its originating tab or current
 search result list; Back from search returns to the current center tab.
 A running search is local and explicit, with no history, account, external
 route, background work, network access or new grants. The original feed,
-content, category set, web reader, share/rewards and exact styling remain
-unavailable. The separate Discover surface is unchanged.
+content, category set, web reader, vendor share payload, rewards and exact
+styling remain unavailable. The separate Discover surface is unchanged.
 
 [Verified, host] The former live Services tile failed the new launch control.
 The [P9 entry probe](../../tests/ci/test_my_assistant_entry.py) exercises the
@@ -364,6 +364,29 @@ explicit submission, fail-closed IDs, restored tab/search state and the
 same-task child/Back intent boundary. Since the scope links no original data,
 a missing local match does not imply a historic search result was absent.
 Android focus, Back/Recents, task transitions, keyboard and paired 2.7.6
+remain **NOT_RUN**.
+
+#### Share the local article from its detail (M246)
+
+[Verified, L3 static] [NewsDetailActivity.abY and its Share listener](../../reference/source/com/mimikko/mimikkoui/information_feature/function/news/NewsDetailActivity.java#L54)
+place a native Share action in the detail toolbar. It calls the original
+article page for its share payload. Neither the payload nor the historical
+article is recovered by the local reader.
+
+[Provisional] Open a particular article from the News Center or its search
+results, then press **Share text**. The detail opens Android's chooser for
+only its displayed offline title and article text, prefixed with the local
+edition label. No article URL, image, vendor share payload, recipient,
+reward or account information is offered. The app does not send to a
+destination. Center, search, invalid IDs and retired or covered detail
+views cannot offer text. Repeated presses before the chooser takes focus
+do not stack it. Cancel or an unavailable chooser leaves the same article;
+Back preserves the originating tab or search results.
+
+The [focused host test](../../tests/ci/test_local_news.py) opens both
+different local articles through the real center and search routes and
+checks the exact chooser text, denial/retry, stale/double presses and Back
+with Android doubles. Installed chooser behavior and paired official 2.7.6
 remain **NOT_RUN**.
 
 ### Customize the current Services page (M147)

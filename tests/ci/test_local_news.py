@@ -55,11 +55,16 @@ class LocalNewsTest(unittest.TestCase):
         self.assertEqual([item.get(NS + "id") for item in layout[-1]],
                          ["@+id/news_local_picks", "@+id/news_local_discover"])
         self.assertEqual(layout.find(".//EditText").get(NS + "imeOptions"), "actionSearch")
+        share = layout.find(f"./LinearLayout/Button[@{NS}id='@+id/news_local_share']")
+        self.assertIsNotNone(share)
+        self.assertEqual(share.get(NS + "visibility"), "gone")
+        self.assertEqual(share.get(NS + "text"), "@string/news_local_share")
         for locale in ("values", "values-zh-rCN"):
             values = ElementTree.parse(APP / "res" / locale / "local_news.xml").getroot()
             self.assertEqual({v.get("name") for v in values}, {
                 "news_local_picks", "news_local_discover", "news_local_search",
                 "news_local_search_hint", "news_local_source", "news_local_no_results", "news_local_unavailable",
+                "news_local_share", "news_local_offline_edition",
             })
         source = (SOURCE / "LocalNewsActivity.java").read_text(encoding="utf-8")
         self.assertNotRegex(source, r"android\.net|WebView|ACTION_VIEW|SharedPreferences|FLAG_ACTIVITY_(?:NEW|CLEAR)_TASK\)")

@@ -37,6 +37,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         void idle();
         void lip(String key, long start);
         void body(String key, int fadeIn, int fadeOut, long start);
+        default void restoreBody(String key, int in, int out, long start) { body(key, in, out, start); }
         // A backend without a blend queue must not replay an interrupted motion as current.
         default void fadingBody(String key, int in, int out, long start, long interrupted) {}
         default void look(boolean tracking, float px, float py, int width, int height) {}
@@ -261,8 +262,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         owner.stopActivities();
         if (workspaceWindow != null) workspaceWindow.accept(null);
         if (!ownsFailedScene(lost, expected, exact)) return false;
-        // Keep the UI-owned order timestamps; open() snapshots surviving body and mouth
-        // tracks only now. The replacement must publish a valid new unmasked pose.
+        // Keep the elapsed order clock and restore the last swapped body plus
+        // the next command. The replacement still needs a valid new unmasked pose.
         open(true);
         return true;
     }
@@ -286,7 +287,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public void resume(ClassicPerformer.Presentation presentation) {
         if (released) throw new IllegalStateException("Released surface");
-        if (target != presentation) contextRetried = false;
+        if (target != presentation) {
+            contextRetried = false;
+            motion.clear();
+        }
         target = presentation;
         open();
     }
@@ -633,6 +637,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         private ClassicGlWindow window;
         private GL10 gl;
         private Model model;
+        private Consumer<BooleanSupplier> bodyReceipt; // GL only, for the staged command of this exact scene.
+        private boolean masked;
         volatile ClassicShake.Tilt tilt;
         volatile LookPoint point; // Latest sample, no queued MOVE work surviving this window.
 
@@ -663,17 +669,39 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             ClassicFrame result = model.draw(w, h);
             // A transparent test swap keeps TextureView laid out normally without exposing the trial
             // frame before the exact selection has committed. Do not rely on alpha-zero View drawing.
-            if (holdPresentation) {
+            masked = holdPresentation;
+            if (masked) {
                 ClassicHeldFrame.mask(new HeldBuffer(gl), w, h, window.width(), window.height());
             }
             window.swap();
             return result;
         }
 
-        @Override public void idle() { model.idle(); }
+        @Override public void idle() {
+            bodyReceipt = null;
+            model.idle();
+        }
         @Override public void lip(String key, long start) { model.lip(key, start); }
         @Override public void body(String key, int in, int out, long start) {
             model.body(key, in, out, start);
+            bodyReceipt = null;
+        }
+
+        @Override public void stageBody(String key, int in, int out, long start,
+                Consumer<BooleanSupplier> receipt) {
+            body(key, in, out, start);
+            bodyReceipt = receipt;
+        }
+
+        @Override public void restoreBody(String key, int in, int out, long start) {
+            model.restoreBody(key, in, out, start);
+        }
+
+        @Override public void frameSwapped(BooleanSupplier live) {
+            if (masked) return;
+            Consumer<BooleanSupplier> receipt = bodyReceipt;
+            bodyReceipt = null;
+            if (receipt != null) receipt.accept(live);
         }
 
         @Override public void fadingBody(String key, int in, int out, long start, long interrupted) {
@@ -681,6 +709,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         }
 
         @Override public void close() {
+            bodyReceipt = null;
             try {
                 if (model != null) model.release();
             } finally {

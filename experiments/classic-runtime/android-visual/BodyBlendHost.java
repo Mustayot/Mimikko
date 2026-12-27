@@ -8,11 +8,14 @@ import jp.live2d.motion.d;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /** Synthetic curve values, real recovered motion queue and fade weights. No art or native window. */
 public final class BodyBlendHost implements ClassicRenderLoop.Scene {
     private final d bodies = new d();
     private final List<String> weights = new ArrayList<>();
+    private Consumer<BooleanSupplier> receipt;
 
     private final class Curve extends jp.live2d.motion.a {
         private final String key;
@@ -42,6 +45,10 @@ public final class BodyBlendHost implements ClassicRenderLoop.Scene {
         ClassicMotionStart.enqueue(bodies, new Curve(key, in, out), start);
     }
 
+    @Override public void stageBody(String key, int in, int out, long start, Consumer<BooleanSupplier> sampled) {
+        receipt = sampled;
+    }
+
     @Override public void fadingBody(String key, int in, int out, long start, long interrupted) {
         body(key, in, out, start);
         ClassicGles.fadeAt(bodies, interrupted);
@@ -64,6 +71,8 @@ public final class BodyBlendHost implements ClassicRenderLoop.Scene {
             // Uninterrupted donor: enqueue, then draw at the actual first sample.
             bodies.a(new Curve(key, in, out), false);
             bodies.b(null);
+            receipt.accept(() -> true);
+            receipt = null;
         } finally {
             bvl.aMr();
         }
@@ -72,11 +81,11 @@ public final class BodyBlendHost implements ClassicRenderLoop.Scene {
     public static void main(String[] args) {
         ClassicMotionState motion = new ClassicMotionState();
         BodyBlendHost live = new BodyBlendHost();
-        motion.body("idle", 50, 800, 100, 2000);
+        motion.body("idle", 50, 800, 100, 2000).accept(live);
         live.donorDraw("idle", 50, 800, 100);
-        motion.body("tap_face", 100, 50, 300, 2000);
+        motion.body("tap_face", 100, 50, 300, 2000).accept(live);
         live.donorDraw("tap_face", 100, 50, 300);
-        motion.body("shake", 250, 200, 350, 2000);
+        motion.body("shake", 250, 200, 350, 2000).accept(live);
         live.donorDraw("shake", 250, 200, 350);
         int mismatches = 0;
         int[] counts = new int[4];

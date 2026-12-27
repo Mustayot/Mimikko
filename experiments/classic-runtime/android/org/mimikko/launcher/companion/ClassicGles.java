@@ -321,6 +321,10 @@ final class ClassicGles implements ClassicSurface.Model {
         body.stage(loadMotion(key, fadeIn, fadeOut), start);
     }
 
+    @Override public void restoreBody(String key, int in, int out, long start) {
+        queue(body, key, in, out, start);
+    }
+
     @Override public void fadingBody(String key, int in, int out, long start, long interrupted) {
         // An already-running restoration tail belongs to the native blend queue,
         // not to the one next body command for this frame.

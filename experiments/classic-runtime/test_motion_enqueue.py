@@ -26,6 +26,9 @@ class MotionEnqueueTest(unittest.TestCase):
         begin = java.index("    @Override public void idle()")
         end = java.index("    @Override public void position", begin)
         commands = java[begin:end].replace("@Override public", "public")
+        surface = (ROOT / "app/src/main/java/org/mimikko/launcher/companion/ClassicSurface.java").read_text()
+        model = surface[surface.index("    interface Model {"):surface.index("    interface Factory ")]
+        scene = surface[surface.index("    private final class Scene implements "):surface.rindex("\n}")]
         with tempfile.TemporaryDirectory() as out:
             tmp = Path(out)
             paths = []
@@ -48,7 +51,8 @@ public class b {
 }""",
                 "bvi.java": """package def;
 public final class bvi { public static void n(String format, Object... args) {} }""",
-                "Probe.java": PROBE.replace("IMPORTS", "\n".join(imports)).replace("COMMANDS", commands),
+                "Probe.java": (PROBE.replace("IMPORTS", "\n".join(imports)).replace("COMMANDS", commands)
+                               .replace("EXACT_MODEL", model).replace("EXACT_SCENE", scene)),
                 "ClassicGles.java": """package org.mimikko.launcher.companion;
 class ClassicGles {
     static void fadeAt(jp.live2d.motion.d queue, long now) { Probe.fadeAt(queue, now); }
@@ -102,6 +106,7 @@ IMPORTS
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalTime;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -109,6 +114,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import jp.live2d.ALive2DModel;
 
 public final class Probe {
@@ -126,6 +132,7 @@ public final class Probe {
                 case "tap": data = "VISIBLE:coat=.9,.9,.9,.9,.9,.9,.9,.9\\nbody=.1,.2,.3,.4,.5,.6,.7,.8"; break;
                 case "line": data = "mouth=0,.25,.5,.75,.5,.25,0,0"; break;
                 case "unshown": data = "unshown=.9,.9,.9,.9,.9,.9,.9,.9"; break;
+                case "base": data = "base=0,0,1,1,1,1,1,1"; break;
                 case "indented":
                     return bytes("  \\t# hidden=1\\r\\n\\t$fps=10\\r\\n"
                             + " \\t$fadein:PARAM_EXACT=0\\r\\n"
@@ -427,7 +434,238 @@ public final class Probe {
         System.out.println("PASS: one received body per frame, actual staged queue and existing fades");
     }
 
+    // Real render loop and exact native Scene methods; only platform/GL pixels
+    // and the parameter sink are peers. The motion parser and queues are staged L3.
+    private static final class TextureRun {
+        static final class SurfaceTexture {}
+        static final class GL10 {}
+        static final class SystemClock {
+            static long time;
+            static long elapsedRealtime() { return time; }
+        }
+        static final class ClassicPack {}
+        static final class LookPoint { float x, y; }
+        static final class ClassicPositionInput {
+            static final class Pose { ClassicGaze.View view; LookPoint point; }
+            Pose pose() { throw new AssertionError("host has no placement input"); }
+        }
+        static final class ClassicShake {
+            static final class Tilt { float degrees(long now) { return 0; } }
+        }
+        static final class ClassicHeldFrame {
+            static void mask(HeldBuffer buffer, int w, int h, int bw, int bh) {}
+        }
+        static final class HeldBuffer { HeldBuffer(GL10 gl) {} }
+        ClassicPositionInput position;
+        final ClassicPack pack = new ClassicPack();
+        final ClassicMotionState motion = new ClassicMotionState();
+        final ArrayDeque<Runnable> work = new ArrayDeque<>();
+        final ArrayDeque<Runnable> frames = new ArrayDeque<>();
+        final ClassicRenderLoop loop = new ClassicRenderLoop(new ClassicRenderLoop.Queue() {
+            @Override public void post(Runnable task) { work.add(task); }
+            @Override public long nowMillis() { return SystemClock.time; }
+            @Override public void nextFrame(Runnable task, long delay) { frames.add(task); }
+        }, Runnable::run);
+        ClassicPerformer.Presentation target =
+                new ClassicPerformer.Presentation((owner, available) -> {});
+        Probe engine;
+        boolean holdPresentation;
+        boolean loseSwap;
+        Runnable beforeSwap;
+        int errors;
+        final SurfaceTexture surface = new SurfaceTexture();
+        interface Factory { Model create(); }
+        final Factory factory = () -> {
+            Probe renderer = new Probe();
+            engine = renderer;
+            return new Model() {
+                @Override public void load(GL10 gl, ClassicPack pack) {}
+                @Override public void idle() { renderer.idle(); }
+                @Override public void lip(String key, long at) { renderer.lip(key, at); }
+                @Override public void body(String key, int in, int out, long at) {
+                    renderer.body(key, in, out, at);
+                }
+                @Override public void restoreBody(String key, int in, int out, long at) {
+                    renderer.restoreBody(key, in, out, at);
+                }
+                @Override public void fadingBody(String key, int in, int out, long at, long interrupted) {
+                    renderer.fadingBody(key, in, out, at, interrupted);
+                }
+                @Override public ClassicFrame draw(int w, int h) {
+                    renderer.draw(SystemClock.time);
+                    return new ClassicFrame(new ClassicHitAreas(Collections.emptyList()), new float[16], w, h);
+                }
+                @Override public void release() { renderer.idle(); }
+            };
+        };
+        final class ClassicGlWindow {
+            GL10 open(SurfaceTexture exact) {
+                check(exact == surface, "opened an unexpected native window");
+                return new GL10();
+            }
+            int width() { return 100; }
+            int height() { return 160; }
+            void swap() {
+                if (beforeSwap != null) {
+                    Runnable transition = beforeSwap;
+                    beforeSwap = null;
+                    transition.run();
+                }
+                if (loseSwap) {
+                    loseSwap = false;
+                    throw new ClassicRenderLoop.ContextLost();
+                }
+            }
+            void close() {}
+        }
+        void flush() { while (!work.isEmpty()) work.remove().run(); }
+        void open(long at, boolean held) {
+            SystemClock.time = at;
+            holdPresentation = held;
+            loop.start(target, new Scene(surface, 100, 160), motion.restore(SystemClock::elapsedRealtime),
+                    current -> { if (current.getAsBoolean()) errors++; }, held);
+        }
+        void body(String key, long at) { loop.command(target, motion.body(key, 0, 400, at, 800)); }
+        void lip(String key, long at) { loop.command(target, motion.lip(key, at, 800)); }
+        void draw(long at) {
+            SystemClock.time = at;
+            flush();
+            for (int left = frames.size(); left > 0; left--) frames.remove().run();
+        }
+        EXACT_MODEL
+        EXACT_SCENE
+    }
+
+    private static TextureRun displayedBase() {
+        TextureRun run = new TextureRun();
+        run.open(1000, false);
+        run.flush();
+        run.body("base", 1000);
+        run.draw(1100);
+        // Keep this coordinate neutral on A's first sample so the fade weight
+        // is comparable to the rebuilt model's initial parameter baseline.
+        check(run.engine.model.writes == 1 && run.engine.model.get("base") == 0f,
+                "the initial body did not own the successful swap");
+        return run;
+    }
+
+    private static void winner(TextureRun run) {
+        run.body("tap", 1130);
+        run.lip("line", 1130);
+    }
+
+    private static void restoredSceneDoesNotResurrectAnUnshownBody() {
+        TextureRun live = displayedBase();
+        TextureRun replaced = displayedBase();
+        replaced.body("unshown", 1120);
+        for (TextureRun run : new TextureRun[]{live, replaced}) winner(run);
+        int liveBefore = live.engine.model.writes;
+        live.draw(1230);
+        replaced.flush();
+        // Same presentation, new TextureView scene before either command drew.
+        replaced.open(1230, false);
+        replaced.flush();
+        near(replaced.engine.model.get("unshown"), 0f, "actual replacement Scene replayed an unshown body");
+        near(replaced.engine.model.get("base"), live.engine.model.get("base"),
+                "unshown B prematurely interrupted sampled A at 1120 rather than C at 1130");
+        near(replaced.engine.model.get("body"), .2f, "replacement body kept the authored start");
+        near(replaced.engine.model.get("mouth"), .25f, "replacement mouth kept its independent time");
+        check(replaced.engine.model.writes == live.engine.model.writes - liveBefore,
+                "recreated queue did not match the genuinely sampled layers");
+    }
+
+    private static void receiptsRespectFailedRetiredAndAcceptedSwaps() {
+        TextureRun lost = displayedBase();
+        lost.body("unshown", 1120);
+        lost.loseSwap = true;
+        lost.draw(1125);
+        near(lost.engine.model.get("unshown"), .9f, "failure did not occur after B was sampled");
+        check(lost.errors == 1, "native swap seam did not fail exactly once");
+        winner(lost);
+        lost.open(1230, false);
+        lost.flush();
+        near(lost.engine.model.get("unshown"), 0f, "an unsuccessful framebuffer promoted a fading body");
+
+        TextureRun retry = displayedBase();
+        retry.body("unshown", 1120);
+        retry.loseSwap = true;
+        retry.draw(1125);
+        retry.open(1128, false);
+        retry.flush();
+        near(retry.engine.model.get("unshown"), .9f, "the still-current body did not retry the failed swap");
+        winner(retry);
+        retry.open(1230, false);
+        retry.flush();
+        check(retry.engine.model.get("unshown") > .7f, "successfully retried B did not fade behind C");
+
+        TextureRun retired = displayedBase();
+        retired.body("unshown", 1120);
+        retired.beforeSwap = () -> {
+            winner(retired);
+            retired.open(1230, false);
+        };
+        retired.draw(1125);
+        retired.flush();
+        near(retired.engine.model.get("unshown"), 0f, "a swap finishing after run replacement blessed B");
+        near(retired.engine.model.get("body"), .2f, "retired run rewrote the new body's timeline");
+
+        TextureRun overlapped = displayedBase();
+        overlapped.body("unshown", 1120);
+        overlapped.beforeSwap = () -> winner(overlapped);
+        overlapped.draw(1125);
+        overlapped.open(1230, false);
+        overlapped.flush();
+        check(overlapped.engine.model.get("unshown") > .7f,
+                "a successful B did not remain in the blend when C was submitted during swap");
+        near(overlapped.engine.model.get("body"), .2f, "receipt for B erased the pending successor C");
+
+        TextureRun held = displayedBase();
+        held.body("unshown", 1120);
+        held.open(1125, true);
+        held.flush();
+        winner(held); // Staged in the presentation history, not delivered to the held GL owner.
+        held.open(1230, false);
+        held.flush();
+        near(held.engine.model.get("unshown"), 0f, "the transparent trial became body history");
+
+        TextureRun accepted = displayedBase();
+        accepted.body("unshown", 1120);
+        accepted.open(1125, true);
+        accepted.flush();
+        accepted.holdPresentation = false;
+        check(accepted.loop.accept(accepted.target, () -> true), "held window could not accept");
+        accepted.flush();
+        winner(accepted);
+        accepted.open(1230, false);
+        accepted.flush();
+        check(accepted.engine.model.get("unshown") > .7f, "accepted unmasked B lost its legitimate fade");
+
+        TextureRun cleared = displayedBase();
+        cleared.body("unshown", 1120);
+        cleared.beforeSwap = () -> {
+            cleared.motion.clear();
+            cleared.target = new ClassicPerformer.Presentation((source, visible) -> {});
+            cleared.open(1230, false);
+        };
+        cleared.draw(1125);
+        cleared.flush();
+        check(cleared.engine.model.writes == 0, "a retired presentation repopulated its emptied history");
+
+        TextureRun cutoff = displayedBase();
+        cutoff.body("unshown", 1120);
+        cutoff.open(1125, false);
+        winner(cutoff); // Queued after replacement. Its command must not appear on the earlier swap.
+        cutoff.flush();
+        near(cutoff.engine.model.get("body"), 0f, "restore borrowed a later scene command");
+        near(cutoff.engine.model.get("unshown"), .9f, "the actual queued restore lost B before its frame");
+        cutoff.draw(1230);
+        near(cutoff.engine.model.get("body"), .2f, "queued successor C did not appear on its own frame");
+        System.out.println("PASS: actual scenes preserve witnessed bodies across resize, failure, retry and retirement");
+    }
+
     public static void main(String[] arguments) throws Exception {
+        restoredSceneDoesNotResurrectAnUnshownBody();
+        receiptsRespectFailedRetiredAndAcceptedSwaps();
         stagedBodyConsumesOnlyTheLastBeforeFrame();
         timedIdle(false, false);
         timedIdle(true, true);

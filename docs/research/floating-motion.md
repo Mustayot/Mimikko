@@ -89,10 +89,43 @@ official 2.7.6 remain NOT_RUN.
 
 The original [M150 insertion](../../archived/decoded/smali_classes3/def/axh.smali#L619-L680) requires an enabled provider; the inspected [L3 provider](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/float_ball/FloatBallProviderImpl.smali#L285-L291) returns false. Do not add a default M150 row. The candidate puts the recovered colors and an enable switch in the **separate Desktop tools** section. This is opt-in for the existing local control, not proof the original menu could be opened on any particular device.
 
-- One chosen color updates a preview of the actual Home control. The original preview rendered the proxy menu; those actions and original art are not supplied here. The candidate retains the 17 colors, 10/12 dp swatches and two backdrop colors, with 48 dp swatch targets and a text label for the control.
+- The [L3 activity](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/FloatBallSettingActivity.java#L64-L73)
+  and [provider](../../reference/source/com/mimikko/mimikkoui/float_ball/FloatBallProviderImpl.java#L83-L93)
+  mount `FloatMenuView(context, false)`, not the floating ball itself.
+  [FloatMenuView](../../reference/source/com/mimikko/mimikkoui/float_ball/menu/FloatMenuView.java#L94-L105)
+  sizes the centered menu from 70% of the shorter display side; both
+  [backdrop layers](../../reference/source/com/mimikko/mimikkoui/float_ball/menu/FloatMenuView.java#L142-L151)
+  use the opaque swatch via [bhs.c](../../archived/decoded/smali_classes3/def/bhs.smali#L583-L600)
+  and [DrawableCompat.setTintList](../../archived/decoded/smali_classes3/def/bhs.smali#L45-L69).
+  The SRC_IN tint keeps the source outline alpha `33` and gradient endpoint
+  alphas `cc` and `7f`; it does not darken the selected RGB.
+- The local Settings page shares the opted-in Home chooser's **menu layout**:
+  its supported Assistant, Voice and Memory tiles and existing app resources.
+  A different swatch recolors both Settings preview layers in place with the
+  original full RGB. The actual Home control and chooser read the same saved
+  swatch on return; the interactive menu deliberately keeps its existing
+  darker fill for caption contrast. The preview has no clickable or focusable
+  tile, selected mode, nested scroll or accessibility action. The Settings
+  page scrolls large captions, and narrow layouts retain a single column.
+  The 17 colors, 10/12 dp swatches, 48 dp targets, enabled bit and separate
+  actions opt-in stay independent. No original art, Screenshot tile,
+  memory sample, overlay permission or provider action is introduced.
 - Store the tint under its own Home-local preferences. It can change while disabled; reopening makes no write. Only an attached control observes it, without changing motion or position state. Enable uses the same existing FLOAT snapshot flag and changes just that bit in the current transaction; color and position are not exported. No overlay permission, process outside Home, screen capture, system settings action or global service is added.
 - [Isolated host] 8 JVM tests and 935 controls through the real settings activity, local appearance/preferences, unchanged workspace ownership methods, Home control and flag store with recording Android doubles and a temporary SQLite database. Six more controls in a second JVM verified persisted color, enable and unchanged position. The base local-tools limit was reproduced, including kept default M150 exclusion. Checked malformed color fallback, switch tap/thumb-state change, atomic preservation of the other flag bits, refusal/rollback after read, write and commit failures, OFF/ON/detach, and recoloring during the original settle animation. Synthetic preferences are not Android persistence.
 - [Verified, compile slice] The exact two localized resource files compiled and linked with the pinned AAPT2 against SDK 35 and the new presentation/appearance classes compiled against the official framework API. Full Android build, platform interaction, reboot/restore behavior and official Classic comparison are NOT_RUN for this slice. Classic replay covers M46 entry, not the floating settings or overlay.
+
+- [Verified, host and compile follow-up] The [M164/M266 fixture](../../tests/ci/test_floating_memory_proxy.py)
+  exercises exact Settings, menu and appearance classes. It reproduces the
+  previous text sample and the early preview that reused the active menu's
+  dimmed gradient (0/17 source fills). It verifies both source layers on all
+  17 Settings swatches and the unchanged active Home fills separately, plus
+  repeated/changed choices, sizes, inert preview, switches and persisted reopen. The affected Java and ordinary EN/zh
+  resources pass scoped API 35 and AAPT2 checks. Installed input, layout,
+  TalkBack and paired 2.7.6 are **NOT_RUN**. The existing Welcome and
+  companion fixtures do not reach this page. In a disposable Android
+  session, choose a swatch and confirm the full-color inert preview. Return
+  to the enabled Home control and hold to confirm the same selection with the
+  chooser's still-darkened fill; repeat at large text and after a cold reopen.
 
 ## Verification
 

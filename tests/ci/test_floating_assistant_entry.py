@@ -550,6 +550,23 @@ class FloatingAssistantEntryTest(unittest.TestCase):
             self.assertNotIn(A + attribute, attrs, str(path))
         self.assertIsNone(activities[0].find("intent-filter"))
 
+    def test_dedicated_page_requests_the_original_portrait_orientation(self):
+        original = ElementTree.parse(ROOT / "archived/decoded/AndroidManifest.xml").getroot()
+        donor = next(activity for activity in original.findall("./application/activity")
+                     if activity.attrib.get(A + "name") ==
+                     "com.mimikko.servant.function.servant.ServantPageActivity")
+        self.assertEqual(donor.attrib.get(A + "screenOrientation"), "portrait")
+        paths = [APP / "AndroidManifest.xml"]
+        if merged := os.environ.get("MIMIKKO_M266_MERGED_MANIFEST"):
+            paths.append(Path(merged))
+        for path in paths:
+            with self.subTest(manifest=str(path)):
+                self.assert_single_same_task_page(path)
+                attrs = self.page_manifest(path)[0].attrib
+                self.assertEqual(attrs.get(A + "screenOrientation"), "portrait")
+                for attribute in ("permission", "configChanges", "finishOnTaskLaunch"):
+                    self.assertNotIn(A + attribute, attrs, str(path))
+
     def test_page_is_single_top_in_the_same_task(self):
         self.assert_single_same_task_page(APP / "AndroidManifest.xml")
         merged = os.environ.get("MIMIKKO_M266_MERGED_MANIFEST")

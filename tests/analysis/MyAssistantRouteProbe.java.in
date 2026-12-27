@@ -1028,6 +1028,93 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 background return: " + (checks - before) + " assertions passed");
     }
 
+    private static void m128ReminderNavigation() {
+        int before = checks;
+        Context context = new Context();
+        View surface = new View();
+        MyAssistantWorkspaceEntry first = new MyAssistantWorkspaceEntry(context);
+        check(first.openForeground(surface, null, null), "unprepared M128 profile unavailable");
+        AlertDialog originalParent = AlertDialog.latest;
+        settingsRow(originalParent).performClick();
+        AlertDialog originalSettings = AlertDialog.latest;
+        originalSettings.content.<View>findViewById(R.id.my_assistant_random_notice).performClick();
+        AlertDialog originalReminders = AlertDialog.latest;
+        check(originalReminders != originalSettings && originalReminders.isShowing(),
+                "explicit M123 entry did not open M126");
+        CompoundButton oldDaily = originalReminders.content.findViewById(R.id.random_notice_daily);
+        check(oldDaily.isChecked(), "pinned daily default missing");
+        oldDaily.performClick();
+        int writes = context.prefs.writes;
+        check(writes == 1 && !oldDaily.isChecked(), "committed reminder change did not reach preferences");
+        originalReminders.deferDismiss = true;
+
+        MyAssistantWorkspaceEntry.ReturnPage bookmark = first.pauseForReturn();
+        check(bookmark != null && "REMINDERS".equals(bookmark.name()),
+                "M126 cover collapsed to " + bookmark);
+        check(!originalParent.isShowing() && !originalSettings.isShowing() && !originalReminders.isShowing()
+                && context.prefs.observers() == 0, "cover left an old dialog or preference observer");
+        oldDaily.performClick();
+        check(context.prefs.writes == writes, "retired M126 switch wrote on cover");
+
+        AlertDialog.delayNextFocus = true;
+        check(first.reopenForeground(surface, null, null, bookmark), "same visit could not restore M126");
+        AlertDialog waitingProfile = AlertDialog.latest;
+        check(waitingProfile.content.findViewById(R.id.my_assistant_profile_name) != null
+                && context.prefs.observers() == 0, "restored child before its M122 parent gained focus");
+        check(first.pauseForReturn() == bookmark, "second cover before profile focus lost M126");
+        waitingProfile.content.getViewTreeObserver().focus(true);
+        check(AlertDialog.latest == waitingProfile, "retired profile focus reopened descendants");
+
+        AlertDialog.delayNextFocus = true;
+        check(first.reopenForeground(surface, null, null, bookmark), "second M126 return refused");
+        AlertDialog intermediateProfile = AlertDialog.latest;
+        AlertDialog.delayNextFocus = true;
+        intermediateProfile.content.getViewTreeObserver().focus(true);
+        AlertDialog waitingSettings = AlertDialog.latest;
+        check(waitingSettings.content.findViewById(R.id.my_assistant_settings_body) != null
+                && !waitingSettings.content.hasWindowFocus(), "M126 was restored before its M123 parent focus");
+        check(first.pauseForReturn() == bookmark, "cover before Settings focus lost M126");
+        waitingSettings.content.getViewTreeObserver().focus(true);
+        check(AlertDialog.latest == waitingSettings && !waitingSettings.isShowing(),
+                "retired Settings focus reopened M126");
+
+        // Same-task configuration return hands only the enum to a fresh workspace owner.
+        MyAssistantWorkspaceEntry recreated = new MyAssistantWorkspaceEntry(context);
+        View currentSurface = new View();
+        currentSurface.focused = false;
+        check(!recreated.reopenForeground(currentSurface, null, null, bookmark),
+                "unfocused M128 surface restored its child");
+        currentSurface.focused = true;
+        AlertDialog.delayNextFocus = true;
+        check(recreated.reopenForeground(currentSurface, null, null, bookmark), "configuration M126 return refused");
+        AlertDialog liveProfile = AlertDialog.latest;
+        AlertDialog.delayNextFocus = true;
+        liveProfile.content.getViewTreeObserver().focus(true);
+        AlertDialog liveSettings = AlertDialog.latest;
+        liveSettings.content.getViewTreeObserver().focus(true);
+        AlertDialog liveReminders = AlertDialog.latest;
+        CompoundButton daily = liveReminders.content.findViewById(R.id.random_notice_daily);
+        check(liveReminders != liveSettings && liveReminders != originalReminders
+                && liveReminders.isShowing() && daily != null && !daily.isChecked()
+                && context.prefs.writes == writes, "restored M126 reused an owner, lost saved toggles or wrote");
+        liveSettings.content.getViewTreeObserver().focus(true);
+        originalReminders.deliverDismiss();
+        oldDaily.performClick();
+        check(AlertDialog.latest == liveReminders && liveReminders.isShowing() && context.prefs.writes == writes,
+                "duplicate focus or a retired M126 callback affected the new child");
+
+        liveReminders.deferDismiss = true;
+        liveReminders.content.<View>findViewById(R.id.my_assistant_screen_back).performClick();
+        check(!liveReminders.isShowing() && liveSettings.isShowing() && liveProfile.isShowing(),
+                "M126 Back should return to the same M123");
+        check(recreated.pauseForReturn() == MyAssistantWorkspaceEntry.ReturnPage.SETTINGS,
+                "already-dismissed M126 was restored by a cover before OnDismiss");
+        liveReminders.deliverDismiss();
+        check(context.prefs.writes == writes && context.prefs.observers() == 0,
+                "Back and cover kept an observer or wrote a preference");
+        System.out.println("Assistant M128 nested M126 return: " + (checks - before) + " assertions passed");
+    }
+
     private static android.widget.ScrollView settingsBody(AlertDialog dialog) {
         return dialog.content.findViewById(R.id.my_assistant_settings_body);
     }
@@ -1307,6 +1394,7 @@ public final class MyAssistantRouteProbe {
         foregroundOutfitEntry();
         foregroundColorEntry();
         m128BackgroundNavigation();
+        m128ReminderNavigation();
         restoredResetOwnership();
         m128SettingsViewport();
     }

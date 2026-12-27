@@ -1,0 +1,110 @@
+import java.util.EnumMap;
+
+class WallpaperDeckPositionProbe {
+    public static void main(String[] args) {
+        Owner activity = new Owner();
+        WallpaperDeckViewport weekly = activity.render(WallpaperSlots.Mode.WEEKLY);
+        weekly.layout(true, 320, 1008, false);
+        equal(0, weekly.getScrollX(), "first open at logical start");
+        weekly.scrollTo(624, 0); // A later day in the seven-card strip.
+        WallpaperDeckViewport canceledPick = activity.render(WallpaperSlots.Mode.WEEKLY);
+        WallpaperDeckViewport pendingRead = activity.render(WallpaperSlots.Mode.WEEKLY);
+        // Android can process both renders before it lays out either replacement.
+        canceledPick.layout(true, 320, 1008, false);
+        canceledPick.scrollTo(90, 0);
+        pendingRead.layout(true, 320, 1008, false);
+        equal(624, pendingRead.getScrollX(), "picker cancel and pending preview retain the far day");
+        WallpaperDeckViewport afterSave = activity.render(WallpaperSlots.Mode.WEEKLY);
+        afterSave.layout(true, 320, 1008, false);
+        equal(624, afterSave.getScrollX(), "successful save retains the far day");
+        WallpaperDeckViewport afterClear = activity.render(WallpaperSlots.Mode.WEEKLY);
+        afterClear.layout(true, 350, 1008, false);
+        equal(624, afterClear.getScrollX(), "clear preserves the same viewport after a width change");
+
+        WallpaperDeckViewport rotating = activity.render(WallpaperSlots.Mode.ROTATING);
+        rotating.layout(true, 320, 1008, true);
+        equal(688, rotating.getScrollX(), "unvisited RTL deck starts at its own logical start");
+        rotating.scrollTo(248, 0);
+        WallpaperDeckViewport rotatedRead = activity.render(WallpaperSlots.Mode.ROTATING);
+        rotatedRead.layout(true, 0, 0, true);
+        rotatedRead.layout(true, 350, 1008, true);
+        equal(218, rotatedRead.getScrollX(), "RTL update retains 440 pixels from logical start");
+        rotatedRead.scrollTo(100, 0);
+        rotatedRead.layout(true, 350, 1008, true);
+        equal(100, rotatedRead.getScrollX(), "subsequent layout does not undo a deliberate new scroll");
+
+        WallpaperDeckViewport weeklyAgain = activity.render(WallpaperSlots.Mode.WEEKLY);
+        weeklyAgain.layout(true, 420, 1008, false);
+        equal(588, weeklyAgain.getScrollX(), "weekly retains its own offset, clamped to new range");
+        WallpaperDeckViewport rotatingAgain = activity.render(WallpaperSlots.Mode.ROTATING);
+        rotatingAgain.layout(true, 350, 1008, true);
+        equal(100, rotatingAgain.getScrollX(), "weekly did not replace rotating position");
+
+        activity.settings = false;
+        activity.render(null);
+        activity.settings = true;
+        WallpaperDeckViewport fresh = activity.render(WallpaperSlots.Mode.ROTATING);
+        fresh.layout(true, 350, 1008, true);
+        equal(658, fresh.getScrollX(), "leaving Settings drops both display offsets");
+        System.out.println("10 M234 viewport controls passed");
+    }
+
+    private static void equal(int expected, int actual, String message) {
+        if (expected != actual) throw new AssertionError(message + ": " + actual + " != " + expected);
+    }
+
+    static final class WallpaperSlots {
+        enum Mode { OFF, WEEKLY, ROTATING }
+    }
+
+    static class Context {}
+    static class View {
+        static final int LAYOUT_DIRECTION_RTL = 1;
+        int width;
+        Object parent;
+        Object getParent() { return parent; }
+        int getWidth() { return width; }
+    }
+
+    static class HorizontalScrollView extends View {
+        final View child = new View();
+        private int physicalX;
+        private boolean rtl;
+        HorizontalScrollView(Context owner) {}
+        int getChildCount() { return 1; }
+        View getChildAt(int index) { return child; }
+        int getPaddingLeft() { return 0; }
+        int getPaddingRight() { return 0; }
+        int getScrollX() { return physicalX; }
+        int getLayoutDirection() { return rtl ? LAYOUT_DIRECTION_RTL : 0; }
+        void scrollTo(int x, int y) { physicalX = x; }
+        void layout(boolean changed, int width, int contentWidth, boolean rtl) {
+            this.width = width;
+            child.width = contentWidth;
+            this.rtl = rtl;
+            onLayout(changed, 0, 0, width, 250);
+        }
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {}
+    }
+
+    static final class Owner extends Context {
+        final Object list = new Object();
+        final EnumMap<WallpaperSlots.Mode, Integer> deckPositions = new EnumMap<>(WallpaperSlots.Mode.class);
+        WallpaperDeckViewport visibleDeck;
+        boolean settings = true;
+
+        WallpaperDeckViewport render(WallpaperSlots.Mode mode) {
+            WallpaperDeckViewport previous = visibleDeck;
+            retainDeckPosition();
+            if (previous != null) previous.parent = null;
+            if (mode == null) return null;
+            WallpaperDeckViewport fresh = mountDeckViewport(mode);
+            fresh.parent = list;
+            return fresh;
+        }
+
+$OWNER
+    }
+
+$VIEWPORT
+}

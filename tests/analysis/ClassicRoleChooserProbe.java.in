@@ -191,6 +191,9 @@ final class ClassicRoleChooserProbe {
     static class ClassicActionTiming { static class Band {} }
     static class ClassicHomePlayback { interface PreparedSurface {} }
     static class ClassicReadiness {
+        static Snapshot ready;
+        static Snapshot current() { return ready; }
+        static void failed(Snapshot snapshot) { throw new AssertionError("the admitted role failed"); }
         static final class Snapshot {
             private final ClassicWardrobe.Binding binding;
             Snapshot(ClassicWardrobe.Binding binding) { this.binding=binding; }
@@ -198,26 +201,30 @@ final class ClassicRoleChooserProbe {
         }
         static final class Trial {
             static boolean expired;
+            final Snapshot base;
             final Prepared prepared;
             boolean expired() { return expired; }
-            Trial(Prepared prepared) { this.prepared=prepared; }
+            Trial(Snapshot base, Prepared prepared) { this.base=base; this.prepared=prepared; }
             Prepared prepared() { return prepared; }
         }
         static final class Request {
+            final Snapshot base;
             final Consumer<Trial> accept;
             final Runnable abort;
             boolean cancelled;
-            Request(Consumer<Trial> accept, Runnable abort) { this.accept=accept; this.abort=abort; }
+            Request(Snapshot base, Consumer<Trial> accept, Runnable abort) {
+                this.base=base; this.accept=accept; this.abort=abort;
+            }
             void cancel() { cancelled=true; }
             void fail() { accept.accept(null); }
-            void succeed(Prepared value) { accept.accept(new Trial(value)); }
+            void succeed(Prepared value) { accept.accept(new Trial(base,value)); }
         }
         static Request last;
         static ClassicWardrobe.Voice requestedVoice;
         static boolean rejectNextSchedule;
         static Request switchRole(Snapshot base, ClassicWardrobe.Role role, Consumer<Trial> callback,
                 Runnable abort) {
-            Request request=last=new Request(callback, abort);
+            Request request=last=new Request(base, callback, abort);
             if (rejectNextSchedule) {
                 rejectNextSchedule=false;
                 abort.run();
@@ -228,7 +235,7 @@ final class ClassicRoleChooserProbe {
                 Runnable abort) {
             check(base.wardrobe().canUseVoice(voice), "unqualified request reached the worker peer");
             requestedVoice=voice;
-            Request request=last=new Request(callback, abort);
+            Request request=last=new Request(base, callback, abort);
             if (rejectNextSchedule) {
                 rejectNextSchedule=false;
                 abort.run();
@@ -292,7 +299,20 @@ final class ClassicRoleChooserProbe {
         return label.getText().toString();
     }
 
-    static final class ClassicWardrobeStatus { static final class Attempt {} }
+    static final class ClassicWardrobeStatus {
+        static final class Attempt {}
+        void markError() { throw new AssertionError("error reached admitted attachment"); }
+    }
+    static final class Playback {
+        static final class Session { boolean closed() { return false; } }
+        final Session session=new Session();
+        void refreshPresentation() {}
+    }
+    static final class Figure {
+        void setVisibility(int value) {}
+        void setActive(boolean value) {}
+    }
+    static final int VISIBLE=0;
     static final class Launcher {
         final long roleScreen;
         Launcher(long roleScreen) { this.roleScreen = roleScreen; }
@@ -300,9 +320,16 @@ final class ClassicRoleChooserProbe {
     }
     static class ClassicAttachment {
         ClassicReadiness.Snapshot snapshot;
-        boolean released;
+        ClassicReadiness.Trial trial;
+        final Playback playback=new Playback();
+        boolean released, resumed, voiceReplacement;
+        Runnable afterRelease=() -> {};
+        int pauses, resumes;
         ClassicAttachment(ClassicReadiness.Snapshot snapshot) { this.snapshot = snapshot; }
-        void release() { released = true; }
+        void release() { released = true; afterRelease.run(); }
+        void pause(boolean hidden) { resumed=false; pauses++; }
+        void resume() { resumed=true; resumes++; }
+        void resetTravel() {}
     }
     static final class HomeSwitch {
         final Context context = new Context();
@@ -311,8 +338,11 @@ final class ClassicRoleChooserProbe {
         AlertDialog wardrobeDialog, wardrobeStatusDialog;
         ClassicWardrobeStatus.Attempt manualPreparation;
         ClassicReadiness.Request wardrobeRequest;
-        ClassicAttachment candidate;
+        ClassicAttachment candidate, startup;
         Object wardrobeOwner;
+        boolean homeFocused=true, settled=true, qualified=true, active;
+        final Figure figure=new Figure();
+        final ClassicWardrobeStatus wardrobeStatus=new ClassicWardrobeStatus();
         VoiceHandoff voiceHandoff;
         long wardrobeDialogRevision;
         Owner wardrobeOrigin, wardrobeApplyOrigin;
@@ -343,9 +373,25 @@ final class ClassicRoleChooserProbe {
             launcher = new Launcher(roleScreen);
             base = new ClassicReadiness.Snapshot(binding);
             classic = new ClassicAttachment(base);
+            ClassicReadiness.ready=base;
         }
         Context getContext() { return context; }
-        boolean hasClassicWardrobe() { return !disposed && resumed; }
+        boolean hasClassicWardrobe() { return !disposed && resumed && qualified && classic.snapshot==ClassicReadiness.current(); }
+        boolean canPresentCharacter() { return !disposed && resumed && homeFocused && settled; }
+        void stopGeometryPreview() {}
+        void updateGeometryPreview() {}
+        void updateGeometryInput() {}
+        void suspendStartup() {}
+        void resumeStartup() {}
+        void stopFixture() {}
+        void cancelStartup() { throw new AssertionError("candidate failed as startup"); }
+        void refreshWardrobeStatus() {}
+        void detachClassic() { throw new AssertionError("candidate retired the admitted figure"); }
+        void prepareClassic() {}
+        void post(Runnable action) { action.run(); }
+        boolean travel(ClassicAttachment owner) { return false; }
+        boolean retainAcceptedSwipeFrame(ClassicAttachment owner) { return false; }
+        boolean canPresentFixture() { return false; }
         boolean ownsWardrobeDialog(DialogInterface shown) {
             return shown == wardrobeDialog && wardrobeDialog != null && wardrobeDialog.isShowing()
                     && hasClassicWardrobe() && (wardrobeOrigin == null || wardrobeOrigin.current());
@@ -361,7 +407,9 @@ final class ClassicRoleChooserProbe {
                 ClassicReadiness.Snapshot ignored, ClassicReadiness.Trial trial) {
             attached++;
             duringAttach.run();
-            return new ClassicAttachment(null);
+            ClassicAttachment result=new ClassicAttachment(null);
+            result.trial=trial;
+            return result;
         }
         void open() {
             wardrobeOrigin = new Origin();
@@ -483,6 +531,95 @@ final class ClassicRoleChooserProbe {
                 && old.source.tree.focusListeners.isEmpty() && disk.writes==0,
                 "closing the exact parent did not retire deferred voice ownership");
         System.out.println("M122 exact Home voice handoff and foreground feedback ownership passed");
+    }
+
+    static ClassicReadiness.Request handoffVoice(HomeSwitch home, ClassicWardrobe.Binding binding,
+            ClassicWardrobe.Voice voice) throws IOException {
+        HomeSwitch.Origin profile=home.openVoice();
+        home.wardrobeDialog.checkRow(1);
+        home.wardrobeDialog.positive.tap();
+        ClassicReadiness.Request pending=ClassicReadiness.last;
+        pending.succeed(binding.switchVoice(voice));
+        profile.source.focus(true);
+        check(!profile.current() && home.navigations==1 && home.attached==1
+                && home.candidate!=null && home.wardrobeRequest==pending,
+                "voice test did not reach the actual held Home handoff");
+        return pending;
+    }
+
+    static void homeVoiceFailureAfterHandoff() throws IOException {
+        ClassicVoiceProfile zh=new ClassicVoiceProfile("zh",1,"默认称呼");
+        ClassicVoiceProfile ja=new ClassicVoiceProfile("ja",1,"默认称呼");
+        ClassicWardrobe.Voice first=new ClassicWardrobe.Voice("zh","Chinese","Lv1",zh,role("same","Same",zh).wardrobe);
+        ClassicWardrobe.Voice next=new ClassicWardrobe.Voice("ja","Japanese","Lv1",ja,role("same","Same",ja).wardrobe);
+        Disk disk=new Disk();
+        ClassicWardrobe.Role role=new ClassicWardrobe.Role("Same",Arrays.asList(first,next));
+        ClassicWardrobe.Binding binding=new ClassicWardrobe.Roster(Collections.singletonList(role)).loadSelected(disk);
+        int coveredTimeout=-1, coveredAttachment=-1;
+        for (boolean attachment : new boolean[]{false,true}) {
+            for (boolean covered : new boolean[]{true,false}) {
+                HomeSwitch home=new HomeSwitch(binding);
+                ClassicReadiness.Request pending=handoffVoice(home,binding,next);
+                ClassicAttachment staged=home.candidate;
+                home.onPreDraw();
+                check(staged.resumed,"the exact held candidate should be live on eligible Home");
+                home.homeFocused=false;
+                home.stop(); // actual Home focus-loss body, not an Activity pause or profile retirement
+                check(home.candidate==staged && home.wardrobeRequest==pending && !pending.cancelled
+                        && !staged.resumed && staged.pauses==1,
+                        "focus-only cover must retain the same request and pause its output");
+                if (!covered) {
+                    home.homeFocused=true;
+                    home.onPreDraw();
+                    check(home.candidate==staged && staged.resumed && staged.resumes==2,
+                            "focus-only return must resume the same held Home candidate");
+                }
+                if (attachment) home.failAttachment(staged);
+                else pending.abort.run();
+                check(home.candidate==null && home.wardrobeRequest==null && staged.released && pending.cancelled
+                        && home.navigations==1 && disk.writes==0,
+                        "failed voice selection did not retire resources without another departure or a write");
+                pending.abort.run();
+                home.failAttachment(staged);
+                if (covered) {
+                    if (attachment) coveredAttachment=home.errors;
+                    else coveredTimeout=home.errors;
+                } else {
+                    check(home.errors==1,"current focused Home must report one failure, never a stale duplicate");
+                }
+            }
+        }
+        check(coveredTimeout==0 && coveredAttachment==0,
+                "covered Home emitted voice failure cues (timeout="+coveredTimeout+
+                ", attachment="+coveredAttachment+")");
+
+        HomeSwitch disqualified=new HomeSwitch(binding);
+        ClassicReadiness.Request stale=handoffVoice(disqualified,binding,next);
+        ClassicAttachment staleSurface=disqualified.candidate;
+        disqualified.qualified=false;
+        disqualified.failAttachment(staleSurface);
+        check(stale.cancelled && staleSurface.released && disqualified.errors==0,
+                "focused, but no longer qualified Home emitted a stale voice failure");
+        for (boolean attachment : new boolean[]{false,true}) {
+            HomeSwitch superseded=new HomeSwitch(binding);
+            ClassicReadiness.Request old=handoffVoice(superseded,binding,next);
+            ClassicAttachment oldSurface=superseded.candidate;
+            ClassicReadiness.Request[] later={null};
+            oldSurface.afterRelease=() -> {
+                superseded.openVoice();
+                superseded.wardrobeDialog.checkRow(1);
+                superseded.wardrobeDialog.positive.tap();
+                later[0]=ClassicReadiness.last;
+            };
+            if (attachment) superseded.failAttachment(oldSurface);
+            else old.abort.run();
+            superseded.failAttachment(oldSurface);
+            old.abort.run();
+            check(old.cancelled && oldSurface.released && later[0]!=null && !later[0].cancelled
+                    && superseded.wardrobeRequest==later[0] && superseded.errors==0 && disk.writes==0,
+                    "old failure reached a successor installed during cleanup");
+        }
+        System.out.println("M122 handed-off voice: focused/covered timeout and native failure, resumption and cleanup passed");
     }
 
     static void ownedRolePreparation(long roleScreen) throws IOException {
@@ -747,6 +884,7 @@ final class ClassicRoleChooserProbe {
         unavailableInactiveRecord();
         roleFailureFeedbackOwnership();
         ownedHomeVoiceHandoff();
+        homeVoiceFailureAfterHandoff();
         ownedRolePreparation(0L);
         ownedRolePreparation(1000L);
         Context ctx=new Context();

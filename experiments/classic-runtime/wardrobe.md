@@ -145,19 +145,22 @@ M128's pending selector or recreate a download. An asynchronous success
 now waits for the exact originating M122 window to regain focus before
 allowing the existing held-frame return to Home. Closing that profile or
 timing out retires the pending callback; failure before departure is shown
-only to the still-focused originating picker or profile. A completed load
-cannot close a covered profile, navigate on behalf of a replacement, or
-write the selection. The same live held-frame gate is still needed for
-the actual write. Returning to Home for that gate is an existing local
-adaptation, not the donor's confirmed-choice navigation.
+only to the still-focused originating picker or profile. After departure
+the same held candidate can resume on Home focus return, but its timeout
+or attachment failure cleans up silently if Home is covered or no longer
+eligible. A completed load cannot close a covered profile, navigate on
+behalf of a replacement, or write the selection. The same live held-frame
+gate is still needed for the actual write. Returning to Home for that gate
+is an existing local adaptation, not the donor's confirmed-choice navigation.
 
 The [focused host probe](../../tests/ci/test_classic_role_chooser.py) runs
 the actual Home and native picker methods with Android-window and worker
 peers. The previous code prematurely closed M122 while it lacked focus.
 The probe covers both focus/dismiss callback orders, timeout, canceled
 parent, a stale attachment error while a newer request is active and
-failure feedback while covered. Installed Android focus/touch, actual
-voice/output, and paired official 2.7.6 are **NOT_RUN**.
+post-handoff focus loss/return, timeout, attachment failure and successor
+ownership. Installed Android focus/touch, actual voice/output, and paired
+official 2.7.6 are **NOT_RUN**.
 
 The optional source provides a [VoicePackage](../../app/src/main/java/org/mimikko/launcher/companion/ClassicExport.java)
 per independently pinned profile, with an opaque stable ID, display labels

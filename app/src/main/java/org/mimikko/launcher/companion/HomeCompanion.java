@@ -216,6 +216,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private final class ClassicAttachment {
         ClassicReadiness.Snapshot snapshot;
         ClassicReadiness.Trial trial;
+        boolean voiceReplacement;
         ClassicHomePlayback playback;
         boolean resumed;
         Runnable startupTimeout;
@@ -850,13 +851,21 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         VoiceHandoff voiceVisit = voice == null ? null : new VoiceHandoff(owner, base, origin, picker);
         voiceHandoff = voiceVisit;
         boolean[] handedOff = {false};
-        // A covered/retired picker cannot report, even if only its Android dismissal is queued.
-        BooleanSupplier reportsFailure = () -> wardrobeOwner == owner
-                && (handedOff[0] || (voiceVisit != null ? voiceVisit.canReport()
-                : waiting == null || (origin != null && origin == wardrobeOrigin
-                && workspace.getCurrentPage() == wardrobeOriginPage
-                && hasClassicWardrobe() && classic.snapshot == base
-                && ownsWardrobeDialog(waiting) && waiting.canLeaveForApply())));
+        // Before departure, feedback belongs to the exact chooser/profile, not to Home.
+        BooleanSupplier reportsFailure = () -> {
+            if (wardrobeOwner != owner) return false;
+            if (handedOff[0]) return voiceVisit == null || (candidate != null && canReportHomeVoiceFailure(base));
+            return voiceVisit != null ? voiceVisit.canReport()
+                    : waiting == null || (origin != null && origin == wardrobeOrigin
+                    && workspace.getCurrentPage() == wardrobeOriginPage
+                    && hasClassicWardrobe() && classic.snapshot == base
+                    && ownsWardrobeDialog(waiting) && waiting.canLeaveForApply());
+        };
+        Runnable showFailure = () -> {
+            // Release can reenter the UI; do not publish a retired voice's cue over a successor.
+            if (voiceVisit == null || !handedOff[0]
+                    || (wardrobeOwner == null && canReportHomeVoiceFailure(base))) wardrobeFailed();
+        };
         java.util.function.Consumer<ClassicReadiness.Trial> install = trial -> {
             if (wardrobeOwner != owner) return;
             if (voiceVisit != null) {
@@ -882,6 +891,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                     cancelWardrobe();
                     return;
                 }
+                staged.voiceReplacement = voiceVisit != null;
                 candidate = staged;
                 // A native modal above Home prevents the candidate's first-frame admission.
                 // Only an admitted staged result can close its exact My Assistant parent.
@@ -900,7 +910,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 if (wardrobeOwner != owner) return;
                 boolean report = reportsFailure.getAsBoolean();
                 rolePreparationFailed(waiting);
-                if (report) wardrobeFailed();
+                if (report) showFailure.run();
             }
         };
         java.util.function.Consumer<ClassicReadiness.Trial> accept = trial -> {
@@ -914,7 +924,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             if (trial == null) {
                 boolean report = reportsFailure.getAsBoolean();
                 rolePreparationFailed(waiting);
-                if (report) wardrobeFailed();
+                if (report) showFailure.run();
             } else if (voiceVisit == null) {
                 install.accept(trial);
             } else {
@@ -926,7 +936,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             boolean report = reportsFailure.getAsBoolean();
             rolePreparationFailed(waiting);
             invalidate();
-            if (report) wardrobeFailed();
+            if (report) showFailure.run();
         };
         ClassicReadiness.Request began;
         if (voice != null) began = ClassicReadiness.switchVoice(base, voice, accept, abort);
@@ -1110,6 +1120,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         invalidate();
     }
 
+    private boolean canReportHomeVoiceFailure(ClassicReadiness.Snapshot base) {
+        return base != null && hasClassicWardrobe() && classic.snapshot == base && canPresentCharacter();
+    }
+
     private void failAttachment(ClassicAttachment owner) {
         if (disposed || !owns(owner)) return;
         if (owner == startup) {
@@ -1121,9 +1135,12 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             refreshWardrobeStatus();
             invalidate();
         } else if (owner == candidate) {
+            ClassicReadiness.Snapshot base = owner.trial == null ? null : owner.trial.base;
+            boolean reportVoice = owner.voiceReplacement && canReportHomeVoiceFailure(base);
             cancelWardrobe();
             invalidate();
-            wardrobeFailed();
+            if (!owner.voiceReplacement || (reportVoice && wardrobeOwner == null
+                    && canReportHomeVoiceFailure(base))) wardrobeFailed();
         } else {
             cancelWardrobe();
             if (owner.snapshot == ClassicReadiness.current()) {

@@ -99,12 +99,16 @@ class ClassicRoleChooserTest(unittest.TestCase):
             home = (SOURCE / "HomeCompanion.java").read_text(encoding="utf-8")
             switch = "\n".join(method(home, f) for f in (
                 "private void openAssistants(", "private boolean openVoices(", "private void showWardrobeDialog(",
-                "private boolean startSelection(", "private void cancelWardrobe(", "public void closeAppearance("))
+                "private boolean startSelection(", "private void cancelWardrobe(", "public void closeAppearance(",
+                "private boolean owns(ClassicAttachment", "private void failAttachment(",
+                "private void stop()", "public boolean onPreDraw("))
             marker = "private boolean startSelection(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option,"
             first = home.index(marker)
             later = home.find(marker, first + len(marker))
             if later >= 0:
                 switch += "\n" + method(home[later:], marker)
+            if "private boolean canReportHomeVoiceFailure(" in home:
+                switch += "\n" + method(home, "private boolean canReportHomeVoiceFailure(")
             if "private final class VoiceHandoff " in home:
                 switch += "\n" + method(home, "private final class VoiceHandoff ")
                 switch += "\n" + method(home, "private void clearVoiceHandoff(")

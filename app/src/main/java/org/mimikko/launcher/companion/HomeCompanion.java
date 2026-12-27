@@ -56,6 +56,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private Owner wardrobeApplyOrigin;
     private VoiceHandoff voiceHandoff;
     private int wardrobeOriginPage;
+    private long foregroundOriginEpoch;
     private long wardrobeDialogRevision;
     private boolean resumed;
     private boolean active;
@@ -448,11 +449,17 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         return originalHomeOwner() ? admittedOriginalAttachment() : null;
     }
 
+    long foregroundOriginEpoch() { return foregroundOriginEpoch; }
+
     boolean canPrepareHiddenForegroundRole() {
-        // The desktop switch only suppresses its own viewport. An explicit
-        // M128 visit may prepare the reviewed selection without a Home scene.
-        return originalHomeOwner() && classic == null && !showCharacter()
-                && ClassicReadiness.hasOriginalSource();
+        return resumed && retainsHiddenForegroundOrigin(foregroundOriginEpoch);
+    }
+
+    boolean retainsHiddenForegroundOrigin(long epoch) {
+        // M128 takes focus and pauses Home, but cannot inherit a retired attachment.
+        return epoch == foregroundOriginEpoch && !disposed && isAttachedToWindow()
+                && !(BuildConfig.COMPANION_FIXTURE && settings.getBoolean(OMIT, false))
+                && classic == null && !showCharacter() && ClassicReadiness.hasOriginalSource();
     }
 
     /** Service/assistant entry point. Keep the caller's unavailable state when no catalog qualifies. */
@@ -1478,6 +1485,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     @Override
     protected void onDetachedFromWindow() {
+        foregroundOriginEpoch++;
         wardrobeDialogRevision++;
         wardrobeOrigin = null;
         cancelStartup();

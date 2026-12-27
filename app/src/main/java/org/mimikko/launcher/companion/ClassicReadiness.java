@@ -92,6 +92,16 @@ public final class ClassicReadiness {
         return Process.STATE.prepare(() -> ClassicRuntime.load(app), callback);
     }
 
+    /** Private M128 read: use the pinned loader/worker without publishing to Home or Guide. */
+    static Request prepareForeground(Context context, Callback callback) {
+        Context app = context.getApplicationContext();
+        return prepareForeground(Process.WORK, Process.UI::post, () -> ClassicRuntime.load(app), callback);
+    }
+
+    static Request prepareForeground(Executor worker, Executor ui, Loader loader, Callback callback) {
+        return new State(worker, ui).prepare(loader, callback);
+    }
+
     static void failed(Snapshot snapshot) { Process.STATE.failed(snapshot); }
 
     static Request select(Snapshot expected, ClassicWardrobe.Choice choice, Consumer<Trial> callback,

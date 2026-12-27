@@ -174,6 +174,30 @@ public final class FloatingAssistantPageProbe {
         other.onDestroy();
     }
 
+    private static void keepTheExplicitConfigurationGrant() {
+        ClassicForeground.retainedGrant = new Object();
+        ServantProxyActivity original = fresh(7, null, null);
+        Object originalGrant = ClassicForeground.retainedGrant;
+        Object retained = end(original, true);
+        check(retained != null, "role-only Activity did not retain its configuration capability");
+        ClassicForeground.retainedGrant = null;
+        ServantProxyActivity rebound = fresh(7, retained, null);
+        check(ClassicForeground.launchGrant == originalGrant,
+                "same task replacement did not receive its real one-use capability");
+        end(rebound, false);
+
+        ServantProxyActivity replay = fresh(7, retained, null);
+        check(ClassicForeground.launchGrant == null, "a consumed marker could be replayed");
+        end(replay, false);
+
+        ClassicForeground.retainedGrant = new Object();
+        Object wrongTask = end(fresh(7, null, null), true);
+        ClassicForeground.retainedGrant = null;
+        ServantProxyActivity unrelated = fresh(8, wrongTask, null);
+        check(ClassicForeground.launchGrant == null, "nonconfiguration replacement crossed tasks");
+        end(unrelated, false);
+    }
+
     private static ServantProxyActivity fresh(int task, Object retained, Bundle saved) {
         ServantProxyActivity page = new ServantProxyActivity();
         page.taskId = task;
@@ -390,6 +414,7 @@ public final class FloatingAssistantPageProbe {
         assistantReturn();
         configurationReturn(MyAssistantWorkspaceEntry.ReturnPage.SETTINGS);
         configurationReturn(MyAssistantWorkspaceEntry.ReturnPage.REMINDERS);
+        keepTheExplicitConfigurationGrant();
         System.out.println("page, lifecycle, return and offline controls passed");
     }
 }

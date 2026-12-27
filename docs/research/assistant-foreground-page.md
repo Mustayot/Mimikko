@@ -68,25 +68,37 @@ qualified M128 binding uses its own type-1 view, following
 [ServantPageActivity.onCreate and onStart](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java)
 rather than temporarily showing the desktop character.
 
-The attached, resumed and actually focused M128 window requests the existing
-prepared selection through the shared worker. Focus loss, detach, stop and
-destruction cancel only its ticket. A late result cannot attach a retired page.
-A ten-second preparation deadline is separate from the existing first-window
-deadline. Missing, stale or unreviewed input keeps the ordinary unavailable
-stage; an explicit new visit can retry. Only the current type-1 held frame
-exposes the cold-start role and its profile/actions. Home display, saved
-appearance and both placement slots are unchanged by entry. The standard build
-still has no provider. An absent token, debug omission or unproved visible
-Home does not open this route. This is a local lifecycle adaptation, not the
-donor service or a claim that supplier timing matches.
+On first focus, the attached and resumed M128 page must find the exact
+originating Home view still attached in the same task and generation. Home
+can be paused and unfocused; that is expected while M128 takes foreground.
+An unbound, detached or replaced origin cannot start the read. A duplicate
+launch from that same Home keeps the pending token. Later Activity replacement
+requires the one-use, same-task object delivered through Android's
+nonconfiguration handoff; a saved Intent or Bundle is not sufficient.
+
+The page uses the same pinned provider, serial worker and cancelable load
+machinery as Home, but with a separate per-request readiness state. Neither
+a returned package nor a successful page frame publishes Home or Guide
+readiness. An independently authorized Home/Guide readiness change retires
+an obsolete page-local result rather than transferring its authority.
+Focus loss, detach, stop and destruction cancel only the page's outstanding
+ticket. A ten-second preparation deadline is distinct from the first-window
+deadline. Missing, stale or unreviewed input leaves the unavailable stage;
+an explicit new visit can retry. The current type-1 held frame unlocks the
+drawing, input and read-only profile of the locally opened role, not shared
+role, voice or wardrobe changes. Entry writes neither selection nor placement.
+The standard build still has no provider. Debug omission and an unproved
+visible Home do not open this route. This is a local lifecycle adaptation,
+not the donor service or a claim about original timing.
 
 The [host driver](../../tests/ci/test_classic_foreground_page.py) composes the
-real Home offer and dedicated owner with controllable worker/frame boundaries.
-It covers existing warm reuse, no-Home-frame cold entry, focus-only cover,
-recreation, expiration even when its callback queues late, non-original input,
-missed first render, and independent return without attaching a desktop view
-or saving a selection. Installed Android display/audio and official 2.7.6
-parity are **NOT_RUN**.
+real Home offer, dedicated owner and startup state methods with controllable
+worker/frame boundaries. It covers a retired or rebound Home, valid focus
+handoff, stale or cross-task restore, exact retained configuration ownership,
+focus-only cover before Android delivers its callback, a completion at
+timeout, a successful isolated render and subsequent independent global
+readiness. Installed Android display/audio and official 2.7.6 parity are
+**NOT_RUN**.
 
 ## My Assistant profile and Settings return
 
@@ -101,7 +113,7 @@ An absent, revoked, replaced or hidden source cannot supply labels. The
 projection does not prepare a source or expose unqualified changes.
 Home's wardrobe and tint controls are unchanged.
 
-With a proved window and another qualified roster role, **Current assistant**
+With the already globally qualified role, a proved window and another qualified roster role, **Current assistant**
 opens the same M124 status chooser used from Home. Only an enabled action in
 that chooser's own focused window stages the exact role. Its My Assistant
 parent remains open during load. Successful staging can dismiss only that

@@ -219,6 +219,32 @@ paired official 2.7.6 remain **NOT_RUN**.
 
 [Verified, isolated] [Run the native page probe](../../tests/analysis/run-fixed-folder-page-probe.py) with the unmodified pinned Launcher3 source root. The stock method was red on fixed geometry. The applied methods exercise 0/1/4/8/9/10 rows, narrow three-column/two-row profile input, RTL hit-to-rank and a partially filled page, a temporary tenth-slot reservation and cancel cleanup, cross-page rank reorder and simulated bind/reopen without writes. The probe calls the real page reservation and placement methods with synthetic container/view/writer doubles; it does not run the platform drag controller, Android Activity, or disk persistence. Android and paired official 2.7.6 **NOT_RUN**. Compare a sparse folder and the ninth/tenth transition on a matched short display, including IME/rename, accessibility, canceled drag, child launch and cold reopen; verify three rows fit without clipping.
 
+### First open of a multi-page folder (P3.folder.page)
+
+[Verified, L3 static] [Folder.animateOpen](../../reference/source/com/android/launcher3/folder/Folder.java#L570-L592)
+centers the title when a second page first exists, with opposite sign in RTL, and prepares
+the dots. Completing the open returns the title over 633 ms while the dots enter in sequence.
+The original stores the one-time option on native open completion unless this is a drag;
+that path uses its existing later drop receipt. This is distinct from the spacing, shape,
+and opacity of the folder itself.
+
+[Provisional] The same native Classic footer owns that intro for one opening of the
+current, attached, visible folder. Canceling before completion, closing, detaching, or
+rebinding no longer consumes another folder's option or suppresses a future first visible
+intro. Once native opening completes, the existing flag and timing still apply; retiring
+that footer cancels only its title and entry-dot animations. Normal page indicator motion,
+native drag/drop writes, ranks and the ordinary legacy intro are unchanged. Retired dot
+callbacks cannot paint into or clear a successor's count and radius samples.
+
+[Verified, host] The [folder footer probe](../../tests/analysis/run-folder-footer-owner-probe.py)
+drives the exact native footer and dot callbacks. The predecessor spent one intro on Cancel,
+wrote the rebound folder, and painted into a new dot animation. Scoped controls cover all
+three, an attached successor, a covered/unattached owner, normal and RTL entry, and the
+existing drag/single-page/legacy choices. The existing device fixture creates only a
+two-app folder. Installed multi-page Android behavior and paired official 2.7.6 are
+**NOT_RUN**; use at least ten isolated fixture apps and compare Back during open, quick
+reopen, successful first entry, the next open, and page scrubbing during/after the reveal.
+
 ### Centered open folder and Home underlay (P3.folder.scene)
 
 [Verified, L3 static] [Folder.qh](../../archived/decoded/smali/com/android/launcher3/folder/Folder.smali#L1585-L1757) centers the measured folder using the full device-profile width and height while retaining the source icon center as the animation origin. [Opening](../../archived/decoded/smali/com/android/launcher3/folder/Folder.smali#L3059-L3088) enters the dedicated `NORMAL_REALLY_HIDDEN` workspace state. Its [transition classification](../../reference/source/com/android/launcher3/be.java#L29-L46) and [rendering branch](../../reference/source/com/android/launcher3/bi.java#L125-L228) hide ordinary shortcut/widget contents, and [the existing workspace alpha fan-out](../../reference/source/com/android/launcher3/Workspace.java#L1175-L1189) also covers the dock and workspace page indicator. [Close](../../reference/source/com/android/launcher3/folder/Folder.java#L611-L695) restores the ordinary workspace unless spring-loaded drag owns the transition. The [pinned upstream Folder](https://android.googlesource.com/platform/packages/apps/Launcher3/+/51722a312d590cd591ae53a87dcf13c113e8407d/src/com/android/launcher3/folder/Folder.java) instead anchors near the icon and leaves ordinary Home contents visible. Its similarly named normal-hidden state belongs to the drawer, not the folder.

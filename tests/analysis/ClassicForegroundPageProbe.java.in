@@ -1,3 +1,4 @@
+import java.lang.ref.WeakReference;
 import java.time.LocalTime;
 import java.util.*;
 import java.util.function.*;
@@ -66,6 +67,10 @@ final class ClassicForegroundPageProbe {
         ClassicForeground visit;
         Fixture() {
             ClassicReadiness.pending = null;
+            ClassicReadiness.initial = null;
+            ClassicReadiness.loadRequests = 0;
+            SystemClock.elapsed = 50_000;
+            ClassicReadiness.configured = false;
             ClassicReadiness.lastColor = null;
             ClassicReadiness.lastOutfit = null;
             ClassicReadiness.lastVoice = null;
@@ -290,6 +295,198 @@ final class ClassicForegroundPageProbe {
         refused.home.focus = true;
         ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
         check(ClassicForeground.offer(refused.home) == null, "obsolete binding granted a role");
+    }
+
+    private static Fixture coldHidden() {
+        Fixture f = new Fixture();
+        f.ready.settings.show = false;
+        f.page.preferences.show = false;
+        f.ready.classic = null;
+        ClassicReadiness.current = new ClassicReadiness.Snapshot(null);
+        ClassicReadiness.configured = true;
+        return f;
+    }
+
+    private static void coldHiddenPage() {
+        Fixture f = coldHidden();
+        f.open(true);
+        check(f.token != null, "cold hidden Home could not offer an independent type-1 preparation");
+        check(f.token.equals(ClassicForeground.offer(f.home)),
+                "a duplicate launch from the same focused Home retired the first cold grant");
+        f.visit.start();
+        f.visit.resume();
+        f.visit.focus(true);
+        check(ClassicReadiness.loadRequests == 0, "callback-only focus opened the installed variant");
+        f.page.focus = true;
+        f.visit.onPreDraw();
+        f.visit.onPreDraw();
+        ClassicReadiness.InitialLoad load = ClassicReadiness.initial;
+        check(load != null && ClassicReadiness.loadRequests == 1 && f.binding.calls == 0,
+                "the exact focused visit did not start one shared preparation");
+        check(f.visit.profileEntry().currentProfile() == null && f.visit.positionResetAction() == null,
+                "an unprepared role escaped into the profile");
+        // Even before Android sends its focus-loss callback the result cannot use covered focus.
+        f.page.focus = false;
+        load.deliver(f.binding);
+        check(f.binding.calls == 0 && ClassicReadiness.writes == 0,
+                "covered preparation attached or saved a role");
+        f.visit.focus(false);
+        f.present();
+        ClassicReadiness.InitialLoad replacement = ClassicReadiness.initial;
+        check(replacement != null && replacement != load && ClassicReadiness.loadRequests == 2,
+                "focused return could not finish independent entry");
+        load.deliverLate(new ClassicReadiness.Snapshot(new Binding()));
+        check(f.binding.calls == 0, "retired callback replaced the active preparation");
+        replacement.deliver(f.binding);
+        ClassicHomePlayback page = ClassicHomePlayback.last;
+        check(f.binding.calls == 1 && f.fallback.visibility == View.VISIBLE && !page.view.accessible()
+                && f.visit.profileEntry().currentProfile() == null
+                && !f.visit.profileEntry().offersAppearanceActions(ClassicWardrobeEntry.Row.OUTFIT)
+                && f.visit.positionResetAction() == null && ClassicReadiness.writes == 0,
+                "qualified bytes alone promoted the cold role");
+        page.presented.accept(() -> false);
+        check(f.fallback.visibility == View.VISIBLE && f.visit.profileEntry().currentProfile() == null,
+                "stale first frame promoted the cold role");
+        page.presented.accept(() -> true);
+        check(f.fallback.visibility == View.GONE && page.view.accessible()
+                && f.visit.profileEntry().currentProfile() != null && !f.ready.hasClassicWardrobe()
+                && ClassicReadiness.writes == 0,
+                "valid type-1 frame did not admit the role without Home or a write");
+        f.cover();
+        check(page.surface.released == 1 && f.visit.profileEntry().currentProfile() == null,
+                "Activity cover retained the cold page ownership");
+        f.present();
+        check(f.binding.calls == 2 && ClassicReadiness.loadRequests == 2
+                && f.fallback.visibility == View.VISIBLE, "same role was reloaded or rendered proof-free on return");
+        f.done();
+    }
+
+    private static void independentPageBoundaries() {
+        Fixture f = coldHidden();
+        f.ready.settings.show = true;
+        check(ClassicForeground.offer(f.home) == null, "unproved visible Home gained a new provider path");
+        f.ready.settings.show = false;
+        f.ready.settings.omit = true;
+        check(ClassicForeground.offer(f.home) == null, "debug omission could open a provider");
+        f.ready.settings.omit = false;
+        f.ready.resumed = false;
+        check(ClassicForeground.offer(f.home) == null, "paused Home issued a preparation token");
+        f.ready.resumed = true;
+        f.ready.attached = false;
+        check(ClassicForeground.offer(f.home) == null, "detached Home issued a preparation token");
+        f.ready.attached = true;
+        f.home.focus = false;
+        check(ClassicForeground.offer(f.home) == null, "covered Home issued a preparation token");
+        f.home.focus = true;
+        f.home.finishing = true;
+        check(ClassicForeground.offer(f.home) == null, "finishing Home issued a preparation token");
+        f.home.finishing = false;
+        String first = ClassicForeground.offer(f.home);
+        Activity successorHome = new Activity();
+        HomeCompanion successor = new HomeCompanion();
+        successor.settings.show = false;
+        successorHome.widget = successor;
+        successorHome.focus = true;
+        String second = ClassicForeground.offer(successorHome);
+        check(second != null && !second.equals(first), "different Home reused an unproved capability");
+        f.token = first;
+        f.visit = new ClassicForeground(f.page,f.mount,f.fallback,f.token);
+        f.present();
+        check(ClassicReadiness.loadRequests == 0, "superseded unpublished launch obtained a worker");
+        f.done();
+        ClassicForeground.revoke(second);
+        f.open(false); f.present();
+        check(ClassicReadiness.loadRequests == 0, "foreign token started preparation");
+        f.done();
+
+        Fixture cancelled = coldHidden();
+        cancelled.open(true); cancelled.present();
+        ClassicReadiness.InitialLoad abandoned = ClassicReadiness.initial;
+        Runnable expired = cancelled.mount.deadlines.get(0);
+        cancelled.visit.focus(false);
+        check(abandoned.cancelled && cancelled.mount.deadlines.isEmpty(),
+                "focus loss did not cancel only its pending ticket/deadline");
+        cancelled.present();
+        ClassicReadiness.InitialLoad live = ClassicReadiness.initial;
+        expired.run();
+        abandoned.deliverLate(new ClassicReadiness.Snapshot(cancelled.binding));
+        check(!live.cancelled && cancelled.binding.calls == 0, "retired timeout or load stole the replacement");
+        cancelled.visit.destroy();
+        live.deliverLate(new ClassicReadiness.Snapshot(cancelled.binding));
+        check(live.cancelled && cancelled.binding.calls == 0 && ClassicReadiness.writes == 0,
+                "destroyed visit attached the late result");
+        ClassicForeground.revoke(cancelled.token);
+
+        Fixture replaced = coldHidden();
+        replaced.open(true); replaced.present();
+        ClassicReadiness.InitialLoad old = ClassicReadiness.initial;
+        // Android may recreate the page record while an earlier completion is queued.
+        replaced.visit.destroy();
+        ClassicForeground recreated = new ClassicForeground(replaced.page,replaced.mount,
+                replaced.fallback,replaced.token);
+        recreated.start(); recreated.resume(); recreated.focus(true);
+        ClassicReadiness.InitialLoad newer = ClassicReadiness.initial;
+        old.deliverLate(new ClassicReadiness.Snapshot(replaced.binding));
+        check(old.cancelled && !newer.cancelled && replaced.binding.calls == 0,
+                "retired Activity completion escaped its owner");
+        newer.deliver(freshNonOriginal());
+        recreated.onPreDraw();
+        check(replaced.binding.calls == 0 && ClassicReadiness.loadRequests == 2
+                && replaced.fallback.visibility == View.VISIBLE,
+                "ordinary non-original preparation mounted or spun retries");
+        recreated.destroy();
+        ClassicForeground.revoke(replaced.token);
+
+        Fixture timedOut = coldHidden();
+        timedOut.open(true); timedOut.present();
+        ClassicReadiness.InitialLoad tardy = ClassicReadiness.initial;
+        timedOut.mount.expire();
+        timedOut.visit.onPreDraw();
+        tardy.deliverLate(new ClassicReadiness.Snapshot(timedOut.binding));
+        check(tardy.cancelled && timedOut.binding.calls == 0 && ClassicReadiness.loadRequests == 1
+                && timedOut.fallback.visibility == View.VISIBLE && ClassicReadiness.writes == 0,
+                "prepare deadline allowed a late attachment or automatic repeat");
+        timedOut.done();
+
+        Fixture jammedUi = coldHidden();
+        jammedUi.open(true); jammedUi.present();
+        ClassicReadiness.InitialLoad atDeadline = ClassicReadiness.initial;
+        SystemClock.elapsed += ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS;
+        // The worker callback can arrive ahead of an overdue UI timeout runnable.
+        atDeadline.deliver(jammedUi.binding);
+        check(jammedUi.binding.calls == 0 && jammedUi.mount.deadlines.isEmpty()
+                && jammedUi.fallback.visibility == View.VISIBLE,
+                "an overdue callback beat the elapsed deadline");
+        jammedUi.done();
+
+        Fixture lostFrame = coldHidden();
+        lostFrame.open(true); lostFrame.present();
+        ClassicReadiness.initial.deliver(lostFrame.binding);
+        ClassicHomePlayback liveWindow = ClassicHomePlayback.last;
+        lostFrame.visit.focus(false);
+        liveWindow.presented.accept(() -> true);
+        check(lostFrame.visit.profileEntry().currentProfile() == null
+                && lostFrame.fallback.visibility == View.VISIBLE && lostFrame.mount.children.isEmpty(),
+                "unproven prepared data leaked after the held window lost focus");
+        lostFrame.present();
+        ClassicHomePlayback redraw = ClassicHomePlayback.last;
+        redraw.presented.accept(() -> true);
+        check(redraw != liveWindow && ClassicReadiness.loadRequests == 1 && ClassicReadiness.writes == 0
+                && lostFrame.visit.profileEntry().currentProfile() != null,
+                "real replacement frame could not admit the same prepared role");
+        lostFrame.done();
+    }
+
+    private static ClassicReadiness.Prepared freshNonOriginal() {
+        return new ClassicReadiness.Prepared() {
+            public ClassicHomePlayback.PreparedSurface createPage(Activity owner, Consumer<BooleanSupplier> failed) {
+                throw new AssertionError("a fixture-like binding reached native role creation");
+            }
+            public boolean l3Activities() { return true; }
+            public String appearance() { return "not qualified"; }
+            public VoiceProfile voiceProfile() { return Binding.VOICE; }
+            public List<ClassicActionTiming.Band> schedule() { return Collections.emptyList(); }
+        };
     }
 
     private static void profileProjection() {
@@ -926,6 +1123,8 @@ final class ClassicForegroundPageProbe {
     public static void main(String... args) {
         placement();
         desktopHideKeepsDedicatedEntry();
+        coldHiddenPage();
+        independentPageBoundaries();
         lifecycle();
         nighttimeChildReturn();
         invalidAndDeadline();
@@ -960,6 +1159,7 @@ class Activity {
     boolean isDestroyed() { return destroyed; }
     String getString(int id) { return "user message"; }
 }
+class SystemClock { static long elapsed; static long elapsedRealtime() { return elapsed; } }
 class BuildConfig { static final boolean DEBUG=true; static final boolean COMPANION_FIXTURE = true; }
 class HomeCompanion extends View {
     static final String OMIT="omit";
@@ -1046,6 +1246,25 @@ class FrameLayout extends View {
 class ClassicReadiness {
     static Snapshot current;
     static Snapshot current(){ return current; }
+    static boolean configured;
+    static int loadRequests;
+    static InitialLoad initial;
+    static boolean hasOriginalSource() { return configured; }
+    static final class InitialLoad implements Request {
+        final Consumer<Snapshot> callback;
+        boolean cancelled;
+        InitialLoad(Consumer<Snapshot> callback) { this.callback = callback; }
+        void deliver(Prepared prepared) {
+            if (!cancelled) deliverLate(current = new Snapshot(prepared));
+        }
+        void deliverLate(Snapshot result) { callback.accept(result); }
+        public void cancel() { cancelled = true; }
+    }
+    static Request prepare(Activity activity, Consumer<Snapshot> callback) {
+        if (!configured) throw new AssertionError("unconfigured provider touched");
+        loadRequests++;
+        return initial = new InitialLoad(callback);
+    }
     static Trial pending;
     static int writes, outfitReads;
     static boolean refuseWrite, rejectRoleDeadline;
@@ -1119,6 +1338,7 @@ class ClassicReadiness {
     static class Snapshot {
         final Prepared prepared;
         Snapshot(Prepared p){prepared=p;}
+        boolean isPreparedOriginal() { return wardrobe() != null; }
         ClassicWardrobe.Binding wardrobe() {
             return prepared instanceof ClassicWardrobe.Binding ? (ClassicWardrobe.Binding) prepared : null;
         }

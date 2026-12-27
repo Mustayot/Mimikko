@@ -448,6 +448,13 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         return originalHomeOwner() ? admittedOriginalAttachment() : null;
     }
 
+    boolean canPrepareHiddenForegroundRole() {
+        // The desktop switch only suppresses its own viewport. An explicit
+        // M128 visit may prepare the reviewed selection without a Home scene.
+        return originalHomeOwner() && classic == null && !showCharacter()
+                && ClassicReadiness.hasOriginalSource();
+    }
+
     /** Service/assistant entry point. Keep the caller's unavailable state when no catalog qualifies. */
     public boolean openClassicWardrobe() {
         if (!hasClassicWardrobe() || wardrobeRequest != null) return false;

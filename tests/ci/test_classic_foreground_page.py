@@ -19,7 +19,8 @@ class ClassicForegroundPageTest(unittest.TestCase):
         self.assertIn("if (!configured()) return null;", ordinary)
         foreground = (COM / "ClassicForeground.java").read_text(encoding="utf-8")
         self.assertIn("binding.createPage(activity", foreground)
-        self.assertNotIn("ClassicReadiness.prepare", foreground)
+        self.assertNotIn("ClassicRuntime.load", foreground)
+        self.assertNotIn("binding.create(activity", foreground)
         self.assertNotIn("ClassicReadiness.failed", foreground)
         adapter = ROOT / "experiments/classic-runtime/android/org/mimikko/launcher/companion/ClassicGles.java"
         adapter_code = adapter.read_text(encoding="utf-8")
@@ -29,6 +30,20 @@ class ClassicForegroundPageTest(unittest.TestCase):
         self.assertIn("new ClassicGles(foreground, witnessedTap, page)", adapter_code)
         compile_script = ROOT / "experiments/classic-runtime/android-visual/compile.sh"
         self.assertIn('"$prod/ClassicPagePlacement.java"', compile_script.read_text(encoding="utf-8"))
+
+    def test_original_foreground_constructs_its_own_type_one_view(self):
+        reference = ROOT / "reference/source"
+        page = (reference / "com/mimikko/servant/function/servant/ServantPageActivity.java").read_text()
+        creation = method(page, "protected void onCreate(")
+        self.assertIn("this.dhH = new bkz(this);", creation)
+        self.assertIn("this.dhH.jI(1);", creation)
+        self.assertIn(".addView(ayr, -1, -1);", creation)
+        self.assertIn("this.dhI.run();", method(page, "protected void onStart()"))
+        desktop = (reference / "def/ServantViewProxy.java").read_text()
+        self.assertIn("getBoolean(bep.cNO, true)", method(desktop, "private boolean eC("))
+        refresh = method(desktop, "public void refresh()")
+        self.assertIn("this.ctw.setVisibility(4);", refresh)
+        self.assertIn("onPause();", refresh)
 
     def test_original_profile_separates_outfit_inspection_and_color_change(self):
         donor = ROOT / "reference/source/com/mimikko/servant/function/myservant/b.java"
@@ -78,7 +93,8 @@ class ClassicForegroundPageTest(unittest.TestCase):
         methods = []
         for signature in ("private boolean canPrepareClassic()", "private boolean originalHomeOwner()",
                           "private ClassicReadiness.Snapshot admittedOriginalAttachment()",
-                          "public boolean hasClassicWardrobe()", "ClassicReadiness.Snapshot presentedForegroundRole()"):
+                          "public boolean hasClassicWardrobe()", "ClassicReadiness.Snapshot presentedForegroundRole()",
+                          "boolean canPrepareHiddenForegroundRole()"):
             if signature not in home:
                 continue
             start = home.index(signature)

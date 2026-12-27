@@ -175,6 +175,39 @@ body queue samples match the uninterrupted donor in layer order and weights.
 Original curves, Android rendered pixels and aurally checked playback, and paired
 official 2.7.6 are **NOT_RUN**.
 
+### Keep only the next body before a frame
+
+**PROVISIONAL #11 / C1–C9.** The donor
+[Live2dManager](../../reference/source/com/mimikko/live2d/view/a.java)
+writes one next-order slot in its update callback. Its graphics frame
+consumes that slot once before updating the model. When two eligible
+body commands arrive between draws, the superseded body never enters
+the donor's motion blend queue.
+
+The maintained GLES owner now retains one next body until its next
+ordinary pose update. It still validates each supplied track, anchors
+the next body at its original order elapsed time and preserves the
+original fade of already-running bodies. A superseded, never-drawn
+body does not create a blend layer or start that fade early within
+this renderer lifetime. Explicit idle/release clears the pending body.
+Across a replacement of the same presentation, only a successful
+unmasked swap from the current graphics run updates the body history.
+The rebuild restores the last confirmed body and live fading tails
+into the native queue before staging the latest eligible pending body.
+An unsuccessful swap can leave the same body pending for the retry;
+it cannot turn it into a previous layer. Frame acceptance, retirement
+and restoration preserve their existing graphics gates. Lip, audio,
+admission and the existing restoration deadlines are unchanged.
+
+The staged [motion test](test_motion_enqueue.py) found a nonzero 0.7681981
+write from a superseded synthetic body both during the old live update
+and during the later, independently reproduced surface rebuild. It now
+compares the actual Scene and Cubism queues across those paths, including
+unchanged earlier fade weights, failed/successful swaps, held acceptance,
+retirement and a later pending order. The 851 existing uninterrupted and
+recreated fade samples still agree. These are host motion samples, not
+installed Android drawing, original media or paired 2.7.6 (**NOT_RUN**).
+
 ## Original MTN text rows
 
 **PROVISIONAL #11, body and lip.** The original Cubism 2

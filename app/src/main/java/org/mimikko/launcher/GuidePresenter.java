@@ -33,6 +33,7 @@ final class GuidePresenter {
     private boolean pickerPending;
     private boolean pickerReturned;
     private boolean disposed;
+    private boolean saving;
     private long finishAt;
 
     GuidePresenter(Calendar today, String initialName) {
@@ -140,13 +141,25 @@ final class GuidePresenter {
     }
 
     boolean finish(long now, Profile profile) {
-        if (disposed || page != Page.LAST || now < finishAt) return false;
-        disposed = true;
+        if (disposed || saving || page != Page.LAST || now < finishAt) return false;
         String date = String.format(java.util.Locale.ROOT, "%04d年%02d月%02d日",
                 birthday.get(Calendar.YEAR), birthday.get(Calendar.MONTH) + 1,
                 birthday.get(Calendar.DAY_OF_MONTH));
-        profile.save(name, career, date);
-        return true;
+        saving = true;
+        try {
+            profile.save(name, career, date);
+            disposed = true;
+            return true;
+        } finally {
+            saving = false;
+        }
+    }
+
+    void retryConfirmation() {
+        if (!disposed && !saving && page == Page.LAST) {
+            page = Page.CONFIRM;
+            finishAt = 0;
+        }
     }
 
     // Only this owner may finish its timer. If Android recreates it before the profile

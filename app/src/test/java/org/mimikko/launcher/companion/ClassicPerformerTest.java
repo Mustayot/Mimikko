@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import org.junit.Test;
 
@@ -18,6 +19,7 @@ import org.junit.Test;
 public final class ClassicPerformerTest {
     private final Clock clock = new Clock();
     private final ClassicMotionState motion = new ClassicMotionState();
+    private Consumer<ClassicRenderLoop.Scene> pendingBody;
     private final List<String> calls = new ArrayList<>();
     private final ClassicHitAreas frame = new ClassicHitAreas(Collections.singletonList(
             ClassicHitAreas.Region.fromVertices(ClassicHitAreas.TAP, "tap_face",
@@ -251,6 +253,20 @@ public final class ClassicPerformerTest {
     @Test public void visibleTapInterruptedByShakeKeepsBothBodiesButOnlyLatestVoiceAndLip() {
         resumeVisible();
         assertTrue(performer.hit(screen, ClassicHitAreas.TAP, 1, 2));
+        pendingBody.accept(new ClassicRenderLoop.Scene() {
+            @Override public void open() {}
+            @Override public void close() {}
+            @Override public void idle() { fail(); }
+            @Override public ClassicFrame draw() { return displayed; }
+            @Override public void lip(String key, long at) { fail(); }
+            @Override public void body(String key, int in, int out, long at) { fail(); }
+            @Override public void stageBody(String key, int in, int out, long at,
+                    Consumer<BooleanSupplier> sampled) {
+                assertEquals("b-tap_face_day", key);
+                assertNotNull(draw()); // One current visible frame before the shake.
+                sampled.accept(() -> true);
+            }
+        });
         clock.now = 30;
         assertTrue(performer.shake());
         assertFalse(performer.hit(screen, ClassicHitAreas.TAP, 1, 2));
@@ -272,7 +288,9 @@ public final class ClassicPerformerTest {
         };
         motion.restore(clock::now).accept(resized);
         screen.present(resized.draw(), () -> true);
-        expect("stop", "l-shake:30", "b-tap_face_day:10->30", "b-shake:30", "shake:30:100");
+        // Tap is restored as active; the real renderer stages shake against
+        // it at 30, before any later restoration can see tap as fading.
+        expect("stop", "l-shake:30", "b-tap_face_day:10", "b-shake:30", "shake:30:100");
         session.pause();
         motion.restore(clock::now).accept(resized);
         expect("stop", "pause");
@@ -647,7 +665,7 @@ public final class ClassicPerformerTest {
         }
         @Override public void body(String key, int in, int out, long start, int duration) {
             if (failBody) throw new IllegalStateException();
-            motion.body(key, in, out, start, duration);
+            pendingBody = motion.body(key, in, out, start, duration);
             calls.add(key + ":" + in + ":" + out + ":" + start);
         }
     }

@@ -22,6 +22,10 @@ final class ClassicRenderLoop {
         void open();
         void idle();
         void body(String key, int fadeIn, int fadeOut, long start);
+        default void stageBody(String key, int in, int out, long start,
+                Consumer<BooleanSupplier> receipt) { body(key, in, out, start); }
+        default void restoreBody(String key, int in, int out, long start) { body(key, in, out, start); }
+        default void frameSwapped(BooleanSupplier live) {}
         default void fadingBody(String key, int in, int out, long start, long interrupted) {}
         void lip(String key, long start);
         ClassicFrame draw();
@@ -149,6 +153,7 @@ final class ClassicRenderLoop {
                 // Read before publishing. If the UI accepts immediately, accept() alone schedules
                 // the follow-up frame; no autonomous GL work may invalidate the sealed trial.
                 boolean sealed = held;
+                if (!sealed && frame != null && live()) scene.frameSwapped(liveWindow);
                 // Publish a complete swap for hit queries even if UI delivery queues behind input.
                 latestPose = new SwappedPose(frame, sealed);
                 if (deliveryQueued.compareAndSet(false, true)) ui.accept(this::deliverPose);

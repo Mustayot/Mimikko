@@ -108,6 +108,8 @@ public final class FirstRun {
     private boolean started;
     private boolean resumed;
     private boolean guideHandoffPending;
+    private Dialog guideSaveRetryOwner;
+    private View guideSaveRetryPager;
     private Dialog coldPreparationOwner;
     private boolean coldPreparationFocused;
     private boolean revealing;
@@ -150,6 +152,7 @@ public final class FirstRun {
         if (home.isFinishing() || home.isDestroyed()) return;
         resumed = true;
         if (started) {
+            retryGuideSave();
             handoffGuide();
             return;
         }
@@ -173,6 +176,7 @@ public final class FirstRun {
             @Override public void onWindowFocusChanged(boolean focused) {
                 super.onWindowFocusChanged(focused);
                 coldPreparationFocusChanged(this, focused);
+                if (focused && this == dialog) retryGuideSave();
             }
         };
         dialog.setCanceledOnTouchOutside(false);
@@ -297,6 +301,7 @@ public final class FirstRun {
         clearViewport();
         resumed = false;
         guideHandoffPending = false;
+        retireGuideSaveRetry();
         retireColdPreparation();
         guide.dispose();
         closeHomeRecovery();
@@ -686,9 +691,41 @@ public final class FirstRun {
     }
 
     private void finish() {
-        if (!guide.finish(SystemClock.uptimeMillis(), profile)) return;
+        Dialog owner = dialog;
+        View surface = pager;
+        try {
+            if (!guide.finish(SystemClock.uptimeMillis(), profile)) return;
+        } catch (GuideProfile.WriteFailed failure) {
+            guide.retryConfirmation();
+            if (owner != null && owner == dialog && surface != null && surface == pager) {
+                guideSaveRetryOwner = owner;
+                guideSaveRetryPager = surface;
+                retryGuideSave();
+            }
+            return;
+        }
         guideHandoffPending = true;
         handoffGuide();
+    }
+
+    private void retryGuideSave() {
+        if (guideSaveRetryOwner == null) return;
+        if (guideSaveRetryOwner != dialog || guideSaveRetryPager != pager || !dialog.isShowing()
+                || !pager.isAttachedToWindow() || home.isFinishing() || home.isDestroyed()
+                || guide.page() != GuidePresenter.Page.CONFIRM) {
+            retireGuideSaveRetry();
+            return;
+        }
+        // Focus and activity resume can arrive in either order for the same Guide window.
+        if (!resumed || !pager.isShown() || !pager.hasWindowFocus()) return;
+        retireGuideSaveRetry();
+        showPage(-1);
+        Toast.makeText(home, R.string.guide_profile_save_failed, Toast.LENGTH_SHORT).show();
+    }
+
+    private void retireGuideSaveRetry() {
+        guideSaveRetryOwner = null;
+        guideSaveRetryPager = null;
     }
 
     private void handoffGuide() {
@@ -1296,6 +1333,7 @@ public final class FirstRun {
     }
 
     private void pagerDetached(View owner) {
+        if (guideSaveRetryPager == owner) retireGuideSaveRetry();
         if (pager != owner) return;
         retireColdPreparation();
         if (transition == null || pageOwner < 0) return;

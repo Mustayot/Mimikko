@@ -128,11 +128,22 @@ class ColorProbe {
             ClassicWardrobe.Binding wardrobe() { return wardrobe; }
         }
     }
+    enum Row { COLOR, OUTFIT, ASSISTANT }
     static class ClassicWardrobe {
         static class Look {}
+        static class Catalog {
+            final Look look;
+            List<Choice> palette=Collections.emptyList();
+            Catalog(Look look) { this.look=look; }
+            List<Choice> colors(Look queried) {
+                check(queried==look,"row used a different look's palette");
+                return palette;
+            }
+        }
         static class Binding {
             final Look current;
-            Binding(Look current) { this.current=current; }
+            final Catalog catalog;
+            Binding(Look current) { this.current=current; catalog=new Catalog(current); }
             Look appearance() { return current; }
         }
         static class Choice {
@@ -160,6 +171,9 @@ class ColorProbe {
         void showWardrobeDialog(AlertDialog dialog) { shown=dialog; shown.shown=true; }
         boolean ownsWardrobeDialog(android.content.DialogInterface d) { return owned && shown==d; }
         boolean hasClassicWardrobe() { return qualified; }
+        ClassicWardrobe.Binding profileBinding() {
+            return classic.snapshot == null ? null : classic.snapshot.wardrobe();
+        }
         boolean selectClassic(ClassicReadiness.Snapshot s,ClassicWardrobe.Choice c) {
             requests++;
             if (!admit) return false;
@@ -180,8 +194,25 @@ class ColorProbe {
         List<ClassicWardrobe.Choice> palette=Arrays.asList(first,second);
         ClassicWardrobe.Binding current=new ClassicWardrobe.Binding(second.look);
         ClassicReadiness.Snapshot base=new ClassicReadiness.Snapshot(current);
+        check(home.offersAppearanceActions(Row.COLOR), "missing-catalog preparation entry changed");
         home.classic.snapshot=base;
-        home.openColors(base,current,palette);
+        current.catalog.palette=Collections.singletonList(second);
+        check(!home.offersAppearanceActions(Row.COLOR) && home.offersAppearanceActions(Row.OUTFIT)
+                && home.offersAppearanceActions(Row.ASSISTANT), "qualified singleton profile row availability");
+
+        // The donor makes a one-color current outfit read-only. If an old row
+        // still reaches the receiver, it must not reload that active model.
+        home.admit=true;
+        home.openColors(base,current,Collections.singletonList(second));
+        if (home.shown != null) home.shown.click(0);
+        check(home.shown==null && home.requests==0,
+                "single-color Home opened a picker and requested a replacement: " + home.requests);
+        home.openColors(base,current,Collections.emptyList());
+        check(home.shown==null && home.requests==0, "empty Home palette opened a picker");
+        home.admit=false;
+        current.catalog.palette=palette;
+        check(home.offersAppearanceActions(Row.COLOR) && home.openColors(base,current,palette),
+                "a multi-color owned outfit did not offer the real picker");
         check(home.shown.list.checked==1,"Home must project the exact committed appearance");
         home.owned=false;
         preflightRefusal(home,"stale Home owner");
@@ -202,6 +233,10 @@ class ColorProbe {
         home.shown.click(0);
         check(home.requests==2 && home.selection==first && !home.shown.shown,
                 "real Home route did not hand off exact row");
+        home.openColors(base,current,palette);
+        home.shown.click(1);
+        check(home.requests==3 && home.selection==second && !home.shown.shown,
+                "the explicitly checked color stopped being selectable in a true choice");
 
         Object a = new Object(), b = new Object(), c = new Object();
         List<ClassicWardrobeColorSheet.Row<Object>> rows = new ArrayList<>(Arrays.asList(
@@ -249,8 +284,11 @@ class ClassicColorSheetTest(unittest.TestCase):
     def test_actual_dialog_uses_qualified_choices_and_restores_declined_mark(self):
         path = "org/mimikko/launcher/companion/"
         owner = (SOURCE / "HomeCompanion.java").read_text()
-        actual = owner[owner.index("    private void openColors("):
+        actual = owner[owner.index("    private boolean openColors("):
                        owner.index("    private void showWardrobeDialog(")]
+        offer = owner[owner.index("public boolean offersAppearanceActions("):
+                      owner.index("    @Override public boolean openAppearance(")]
+        actual += offer
         sources = {**DOUBLES, path + "ColorProbe": PROBE.replace("/* PRODUCTION ENTRY */", actual),
                    path + "ClassicWardrobeColorSheet": (SOURCE / "ClassicWardrobeColorSheet.java").read_text()}
         with tempfile.TemporaryDirectory() as tmp:
@@ -263,6 +301,17 @@ class ClassicColorSheetTest(unittest.TestCase):
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp, *paths],
                            check=True)
             subprocess.run(["java", "-cp", tmp, "org.mimikko.launcher.companion.ColorProbe"], check=True)
+
+    def test_donor_current_outfit_disables_color_without_alternatives(self):
+        original = ROOT / "reference/source/com/mimikko/servant/function/myservant"
+        presenter = (original / "b.java").read_text()
+        current = presenter.split("private void ayd()", 1)[1].split("private void aye()", 1)[0]
+        self.assertIn("this.dfT.getAppearanceColors().size() > 1", current)
+        self.assertIn("bVar.m(colorName, z);", current)
+        page = (original / "MyServantActivity.java").read_text()
+        color = page.split("public void m(String str, boolean z)", 1)[1].split("public void n(", 1)[0]
+        self.assertIn("this.dhg.setContent(str);", color)
+        self.assertIn("this.dhg.setClickable(z);", color)
 
     def test_donor_row_metrics_and_leading_marker(self):
         donor = ET.parse(ROOT / "archived/decoded/res/layout/ks.xml").getroot()

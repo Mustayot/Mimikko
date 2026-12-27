@@ -223,6 +223,48 @@ pause and disposal methods with an Activity double. It checks 4,999/5,000 ms, ex
 handoff, current rather than cached readiness and cancellation of an already-running attempt.
 Installed Android lifecycle ordering, background timer scheduling and paired official 2.7.6 are **NOT_RUN**.
 
+### Acknowledge the confirmed profile before handoff
+
+**PROVISIONAL M143.7 → M144, #40.** The [L3 terminal
+callback](../../reference/source/def/LastFragment.java#L46-L63) writes the
+name, career and birthday and then initialization via
+[the presenter](../../reference/source/def/GuidePresenter.java#L84-L89)
+before returning to the launcher. That ordering is a source finding, not
+an observation of old Android disk behavior.
+
+At exact merged `aef84a1e`, the maintained terminal callback entered
+Preparation even when a preferences test double updated Android's
+in-process map but rejected the disk write. First run now advances the
+same profile batch only on acknowledged persistence. During a write or
+after failure, neither another Guide entry nor the local profile reader
+can use an unacknowledged initialization from the same preferences.
+Failure attempts to restore the four previous values (including their
+absence and types); the same-process gate remains closed even if rollback
+also fails. This keeps the existing name, career, birthday and
+initialization keys and adds no persisted flags. The once-per-confirmation
+write does not alter Home role, package readiness, consent controls or
+the terminal countdown.
+
+The same owner retains the confirmed data and returns to the existing
+Confirmation with a local save error only when the exact Guide dialog and
+pager are still showing, attached, focused, and resumed. The current
+Guide focus and resume callbacks can present it once in either order;
+dismissal, replacement or detachment cannot transfer it to another
+surface. Nothing automatically retries a failed write. A new explicit
+confirmation starts the existing five-second timer; a cold failed attempt
+uses the prior disk state.
+
+The [host control](../../tests/ci/test_guide_durable_completion.py) runs
+the actual terminal callbacks, GuidePresenter, GuideProfile and the
+local reader. It checks the failing-memory observation, failed rollback,
+both focus/resume orderings, covered and retired Guide windows, exact
+fields, bounded retry and successful cold state in a storage double. It
+does not induce a real Android disk failure. The existing candidate-only **first-run** job can verify the
+normal offline profile → M144 entry and cold Preparation return without
+changing the Home role. It does not exercise forced write faults or
+official 2.7.6. Device and paired acceptance remain **NOT_RUN** for this
+checkpoint until an exact candidate run is recorded.
+
 ## Keyboard Back in the name and profile editors
 
 M143.4's [name field](../../archived/decoded/smali_classes3/def/awo.smali) advances on

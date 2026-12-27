@@ -11,6 +11,7 @@ SOURCE = ROOT / "app/src/main/java/org/mimikko/launcher/companion/CompanionRando
 PREFS = """
 package android.content;
 public interface SharedPreferences {
+    default java.util.Map<String, ?> getAll() { throw new AssertionError("unexpected profile read"); }
     boolean getBoolean(String key, boolean fallback);
     int getInt(String key, int fallback);
     default long getLong(String key, long fallback) { return fallback; }
@@ -21,6 +22,10 @@ public interface SharedPreferences {
         default Editor putString(String key, String value) { throw new AssertionError(key); }
         default Editor putBoolean(String key, boolean value) { throw new AssertionError(key); }
         default Editor putInt(String key, int value) { throw new AssertionError(key); }
+        default Editor putStringSet(String key, java.util.Set<String> value) { throw new AssertionError(key); }
+        default Editor putFloat(String key, float value) { throw new AssertionError(key); }
+        default Editor remove(String key) { throw new AssertionError(key); }
+        default boolean commit() { throw new AssertionError("unexpected profile commit"); }
         void apply();
     }
 }
@@ -151,6 +156,8 @@ import org.mimikko.launcher.GuideReturnProfile;
 
 public final class ReturnBranchProbe implements SharedPreferences, SharedPreferences.Editor {
     final Map<String, Object> values = new HashMap<>();
+    public Map<String, ?> getAll() { return new HashMap<>(values); }
+    public boolean commit() { apply(); return true; }
     final Set<String> reads = new HashSet<>();
     int writes;
     Runnable readMute = () -> {};
@@ -212,6 +219,9 @@ public final class ReturnBranchProbe implements SharedPreferences, SharedPrefere
         // Run the same save path as completed M143. No initialized account or model fixture.
         ReturnBranchProbe profile = new ReturnBranchProbe();
         GuideReturnProfile.complete(profile, birthday);
+        check(profile.reads.equals(java.util.Collections.singleton("key_inited")),
+                "guide setup did not check the existing initialized receipt");
+        profile.reads.clear(); // Measure the subsequent Home return, not Guide setup reads.
 
         ReturnBranchProbe firstAwake = new ReturnBranchProbe();
         firstAwake.values.put(RESUME, noon - 86_400_000L);

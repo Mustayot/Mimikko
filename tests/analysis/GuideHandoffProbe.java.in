@@ -12,11 +12,16 @@ final class GuideHandoffProbe {
     private final Callbacks callbacks = new Callbacks();
     private final Object ownerLifecycle = new Object();
     private Dialog dialog, homeRecovery;
-    private Object pager, next, offline, birthdayPicker;
+    private Object next, offline, birthdayPicker;
+    private View pager, guideSaveRetryPager;
+    private Dialog guideSaveRetryOwner;
     private View hiddenDesktop;
     static final class View {
         static final int VISIBLE = 0;
         int visibility = 4;
+        boolean isAttachedToWindow() { return true; }
+        boolean isShown() { return true; }
+        boolean hasWindowFocus() { return true; }
         void setVisibility(int value) { visibility = value; }
     }
     private PreparationPanel preparationPanel;
@@ -57,6 +62,17 @@ final class GuideHandoffProbe {
     private void closeHomeRecovery() { homeRecovery = null; }
     private void retireTravel() {}
 
+    static class GuideProfile {
+        static final class WriteFailed extends RuntimeException { }
+    }
+    static class R { static class string { static final int guide_profile_save_failed = 1; } }
+    static class Toast {
+        static final int LENGTH_SHORT = 0;
+        static Toast makeText(Activity context, int id, int duration) { throw new AssertionError("unexpected save error"); }
+        void show() {}
+    }
+    private void showPage(int direction) { throw new AssertionError("unexpected summary retry"); }
+
     static class Source implements Preparation.Source {
         boolean valid;
         @Override public boolean verified() { return valid; }
@@ -82,7 +98,7 @@ final class GuideHandoffProbe {
         void unregisterActivityLifecycleCallbacks(Object callback) {}
     }
     static class Callbacks { void removeCallbacksAndMessages(Object ignored) {} }
-    static class Dialog { void dismiss() {} }
+    static class Dialog { void dismiss() {} boolean isShowing() { return true; } }
     static class SystemClock {
         static long now;
         static long uptimeMillis() { return now; }

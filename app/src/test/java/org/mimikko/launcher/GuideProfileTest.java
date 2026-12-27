@@ -90,7 +90,7 @@ public final class GuideProfileTest {
         assertEquals(PREPARE, reopen().entry(Preparation.MISSING::verified));
     }
 
-    // A fresh adapter sees only applied edits. Not an Android filesystem durability test.
+    // A fresh adapter sees acknowledged edits. Not an Android filesystem durability test.
     private GuideProfile reopen() {
         ClassLoader loader = getClass().getClassLoader();
         return new GuideProfile((SharedPreferences) Proxy.newProxyInstance(loader,
@@ -98,6 +98,7 @@ public final class GuideProfileTest {
                     if ("getBoolean".equals(method.getName()) || "getInt".equals(method.getName())) {
                         return saved.getOrDefault(args[0], args[1]);
                     }
+                    if ("getAll".equals(method.getName())) return new LinkedHashMap<>(saved);
                     if (!"edit".equals(method.getName())) throw new AssertionError(method);
                     Map<String, Object> pending = new LinkedHashMap<>();
                     return Proxy.newProxyInstance(loader, new Class<?>[]{SharedPreferences.Editor.class},
@@ -105,6 +106,10 @@ public final class GuideProfileTest {
                                 if (edit.getName().startsWith("put")) {
                                     pending.put((String) values[0], values[1]);
                                     return editor;
+                                }
+                                if ("commit".equals(edit.getName())) {
+                                    saved.putAll(pending);
+                                    return true;
                                 }
                                 if (!"apply".equals(edit.getName())) throw new AssertionError(edit);
                                 saved.putAll(pending);

@@ -53,6 +53,19 @@ class ClassicForegroundPageTest(unittest.TestCase):
         self.assertIn("this.dfT.getAppearanceColors().size() > 1", rows)
         self.assertIn("bVar.m(colorName, z)", rows)
 
+    def test_original_color_closes_the_prompt_not_the_profile(self):
+        donor = ROOT / "reference/source/com/mimikko/servant/function/myservant"
+        ui = (donor / "MyServantActivity.java").read_text(encoding="utf-8")
+        picked = method(ui, "void b(List list, DialogInterface dialogInterface, int i)")
+        self.assertLess(picked.index(".a((ServantColor) list.get(i))"),
+                        picked.index("dialogInterface.dismiss();"))
+        self.assertNotIn("finish(", picked)
+        presenter = (donor / "b.java").read_text(encoding="utf-8")
+        applied = method(presenter, "void a(ServantColor servantColor)")
+        self.assertIn("if (g.a(", applied)
+        self.assertIn(".m(servantColor.getDisplayName()", applied)
+        self.assertNotIn("finish(", applied)
+
     def test_qualified_adapter_wires_type_one_placement(self):
         source = ROOT / "reference/source/com/mimikko/servant/provider/ServantProvider.java"
         self.assertIn("azo2.setViewMatrix1(viewMatrix)", source.read_text())

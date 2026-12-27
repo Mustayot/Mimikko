@@ -203,6 +203,37 @@ selection. This changes the dedicated M128 entry only; Home entry is
 unchanged. Installed pixels, accessibility and paired official 2.7.6
 remain **NOT_RUN**.
 
+### Return to the applied color in My Assistant
+
+**PROVISIONAL #11/#33, M128 → M122 → Color.** The original
+[MyServantActivity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java)
+passes the chosen color to its presenter and dismisses the color prompt,
+not the profile Activity. The [presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java)
+updates the current profile's Color row only after the selected look is applied.
+
+The maintained dedicated page still briefly leaves the profile so the
+existing live type-1 held frame can authorize the palette change. After
+that exact frame commits, the same visit restores the My Assistant profile
+with the new committed color and its prior vertical reading position,
+clamped after layout. A fresh profile owns Settings reset for the new
+view; the retired one grants no reset or input. It does not reopen the
+color sheet or start another trial. A newer selection, changed frame
+lease, activity cover, detached profile, manual replacement or failed
+commit cannot reopen through the old callback. This preserves the donor's
+return destination; the temporary visible-frame handoff is still a
+maintained safety adaptation, not measured original transition timing.
+The ordinary Home palette, other selection routes and original provider
+eligibility are unchanged.
+
+[Actual foreground host controls](../../tests/ci/test_classic_foreground_page.py)
+observed one committed color but no profile return before the change,
+and one exact return after it. They check the selected and checked
+colors, refusal, stale proof, replacement, backgrounding and unrelated
+ready snapshots. The [native profile control](../../tests/ci/test_my_assistant_entry.py)
+checks the updated label, first-layout viewport, Back, retired owners and
+the fresh reset route without Home writes. Installed touch/pixels and
+official 2.7.6 paired comparison remain **NOT_RUN**.
+
 ### Return to My Assistant or Assistant Settings after a cover
 
 **PROVISIONAL #11/#33, M128 → M122 → M123.** The original
@@ -233,7 +264,8 @@ same surface, including the stock page with no role. The new Settings
 window applies the offset at its first laid-out draw, clamped to its own
 bounds. A second cover before that draw does not reset the bookmark. Back,
 an explicit new visit or configuration recreation does not carry the offset.
-Profile scroll, focus targets and deeper dialogs are not included.
+This background-cover bookmark does not include profile scroll, focus
+targets or deeper dialogs.
 
 For a system configuration recreation, the old M128 Activity passes
 only the step and task ID to its own replacement through Android's

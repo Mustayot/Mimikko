@@ -3,8 +3,10 @@ package org.mimikko.launcher.assistant;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -1042,6 +1044,86 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 Color entry passed");
     }
 
+    private static void m128ColorReturn(String mode) {
+        Context context = new Context();
+        View source = new View();
+        ClassicReadiness.configured = true;
+        ClassicWardrobeEntry.Owner[] exact = {null};
+        String[] currentColor = {"Original tint"};
+        int[] oldReset = {0}, newReset = {0};
+        ClassicWardrobeEntry projection = new ClassicWardrobeEntry() {
+            @Override public Profile currentProfile() { return new Profile("Qualified role", 1); }
+            @Override public String currentLabel(Row row) { return row == Row.COLOR ? currentColor[0] : null; }
+            @Override public boolean offersAppearanceActions(Row row) { return row == Row.COLOR; }
+            @Override public boolean openAppearance(Row row, Owner owner) {
+                exact[0] = owner;
+                return row == Row.COLOR;
+            }
+            @Override public void closeAppearance(Owner owner) {
+                check(owner == exact[0], "closed a different native profile");
+            }
+        };
+        MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
+        check(entry.openForeground(source, projection, () -> { oldReset[0]++; return true; }),
+                "no foreground profile before palette selection");
+        AlertDialog parent = AlertDialog.latest;
+        ScrollView before = parent.content.findViewById(R.id.my_assistant_screen_scroll);
+        before.maxScroll = 500;
+        before.scrollTo(0, 142);
+        parent.content.findViewById(R.id.my_assistant_color).performClick();
+        ClassicWardrobeEntry.Owner applied = exact[0];
+        check(applied != null, "applicable palette did not open from its own exact row");
+        if (!mode.equals("unrequested")) check(applied.leaveForApply() && !parent.isShowing(),
+                "an accepted palette did not temporarily return to its live role page");
+        if (mode.equals("detached")) { source.attach(false); source.attach(true); }
+        if (mode.equals("disposed")) entry.dispose();
+        if (mode.equals("covered")) source.focused = false;
+        if (mode.equals("manual")) check(entry.openForeground(source, projection, null), "new profile did not open");
+        AlertDialog current = AlertDialog.latest;
+        currentColor[0] = "Applied tint";
+        applied.colorApplied(() -> { newReset[0]++; return true; });
+        if (mode.equals("return") || mode.equals("back-before-layout")) {
+            AlertDialog reopened = AlertDialog.latest;
+            check(reopened != parent && reopened.isShowing()
+                    && "Applied tint".equals(((TextView) reopened.content.findViewById(R.id.my_assistant_color)
+                            .findViewById(R.id.my_assistant_data_value)).getText())
+                    && !parent.isShowing() && context.prefs.writes == 0,
+                    "color return did not reopen a fresh profile with the actual committed tint");
+            ScrollView restored = reopened.content.findViewById(R.id.my_assistant_screen_scroll);
+            restored.maxScroll = 120;
+            check(restored.calls == 0 && restored.getViewTreeObserver().pendingDraws() == 1,
+                    "profile did not wait for layout to restore the return position");
+            restored.moveTreeObserverToWindow();
+            if (mode.equals("back-before-layout")) {
+                ViewTreeObserver.OnPreDrawListener oldDraw = restored.getViewTreeObserver().queuedDraw();
+                reopened.content.findViewById(R.id.my_assistant_screen_back).performClick();
+                oldDraw.onPreDraw();
+                check(!reopened.isShowing() && restored.getViewTreeObserver().pendingDraws() == 0
+                        && restored.calls == 0, "retired palette viewport scrolled after Back");
+            } else {
+                restored.getViewTreeObserver().draw();
+                restored.getViewTreeObserver().draw();
+                check(restored.getScrollY() == 120 && restored.calls == 1
+                        && restored.getViewTreeObserver().pendingDraws() == 0,
+                        "return position was not clamped exactly once after layout");
+                reopened.content.findViewById(R.id.my_assistant_settings).performClick();
+                AlertDialog settings = AlertDialog.latest;
+                settings.content.findViewById(R.id.my_assistant_position_reset).performClick();
+                check(newReset[0] == 1 && oldReset[0] == 0 && context.prefs.writes == 0,
+                        "returned Settings used the retired reset or wrote Home placement");
+            }
+        } else {
+            check(AlertDialog.latest == current && context.prefs.writes == 0,
+                    mode + " color notification opened a stale or unauthorized profile");
+        }
+        AlertDialog unchanged = AlertDialog.latest;
+        source.focused = true;
+        applied.colorApplied(() -> { throw new AssertionError("duplicated old reset capability"); });
+        check(AlertDialog.latest == unchanged, "the same color result reopened a second profile");
+        entry.dispose();
+        ClassicReadiness.configured = false;
+    }
+
     private static void m128BackgroundNavigation() {
         int before = checks;
         Context context = new Context();
@@ -1462,6 +1544,9 @@ public final class MyAssistantRouteProbe {
         foregroundVoiceEntry();
         foregroundOutfitEntry();
         foregroundColorEntry();
+        for (String mode : new String[] {"return", "back-before-layout", "unrequested",
+                "detached", "disposed", "covered", "manual"}) m128ColorReturn(mode);
+        System.out.println("Assistant M128 committed color return: 7 native route controls passed");
         m128BackgroundNavigation();
         m128ReminderNavigation();
         restoredResetOwnership();

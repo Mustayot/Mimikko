@@ -118,14 +118,14 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         final ClassicWardrobeEntry.Owner origin;
         final int announcement;
         final WaitingChoice waiting;
-        final boolean outfitCue;
+        final ClassicWardrobeEntry.Row appliedRow;
         ClassicReadiness.Request request;
         ClassicReadiness.Trial trial;
         boolean departing, returned;
 
         Selection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin, int announcement,
-                WaitingChoice waiting, boolean outfitCue) {
-            this.outfitCue = outfitCue;
+                WaitingChoice waiting, ClassicWardrobeEntry.Row appliedRow) {
+            this.appliedRow = appliedRow;
             this.base = base;
             this.origin = origin;
             this.announcement = announcement;
@@ -299,7 +299,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         // Unlike the outfit grid's Save, the donor's explicit color row can reapply itself.
         AlertDialog dialog = ClassicWardrobeColorSheet.create(activity, rows, checked,
                 (shown, color) -> ownsChoice(shown, origin, base)
-                        && beginSelection(base, origin, R.string.classic_wardrobe_applied,
+                        && beginSelection(base, origin, R.string.classic_wardrobe_applied, null, ClassicWardrobeEntry.Row.COLOR,
                                 (ready, aborted) -> ClassicReadiness.selectFromColorSheet(base, color, ready, aborted)));
         showChoice(dialog, origin);
         return dialog.isShowing();
@@ -316,7 +316,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             if (choice == null) return true;
             shown.begin();
             beginSelection(base, origin, R.string.classic_wardrobe_applied,
-                    new WaitingChoice(shown, shown::canLeaveForApply, shown::retry), true,
+                    new WaitingChoice(shown, shown::canLeaveForApply, shown::retry), ClassicWardrobeEntry.Row.OUTFIT,
                     (ready, aborted) -> ClassicReadiness.select(base, choice, ready, aborted));
             return false; // Wait inside the grid; the exact prepared result can close it.
         }, this::outfitPreparationStopped);
@@ -340,13 +340,13 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private boolean beginSelection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin,
             int announcement, WaitingChoice waiting,
             BiFunction<Consumer<ClassicReadiness.Trial>, Runnable, ClassicReadiness.Request> stage) {
-        return beginSelection(base, origin, announcement, waiting, false, stage);
+        return beginSelection(base, origin, announcement, waiting, null, stage);
     }
 
     private boolean beginSelection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin,
-            int announcement, WaitingChoice waiting, boolean outfitCue,
+            int announcement, WaitingChoice waiting, ClassicWardrobeEntry.Row appliedRow,
             BiFunction<Consumer<ClassicReadiness.Trial>, Runnable, ClassicReadiness.Request> stage) {
-        Selection requested = new Selection(base, origin, announcement, waiting, outfitCue);
+        Selection requested = new Selection(base, origin, announcement, waiting, appliedRow);
         selection = requested;
         ClassicReadiness.Request began = stage.apply(trial -> stageSelection(requested, trial),
                 () -> finishPreparation(requested, true));
@@ -690,7 +690,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         admitted = acceptedIdentity();
         clearDeadline(candidate);
         candidate.frame = proof;
-        if (change != null && change.outfitCue) {
+        if (change != null && change.appliedRow == ClassicWardrobeEntry.Row.OUTFIT) {
             ClassicReadiness.Snapshot applied = source.snapshot;
             candidate.playback.queuePageOutfitCue(change.base, applied,
                     () -> owns(candidate) && source.snapshot == applied
@@ -700,6 +700,17 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         candidate.playback.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         unavailable.setVisibility(View.GONE);
         if (change != null) mount.announceForAccessibility(activity.getString(change.announcement));
+        if (change != null && change.appliedRow == ClassicWardrobeEntry.Row.COLOR) {
+            ClassicReadiness.Snapshot applied = source.snapshot;
+            // The exact held frame must finish the transaction before a dialog can
+            // cover the actual M128 window again. This grants no second trial.
+            mount.post(() -> {
+                if (owns(candidate) && selection == null && source.snapshot == applied
+                        && candidate.frame == proof && proof.getAsBoolean()) {
+                    change.origin.colorApplied(positionResetAction());
+                }
+            });
+        }
     }
 
     private void fail(Slot candidate) {

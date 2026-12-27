@@ -29,8 +29,10 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private final Context context;
     private final View servicePage;
     private ClassicWardrobeEntry wardrobe;
-    private final BooleanSupplier foregroundReset;
-    private ClassicWardrobeEntry.Owner appearance;
+    private BooleanSupplier foregroundReset;
+    private ClassicWardrobeEntry.Owner appearance, colorReturn;
+    private ScrollView profileViewport;
+    private Runnable removeProfileScroll;
     private ViewTreeObserver menuTree;
     private ViewTreeObserver.OnWindowFocusChangeListener refreshRows;
     private Runnable refreshMenu;
@@ -69,9 +71,13 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
     void open() { open(ReturnPage.PROFILE, 0); }
 
-    void open(ReturnPage destination, int settingsScroll) {
+    void open(ReturnPage destination, int settingsScroll) { open(destination, settingsScroll, 0); }
+
+    private void open(ReturnPage destination, int settingsScroll, int profileOffset) {
         if (disposed || menu != null || !servicePage.isAttachedToWindow()) return;
+        colorReturn = null;
         View content = LayoutInflater.from(context).inflate(R.layout.my_assistant, null);
+        profileViewport = content.findViewById(R.id.my_assistant_screen_scroll);
         AlertDialog prompt = new AlertDialog.Builder(context).setView(content).create();
         menu = prompt;
         settingsOnFocus = destination.includesSettings() ? prompt : null;
@@ -130,9 +136,32 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
                     ViewGroup.LayoutParams.MATCH_PARENT);
             menuTree = content.getViewTreeObserver();
             menuTree.addOnWindowFocusChangeListener(refreshRows);
+            restoreProfileViewport(prompt, profileViewport, profileOffset);
             // The initial dialog-focus notification can precede listener registration.
             openBookmarkedSettings(prompt, content);
         }
+    }
+
+    private void restoreProfileViewport(AlertDialog parent, ScrollView viewport, int offset) {
+        if (viewport == null || offset <= 0) return;
+        ViewTreeObserver tree = viewport.getViewTreeObserver();
+        ViewTreeObserver.OnPreDrawListener listener = () -> {
+            if (!ownsParent(parent) || profileViewport != viewport || !viewport.isAttachedToWindow()) return true;
+            clearProfileScroll();
+            viewport.scrollTo(0, offset);
+            return true;
+        };
+        removeProfileScroll = () -> {
+            ViewTreeObserver current = tree.isAlive() ? tree : viewport.getViewTreeObserver();
+            if (current.isAlive()) current.removeOnPreDrawListener(listener);
+        };
+        tree.addOnPreDrawListener(listener);
+    }
+
+    private void clearProfileScroll() {
+        Runnable remove = removeProfileScroll;
+        removeProfileScroll = null;
+        if (remove != null) remove.run();
     }
 
     ReturnPage returnPage() {
@@ -249,6 +278,8 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         ClassicWardrobeEntry route = wardrobe;
         if (route == null) return;
         ClassicWardrobeEntry.Owner owner = new ClassicWardrobeEntry.Owner() {
+            private int profileOffset;
+
             @Override public View source() { return row; }
 
             @Override public boolean current() {
@@ -258,8 +289,25 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
             @Override public boolean leaveForApply() {
                 if (appearance != this || !current()) return false;
-                close();
+                boolean returnColor = foregroundReset != null && choice == ClassicWardrobeEntry.Row.COLOR;
+                if (returnColor && profileViewport != null) profileOffset = profileViewport.getScrollY();
+                close(returnColor ? this : null);
                 return true;
+            }
+
+            @Override public void colorApplied(BooleanSupplier reset) {
+                if (colorReturn != this) return;
+                colorReturn = null;
+                if (disposed || menu != null || wardrobe != route || !originalSource()
+                        || !servicePage.isAttachedToWindow() || !servicePage.isShown() || !servicePage.hasWindowFocus()
+                        || route.currentProfile() == null) return;
+                // The previous reset capability was retired with the replaced color's view.
+                foregroundReset = reset == null ? () -> false : reset;
+                try {
+                    open(ReturnPage.PROFILE, 0, profileOffset);
+                } catch (RuntimeException unavailable) {
+                    close(); // The committed look is unaffected if the dialog cannot be recreated.
+                }
             }
         };
         if (owner.current() && row.hasWindowFocus()
@@ -437,7 +485,12 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         if (previous != null) wardrobe.closeAppearance(previous);
     }
 
-    private void close() {
+    private void close() { close(null); }
+
+    private void close(ClassicWardrobeEntry.Owner returnOwner) {
+        colorReturn = returnOwner;
+        clearProfileScroll();
+        profileViewport = null;
         AlertDialog child = settings, help = rules, parent = menu;
         menu = null;
         settingsOnFocus = null;

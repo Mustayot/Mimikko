@@ -20,6 +20,12 @@ final class ClassicGaze {
         }
     }
 
+    /** Last unmasked gaze for one presentation. Only the graphics worker reads or writes it. */
+    static final class Drawn {
+        private boolean available;
+        private float x, y, vx, vy;
+    }
+
     private View view;
     private float targetX, targetY, x, y, vx, vy;
     private long previous;
@@ -41,6 +47,26 @@ final class ClassicGaze {
         if (!Float.isFinite(tx) || !Float.isFinite(ty)) { center(); return; }
         targetX = tx;
         targetY = ty;
+    }
+
+    void remember(Drawn drawn) {
+        drawn.x = x;
+        drawn.y = y;
+        drawn.vx = vx;
+        drawn.vy = vy;
+        drawn.available = true;
+    }
+
+    void restore(Drawn drawn) {
+        if (!drawn.available) return;
+        x = drawn.x;
+        y = drawn.y;
+        vx = drawn.vx;
+        vy = drawn.vy;
+        // A new texture cannot own the old finger or spend time in the
+        // graphics handoff. Its first frame starts at the last displayed pose.
+        center();
+        restartFrameClock();
     }
 
     void restartFrameClock() { initialized = false; }

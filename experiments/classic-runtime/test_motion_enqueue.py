@@ -28,6 +28,20 @@ class MotionEnqueueTest(unittest.TestCase):
         idle = controller.split("void cM(long j)", 1)[1].split("\n    }", 1)[0]
         self.assertIn("this.mHandler.postDelayed(this.cgu, j + 10);", idle)
 
+    def test_original_visible_view_keeps_its_gaze_when_the_surface_changes(self):
+        view = (ROOT / "reference/source/com/mimikko/live2d/view/Live2dView.java").read_text()
+        manager = (ROOT / "reference/source/com/mimikko/live2d/view/a.java").read_text()
+        renderer = (ROOT / "reference/source/com/mimikko/live2d/view/b.java").read_text()
+        self.assertEqual(view.count("this.bQK = new m();"), 1)
+        self.assertIn("this.bQK = new m();",
+                      view.split("void setLive2DManager(a aVar)", 1)[1].split("\n    }", 1)[0])
+        self.assertNotIn("bQK", view.split("void setupView(int i, int i2)", 1)[1].split("\n    }", 1)[0])
+        self.assertIn("this.bQv.setupView(i, i2);",
+                      manager.split("void onSurfaceChanged(GL10 gl10, int i, int i2)", 1)[1].split("\n    }", 1)[0])
+        creation = renderer.split("void onSurfaceCreated(", 1)[1].split("\n    }", 1)[0]
+        self.assertNotIn("this.bQB", creation)
+        self.assertIn("this.bQB.s(this.bQK.getX(), this.bQK.getY());", view)
+
     def test_body_lip_and_restored_fades_only_sample_on_draw(self):
         source = HERE / "android/org/mimikko/launcher/companion/ClassicGles.java"
         java = source.read_text(encoding="utf-8")
@@ -36,6 +50,9 @@ class MotionEnqueueTest(unittest.TestCase):
         begin = java.index("    @Override public void idle()")
         end = java.index("    @Override public void position", begin)
         commands = java[begin:end].replace("@Override public", "public")
+        begin_look = java.index("    @Override public void look(")
+        end_look = java.index("    @Override public ClassicFrame draw(", begin_look)
+        look = java[begin_look:end_look]
         surface = (ROOT / "app/src/main/java/org/mimikko/launcher/companion/ClassicSurface.java").read_text()
         model = surface[surface.index("    interface Model {"):surface.index("    interface Factory ")]
         scene = surface[surface.index("    private final class Scene implements "):surface.rindex("\n}")]
@@ -69,6 +86,7 @@ public class b {
 public final class bvi { public static void n(String format, Object... args) {} }""",
                 "Probe.java": (PROBE.replace("IMPORTS", "\n".join(imports)).replace("COMMANDS", commands)
                                .replace("EXACT_MODEL", model).replace("EXACT_SCENE", scene)
+                               .replace("EXACT_LOOK", look)
                                .replace("EXACT_SURFACE_OMISSION", surface_omission)
                                .replace("EXACT_SURFACE_ORDER", surface_order)),
                 "ClassicGles.java": """package org.mimikko.launcher.companion;
@@ -141,6 +159,7 @@ public final class Probe {
     private final d lip = new d();
     private final ALive2DModel model = new ALive2DModel();
     private final Pack pack = new Pack();
+    private final ClassicGaze gaze = new ClassicGaze(new ClassicGaze.View(1, 1, 0, 0));
 
     private static final class Pack {
         InputStream open(String key) throws IOException {
@@ -561,7 +580,10 @@ public final class Probe {
             static long elapsedRealtime() { return time; }
         }
         static final class ClassicPack {}
-        static final class LookPoint { float x, y; }
+        static final class LookPoint {
+            final float x, y;
+            LookPoint(float x, float y) { this.x = x; this.y = y; }
+        }
         static final class ClassicPositionInput {
             static final class Pose { ClassicGaze.View view; LookPoint point; }
             Pose pose() { throw new AssertionError("host has no placement input"); }
@@ -574,6 +596,7 @@ public final class Probe {
         }
         static final class HeldBuffer { HeldBuffer(GL10 gl) {} }
         boolean drawOrders;
+        ClassicGaze.Drawn gazeHistory = new ClassicGaze.Drawn();
         ClassicPositionInput position;
         final ClassicPack pack = new ClassicPack();
         final ClassicMotionState motion = new ClassicMotionState();
@@ -590,6 +613,7 @@ public final class Probe {
         ClassicPerformer.Presentation target =
                 new ClassicPerformer.Presentation((owner, available) -> {});
         Probe engine;
+        Scene latest;
         boolean holdPresentation;
         boolean loseSwap;
         Runnable beforePose, beforeSwap;
@@ -620,12 +644,15 @@ public final class Probe {
                 @Override public void fadingBody(String key, int in, int out, long at, long interrupted) {
                     renderer.fadingBody(key, in, out, at, interrupted);
                 }
+                final ClassicGaze gaze = renderer.gaze;
+                EXACT_LOOK
                 @Override public ClassicFrame draw(int w, int h) {
                     if (beforePose != null) {
                         Runnable transition = beforePose;
                         beforePose = null;
                         transition.run();
                     }
+                    gaze.update(SystemClock.time);
                     renderer.draw(SystemClock.time);
                     return new ClassicFrame(new ClassicHitAreas(Collections.emptyList()), new float[16], w, h);
                 }
@@ -653,10 +680,12 @@ public final class Probe {
             void close() {}
         }
         void flush() { while (!work.isEmpty()) work.remove().run(); }
-        void open(long at, boolean held) {
+        void open(long at, boolean held) { open(at, held, 100, 160); }
+        void open(long at, boolean held, int width, int height) {
             SystemClock.time = at;
             holdPresentation = held;
-            loop.start(target, new Scene(surface, 100, 160), motion.restore(SystemClock::elapsedRealtime),
+            latest = new Scene(surface, width, height);
+            loop.start(target, latest, motion.restore(SystemClock::elapsedRealtime),
                     current -> { if (current.getAsBoolean()) errors++; }, held);
         }
         void body(String key, long at) { loop.command(target, motion.body(key, 0, 400, at, 800)); }
@@ -1290,7 +1319,86 @@ public final class Probe {
         System.out.println("PASS: actual scenes preserve witnessed bodies across resize, failure, retry and retirement");
     }
 
+    private static TextureRun displayedGaze() {
+        TextureRun run = new TextureRun();
+        run.open(1000, false);
+        run.flush();
+        run.latest.point = new TextureRun.LookPoint(80, -40);
+        for (long now = 1016; now < 1256; now += 16) run.draw(now);
+        check(run.engine.gaze.x() > .2f && run.engine.gaze.y() > .3f,
+                "qualified touch never moved the displayed gaze");
+        return run;
+    }
+
+    private static void gazeSurvivesNativeSceneReplacement() {
+        TextureRun run = displayedGaze();
+        ClassicGaze previous = run.engine.gaze;
+        float beforeX = previous.x(), beforeY = previous.y();
+        run.open(1256, false, 140, 200);
+        run.flush();
+        float afterX = run.engine.gaze.x(), afterY = run.engine.gaze.y();
+        System.out.println("SAME_ROLE_GAZE before=" + beforeX + "/" + beforeY
+                + " replacement=" + afterX + "/" + afterY);
+        near(afterX, beforeX, "same-role replacement snapped the successfully displayed horizontal gaze");
+        near(afterY, beforeY, "same-role replacement snapped the successfully displayed vertical gaze");
+        check(run.latest.point == null, "a replacement stole the retired finger");
+        previous.center();
+        previous.restartFrameClock();
+        previous.update(1256);
+        for (long now = 1272; now < 2200; now += 16) {
+            previous.update(now);
+            run.draw(now);
+            near(run.engine.gaze.x(), previous.x(), "replacement discarded the prior horizontal velocity");
+            near(run.engine.gaze.y(), previous.y(), "replacement discarded the prior vertical velocity");
+        }
+        check(Math.abs(run.engine.gaze.x()) < .01f && Math.abs(run.engine.gaze.y()) < .01f,
+                "the retired target was not released toward neutral");
+
+        for (String interrupted : Arrays.asList("failed", "retired-before-swap")) {
+            TextureRun changed = displayedGaze();
+            float x = changed.engine.gaze.x(), y = changed.engine.gaze.y();
+            changed.latest.point = new TextureRun.LookPoint(12, -133);
+            Probe rejected = changed.engine;
+            changed.loseSwap = interrupted.equals("failed");
+            if (!changed.loseSwap) {
+                changed.beforeSwap = () -> changed.open(1390, false, 140, 200);
+            }
+            changed.draw(1372);
+            check(Math.abs(rejected.gaze.x() - x) > .005f, "the rejected native frame never sampled a new look");
+            if (interrupted.equals("failed")) {
+                check(changed.errors == 1, "actual synthetic EGL swap failure did not retire the scene");
+                changed.open(1390, false);
+            }
+            changed.flush();
+            near(changed.engine.gaze.x(), x, interrupted + " native draw became the next horizontal pose");
+            near(changed.engine.gaze.y(), y, interrupted + " native draw became the next vertical pose");
+        }
+
+        TextureRun held = new TextureRun();
+        held.open(1100, true);
+        held.latest.point = new TextureRun.LookPoint(80, -40);
+        // Inject a diagnostic look before the held draw, independently of user input.
+        held.beforePose = () -> {
+            held.engine.gaze.update(1050);
+            held.engine.gaze.update(1080);
+        };
+        held.flush();
+        check(held.engine.gaze.x() > 0f, "held negative control had no gaze to reject");
+        held.open(1148, false);
+        held.flush();
+        near(held.engine.gaze.x(), 0f, "masked preparation published a visible look");
+
+        TextureRun next = displayedGaze();
+        next.target = new ClassicPerformer.Presentation((owner, available) -> {});
+        next.gazeHistory = new ClassicGaze.Drawn(); // The actual resume path is tested separately.
+        next.open(1272, false);
+        next.flush();
+        near(next.engine.gaze.x(), 0f, "a new presentation revived another visit's gaze");
+        System.out.println("PASS: gaze continuity, velocity, failed and retired swaps, and fresh presentation");
+    }
+
     public static void main(String[] arguments) throws Exception {
+        gazeSurvivesNativeSceneReplacement();
         idleCannotEraseTheFirstTapFrame();
         onlyTheConsumedVisitOwnsTheNextIdle();
         undrawnVoiceAndLipCannotEnterTheNextOrder();

@@ -11,6 +11,8 @@ import android.widget.Toast;
 
 import com.android.launcher3.R;
 
+import org.mimikko.launcher.companion.ClassicAlarmVoice;
+
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
@@ -171,16 +173,27 @@ final class AlarmScreen {
 
     private void offerSignal() {
         AlarmTone expected = tone;
-        if (expected == null) return;
-        boolean audible = expected.mode == AlarmTone.Mode.CUSTOM || expected.mode == AlarmTone.Mode.SYSTEM;
+        Reminder row = entry;
+        if (expected == null || row == null) return;
+        boolean companion = expected.mode == AlarmTone.Mode.COMPANION && delivered;
+        boolean audible = companion || expected.mode == AlarmTone.Mode.CUSTOM
+                || expected.mode == AlarmTone.Mode.SYSTEM;
         if ((!expected.vibrate && !audible) || !signalOwner(expected)) return;
         if (expected.vibrate) {
             vibration.play(() -> Toast.makeText(owner, R.string.schedule_vibration_unavailable,
                     Toast.LENGTH_SHORT).show());
         }
         if (!audible) return;
-        signal.play(expected, () -> currentSignal(expected), () -> signalOwner(expected), () ->
-                Toast.makeText(owner, R.string.schedule_tone_play_unavailable, Toast.LENGTH_SHORT).show());
+        Runnable failed = () ->
+                Toast.makeText(owner, R.string.schedule_tone_play_unavailable, Toast.LENGTH_SHORT).show();
+        if (companion) {
+            ClassicAlarmVoice.Cue cue = row.template == null ? null
+                    : ClassicAlarmVoice.Cue.roster(row.template.name());
+            signal.playCompanion(expected, cue, () -> currentSignal(expected),
+                    () -> ownsWindow() && signalOwner(expected), failed);
+        } else {
+            signal.play(expected, () -> currentSignal(expected), () -> signalOwner(expected), failed);
+        }
     }
 
     private void stopSignals() {

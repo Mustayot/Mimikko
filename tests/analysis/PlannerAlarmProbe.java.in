@@ -13,6 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import com.android.launcher3.R;
+import org.mimikko.launcher.companion.ClassicAlarmVoice;
 
 import java.time.Instant;
 import java.time.LocalTime;
@@ -79,13 +80,27 @@ final class AlarmTonePlayback {
     static int starts;
     static java.util.function.BooleanSupplier prepared;
     static boolean playing;
+    static ClassicAlarmVoice.Clip stagedVoice;
     private boolean attempted;
     AlarmTonePlayback(Activity owner) { }
     void play(AlarmTone tone, java.util.function.BooleanSupplier generation,
             java.util.function.BooleanSupplier ownership, Runnable failed) {
+        stage(null, generation, ownership);
+    }
+    void playCompanion(AlarmTone tone, ClassicAlarmVoice.Cue cue, java.util.function.BooleanSupplier generation,
+            java.util.function.BooleanSupplier ownership, Runnable failed) {
+        if (attempted || cue == null || !ownership.getAsBoolean()) return;
+        ClassicAlarmVoice.Clip clip = ClassicAlarmVoice.select(null, cue);
+        if (clip == null) attempted = true;
+        else stage(clip, generation, ownership);
+    }
+    private void stage(ClassicAlarmVoice.Clip clip, java.util.function.BooleanSupplier generation,
+            java.util.function.BooleanSupplier ownership) {
         if (attempted) return;
         attempted = true;
-        prepared = () -> generation.getAsBoolean() && ownership.getAsBoolean();
+        stagedVoice = clip;
+        prepared = () -> generation.getAsBoolean() && ownership.getAsBoolean()
+                && (clip == null || clip.live);
     }
     static void ready() {
         if (prepared != null && prepared.getAsBoolean()) { starts++; playing = true; }
@@ -509,6 +524,70 @@ public final class PlannerAlarmProbe {
         lost.screen.pause();
     }
 
+    private static void originalAssistantSignal() {
+        Reminder row = alert(58, 5, true);
+        Stage stage = new Stage(row, true);
+        int before = AlarmTonePlayback.starts;
+        ClassicAlarmVoice.Clip clip = new ClassicAlarmVoice.Clip();
+        ClassicAlarmVoice.approved = clip;
+        ClassicAlarmVoice.selects = 0;
+        stage.planner.setting = AlarmTone.restore(0, null, "test.package");
+        stage.screen.resume();
+        stage.drain();
+        check(ClassicAlarmVoice.selects == 0, "unfocused detail requested a role cue");
+        stage.focus(true);
+        check(ClassicAlarmVoice.requested == ClassicAlarmVoice.Cue.BREAKFAST
+                && AlarmTonePlayback.stagedVoice == clip && AlarmTonePlayback.prepared != null,
+                "ROLE_SIGNAL_NOT_ROUTED while current Breakfast reminder and original voice are available");
+        AlarmTonePlayback.ready();
+        check(AlarmTonePlayback.starts == before + 1 && AlarmTonePlayback.playing,
+                "owned role cue was not delivered");
+        stage.focus(false);
+        check(!AlarmTonePlayback.playing, "covered detail retained a role recording");
+        stage.focus(true);
+        AlarmTonePlayback.ready();
+        check(AlarmTonePlayback.starts == before + 1, "same occurrence replayed its voice on focus return");
+        stage.screen.pause();
+
+        Stage replaced = new Stage(row, true);
+        replaced.planner.setting = AlarmTone.restore(0, null, "test.package");
+        replaced.focus(true);
+        replaced.screen.resume();
+        replaced.drain();
+        clip.live = false;
+        AlarmTonePlayback.ready();
+        check(AlarmTonePlayback.starts == before + 1, "retired role started a queued signal");
+        replaced.screen.pause();
+
+        ClassicAlarmVoice.approved = null;
+        Stage missing = new Stage(row, true);
+        missing.planner.setting = AlarmTone.restore(0, null, "test.package");
+        missing.focus(true);
+        missing.screen.resume();
+        missing.drain();
+        check(AlarmTonePlayback.prepared == null, "missing original role created a substitute signal");
+        missing.screen.pause();
+
+        ClassicAlarmVoice.approved = new ClassicAlarmVoice.Clip();
+        Stage inspection = new Stage(row, false);
+        inspection.planner.setting = AlarmTone.restore(0, null, "test.package");
+        int calls = ClassicAlarmVoice.selects;
+        inspection.focus(true);
+        inspection.screen.resume();
+        inspection.drain();
+        check(ClassicAlarmVoice.selects == calls, "a list inspection acquired original audio authority");
+        inspection.screen.pause();
+
+        Stage untyped = new Stage(alert(59, 5, false), true);
+        untyped.planner.setting = AlarmTone.restore(0, null, "test.package");
+        untyped.focus(true);
+        untyped.screen.resume();
+        untyped.drain();
+        check(AlarmTonePlayback.prepared == null, "untyped local alarm guessed a donor cue");
+        untyped.screen.pause();
+        ClassicAlarmVoice.approved = null;
+    }
+
     private static void foregroundVibration() {
         Reminder row = alert(55, 4, false);
         Stage first = new Stage(row);
@@ -597,6 +676,7 @@ public final class PlannerAlarmProbe {
         snooze();
         signalOwner();
         foregroundVibration();
+        originalAssistantSignal();
         stale();
         pausedCompletion();
         scheduleWallClockSurvivesMissedGap();

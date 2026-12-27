@@ -42,6 +42,11 @@ final class AlarmToneSheetProbe {
     static final class android {
         static final class R { static final class string { static final int ok = 101; } }
     }
+    static final class ClassicAlarmVoice {
+        static Object approved;
+        static boolean available(Object cue) { return cue != null && approved == cue; }
+    }
+    final Object cue = new Object();
     final Owner owner = new Owner();
     final AlarmTone.Draft draft = new AlarmTone.Draft(AlarmTone.restore(1, null, owner.getPackageName()));
     final BooleanSupplier showsForm = () -> this.live;
@@ -111,6 +116,27 @@ $NATIVE
         check(editor.current().mode == Mode.VIBRATE && editor.current().vibrate, "vibration selection");
     }
 
+    private static void originalCompanionChoice() {
+        AlarmToneSheetProbe editor = new AlarmToneSheetProbe();
+        ClassicAlarmVoice.approved = editor.cue;
+        editor.open(editor::show);
+        AlarmToneSheet available = editor.chooser;
+        check(available.enabled.test(0) && available.action.apply(0) == 101,
+                "the exact original role did not enable the native OK choice");
+        ClassicAlarmVoice.approved = null;
+        available.confirm(0);
+        check(available.dialog.isShowing() && editor.current().mode == Mode.SYSTEM && editor.refreshes == 0,
+                "a retired role selected a sound on a visible but stale picker");
+        ClassicAlarmVoice.approved = editor.cue;
+        available.confirm(0);
+        check(!available.dialog.isShowing() && editor.current().mode == Mode.COMPANION
+                && editor.current().source == null && editor.refreshes == 1 && editor.picks == 0,
+                "eligible original choice did not stage one mode without a custom picker");
+        available.confirm(0);
+        check(editor.refreshes == 1, "repeated cue choice changed the staged draft twice");
+        ClassicAlarmVoice.approved = null;
+    }
+
     private static void wheelBounds() {
         check(AlarmToneWheelState.wrap(-1, 5) == 4 && AlarmToneWheelState.wrap(5, 5) == 0,
                 "donor cyclic behavior");
@@ -126,6 +152,7 @@ $NATIVE
 
     public static void main(String[] args) {
         editorRoutes();
+        originalCompanionChoice();
         wheelBounds();
     }
 }

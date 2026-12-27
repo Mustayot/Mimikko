@@ -124,6 +124,15 @@ final class ClassicActions {
         return false;
     }
 
+    boolean hasVoicedBase(String name) {
+        Category category = categories.get(name);
+        if (category == null) return false;
+        for (ClassicSession.Order row : effective(category)) {
+            if (row.voice != null && row.duration > 0) return true;
+        }
+        return false;
+    }
+
     private static List<ClassicSession.Order> effective(Category group) {
         return group.preferred.isEmpty() ? group.fallback : group.preferred;
     }

@@ -13,6 +13,28 @@ JAVA = ROOT / "app/src/main/java/org/mimikko/launcher/planner"
 HARNESS = ROOT / "tests/analysis/PlannerAlarmProbe.java.in"
 
 DOUBLES = {
+    "org/mimikko/launcher/companion/ClassicAlarmVoice.java": """
+        package org.mimikko.launcher.companion;
+        import android.content.Context;
+        public final class ClassicAlarmVoice {
+            public enum Cue {
+                BREAKFAST;
+                public static Cue roster(String name) { return "BREAKFAST".equals(name) ? BREAKFAST : null; }
+            }
+            public static Clip approved;
+            public static Cue requested;
+            public static int selects;
+            public static Clip select(Context context, Cue cue) {
+                if (cue == null) return null;
+                requested = cue;
+                selects++;
+                return approved;
+            }
+            public static final class Clip {
+                public boolean live = true;
+                public boolean canStart(Context context) { return live; }
+            }
+        }""",
     "android/content/Context.java": """package android.content; public class Context {
         public final android.os.Vibrator vibrator = new android.os.Vibrator();
         public <T> T getSystemService(Class<T> service) { return service.cast(vibrator); }

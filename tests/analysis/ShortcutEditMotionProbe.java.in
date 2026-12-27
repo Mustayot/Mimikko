@@ -1,0 +1,196 @@
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+
+final class ShortcutEditMotionProbe {
+    private static int controls;
+    static void check(boolean ok, String label) {
+        if (!ok) throw new AssertionError(label);
+        controls++;
+    }
+
+    static final class R { static final class anim { static final int shortcut_edit_shake = 10; } }
+    static final class Context {}
+    static final class Animation {}
+    static final class ValueAnimator {
+        static boolean enabled = true;
+        static boolean areAnimatorsEnabled() { return enabled; }
+    }
+    static final class AnimationUtils {
+        static Animation loadAnimation(Context context, int animation) {
+            check(animation == R.anim.shortcut_edit_shake, "exact resource instead of a replacement effect");
+            return new Animation();
+        }
+    }
+    static final class ViewTreeObserver {
+        interface OnPreDrawListener { boolean onPreDraw(); }
+        interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean focus); }
+        final ArrayList<OnPreDrawListener> frames = new ArrayList<>();
+        final ArrayList<OnWindowFocusChangeListener> listeners = new ArrayList<>();
+        boolean isAlive() { return true; }
+        void addOnPreDrawListener(OnPreDrawListener l) { frames.add(l); }
+        void removeOnPreDrawListener(OnPreDrawListener l) { frames.remove(l); }
+        void addOnWindowFocusChangeListener(OnWindowFocusChangeListener l) { listeners.add(l); }
+        void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener l) { listeners.remove(l); }
+        void draw() {
+            for (var frame : new ArrayList<>(frames)) check(frame.onPreDraw(), "never blocks drawing");
+        }
+        void focus(boolean focused) {
+            for (var l : new ArrayList<>(listeners)) l.onWindowFocusChanged(focused);
+        }
+    }
+    static class View {
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View value);
+            void onViewDetachedFromWindow(View value);
+        }
+        final ArrayList<OnAttachStateChangeListener> attach = new ArrayList<>();
+        final ViewTreeObserver tree = new ViewTreeObserver();
+        boolean attached = true, shown = true, focused = true;
+        View parent;
+        Animation animation;
+        int starts, stops;
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return shown; }
+        boolean hasWindowFocus() { return focused; }
+        boolean isLaidOut() { return true; }
+        Context getContext() { return new Context(); }
+        View getParent() { return parent; }
+        Animation getAnimation() { return animation; }
+        void startAnimation(Animation ready) { animation = ready; starts++; }
+        void clearAnimation() { animation = null; stops++; }
+        ViewTreeObserver getViewTreeObserver() { return tree; }
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener l) { attach.add(l); }
+        void removeOnAttachStateChangeListener(OnAttachStateChangeListener l) { attach.remove(l); }
+        void detach() {
+            attached = false;
+            for (var l : new ArrayList<>(attach)) l.onViewDetachedFromWindow(this);
+        }
+        void reattach() {
+            attached = true;
+            for (var l : new ArrayList<>(attach)) l.onViewAttachedToWindow(this);
+        }
+    }
+    static class RecyclerView extends View {
+        static final int NO_POSITION = -1;
+        final ArrayList<View> children = new ArrayList<>();
+        void add(View v) { children.add(v); v.parent = this; }
+        void remove(View v) { children.remove(v); v.parent = null; }
+        int getChildCount() { return children.size(); }
+        View getChildAt(int index) { return children.get(index); }
+        int getChildAdapterPosition(View v) { return children.indexOf(v); }
+    }
+    static final class Grid extends RecyclerView {
+        void onEditorTouch(MotionEvent event) {}
+        void endEditorTouch() {}
+    }
+    static final class ShortcutTileView extends View {}
+    static final class Dialog {
+        boolean showing = true;
+        boolean isShowing() { return showing; }
+    }
+    static final class Transition {
+        boolean active;
+        boolean running() { return active; }
+    }
+    static final class MotionEvent {
+        static final int ACTION_DOWN = 0, ACTION_UP = 1, ACTION_CANCEL = 3;
+        final int action;
+        MotionEvent(int input) { action = input; }
+        int getActionMasked() { return action; }
+    }
+    static final class Editor {
+        final Dialog panel = new Dialog();
+        final Transition transition = new Transition();
+        final Grid grid = new Grid();
+        final View tipRow = new View();
+        final ShortcutEditMotion editMotion;
+        Object draft, picker, settings;
+        boolean closed, editorTouch, dropTransitionTouch;
+
+        Editor() {
+$EDITOR_INIT
+        }
+
+$EDITOR_METHODS
+    }
+
+$MOTION
+
+    public static void main(String[] args) {
+        Editor editor = new Editor();
+        ShortcutTileView first = new ShortcutTileView();
+        ShortcutTileView add = new ShortcutTileView();
+        View decoration = new View();
+        editor.grid.add(first);
+        editor.grid.add(add);
+        editor.grid.add(decoration);
+        editor.grid.tree.draw();
+        check(first.animation != null && add.animation != null && editor.tipRow.animation != null,
+                "actual New Edit never starts the original tile and arrange-tip motion");
+        check(decoration.animation == null, "only the real editable tiles animate");
+        check(first.animation != add.animation && add.animation != editor.tipRow.animation,
+                "each attached target owns its transform");
+        editor.grid.tree.draw();
+        check(first.starts == 1 && editor.tipRow.starts == 1, "frames must not restart the phase");
+
+        editor.tipRow.shown = false;
+        editor.grid.tree.draw();
+        check(editor.tipRow.animation == null && first.animation != null, "independent tip dismissal");
+        editor.beforeTouch(new MotionEvent(MotionEvent.ACTION_DOWN));
+        check(first.animation == null && add.animation == null, "native pointer stream must see stable tiles");
+        editor.grid.tree.draw();
+        check(first.animation == null, "no motion during owned touch");
+        editor.afterTouch(new MotionEvent(MotionEvent.ACTION_UP));
+        editor.grid.tree.draw();
+        check(first.animation != null, "native Edit resumes its cue after release");
+
+        editor.draft = new Object();
+        editor.grid.tree.draw();
+        check(first.animation == null, "mode 3 preview is not mode 2 and does not keep a hidden animation");
+        editor.draft = null;
+        editor.settings = new Object();
+        editor.grid.tree.draw();
+        check(first.animation == null, "settings child owns rendering while shown");
+        editor.settings = null;
+        editor.grid.tree.draw();
+        check(first.animation != null, "same editor can resume after a legitimate child return");
+
+        Animation rival = new Animation();
+        first.startAnimation(rival);
+        editor.grid.focused = false;
+        editor.grid.tree.focus(false);
+        check(first.animation == rival && add.animation == null, "focus loss clears only owned animations");
+        editor.grid.focused = true;
+        editor.grid.tree.focus(true);
+        editor.grid.tree.draw();
+        check(first.animation == rival && add.animation != null, "return does not overwrite rival");
+        editor.grid.remove(add);
+        editor.grid.tree.draw();
+        check(add.animation == null, "retired recycled tile clears its exact animation");
+        ValueAnimator.enabled = false;
+        editor.grid.tree.draw();
+        check(first.animation == rival, "reduced motion does not touch a foreign effect");
+        ShortcutTileView replacement = new ShortcutTileView();
+        editor.grid.add(replacement);
+        editor.grid.tree.draw();
+        check(replacement.animation == null, "new child has no rotation with reduced motion");
+        ValueAnimator.enabled = true;
+        editor.grid.tree.draw();
+        check(replacement.animation != null, "visible native edit still accepts a freshly attached tile");
+        editor.grid.detach();
+        check(replacement.animation == null && editor.grid.tree.frames.isEmpty(), "detached owner retires transforms and observer");
+        editor.grid.reattach();
+        editor.grid.tree.draw();
+        check(replacement.animation != null && editor.grid.tree.frames.size() == 1, "same genuine visit attaches once");
+        editor.editMotion.close();
+        editor.grid.reattach();
+        editor.grid.tree.draw();
+        check(replacement.animation == null && editor.grid.tree.frames.isEmpty()
+                && editor.grid.tree.listeners.isEmpty() && editor.grid.attach.isEmpty(),
+                "closed editor leaves no observer/animation and cannot resume");
+        System.out.println("P6 New edit: " + controls + " exact owner, timing and motion checks");
+    }
+}

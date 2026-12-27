@@ -12,7 +12,7 @@ Provisional #12/#14 behavior from historical v19 (L3). Android and official 2.7.
 
 New projects the ordered catalog onto visible, enabled exact Android components. An original default alias resolves in the current profile only when it identifies one activity; no guess if ambiguous. The editor can explicitly choose an exact visible component and profile. Tapping Edit shortcuts or long-pressing a tile enters the editor. The [inline pool](new-shortcut-draft-recovery.md) stages a slot addition or replacement. Back or OK applies the preview; Cancel discards it. A visible slot also has a separate Replace action that can change its catalog ID in place, including at capacity; this preserves the recovered replacement rule in the unit-span subset, not the original drag chrome. The editor lays visible slots out in four columns. A long press previews direct reorder, and a released drag commits once. Select a tile to reach the existing accessible Up, Down, Replace and Remove actions. Completed operations save immediately, canceled pickers make no change, a choice labeled Add cannot replace a slot that became visible while the picker was open, and intentionally empty candidate preferences stay empty on reopen (a deliberate difference from the L3 fallback). The editor shows only a count for unavailable slots and lets the user explicitly release them, after confirmation; ordinary browsing/editing retains them, as does a confirmation if the slot has since returned. Temporarily unavailable choices keep their position but their titles and icons are not shown; every click rechecks its exact shown target and launchability. A missing, hidden, disabled, ambiguous or changed selection never opens some other app. No legacy preferences, APK data or vendor art was imported; the fixed Broadcast destination is the only original URL in this catalog, not text loaded from imported preferences.
 
-Touch ownership and short-motion qualification stay under #39; New app tiles use #67's measured timing, label and accessible-name rules. The editor restores the L3 logical four-direction reorder for supported tiles, not the original full pool chrome. [Drag and persistence checks](#direct-drag-in-edit-mode) qualify this separately. No multi-span news/banner, original animations for edit modes, original gallery or licensed skin is claimed. Compare actual devices with unavailable/reappearing apps, multiple profiles, Back, repeated save/launch, font scale, and cancellation before accepting official fidelity.
+Touch ownership and short-motion qualification stay under #39; New app tiles use #67's measured timing, label and accessible-name rules. The editor restores the L3 logical four-direction reorder for supported tiles, not the original full pool chrome. [Drag and persistence checks](#direct-drag-in-edit-mode) qualify this separately. The edit cue below is reproduced from its native rotation; no multi-span news/banner, original mode-transition animation, original gallery or licensed skin is claimed. Compare actual devices with unavailable/reappearing apps, multiple profiles, Back, repeated save/launch, font scale, and cancellation before accepting official fidelity.
 
 ## Last configured shortcut in the New editor
 
@@ -170,8 +170,26 @@ there is a tile to long-press and room for a usable row. Reading it, resizing, o
 viewing the Settings preview does not write. Entering the focused New editor retires that prompt,
 not its independent help below the edit grid. That help explains dragging to reorder and tapping
 to replace; its Dismiss tip action affects only help, not any shortcut, draft or order. The two
-flags are stored in local reconstruction preferences. The accessible buttons and no-animation
-hint presentation remain adaptations; the original shake, styling and exact spacing are not claimed.
+flags are stored in local reconstruction preferences. The normal long-press hint remains static;
+the accessible buttons and exact hint styling and spacing remain adaptations.
+
+The [original Edit entry](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/ShortcutMenuContainer.java#L323-L337)
+starts the editable children and [arrange row](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/ShortcutMenuContainer.java#L471-L515)
+using the same [source rotation](../../archived/decoded/res/anim/ai.xml): −2° to 2° about
+the center in 180 ms, reversing continuously. The [maintained owner](../../app/src/main/java/com/android/launcher3/ShortcutEditMotion.java)
+runs that cue for current laid-out mode-2 tiles and the still-visible arrange hint. The normal
+board, Old menu, Settings preview and mode-3 choice surface do not inherit it. A touch stream,
+covered or detached editor, or Android's reduced-motion setting leaves the controls still.
+Entering a picker or leaving Edit stops only its own animations; a currently bound rival
+animation and the existing native drag, launch and preference owners are unchanged. This
+adds no art or new hint, and reading or seeing motion never writes a preference.
+
+The [exact host probe](../../tests/ci/test_shortcut_edit_motion.py) first reproduced that
+the maintained Edit did not start either original cue. It now checks the source rotation
+and real editor input/animation bodies, including focus, existing animations, recycled
+views, reduced motion and teardown. Installed position, timing and paired official
+2.7.6 remain **NOT_RUN**. The existing device fixture only creates a folder from the
+ordinary drawer and does not drive this New Quick Menu edit journey.
 
 [Host checks](../../tests/ci/test_shortcut_edit_tips.py) compile the actual menu entry, editor
 dismissal and preference branches. They cover two new owners reading the same store, unfocused or

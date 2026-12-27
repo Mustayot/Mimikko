@@ -14,7 +14,8 @@ SOURCE = ROOT / "app/src/main/java/org/mimikko/launcher/companion"
 PACKAGES = {
     "R": "com.android.launcher3", "Resources": "android.content", "Context": "android.content",
     "DialogInterface": "android.content", "Window": "android.view", "AlertDialog": "android.app",
-    "View": "android.view", "ViewGroup": "android.view", "LinearLayout": "android.widget",
+    "View": "android.view", "ViewParent": "android.view", "ViewGroup": "android.view",
+    "LinearLayout": "android.widget",
     "TextView": "android.widget", "Button": "android.widget", "LayoutInflater": "android.view",
     "ListView": "android.widget", "ViewTreeObserver": "android.view",
 }
@@ -24,14 +25,12 @@ def chooser_peers():
     original = (ROOT / "tests/analysis/ClassicRoleChooserProbe.java.in").read_text(encoding="utf-8")
     peers = {}
     for name, package in PACKAGES.items():
-        find = re.search(r"^    (?:static (?:final )?class|interface) " + name + r"\b", original, re.M)
+        find = re.search(r"^    (static (?:final )?class|interface) " + name + r"\b", original, re.M)
         start = find.start()
-        end = original.index("\n    }", start) + 6
-        if name == "DialogInterface":
-            end = original.index("\n", start)
-        data = original[start:end]
-        data = re.sub(r"^    (?:static (?:final )?class|interface)", "public "
-                      + ("interface" if name == "DialogInterface" else "class"), data)
+        interface = find.group(1) == "interface"
+        # Both extracted Android interfaces are single-line signature peers.
+        end = original.index("\n", start) if interface else original.index("\n    }", start) + 6
+        data = "public " + ("interface" if interface else "class") + original[find.end(1):end]
         # Android signature peers normally nested in one probe need public cross-package members.
         data = re.sub(r"^        (?!(?:public|protected|private))(?=[A-Za-z<])", "        public ", data, flags=re.M)
         data = data.replace("{ float density=", "{ public float density=")

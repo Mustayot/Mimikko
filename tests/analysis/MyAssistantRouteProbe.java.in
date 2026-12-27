@@ -1124,6 +1124,80 @@ public final class MyAssistantRouteProbe {
         ClassicReadiness.configured = false;
     }
 
+    private static void homeColorReturn(String mode) {
+        Context context = new Context();
+        View source = new View();
+        ClassicReadiness.configured = true;
+        ClassicReadiness.role = "testRole";
+        ClassicWardrobeEntry.Owner[] exact = {null};
+        String[] currentColor = {"before"};
+        boolean[] admitted = {true};
+        ClassicWardrobeEntry projection = new ClassicWardrobeEntry() {
+            @Override public Profile currentProfile() { return admitted[0] ? new Profile("Role", 1) : null; }
+            @Override public String currentLabel(Row row) { return row == Row.COLOR ? currentColor[0] : null; }
+            @Override public boolean offersAppearanceActions(Row row) { return row == Row.COLOR; }
+            @Override public boolean openAppearance(Row row, Owner owner) {
+                check(row == Row.COLOR && owner.current(), "palette lost the ordinary Home profile");
+                exact[0] = owner;
+                return true;
+            }
+            @Override public void closeAppearance(Owner owner) {
+                check(owner == exact[0], "closed the wrong ordinary palette");
+            }
+        };
+        MyAssistantRoute owner = new MyAssistantRoute(context, source, projection);
+        owner.open();
+        AlertDialog original = AlertDialog.latest;
+        ScrollView before = original.content.findViewById(R.id.my_assistant_screen_scroll);
+        before.maxScroll = 200;
+        before.scrollTo(0, 142);
+        original.content.<View>findViewById(R.id.my_assistant_color).performClick();
+        ClassicWardrobeEntry.Owner color = exact[0];
+        check(color != null && color.colorReturnSource() == null && color.leaveForApply()
+                && !original.isShowing(), "ordinary palette granted a return before departure");
+        if (mode.equals("detached")) { source.attach(false); source.attach(true); }
+        if (mode.equals("covered")) source.focused = false;
+        if (mode.equals("newer")) owner.open();
+        if (mode.equals("provider-retired")) admitted[0] = false;
+        currentColor[0] = "committed";
+        AlertDialog prior = AlertDialog.latest;
+        boolean valid = mode.equals("valid");
+        check(color.colorReturnSource() == (valid ? source : null), "wrong original Services return source");
+        color.colorApplied(null);
+        if (valid) {
+            AlertDialog profile = AlertDialog.latest;
+            check(profile != prior && profile.isShowing()
+                    && "committed".contentEquals(profile.content.<View>findViewById(R.id.my_assistant_color)
+                            .<TextView>findViewById(R.id.my_assistant_data_value).getText())
+                    && context.prefs.writes == 0, "ordinary M122 did not read only the new committed color");
+            ScrollView after = profile.content.findViewById(R.id.my_assistant_screen_scroll);
+            after.maxScroll = 120;
+            after.getViewTreeObserver().draw();
+            check(after.getScrollY() == 120, "ordinary profile forgot its prior reading position");
+            context.prefs.edit().putBoolean("classic_home:testRole:placed", true).apply();
+            settingsRow(profile).performClick();
+            AlertDialog settings = AlertDialog.latest;
+            settings.content.<View>findViewById(R.id.my_assistant_position_reset).performClick();
+            check(!context.prefs.getBoolean("classic_home:testRole:placed", true)
+                    && context.prefs.writes == 2, "ordinary palette return switched to M128 reset semantics");
+            AlertDialog.latest.dismiss();
+            settings.dismiss();
+            profile.content.<View>findViewById(R.id.my_assistant_screen_back).performClick();
+            check(!profile.isShowing(), "Back did not return from the re-opened Home profile");
+        } else {
+            check(AlertDialog.latest == prior && context.prefs.writes == 0,
+                    "covered, replaced or unqualified ordinary profile reopened");
+        }
+        AlertDialog last = AlertDialog.latest;
+        source.focused = true;
+        color.colorApplied(null);
+        check(AlertDialog.latest == last && color.colorReturnSource() == null,
+                "retired ordinary Home color callback reopened itself");
+        owner.dispose();
+        ClassicReadiness.role = null;
+        ClassicReadiness.configured = false;
+    }
+
     private static void m128BackgroundNavigation() {
         int before = checks;
         Context context = new Context();
@@ -1547,6 +1621,10 @@ public final class MyAssistantRouteProbe {
         for (String mode : new String[] {"return", "back-before-layout", "unrequested",
                 "detached", "disposed", "covered", "manual"}) m128ColorReturn(mode);
         System.out.println("Assistant M128 committed color return: 7 native route controls passed");
+        for (String mode : new String[] {"valid", "detached", "covered", "newer", "provider-retired"}) {
+            homeColorReturn(mode);
+        }
+        System.out.println("Assistant Home committed color return: 5 native route controls passed");
         m128BackgroundNavigation();
         m128ReminderNavigation();
         restoredResetOwnership();

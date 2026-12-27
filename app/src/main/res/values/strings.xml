@@ -215,6 +215,11 @@
     <string name="guide_back">Back</string>
     <string name="guide_next">Next</string>
     <string name="guide_offline">Use Home without the assistant</string>
+    <string name="guide_home_without_agreeing">Use Home without agreeing</string>
+    <string name="guide_terms_disagree_action">Disagree</string>
+    <string name="guide_terms_agree_action">Agree</string>
+    <string name="guide_review_choices">Review choices</string>
+    <string name="guide_finish_setup">Confirm and finish setup</string>
     <string name="guide_agreement">License agreement</string>
     <string name="guide_no_terms">The original agreement is unavailable. Continuing does not accept any terms. Your choices stay on this device.</string>
     <string name="guide_identity">Choose your occupation</string>

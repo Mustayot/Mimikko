@@ -215,6 +215,11 @@
     <string name="guide_back">上一步</string>
     <string name="guide_next">下一步</string>
     <string name="guide_offline">暂不使用助手，进入桌面</string>
+    <string name="guide_home_without_agreeing">不同意协议，进入桌面</string>
+    <string name="guide_terms_disagree_action">不同意</string>
+    <string name="guide_terms_agree_action">同意</string>
+    <string name="guide_review_choices">返回修改</string>
+    <string name="guide_finish_setup">确认并完成设置</string>
     <string name="guide_agreement">阅读许可协议</string>
     <string name="guide_no_terms">原版协议暂不可用。继续不会代表同意任何条款。以下设置仅保存在本机。</string>
     <string name="guide_identity">请阁下设置身份</string>

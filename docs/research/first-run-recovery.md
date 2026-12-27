@@ -653,3 +653,29 @@ it is not a compositor test. M144 still uses an opaque fallback: turning an over
 that the system wallpaper alone, rather than the underlying workspace, was visible. Android status bar ownership,
 keyboard/inset geometry, actual wallpaper composition and direct L1 comparisons remain unverified. The four
 existing icon/Back/icon/cold checkpoints do not establish which step reached Guide or preparation.
+
+### Declining the historical reader and guide accessibility
+
+On M143.1, the original visible Disagree returns to Welcome. In the staged
+WebView build, only that deliberate refusal now reveals **Use Home without
+agreeing** there. Android Back alone returns to the original Welcome; fresh
+Welcome and the reader keep their visual layout. The new action dismisses
+only this launcher instance's gate. No consent, selected role, initialized
+profile or package receipt is written. Leaving that visit invalidates its
+exit listener. The no-WebView native fallback retains its existing exit.
+
+Original image composites now expose one named Button (including distinct
+Agree, Disagree, Review choices and Confirm actions). The child images are
+decorative. Generic pager scroll cannot accept terms, request a Home role
+or confirm a profile. Explicit labeled actions and the WebView's independent
+scroll remain available. When a changed composite is sampled, the ordered UI
+comparison may intentionally differ in class, content description and child
+nodes. This is not a new L1 baseline. The exact RGB/UI comparator and all
+expected data are unchanged; device and TalkBack results are **NOT_RUN**.
+
+M144 clears inherited wallpaper flags. Only API 34+ with a confirmed
+disabled wallpaper touch path can show the wallpaper. Older APIs, exceptions,
+or ignored opt-out requests get an opaque black window **and** decor. This
+is a privacy accommodation, not proof of identical M144 pixels on API 28.
+See the [guide actions](../../tests/ci/test_guide_image_actions.py) and
+[window ownership](../../tests/ci/test_first_run_chrome.py) host controls.

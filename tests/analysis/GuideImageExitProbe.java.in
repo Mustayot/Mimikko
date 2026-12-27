@@ -1,0 +1,116 @@
+package org.mimikko.launcher;
+
+import java.util.*;
+import java.util.function.Consumer;
+
+/** Actionable guide path against view doubles, with the real pager, offline binding and actions. */
+class GuideImageExitProbe {
+    static class R {
+        static class drawable {static int guide_disagree=1,guide_agree=2,guide_nav_confirm_back=3,
+            guide_nav_confirm_next=4,guide_nav_left=5,guide_nav_right=6,guide_nav_next=7;}
+        static class string {static int guide_back=11,guide_next=12,guide_terms_disagree_action=13,
+            guide_terms_agree_action=14,guide_review_choices=15,guide_finish_setup=16,
+            guide_offline=17,guide_home_without_agreeing=18;}
+        static class layout {static int guide_button_images=99;}
+    }
+    static class android {static class R {static class id {static int icon=21,icon2=22,title=23;}}
+        static class support {static class v4 {static class view {static class ViewPager {}}}}}
+    static class Bundle {}
+    static class AccessibilityNodeInfo {
+        static int ACTION_SCROLL_FORWARD=1,ACTION_SCROLL_BACKWARD=2;
+        static class AccessibilityAction {static int ACTION_SCROLL_FORWARD=1,ACTION_SCROLL_BACKWARD=2;}
+        String type; Set<Integer> actions=new HashSet<>();
+        void setClassName(String s){type=s;} void setScrollable(boolean b){} void addAction(int a){actions.add(a);}
+    }
+    static class Resources {String getText(int id){return Integer.toString(id);}}
+    static class Context {}
+    static class View {
+        static int VISIBLE=0,GONE=8, IMPORTANT_FOR_ACCESSIBILITY_YES=1,IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS=4;
+        static class AccessibilityDelegate {public void onInitializeAccessibilityNodeInfo(View v,AccessibilityNodeInfo i){}}
+        int visible=VISIBLE,important,text; boolean enabled=true,focused=true;String desc;AccessibilityDelegate delegate;
+        Consumer<View> click; void setOnClickListener(Consumer<View> c){click=c;}
+        boolean performClick(){if(click==null)return false;click.accept(this);return true;}
+        boolean isShown(){return visible==VISIBLE;} boolean isEnabled(){return enabled;}
+        void setContentDescription(CharSequence s){desc=s.toString();} void setImportantForAccessibility(int i){important=i;}
+        void setAccessibilityDelegate(AccessibilityDelegate d){delegate=d;} void setText(int id){text=id;}
+        void setVisibility(int v){visible=v;} void setFocusable(boolean b){} void setPressed(boolean b){}
+        void cancelPendingInputEvents(){} Context getContext(){return new Context();} Resources getResources(){return new Resources();}
+    }
+    static class ImageView extends View {int art;void setImageResource(int i){art=i;}}
+    static class Button extends View {}
+    static class FrameLayout extends View {
+        List<ImageView> children=new ArrayList<>();
+        FrameLayout(){} FrameLayout(Context c){}
+        int getChildCount(){return children.size();} View getChildAt(int i){return children.get(i);}
+        ImageView findViewById(int id){return children.get(id-21);}
+        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo i){}
+        public boolean performAccessibilityAction(int a,Bundle b){return false;}
+    }
+    static class LayoutInflater {static LayoutInflater from(Context c){return new LayoutInflater();}
+        void inflate(int id,FrameLayout v){for(int i=0;i<3;i++)v.children.add(new ImageView());}}
+    static class SystemClock {static long t=2000;static long uptimeMillis(){return t+=1100;}}
+    $IMAGE
+
+    final GuidePresenter guide=new GuidePresenter(new GregorianCalendar(),"Demo");
+    final GuideViewport viewport=new GuideViewport();GuideViewport.Visit viewportVisit;
+    final GuideClickGate.Pager gate=new GuideClickGate.Pager();
+    GuideClickGate.Pager.Binding binding;
+    View next; Button offline=new Button();Object attempt;boolean covered;int exits,advances;
+    void enter(){viewportVisit=viewport.enter(guide.page(),0,0);binding=gate.show(guide.page());
+        bindOfflineExit();offline.setVisibility(View.GONE);}
+    void dispose(){exits++;guide.dispose();gate.clear();viewport.clear();offline=null;}
+    boolean ownsGuideControl(View v){return !covered&&v.isEnabled()&&v.isShown()&&v.focused;}
+    boolean busy(){return false;}
+    void previous(){if(guide.back())enter();}
+    void advance(){advances++;guide.next("",false,100);enter();}
+    $NATIVE
+    $PAGER
+
+    static void check(boolean value,String what){if(!value)throw new AssertionError(what);}
+    FrameLayout action(int art,boolean back,int text){
+        FrameLayout control=new FrameLayout();bindImageControl(control,back,art,binding);
+        AccessibilityNodeInfo info=new AccessibilityNodeInfo();control.delegate.onInitializeAccessibilityNodeInfo(control,info);
+        check(Button.class.getName().equals(info.type)&&control.desc.equals(Integer.toString(text))
+                &&control.important==View.IMPORTANT_FOR_ACCESSIBILITY_YES,"distinct named button");
+        check(control.getChildCount()==3 && control.children.stream().allMatch(v->v.important==4)
+                &&control.children.get(2).art==art,"unchanged image art, no duplicate spoken nodes");
+        check(control.children.get(back?0:1).isShown()&&!control.children.get(back?1:0).isShown(),"visible direction");
+        if(!back)next=control;
+        return control;
+    }
+    void run(){
+        enter();GuidePager pager=new GuidePager(new Context());
+        check(!offline.isShown(),"cold Welcome unchanged");
+        action(R.drawable.guide_nav_next,false,R.string.guide_next);
+        check(pager.performAccessibilityAction(1,null) && guide.page()==GuidePresenter.Page.AGREEMENT,"ordinary forward");
+        FrameLayout decline=action(1,true,13),agree=action(2,false,14);
+        AccessibilityNodeInfo node=new AccessibilityNodeInfo();pager.onInitializeAccessibilityNodeInfo(node);
+        check(!node.actions.contains(1)&&node.actions.contains(2)&&!pager.performAccessibilityAction(1,null)
+            && guide.page()==GuidePresenter.Page.AGREEMENT,"scroll never accepts terms");
+        pager.performAccessibilityAction(2,null);
+        check(guide.page()==GuidePresenter.Page.WELCOME&&!offline.isShown(),"Back is not Disagree");
+        decline.performClick();check(!offline.isShown(),"retired decline cannot reveal exit");
+        action(7,false,12).performClick();decline=action(1,true,13);agree=action(2,false,14);
+        covered=true;decline.performClick();check(guide.page()==GuidePresenter.Page.AGREEMENT,"covered click fenced");
+        covered=false;decline.performClick();
+        check(guide.page()==GuidePresenter.Page.WELCOME&&offline.isShown()&&offline.text==18&&exits==0,"decline offers Home without committing");
+        Consumer<View> old=offline.click; Button oldView=offline;
+        action(7,false,12).performClick();old.accept(oldView);
+        check(exits==0 && !offline.isShown(),"re-entered reader rejects old offline action");
+        action(2,false,14).performClick();check(guide.page()==GuidePresenter.Page.CAREER,"explicit agree advances");
+        while(guide.page()!=GuidePresenter.Page.DEFAULT){guide.next("Demo",false,100);enter();}
+        action(7,false,12);node=new AccessibilityNodeInfo();pager.onInitializeAccessibilityNodeInfo(node);
+        check(!node.actions.contains(1)&&!pager.performAccessibilityAction(1,null)&&!guide.pickerPending(),
+            "scroll does not request Android Home");
+        while(guide.page()!=GuidePresenter.Page.AGREEMENT)previous();
+        String name = guide.name(); GuidePresenter.Career career = guide.career();
+        Calendar birthday = guide.birthday(); boolean wantsHome = guide.wantsHome();
+        action(1,true,13).performClick();covered=true;offline.performClick();check(exits==0,"covered exit rejected");
+        covered=false;offline.performClick();check(exits==1 && guide.draft()==null && !guide.pickerPending(),"owned explicit offline exit");
+        check(name.equals(guide.name()) && career==guide.career() && birthday.equals(guide.birthday())
+            && wantsHome==guide.wantsHome() && attempt==null,"decline leaves choices and readiness unchanged");
+        check(!guide.finish(Long.MAX_VALUE,(n,c,d)->{throw new AssertionError("unexpected profile write");}),
+            "even a late terminal callback cannot persist a declined profile");
+    }
+    public static void main(String[] a){new GuideImageExitProbe().run();System.out.println("Guide decline, semantics and explicit actions PASS");}
+}

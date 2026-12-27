@@ -126,10 +126,11 @@ final class FloatingModeMenu extends FrameLayout {
     }
 
     void setTint(int tint) {
-        edge.setStroke(dp(4), 0x33000000 | (tint & 0xffffff));
-        // Keep the tint recognizable without letting a light local tint obscure white captions.
-        int rgb = (tint & 0xfefefe) >>> 1;
-        surface.setColors(new int[]{0xcc000000 | rgb, 0x7f000000 | rgb});
+        int rgb = tint & 0xffffff;
+        edge.setStroke(dp(4), 0x33000000 | rgb);
+        // M164 keeps the donor swatch at both source alphas. Only the active Home menu dims the fill.
+        int fill = interactive ? (rgb & 0xfefefe) >>> 1 : rgb;
+        surface.setColors(new int[]{0xcc000000 | fill, 0x7f000000 | fill});
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {

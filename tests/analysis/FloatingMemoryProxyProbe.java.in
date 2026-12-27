@@ -538,12 +538,57 @@ $NATIVE
         return null;
     }
 
-    private static void assertTint(FloatingModeMenu menu,GradientDrawable fill,int tint){
-        int expectedRgb = (tint & 0xfefefe) >>> 1;
+    private static void assertTint(FloatingModeMenu menu,GradientDrawable fill,int tint,
+            boolean preview){
+        int expectedRgb = preview ? tint & 0xffffff : (tint & 0xfefefe) >>> 1;
         check(((GradientDrawable)menu.background).ink == (0x33000000 | (tint & 0xffffff)),
-                "preview outline did not follow the same swatch tint");
+                "outline lost the selected swatch RGB or original alpha");
         check(Arrays.equals(fill.shades,new int[]{0xcc000000|expectedRgb,0x7f000000|expectedRgb}),
-                "preview fill did not use the live chooser's tint");
+                preview ? "preview fill lost the full swatch RGB" : "live chooser contrast changed");
+    }
+
+    private static void allSwatches(){
+        Launcher owner=new Launcher();
+        LinearLayout controls=new LinearLayout(owner);
+        FloatingControlSettings.bind(owner,controls);
+        FloatingModeMenu preview=find(controls,FloatingModeMenu.class);
+        check(preview!=null,"M164 lost its read-only menu");
+        GradientDrawable outline=(GradientDrawable)preview.background;
+        GradientDrawable fill=(GradientDrawable)preview.children.get(0).background;
+        HorizontalScrollView rail=find(controls,HorizontalScrollView.class);
+        LinearLayout swatches=(LinearLayout)rail.children.get(0);
+        check(swatches.children.size()==17 && FloatingControlColors.count()==17,
+                "the source palette must retain all 17 swatches");
+        int previewOutlines=0,previewFills=0,homeFills=0;
+        String red="";
+        for(int i=0;i<17;i++){
+            int tint=FloatingControlColors.at(i);
+            int rgb=tint & 0xffffff;
+            swatches.children.get(i).performClick();
+            check(FloatingControlAppearance.read(owner.style)==tint
+                    && ((RadioButton)swatches.children.get(i)).isChecked(),
+                    "select an exact saved swatch before reading paint");
+            if(outline.ink==(0x33000000|rgb)) previewOutlines++;
+            // aq/ar retain their source alpha; bhs.c/a applies an opaque swatch as SRC_IN.
+            if(Arrays.equals(fill.shades,new int[]{0xcc000000|rgb,0x7f000000|rgb})) previewFills++;
+            if(rgb==0xf63f3b) red=String.format(Locale.ROOT,"%08x/%08x",fill.shades[0],fill.shades[1]);
+            FloatingModeMenu live=new FloatingModeMenu(owner,390,780,tint,FloatingProxyMode.SERVANT);
+            int dimmed=(tint & 0xfefefe) >>> 1;
+            if(Arrays.equals(((GradientDrawable)live.children.get(0).background).shades,
+                    new int[]{0xcc000000|dimmed,0x7f000000|dimmed})) homeFills++;
+            check(((GradientDrawable)live.background).ink==(0x33000000|rgb),
+                    "interactive Home outline changed");
+        }
+        check(previewOutlines==17 && homeFills==17,
+                "preview outline or interactive Home paint changed");
+        check(previewFills==17,"M164 preview gradients matched "+previewFills
+                +"/17; preview outlines "+previewOutlines+"/17; unchanged Home gradients "+homeFills
+                +"/17; #F63F3B got "+red+" expected ccf63f3b/7ff63f3b");
+        check(owner.style.writes==16 && owner.config.writes==0 && owner.am.reads==0
+                && owner.voice.writes==0 && DesktopStore.writes==0,
+                "palette changed more than the 16 distinct new color choices");
+        System.out.println("M164 reference tint: "+previewFills+"/17 gradients, "
+                +previewOutlines+"/17 outlines; unchanged M266: "+homeFills+"/17 gradients");
     }
 
     private static void settingsPreview(){
@@ -561,7 +606,7 @@ $NATIVE
 
         LinearLayout panel=(LinearLayout)preview.children.get(0);
         GradientDrawable fill=(GradientDrawable)panel.background;
-        assertTint(preview,fill,FloatingControlColors.DEFAULT);
+        assertTint(preview,fill,FloatingControlColors.DEFAULT,true);
         check(preview.leftPadding==10 && panel.children.size()==2,"wrong measured panel topology");
         preview.onMeasure(View.MeasureSpec.makeMeasureSpec(390,View.MeasureSpec.AT_MOST),
                 View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
@@ -596,7 +641,7 @@ $NATIVE
         check(preview==find(controls,FloatingModeMenu.class) && fill==panel.background,
                 "recolor replaced the live preview");
         int saved=FloatingControlColors.at(2);
-        assertTint(preview,fill,saved);
+        assertTint(preview,fill,saved,true);
         third.performClick();
         check(owner.style.writes==1,"current swatch wrote again");
         check(DesktopStore.flags(owner)==initialFlags && owner.config.writes==0 && owner.am.reads==0,
@@ -615,7 +660,7 @@ $NATIVE
                 "the existing enable switch activated memory/mode or rewrote appearance");
         FloatingModeMenu live=new FloatingModeMenu(owner,390,780,
                 FloatingControlAppearance.read(owner.style),FloatingProxyMode.SERVANT);
-        assertTint(live,(GradientDrawable)live.children.get(0).background,saved);
+        assertTint(live,(GradientDrawable)live.children.get(0).background,saved,false);
         check(((Button)((LinearLayout)((LinearLayout)((ScrollView)live.children.get(0))
                 .children.get(0)).children.get(0)).children.get(0)).clickable,
                 "the real Home chooser became inert");
@@ -625,7 +670,7 @@ $NATIVE
         FloatingModeMenu restored=find(reopened,FloatingModeMenu.class);
         check(preview!=restored && owner.style.writes==2 && DesktopStore.writes==1,
                 "reopening rewrote the saved tint or enablement");
-        assertTint(restored,(GradientDrawable)restored.children.get(0).background,saved);
+        assertTint(restored,(GradientDrawable)restored.children.get(0).background,saved,true);
 
         Launcher narrow=new Launcher();
         narrow.metrics.widthPixels=128;
@@ -639,6 +684,7 @@ $NATIVE
 
     public static void main(String[] args) {
         if(args.length>0 && args[0].equals("preview")){settingsPreview();return;}
+        if(args.length>0 && args[0].equals("tint")){allSwatches();return;}
         pauseAndReopenChooser();
         Launcher owner = new Launcher();
         owner.style.data.put(FloatingControlAppearance.ASSISTANT_ACTIONS,true);

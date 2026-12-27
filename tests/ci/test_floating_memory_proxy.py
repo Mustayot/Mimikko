@@ -19,6 +19,9 @@ class FloatingMemoryProxyTest(unittest.TestCase):
     def test_settings_previews_the_same_mode_surface_without_actions(self):
         self.run_probe("preview")
 
+    def test_all_settings_swatches_keep_original_rgb_and_home_contrast(self):
+        self.run_probe("tint")
+
     def run_probe(self, mode):
         names = ("HomeFloatingButton", "FloatingModeMenu", "FloatingProxyMode",
                  "FloatingBounds", "FloatingMemory", "FloatingControlSettings",

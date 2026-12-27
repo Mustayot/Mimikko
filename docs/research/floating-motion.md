@@ -95,12 +95,16 @@ The original [M150 insertion](../../archived/decoded/smali_classes3/def/axh.smal
   [FloatMenuView](../../reference/source/com/mimikko/mimikkoui/float_ball/menu/FloatMenuView.java#L94-L105)
   sizes the centered menu from 70% of the shorter display side; both
   [backdrop layers](../../reference/source/com/mimikko/mimikkoui/float_ball/menu/FloatMenuView.java#L142-L151)
-  take the selected tint.
-- The local Settings page now previews the **same menu presentation** as
-  the opted-in Home chooser: its supported Assistant, Voice and Memory
-  tiles, reused app resources, outline and fill. A different swatch
-  recolors both layers in place; the actual Home control and chooser
-  use the saved tint on return. The preview has no clickable or focusable
+  use the opaque swatch via [bhs.c](../../archived/decoded/smali_classes3/def/bhs.smali#L583-L600)
+  and [DrawableCompat.setTintList](../../archived/decoded/smali_classes3/def/bhs.smali#L45-L69).
+  The SRC_IN tint keeps the source outline alpha `33` and gradient endpoint
+  alphas `cc` and `7f`; it does not darken the selected RGB.
+- The local Settings page shares the opted-in Home chooser's **menu layout**:
+  its supported Assistant, Voice and Memory tiles and existing app resources.
+  A different swatch recolors both Settings preview layers in place with the
+  original full RGB. The actual Home control and chooser read the same saved
+  swatch on return; the interactive menu deliberately keeps its existing
+  darker fill for caption contrast. The preview has no clickable or focusable
   tile, selected mode, nested scroll or accessibility action. The Settings
   page scrolls large captions, and narrow layouts retain a single column.
   The 17 colors, 10/12 dp swatches, 48 dp targets, enabled bit and separate
@@ -112,15 +116,16 @@ The original [M150 insertion](../../archived/decoded/smali_classes3/def/axh.smal
 
 - [Verified, host and compile follow-up] The [M164/M266 fixture](../../tests/ci/test_floating_memory_proxy.py)
   exercises exact Settings, menu and appearance classes. It reproduces the
-  previous text sample and verifies both tint layers, repeated/changed
-  swatches, sizes, inert preview, separate switches, persisted reopen
-  and the interactive Home dialog. The affected Java and ordinary EN/zh
+  previous text sample and the early preview that reused the active menu's
+  dimmed gradient (0/17 source fills). It verifies both source layers on all
+  17 Settings swatches and the unchanged active Home fills separately, plus
+  repeated/changed choices, sizes, inert preview, switches and persisted reopen. The affected Java and ordinary EN/zh
   resources pass scoped API 35 and AAPT2 checks. Installed input, layout,
   TalkBack and paired 2.7.6 are **NOT_RUN**. The existing Welcome and
   companion fixtures do not reach this page. In a disposable Android
-  session, choose a swatch, try the inert preview, return to the enabled
-  Home control and hold to compare actual chooser tint; repeat at large
-  text and after a cold reopen.
+  session, choose a swatch and confirm the full-color inert preview. Return
+  to the enabled Home control and hold to confirm the same selection with the
+  chooser's still-darkened fill; repeat at large text and after a cold reopen.
 
 ## Verification
 

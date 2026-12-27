@@ -110,8 +110,10 @@ public final class PlannerActivity extends Activity {
         } else if (alert) {
             scroll.setBackgroundColor(0xff181619);
             scroll.setFillViewport(true);
+            // A saved state restores the delivered screen, not a new tap on its notice.
             alarmScreen = new AlarmScreen(this, list, planner,
-                    AlarmTarget.parse(getIntent().getDataString()), fromDelivery(getIntent()));
+                    AlarmTarget.parse(getIntent().getDataString()), fromDelivery(getIntent()),
+                    saved == null);
         } else if (roster) {
             setContentView(R.layout.roster_home);
             RosterSkin.bind(this, getWindow(), findViewById(R.id.roster_skin_page),

@@ -32,6 +32,7 @@ final class AlarmScreen {
     private final Button clear;
     private static final long UNANSWERED_MS = 120_000L;
     private final boolean delivered;
+    private final boolean companionOpening;
     private Runnable unanswered;
     private boolean attemptedDelay;
     private boolean visible;
@@ -45,12 +46,15 @@ final class AlarmScreen {
     private final AlarmVibration vibration;
     private Runnable pendingCompletion;
 
-    AlarmScreen(Activity owner, LinearLayout host, Planner journal, AlarmTarget target, boolean delivered) {
-        this(owner, host, journal, target, delivered, WORK);
+    AlarmScreen(Activity owner, LinearLayout host, Planner journal, AlarmTarget target,
+            boolean delivered, boolean freshOpening) {
+        this(owner, host, journal, target, delivered, freshOpening, WORK);
     }
 
-    AlarmScreen(Activity owner, LinearLayout host, Planner journal, AlarmTarget target, boolean delivered, Executor worker) {
+    AlarmScreen(Activity owner, LinearLayout host, Planner journal, AlarmTarget target,
+            boolean delivered, boolean freshOpening, Executor worker) {
         this.delivered = delivered;
+        companionOpening = delivered && freshOpening;
         this.owner = owner;
         this.journal = journal;
         this.target = target;
@@ -175,7 +179,7 @@ final class AlarmScreen {
         AlarmTone expected = tone;
         Reminder row = entry;
         if (expected == null || row == null) return;
-        boolean companion = expected.mode == AlarmTone.Mode.COMPANION && delivered;
+        boolean companion = expected.mode == AlarmTone.Mode.COMPANION && companionOpening;
         boolean audible = companion || expected.mode == AlarmTone.Mode.CUSTOM
                 || expected.mode == AlarmTone.Mode.SYSTEM;
         if ((!expected.vibrate && !audible) || !signalOwner(expected)) return;

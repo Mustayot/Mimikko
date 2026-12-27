@@ -593,6 +593,89 @@ final class ClassicForegroundPageProbe {
         live.done();
     }
 
+    private static void configurationPreparation(String path) {
+        Fixture f = coldHidden();
+        ClassicReadiness.StartupHarness harness = ClassicReadiness.actualWorker =
+                new ClassicReadiness.StartupHarness();
+        ClassicReadiness.Snapshot baseline = ClassicReadiness.current();
+        f.open(true);
+        f.home.focus = false;
+        f.ready.resumed = false;
+        f.present();
+        check(ClassicReadiness.loadRequests == 1, "valid same-task Home did not hand off one read");
+        harness.next = path.equals("missing") ? null : f.binding;
+        if (!path.equals("canceled")) {
+            harness.work.remove().run(); // The provider completed before the UI deadline.
+            SystemClock.elapsed += ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS
+                    - (path.equals("deadline") ? 0 : 1);
+            harness.ui.remove().run();
+        }
+        boolean loaded = path.equals("loaded");
+        boolean terminal = path.equals("deadline") || path.equals("missing");
+        if (loaded) {
+            ClassicHomePlayback.last.presented.accept(() -> true);
+            check(f.visit.profileEntry().currentProfile() != null, "valid initial frame did not admit the role");
+        } else {
+            check(f.binding.calls == 0 && f.fallback.visibility == View.VISIBLE,
+                    "non-admitted preparation mounted before replacement");
+        }
+
+        f.page.changing = true;
+        f.cover();
+        f.visit.stop();
+        Object retained = f.visit.retainForConfiguration();
+        if (!terminal) check(retained != null, "live or canceled visit lost its configuration grant");
+        f.visit.destroy();
+        Activity page = new Activity();
+        FrameLayout stage = new FrameLayout();
+        View fallback = new View();
+        ClassicForeground replacement = new ClassicForeground(page,stage,fallback,f.token,retained);
+        replacement.start(); replacement.resume(); page.focus = true; replacement.focus(true);
+        replacement.onPreDraw();
+        harness.next = f.binding;
+        while (!harness.work.isEmpty()) harness.work.remove().run();
+        while (!harness.ui.isEmpty()) harness.ui.remove().run();
+
+        if (!stage.children.isEmpty()) {
+            check(replacement.profileEntry().currentProfile() == null && fallback.visibility == View.VISIBLE,
+                    "configuration borrowed the preceding Activity's held frame");
+            ClassicHomePlayback.last.presented.accept(() -> true);
+        }
+        boolean admitted = replacement.profileEntry().currentProfile() != null;
+        check(ClassicReadiness.current() == baseline && ClassicReadiness.writes == 0,
+                "replacement published global readiness or wrote a selection");
+        if (terminal) {
+            check(ClassicReadiness.loadRequests == 1 && f.binding.calls == 0
+                    && !admitted && fallback.visibility == View.VISIBLE,
+                    path + " reopened a terminal visit: requests=" + ClassicReadiness.loadRequests
+                    + ", renders=" + f.binding.calls + ", admitted=" + admitted);
+        } else {
+            check(ClassicReadiness.loadRequests == (loaded ? 1 : 2) && f.binding.calls == (loaded ? 2 : 1)
+                    && admitted && fallback.visibility == View.GONE,
+                    path + " failed to recover with its own frame");
+        }
+        replacement.destroy();
+        if (!terminal) return;
+
+        f.home.focus = true;
+        f.ready.resumed = true;
+        String explicit = ClassicForeground.offer(f.home);
+        check(explicit != null && !explicit.equals(f.token), "fresh explicit launch reused a terminal token");
+        Activity next = new Activity();
+        FrameLayout nextStage = new FrameLayout();
+        View nextFallback = new View();
+        ClassicForeground reopened = new ClassicForeground(next,nextStage,nextFallback,explicit,null);
+        reopened.start(); reopened.resume(); next.focus = true; reopened.focus(true);
+        check(ClassicReadiness.loadRequests == 2 && f.binding.calls == 0 && nextFallback.visibility == View.VISIBLE,
+                "fresh explicit launch did not get an independent read and frame gate");
+        harness.work.remove().run(); harness.ui.remove().run();
+        ClassicHomePlayback.last.presented.accept(() -> true);
+        check(reopened.profileEntry().currentProfile() != null && f.binding.calls == 1
+                && ClassicReadiness.current() == baseline && ClassicReadiness.writes == 0,
+                "fresh explicit launch could not admit locally after terminal failure");
+        reopened.destroy();
+    }
+
     private static void profileProjection() {
         Fixture active = new Fixture();
         active.open(true);
@@ -1231,6 +1314,10 @@ final class ClassicForegroundPageProbe {
         }
         if (args.length == 1 && args[0].equals("no-global-readiness")) {
             actualPublishingDeadline();
+            return;
+        }
+        if (args.length == 1 && args[0].startsWith("configured-")) {
+            configurationPreparation(args[0].substring("configured-".length()));
             return;
         }
         placement();

@@ -35,6 +35,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         ClassicWardrobe.Binding local;
         ClassicForeground visit;
         boolean bound, originAccepted;
+        boolean initialFailed; // Terminal for this explicit visit, including Activity recreation.
         Object configuration;
 
         Offer(Activity home, HomeCompanion origin, ClassicReadiness.Snapshot snapshot) {
@@ -73,7 +74,8 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         ClassicReadiness.Snapshot snapshot = companion.presentedForegroundRole();
         if (snapshot == null && (home.getTaskId() < 0 || !companion.canPrepareHiddenForegroundRole())) return null;
         if (last != null && last.snapshot == snapshot && (snapshot != null
-                || (!last.originAccepted && last.origin.get() == companion && last.ownsOrigin()))) {
+                || (!last.originAccepted && !last.initialFailed
+                        && last.origin.get() == companion && last.ownsOrigin()))) {
             // A queued duplicate launch must not obsolete the token in the first Intent.
             return last.token;
         }
@@ -521,7 +523,8 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     }
 
     private boolean focusedVisit() {
-        return !failed && focused && activity.hasWindowFocus() && mount.isShown() && currentVisit();
+        return !failed && focused && activity.hasWindowFocus() && mount.isShown()
+                && currentVisit() && !source.initialFailed;
     }
 
     private boolean window() { return focusedVisit() && currentSource(); }
@@ -551,7 +554,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         if (!source.originAccepted) {
             // Validate once on the acquiring focused page, not when its Intent was posted.
             if (!source.ownsOrigin()) {
-                failed = true;
+                source.initialFailed = true;
                 return;
             }
             source.originAccepted = true;
@@ -576,7 +579,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         if (!focusedVisit()) return;
         if (result == null || pending.base != ClassicReadiness.current() || !result.isPreparedOriginal()
                 || SystemClock.elapsedRealtime() >= pending.deadline) {
-            failed = true; // Keep the existing fallback. An explicit new visit can retry.
+            source.initialFailed = true; // Only a new explicit visit can retry.
             return;
         }
         // Preparation proves the files, not the window. Keep the profile, actions and

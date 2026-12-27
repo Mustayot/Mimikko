@@ -83,8 +83,10 @@ readiness. An independently authorized Home/Guide readiness change retires
 an obsolete page-local result rather than transferring its authority.
 Focus loss, detach, stop and destruction cancel only the page's outstanding
 ticket. A ten-second preparation deadline is distinct from the first-window
-deadline. Missing, stale or unreviewed input leaves the unavailable stage;
-an explicit new visit can retry. The current type-1 held frame unlocks the
+deadline. A terminal preparation failure leaves the unavailable stage even
+when Android recreates the same visit. Only a fresh explicit launch can retry.
+A canceled preparation can resume on a valid return. The current type-1 held
+frame unlocks the
 drawing, input and read-only profile of the locally opened role, not shared
 role, voice or wardrobe changes. Entry writes neither selection nor placement.
 The standard build still has no provider. Debug omission and an unproved

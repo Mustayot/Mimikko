@@ -116,7 +116,8 @@ class ClassicForegroundPageTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="mimikko-m128-owner-") as scratch:
             fixture = Path(scratch) / "ClassicForegroundPageProbe.java"
             fixture.write_text(probe, encoding="utf-8")
-            for regression in ("retired-origin", "no-global-readiness"):
+            for regression in ("retired-origin", "no-global-readiness", "configured-deadline",
+                               "configured-missing", "configured-canceled", "configured-loaded"):
                 with self.subTest(regression=regression):
                     result = subprocess.run(["java", str(fixture), regression], capture_output=True, text=True, timeout=30)
                     self.assertEqual(result.returncode, 0, result.stderr)

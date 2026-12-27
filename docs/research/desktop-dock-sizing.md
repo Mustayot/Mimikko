@@ -95,6 +95,14 @@ jumped to 36px when the measured, title-visible 90×60 cell prepared creation
 at 125%. The fixed host path preserves 36px across that handoff and 60px in
 the same height in the title-hidden dock. Padded and narrow cells, a
 retargeted or repeated alarm, and the separate legacy path were also checked.
+On `88d80fc`, the exact pinned Alarm queued for one occupied shortcut still
+entered create mode after the pointer moved to another occupied shortcut on
+the same page. The Classic alarm now owns only its exact active drag, source,
+item, layout, coordinates and target. Retargeting retires it before the
+queued callback; page removal and workspace rebind also retire it, even
+while old children remain attached. The real queued and accessible direct
+paths, cancel/detach and valid post-configuration creation are checked on
+the host. The legacy alarm is unchanged.
 
 **Candidate Android retest (NOT_RUN):** On the existing disposable offline
 API28 fixture route, run `python3 -B tools/verification/first_run_fixture.py

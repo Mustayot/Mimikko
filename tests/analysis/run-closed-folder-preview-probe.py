@@ -86,12 +86,24 @@ def run():
         nested_click = method((native / "Folder.java").read_text(encoding="utf-8"), "public void onClick(View v)")
         sizing = (ROOT / "app/src/main/java/com/android/launcher3/ClassicFolderIconSizing.java").read_text(encoding="utf-8")
         workspace = workspace.read_text(encoding="utf-8")
-        assert "mFolderCreationMeasure = null;" in method(workspace, "public void onDragEnd()")
+        assert "mFolderCreationMeasure = null;" in method(workspace, "private void resetClassicFolderHover(")
+        assert "mClassicFolderDrag = dragObject;" in method(workspace, "public void onDragStart(")
+        assert "resetClassicFolderHover(true);" in method(
+            workspace, "protected void onDetachedFromWindow()")
+        assert "mWorkspace.removeAllWorkspaceScreens();" in method(
+            launcher_source.read_text(encoding="utf-8"), "public void startBinding(")
         inflate = method(icon, "private static FolderIcon inflateIcon(")
         assert ".inflate(resId, parent, false)" in inflate and "FolderInfo" not in inflate
         factory = method(icon, "public static FolderIcon creationMeasure(")
         assert "inflateIcon(R.layout.folder_icon" in factory and "fromXml(" not in factory
         fixture = (fixture.replace("$HOVER_LISTENER", method(workspace, "class FolderCreationAlarmListener"))
+                   .replace("$HOVER_FLOW", methods(workspace, (
+                       "void setCurrentDropOverCell(", "void setDragMode(", "private void cleanupFolderCreation(",
+                       "private void manageFolderFeedback(", "public void onDragExit(",
+                       "void setCurrentDropLayout(", "public void removeAllWorkspaceScreens(",
+                       "private void resetClassicFolderHover(", "private void retireClassicFolderHover(",
+                       "public void onDragEnd(", "public void onChildViewRemoved(",
+                   )))
                    .replace("$CREATE_USER_FOLDER", method(workspace, "boolean createUserFolderIfNecessary("))
                    .replace("$FOLDER_CLICK", nested_click).replace("$ICON_CAP", cap)
                    .replace("$SIZE_HELPER", method(sizing, "public static int preview("))
@@ -145,6 +157,24 @@ def run():
                 public final class InvariantDeviceProfile { public int numFolderRows = 3, numFolderColumns = 3; }
                 """,
         }
+        for name in ("Alarm", "OnAlarmListener"):
+            source = (workspace_source.parent / (name + ".java")).read_text(encoding="utf-8")
+            files[PREFIX + name + ".java"] = source.replace(
+                "package com.android.launcher3;", "package com.android.launcher3.folder;")
+        files["src/android/os/Handler.java"] = """
+            package android.os;
+            public final class Handler {
+                private static final java.util.ArrayDeque<Runnable> queue = new java.util.ArrayDeque<>();
+                public void postDelayed(Runnable task, long delay) {
+                    if (delay != 0) throw new AssertionError("expected the native zero-delay alarm");
+                    queue.add(task);
+                }
+                public void removeCallbacks(Runnable task) { queue.remove(task); }
+                public static void dispatch() { while (!queue.isEmpty()) queue.remove().run(); }
+            }"""
+        files["src/android/os/SystemClock.java"] = """
+            package android.os;
+            public final class SystemClock { public static long uptimeMillis() { return 1; } }"""
         for name, text in files.items():
             path = work / name
             path.parent.mkdir(parents=True, exist_ok=True)

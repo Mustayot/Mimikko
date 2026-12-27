@@ -21,6 +21,12 @@ class MotionEnqueueTest(unittest.TestCase):
         self.assertIn("playSound(servantOrder);", consume)
         self.assertIn("this.bQu.eS(servantOrder.getSoundPath());", consume)
         self.assertIn("if (z && auh.eT(servantOrder.getMotionPath()))", consume)
+        self.assertLess(consume.index("this.bQu.c(servantOrder.getMotionPath()"),
+                        consume.index("auc.Yt().d(this.mContext, (long) servantOrder.getDurMsec())"))
+        controller = (ROOT / "reference/source/com/mimikko/servant/service/"
+                      "ServantControllerService.java").read_text(encoding="utf-8")
+        idle = controller.split("void cM(long j)", 1)[1].split("\n    }", 1)[0]
+        self.assertIn("this.mHandler.postDelayed(this.cgu, j + 10);", idle)
 
     def test_body_lip_and_restored_fades_only_sample_on_draw(self):
         source = HERE / "android/org/mimikko/launcher/companion/ClassicGles.java"
@@ -125,6 +131,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import jp.live2d.ALive2DModel;
@@ -411,6 +418,104 @@ public final class Probe {
         }
     }
 
+    private static ClassicSession beginTimedTap(TextureRun run) {
+        run.permitsVoice = false;
+        ClassicSession session = orders(run, true);
+        run.drainUi();
+        run.orderClock.through(1000); // No noon idle category. There is no older idle timer.
+        run.wallTime = LocalTime.of(19, 0);
+        check(run.performer.request("tap_face"), "ordinary hit order was not accepted");
+        return session;
+    }
+
+    private static void assertIdleAt(TextureRun run, long deadline) {
+        run.orderClock.through(deadline - 1);
+        run.draw(deadline - 1);
+        run.drainUi();
+        near(run.engine.model.get("VISIBLE:coat"), .9f, "idle anticipated the exact swap-based deadline");
+        run.orderClock.through(deadline);
+        run.draw(deadline + 10);
+        run.drainUi();
+        near(run.engine.model.get("VISIBLE:coat"), .4f, "qualified swap never returned to normal idle");
+        check(run.speech == 0, "the muted reaction or idle opened media");
+    }
+
+    private static void idleCannotEraseTheFirstTapFrame() {
+        TextureRun run = wholeOrderTexture();
+        beginTimedTap(run);
+        run.orderClock.through(1120); // The old 110 ms idle task ran before the overdue draw.
+        run.draw(1120);
+        System.out.println("OVERDUE_FIRST_TAP coat=" + run.engine.model.get("VISIBLE:coat")
+                + " body=" + run.engine.model.get("body") + " mouth=" + run.engine.model.get("mouth"));
+        near(run.engine.model.get("VISIBLE:coat"), .9f, "automatic idle erased the never-sampled tap");
+        near(run.engine.model.get("body"), .22f, "tap lost its retained authored start");
+        near(run.engine.model.get("mouth"), .30f, "tap lost its authored mouth");
+        assertIdleAt(run, 1230);
+    }
+
+    private static void onlyTheConsumedVisitOwnsTheNextIdle() {
+        java.util.concurrent.ExecutorService graphics = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            for (String mode : Arrays.asList("late", "replacement", "failed", "newer", "paused", "retired")) {
+                TextureRun run = wholeOrderTexture();
+                run.delayUi = true;
+                Thread uiOwner = Thread.currentThread();
+                run.onNative = task -> {
+                    try {
+                        graphics.submit(() -> {
+                            check(Thread.currentThread() != uiOwner, "GL ran on the UI thread");
+                            task.run();
+                        }).get(5, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (Exception failure) {
+                        throw new AssertionError("separate native draw failed", failure);
+                    }
+                };
+                ClassicSession session = beginTimedTap(run);
+                long firstSwap = mode.equals("replacement") ? 1070 : 1120;
+                run.orderClock.through(firstSwap);
+                run.loseSwap = mode.equals("failed");
+                run.draw(firstSwap);
+                check(run.orderClock.tasks.isEmpty(), "idle was armed before a successful receipt");
+                long expected = firstSwap + 110;
+                if (mode.equals("paused") || mode.equals("retired")) {
+                    if (mode.equals("paused")) session.pause();
+                    else session.release();
+                    run.drainUi();
+                    check(run.orderClock.tasks.isEmpty(), "retired visit armed idle from an old receipt");
+                    continue;
+                }
+                if (mode.equals("failed") || mode.equals("replacement")) {
+                    run.open(mode.equals("replacement") ? 1085 : 1160, false);
+                    run.onNative.accept(run::flush);
+                    if (mode.equals("failed")) expected = 1270;
+                    near(run.engine.model.get("VISIBLE:coat"), .9f,
+                            "replacement lost the current tap or restored a failed result as idle");
+                }
+                if (mode.equals("newer")) {
+                    // Same catalogue object and equal priority are still a fresh admission
+                    // at the inclusive dispatch cutoff. Only its own swap can arm idle.
+                    check(run.performer.request("tap_face"), "fresh tap lost its original priority cutoff");
+                }
+                run.orderClock.through(mode.equals("late") ? 1210 : 1160);
+                run.drainUi();
+                if (mode.equals("newer")) {
+                    check(run.orderClock.tasks.isEmpty(), "old swapped tap armed idle for its successor");
+                    run.orderClock.through(1240);
+                    run.draw(1240);
+                    run.drainUi();
+                    expected = 1350;
+                }
+                check(run.orderClock.tasks.size() == 1 && run.orderClock.tasks.containsValue(expected),
+                        mode + " got a software-delivery deadline instead of the exact GL swap: "
+                                + run.orderClock.tasks.values());
+                assertIdleAt(run, expected);
+            }
+        } finally {
+            graphics.shutdownNow();
+        }
+        System.out.println("PASS: swap-based idle, delayed receipts, newest tap, EGL failure/replacement, pause and retirement");
+    }
+
     private static void stagedBodyConsumesOnlyTheLastBeforeFrame() {
         Probe represented = new Probe();
         Probe superseded = new Probe();
@@ -492,6 +597,7 @@ public final class Probe {
         boolean permitsVoice = true, permitsAppVoice = true;
         final List<String> audible = new java.util.ArrayList<>();
         ClassicPerformer performer;
+        LocalTime wallTime = LocalTime.NOON;
         Clock orderClock;
         final SurfaceTexture surface = new SurfaceTexture();
         interface Factory { Model create(); }
@@ -570,16 +676,25 @@ public final class Probe {
     }
 
     private static ClassicSession orders(TextureRun run) {
+        return orders(run, false);
+    }
+
+    private static ClassicSession orders(TextureRun run, boolean timedDraws) {
         Clock clock = new Clock();
         Thread uiOwner = Thread.currentThread();
-        ClassicPerformer performer = new ClassicPerformer(
-                new ClassicActions(Arrays.asList(
+        ClassicActions actions = timedDraws
+                ? new ClassicActions(Arrays.asList(motionRow("idle_night", 1, "idle"),
+                        motionRow("tap_face", 3, "tap")),
+                        "role", "ja", 1, "default", new Random(0))
+                : new ClassicActions(Arrays.asList(
                         appRow("com.example.fixture", 4, "speech", "line", null),
                         appRow("com.example.quiet", 4, null, null, "tap"),
                         appRow("com.example.voiced", 4, "forced", "line", "tap"),
                         appRow("com.example.denied", 2, null, null, "tap")),
-                        "exact", "zh", 1, "默认称呼", new Random(1)),
-                new ClassicActionTiming(Collections.emptyList()), clock, () -> LocalTime.NOON,
+                        "exact", "zh", 1, "默认称呼", new Random(1));
+        ClassicPerformer performer = new ClassicPerformer(actions,
+                new ClassicActionTiming(timedDraws ? ClassicActionTiming.l3NamedActionBands()
+                        : Collections.emptyList()), clock, () -> run.wallTime,
                 () -> true, source -> run.permitsVoice
                         && (source != ClassicPerformer.VoiceSource.APP_LAUNCH || run.permitsAppVoice),
                 new ClassicPerformer.Surface() {
@@ -596,7 +711,7 @@ public final class Probe {
                     }
                     @Override public void omitBody() { run.omitBody(); }
                     @Override public boolean queueOrder(ClassicSession.Order order, long at,
-                            Consumer<BooleanSupplier> drawn) {
+                            BiConsumer<BooleanSupplier, Long> drawn) {
                         return run.queueOrder(order, at, drawn);
                     }
                     @Override public void lip(String key, long at, int duration) {
@@ -617,7 +732,7 @@ public final class Probe {
                     @Override public void stop() { run.stops++; }
                     @Override public void release() {}
                 });
-        performer.waitForIdleUntil(() -> false);
+        performer.waitForIdleUntil(() -> timedDraws);
         ClassicSession session = new ClassicSession(performer, clock, () -> {});
         performer.bind(session);
         session.resume();
@@ -1176,6 +1291,8 @@ public final class Probe {
     }
 
     public static void main(String[] arguments) throws Exception {
+        idleCannotEraseTheFirstTapFrame();
+        onlyTheConsumedVisitOwnsTheNextIdle();
         undrawnVoiceAndLipCannotEnterTheNextOrder();
         sampledVoiceCanContinueThroughASilentSuccessor();
         appLaunchBetweenActualSwapAndUiAudio();

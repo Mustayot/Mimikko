@@ -1,6 +1,7 @@
 package org.mimikko.launcher.companion;
 
 import java.util.ArrayList;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -57,11 +58,11 @@ final class ClassicMotionState {
     }
 
     synchronized void queueOrder(ClassicSession.Order order, long start,
-            Consumer<BooleanSupplier> spoken) {
+            BiConsumer<BooleanSupplier, Long> effect) {
         Body body = order.body == null ? null
                 : new Body(epoch, ++sequence, order.body, order.fadeIn, order.fadeOut, start, order.duration);
         pending = null;
-        nextOrder = new DrawOrder(epoch, order, body, start, spoken);
+        nextOrder = new DrawOrder(epoch, order, body, start, effect);
     }
 
     synchronized DrawOrder forFrame(BooleanSupplier window) {
@@ -83,15 +84,15 @@ final class ClassicMotionState {
         final long epoch, start;
         final ClassicSession.Order order;
         private final Body body;
-        final Consumer<BooleanSupplier> spoken;
+        final BiConsumer<BooleanSupplier, Long> effect;
 
         DrawOrder(long epoch, ClassicSession.Order order, Body body, long start,
-                Consumer<BooleanSupplier> spoken) {
+                BiConsumer<BooleanSupplier, Long> effect) {
             this.epoch = epoch;
             this.order = order;
             this.body = body;
             this.start = start;
-            this.spoken = spoken;
+            this.effect = effect;
         }
 
         String mouth() { return ClassicSession.usesLip(order.voice) ? order.lip : null; }

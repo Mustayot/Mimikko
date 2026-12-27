@@ -191,10 +191,7 @@ public final class FirstRun {
         // A missing agreement or model must never lock a user out of their default launcher.
         offline = new Button(theme);
         offline.setId(R.id.first_run_offline_exit);
-        offline.setText(R.string.guide_offline);
-        offline.setOnClickListener(view -> {
-            if (ownsGuideControl(view)) dispose();
-        });
+        bindOfflineExit();
         if (original) {
             offline.setBackgroundColor(Color.TRANSPARENT);
             offline.setTextColor(Color.WHITE);
@@ -253,12 +250,15 @@ public final class FirstRun {
             if (guide.page() != GuidePresenter.Page.WELCOME) {
                 info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);
             }
-            if (next != null && next.isShown()) {
+            if (GuideImageAction.canScrollForward(guide.page()) && next != null && next.isShown()) {
                 info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
             }
         }
 
         @Override public boolean performAccessibilityAction(int action, Bundle args) {
+            // A generic scrolling gesture is never consent, a role request or setup confirmation.
+            if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                    && !GuideImageAction.canScrollForward(guide.page())) return false;
             if (attempt == null && !busy() && ownsGuideControl(this)) {
                 if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
                         && next != null && next.isShown() && next.isEnabled()) return next.performClick();
@@ -381,6 +381,7 @@ public final class FirstRun {
 
     private void showPage(int direction) {
         enterViewport();
+        bindOfflineExit();
         GuideClickGate.Pager.Binding binding = navigationTiming.show(guide.page());
         long now = SystemClock.uptimeMillis();
         intro.onPage(guide.page(), now);
@@ -546,18 +547,41 @@ public final class FirstRun {
         }
         control.cancelPendingInputEvents();
         control.setPressed(false);
+        GuideImageAction.describe(control, label, back);
         control.setOnClickListener(view -> {
             if (ownsGuideControl(view) && !busy() && attempt == null && !guide.pickerPending()
                     && binding.accept(back, SystemClock.uptimeMillis())) {
-                if (back) previous();
+                if (back && label == R.drawable.guide_disagree) declineAgreement();
+                else if (back) previous();
                 else advance();
             }
         });
         control.setFocusable(true);
     }
 
+    private void bindOfflineExit() {
+        offline.cancelPendingInputEvents();
+        offline.setText(R.string.guide_offline);
+        offline.setOnClickListener(view -> {
+            if (view == offline && ownsGuideControl(view)) dispose();
+        });
+    }
+
+    private void declineAgreement() {
+        if (guide.page() != GuidePresenter.Page.AGREEMENT) return;
+        previous(); // The original Disagree returns to Welcome. Back alone is not a refusal.
+        if (guide.page() != GuidePresenter.Page.WELCOME || offline == null) return;
+        GuideViewport.Visit owner = viewportVisit;
+        offline.setText(R.string.guide_home_without_agreeing);
+        offline.setOnClickListener(view -> {
+            if (view == offline && attempt == null && viewport.owns(owner)
+                    && guide.page() == GuidePresenter.Page.WELCOME && ownsGuideControl(view)) dispose();
+        });
+        offline.setVisibility(View.VISIBLE);
+    }
+
     // AgreementFragment keeps the same reader while either adjacent page is active.
-    // These historical buttons only move the local pager. There is no consent or account write.
+    // No consent, profile or role receipt is written by either reader action.
     private boolean showAgreement(Context theme, GuideClickGate.Pager.Binding binding, int direction) {
         if (agreementPage == null) {
             try {
@@ -781,11 +805,12 @@ public final class FirstRun {
         PreparationPanel(Context context) {
             // This constructor is also reached from Guide without recreating the dialog.
             offline.setVisibility(View.VISIBLE);
-            FirstRunWindow.bind(dialog.getWindow(), false);
+            bindOfflineExit();
+            boolean safeWallpaper = FirstRunWindow.bind(dialog.getWindow(), false);
             // g5 owns the wallpaper without Launcher icons behind az. Retire the
             // guide's opaque g4 backing and dim through the status inset as well.
             ((View) pager.getParent()).setBackgroundColor(Color.TRANSPARENT);
-            dialog.getWindow().getDecorView().setBackgroundColor(0x99000000);
+            dialog.getWindow().getDecorView().setBackgroundColor(safeWallpaper ? 0x99000000 : Color.BLACK);
             // Launcher.findViewById searches inside mLauncherView, below the content root.
             View dragLayer = home.findViewById(R.id.drag_layer);
             View desktop = dragLayer == null ? null : dragLayer.getRootView().findViewById(android.R.id.content);

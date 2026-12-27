@@ -2,6 +2,8 @@
 
 **The standalone Home has build evidence, not a tested device matrix.** [verified] The [application](../../app/README.md) now builds from pinned Launcher3 and new source. At `db4587d` there was no root `app/`. The [experimental manifest](../../experiments/gradle-recovery/app/src/main/AndroidManifest.xml) declares no activity. Its [probe](../../experiments/gradle-recovery/app/src/main/java/com/mimikko/recovery/RecoveryProbe.java) reads fields, not a desktop or a character.
 
+M143/M144: the [explicit decline, guide accessibility and safe wallpaper paths](first-run-recovery.md#declining-the-historical-reader-and-guide-accessibility) have host controls; new official Android comparison remains NOT_RUN.
+
 The [product vision](../product/vision.md) defines success. This page tracks the distance to it. The [v19 archive](../../archived/README.md) is a modified build, not a specification of the original service. A fixed level label, a patched outfit list or a missing web page tells us what that build contains, not how the original experience should behave.
 
 ## Feature coverage

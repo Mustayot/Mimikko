@@ -87,7 +87,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private Scene trackingScene;
     private boolean contextRetried;
     private int width, height;
-    private boolean released;
+    private boolean released, drawOrders;
     private Consumer<BooleanSupplier> workspaceWindow;
     private boolean workspaceTouchObserved;
     private volatile boolean holdPresentation;
@@ -330,6 +330,15 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public void lip(String key, long start, int duration) {
         Graphics.LOOP.command(target, motion.lip(key, start, duration));
+    }
+
+    @Override public void useDrawOrders() { drawOrders = true; }
+
+    @Override public boolean queueOrder(ClassicSession.Order order, long start,
+            Consumer<BooleanSupplier> spoken) {
+        if (!drawOrders) return false;
+        motion.queueOrder(order, start, spoken);
+        return true;
     }
 
     @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int w, int h) {
@@ -648,6 +657,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         private BooleanSupplier bodyWindow = () -> false;
         private Consumer<BooleanSupplier> bodyReceipt; // GL only, for the staged command of this exact scene.
         private boolean masked;
+        private ClassicMotionState.DrawOrder drawnOrder; // GL only; not a receipt until swap.
+        private Runnable drawnEffect;
         volatile ClassicShake.Tilt tilt;
         volatile LookPoint point; // Latest sample, no queued MOVE work surviving this window.
 
@@ -677,6 +688,15 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             else model.look(true, sample.x, sample.y, w, h);
             ClassicShake.Tilt input = tilt;
             model.tilt(input == null ? 0f : input.degrees(SystemClock.elapsedRealtime()));
+            // Read the one current whole action at consumption, not when an older
+            // Handler command was due. Mouth and speech use that same decision.
+            drawnOrder = holdPresentation ? null : motion.forFrame(bodyWindow);
+            if (drawnOrder != null) {
+                ClassicSession.Order order = drawnOrder.order;
+                long at = drawnOrder.start;
+                if (order.voice != null) model.lip(drawnOrder.mouth(), at);
+                if (order.body != null) model.restoreBody(order.body, order.fadeIn, order.fadeOut, at);
+            }
             ClassicFrame result = model.draw(w, h);
             // A transparent test swap keeps TextureView laid out normally without exposing the trial
             // frame before the exact selection has committed. Do not rely on alpha-zero View drawing.
@@ -717,6 +737,17 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             Consumer<BooleanSupplier> receipt = bodyReceipt;
             bodyReceipt = null;
             if (receipt != null) receipt.accept(live);
+            ClassicMotionState.DrawOrder order = drawnOrder;
+            drawnOrder = null;
+            if (order != null && motion.swapped(order, live)) {
+                drawnEffect = () -> order.spoken.accept(live);
+            }
+        }
+
+        @Override public Runnable frameEffect() {
+            Runnable effect = drawnEffect;
+            drawnEffect = null;
+            return effect;
         }
 
         @Override public void fadingBody(String key, int in, int out, long start, long interrupted) {

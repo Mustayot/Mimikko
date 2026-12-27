@@ -150,6 +150,52 @@ confirmation queued ahead of frame delivery, and reject stale gestures and maske
 This checks swap-to-input delivery, not what frame a physical compositor presented or whether
 an original motion/voice played. Android latency, paired 2.7.6 and real assets: NOT_RUN.
 
+## Body, mouth and voice belong to one consumed order
+
+**PROVISIONAL C1–C9 / #11.** L3 [Live2dManager.a and f](../../archived/decoded/smali/com/mimikko/live2d/view/a.smali#L472)
+put each ordinary order in one next slot. The draw invokes the current
+order's playSound, then its optional mouth and body tracks. The
+[force-update callback](../../archived/decoded/smali_classes3/def/bkx%242.smali#L35)
+is separate, not evidence that ordinary touch can play before a frame.
+
+On the admitted L3 Home and M128 renderers, the next body, optional mouth
+change and new recording now share one order selected at draw. An
+overwritten order neither opens media nor leaves its mouth behind. A
+voiceless order that is actually drawn still lets the last drawn mouth
+and a permitted same-window recording run to their own ends. Successful
+swaps, not undrawn submissions, determine the mouth and body recovered by
+a replacement frame. The matching current window receives the audio
+request after a successful unmasked swap and retains the admitted elapsed
+start for seeking. That swap requirement is a local safety adaptation,
+not measured official audio onset. Muting stops or suppresses recording
+without discarding the authored mouth; re-enabling does not re-arm that
+pending recording. The existing same-window app-launch voice opportunity
+remains immediate without acquiring a new background lease. As in the
+[L3 sound dispatcher](../../archived/decoded/smali_classes2/com/mimikko/servant/utils/g.smali#L603),
+a silent forced launch does not replace sound: when it arrives after an
+ordinary frame has already swapped, that frame's queued audio receipt may
+still speak on its own live window. Once the silent launch draws, the
+older recording may continue on that window but may not restart on a
+replacement. The mouth retains the original elapsed time. A genuinely
+voiced forced launch still takes precedence. Non-L3 and separately scoped
+playback-rehearsal owners retain their existing path.
+
+[Staged host route](../../experiments/classic-runtime/test_motion_enqueue.py):
+the exact previous session, performer and native Scene started one
+overwritten recording and sampled its mouth at 0.275; the current path
+starts none and samples 0 in the same scenario. The probe also covers a
+voiced frame that really swapped before a silent successor, restored mouth,
+failed frames, stale receipt, mute, exact expiry, and app-launch. With
+separate native and UI threads, a successful B swap followed by a silent
+forced C before UI delivery restores B from zero to one audio request
+while its mouth stays 0.25. After C also draws, replacing the EGL window
+used to start B a second time; now B still has one audio request and the
+same 0.625 mouth sample. The controls cover a delayed silent receipt,
+failed silent and replacement swaps, and an eligible voiced successor.
+A forced launch before B draws still leaves no B sound or mouth.
+Inputs and parameters are synthetic. Actual installed Android rendering,
+audible output, latency and paired official 2.7.6 remain **NOT_RUN**.
+
 ## Silent actions during an audible line
 
 **PROVISIONAL #11 / C4–C8.** The [L3 role manager](../../reference/source/com/mimikko/live2d/view/a.java#L198-L212)

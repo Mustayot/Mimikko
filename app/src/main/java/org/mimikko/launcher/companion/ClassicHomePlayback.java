@@ -92,6 +92,7 @@ final class ClassicHomePlayback {
             performer.bind(session);
             performer.onWindowPresented(presented);
             surface.bind(playback);
+            if (l3Activities) surface.useDrawOrders();
             bound = true;
             return playback;
         } finally {

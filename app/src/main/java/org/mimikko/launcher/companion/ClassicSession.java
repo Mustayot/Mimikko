@@ -19,6 +19,14 @@ final class ClassicSession {
         void lip(String key, int fadeIn, int fadeOut);
         void body(String key, int fadeIn, int fadeOut);
         default void omitBody() {}
+        default void dispatch(Order order, boolean audible, long start) {
+            begin(start, order.duration);
+            if (order.body == null) omitBody();
+            if (audible) voice(order.voice);
+            // Mute does not remove the original mouth curve.
+            if (order.voice != null) lip(usesLip(order.voice) ? order.lip : null, 0, 0);
+            if (order.body != null) body(order.body, order.fadeIn, order.fadeOut);
+        }
     }
 
     interface Timer {
@@ -149,15 +157,7 @@ final class ClassicSession {
         cancelIdle();
         boolean audible = soundAllowed && order.voice != null;
         try {
-            backend.begin(timer.now(), order.duration);
-            // A bodyless winner still displaces the pending body before posting its voice and lips.
-            if (order.body == null) backend.omitBody();
-            // Manager.a and aud.eS: mute affects audio, not the existence of a lip track.
-            if (audible) backend.voice(order.voice);
-            if (order.voice != null) {
-                backend.lip(usesLip(order.voice) ? order.lip : null, 0, 0);
-            }
-            if (order.body != null) backend.body(order.body, order.fadeIn, order.fadeOut);
+            backend.dispatch(order, audible, timer.now());
 
             // cM uses elapsed time for admission but schedules the idle request 10 ms later.
             Accepted accepted = new Accepted(owner, client, order.priority, audible,

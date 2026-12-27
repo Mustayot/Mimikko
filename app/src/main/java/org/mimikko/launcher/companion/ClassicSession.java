@@ -12,6 +12,8 @@ final class ClassicSession {
         void release();
         void idle();
         default boolean canDispatch() { return true; }
+        // Queried after dispatch, before this admission returns to the UI.
+        default boolean awaitsOrderFrame() { return false; }
         // One timestamp for all requested queues, even if rendering or decoding starts later.
         default void begin(long elapsedMillis, int duration) {}
         void voice(String key);
@@ -159,10 +161,10 @@ final class ClassicSession {
         try {
             backend.dispatch(order, audible, timer.now());
 
-            // cM uses elapsed time for admission but schedules the idle request 10 ms later.
+            // Keep the existing admission cutoff separate from the display's next idle.
             Accepted accepted = new Accepted(owner, client, order.priority, audible,
                     timer.now() + order.duration);
-            if (scheduleIdle(accepted, order.duration + 10L)) {
+            if (backend.awaitsOrderFrame() || scheduleIdle(accepted, order.duration + 10L)) {
                 admission.accepted = accepted;
                 return true;
             }
@@ -171,6 +173,20 @@ final class ClassicSession {
         }
         release();
         return false;
+    }
+
+    /** The backend reports only its exact current order's successful unmasked swap. */
+    void orderPresented(long swappedAt, int duration) {
+        Accepted accepted = admission.accepted;
+        if (closed || !active || pending != null || accepted == null || accepted.owner != owner) return;
+        // L3 starts cM from consumption. A successful swap is the local proof
+        // that the queued order actually entered its live renderer.
+        try {
+            if (scheduleIdle(accepted, Math.max(0L, swappedAt + duration + 10L - timer.now()))) return;
+        } catch (RuntimeException failure) {
+            // Treat scheduler failure like a refused dispatch timer.
+        }
+        release();
     }
 
     private boolean scheduleIdle(Accepted expires, long delay) {

@@ -136,7 +136,7 @@ public final class ClassicShortcutPinActivity extends BaseActivity {
             if (sameShortcut(current) && request.accept()) {
                 ShortcutInfo pinned = confirmedPin(current);
                 if (pinned != null) {
-                    InstallShortcutReceiver.queueShortcut(new ShortcutInfoCompat(pinned), this);
+                    InstallShortcutReceiver.queueConfirmedShortcut(new ShortcutInfoCompat(pinned), this);
                     return;
                 }
             }

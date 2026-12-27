@@ -25,10 +25,10 @@ permission prompt, custom icon or replacement catalog.
 
 Keep the confirmation activity unexported. AOSP's shortcut service searches
 for the action in the selected Home package *including unexported activities*
-([API 27](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-8.1.0_r1/services/core/java/com/android/server/pm/ShortcutService.java#L3016-L3035),
-[API 28](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-9.0.0_r1/services/core/java/com/android/server/pm/ShortcutService.java#L3175-L3194),
-[API 35](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/services/core/java/com/android/server/pm/ShortcutService.java#L4078-L4097)).
-The [pin processor](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/services/core/java/com/android/server/pm/ShortcutRequestPinProcessor.java#L350-L369)
+([API 27](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-8.1.0_r1/services/core/java/com/android/server/pm/ShortcutService.java#L3284-L3299),
+[API 28](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-9.0.0_r1/services/core/java/com/android/server/pm/ShortcutService.java#L3458-L3472),
+[API 35](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/services/core/java/com/android/server/pm/ShortcutService.java#L4440-L4454)).
+The [pin processor](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/services/core/java/com/android/server/pm/ShortcutRequestPinProcessor.java#L386-L407)
 launches that exact component as the system rather than as the proposing app.
 The existing Android system access rule applies; the app asks for no
 permission. The separate confirmation task avoids clearing the ordinary
@@ -44,10 +44,22 @@ LauncherApps for exactly that pinned package/ID/current profile and queues
 only its corroborated record in the existing install queue. No caller-supplied
 launch intent, options, app-widget ID, new database or simulated role grant.
 A rejected/vanished pin or failed queue never shows a placement success.
-The maintained allocator still owns final placement, duplicate handling
-and model binding. Accepting Android's record and writing a Home cell are
-separate steps; a missed queue handoff does not automatically retry, report
-success, or attempt to unpin an Android shortcut.
+Placement uses the native allocator and model binding. A successful Android
+accept and a Home write are separate. The private queue saves the exact
+shortcut key, the existing profile serial and a confirmation-origin flag;
+it does not save the request token or a new launch payload. That flag
+applies only to records written by this confirmation, not the legacy
+receiver, ordinary deep shortcuts, app entries or widgets.
+
+If Home was paused or cold, the native model worker must still see that
+exact current-profile shortcut as enabled and pinned by this launcher.
+A dynamic but no-longer-pinned result is not enough. The worker checks
+again before reserving a cell; a missing, disabled or inaccessible pin
+is discarded rather than retried. Native model insertion keeps its
+ordinary counts and deletion behavior but never issues another system
+pin for this origin. The platform lookup and workspace write are not
+an atomic cross-process transaction; ordinary app/shortcut changes
+after placement remain with the existing model observer.
 
 ## Validation
 
@@ -59,6 +71,24 @@ detached or covered controls, altered request identity, rejection, and
 exact system record revalidation before the existing queue. The compile
 uses the exact pinned Launcher3 archive with strict overlay, native AAPT2
 resource linking and Android API 35 signatures; it is not an installed test.
+
+The [native queue probe](../../tests/analysis/run-native-shortcut-pin-queue-probe.py)
+runs the materialized receiver and its lazy worker against serialized
+preferences and synthetic platform changes, with the actual pinned full
+shortcut query and model accounting. Run it with a strictly patched
+Launcher3 source directory and a local host `org.json` 20240303 jar:
+
+```sh
+python -B tests/analysis/run-native-shortcut-pin-queue-probe.py "$NATIVE_SOURCE" "$JSON_JAR"
+```
+
+The exact initial M115 checkpoint emits a row for a publisher-disabled
+pin and for a dynamic shortcut whose pin was removed while Home was
+paused. Both are rejected after the repair. Controls cover a second
+context reading the prior serialized record, mutations after queue
+drain and before cell allocation, exact live pin and native model
+accounting, wrong keys/profiles, unavailable access, malformed origin,
+and unchanged native app/widget/deep/legacy records.
 
 On an approved isolated candidate API 28/35 emulator, finish the supported
 offline Home entry and select Mimikko as Home in Android. In a disposable

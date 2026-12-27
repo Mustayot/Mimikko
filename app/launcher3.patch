@@ -6710,39 +6710,43 @@ index 06dc7ac..a3741f5 100644
 -        int saveCount = canvas.save(Canvas.MATRIX_SAVE_FLAG);
 +        int saveCount = canvas.save();
 diff --git a/src/com/android/launcher3/model/AddWorkspaceItemsTask.java b/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
-index 42926fa..a777bc0 100644
+index 42926fa..6e13a59 100644
 --- a/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
 +++ b/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
 @@ -15,0 +16 @@
 +// Modified for the independent Mimikko Home port.
-@@ -25,0 +27 @@ import android.util.Pair;
+@@ -25,0 +27,2 @@ import android.util.Pair;
 +import com.android.launcher3.CompanionTopologyRuntime;
-@@ -42,0 +45 @@ import java.util.ArrayList;
++import com.android.launcher3.ConfirmedShortcutPin;
+@@ -42,0 +46 @@ import java.util.ArrayList;
 +import java.util.Collections;
-@@ -74 +77,2 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -74 +78,2 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -        ArrayList<Long> workspaceScreens = LauncherModel.loadWorkspaceScreensDb(context);
 +        ArrayList<Long> durableScreens = LauncherModel.loadWorkspaceScreensDb(context);
 +        final boolean typed;
-@@ -75,0 +80,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -75,0 +81,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +            CompanionTopologyRuntime.Binding binding = dataModel.companionTopology;
 +            typed = binding != null;
 +            ArrayList<Long> workspaceScreens = CompanionTopologyRuntime.ordinaryPlacementOrder(binding, durableScreens);
 +            if (workspaceScreens == null) return;
-@@ -77,0 +86,2 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -77,0 +87,2 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +            java.util.HashSet<com.android.launcher3.util.ComponentKey> incoming =
 +                    new java.util.HashSet<>();
-@@ -88,0 +99,3 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -88,0 +100,3 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +                    if (item.getTargetComponent() == null || item.user == null
 +                            || !incoming.add(new com.android.launcher3.util.ComponentKey(
 +                                    item.getTargetComponent(), item.user))) continue;
-@@ -93,0 +107 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -93,0 +108 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +                        if (typed) continue;
-@@ -113,0 +128,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -113,0 +129,7 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
++                // Icon preparation and earlier placements could outlive the confirmed pin.
++                if (item instanceof ConfirmedShortcutPin
++                        && !((ConfirmedShortcutPin) item).isStillPinned(context)) continue;
 +                // The typed transaction below admits top-level cells only. A typed work-folder
 +                // conversion must stay on hold until its folder/child writer is atomic too.
 +                if (typed && !Process.myUserHandle().equals(item.user)) continue;
 +                int previouslyAllocated = addedWorkspaceScreensFinal.size();
-@@ -130,4 +148,15 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -130,4 +152,15 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -                // Add the shortcut to the db
 -                getModelWriter().addItemToDatabase(itemInfo,
 -                        LauncherSettings.Favorites.CONTAINER_DESKTOP, screenId,
@@ -6762,27 +6766,27 @@ index 42926fa..a777bc0 100644
 +                            LauncherSettings.Favorites.CONTAINER_DESKTOP, screenId,
 +                            cordinates[0], cordinates[1]);
 +                }
-@@ -139,0 +169,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -139,0 +173,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +        if (typed) {
 +            if (!addedItemsFinal.isEmpty()) app.getModel().forceReload();
 +            return; // Provider already committed ranks and favorites together.
 +        }
-@@ -141 +174 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -141 +178 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -        updateScreens(context, workspaceScreens);
 +        updateScreens(context, durableScreens, addedWorkspaceScreensFinal);
-@@ -171,2 +204,3 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -171,2 +208,3 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -    protected void updateScreens(Context context, ArrayList<Long> workspaceScreens) {
 -        LauncherModel.updateWorkspaceScreenOrder(context, workspaceScreens);
 +    protected void updateScreens(Context context, ArrayList<Long> workspaceScreens,
 +            ArrayList<Long> addedScreens) {
 +        LauncherModel.updateWorkspaceScreenOrderWithNewScreens(context, workspaceScreens, addedScreens);
-@@ -266 +300 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -266 +304 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -            found = findNextAvailableIconSpaceInScreen(
 +            found = screenId > 0 && findNextAvailableIconSpaceInScreen(
-@@ -272 +306 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -272 +310 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -            for (int screen = 1; screen < screenCount; screen++) {
 +            for (int screen = 0; screen < screenCount; screen++) {
-@@ -274 +308 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -274 +312 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -                if (findNextAvailableIconSpaceInScreen(
 +                if (screenId > 0 && findNextAvailableIconSpaceInScreen(
 diff --git a/src/com/android/launcher3/model/GridSizeMigrationTask.java b/src/com/android/launcher3/model/GridSizeMigrationTask.java
@@ -8300,17 +8304,95 @@ index dabd40d..7deb2a0 100644
 @@ -106,0 +150 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
 +        args.inheritCompanionDestination(info);
 diff --git a/src/com/android/launcher3/model/BgDataModel.java b/src/com/android/launcher3/model/BgDataModel.java
-index 816c1d4..41a806c 100644
+index 816c1d4..dfbccde 100644
 --- a/src/com/android/launcher3/model/BgDataModel.java
 +++ b/src/com/android/launcher3/model/BgDataModel.java
-@@ -23,0 +24 @@ import android.util.MutableInt;
+@@ -23,0 +24,2 @@ import android.util.MutableInt;
 +import com.android.launcher3.CompanionTopologyRuntime;
-@@ -86,0 +88,6 @@ public class BgDataModel {
++import com.android.launcher3.ConfirmedShortcutPin;
+@@ -86,0 +89,6 @@ public class BgDataModel {
 +    public CompanionTopologyRuntime.Binding companionTopology;
 +
 +    public synchronized void replaceCompanionTopology(CompanionTopologyRuntime.Binding next) {
 +        if (companionTopology != null) companionTopology.retire();
 +        companionTopology = next;
 +    }
-@@ -111,0 +119 @@ public class BgDataModel {
+@@ -111,0 +120 @@ public class BgDataModel {
 +        replaceCompanionTopology(null);
+@@ -308,2 +317,3 @@ public class BgDataModel {
+-                // Since this is a new item, pin the shortcut in the system server.
+-                if (newItem && count.value == 1) {
++                // The OS already pinned confirmed requests. Count their rows normally, but
++                // never re-pin them if the OS record disappeared during placement.
++                if (newItem && count.value == 1 && !(item instanceof ConfirmedShortcutPin)) {
+diff --git a/src/com/android/launcher3/InstallShortcutReceiver.java b/src/com/android/launcher3/InstallShortcutReceiver.java
+index 0370777..837bc1b 100644
+--- a/src/com/android/launcher3/InstallShortcutReceiver.java
++++ b/src/com/android/launcher3/InstallShortcutReceiver.java
+@@ -86,0 +87 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++    private static final String CONFIRMED_PIN_KEY = "isConfirmedPin";
+@@ -225 +226,6 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
+-        queuePendingShortcutInfo(new PendingInstallShortcutInfo(info, context), context);
++        queuePendingShortcutInfo(new PendingInstallShortcutInfo(info, context, false), context);
++    }
++
++    /** Record only the private confirmation owner's already accepted, corroborated pin. */
++    public static void queueConfirmedShortcut(ShortcutInfoCompat info, Context context) {
++        queuePendingShortcutInfo(new PendingInstallShortcutInfo(info, context, true), context);
+@@ -312,0 +319 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++        final boolean confirmedPin;
+@@ -320,0 +328 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++            confirmedPin = false;
+@@ -337,0 +346 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++            confirmedPin = false;
+@@ -350 +359,2 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
+-        public PendingInstallShortcutInfo(ShortcutInfoCompat info, Context context) {
++        public PendingInstallShortcutInfo(
++                ShortcutInfoCompat info, Context context, boolean confirmedPin) {
+@@ -353,0 +364 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++            this.confirmedPin = confirmedPin;
+@@ -362,0 +374,14 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++        /** A persisted confirmation carries only its exact key until the model worker runs. */
++        private PendingInstallShortcutInfo(Decoder decoder, Context context) {
++            activityInfo = null;
++            shortcutInfo = null;
++            providerInfo = null;
++            confirmedPin = true;
++
++            data = null;
++            mContext = context;
++            user = decoder.user;
++            launchIntent = decoder.launcherIntent;
++            label = null;
++        }
++
+@@ -370,0 +396 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++            confirmedPin = false;
+@@ -396 +422 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
+-                    return new JSONStringer()
++                    JSONStringer json = new JSONStringer()
+@@ -401,2 +427,3 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
+-                                    .getSerialNumberForUser(user))
+-                            .endObject().toString();
++                                    .getSerialNumberForUser(user));
++                    if (confirmedPin) json.key(CONFIRMED_PIN_KEY).value(true);
++                    return json.endObject().toString();
+@@ -509,0 +537,8 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++            if (decoder.has(CONFIRMED_PIN_KEY)) {
++                if (!Boolean.TRUE.equals(decoder.opt(CONFIRMED_PIN_KEY))
++                        || !decoder.optBoolean(DEEPSHORTCUT_TYPE_KEY)
++                        || decoder.optBoolean(APP_SHORTCUT_TYPE_KEY)
++                        || decoder.optBoolean(APP_WIDGET_TYPE_KEY)
++                        || !decoder.has(USER_HANDLE_KEY)) return null;
++                return new PendingInstallShortcutInfo(decoder, context);
++            }
+@@ -524 +559 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
+-                    return new PendingInstallShortcutInfo(si.get(0), context);
++                    return new PendingInstallShortcutInfo(si.get(0), context, false);
+@@ -623,0 +659,6 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++                if (pendingInfo.confirmedPin) {
++                    ConfirmedShortcutPin live = ConfirmedShortcutPin.resolve(mContext,
++                            pendingInfo.launchIntent, pendingInfo.user);
++                    if (live != null) installQueue.add(Pair.create((ItemInfo) live, null));
++                    continue;
++                }

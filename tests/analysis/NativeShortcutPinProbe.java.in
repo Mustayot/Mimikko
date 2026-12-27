@@ -254,7 +254,7 @@ class NativeShortcutPinProbe {
         ShortcutInfoCompat(ShortcutInfo exact){this.exact=exact;}
     }
     static final class InstallShortcutReceiver {
-        static void queueShortcut(ShortcutInfoCompat info,BaseActivity a){
+        static void queueConfirmedShortcut(ShortcutInfoCompat info,BaseActivity a){
             a.f.actions.add("queue");
             if(a.f.rejectQueue)throw new IllegalStateException();
             a.f.placement=info.exact;

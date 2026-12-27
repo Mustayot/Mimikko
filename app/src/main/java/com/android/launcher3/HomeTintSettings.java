@@ -33,6 +33,17 @@ final class HomeTintSettings {
     private final SharedPreferences prefs;
     private final LinearLayout body;
     private final View sample;
+    private final View decor;
+    private final ColorDrawable windowColor = new ColorDrawable();
+    private final ColorDrawable windowMask = new ColorDrawable();
+    private final LayerDrawable windowTint = new LayerDrawable(new Drawable[]{windowColor, windowMask});
+    private final View.OnLayoutChangeListener previewSize = (view, l, t, r, b, ol, ot, or, ob) -> {
+        if (r - l != or - ol || b - t != ob - ot) renderPreview(true);
+    };
+    private final View.OnAttachStateChangeListener previewAttachment = new View.OnAttachStateChangeListener() {
+        @Override public void onViewAttachedToWindow(View view) { renderPreview(true); }
+        @Override public void onViewDetachedFromWindow(View view) { renderPreview(false); }
+    };
     private final Switch enabled;
     private final boolean original;
     private final RadioButton[] choices = new RadioButton[LABELS.length];
@@ -40,6 +51,8 @@ final class HomeTintSettings {
     private final Slider strength, dim;
     private AlertDialog help;
     private boolean closed;
+    private boolean resumed;
+    private boolean tintShowing;
 
     private static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences("home_tint", Context.MODE_PRIVATE);
@@ -51,7 +64,10 @@ final class HomeTintSettings {
     }
 
     static Drawable layer(Context context) {
-        HomeTint tint = read(prefs(context));
+        return layer(read(prefs(context)));
+    }
+
+    private static Drawable layer(HomeTint tint) {
         return new LayerDrawable(new Drawable[] {
                 new ColorDrawable(tint.color()), new ColorDrawable(tint.mask())});
     }
@@ -59,11 +75,14 @@ final class HomeTintSettings {
     HomeTintSettings(Activity owner, LinearLayout body) {
         this.owner = owner;
         this.body = body;
+        decor = owner.getWindow().getDecorView();
         prefs = prefs(owner);
         original = owner.getResources().getBoolean(R.bool.launcher_settings_original_art);
         View info = owner.findViewById(R.id.launcher_tint_help);
         info.setVisibility(View.VISIBLE);
-        info.setOnClickListener(v -> showHelp());
+        info.setOnClickListener(v -> {
+            if (accepts(v)) showHelp();
+        });
 
         body.setBackgroundColor(0xffffffff);
         body.setPadding(dp(16), 0, dp(16), dp(8));
@@ -73,13 +92,17 @@ final class HomeTintSettings {
         enabled.setTextSize(13);
         enabled.setMinimumHeight(dp(48));
         enabled.setOnClickListener(view -> {
-            if (!alive()) return;
+            if (!accepts(view)) {
+                if (alive()) enabled.setChecked(committedEnabled());
+                return;
+            }
             try {
                 new DesktopStore(owner).setHomeTint(enabled.isChecked());
             } catch (RuntimeException unavailable) {
-                enabled.setChecked(!enabled.isChecked());
+                enabled.setChecked(committedEnabled());
                 Toast.makeText(owner, R.string.tool_failed, Toast.LENGTH_LONG).show();
             }
+            renderPreview(true);
         });
         body.addView(enabled);
         label(R.string.tint_scope, true);
@@ -101,16 +124,74 @@ final class HomeTintSettings {
         sample.setBackgroundColor(0xffffffff);
         sample.setMinimumHeight(dp(48));
         body.addView(sample);
+        decor.addOnLayoutChangeListener(previewSize);
+        body.addOnAttachStateChangeListener(previewAttachment);
     }
 
     void resume() {
         if (!alive()) return;
-        enabled.setChecked((DesktopStore.flags(owner) & DesktopSnapshot.WARM) != 0);
+        resumed = true;
+        enabled.setChecked(committedEnabled());
         HomeTint tint = read(prefs);
         select(tint.mode);
         strength.display(HomeTint.progress(tint.strength));
         dim.display(HomeTint.progress(tint.dim));
-        sample.setForeground(layer(owner));
+        renderPreview(true);
+    }
+
+    void pause() {
+        resumed = false;
+        renderPreview(false);
+    }
+
+    void windowFocusChanged(boolean focused) {
+        // Another local settings instance can commit the shared switch without pausing this window.
+        if (focused && ownsWindow()) enabled.setChecked(committedEnabled());
+        renderPreview(focused);
+    }
+
+    private boolean committedEnabled() {
+        return (DesktopStore.flags(owner) & DesktopSnapshot.WARM) != 0;
+    }
+
+    private boolean ownsWindow() {
+        return alive() && resumed && owner.getWindow().peekDecorView() == decor
+                && decor.isAttachedToWindow() && decor.hasWindowFocus()
+                && body.isAttachedToWindow() && body.isShown() && body.getRootView() == decor;
+    }
+
+    private boolean accepts(View control) {
+        return ownsWindow() && control.isAttachedToWindow() && control.isShown()
+                && control.isEnabled() && control.getRootView() == decor;
+    }
+
+    private void renderPreview(boolean allowWindow) {
+        if (!alive()) {
+            removeWindowTint();
+            return;
+        }
+        HomeTint tint = read(prefs);
+        if (allowWindow && enabled.isChecked() && ownsWindow()
+                && decor.getWidth() > 0 && decor.getHeight() > 0) {
+            windowColor.setColor(tint.color());
+            windowMask.setColor(tint.mask());
+            windowTint.setBounds(0, 0, decor.getWidth(), decor.getHeight());
+            if (!tintShowing) {
+                // Add only a drawable, leaving the decor, input, and any existing overlay intact.
+                decor.getOverlay().add(windowTint);
+                tintShowing = true;
+            }
+            sample.setForeground(null); // Its white sample receives the same single window tint.
+        } else {
+            removeWindowTint();
+            sample.setForeground(layer(tint));
+        }
+    }
+
+    private void removeWindowTint() {
+        if (!tintShowing) return;
+        tintShowing = false;
+        decor.getOverlay().remove(windowTint);
     }
 
     private boolean alive() {
@@ -126,6 +207,9 @@ final class HomeTintSettings {
 
     void close() {
         closed = true;
+        removeWindowTint();
+        decor.removeOnLayoutChangeListener(previewSize);
+        body.removeOnAttachStateChangeListener(previewAttachment);
         if (help != null) help.dismiss();
     }
 
@@ -165,10 +249,13 @@ final class HomeTintSettings {
             });
         }
         option.setOnClickListener(view -> {
-            if (!alive()) return;
+            if (!accepts(view)) {
+                if (alive()) select(read(prefs).mode);
+                return;
+            }
             prefs.edit().putInt(MODE, mode).apply();
             select(mode);
-            sample.setForeground(layer(owner));
+            renderPreview(true);
         });
         frame.addView(option, new FrameLayout.LayoutParams(-1, -2));
         LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, -2, 1f);
@@ -214,10 +301,17 @@ final class HomeTintSettings {
         }
 
         @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-            if (!fromUser || !alive()) return;
+            if (!fromUser) return;
+            if (!accepts(bar)) {
+                if (alive()) {
+                    HomeTint tint = read(prefs);
+                    display(HomeTint.progress(STRENGTH.equals(key) ? tint.strength : tint.dim));
+                }
+                return;
+            }
             title.setText(owner.getString(R.string.tint_percent, name, progress));
             prefs.edit().putFloat(key, HomeTint.fraction(progress)).apply();
-            sample.setForeground(layer(owner));
+            renderPreview(true);
         }
         @Override public void onStartTrackingTouch(SeekBar bar) {}
         @Override public void onStopTrackingTouch(SeekBar bar) {}

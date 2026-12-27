@@ -23,6 +23,10 @@ class HomeTintPanelTest(unittest.TestCase):
         self.assertRegex(source, r"if \(tint\) \{\s+tintPanel = new HomeTintSettings\(this, body\);")
         self.assertIn("if (tintPanel != null) tintPanel.resume();", source)
         self.assertIn("if (tintPanel != null) tintPanel.close();", source)
+        self.assertIn("if (tintPanel != null) tintPanel.pause();", source)
+        self.assertIn("if (tintPanel != null) tintPanel.windowFocusChanged(focused);", source)
+        setup = source.split("    private void render() {", 1)[1]
+        self.assertLess(setup.index("tintPanel.close()"), setup.index("body.removeAllViews()"))
         self.assertNotIn("SYSTEM_ALERT_WINDOW", (RES.parent / "AndroidManifest.xml").read_text())
 
     def test_original_mode_mapping_and_bilingual_summary(self):
@@ -52,6 +56,10 @@ class HomeTintPanelTest(unittest.TestCase):
         for name, marker in (("HomeTint", "$TINT"), ("HomeTintSettings", "$PANEL")):
             java = (JAVA / (name + ".java")).read_text(encoding="utf-8")
             probe = probe.replace(marker, java[java.index("final class " + name):])
+        flags = (JAVA / "DesktopSnapshot.java").read_text(encoding="utf-8")
+        warm = re.search(r"static final int WARM = (\d+);", flags)
+        self.assertIsNotNone(warm)
+        probe = probe.replace("$WARM", warm[1])
         resources = []
         for kind in ("id", "string", "drawable", "bool"):
             names = sorted(set(re.findall(rf"R\.{kind}\.(\w+)", probe)))

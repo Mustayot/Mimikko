@@ -7,7 +7,7 @@
 - L3 [enabled preference](../../archived/decoded/smali/com/mimikko/mimikkoui/eyeshield/e.smali#L58) defaults off. The [manager](../../archived/decoded/smali/com/mimikko/mimikkoui/eyeshield/c.smali#L370) reads mode 0, strength 0.5 and dimming 0 by default. It maps [modes 0–3](../../archived/decoded/smali/com/mimikko/mimikkoui/eyeshield/c.smali#L77) to colors `f0`–`f3`. The four [mode cards](../../archived/decoded/smali/com/mimikko/mimikkoui/eyeshield/setting/EyeShieldSettingActivity$b$a.smali#L48) have separate accents `ew`–`ez`, not the filter colors. The adapter binds a two-column grid with 4 dp decoration. The [resource check](../../tests/ci/test_reference_resources.py) compares the eight scalar entries and the `hw` list / `fu` item layouts across the pinned APKs; the check cannot establish which code L1 ran.
 - The L3 [settings fragment](../../archived/decoded/smali/com/mimikko/mimikkoui/eyeshield/setting/EyeShieldSettingActivity$b.smali#L403) reads each slider as truncation of the fraction times 100. [On input](../../archived/decoded/smali/com/mimikko/mimikkoui/eyeshield/setting/EyeShieldSettingActivity$b.smali#L647), save progress divided by 100 as a float. The displayed 53 can reopen at 52, but displaying a slider must not save 0.52 back over 0.53. The [drawing code](../../archived/decoded/smali/com/mimikko/mimikkoui/eyeshield/ui/EyeShieldView.smali#L274) fills with the tint first, then a black mask, with [alphas](../../archived/decoded/smali/com/mimikko/mimikkoui/eyeshield/ui/EyeShieldView.smali#L338) truncated from 102 × strength and 204 × dimming. A single fixed orange wash or a screen brightness adjustment cannot represent this.
 - In the candidate, the existing **Personalize Home** switch and **Home tint** switch share the same snapshot bit. A new switch edit reads, modifies and writes the current row in a single transaction, publishing the cache only after completion. Mode and two float values use separate private preferences, not a snapshot extension. Existing tint users now get the recovered defaults in place of the fixed wash. Changes persist on input. The white sample previews settings even when disabled. [Home](../../app/src/main/java/com/android/launcher3/WorkspaceMenu.java) sets a two-pass foreground on resume, or clears it when disabled. It adds no input target.
-- The original [overlay path](../../archived/decoded/smali/com/mimikko/mimikkoui/eyeshield/c.smali#L469) is not bound. The local preview, labels, accessible minimum targets and ordinary-build swatches are provisional, not archived art or pixel parity. No changes to other windows or apps.
+- The original [overlay path](../../archived/decoded/smali/com/mimikko/mimikkoui/eyeshield/c.smali#L469) is not bound. The local preview, labels, accessible minimum targets and ordinary-build swatches are provisional, not archived art or pixel parity. No changes to other apps or separate windows.
 
 ## Settings entry and original cards
 
@@ -51,6 +51,37 @@ outlines, preview layers, close and stale callbacks, and reopening a stored 0.53
 Focused API 35 Java compilation used a DesktopStore boundary double; AAPT2 linked
 ordinary and overlaid resource slices, not a Gradle application build. No existing
 classic replay checkpoint covers this path.
+
+## Live preview on the active M268 window
+
+[Verified, L3 static] [The original manager](../../reference/source/com/mimikko/mimikkoui/eyeshield/c.java#L99-L135)
+updates the already-mounted EyeShieldView directly when a mode or either
+slider changes. The existing Home renderer already uses its two-pass
+color and black mask, but on exact main `31572d89` the native settings
+controller passes those layers only to a small white sample.
+
+[Provisional] With Eye comfort enabled, its own active, focused Settings
+decor now shows live changes from the same two-pass palette. This drawable
+changes no input target, window flags, other overlay or brightness. The
+white sample receives that same tint once; when the setting is off it keeps
+its previous sample-only preview. This is not the historic system overlay:
+other windows, dialogs, apps and platform UI do not get the new preview.
+There is no new service, permission or art. Help and the same Home filter
+on Back remain in their existing owners.
+
+Focus loss, pause, detach, replacement and close retire only the current
+window drawable. Focus and resume in either order restore the current
+settings once the exact window is attached and laid out. A focus-only
+return rereads the shared switch. Covered controls cannot write a new
+setting. A failed toggle keeps the committed view, and programmatic slider
+binding still cannot round the saved value.
+[Focused host tests](../../tests/ci/test_settings_eye_comfort.py) reproduce
+the old sample-only result and now check both passes across all modes,
+focus/resize/teardown, another decor and an unrelated drawable. The actual
+owner/filter and native focus callback compile against pinned API 35
+with a compile-only settings store; ordinary default and zh-CN resources
+link with AAPT2. Installed Android drawing, window transitions and paired
+2.7.6 are **NOT_RUN**.
 
 ## Verification
 

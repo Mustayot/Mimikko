@@ -210,12 +210,14 @@ public final class DesktopTools extends Activity {
         if (themePanel != null) themePanel.setForeground(false);
         if (desktopSizing != null) desktopSizing.saveChanges();
         if (layoutChoices != null) layoutChoices.pause();
+        if (tintPanel != null) tintPanel.pause();
         super.onPause();
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (!focused) revokeWallpaperRestore();
+        if (tintPanel != null) tintPanel.windowFocusChanged(focused);
     }
 
     private void revokeWallpaperRestore() {
@@ -229,6 +231,10 @@ public final class DesktopTools extends Activity {
     }
 
     private void render() {
+        if (tintPanel != null) {
+            tintPanel.close();
+            tintPanel = null;
+        }
         body.removeAllViews();
 
         boolean drawer = getIntent().getBooleanExtra(DRAWER_LAYOUT, false);

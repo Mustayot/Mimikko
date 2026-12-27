@@ -14,7 +14,7 @@ import android.widget.Toast;
 import java.io.IOException;
 import java.util.concurrent.ForkJoinPool;
 
-/** Revision-bound private paint for Settings and the opt-in secure roster windows. */
+/** Revision-bound private paint for Settings and its supported app-owned windows. */
 final class SettingsThemeSurface {
     interface Chrome {
         int heading(int accent);
@@ -23,6 +23,7 @@ final class SettingsThemeSurface {
     }
     private final Window window;
     private final Chrome chrome;
+    private final boolean keepWindowSecure;
     private final Activity owner;
     private final View paper, toolbar;
     private final SettingsTheme store;
@@ -42,7 +43,19 @@ final class SettingsThemeSurface {
     }
 
     SettingsThemeSurface(Activity owner, Window window, View paper, View toolbar, Chrome chrome) {
+        this(owner, window, paper, toolbar, chrome, false);
+    }
+
+    static SettingsThemeSurface forPrivateBackground(Activity owner, View paper, View toolbar) {
+        // Once private pixels have been submitted, leaving the window secure also protects
+        // its last buffer while Android draws the restored Default background.
+        return new SettingsThemeSurface(owner, owner.getWindow(), paper, toolbar, null, true);
+    }
+
+    private SettingsThemeSurface(Activity owner, Window window, View paper, View toolbar,
+            Chrome chrome, boolean keepWindowSecure) {
         this.window = window;
+        this.keepWindowSecure = keepWindowSecure;
         this.chrome = chrome;
         this.owner = owner;
         this.paper = paper;
@@ -146,7 +159,7 @@ final class SettingsThemeSurface {
             if ((window.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0) {
                 if (chrome != null) { clearOwnedTheme(); return; } // Roster never owns this flag.
                 window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-                ownsSecure = true;
+                ownsSecure = !keepWindowSecure;
             }
             // Don't mutate the original toolbar ColorDrawable when applying the accent.
             if (ownedPaper == null || paper.getBackground() != ownedPaper) basePaper = paper.getBackground();

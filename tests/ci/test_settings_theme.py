@@ -34,6 +34,8 @@ class SettingsThemeTest(unittest.TestCase):
             "takeAlbumPhoto", "readAlbumPhoto", "retirePhotoRead", "closeAlbum", "setForeground", "resumeAfterPicker", "applyCustom", "commit", "requestBlur", "canApply", "work")))
         code = code.replace("$SURFACE", "static " + re.sub(r"\bDrawable\b", "Object",
                             surface[surface.index("final class "):]))
+        help_activity = (JAVA / "LauncherHelpActivity.java").read_text(encoding="utf-8")
+        code = code.replace("$HELP", "static " + help_activity[help_activity.index("public final class "):])
         roster = (JAVA / "RosterSkin.java").read_text(encoding="utf-8")
         code = code.replace("$ROSTER_SKIN", "static " + roster[roster.index("final class "):])
         calendar = (ROOT / "app/src/main/java/org/mimikko/launcher/planner/ScheduleCalendar.java").read_text()
@@ -55,7 +57,8 @@ class SettingsThemeTest(unittest.TestCase):
         ids = sorted(set(re.findall(r"(?<!android\.)R\.id\.(\w+)", code)))
         id_values = " ".join(f"static final int {name} = {i};" for i, name in enumerate(ids, 1))
         code = code.replace("$RESOURCES", "static class R { static class string {" + values
-                            + "} static class id {" + id_values + "} }")
+                            + "} static class id {" + id_values
+                            + "} static class layout { static final int launcher_help = 1; } }")
         tools = (JAVA / "DesktopTools.java").read_text(encoding="utf-8")
         routed = method(tools, "onActivityResult")
         self.assertIn("if (code == SettingsThemePanel.PHOTO && themePanel != null)", routed)
@@ -75,7 +78,7 @@ class SettingsThemeTest(unittest.TestCase):
                                    "-d", root, probe, JAVA / "SettingsTheme.java", JAVA / "SquareCrop.java"],
                                    capture_output=True, text=True, timeout=30)
             self.assertEqual(build.returncode, 0, build.stderr)
-            for mode in ("ordinary", "frame", "import", "blur", "shell", "shell_ack_remove", "shell_ack_default", "shell_observers", "roster_shell", "cancel_blur",
+            for mode in ("help_skin", "ordinary", "frame", "import", "blur", "shell", "shell_ack_remove", "shell_ack_default", "shell_observers", "roster_shell", "cancel_blur",
                          "cancel_ordinary", "cancel_stale", "default_confirm", "retain_default",
                          "forget_active", "forget_dormant", "retain_failure", "theme_disk",
                          "covered_remove", "pending_remove", "covered_replace", "pending_replace",

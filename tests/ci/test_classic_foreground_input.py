@@ -28,6 +28,12 @@ class ClassicForegroundInputTest(unittest.TestCase):
         self.assertRegex(touch, r"if \(pointerCount2 == 1\) \{\s+A\(motionEvent.getX\(\), motionEvent.getY\(\)\);")
         self.assertIn("pointerCount2 == 2 && !this.bQB.isLocked()", touch)
         self.assertIn("this.bQB.Zq();", touch)
+        smali = (ROOT / "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali").read_text()
+        native = smali.split(".method public onTouchEvent(Landroid/view/MotionEvent;)Z", 1)[1].split(
+            ".end method", 1)[0]
+        self.assertIn("if-ne v0, v3, :cond_5", native)
+        self.assertIn("->h(FFFF)V", native)
+        self.assertIn("->Zq()V", native)
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_sampled_direct_page_and_deferred_workspace(self):
@@ -53,6 +59,10 @@ class ClassicForegroundInputTest(unittest.TestCase):
         for actor in ("ClassicFrame", "ClassicHitAreas", "ClassicGaze", "ClassicPosition", "ClassicPositionInput"):
             source = (COM / (actor + ".java")).read_text(encoding="utf-8")
             probe += "\n" + source[source.index("final class "):]
+        # Keep the donor's routing and motion state executable, not a second candidate formula.
+        original_view = ROOT / "reference/source/com/mimikko/live2d/view/Live2dView.java"
+        touch = method(original_view.read_text(encoding="utf-8"), "public boolean onTouchEvent(")
+        probe = probe.replace("// EXACT_DONOR_VIEW_TOUCH", touch)
         # Replay the actual donor's state, not a second hand-coded distance check.
         donor = (ROOT / "reference/source/def/TouchManager.java").read_text(encoding="utf-8")
         probe += "\n" + donor[donor.index("public class TouchManager"):].replace(
@@ -64,3 +74,4 @@ class ClassicForegroundInputTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("foreground/Home gesture controls passed", result.stdout)
             self.assertIn("M128 locked placement follow-through passed", result.stdout)
+            self.assertIn("M128 original pair survives extra contacts", result.stdout)

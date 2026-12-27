@@ -548,6 +548,33 @@ cancellation, palm rejection, touch-off and window replacement. Installed
 Android gestures, rendered reactions, sound and paired official 2.7.6
 are **NOT_RUN**.
 
+### Keep the same placement pair through extra contacts
+
+[Verified, L3 static] [Live2dView.onTouchEvent](../../archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali#L1014)
+routes only two-contact MOVE to the [placement handler](../../reference/source/com/mimikko/live2d/view/Live2dView.java#L276).
+A pointer lift saves only when that event still contains exactly two
+contacts. Extra contacts do not replace the last valid samples in
+[TouchManager](../../reference/source/def/TouchManager.java).
+
+[Provisional] An extra finger previously canceled an in-progress M128
+placement and visibly jumped the role back to its saved size and position.
+Now the already owned pair keeps its last view and gaze while extra
+fingers are down. Placement and gaze targets stay unchanged, with no save or new reaction
+during that interval. After those fingers lift, the same pair can move from its
+last valid samples or save once on its ordinary two-to-one lift. A
+replacement of either original contact, cancellation, non-finger input,
+a policy change or a retired view still cancels the placement. Home's
+native workspace routing and the existing locked-page follow-through
+are unchanged.
+
+The [focused host comparison](../../tests/ci/test_classic_foreground_input.py)
+runs the L3 touch callback and TouchManager alongside the actual maintained
+input and placement paths. It reproduced a rollback from scale 1.0618706 to
+1.0 on the old candidate, and checks ordered and reordered contacts,
+three and four fingers, no-MOVE lift, lock, exact touch ownership and the
+existing one-write saved placement. Installed Android touch, displayed
+role and paired official 2.7.6 remain **NOT_RUN**.
+
 ## Reset from the foreground's My Assistant
 
 The [M123 control](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java)

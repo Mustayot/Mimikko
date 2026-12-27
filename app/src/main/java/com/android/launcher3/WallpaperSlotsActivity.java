@@ -40,6 +40,9 @@ public class WallpaperSlotsActivity extends Activity {
     private static final String SETTINGS = "local_wallpaper_settings";
     private static final String INTERRUPTED = "local_wallpaper_interrupted";
     private static final String SEARCH_STATE = "local_wallpaper_search_state";
+    private static final String DECK_STATE = "local_wallpaper_deck_position";
+    private static final int SLOT_WIDTH_DP = 140;
+    private static final int SLOT_MARGIN_DP = 4;
     private static final AtomicInteger NEXT_PICK = new AtomicInteger(0x6300);
     private static final ThreadPoolExecutor IO = worker();
     private static final ThreadPoolExecutor ABORT = worker();
@@ -136,6 +139,7 @@ public class WallpaperSlotsActivity extends Activity {
     private final EnumMap<WallpaperSlots.Mode, Integer> deckPositions =
             new EnumMap<>(WallpaperSlots.Mode.class);
     private WallpaperDeckViewport visibleDeck;
+    private int deckSlotWidth, deckSlotMargin;
     private final WallpaperDeckThumbnails thumbnails = new WallpaperDeckThumbnails();
 
     private void retireThumbnails() {
@@ -164,6 +168,10 @@ public class WallpaperSlotsActivity extends Activity {
         files = new WallpaperSlotStore(getNoBackupFilesDir().toPath());
         settings = saved != null && saved.getBoolean(SETTINGS);
         message = saved != null && saved.getBoolean(INTERRUPTED) ? R.string.local_wallpaper_interrupted : 0;
+        // Keep the laid-out strip's unit, even if Resources changes before this owner saves.
+        deckSlotWidth = dp(SLOT_WIDTH_DP);
+        deckSlotMargin = dp(SLOT_MARGIN_DP);
+        restoreDeckPositions(saved);
         Bundle previousSearch = saved == null || settings ? null : saved.getBundle(SEARCH_STATE);
         if (previousSearch != null) {
             search = WallpaperSearchPane.restore(this, pane -> search == pane && ready(),
@@ -203,6 +211,7 @@ public class WallpaperSlotsActivity extends Activity {
         saved.putBoolean(INTERRUPTED, work != null || pending != null
                 || (dialog != null && dialog != readOnlyHelp));
         if (search != null) saved.putBundle(SEARCH_STATE, search.saveState());
+        saveDeckPositions(saved);
     }
 
     @Override protected void onDestroy() {
@@ -436,12 +445,46 @@ public class WallpaperSlotsActivity extends Activity {
     }
 
     private void retainDeckPosition() {
-        if (!settings) {
-            deckPositions.clear();
-        } else if (visibleDeck != null && visibleDeck.getParent() == list) {
+        if (settings) rememberVisibleDeck();
+        else deckPositions.clear();
+        visibleDeck = null;
+    }
+
+    private void rememberVisibleDeck() {
+        if (visibleDeck != null && visibleDeck.getParent() == list) {
             deckPositions.put(visibleDeck.mode, visibleDeck.offsetFromStart());
         }
-        visibleDeck = null;
+    }
+
+    private int deckPitch() {
+        return deckSlotWidth + deckSlotMargin;
+    }
+
+    private void saveDeckPositions(Bundle saved) {
+        if (!settings) return;
+        rememberVisibleDeck();
+        // Just the two logical positions and their measurement unit, not a picker or deck state.
+        saved.putIntArray(DECK_STATE, new int[] {deckPitch(),
+                deckPositions.getOrDefault(WallpaperSlots.Mode.WEEKLY, 0),
+                deckPositions.getOrDefault(WallpaperSlots.Mode.ROTATING, 0)});
+    }
+
+    private void restoreDeckPositions(Bundle saved) {
+        if (!settings || saved == null) return;
+        int[] offsets = saved.getIntArray(DECK_STATE);
+        if (offsets == null || offsets.length != 3 || offsets[0] <= 0) return;
+        long previousStrip = (long) offsets[0] * WallpaperSlots.COUNT;
+        if (offsets[1] < 0 || offsets[1] > previousStrip
+                || offsets[2] < 0 || offsets[2] > previousStrip) return;
+        int pitch = deckPitch();
+        if (pitch <= 0) return;
+        deckPositions.put(WallpaperSlots.Mode.WEEKLY, scaleDeckOffset(offsets[1], offsets[0], pitch));
+        deckPositions.put(WallpaperSlots.Mode.ROTATING, scaleDeckOffset(offsets[2], offsets[0], pitch));
+    }
+
+    private static int scaleDeckOffset(int value, int oldPitch, int pitch) {
+        // Preserve the slot and the fractional distance into it if density changes.
+        return (int) Math.min(Integer.MAX_VALUE, ((long) value * pitch + oldPitch / 2) / oldPitch);
     }
 
     private WallpaperDeckViewport mountDeckViewport(WallpaperSlots.Mode mode) {
@@ -484,8 +527,8 @@ public class WallpaperSlotsActivity extends Activity {
             column.addView(tile);
             if (filled) action(column, R.string.local_wallpaper_preview,
                     () -> showSaved(snapshot, mode, slot));
-            LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(dp(140), -2);
-            position.setMarginStart(dp(4));
+            LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(deckSlotWidth, -2);
+            position.setMarginStart(deckSlotMargin);
             row.addView(column, position);
         }
         list.addView(scroll);

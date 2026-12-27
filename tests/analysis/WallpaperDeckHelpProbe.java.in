@@ -145,6 +145,7 @@ $R
         void secure(AlertDialog next) { next.secure = true; }
         void render() { renders++; }
         void updated(WallpaperSlots next, int status) { state = next; }
+        void saveDeckPositions(Bundle saved) { } // This header/help fixture has no deck viewport.
         static class Ticket { void checkMutation() throws IOException {} }
         interface Action<T> { T perform(Ticket ticket) throws IOException; }
         <T> void performWrite(AlertDialog window, Action<T> action, Consumer<T> accepted, int failure) {

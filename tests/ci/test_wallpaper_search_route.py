@@ -99,7 +99,7 @@ class WallpaperSearchRoute(unittest.TestCase):
             "    private void bindToolbarAction(", "    private void render(",
         ))
         methods += "\n" + "\n".join(re.findall(
-            r'^    private static final String (?:SETTINGS|INTERRUPTED|SEARCH_STATE) = [^;]+;',
+            r'^    private static final (?:String|int) (?:SETTINGS|INTERRUPTED|SEARCH_STATE|SLOT_WIDTH_DP|SLOT_MARGIN_DP) = [^;]+;',
             activity, re.M))
         source = pane.read_text()
         categories = []

@@ -392,10 +392,27 @@ final class ClassicPerformer implements ClassicSession.Backend {
     }
 
     private void speak(Speech speech) {
-        if (!speech.retired() && canDispatch() && clock.now() - speech.start < speech.duration
-                && allowsVoice(speech.source)) {
-            speaker.play(speech, presentation.lease());
+        Presentation owner = presentation;
+        if (owner == null) return;
+        BooleanSupplier window = owner.lease();
+        if (!ownsSpeech(speech, owner, window)) return;
+        // The UI can decline a replacement before the media worker ever sees the line.
+        // Apply that result only to the exact order and window that asked for it.
+        boolean permitted = allowsVoice(speech.source);
+        if (!ownsSpeech(speech, owner, window)) return;
+        if (!permitted) {
+            speech.retire();
+            currentVoice = null;
+            speaker.stop();
+            return;
         }
+        speaker.play(speech, window);
+    }
+
+    private boolean ownsSpeech(Speech speech, Presentation owner, BooleanSupplier window) {
+        return currentVoice == speech && presentation == owner && window.getAsBoolean()
+                && canDispatch() && !speech.retired()
+                && clock.now() - speech.start < speech.duration;
     }
 
     @Override public void lip(String key, int fadeIn, int fadeOut) {

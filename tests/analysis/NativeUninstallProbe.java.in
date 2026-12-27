@@ -182,11 +182,10 @@ final class NativeUninstallProbe {
     public static void main(String[] args) {
         Launcher l=sample();
         AppInfo app=new AppInfo(APP);
-        List<Boolean> settlements=new ArrayList<>();
         check(supportsDrop(l,app),"valid ordinary work-profile app can open a prompt");
-        check(startUninstallActivity(l,app,settlements::add),"explicit uninstall opens the Android prompt");
-        check(l.opened.size()==1 && l.codes.size()==1 && settlements.isEmpty(),
-                "require a user-confirmed Android result, not an unowned launch");
+        check(startUninstallActivity(l,app),"explicit uninstall opens the Android prompt");
+        check(l.opened.size()==1 && l.codes.size()==1,
+                "require an owned Android confirmation request");
         Intent sent=l.opened.getFirst();
         check(sent.action.equals(Intent.ACTION_DELETE)
                 && sent.getComponent().equals(PackageManager.INSTALLER)
@@ -194,20 +193,24 @@ final class NativeUninstallProbe {
                 && sent.extras.equals(Map.of(Intent.EXTRA_USER,WORK,Intent.EXTRA_RETURN_RESULT,true)),
                 "exact target and profile; no all-users or silent-delete options");
         int first=l.codes.getFirst();
-        l.profiles.quiet.add(WORK); l.warmResume();
-        check(settlements.isEmpty(),"quiet profile/resume is not an uninstall success");
-        check(l.deliver(first,false),"request consumed before widget and shortcut result handling");
-        check(settlements.equals(List.of(false)),"cancel restores native drag");
+        l.mHomeResumed=false;
         l.deliver(first,true);
-        check(settlements.equals(List.of(false)),"late result cannot settle a second time");
+        check(l.launcherApps.byUser.get(WORK).getFirst().getComponentName().equals(APP)
+                && l.resumptions.isEmpty(),
+                "system RESULT_OK with work app still installed cannot schedule a removed drag");
+        l.profiles.quiet.add(WORK); l.warmResume();
+        l.deliver(first,true);
+        check(l.resumptions.isEmpty(),"quiet profile and duplicate result do not infer success");
+        check(!startUninstallActivity(l,app),"paused owner cannot open another prompt");
+        l.mHomeResumed=true;
         l.profiles.quiet.clear();
 
         l.profiles.getUserRestrictions(WORK).put(UserManager.DISALLOW_UNINSTALL_APPS,true);
-        check(!supportsDrop(l,app)&&!startUninstallActivity(l,app,settlements::add),
+        check(!supportsDrop(l,app)&&!startUninstallActivity(l,app),
                 "new work policy invalidates an already-offered source");
         l.profiles.getUserRestrictions(WORK).clear();
         l.launcherApps.byUser.put(WORK,List.of(new LauncherActivityInfo(SIBLING,WORK,0)));
-        check(!supportsDrop(l,app)&&!startUninstallActivity(l,app,settlements::add),
+        check(!supportsDrop(l,app)&&!startUninstallActivity(l,app),
                 "same package and existing personal copy cannot replace the exact work activity");
         l.launcherApps.byUser.put(WORK,List.of(new LauncherActivityInfo(APP,PERSONAL,0)));
         check(!supportsDrop(l,app),"foreign profile from a stale listing rejected");
@@ -227,53 +230,48 @@ final class NativeUninstallProbe {
         ResolveInfo savedHandler=l.packages.resolved;
         l.packages.resolved=new ResolveInfo(new ActivityInfo("third.party","Handler",0));
         l.packages.published=List.of(l.packages.resolved);
-        check(!startUninstallActivity(l,app,settlements::add)&&l.opened.size()==1,
+        check(!startUninstallActivity(l,app)&&l.opened.size()==1,
                 "third-party delete handler cannot donate an uninstall result");
         l.packages.resolved=new ResolveInfo(new ActivityInfo("android","Resolver",ApplicationInfo.FLAG_SYSTEM));
         l.packages.published=List.of(savedHandler);
-        check(!startUninstallActivity(l,app,settlements::add)&&l.opened.size()==1,
+        check(!startUninstallActivity(l,app)&&l.opened.size()==1,
                 "platform resolver placeholder is not the system uninstall activity");
         l.packages.resolved=savedHandler;
         l.packages.published=List.of(savedHandler);
         savedHandler.activityInfo.exported=false;
-        check(!startUninstallActivity(l,app,settlements::add)&&l.opened.size()==1,
+        check(!startUninstallActivity(l,app)&&l.opened.size()==1,
                 "nonexported system activity is not an uninstall destination");
         savedHandler.activityInfo.exported=true;
         l.deny=true;
-        check(!startUninstallActivity(l,app,settlements::add)&&l.opened.size()==1,
+        check(!startUninstallActivity(l,app)&&l.opened.size()==1,
                 "blocked system prompt unwinds without a removal");
         l.deny=false;
         l.missingHandler=true;
-        check(!startUninstallActivity(l,app,settlements::add)&&l.opened.size()==1,
+        check(!startUninstallActivity(l,app)&&l.opened.size()==1,
                 "missing package installer unwinds without a removal");
         l.missingHandler=false;
         l.mHasFocus=false;
-        check(!startUninstallActivity(l,app,settlements::add)&&l.opened.size()==1,
+        check(!startUninstallActivity(l,app)&&l.opened.size()==1,
                 "background callback cannot open a destructive confirmation");
         l.mHasFocus=true;
-        check(settlements.stream().noneMatch(v->v),"only guarded abort settlements so far");
-        check(startUninstallActivity(l,app,settlements::add),"owner can retry after platform failure");
+        check(startUninstallActivity(l,app),"owner can retry after platform failure");
         int second=l.codes.getLast();
-        check(first!=second && !l.deliver(46,true),"uninstall owner does not consume unrelated results");
-        check(!startUninstallActivity(l,app,null),"one native uninstall at a time");
+        check(first!=second && !l.deliver(46,true),"uninstall does not consume unrelated results");
+        check(!startUninstallActivity(l,app),"one native uninstall at a time");
         l.deliver(first,true);
-        check(settlements.stream().noneMatch(v->v),"previous request cannot complete current request");
-        l.deliver(second,true);
-        check(settlements.getLast(),"only matching Android success removes drag object");
+        check(!startUninstallActivity(l,app),"previous request cannot clear current single flight");
         l.deliver(second,false);
-        check(settlements.getLast(),"already consumed result is inert");
-
-        Launcher retired=sample();
-        List<Boolean> replacement=new ArrayList<>();
-        check(startUninstallActivity(retired,app,settlements::add),"old owned request");
-        int obsolete=retired.codes.getLast();
-        retired.retire();
+        check(startUninstallActivity(l,app),"the matching cancel releases the pending prompt");
+        int third=l.codes.getLast();
+        l.retire();
+        l.deliver(third,true);
+        check(!startUninstallActivity(l,app),"retired activity cannot open a stale prompt");
         Launcher renewed=sample();
-        check(startUninstallActivity(renewed,app,replacement::add),"new visit can request");
-        renewed.deliver(obsolete,true);
-        check(replacement.isEmpty(),"retired visit cannot complete new owner");
+        check(startUninstallActivity(renewed,app),"new visit can request");
+        renewed.deliver(third,true);
+        check(!startUninstallActivity(renewed,app),"retired visit cannot clear new owner");
         renewed.deliver(renewed.codes.getLast(),false);
-        check(replacement.equals(List.of(false)),"replacement owns only its own cancel");
-        System.out.println("Native Uninstall target, user confirmation, profile and activity-result ownership PASS");
+        check(startUninstallActivity(renewed,app),"replacement owns only its own cancel");
+        System.out.println("Native Uninstall: exact system prompt, false/duplicate OK and request ownership PASS");
     }
 }

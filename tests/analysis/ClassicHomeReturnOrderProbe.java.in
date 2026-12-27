@@ -95,14 +95,21 @@ final class ClassicHomeReturnOrderProbe {
         boolean touchSound, current = true;
 
         NightPage(ClassicActionTiming timing, LocalTime local, long elapsed, boolean hasAwake) {
+            this(new Pack(), timing, local, elapsed, hasAwake, false);
+        }
+
+        NightPage(Pack pack, ClassicActionTiming timing, LocalTime local, long elapsed,
+                boolean hasAwake, boolean l3Activities) {
             clock.now = elapsed;
             List<ClassicActions.Row> rows = new ArrayList<>(Arrays.asList(nightRow("sleeping", 1),
-                    nightRow("sleep_idle", 1), nightRow("idle", 1)));
+                    nightRow("sleep_idle", 1), nightRow("idle", 1), nightRow("tap_face", 5),
+                    nightRow("interrupt", 8)));
             if (hasAwake) rows.add(nightRow("awake", 5));
             ClassicActions actions = new ClassicActions(rows, "role", "zh", 1, "", new Random(1));
             performer = new ClassicPerformer(actions, timing, clock, () -> local, () -> current,
                     source -> source != ClassicPerformer.VoiceSource.TOUCH || touchSound, this, this);
-            session = new ClassicSession(performer, clock, () -> {});
+            Runnable released = () -> {};
+            session = null /* PRODUCTION_SESSION */;
             performer.bind(session);
         }
 
@@ -224,6 +231,98 @@ final class ClassicHomeReturnOrderProbe {
 
     private static final class Pack {
         // CLASSIC_PACK_TIMING
+        // CLASSIC_PACK_ADMISSION
+    }
+
+    private static NightPage client(Pack pack, long at, boolean l3Activities) {
+        return new NightPage(pack, pack.actionTiming(Collections.emptyList(), l3Activities),
+                LocalTime.NOON, at, true, l3Activities);
+    }
+
+    private static NightPage leaveAfterTap(Pack pack, boolean audible) {
+        NightPage home = client(pack, 900, true);
+        home.show();
+        // Let the fixture's initial idle finish before the tap. This example is
+        // about the admitted tap's speech bit, not a still-playing older recording.
+        home.clock.now = 1_000;
+        home.touchSound = audible;
+        require(home.tapFace(), "Home did not start the high-priority tap");
+        require(home.voice.equals(audible ? Arrays.asList("idle", "tap_face")
+                : Collections.singletonList("idle")), "source tap had the wrong audible flag");
+        home.retire();
+        return home;
+    }
+
+    private static void samePackClientHandoff() {
+        Pack pack = new Pack();
+        NightPage home = leaveAfterTap(pack, true);
+        NightPage assistant = client(pack, 1_010, true);
+        assistant.show();
+        require(assistant.body.isEmpty() && assistant.voice.isEmpty(),
+                "EARLY_ASSISTANT_ORDER after an audible Home tap: " + assistant.body + " " + assistant.voice);
+        assistant.clock.now = 1_099;
+        require(!assistant.tapFace(), "equal priority crossed an audible order one millisecond early");
+        Runnable displacedIdle = assistant.clock.task;
+        assistant.clock.now = 1_100;
+        require(assistant.tapFace() && assistant.body.equals(Collections.singletonList("tap_face")),
+                "a current Assistant tap did not win at the inclusive deadline");
+        require(displacedIdle != null, "the initial idle was lost, not deferred");
+        displacedIdle.run();
+        require(assistant.body.equals(Collections.singletonList("tap_face")) && home.body.size() == 2,
+                "stale idle interrupted the accepted Assistant tap or reopened Home");
+        assistant.retire();
+
+        Pack returning = new Pack();
+        leaveAfterTap(returning, true);
+        NightPage waiting = client(returning, 1_010, true);
+        waiting.show();
+        require(waiting.clock.delay == 100 && waiting.body.isEmpty(), "idle did not wait until original end + 10");
+        waiting.clock.advance();
+        waiting.clock.advance();
+        require(waiting.body.equals(Collections.singletonList("idle"))
+                && waiting.voice.equals(Collections.singletonList("idle")),
+                "the current Assistant could not return to idle after an old audible order");
+        waiting.retire();
+
+        Pack silent = new Pack();
+        leaveAfterTap(silent, false);
+        NightPage immediate = client(silent, 1_010, true);
+        immediate.show();
+        require(immediate.body.equals(Collections.singletonList("idle")),
+                "a different client could not replace an unexpired silent order");
+        immediate.retire();
+
+        Pack strong = new Pack();
+        leaveAfterTap(strong, true);
+        NightPage higher = client(strong, 1_010, true);
+        higher.show();
+        require(higher.performer.request("interrupt") && higher.body.equals(Collections.singletonList("interrupt")),
+                "the handoff blocked a strictly higher priority eligible action");
+        higher.retire();
+
+        Pack withdrawn = new Pack();
+        leaveAfterTap(withdrawn, true);
+        NightPage covered = client(withdrawn, 1_010, true);
+        covered.show();
+        Runnable coveredIdle = covered.clock.task;
+        covered.retire();
+        coveredIdle.run();
+        require(covered.body.isEmpty() && covered.voice.isEmpty(), "retired Assistant delivered a deferred idle");
+        NightPage focusReturn = client(withdrawn, 1_120, true);
+        focusReturn.show();
+        require(focusReturn.body.equals(Collections.singletonList("idle")), "visible successor lost idle");
+        focusReturn.retire();
+
+        Pack old = new Pack();
+        leaveAfterTap(old, true);
+        for (NightPage independent : Arrays.asList(client(old, 1_010, false),
+                client(new Pack(), 1_010, true))) {
+            independent.show();
+            require(independent.body.equals(Collections.singletonList("idle")),
+                    "unrelated or non-L3 role was blocked by prior admission");
+            independent.retire();
+        }
+        System.out.println("Classic client handoff: audible deadline, quiet and higher-priority replacement, idle ownership, isolated roles passed");
     }
 
     private static void nighttimeAcrossLiveBindings() {
@@ -344,6 +443,7 @@ final class ClassicHomeReturnOrderProbe {
 
     public static void main(String[] args) {
         pageIdleRequiresItsOwnUnmaskedUpdate();
+        samePackClientHandoff();
         nighttimeWakeAndReturn();
         nighttimeAcrossLiveBindings();
         ClassicHomeReturnOrderProbe returning = new ClassicHomeReturnOrderProbe(true, "morning_resume");

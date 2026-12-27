@@ -315,6 +315,38 @@ staging and held-frame commit with synthetic workers. Neither includes
 real original media, rendered Android output, audibility, or official
 2.7.6 comparison.
 
+## Keep the same role's action priority across a foreground handoff
+
+**PROVISIONAL #11/#33, P1 ↔ M128.** The L3
+[ServantControllerService](../../reference/source/com/mimikko/servant/service/ServantControllerService.java)
+retains current priority, the elapsed cutoff and the selected order's
+`needPlaySound` bit on the controller. Pausing changes the live client, not
+those fields. The next client can replace a still-audible order only with a
+higher priority or at its elapsed deadline; a different client can preempt
+a silent order. `cM` separately schedules the next idle after the duration
+plus 10 ms. This is source evidence, not observed 2.7.6 onset timing.
+
+On the maintained warm Home/Assistant route, sessions built by the same
+qualified original pack now share only this admission decision. A new
+client gets neither the old recording nor its body, lips, window or
+readiness. If the old decision alone denies the visible client's initial
+idle, the still-owning session can retry idle once at the original cutoff
+plus 10 ms. Its own stronger action, retirement, or a newer shared decision
+invalidates that deferred work. It does not retry a missing row, persist
+history beyond the pack or affect a separately prepared or non-L3 role.
+The local port measures this cutoff from its existing accepted dispatch;
+it does not import the donor's separate controller lifetime or exact
+graphics-to-service delivery latency.
+
+The [host route](../../tests/ci/test_classic_home_return_order.py) uses the
+production session construction, action selection, performer and face hit
+with synthetic output and manual elapsed time. On the original main a new
+Assistant immediately requested idle body and speech during a still-live
+audible Home tap. The focused regression checks the inclusive deadline,
+quiet and higher-priority replacement, deferred idle, retired callbacks,
+and separate pack and non-L3 isolation. Original audio, real Android
+presentation and official paired 2.7.6 remain **NOT_RUN**.
+
 ## Nighttime continuity from Home to Assistant
 
 **PROVISIONAL #11/#33.** In L3,

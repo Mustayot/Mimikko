@@ -20,6 +20,9 @@ final class ClassicPack {
     final ClassicVisualPack visual;
     final ClassicActions actions;
     final ClassicVoiceProfile profile;
+    // The already-proven Home and Assistant readers can share the exact same pack.
+    // A different or cold local preparation does not borrow its input history.
+    final ClassicSession.Admission admission = new ClassicSession.Admission();
     final ClassicGaze.View originalResetView;
     private final ClassicVerifiedFiles files;
     // L3 keeps this observation on its one live controller, including after a wardrobe reload.

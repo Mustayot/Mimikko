@@ -210,6 +210,39 @@ moves. It neither cancels icon/widget timers nor revokes a one-finger hold
 or a denied, covered, locked or unavailable pair. No interception or
 dispatch return value changes.
 
+### Keep a moving Home role on its current page
+
+**PROVISIONAL P1 / #11.** The original
+[Live2dView.h and Zw](../../archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali#L424)
+send starts and stops of paired movement through
+[ServantManager.Zr/Zs](../../archived/decoded/smali_classes3/def/bkx.smali#L488).
+The [bind service](../../archived/decoded/smali/com/mimikko/servant/service/ServantBindViewService.smali#L49)
+and [ServantViewProxy callback](../../archived/decoded/smali_classes3/def/azi%243.smali#L38)
+route that exact overlay lock to
+[MimikkoWorkspace.onInterceptTouchEvent](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/workspace/MimikkoWorkspace.smali#L1900).
+It starts on the first accepted paired MOVE, not on pointer down; the
+first lift saves the view but the final release clears the lock.
+
+The maintained native pager now declines to start horizontal paging only
+during MOVE on that exact already-moving, still-qualified blank-cell
+stream. The pager can still win before the first accepted MOVE. The surviving
+finger stays on the role until final release; the native pager still gets
+its own pointer-up and cancellation bookkeeping. Pager/parent takeover,
+settings or focus loss, invalid pointers, an occupied regrip, and owner
+replacement do not grant or transfer the lock. Ordinary one-finger paging,
+the existing long-press handling and the dedicated M128 placement stay
+unchanged.
+
+The [native source probe](../../tests/analysis/run-companion-workspace-touch-probe.py)
+executes the pinned Workspace and PagedView direction/slop branches, actual
+touch observer and actual placement with Android dispatch peers. The same
+pair used to start paging and leave scale at 1; it now stays on the role,
+reaches scale 1.0383929 and translates 0.5 in view units, then saves once
+on lift. The native first chance, ordinary paging after release and
+interruption paths are controlled separately. This tests source behavior
+with synthetic positions, not installed Android input, visible model pixels
+or paired official 2.7.6.
+
 [ClassicGles](android/org/mimikko/launcher/companion/ClassicGles.java)
 replaces only the view term before projection; hits use that frame's matrix,
 and gaze uses the same adjustment. This path still requires an accepted

@@ -47,6 +47,14 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         default void look(boolean tracking, float px, float py, int width, int height) {}
         default void rememberGaze(ClassicGaze.Drawn shown) {}
         default void restoreGaze(ClassicGaze.Drawn shown) {}
+        interface HairState {}
+        default HairState sampleHair(HairState reusable) { return null; }
+        default void restoreHair(HairState shown) {}
+        // One holder per Presentation. Only the serial GL worker reads/writes
+        // its two CPU snapshots; neither retains a model, texture, or input.
+        final class HairHistory {
+            HairState shown, scratch;
+        }
         default void position(ClassicGaze.View current) {}
         default void tilt(float degrees) {}
         ClassicFrame draw(int width, int height);
@@ -87,6 +95,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private boolean deliveringRehearsalSample;
     private ClassicPerformer.Presentation target;
     private ClassicGaze.Drawn gazeHistory;
+    private Model.HairHistory hairHistory;
     private SurfaceTexture texture;
     private Scene trackingScene;
     private boolean contextRetried;
@@ -299,6 +308,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             contextRetried = false;
             motion.clear();
             gazeHistory = new ClassicGaze.Drawn();
+            hairHistory = new Model.HairHistory();
         }
         target = presentation;
         open();
@@ -308,6 +318,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         stop();
         target = null;
         gazeHistory = null;
+        hairHistory = null;
         motion.clear();
     }
 
@@ -658,6 +669,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         private final SurfaceTexture surface;
         private final int w, h;
         private final ClassicGaze.Drawn drawnGaze = gazeHistory;
+        private final Model.HairHistory drawnHair = hairHistory;
         private ClassicGlWindow window;
         private GL10 gl;
         private Model model;
@@ -681,6 +693,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             model = factory.create();
             model.load(gl, pack);
             model.restoreGaze(drawnGaze);
+            if (drawnHair != null) model.restoreHair(drawnHair.shown);
         }
 
         @Override public void bodyWindow(BooleanSupplier live) { bodyWindow = live; }
@@ -742,7 +755,18 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
         @Override public void frameSwapped(BooleanSupplier live) {
             if (masked) return;
-            if (live.getAsBoolean()) model.rememberGaze(drawnGaze);
+            if (live.getAsBoolean()) {
+                model.rememberGaze(drawnGaze);
+                if (drawnHair != null) {
+                    Model.HairState captured = model.sampleHair(drawnHair.scratch);
+                    if (live.getAsBoolean()) {
+                        drawnHair.scratch = drawnHair.shown;
+                        drawnHair.shown = captured;
+                    } else {
+                        drawnHair.scratch = captured;
+                    }
+                }
+            }
             Consumer<BooleanSupplier> receipt = bodyReceipt;
             bodyReceipt = null;
             if (receipt != null) receipt.accept(live);

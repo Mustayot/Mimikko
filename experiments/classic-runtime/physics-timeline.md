@@ -62,3 +62,37 @@ the real texture/compositor path, and the [authored action gate](first-original-
 still needs the exact authorized idle and voiced tap rows and their loose
 tracks. No hosted upload, readiness or manifest change follows from
 this host result.
+
+## Continue the same role's hair through a resize
+
+**PROVISIONAL P1/M128 / #11.** The original
+[renderer](../../reference/source/com/mimikko/live2d/view/b.java) updates
+the viewport and projection when its size changes. The
+[manager](../../reference/source/com/mimikko/live2d/view/a.java) updates
+the view without replacing the Live2D model; its normal frame still
+[updates the same physics](../../reference/source/def/Live2dModel.java).
+The maintained TextureView instead reconstructs the model for a new EGL
+scene. Its strand integrators and per-model physics clock previously
+started over, even though the same role's body and gaze could continue.
+
+The already-qualified renderer now carries only the last successfully
+swapped, unmasked strand state and its original physics epoch through
+a replacement of that exact presentation. The existing context-loss
+retry can use the same state; this is a local adaptation, not a claim
+about the donor's EGL failure handling. Pausing, replacing the role or
+starting a new presentation does not carry it. Failed, masked and
+retired swaps cannot advance the saved state. The replacement still
+loads the exact admitted descriptor afresh. No model object, atlas,
+sensor signal, sound, action, or permission crosses this boundary.
+
+The [staged host](test_motion_enqueue.py) runs the actual scene methods,
+Cubism 2 solver and render loop with an invented scalar input and a GL
+double. With identical timestamps, the uninterrupted strand's first
+resize sample was −0.36675575 and the old replacement was 0; the new
+replacement matches both its angle and velocity, including following
+frames and failed, masked and retired swap controls. The
+[native context probe](../../tests/ci/test_classic_context_return.py)
+also drives the actual context-replacement and new-presentation methods
+against EGL signatures. Staged Android API 35 source compile passed;
+installed pixels, original-role deformation on a device and paired
+official 2.7.6 are **NOT_RUN**.

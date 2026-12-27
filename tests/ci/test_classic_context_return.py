@@ -124,6 +124,8 @@ final class ClassicSurfaceContextProbe {
     final ClassicHomePlayback playback=new ClassicHomePlayback();
     static class ViewPosition { void start(){} void stop(){} }
     ClassicGaze.Drawn gazeHistory;
+    interface Model { final class HairHistory {} }
+    Model.HairHistory hairHistory;
     final class ClassicHomePlayback { void stopActivities(){cueStops++;} }
     final class Graphics { static ClassicRenderLoop LOOP; }
     boolean isAttachedToWindow(){return attached;}
@@ -136,6 +138,7 @@ final class ClassicSurfaceContextProbe {
     final class Scene implements ClassicRenderLoop.Scene {
         final SurfaceTexture surface;
         final ClassicGaze.Drawn gaze = gazeHistory;
+        final Model.HairHistory hair = hairHistory;
         final ClassicGlWindow egl=new ClassicGlWindow();
         final List<String> motion=new ArrayList<>();
         Scene(SurfaceTexture surface,int width,int height){this.surface=surface;scenes.add(this);}
@@ -194,6 +197,8 @@ final class ClassicSurfaceContextProbe {
                 "new context did not get a distinct live window");
         check(scenes.get(0).gaze != null && scenes.get(1).gaze == scenes.get(0).gaze,
                 "same-presentation EGL recovery abandoned the displayed-look holder");
+        check(scenes.get(0).hair != null && scenes.get(1).hair == scenes.get(0).hair,
+                "same-presentation EGL recovery abandoned the hair history");
         check(scenes.get(1).motion.equals(Arrays.asList("lip:speech:1000","body:tap:1000")),
                 "same owned action lost original body or lip start");
         next(EGL11.EGL_CONTEXT_LOST);
@@ -238,18 +243,24 @@ final class ClassicSurfaceContextProbe {
                 "failed lease's callback affected a newly attached owner");
         check(scenes.get(1).gaze != null && scenes.get(1).gaze != scenes.get(0).gaze,
                 "the synchronized replacement acquired an earlier presentation's gaze");
+        check(scenes.get(1).hair != null && scenes.get(1).hair != scenes.get(0).hair,
+                "the synchronized replacement acquired an earlier presentation's hair history");
     }
 
     void pauseDoesNotCarryTheGazeIntoANewPresentation() {
         start(ignored -> {});
         ClassicGaze.Drawn before = gazeHistory;
+        Model.HairHistory hair = hairHistory;
         pause();
         check(before != null && gazeHistory == null && target == null,
                 "actual pause kept a stale displayed-look holder or presentation");
+        check(hair != null && hairHistory == null, "actual pause kept a stale hair history");
         deliver(gl);
         start(ignored -> {});
         check(gazeHistory != null && gazeHistory != before && trackingScene.gaze == gazeHistory,
                 "newly resumed view borrowed a paused role's displayed look");
+        check(hairHistory != null && hairHistory != hair && trackingScene.hair == hairHistory,
+                "newly resumed view borrowed a paused role's hair history");
     }
 
     void proveReplacementPose(int end) {

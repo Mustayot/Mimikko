@@ -82,6 +82,11 @@ final class NotebookActions {
                 .setNegativeButton(android.R.string.cancel, null).create();
         showNotebookQuestion(confirmation);
         if (notebookQuestion != confirmation || !confirmation.isShowing()) return;
+        View cancel = confirmation.getButton(AlertDialog.BUTTON_NEGATIVE);
+        cancel.setOnClickListener(view -> {
+            // The framework's stock Cancel posts dismissal behind already queued clicks.
+            if (view == cancel) takeNotebookQuestion(confirmation, cancel);
+        });
         View positive = confirmation.getButton(AlertDialog.BUTTON_POSITIVE);
         positive.setOnClickListener(view -> guard(() -> {
             if (view == positive && takeNotebookQuestion(confirmation, positive)

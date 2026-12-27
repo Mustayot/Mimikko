@@ -578,6 +578,7 @@ $SERVICE
         final WardrobeStatus wardrobeStatus = new WardrobeStatus();
         Object wardrobeOrigin = new Object();
         int wardrobeDialogRevision, startupCancels, wardrobeCancels;
+        private long foregroundOriginEpoch;
         final CompanionVoiceControls voiceControls;
         final Figure figure = new Figure();
         final Observer observer = new Observer();
@@ -1255,7 +1256,10 @@ $HOME
         home.voiceControls.changed();
         check(home.figure.mute && !home.figure.touch && home.classic.playback.changes == 1,
                 "voice choice did not reach both bound playback paths");
+        long foregroundOrigin = home.foregroundOriginEpoch;
         home.onDetachedFromWindow();
+        check(home.foregroundOriginEpoch == foregroundOrigin + 1,
+                "detached Home did not retire the previous foreground origin");
         home.voiceControls.changed();
         check(!home.voiceControls.connected && !home.observer.installed && home.cancels == 1
                 && home.detaches == 1 && home.figure.writes == 2
@@ -1267,6 +1271,8 @@ $HOME
         home.settings.touch = true;
         home.voiceControls.changed();
         check(home.figure.touch && home.prepares == 2, "live reattach lost latest voice policy");
+        check(home.foregroundOriginEpoch == foregroundOrigin + 1,
+                "reattach did not keep the new foreground origin");
         home.dispose();
         check(!home.observer.installed && !home.voiceControls.connected
                 && !home.displayControls.connected && home.wardrobeCancels == 2,

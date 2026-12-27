@@ -483,6 +483,10 @@ final class HostedWidgets {
                 LauncherAppWidgetInfo item = new LauncherAppWidgetInfo(id, provider.provider);
                 item.copyFrom(args);
                 item.itemType = LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET;
+                if (localClock && args.getRequestCode() == CONFIGURE
+                        && WeatherClock.isHorizontalProvider(home, provider.provider)) {
+                    item.setPlacementOptions(home, LauncherAppWidgetInfo.OPTION_FIXED_WEATHER_FOOTPRINT);
+                }
                 AppWidgetHostView view = create(item, provider);
                 home.getModelWriter().editPlacement(() -> home.getModelWriter().addItemToDatabase(
                         item, item.container, item.screenId, item.cellX, item.cellY));
@@ -587,8 +591,9 @@ final class HostedWidgets {
     }
 
     private AppWidgetHostView create(LauncherAppWidgetInfo item, LauncherAppWidgetProviderInfo info) {
-        item.minSpanX = info.minSpanX;
-        item.minSpanY = info.minSpanY;
+        // The original full-row dimension is not negotiable on an already placed move.
+        item.minSpanX = item.hasFixedWeatherFootprint() ? item.spanX : info.minSpanX;
+        item.minSpanY = item.hasFixedWeatherFootprint() ? item.spanY : info.minSpanY;
         AppWidgetHostView view = host.createView(home, item.appWidgetId, info);
         home.prepareAppWidget(view, item);
         return view;

@@ -218,6 +218,10 @@ class CellLayout extends View {
     Object getShortcutsAndWidgets(){return cells;}
     void onDropChild(View child) {}
 }
+class LauncherAppWidgetInfo {
+    boolean hasFixedWeatherFootprint(){return false;}
+@PERMITS_RESIZE@
+}
 class LauncherAppWidgetHostView extends View {
     AppWidgetProviderInfo provider = new AppWidgetProviderInfo();
     int id=5;
@@ -301,6 +305,7 @@ class Workspace extends ParentView {
     void moved(long container,CellLayout dropTargetLayout,View cell,long screenId,boolean accessible){
         DragObject d = new DragObject();
         d.accessibleDrag=accessible;
+        Object info = cell.getTag();
 @DROP@
     }
     void sameCellDrop(boolean droppedOnOriginalCellDuringTransition, View cell, CellLayout parent) {

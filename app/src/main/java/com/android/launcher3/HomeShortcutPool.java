@@ -71,8 +71,9 @@ final class HomeShortcutPool {
             // misses a row gap created when a two-cell tile crosses that reserved space.
             ShortcutSelection preview = ShortcutSelection.read(null, saved);
             if (!before.equals(after) && !preview.reorderVisible(before, after)) return -1;
-            int cells = preview.occupied();
-            return cells <= ShortcutSelection.CAPACITY ? cells : -1;
+            // Return to the saved order without an edit even when its legacy tail is clipped.
+            // reorderVisible already rejects any different order that exceeds capacity.
+            return preview.occupied();
         }
     }
 

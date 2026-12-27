@@ -65,11 +65,12 @@ final class CapacityProbe {
         for(int i=0;i<units;i++) all.add(item("a"+i));
         all.add(widePosition,item(ShortcutPresets.TODAY));
         List<ShortcutSelection.Pin> pins = new ArrayList<>();
-        for(Item<AppInfo> app:all) {
-            pins.add(app.explicitPin());
-            if(!app.preset.id.equals(hidden)) rows.add(app);
-        }
+        for(Item<AppInfo> app:all) pins.add(app.explicitPin());
         saved=ShortcutSelection.read(null,pins);
+        List<ShortcutSelection.Pin> placed = saved.placedPins();
+        for(Item<AppInfo> app:all) {
+            if(placed.contains(app.explicitPin())&&!app.preset.id.equals(hidden)) rows.add(app);
+        }
         offer=HomeShortcutPool.offer(rows,saved);
         showAdd=saved.occupied()<16;
         if(showAdd || $NEW) add=()->{ throw new AssertionError("unexpected Add action"); };
@@ -126,6 +127,27 @@ final class CapacityProbe {
         over.start(0);
         check(!over.move(0,3)&&over.tiles.getItemCount()==15,"17 packed cells refused");
         over.events();
+
+        CapacityProbe legacy=new CapacityProbe(14,3,null);
+        original=legacy.saved.encode();
+        List<Item<AppInfo>> initialRows=new ArrayList<>(legacy.rows);
+        check(legacy.saved.occupied()==17&&legacy.saved.pins().size()==15
+                &&legacy.saved.placedPins().size()==14&&legacy.saved.byId("a13")!=null
+                &&!legacy.saved.placedPins().contains(legacy.saved.byId("a13"))
+                &&legacy.tiles.getItemCount()==14&&!legacy.offer.hasAdd(initialRows),"legacy overflow clips only a13 and has no Add");
+        legacy.start(3);
+        check(legacy.move(3,0)&&legacy.tiles.getItemCount()==14&&!legacy.offer.hasAdd(legacy.rows),
+                "repair packs to sixteen but still has no Add");
+        legacy.events("move:3:0");
+        check(!legacy.move(0,7)&&legacy.tiles.getItemCount()==14,"different legacy-overflowing order remains refused");
+        legacy.events("move:3:0");
+        check(legacy.move(0,3)&&legacy.rows.equals(initialRows)&&legacy.tiles.getItemCount()==14
+                &&!legacy.offer.hasAdd(legacy.rows),"exact legacy overflow backtrack restores initial order with no Add");
+        legacy.events("move:3:0","move:0:3");
+        legacy.finish(true,true);legacy.finish(true,true);
+        check(legacy.settlements.size()==1&&legacy.settlements.get(0)==null&&legacy.saved.encode().equals(original),
+                "release after exact legacy backtrack leaves saved seventeen-cell order unchanged");
+        legacy.events("move:3:0","move:0:3");
 
         CapacityProbe hidden=new CapacityProbe(13,0,"a1");
         original=hidden.saved.encode();

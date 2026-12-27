@@ -1,0 +1,253 @@
+package com.android.launcher3;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Exact native window lifecycle with a synthetic display and no user/app records. */
+final class HiddenManagerWindowProbe {
+    public static void main(String[] args) {
+        HiddenOwner ui = new HiddenOwner();
+        ui.show();
+        Dialog first = ui.dialog;
+        LinearLayout page = ui.panel;
+        ScrollView viewport = ui.scroll;
+        require(!first.floating && first.style == R.style.HiddenAppsPage
+                && first.content == page && first.width == -1 && first.height == -1,
+                "M76 window is still a floating or wrap-content card");
+        require(first.secureAtShow && !first.outside && first.window.secure
+                && first.window.background instanceof ColorDrawable, "opaque secure first attach");
+        require(page.children.size() == 1 && page.children.get(0) == viewport
+                && viewport.fillViewport && viewport.overscroll == View.OVER_SCROLL_NEVER
+                && viewport.params.width == -1 && viewport.params.height == 0
+                && viewport.params.weight == 1f, "native weighted viewport");
+        require(page.insetListener != null, "direct page receives its delivered system insets");
+        Build.VERSION.SDK_INT = 35;
+        WindowInsets modern = new WindowInsets(new Insets(26, 24, 18, 30), null);
+        require(page.apply(modern) == modern && modern.asked == 3 && page.padding(26, 24, 18, 30),
+                "API35 combines system/caption bars with display cutout");
+        require(page.apply(modern) == modern && page.padding(26, 24, 18, 30),
+                "identical dispatch cannot accumulate padding");
+        Build.VERSION.SDK_INT = 28;
+        WindowInsets oldCutout = new WindowInsets(new Insets(0, 22, 0, 17),
+                new DisplayCutout(new Insets(44, 5, 0, 0)));
+        require(page.apply(oldCutout) == oldCutout && page.padding(44, 22, 0, 17),
+                "legacy physical cutout does not replace or double-count bar insets");
+        Build.VERSION.SDK_INT = 27;
+        WindowInsets legacy = new WindowInsets(new Insets(0, 19, 21, 0), null);
+        require(page.apply(legacy) == legacy && page.padding(0, 19, 21, 0),
+                "Android 8.1 legacy bar delivery");
+        require(page.apply(new WindowInsets(new Insets(0, 0, 0, 0), null)) != null
+                && page.padding(0, 0, 0, 0), "already-fitted decor does not reserve extra space");
+        HiddenAppSession firstSession = ui.session;
+        ui.presentManager();
+        require(ui.dialog == first && ui.session == firstSession && !firstSession.closed,
+                "manager keeps the exact gate and window");
+        for (int[] display : new int[][] {{360, 560, 52}, {250, 260, 76}, {800, 320, 56}}) {
+            int remaining = page.viewportHeight(display[1], display[2]);
+            require(ui.panel.children.get(0) == ui.toolbar && remaining == display[1] - display[2],
+                    "fixed toolbar reserves height from the long list even on a short display");
+        }
+        ui.currentRow = new HiddenAppSwipeRow();
+        ui.picker = new HiddenAppPicker();
+        HiddenAppPicker draft = ui.picker;
+        first.onBackPressed();
+        require(draft.canceled && ui.cancels == 1 && ui.dialog == first && first.isShowing(),
+                "Back from Add retires its draft without closing or replacing the secure window");
+        ui.currentRow = new HiddenAppSwipeRow();
+        HiddenAppSwipeRow row = ui.currentRow;
+        first.onBackPressed();
+        require(row.closed && first.isShowing(), "Back closes a swipe first");
+        first.onBackPressed();
+        require(!first.isShowing() && firstSession.closed && ui.dialog == null,
+                "ordinary Back closes and revokes");
+        ui.show();
+        Dialog fresh = ui.dialog;
+        ui.presentManager();
+        ui.picker = new HiddenAppPicker();
+        first.onBackPressed();
+        require(ui.dialog == fresh && ui.picker != null && ui.cancels == 1 && fresh.isShowing(),
+                "a retired native window cannot consume the newer picker");
+        fresh.onBackPressed();
+        require(fresh.isShowing() && ui.picker == null && ui.cancels == 2, "latest native Back works");
+        HiddenAppSession freshSession = ui.session;
+        ui.dismiss();
+        require(!fresh.isShowing() && freshSession.closed && ui.session == null && ui.body == null
+                && ui.panel == null && ui.scroll == null, "native Home disposal revokes the whole visit");
+        System.out.println("M84/M76 native mount, owned toolbar, weighted viewport and Back controls passed");
+    }
+
+    private static void require(boolean state, String message) {
+        if (!state) throw new AssertionError(message);
+    }
+}
+final class HiddenOwner {
+    final Object home = new Object(), store = new Object();
+    $WINDOW_FIELD
+    LinearLayout panel, body;
+    ScrollView scroll;
+    HiddenAppSwipeRow currentRow;
+    HiddenAppSession session;
+    HiddenAppPicker picker;
+    View toolbar;
+    boolean busy, buttonsOnly;
+    int surface, cancels;
+    void clearInput() {}
+    void closePickerIndex(boolean restoreScroll) {}
+    void renderGate(int ignored) {
+        if (!dialog.window.secure) throw new AssertionError("can't mount a gate before secure flags");
+        newSurface();
+    }
+    void cancelPicker() {
+        if (picker != null) {
+            cancels++;
+            presentManager();
+        }
+    }
+    void presentManager() {
+        newSurface();
+        toolbar = new View();
+        panel.addView(toolbar, 0, new LinearLayout.LayoutParams(-1, -2));
+    }
+    int dp(int value) { return value; }
+    $METHODS
+}
+final class HiddenAppSwipeRow {
+    boolean closed;
+    boolean hasAction() { return !closed; }
+    void close() { closed = true; }
+}
+final class HiddenAppPicker {
+    boolean canceled;
+    void cancel() { canceled = true; }
+}
+final class HiddenAppSession {
+    boolean closed;
+    HiddenAppSession(Object store) {}
+    void close() { closed = true; }
+}
+class View {
+    static final int OVER_SCROLL_NEVER = 2;
+    ViewGroup.LayoutParams params;
+    int left, top, right, bottom;
+    java.util.function.BiFunction<View, WindowInsets, WindowInsets> insetListener;
+    void setOnApplyWindowInsetsListener(java.util.function.BiFunction<View, WindowInsets, WindowInsets> callback) {
+        insetListener=callback;
+    }
+    WindowInsets apply(WindowInsets insets) {return insetListener.apply(this,insets);}
+    void setPadding(int l,int t,int r,int b) {left=l;top=t;right=r;bottom=b;}
+    boolean padding(int l,int t,int r,int b) {return left==l&&top==t&&right==r&&bottom==b;}
+}
+class ViewGroup extends View {
+    static class LayoutParams {
+        static final int MATCH_PARENT=-1, WRAP_CONTENT=-2;
+        int width, height;
+        float weight;
+        LayoutParams(int w, int h) {this(w,h,0);}
+        LayoutParams(int w, int h, float weight) {width=w;height=h;this.weight=weight;}
+    }
+    final List<View> children = new ArrayList<>();
+    void removeAllViews() { children.clear(); }
+    void removeViewAt(int i) { children.remove(i); }
+    int getChildCount() { return children.size(); }
+    void addView(View v) { addView(v, children.size(), new LayoutParams(-1,-2)); }
+    void addView(View v, LayoutParams lp) { addView(v,children.size(),lp); }
+    void addView(View v, int at, LayoutParams lp) { v.params=lp;children.add(at,v); }
+}
+final class LinearLayout extends ViewGroup {
+    static final int VERTICAL = 1;
+    static final class LayoutParams extends ViewGroup.LayoutParams {
+        LayoutParams(int w,int h) {super(w,h);}
+        LayoutParams(int w,int h,float weight) {super(w,h,weight);}
+    }
+    LinearLayout(Object owner) {}
+    void setOrientation(int orientation) {}
+    void setBackground(Object background) {}
+    int viewportHeight(int height, int header) {
+        View scroll = children.get(children.size()-1);
+        return scroll.params.weight == 1f ? height-header : height;
+    }
+}
+final class ScrollView extends ViewGroup {
+    boolean fillViewport;
+    int overscroll;
+    ScrollView(Object owner) {}
+    void setFillViewport(boolean fill) {fillViewport=fill;}
+    void setOverScrollMode(int mode) {overscroll=mode;}
+    void scrollTo(int x,int y) {}
+}
+class Dialog {
+    final Window window = new Window();
+    final int style;
+    final boolean floating;
+    boolean showing, outside = true, secureAtShow;
+    Object content;
+    int width, height;
+    java.util.function.Consumer<Dialog> onDismiss;
+    Dialog(Object owner,int style) {this.style=style;floating=style!=R.style.HiddenAppsPage;}
+    void dismiss() {
+        if (!showing) return;
+        showing=false;
+        if (onDismiss!=null) onDismiss.accept(this);
+    }
+    void show() {secureAtShow=window.secure;showing=true;}
+    boolean isShowing() {return showing;}
+    void setOnDismissListener(java.util.function.Consumer<Dialog> callback) {onDismiss=callback;}
+    void onBackPressed() {dismiss();}
+    void setContentView(View v, ViewGroup.LayoutParams lp) {content=v;width=lp.width;height=lp.height;}
+    void setCanceledOnTouchOutside(boolean value) {outside=value;}
+    Window getWindow() {return window;}
+}
+class AlertDialog extends Dialog {
+    AlertDialog(Object owner){super(owner,0);}
+    void setView(View v){setContentView(v,new ViewGroup.LayoutParams(-2,-2));}
+}
+final class Window {
+    boolean secure;
+    Object background;
+    void addFlags(int flags){secure|=(flags&WindowManager.LayoutParams.FLAG_SECURE)!=0;}
+    void setBackgroundDrawable(ColorDrawable drawable){background=drawable;}
+}
+final class Build {
+    static final class VERSION {static int SDK_INT=35;}
+    static final class VERSION_CODES {static final int P=28,R=30;}
+}
+final class Insets {
+    final int left,top,right,bottom;
+    Insets(int l,int t,int r,int b) {left=l;top=t;right=r;bottom=b;}
+}
+final class DisplayCutout {
+    final Insets safe;
+    DisplayCutout(Insets safe) {this.safe=safe;}
+    int getSafeInsetLeft(){return safe.left;}
+    int getSafeInsetTop(){return safe.top;}
+    int getSafeInsetRight(){return safe.right;}
+    int getSafeInsetBottom(){return safe.bottom;}
+}
+final class WindowInsets {
+    final Insets bars;
+    final DisplayCutout cutout;
+    int asked;
+    WindowInsets(Insets bars,DisplayCutout cutout) {this.bars=bars;this.cutout=cutout;}
+    Insets getInsets(int kinds){
+        if (Build.VERSION.SDK_INT < 30) throw new AssertionError("unavailable platform getter");
+        asked=kinds;return bars;
+    }
+    int getSystemWindowInsetLeft(){return bars.left;}
+    int getSystemWindowInsetTop(){return bars.top;}
+    int getSystemWindowInsetRight(){return bars.right;}
+    int getSystemWindowInsetBottom(){return bars.bottom;}
+    DisplayCutout getDisplayCutout(){
+        if (Build.VERSION.SDK_INT < 28) throw new AssertionError("unavailable cutout getter");
+        return cutout;
+    }
+    static final class Type {
+        static int systemBars(){return 1;}
+        static int displayCutout(){return 2;}
+    }
+}
+final class ColorDrawable {ColorDrawable(int ignored) {}}
+final class WindowManager {
+    static final class LayoutParams { static final int FLAG_SECURE=0x2000; }
+}
+final class HiddenGateChrome {static final int BACKDROP=0xff292a33;}
+final class R {static final class style {static final int HiddenAppsPage=1;}}

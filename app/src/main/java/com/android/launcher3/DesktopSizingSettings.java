@@ -5,6 +5,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.function.IntConsumer;
 
@@ -15,17 +16,16 @@ final class DesktopSizingSettings {
     private final View layout;
     private final TextView gridValue;
     private final DesktopGridPrompt grids;
+    private final Slider iconSlider;
+    private final Slider labelSlider;
     private DesktopIconSizing saved;
     private int icon;
     private int label;
+    private boolean resumed;
 
     DesktopSizingSettings(Activity context, LinearLayout body) {
         this.context = context;
         app = LauncherAppState.getInstance(context);
-        saved = DesktopIconPreferences.read(context);
-        icon = saved.iconPercent;
-        label = saved.labelPercent;
-
         layout = context.getLayoutInflater().inflate(R.layout.desktop_grid_row, body, false);
         gridValue = layout.findViewById(R.id.desktop_grid_value);
         LayoutPreference.markAction(layout);
@@ -45,8 +45,8 @@ final class DesktopSizingSettings {
         });
         updateGridRow();
         body.addView(layout);
-        addSlider(body, R.string.desktop_sizing_icon, icon, value -> icon = value);
-        addSlider(body, R.string.desktop_sizing_labels, label, value -> label = value);
+        iconSlider = new Slider(body, R.string.desktop_sizing_icon, value -> icon = value);
+        labelSlider = new Slider(body, R.string.desktop_sizing_labels, value -> label = value);
     }
 
     private void updateGridRow() {
@@ -59,41 +59,74 @@ final class DesktopSizingSettings {
         grids.invalidateIfChanged();
     }
 
-    private void addSlider(LinearLayout body, int labelId, int value, IntConsumer changed) {
-        View row = context.getLayoutInflater().inflate(R.layout.desktop_sizing_slider, body, false);
-        TextView title = row.findViewById(R.id.desktop_sizing_label);
-        title.setText(labelId);
-        TextView summary = row.findViewById(R.id.desktop_sizing_value);
-        SeekBar slider = row.findViewById(R.id.desktop_sizing_seekbar);
-        // Both rows inflate the same SeekBar ID. Restore each value from its own preference.
-        slider.setSaveEnabled(false);
-        slider.setMin(DesktopIconSizing.MIN);
-        slider.setMax(DesktopIconSizing.MAX);
-        slider.setProgress(value);
-        setSummary(summary, slider, labelId, value);
-        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                changed.accept(progress);
-                setSummary(summary, slider, labelId, progress);
-            }
+    private final class Slider implements SeekBar.OnSeekBarChangeListener {
+        final int caption;
+        final IntConsumer changed;
+        final SeekBar seek;
+        final TextView summary;
 
-            @Override public void onStartTrackingTouch(SeekBar bar) {}
-            @Override public void onStopTrackingTouch(SeekBar bar) {}
-        });
-        body.addView(row);
+        Slider(LinearLayout body, int caption, IntConsumer changed) {
+            this.caption = caption;
+            this.changed = changed;
+            View row = context.getLayoutInflater().inflate(R.layout.desktop_sizing_slider, body, false);
+            TextView title = row.findViewById(R.id.desktop_sizing_label);
+            title.setText(caption);
+            summary = row.findViewById(R.id.desktop_sizing_value);
+            seek = row.findViewById(R.id.desktop_sizing_seekbar);
+            // The two native rows share the same view ID. The visit supplies their separate values.
+            seek.setSaveEnabled(false);
+            seek.setMin(DesktopIconSizing.MIN);
+            seek.setMax(DesktopIconSizing.MAX);
+            seek.setOnSeekBarChangeListener(this);
+            body.addView(row);
+        }
+
+        void display(int value) {
+            seek.setProgress(value);
+            updateSummary(value);
+        }
+
+        private void updateSummary(int value) {
+            summary.setText(context.getString(R.string.desktop_sizing_percent, value));
+            seek.setContentDescription(context.getString(R.string.desktop_sizing_summary,
+                    context.getString(caption), value));
+        }
+
+        @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+            if (bar != seek || !fromUser || !resumed || !bar.isAttachedToWindow()
+                    || !bar.hasWindowFocus() || !bar.isShown() || !bar.isEnabled()
+                    || context.isFinishing() || context.isDestroyed()
+                    || progress < DesktopIconSizing.MIN || progress > DesktopIconSizing.MAX) return;
+            changed.accept(progress);
+            updateSummary(progress);
+        }
+
+        @Override public void onStartTrackingTouch(SeekBar bar) {}
+        @Override public void onStopTrackingTouch(SeekBar bar) {}
     }
 
-    private void setSummary(TextView summary, SeekBar slider, int labelRes, int value) {
-        String text = context.getString(R.string.desktop_sizing_summary, context.getString(labelRes), value);
-        summary.setText(context.getString(R.string.desktop_sizing_percent, value));
-        slider.setContentDescription(text);
+    void resume() {
+        if (resumed) return;
+        saved = DesktopIconPreferences.read(context);
+        icon = saved.iconPercent;
+        label = saved.labelPercent;
+        iconSlider.display(icon);
+        labelSlider.display(label);
+        resumed = true;
     }
 
     void saveChanges() {
+        boolean wasResumed = resumed;
+        resumed = false;
         grids.close(); // DesktopTools.onPause retires any grid prompt, even with no slider edits.
+        if (!wasResumed) return;
         DesktopIconSizing selected = new DesktopIconSizing(icon, label);
         if (saved.equals(selected)) return;
-        DesktopIconPreferences.write(context, saved, selected);
-        saved = selected;
+        try {
+            DesktopIconPreferences.write(context, saved, selected);
+        } catch (RuntimeException unavailable) {
+            // Keep normal Back/Home return. Do not retry an old draft or report a commit.
+            Toast.makeText(context, R.string.desktop_sizing_save_failed, Toast.LENGTH_LONG).show();
+        }
     }
 }

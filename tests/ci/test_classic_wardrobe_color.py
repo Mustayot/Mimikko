@@ -174,7 +174,9 @@ class ColorProbe {
         ClassicWardrobe.Binding profileBinding() {
             return classic.snapshot == null ? null : classic.snapshot.wardrobe();
         }
-        boolean selectClassic(ClassicReadiness.Snapshot s,ClassicWardrobe.Choice c) {
+        boolean startSelection(ClassicReadiness.Snapshot s,ClassicWardrobe.Choice c, Object role, Object voice,
+                Object preparation, boolean returnColor) {
+            check(role==null && voice==null && preparation==null && returnColor, "wrong palette selection path");
             requests++;
             if (!admit) return false;
             selection=c;

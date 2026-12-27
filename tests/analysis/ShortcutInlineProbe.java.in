@@ -59,6 +59,13 @@ public class ShortcutInlineProbe {
         void endEditorTouch() {}
         void close() {}
     }
+    // Rendering is covered by ShortcutEditMotionProbe. Here the actual editor
+    // must suspend the effect before touch or an inline choice and retire it once.
+    static final class EditMotionPeer {
+        int suspensions, closes;
+        void suspend() { suspensions++; }
+        void close() { closes++; }
+    }
     static class Pool {
         final ShortcutSelection state = ShortcutSelection.read("schedule", null);
         final ShortcutProjection<AppInfo> catalog = new ShortcutProjection<>(List.of());
@@ -79,6 +86,7 @@ public class ShortcutInlineProbe {
     }
     final Pool pool = new Pool();
     final Grid grid = new Grid();
+    final EditMotionPeer editMotion = new EditMotionPeer();
     final Context context = new Context();
     final FrameLayout container = new FrameLayout();
     final AlertDialog panel = new AlertDialog();
@@ -109,6 +117,7 @@ $METHODS
         var oldEdit = dispatch.active;
         editor.openDraft(editor.pool.catalog.pinned(editor.pool.state).get(0));
         check(editor.choices != null && editor.edit.visibility == View.GONE);
+        check(editor.editMotion.suspensions == 1 && editor.editMotion.closes == 0);
         var offer = editor.draft;
         check(offer.exchange(0, offer.options.get(0)));
         var oldPool = dispatch.active;
@@ -132,6 +141,8 @@ $METHODS
             dispatch.active.onBackInvoked();
         }
         check(editor.closed && dispatch.active == null);
+        editor.close();
+        check(editor.editMotion.closes == 1);
     }
     private static void backdropFlow() {
         var editor = new ShortcutInlineProbe();
@@ -160,7 +171,9 @@ $METHODS
         editor.showEdit();
         var dispatch = editor.panel.getOnBackInvokedDispatcher();
         check(!editor.beforeTouch(new MotionEvent(MotionEvent.ACTION_DOWN)));
+        check(editor.editMotion.suspensions == 1 && editor.editMotion.closes == 0);
         editor.openDraft(editor.pool.catalog.pinned(editor.pool.state).get(0));
+        check(editor.editMotion.suspensions == 2);
         var pool = editor.choices;
         var draft = editor.draft;
         var enter = AnimatorSet.started;

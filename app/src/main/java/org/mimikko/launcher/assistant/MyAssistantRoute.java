@@ -289,20 +289,28 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
             @Override public boolean leaveForApply() {
                 if (appearance != this || !current()) return false;
-                boolean returnColor = foregroundReset != null && choice == ClassicWardrobeEntry.Row.COLOR;
+                boolean returnColor = choice == ClassicWardrobeEntry.Row.COLOR;
                 if (returnColor && profileViewport != null) profileOffset = profileViewport.getScrollY();
                 close(returnColor ? this : null);
                 return true;
             }
 
+            private boolean canReturnColor() {
+                return colorReturn == this && !disposed && menu == null && wardrobe == route && originalSource()
+                        && servicePage.isAttachedToWindow() && servicePage.isShown() && servicePage.hasWindowFocus()
+                        && route.currentProfile() != null;
+            }
+
+            @Override public View colorReturnSource() {
+                return foregroundReset == null && canReturnColor() ? servicePage : null;
+            }
+
             @Override public void colorApplied(BooleanSupplier reset) {
-                if (colorReturn != this) return;
-                colorReturn = null;
-                if (disposed || menu != null || wardrobe != route || !originalSource()
-                        || !servicePage.isAttachedToWindow() || !servicePage.isShown() || !servicePage.hasWindowFocus()
-                        || route.currentProfile() == null) return;
-                // The previous reset capability was retired with the replaced color's view.
-                foregroundReset = reset == null ? () -> false : reset;
+                boolean current = canReturnColor();
+                if (colorReturn == this) colorReturn = null;
+                if (!current) return;
+                // Only M128's reset capability was retired with the replaced color's view.
+                if (foregroundReset != null) foregroundReset = reset == null ? () -> false : reset;
                 try {
                     open(ReturnPage.PROFILE, 0, profileOffset);
                 } catch (RuntimeException unavailable) {

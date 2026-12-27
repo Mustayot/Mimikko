@@ -28,6 +28,7 @@ final class ClosedFolderPreviewProbe {
             require(nativeCanvas.shapePaint == 0xa0123456
                     && alternate.mBackground.getBackgroundAlpha() == 160, "native themed fill preserved");
             new FolderAnimationManager(alternate.mLauncher, alternate.mBackground).verify(0xa0123456, 0xff123456);
+            checkCreateHandoff(false, 90, 60, 0, 34, "legacy folder");
             System.out.println("explicit Launcher3 legacy stack path PASS");
             return;
         }
@@ -161,7 +162,60 @@ final class ClosedFolderPreviewProbe {
         resized.layoutAndRefresh(90, 100);
         require(resized.mBackground.previewSize == 67 && resized.getTextVisible(),
                 "reopen after a narrow viewport retains the stored size and ordinary title");
+        checkCreateHandoff(false, 90, 60, 0, 36, "short Home");
+        checkCreateHandoff(true, 90, 60, 0, 60, "short hotseat");
+        checkCreateHandoff(false, 90, 68, 8, 36, "padded Home");
+        checkCreateHandoff(false, 35, 100, 0, 35, "narrow Home");
         System.out.println("closed preview 0/1/4/9/10, rank/rebind, RTL/resize, drag/drop, return, child route and paint PASS");
+    }
+
+    private static void checkCreateHandoff(boolean hotseat, int width, int height, int top,
+            int size, String label) {
+        Launcher launcher = new Launcher();
+        launcher.workspaceIconPercent = 125;
+        BubbleTextView target = new BubbleTextView(new ShortcutInfo(21));
+        target.width = width;
+        target.height = height;
+        target.paddingTop = top;
+        CellLayout cell = new CellLayout(target, hotseat, width, height, top);
+        Workspace workspace = new Workspace(launcher);
+        int priorInflations = LayoutInflater.count;
+        Workspace.FolderCreationAlarmListener alarm = workspace.new FolderCreationAlarmListener(cell, 1, 2);
+        require(LayoutInflater.count == priorInflations, label + " queued alarm does not inflate a folder");
+        if (ClassicFolderPreviewLayoutRule.usesGrid()) {
+            cell.child = new BubbleTextView(new ShortcutInfo(31));
+            alarm.onAlarm(new Alarm());
+            require(LayoutInflater.count == priorInflations && workspace.mFolderCreateBg == null,
+                    label + " replaced target does not mount or allocate a preview");
+            cell.child = target;
+        }
+        alarm.onAlarm(new Alarm());
+        FolderIcon measuring = workspace.mFolderCreationMeasure;
+        workspace.new FolderCreationAlarmListener(cell, 1, 2).onAlarm(new Alarm());
+        require(workspace.mFolderCreationMeasure == measuring
+                && LayoutInflater.count == priorInflations + (measuring == null ? 0 : 1),
+                label + " repeated callbacks reuse the same unbound measurement");
+        PreviewBackground hover = workspace.mFolderCreateBg;
+        require(hover.mInvalidateDelegate == null && (measuring == null || measuring.getTag() == null),
+                label + " no measuring view or item is retained by the hovering background");
+        int oldSize = hover.previewSize;
+        int oldX = hover.getOffsetX(), oldY = hover.getOffsetY();
+        require(cell.outlineCleared && hover.mScale == 1.2f && !hover.isClipping && cell.child == target,
+                label + " alarm preserves real creation feedback, before committing anything");
+        BubbleTextView dragged = new BubbleTextView(new ShortcutInfo(22));
+        require(workspace.createUserFolderIfNecessary(dragged, hotseat ? -101 : -100, cell,
+                new int[]{1, 2}, 0, true, new DragView(), null), label + " drop creates folder");
+        FolderIcon folder = (FolderIcon) cell.child;
+        require(folder.mBackground == hover && workspace.mFolderCreateBg != hover
+                && hover.mInvalidateDelegate == folder && hover.mScale == 1.2f,
+                label + " hands off the same running background to the real folder");
+        require(oldSize == size && hover.previewSize == size
+                && hover.getOffsetX() == oldX && hover.getOffsetY() == oldY,
+                label + " running hover and prepared folder disagree: " + oldSize + " -> "
+                        + hover.previewSize + " px");
+        require(folder.getTextVisible() == !hotseat
+                && keys(folder.getPreviewItems()).equals(java.util.Arrays.asList(21, 22)),
+                label + " correct native title visibility and both original item identities");
     }
 
     private static List<Integer> keys(List<BubbleTextView> list) {
@@ -186,9 +240,9 @@ final class FolderIcon extends PreviewFrame {
     $ICON_CAP
     static final int DROP_IN_ANIMATION_DURATION=400;
     final FolderIconPreviewVerifier mPreviewVerifier=new FolderIconPreviewVerifier(new InvariantDeviceProfile());
-    final Launcher mLauncher=new Launcher();
-    final Folder mFolder=new Folder(mLauncher);
-    final PreviewBackground mBackground=new PreviewBackground();
+    Launcher mLauncher;
+    final Folder mFolder;
+    PreviewBackground mBackground=new PreviewBackground();
     final boolean mBackgroundIsVisible=true;
     final boolean mAnimating=false;
     float mSlop;
@@ -201,7 +255,21 @@ final class FolderIcon extends PreviewFrame {
     BubbleTextView mFolderName = new BubbleTextView(null);
     private int mClassicPreviewHeight = Integer.MAX_VALUE;
 
-    FolderIcon(){init();}
+    FolderIcon(){this(new Launcher());}
+    FolderIcon(Launcher launcher){
+        mLauncher=launcher;
+        mFolder=new Folder(launcher);
+        init();
+    }
+    void setClipToPadding(boolean clip){}
+    View findViewById(int id){return mFolderName;}
+    void setLayoutParams(CellLayout.LayoutParams lp){}
+    void performCreateAnimation(ShortcutInfo destInfo, View destView, ShortcutInfo srcInfo,
+            DragView srcView, Rect dstRect, float scale, Runnable after) {
+        prepareCreateAnimation(destView);
+        addItem(destInfo);
+        addItem(srcInfo);
+    }
     Resources getResources(){return mLauncher.res;}
     Object getContext(){return this;}
     void drawBadge(Canvas c){}
@@ -232,7 +300,8 @@ final class FolderIcon extends PreviewFrame {
     $ICON_METHODS
 }
 final class PreviewBackground {
-    private View mInvalidateDelegate;
+    View mInvalidateDelegate;
+    boolean isClipping=true;
     int previewSize,basePreviewOffsetX,basePreviewOffsetY,mClassicCornerRadius;
     float mStrokeWidth,mScale=1f,mColorMultiplier=1f;
     int mBgColor,mStrokeAlpha=225;
@@ -244,6 +313,8 @@ final class PreviewBackground {
     void invalidate(){}
     void drawShadow(Canvas c){}
     void clipCanvasHardware(Canvas c){c.circleMask=true;}
+    void animateToAccept(CellLayout layout,int x,int y){mScale=1.2f;}
+    void setInvalidateDelegate(View v){mInvalidateDelegate=v;}
 
     $BACKGROUND_METHODS
 }
@@ -307,33 +378,38 @@ class View {
         static int getMode(int spec){return spec & 0xc0000000;}
         static int getSize(int spec){return spec & 0x3fffffff;}
     }
-    int width=54, height=54, visibility=VISIBLE, layoutRequests;
+    int width=54, height=54, visibility=VISIBLE, layoutRequests, paddingTop;
     Object getTag(){return null;}
     View getParent(){return new CellLayout();}
-    int getPaddingTop(){return 0;}
+    int getPaddingTop(){return paddingTop;}
     int getPaddingBottom(){return 0;}
     int getVisibility(){return visibility;}
     void setVisibility(int value){visibility=value;}
     void requestLayout(){layoutRequests++;}
     int getWidth(){return width;}
     int getHeight(){return height;}
+    int getMeasuredWidth(){return width;}
+    int getMeasuredHeight(){return height;}
     float getScaleX(){return 1;}
     float getScaleY(){return 1;}
     void setScaleX(float f){}
     void setScaleY(float f){}
     void invalidate(){}
 }
-class FrameLayout extends View {
+class ViewGroup extends View { Object getContext(){return this;} }
+class FrameLayout extends ViewGroup {
     static final class LayoutParams { int topMargin; }
 }
 class PreviewFrame extends FrameLayout {
     protected void onMeasure(int w, int h){width=MeasureSpec.getSize(w); height=MeasureSpec.getSize(h);}
     protected void dispatchDraw(Canvas canvas){}
 }
-final class BubbleTextView extends View {
+abstract class TextView extends View { abstract Drawable[] getCompoundDrawables(); }
+final class BubbleTextView extends TextView {
     final ShortcutInfo item;
     final Drawable graphic=new Drawable();
     final FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams();
+    void setCompoundDrawablePadding(int padding){}
     int getLineHeight(){return 16;}
     int getCompoundPaddingTop(){return 1;}
     int getCompoundPaddingBottom(){return 3;}
@@ -365,17 +441,73 @@ final class Launcher {
     void onClick(View v){launched=(ShortcutInfo)v.getTag();}
     DeviceProfile getDeviceProfile(){return grid;}
     Resources getResources(){return res;}
+    boolean isHotseatLayout(View layout){return ((CellLayout)layout).hotseat;}
     DragLayer getDragLayer(){return drag;}
-    Workspace getWorkspace(){return new Workspace();}
+    Workspace getWorkspace(){return new Workspace(this);}
+    FolderIcon addFolder(CellLayout cell,long container,long screen,int x,int y) {
+        FolderIcon folder=new FolderIcon(this);
+        folder.setTextVisible(container != -101);
+        folder.paddingTop=cell.paddingTop;
+        folder.layoutOnly(cell.width, cell.height);
+        cell.child=folder;
+        return folder;
+    }
 }
 final class DeviceProfile {
     int iconSizePx=54,folderIconSizePx=54,folderIconPreviewPadding=10,folderBackgroundOffset=7,iconDrawablePaddingPx=4;
 }
 final class Workspace {
+    static final int DRAG_MODE_CREATE_FOLDER=2;
+    final Launcher mLauncher;
+    Workspace(Launcher launcher){mLauncher=launcher;}
+    PreviewBackground mFolderCreateBg;
+    FolderIcon mFolderCreationMeasure;
+    boolean mCreateUserFolderOnDrop;
+    float mMaxDistanceForFolderCreation=10;
+    DragInfo mDragInfo;
+    void setDragMode(int mode){mCreateUserFolderOnDrop=mode==DRAG_MODE_CREATE_FOLDER;}
+    long getIdForScreen(CellLayout layout){return 1;}
+    CellLayout getParentCellLayoutForView(View view){return (CellLayout) view.getParent();}
     void setFinalTransitionTransform(CellLayout c){}
     void resetTransitionTransform(CellLayout c){}
+    $HOVER_LISTENER
+    $CREATE_USER_FOLDER
 }
-final class CellLayout extends View {}
+final class Alarm {}
+interface OnAlarmListener {void onAlarm(Alarm alarm);}
+final class DragInfo {View cell; int cellX,cellY;}
+final class CellLayout extends ViewGroup {
+    static final class LayoutParams { LayoutParams(int x,int y,int width,int height){} }
+    View child;
+    boolean outlineCleared;
+    final boolean hotseat;
+    CellLayout(){this(null,false,54,54,0);}
+    CellLayout(View child, boolean hotseat, int width, int height, int paddingTop){
+        this.child=child; this.hotseat=hotseat; this.width=width; this.height=height;
+        this.paddingTop=paddingTop;
+    }
+    View getChildAt(int x,int y){return child;}
+    ShortcutsAndWidgets getShortcutsAndWidgets(){return new ShortcutsAndWidgets(this);}
+    void clearDragOutlines(){outlineCleared=true;}
+    void removeView(View old){if (child!=old) throw new AssertionError("wrong child"); child=null;}
+}
+final class ShortcutsAndWidgets {
+    final CellLayout layout;
+    ShortcutsAndWidgets(CellLayout layout){this.layout=layout;}
+    void measureChild(FolderIcon view){
+        view.paddingTop=layout.paddingTop;
+        view.layoutOnly(layout.width, layout.height);
+    }
+}
+final class LayoutInflater {
+    static int count;
+    static LayoutInflater from(Object context){return new LayoutInflater();}
+    View inflate(int resId, ViewGroup parent, boolean attach){
+        if (attach) throw new AssertionError("measurement must not attach a view");
+        count++;
+        return new FolderIcon();
+    }
+}
 final class DragView {
     int getMeasuredWidth(){return 0;}
     int getMeasuredHeight(){return 0;}
@@ -438,7 +570,10 @@ final class RadialGradient {RadialGradient(float x,float y,float r,int[] c,float
 final class Shader {enum TileMode {CLAMP}}
 final class Themes {static int getAttrColor(Launcher launcher,int key){return launcher.theme;}}
 final class android {static final class R {static final class attr {static int colorPrimary=1;}}}
-final class R {static final class color {static final int classic_open_folder_surface=0x33ffffff;}
+final class R {
+    static final class id {static final int folder_icon_name=1;}
+    static final class layout {static final int folder_icon=1;}
+    static final class color {static final int classic_open_folder_surface=0x33ffffff;}
     static final class dimen {
     static final int classic_closed_folder_inset=5,classic_closed_folder_gap=1,classic_closed_folder_corner=13;
 }}

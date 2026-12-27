@@ -169,6 +169,30 @@ Launcher3 database transaction. Unbound, stale, shared or unsupported
 ownership does not remove anything. The visible page order, neighbor focus and
 owning widget host update only after commit. Apps are not uninstalled.
 
+#### Occupied warning owns Cancel and Delete
+
+The [original occupied-page branch](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/topmenu/TopMenuBar.java#L293-L325)
+offers Cancel and a separate Delete before operating on that page. The
+maintained native warning now consumes its exact focused window and button
+synchronously: Cancel retires the prompt and closes it; only Delete in that
+same live prompt can submit the existing checked transaction. The selection,
+page identity and row closure are still rechecked. A queued action after
+Cancel, Android Back, dismissal, pause or replacement cannot submit through
+that old warning. A covered prompt cannot submit while it lacks focus.
+An accepted Delete still runs once, under
+the existing worker and commit rules. Empty pages, labels, layout, animation,
+widget release and model transactions are unchanged.
+
+[Verified, host] The old controller admitted work with Cancel then already
+queued Delete. The [platform alert](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/com/android/internal/app/AlertController.java)
+posts its listener and dismissal separately, and
+[Dialog](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/app/Dialog.java)
+delivers OnDismiss after clearing the visible window. The exact controller
+probe uses that ordering and synthetic rows. It now rejects the queued
+callback, admits one ordinary Delete, and keeps native Back, stale page,
+worker/fade and committed publication controls. Installed Android timing,
+touch and paired official 2.7.6 remain **NOT_RUN**.
+
 [verified, host] The [actual transaction probe](../../tests/ci/test_workspace_page_removal_store.py)
 uses temporary SQLite to check atomicity, scope, rollback and reopen.
 The [Overview controller probe](../../tests/ci/test_workspace_page_removal_ui.py)

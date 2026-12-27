@@ -72,30 +72,90 @@ public final class Looper { public static Looper getMainLooper() { return new Lo
 ''',
     "android/app/AlertDialog.java": r'''package android.app;
 import android.content.DialogInterface;
+import android.view.Window;
+import android.widget.Button;
+import java.util.ArrayDeque;
 public final class AlertDialog implements DialogInterface {
     public static AlertDialog last;
+    private static final ArrayDeque<Runnable> messages = new ArrayDeque<>();
     public static class Builder {
         final AlertDialog dialog = new AlertDialog();
         public Builder(Object owner) {}
         public Builder setTitle(int title) { return this; }
         public Builder setMessage(int text) { return this; }
-        public Builder setNegativeButton(int text, OnClickListener listener) { return this; }
-        public Builder setPositiveButton(int text, OnClickListener listener) { dialog.confirm = listener; return this; }
+        public Builder setNegativeButton(int text, OnClickListener listener) {
+            dialog.stockNegative = listener; return this;
+        }
+        public Builder setPositiveButton(int text, OnClickListener listener) {
+            dialog.stockPositive = listener; return this;
+        }
         public AlertDialog create() { return dialog; }
     }
     private OnDismissListener dismiss;
-    private OnClickListener confirm;
+    private OnClickListener stockPositive, stockNegative;
+    private final Window window = new Window();
+    private final Button confirm = new Button(), cancel = new Button();
+    public boolean focused = true;
+    private boolean showing;
+
     public void setOnDismissListener(OnDismissListener l) { dismiss=l; }
-    public void show() { last=this; }
-    public void dismiss() { if (dismiss != null) dismiss.onDismiss(this); }
-    public void confirm() { confirm.onClick(this,0); dismiss(); }
+    public Button getButton(int which) { return which == BUTTON_POSITIVE ? confirm : cancel; }
+    public Window getWindow() { return window; }
+    public boolean isShowing() { return showing; }
+    public void show() {
+        last=this;
+        showing=true;
+        confirm.parent=window.getDecorView();
+        cancel.parent=window.getDecorView();
+        confirm.focus = cancel.focus = focused;
+        confirm.setOnClickListener(v -> sendStock(BUTTON_POSITIVE, stockPositive));
+        cancel.setOnClickListener(v -> sendStock(BUTTON_NEGATIVE, stockNegative));
+    }
+    // AOSP API 35 AlertController: optional callback message, then MSG_DISMISS_DIALOG.
+    private void sendStock(int which, OnClickListener callback) {
+        if (callback != null) messages.addLast(() -> callback.onClick(this,which));
+        messages.addLast(this::dismiss);
+    }
+    // API 35 Dialog removes its Decor synchronously on the UI handler, but posts OnDismiss.
+    public void dismiss() {
+        if (!showing) return;
+        showing=false;
+        confirm.parent=null;
+        cancel.parent=null;
+        if (dismiss != null) messages.addLast(() -> dismiss.onDismiss(this));
+    }
+    public void press(int which) {
+        Button button = getButton(which);
+        button.focus=focused;
+        button.performClick(); // A previously posted click may already be executing.
+    }
+    public static void drainUi() {
+        while (!messages.isEmpty()) messages.removeFirst().run();
+    }
+    public void confirm() { press(BUTTON_POSITIVE); drainUi(); }
+    public void closeByBack() { dismiss(); drainUi(); }
+    public void queuedCancelThenConfirm() {
+        messages.addLast(() -> press(BUTTON_NEGATIVE));
+        messages.addLast(() -> press(BUTTON_POSITIVE));
+        drainUi();
+    }
 }
 ''',
     "android/content/DialogInterface.java": r'''package android.content;
 public interface DialogInterface {
+    int BUTTON_POSITIVE = -1, BUTTON_NEGATIVE = -2;
     interface OnClickListener { void onClick(DialogInterface d, int which); }
     interface OnDismissListener { void onDismiss(DialogInterface d); }
 }
+''',
+    "android/view/Window.java": r'''package android.view;
+public class Window {
+    private final View decor = new View();
+    public View getDecorView() { return decor; }
+}
+''',
+    "android/widget/Button.java": r'''package android.widget;
+public class Button extends android.view.View {}
 ''',
     "android/content/ContentProviderClient.java": r'''package android.content;
 public final class ContentProviderClient implements AutoCloseable {
@@ -141,6 +201,13 @@ public class View {
         void onViewDetachedFromWindow(View v);
     }
     public Object getParent() { return parent; }
+    public boolean focus;
+    private OnClickListener click;
+    public interface OnClickListener { void onClick(View view); }
+    public void setOnClickListener(OnClickListener current) { click=current; }
+    public void performClick() { if (click != null) click.onClick(this); }
+    public View getRootView() { return parent instanceof View ? ((View) parent).getRootView() : this; }
+    public boolean hasWindowFocus() { return focus; }
     public boolean isAttachedToWindow() { return parent != null; }
     public boolean isShown() { return isAttachedToWindow(); }
     public int getWindowVisibility() { return VISIBLE; }
@@ -663,7 +730,7 @@ final class CompanionTopologyRuntime {
                  *(str(p) for p in sorted(work.rglob("*.java")))],
                 cwd=work, capture_output=True, text=True, timeout=30)
             self.assertEqual(compile_result.returncode, 0, compile_result.stderr)
-            for scenario in ("ordinary", "pause-before-worker", "resume-before-outcome", "typed-owner"):
+            for scenario in ("owned-prompt", "ordinary", "pause-before-worker", "resume-before-outcome", "typed-owner"):
                 with self.subTest(scenario=scenario):
                     completed = subprocess.run(
                         [java, "-cp", "classes", "com.android.launcher3.WorkspacePageRemovalUiProbe",

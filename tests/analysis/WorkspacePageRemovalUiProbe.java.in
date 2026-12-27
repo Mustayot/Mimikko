@@ -4,6 +4,8 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.view.View;
 import java.util.Arrays;
 import android.os.Handler;
 import java.util.Collections;
@@ -13,6 +15,7 @@ public final class WorkspacePageRemovalUiProbe {
         if (!matches) throw new AssertionError(label);
     }
     private static void reset(Launcher launcher) {
+        AlertDialog.drainUi();
         AlertDialog.last = null;
         ObjectAnimator.last = null;
         ValueAnimator.enabled = false;
@@ -226,7 +229,59 @@ public final class WorkspacePageRemovalUiProbe {
                 "Retired typed owner cannot publish deletion or release a widget");
     }
 
+    private static void checkPromptOwnership() {
+        Launcher home = new Launcher();
+        WorkspacePageRemoval action = new WorkspacePageRemoval(home);
+        reset(home);
+        home.workspace.add(10);
+        action.request(2);
+        AlertDialog canceled = AlertDialog.last;
+        canceled.queuedCancelThenConfirm();
+        require(Handler.queue == null && home.events.isEmpty() && !WorkspacePageRemoval.pending(),
+                "occupied page must not submit: queued Cancel then Confirm reached the worker");
+        require(!canceled.isShowing(), "Cancel closes the known warning");
+
+        action.request(2);
+        AlertDialog active = AlertDialog.last;
+        require(active != canceled && active.isShowing(), "a fresh prompt can be opened after Cancel");
+        canceled.confirm();
+        require(Handler.queue == null && active.isShowing(), "retired positive cannot close a successor");
+        active.focused = false;
+        active.confirm();
+        require(Handler.queue == null && active.isShowing(), "covered positive must be a no-op");
+        active.focused = true;
+        View confirm = active.getButton(DialogInterface.BUTTON_POSITIVE);
+        confirm.parent = new View();
+        active.confirm();
+        require(Handler.queue == null && active.isShowing(), "foreign button root must be refused");
+        confirm.parent = active.getWindow().getDecorView();
+        active.confirm();
+        Runnable accepted = Handler.queue;
+        require(accepted != null && !active.isShowing()
+                && WorkspacePageRemoval.pending() && home.events.isEmpty(), "focused positive submits once");
+        active.confirm();
+        active.press(DialogInterface.BUTTON_NEGATIVE);
+        require(Handler.queue == accepted && home.events.isEmpty(), "late controls cannot affect accepted work");
+        Handler.drain();
+        require(home.events.equals(Arrays.asList("store","unbind10","reveal","widget701")),
+                "one accepted positive preserves the normal transaction/publication");
+
+        reset(home);
+        home.workspace.add(10);
+        action.request(2);
+        AlertDialog back = AlertDialog.last;
+        back.dismiss(); // Dismissed, before delivery of the window's OnDismiss message.
+        back.press(DialogInterface.BUTTON_POSITIVE);
+        AlertDialog.drainUi();
+        require(Handler.queue == null && home.events.isEmpty(), "native Back retires a posted positive");
+    }
+
     public static void main(String[] args) {
+        if (args[0].equals("owned-prompt")) {
+            checkPromptOwnership();
+            System.out.println("workspace page UI controls PASS");
+            return;
+        }
         if (args[0].equals("typed-owner")) {
             checkTypedOwner();
             System.out.println("workspace page UI controls PASS");
@@ -254,7 +309,7 @@ public final class WorkspacePageRemovalUiProbe {
         home.workspace.add(10);
         action.request(2);
         require(AlertDialog.last != null && Handler.queue == null, "occupied page asks first");
-        AlertDialog.last.dismiss();
+        AlertDialog.last.closeByBack();
         require(home.events.isEmpty() && Handler.queue == null, "cancel is no work");
 
         action.request(2);
@@ -295,7 +350,7 @@ public final class WorkspacePageRemovalUiProbe {
         home.workspace.add(10);
         action.request(2);
         require(ObjectAnimator.last == null && Handler.queue == null, "unconfirmed page faded");
-        AlertDialog.last.dismiss();
+        AlertDialog.last.closeByBack();
         require(ObjectAnimator.last == null && Handler.queue == null, "cancel never fades");
         action.request(2);
         AlertDialog.last.confirm();

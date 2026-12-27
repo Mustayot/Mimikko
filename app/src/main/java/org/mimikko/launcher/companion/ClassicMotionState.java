@@ -7,8 +7,9 @@ import java.util.function.LongSupplier;
 
 /** UI submissions and exact swapped body history for one presentation. No graphics calls under the lock. */
 final class ClassicMotionState {
-    private Track lip;
+    private Track lip, drawnMouth;
     private Body pending, confirmed;
+    private DrawOrder nextOrder;
     private final ArrayList<Track> fading = new ArrayList<>();
     private long epoch, sequence;
 
@@ -43,6 +44,10 @@ final class ClassicMotionState {
     private synchronized void sampled(Body next, BooleanSupplier live) {
         if (next.epoch != epoch || (confirmed != null && next.sequence <= confirmed.sequence)
                 || !live.getAsBoolean()) return;
+        commitBody(next);
+    }
+
+    private void commitBody(Body next) {
         fading.removeIf(track -> track.end <= next.start);
         if (confirmed != null && confirmed.end > next.start && confirmed.out > 0) {
             fading.add(confirmed.interrupted(next.start));
@@ -51,16 +56,58 @@ final class ClassicMotionState {
         if (pending == next) pending = null;
     }
 
+    synchronized void queueOrder(ClassicSession.Order order, long start,
+            Consumer<BooleanSupplier> spoken) {
+        Body body = order.body == null ? null
+                : new Body(epoch, ++sequence, order.body, order.fadeIn, order.fadeOut, start, order.duration);
+        pending = null;
+        nextOrder = new DrawOrder(epoch, order, body, start, spoken);
+    }
+
+    synchronized DrawOrder forFrame(BooleanSupplier window) {
+        return nextOrder != null && window.getAsBoolean() ? nextOrder : null;
+    }
+
+    synchronized boolean swapped(DrawOrder drawn, BooleanSupplier window) {
+        if (drawn.epoch != epoch || !window.getAsBoolean()) return false;
+        if (drawn.body != null) commitBody(drawn.body);
+        if (drawn.order.voice != null) {
+            drawnMouth = new Track(drawn.start + drawn.order.duration,
+                    scene -> scene.lip(drawn.mouth(), drawn.start));
+        }
+        if (nextOrder == drawn) nextOrder = null;
+        return true;
+    }
+
+    static final class DrawOrder {
+        final long epoch, start;
+        final ClassicSession.Order order;
+        private final Body body;
+        final Consumer<BooleanSupplier> spoken;
+
+        DrawOrder(long epoch, ClassicSession.Order order, Body body, long start,
+                Consumer<BooleanSupplier> spoken) {
+            this.epoch = epoch;
+            this.order = order;
+            this.body = body;
+            this.start = start;
+            this.spoken = spoken;
+        }
+
+        String mouth() { return ClassicSession.usesLip(order.voice) ? order.lip : null; }
+    }
+
     synchronized void clear() {
         epoch++;
         fading.clear();
         confirmed = pending = null;
-        lip = null;
+        nextOrder = null;
+        lip = drawnMouth = null;
     }
 
     synchronized Consumer<ClassicRenderLoop.Scene> restore(LongSupplier clock) {
         long owner = epoch;
-        Track mouth = lip;
+        Track queuedMouth = lip;
         Body queued = pending;
         return scene -> {
             // The GL worker can finish a successful current swap after the UI
@@ -68,10 +115,12 @@ final class ClassicMotionState {
             // order submitted after this scene was queued from its own GL command.
             Track[] tails;
             Body active;
+            Track mouth;
             synchronized (this) {
                 if (owner != epoch) return;
                 tails = fading.toArray(new Track[0]);
                 active = confirmed;
+                mouth = drawnMouth != null ? drawnMouth : queuedMouth;
             }
             long now = clock.getAsLong();
             if (mouth != null && now < mouth.end) mouth.command.accept(scene);

@@ -61,6 +61,7 @@ final class ClassicHitAreas { static final int TAP=1; }
 final class ClassicPerformer {
     int readiness, resumes, stops;
     boolean idleDue;
+    long pendingDrawOrder;
     Presentation presentation=new Presentation(this::windowChanged);
     Speech currentVoice, continuingVoice;
     Runnable continuingEnd;
@@ -363,7 +364,8 @@ class ClassicContextReturnTest(unittest.TestCase):
                 paths.append(p)
             paths.extend(SRC / (name + ".java") for name in
                          ("ClassicRenderLoop", "ClassicMotionState", "ClassicGlWindow"))
-            subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", out, *paths],
+            subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main",
+                            "-sourcepath", str(ROOT / "app/src/main/java"), "-d", out, *paths],
                            check=True, timeout=30)
             subprocess.run(["java", "-cp", out, "org.mimikko.launcher.companion.ClassicSurfaceContextProbe"],
                            check=True, timeout=15)

@@ -194,6 +194,16 @@ index 28a35b8..e5a8594 100644
 +            android:targetClass="org.mimikko.launcher.SetupActivity" />
 +    </Preference>
 +
+diff --git a/res/layout/add_item_confirmation_activity.xml b/res/layout/add_item_confirmation_activity.xml
+index 6c316e6..b023a41 100644
+--- a/res/layout/add_item_confirmation_activity.xml
++++ b/res/layout/add_item_confirmation_activity.xml
+@@ -34,0 +35 @@
++                android:id="@+id/shortcut_pin_drag_hint"
+@@ -79,0 +81 @@
++            android:id="@+id/shortcut_pin_cancel"
+@@ -85,0 +88 @@
++            android:id="@+id/shortcut_pin_add"
 diff --git a/src/com/android/launcher3/AppWidgetResizeFrame.java b/src/com/android/launcher3/AppWidgetResizeFrame.java
 index a486a3a..a0101e0 100644
 --- a/src/com/android/launcher3/AppWidgetResizeFrame.java

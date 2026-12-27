@@ -115,6 +115,10 @@ final class ClassicGesture {
     void cancel() { ended = true; }
 
     Hit up(ClassicPerformer.Presentation current) {
+        return up(current, false);
+    }
+
+    Hit up(ClassicPerformer.Presentation current, boolean detectorOwnsTapSlop) {
         if (ended) return null;
         ended = true;
         if (!reactions || source != current || !window.getAsBoolean()) return null;
@@ -123,7 +127,9 @@ final class ClassicGesture {
             return flickAction == null ? null
                     : new Hit(source, window, ClassicHitAreas.FLICK, downX, downY, flickAction);
         }
-        // The gesture detector confirms the tap; L3 TouchManager kept the last DOWN/MOVE sample.
-        return tapCandidate ? new Hit(source, window, ClassicHitAreas.TAP, lastX, lastY, null) : null;
+        // This is only a pending sample. The direct L3 page trusts GestureDetector's
+        // own slop/confirmation; Home retains its separate Workspace tap filter.
+        return tapCandidate || detectorOwnsTapSlop
+                ? new Hit(source, window, ClassicHitAreas.TAP, lastX, lastY, null) : null;
     }
 }

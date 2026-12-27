@@ -341,6 +341,25 @@ production sample and dispatch methods with synthetic Android events, drawn hit 
 recording action sink. It checks the detector configuration, not Android's recognition timing.
 No actual character, emitted sound, EGL frame or official 2.7.6 result was measured.
 
+### Use Android's own tap threshold on the direct page
+
+The donor's confirmation reads the last ordinary touch position; it does
+not apply another distance threshold. For example, Android 9's
+[GestureDetector](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-9.0.0_r1/core/java/android/view/GestureDetector.java#609)
+truncates each displacement before testing squared distance. A motion of
+8.75 pixels with an 8-pixel slop can still be confirmed. A second test using
+floating-point distance suppressed that valid tap on the maintained page.
+
+The qualified M128 page now retains that last sample when Android reports a
+single-tap lift, and submits no action until Android confirms. A rejected
+drag or hold leaves no pending tap to hide the accessibility action. A consumed
+flick, cancellation, a disabled touch or a retired window cannot enter via
+confirmation. Home's Workspace filter and the separately reviewed playback
+probe retain their existing gesture criteria. The [production-method host
+replay](../../tests/ci/test_classic_foreground_input.py) passed on synthetic
+Android events; recognition and visible/audible response on an installed
+role, and paired 2.7.6 comparison, are **NOT_RUN**.
+
 ## Activate the existing face reaction without a touch coordinate
 
 **PROVISIONAL #11/#33; maintained accessibility adaptation.** The donor

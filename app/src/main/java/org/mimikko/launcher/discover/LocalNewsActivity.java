@@ -68,6 +68,11 @@ public final class LocalNewsActivity extends Activity {
             }
             heading.setText(page.title);
             note(page.text);
+            View share = findViewById(R.id.news_local_share);
+            share.setOnClickListener(v -> {
+                if (owns(v)) offerDetailText(page);
+            });
+            share.setVisibility(View.VISIBLE);
         } else if (getIntent().getBooleanExtra(SEARCH, false)) {
             mountSearch(saved);
         } else {
@@ -161,15 +166,29 @@ public final class LocalNewsActivity extends Activity {
                 && view.isAttachedToWindow() && view.isShown() && view.hasWindowFocus();
     }
 
+    private void offerDetailText(Catalog.Page page) {
+        // The original Share button used the original article page's response. No such
+        // payload is available locally; share only this reader's labeled edition text.
+        String text = getString(R.string.news_local_offline_edition)
+                + "\n\n" + page.title + "\n\n" + page.text;
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, text);
+        openChild(Intent.createChooser(send, null), R.string.discover_no_target);
+    }
+
     private void openChild(Intent intent) {
+        openChild(intent, R.string.news_local_unavailable);
+    }
+
+    private void openChild(Intent intent, int failureMessage) {
         if (opening) return;
-        // The outer Services route owns NEW_TASK|CLEAR_TASK; children use this News task only.
+        // Only the outer Services launch owns task-reset flags; never add flags here.
         opening = true;
         try {
             startActivity(intent);
         } catch (ActivityNotFoundException | SecurityException unavailable) {
             opening = false;
-            Toast.makeText(this, R.string.news_local_unavailable, Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, failureMessage, Toast.LENGTH_SHORT).show();
         }
     }
 

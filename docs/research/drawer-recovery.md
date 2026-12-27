@@ -83,7 +83,7 @@ accessibility and paired 2.7.6 remain **NOT_RUN**.
 
 [provisional] [Add apps](../../app/src/main/java/com/android/launcher3/allapps/DrawerBatchEntry.java) changes the existing header to an inline remaining-count, Confirm and Cancel control. It clears and temporarily disables the existing search field; Cancel restores that field without writing. Touch, keyboard or accessibility activation of a drawer icon toggles its selection instead of launching the app, and a long press cannot start a drag in selection mode. During selection the existing accessibility delegate keeps standard focus, scrolling into view and click-to-toggle on those drawer cells; custom launcher actions resume when selection ends. The same native recycler and current catalog stay bound. A catalog update or hidden/detached header cancels the selection. The borderless controls and circular marks are maintained adaptations, not the original glyphs or measured geometry.
 
-[provisional] [DrawerBatchAdd](../../app/src/main/java/com/android/launcher3/DrawerBatchAdd.java) uses the same current visible catalog and exact component/profile lookup as the earlier picker, then rechecks the same page instance, vacancy and all selected launch targets before queuing the existing placement transaction. A stale selection, duplicate already pinned shortcut, unbound/special page, or insufficient space fails closed rather than moving an item or silently moving to a different page. Unlike the original, which can keep a successful prefix if a later item no longer fits, the candidate checks the complete batch. Neither Add-folder nor multi-hide is part of this route.
+[provisional] [DrawerBatchAdd](../../app/src/main/java/com/android/launcher3/DrawerBatchAdd.java) uses the same current visible catalog and exact component/profile lookup as the earlier picker, then rechecks the same page instance, vacancy and all selected launch targets before queuing the existing placement transaction. A stale selection, an already pinned shortcut under the ordinary single-copy policy, an unbound/special page, or no free cell fails closed. When the still-owned page has fewer vacancies, Add keeps the ordered prefix that fits on that page. Create Folder uses one real cell and preserves its complete checked list; multi-hide is a separate route.
 
 [verified, isolated] Three JVM selection cases cover ordered selection, shared vacancy limits, release, absence and reopen. The existing planner checks remain in place. Native header sizing, focus, TalkBack, Back, launch suppression, scroll/recycling, widget span occupancy, confirmation/rollback and cold reopen are **Android NOT_RUN**; paired 2.7.6 is **NOT_RUN**. Verify with synthetic apps in two profiles, a hidden and an uninstalled app, a spanned widget, narrow and RTL profiles, and one vacant cell. Compare icon and header art separately.
 
@@ -125,7 +125,7 @@ offered 20 spaces. Selecting Browser showed 19 and confirming placed it
 in the first cell while the dock copy remained. Creating 默认文件夹 with
 Browser and Settings occupied the adjacent cell. Opening the folder showed
 both apps in that order. The original retained a check across one mode
-change. Selection lifetime and partial-prefix writes remain open.
+change. The full selection lifetime and a paired capacity-shrink observation remain open.
 
 [verified, private debug] APK `559d6595966605e63624ade153f2dc54e0a28a65c7af6f5bb0438a8a38e138b3`
 repeated this route. The counter changed from 20 to 19 with the same Chinese
@@ -197,6 +197,42 @@ personal/work selections, plus full, foreign, changed owner and already
 pinned negatives. This verifies queued insert values, not installed Android
 events, database persistence on-device or official 2.7.6 pairing; those
 remain **NOT_RUN**.
+
+### Keep the ordered Add prefix when Home has fewer free cells
+
+[Verified, L3 static] [ayr.aF and its one-item placement](../../archived/decoded/smali_classes3/def/ayr.smali#L764-L839)
+capture the current eligible page, iterate the selected apps in order and ask for
+a vacancy on that same page for each item. [CellLayout.a([III)Z](../../archived/decoded/smali/com/android/launcher3/CellLayout.smali#L5577-L5596)
+consults the native occupancy map. After the available cells fill, the later
+items do not create a new page or a folder.
+
+[Provisional, P4] Ordinary and local Classic Add keep the same checked
+order and exact bound Home page. Confirm verifies the whole selection,
+including any suffix that no longer fits, and rechecks the page,
+catalog/profile and current native occupancy after preparing preview
+views. A reserved cell is not available merely because it has no bound
+child. The valid prefix uses the existing placement writer as one
+transaction, without displacing an item or creating a page. No valid
+vacancy or a changed owner/catalog means no write. The ordinary
+single-copy policy, local Classic dock copies and the indivisible
+Create Folder path stay separate. A database failure is not treated as
+a successful prefix; the writer retains its existing recovery behavior.
+
+[Verified, host] The [placement probe](../../tests/analysis/run-drawer-batch-placement-probe.py)
+runs the actual native `CellLayout.isOccupied`, production submit,
+`PlacementBatch`, and pinned `ModelWriter`/`ItemInfo` methods on synthetic
+app/profile, page and provider doubles. The prior source rejected the
+two-app selection when only one attached cell remained. The control
+checks the first work-profile app in the surviving native row, a
+reservation without a bound child, an occupancy change during preview
+inflation, stale or duplicate keys, a replaced page/catalog, the
+ordinary single-copy gate, local Classic dock copies and a full
+two-child folder in one free cell. The ordinary header/cancel probe
+does not prove placement. Installed Android, concurrent external
+writer behavior, cold reopen and paired official 2.7.6 capacity-shrink
+behavior are **NOT_RUN**. Compare two checked apps against one actual
+unreserved vacancy on the attached reference page; verify cancellation,
+slot ordering and persistence on the same matched profile.
 
 ### P4 rail size and press feedback
 

@@ -58,6 +58,49 @@ invalid and delayed callbacks, and all M165 effect pairs with both existing
 flags. Android sizing, RTL, accessibility and official 2.7.6 appearance
 remain **NOT_RUN**. No rendering, stored keys or value order were changed.
 
+### Finish a live Drawer or Scroll settings choice
+
+The L3 [drawer callback](../../reference/source/def/DrawerSettingFragment.java)
+and [scroll callback](../../reference/source/def/ScrollSettingFragment.java)
+change the named setting only after a different choice in its own dialog.
+The maintained M162 and M165 routes keep the three drawer counts, seven
+effects, independent companion toggle, and immediate changed-choice writes.
+Already selected, Cancel and Android Back still make no write; no new
+preferences, UI art or navigation were added.
+
+Each visible settings visit owns its native picker. Pause and row detach
+retire it, and a list callback requires that exact dialog's attached,
+focused list. A rejected covered click restores its prior checked mark.
+After resume each row reads its stored value again. A changed companion
+setting is read back rather than optimistically painting the requested
+mark. A covered or stale displayed companion switch makes no write. A
+failed save leaves the accepted values alone or re-reads the latest
+stored values, shows local failure feedback and does not retry or leave
+Settings. Other uses of the shared picker keep their existing owner.
+
+On exact merged `25c07a30`, the actual native M162 callback saved a queued
+five-column selection while its dialog lost focus, and an injected store
+failure escaped the real M165 click handler. Both fail on the old sources
+and pass with the fix. The
+[host suite](../../tests/ci/test_layout_choices.py) retains the 3/4/5 and
+7-effect matrix, covers pause/return, failed and stale choices, exact
+current selection and unrelated Notes behavior. AAPT2 and actual API 35
+sources build; installed Android and paired 2.7.6 remain **NOT_RUN**.
+
+Candidate-only Android retest: use the supported offline first-run
+fixture and **Use Home offline** from the final Preparation screen.
+Open ordinary Home Overview, then Desktop settings → Drawer layout.
+Compare the saved 4-column row and checked value, cover the dialog with
+the notification shade (no selection should be made), close it with
+Back, then choose 3. Return to Home, open Apps and inspect one populated
+section's row count. Reopen Drawer layout to confirm 3, then choose 5
+and repeat. Separately choose Fade in Scroll settings, toggle the
+independent character-page switch and return to swipe between ordinary
+Home pages. Cover and resume Settings while a dialog is open; only a
+fresh focused choice may write. Cold-reopen and check both saved rows.
+Do not infer role-page effects without a qualified character or
+write a fixture receipt to enter the official app.
+
 ## Recoverable effect math
 
 | ID, label | L3 method owner for `a(FLandroid/view/View;)V` | Effect |

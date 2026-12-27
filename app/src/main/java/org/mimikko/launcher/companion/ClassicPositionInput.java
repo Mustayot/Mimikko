@@ -9,7 +9,7 @@ import java.util.function.BooleanSupplier;
 final class ClassicPositionInput implements SharedPreferences.OnSharedPreferenceChangeListener {
     private final String scaleKey, xKey, yKey, placedKey;
     private final SharedPreferences prefs;
-    private final ClassicGaze.View original;
+    private final ClassicGaze.View original, originalReset;
     private ClassicGaze.View saved;
 
     // Publish the midpoint and its adjusted view in one GL read. Never apply a
@@ -38,22 +38,28 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     private boolean active;
 
     static ClassicPositionInput home(SharedPreferences prefs, ClassicGaze.View original, String role) {
+        return home(prefs, original, role, null);
+    }
+
+    static ClassicPositionInput home(SharedPreferences prefs, ClassicGaze.View original,
+            String role, ClassicGaze.View originalReset) {
         String prefix = ClassicAppearance.homePositionPrefix(role);
-        return new ClassicPositionInput(prefs, original, prefix, prefix + "placed");
+        return new ClassicPositionInput(prefs, original, prefix, originalReset);
     }
 
     static ClassicPositionInput foreground(SharedPreferences prefs, ClassicGaze.View original, String role) {
         // ServantProvider stores ViewMatrix1 on the selected ServantEntity, not on a skin
         // or on the Home view. This separate local prefix preserves that ownership.
         String prefix = "classic_foreground:" + ClassicAppearance.checkedId(role) + ":";
-        return new ClassicPositionInput(prefs, original, prefix, prefix + "placed");
+        return new ClassicPositionInput(prefs, original, prefix, null);
     }
 
     private ClassicPositionInput(SharedPreferences prefs, ClassicGaze.View original,
-            String prefix, String placedKey) {
+            String prefix, ClassicGaze.View originalReset) {
         this.prefs = prefs;
         this.original = original;
-        this.placedKey = placedKey;
+        this.originalReset = ClassicPosition.movable(originalReset) ? originalReset : null;
+        placedKey = prefix + "placed";
         scaleKey = prefix + "scale";
         xKey = prefix + "x";
         yKey = prefix + "y";
@@ -104,6 +110,10 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
                 ClassicGaze.View candidate = new ClassicGaze.View(scale, scale,
                         prefs.getFloat(xKey, Float.NaN), prefs.getFloat(yKey, Float.NaN));
                 if (ClassicPosition.movable(candidate)) restored = candidate;
+            } else if (originalReset != null && !prefs.getBoolean(placedKey, true)) {
+                // A saved false means explicit Reset, not an unset slot. Only
+                // qualified Home placement interprets that choice as the authored pose.
+                restored = originalReset;
             }
         } catch (ClassCastException | IllegalArgumentException invalid) {
             // A partial or malformed local adjustment is not a replacement for a reviewed view.

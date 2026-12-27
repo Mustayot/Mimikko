@@ -18,7 +18,7 @@ public final class DrawerLayoutSettings {
         return DesktopStore.drawerColumns(context);
     }
 
-    public static void addRow(Activity context, LinearLayout body) {
+    public static void addRow(Activity context, LinearLayout body, LayoutPreference.PanelVisit visit) {
         View row = context.getLayoutInflater().inflate(R.layout.drawer_grid_row, body, false);
         String[] options = new String[DrawerColumns.COUNT];
         for (int i = 0; i < options.length; i++) {
@@ -28,7 +28,7 @@ public final class DrawerLayoutSettings {
                 () -> DrawerColumns.choice(columns(context)),
                 index -> DrawerColumns.select(columns(context), index, value ->
                         DesktopStore.setDrawerColumns(context, value)),
-                () -> update(row, columns(context)));
+                () -> update(row, columns(context)), visit);
         body.addView(row);
     }
 

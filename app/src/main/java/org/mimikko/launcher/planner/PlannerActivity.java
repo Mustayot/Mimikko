@@ -130,6 +130,7 @@ public final class PlannerActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (notesBackup != null) return;
+        actions.resumeNotebookQuestions();
         planner.observe(journalChanged);
         if (alarmScreen != null) {
             // Opening or inspecting a live alert is not a scheduler reconciliation.
@@ -147,6 +148,7 @@ public final class PlannerActivity extends Activity {
             super.onPause();
             return;
         }
+        actions.pauseNotebookQuestions();
         // Removal serializes with worker enqueues. No queued render can retain a paused host.
         planner.unobserve(journalChanged);
         main.removeCallbacks(refresh);

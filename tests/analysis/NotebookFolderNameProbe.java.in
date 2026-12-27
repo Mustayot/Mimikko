@@ -88,7 +88,7 @@ public final class NotebookFolderNameProbe {
             if (field!=null) field.attached=false;
             if (dismissed!=null) dismissed.accept(this);
         }
-        void pick(int n) { dismiss(); choose.accept(this,n); }
+        void pick(int n) { choose.accept(this,n); dismiss(); }
     }
     static class NotebookActions {
         final Activity activity=new Activity();
@@ -97,6 +97,16 @@ public final class NotebookFolderNameProbe {
         boolean closed;
         void guard(Runnable run) { if (!closed) run.run(); }
         void confirmFileDelete(Reminder row, BooleanSupplier current) {}
+        boolean canShowNotebookQuestion() { return !closed; }
+        void showNotebookQuestion(AlertDialog prompt) { privateDialog(prompt); }
+        boolean takeNotebookMenu(Object prompt) {
+            if (dialog != prompt || !dialog.isShowing()) return false;
+            dialog.dismiss();
+            return true;
+        }
+        void confirmNotebookDelete(AlertDialog.Builder builder, BooleanSupplier current, Runnable delete) {
+            throw new AssertionError("rename probe must not request deletion");
+        }
         void privateDialog(AlertDialog prompt) { privateDialog(prompt, () -> {}); }
         void privateDialog(AlertDialog prompt, Runnable retired) {
             if (closed) return;

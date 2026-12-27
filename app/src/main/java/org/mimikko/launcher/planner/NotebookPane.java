@@ -118,6 +118,7 @@ public final class NotebookPane implements AutoCloseable {
             planner = Planner.get(activity);
             actions = new NotebookActions(activity, planner, refresh, requestClose, this::guard,
                     item -> { throw new IllegalArgumentException(); });
+            actions.resumeNotebookQuestions();
             notebook = new NotebookView(actions, list, surface, shell, this::valid);
             planner.observe(changed);
             notebook.show();

@@ -28,16 +28,24 @@ DOUBLES = {
     "android/app/AlertDialog.java": """package android.app;
         import android.content.Context;
         import android.content.DialogInterface;
+        import android.view.View;
         import android.view.Window;
         public class AlertDialog implements DialogInterface {
             private final Activity owner;
             private final Window window = new Window();
+            private final View positiveButton = new View(window.peekDecorView());
+            private final View negativeButton = new View(window.peekDecorView());
             private OnDismissListener dismissed;
             public OnClickListener positive, negative;
             public CharSequence title;
             public int message, positiveId, negativeId;
             private AlertDialog(Activity owner) { this.owner = owner; }
             public Window getWindow() { return window; }
+            public View getButton(int which) {
+                return which == BUTTON_POSITIVE ? positiveButton : negativeButton;
+            }
+            public View getListView() { return window.peekDecorView(); }
+            public boolean isShowing() { return owner.shown == this; }
             public void setOnDismissListener(OnDismissListener cb) { dismissed = cb; }
             public void show() { owner.shown = this; }
             public void dismiss() {
@@ -46,6 +54,11 @@ DOUBLES = {
             }
             public void press(int which) {
                 if (owner.shown != this) throw new AssertionError("Dialog not shown");
+                View button = getButton(which);
+                if (button.click != null) {
+                    button.click.onClick(button);
+                    return;
+                }
                 OnClickListener choice = which == BUTTON_POSITIVE ? positive : negative;
                 if (choice != null) choice.onClick(this, which);
                 dismiss();
@@ -67,8 +80,24 @@ DOUBLES = {
                 public AlertDialog create() { return dialog; }
             }
         }""",
+    "android/view/View.java": """package android.view;
+        public class View {
+            private final View root;
+            public OnClickListener click;
+            public View() { this.root = this; }
+            public View(View root) { this.root = root; }
+            public boolean isAttachedToWindow() { return true; }
+            public boolean isShown() { return true; }
+            public boolean isEnabled() { return true; }
+            public boolean hasWindowFocus() { return true; }
+            public View getRootView() { return root; }
+            public interface OnClickListener { void onClick(View view); }
+            public void setOnClickListener(OnClickListener listener) { click = listener; }
+        }""",
     "android/view/Window.java": """package android.view;
         public class Window {
+            private final View decor = new View();
+            public View peekDecorView() { return decor; }
             private final WindowManager.LayoutParams attrs = new WindowManager.LayoutParams();
             public WindowManager.LayoutParams getAttributes() { return attrs; }
             public void addFlags(int flags) { attrs.flags |= flags; }

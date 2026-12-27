@@ -20,7 +20,7 @@ final class ClassicPack {
     final ClassicVisualPack visual;
     final ClassicActions actions;
     final ClassicVoiceProfile profile;
-    final ClassicGaze.View foregroundResetView;
+    final ClassicGaze.View originalResetView;
     private final ClassicVerifiedFiles files;
     // L3 keeps this observation on its one live controller, including after a wardrobe reload.
     // Only an admitted L3 client can observe or update it; never retain a pack or surface here.
@@ -35,7 +35,7 @@ final class ClassicPack {
                 || key.equals("meta.json") || key.equals("action_categories.json")
                 || key.equals("actions.json"));
         variant = new ClassicVariant(index, skin, color);
-        foregroundResetView = ClassicPagePlacement.originalResetView(index.get("meta.json"));
+        originalResetView = ClassicPagePlacement.originalResetView(index.get("meta.json"));
         visual = new ClassicVisualPack(files, variant.geometry);
         profile = new ClassicVoiceProfile(language, level, nickname);
         actions = variant.actions(profile.language, profile.level, profile.salutation, random);

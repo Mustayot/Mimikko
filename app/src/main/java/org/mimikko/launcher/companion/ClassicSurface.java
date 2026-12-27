@@ -126,12 +126,13 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             SharedPreferences preferences = CompanionVoiceControls.preferences(context);
             position = placement == Placement.FOREGROUND
                     ? ClassicPositionInput.foreground(preferences, viewport, pack.variant.appearance.servant)
-                    : ClassicPositionInput.home(preferences, viewport, pack.variant.appearance.servant);
+                    : ClassicPositionInput.home(preferences, viewport,
+                            pack.variant.appearance.servant, pack.originalResetView);
         } else {
             position = null;
         }
         foregroundPositionReset = position != null && placement == Placement.FOREGROUND
-                ? position.resetAction(pack.foregroundResetView) : null;
+                ? position.resetAction(pack.originalResetView) : null;
         this.pack = pack;
         this.factory = factory;
         this.failed = failed;

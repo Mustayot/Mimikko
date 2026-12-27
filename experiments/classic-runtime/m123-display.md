@@ -135,14 +135,32 @@ C donor's Android acceptance scenarios.
 
 **PROVISIONAL #11/M123, L3 static.** My Assistant → Assistant settings →
 Lock position blocks two-finger adjustment, not single-finger reactions.
-Reset assistant position returns Home to its reviewed initial view even
-while locked. Both settings remain available when muted. The [builder](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java#L83)
+Reset assistant position works even while locked; both settings remain
+available when muted. The [builder](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java#L83)
 and archived string keys a_0 and a_4 give the order and Chinese labels.
-[ServantManager](../../reference/source/def/ServantManager.java#L215)
-loads, saves, resets and reads the default-off lock independently of
-the character's outfit. Original reset uses the servant matrix or shared
-fallback; the local adaptation uses only the prepared default view and
-does not recreate the success prompt.
+The [donor reset](../../reference/source/def/ServantManager.java) reads the
+role's `meta.json` view through [ServantUtils.ka](../../reference/source/com/mimikko/servant/utils/g.java#L289)
+and saves that view through `Zq` into this client's own type slot. A missing
+matrix uses the donor's shared fallback. That is not necessarily the same
+view as the candidate's admitted starting viewport.
+
+The ordinary Home Settings action records the reset in the existing role's
+placement flag. Unset keeps the admitted starting viewport; an explicit
+false (including an earlier user reset) uses the verified pack's supported
+reset matrix. This also works when the view returns after Settings or a
+cold reopen. The preference stores no matrix or readiness. A later drag
+takes precedence until another reset; an identical reset does not write again. Stock/unowned or unsupported placement still
+uses its previous fallback, and M128's separate placement, other roles,
+lock, mute and the existing Settings acknowledgment are unchanged.
+
+The [host journey](display-controls-host.sh) uses distinct synthetic
+initial and authored matrices and drives the actual Settings reset,
+Home placement and private preference peer. It reproduces the old
+1.5/−0.75 starting view after reset and verifies the restored 1.25/−0.34
+view across focus retirement and a separate JVM. It also tests another
+role, the type-1 view, lock/mute, stale Settings, a newer placement, an
+unsupported matrix and repeated Reset. Installed Android pixels, actual
+role assets and the paired official 2.7.6 comparison are **NOT_RUN**.
 
 [Live2dView](../../reference/source/com/mimikko/live2d/view/Live2dView.java#L90)
 ignores POINTER_DOWN, changes view during unlocked two-pointer MOVE and

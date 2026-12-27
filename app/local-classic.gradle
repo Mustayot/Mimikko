@@ -154,6 +154,18 @@ new File(values, 'todo_enter.xml').setText(
         todoRules.collect { '<item>"' + it + '"</item>' }.join('') +
         '</string-array></resources>', 'UTF-8')
 
+// M128 bl.xml: its four distinct tab marks and the single vector inside bt.
+def assistantTabs = [
+        floating_assistant_mine_mark: ['la', '9de8943c74fd9bf5b00c61fd1d3f2943b46800ae64979e6d812e9dfefadfc240'],
+        floating_assistant_bangumi_mark: ['l8', '3b73c02f710407ca252d08598db4f1232815222bfd2b34ab30bff7e98994e139'],
+        floating_assistant_schedule_mark: ['l_', 'b30d27ef0851f4a3b4a5cb9a60182e38f2cf978c302ae4c29317ca58b0293498'],
+        floating_assistant_exit_mark: ['l9', '50377be3de491c5a4e2582f532f6bbebf6b383900b5ad8ee8bd45ce756eb0842'],
+        floating_assistant_tab: ['bs', 'c8193533b121dce7109aaabee416391777eab88e1611d032496cc3b0440f6ba6'],
+]
+assistantTabs.each { name, original ->
+    new File(artwork, name + '.xml').bytes = read('res/drawable/' + original[0] + '.xml', original[1])
+}
+
 // M217 Add and M220 task types in ScheduleType's visible declaration order.
 // Only this isolated source set binds the archived vectors.
 new File(artwork, 'roster_add.xml').bytes =

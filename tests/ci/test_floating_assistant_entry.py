@@ -1,4 +1,5 @@
 """Verify the maintained M266 entry and isolation of its optional historical artwork."""
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -247,6 +248,47 @@ class FloatingAssistantEntryTest(unittest.TestCase):
         self.assertEqual(items["android:textSize"], "11sp")
         self.assertEqual(items["android:minWidth"], "48dp")
         self.assertEqual(items["android:minHeight"], "48dp")
+
+    def test_original_tab_art_is_pinned_only_in_the_private_classic_set(self):
+        donor = ROOT / "archived/decoded/res"
+        tab_ids = ("mine", "bangumi", "schedule", "exit")
+        original = ElementTree.parse(donor / "layout/bl.xml").find("LinearLayout")
+        inputs = [button.get("{http://schemas.android.com/apk/res-auto}g1").split("/")[-1]
+                  for button in original]
+        self.assertEqual(inputs, ["la", "l8", "l_", "l9"])
+        tabs = ElementTree.parse(APP / "res/layout/floating_assistant_page.xml").findall(".//Button")
+        self.assertEqual(
+            [button.get(A + "drawableTop") for button in tabs],
+            ["@drawable/floating_assistant_" + tab + "_mark" for tab in tab_ids],
+            "the live Assistant page does not select the original tab marks in private Classic")
+        styles = ElementTree.parse(donor / "values/styles.xml")
+        original_back = styles.find("./style[@name='hu']/item[@name='android:background']").text
+        self.assertEqual(original_back, "@drawable/bt")
+        self.assertEqual(ElementTree.parse(donor / "drawable/bt.xml").find("item").get(A + "drawable"),
+                         "@drawable/bs")
+
+        gradle = (ROOT / "app/local-classic.gradle").read_text()
+        staged = re.search(r"def assistantTabs = \[\n(.*?)^\]", gradle, re.M | re.S)
+        self.assertIsNotNone(staged)
+        entries = {name: (asset, digest) for name, asset, digest in
+                   re.findall(r"^\s*(floating_assistant_\w+): \['(\w+)', '([0-9a-f]{64})'\],$", staged[1], re.M)}
+        expected = {"floating_assistant_" + tab + "_mark": asset for tab, asset in zip(tab_ids, inputs)}
+        expected["floating_assistant_tab"] = "bs"
+        self.assertEqual({k: v[0] for k, v in entries.items()}, expected)
+        for key, (asset, digest) in entries.items():
+            source = donor / "drawable" / (asset + ".xml")
+            self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), digest)
+            vector = ElementTree.parse(source).getroot()
+            self.assertEqual(vector.tag, "vector")
+            size = "48.0dip" if key == "floating_assistant_tab" else "28.0dip"
+            self.assertEqual((vector.get(A + "width"), vector.get(A + "height")), (size, size))
+        settings = ElementTree.parse(APP / "res/values/floating_assistant_page.xml")
+        self.assertEqual({row.get("name"): row.text for row in settings.findall("./item[@type='drawable']")},
+                         {"floating_assistant_" + tab + "_mark": "@android:drawable/ic_menu_" + fallback
+                          for tab, fallback in zip(tab_ids, ("myplaces", "slideshow", "agenda", "close_clear_cancel"))})
+        self.assertIn("android.sourceSets.debug.res.srcDir(res)", gradle)
+        self.assertNotIn("sourceSets.main", gradle)
+        self.assertNotIn("sourceSets.release", gradle)
 
     def test_donor_wallpaper_and_no_content_acquisition(self):
         donor_manifest = ElementTree.parse(ROOT / "archived/decoded/AndroidManifest.xml").getroot()

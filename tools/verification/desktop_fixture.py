@@ -118,6 +118,59 @@ def check_folder_titles(root, *, present=None, absent=()):
     return folder_icon(root, present) if present is not None else None
 
 
+def contains(outer, inner):
+    return (outer[0] <= inner[0] < inner[2] <= outer[2]
+            and outer[1] <= inner[1] < inner[3] <= outer[3])
+
+
+def classic_rail_letter(root):
+    listing = resource(root, "apps_list_view")
+    rail = resource(root, "drawer_section_rail")
+    header = resource(root, "search_container_all_apps")
+    if any(node is None for node in (listing, rail, header)):
+        return None
+    list_box, rail_box, header_box = map(bounds, (listing, rail, header))
+    # Exact API28 LTR profile: the strip is inside the list, on its physical right,
+    # bounded below the header and centered within the inset-adjusted content.
+    # This observes the overlay shape, not measured font size or pixel equivalence.
+    list_height = list_box[3] - list_box[1]
+    rail_height = rail_box[3] - rail_box[1]
+    if (not contains(list_box, rail_box) or rail_box[2] != list_box[2]
+            or rail_box[1] < header_box[3] or rail_height * 2 >= list_height
+            or abs(rail_box[1] + rail_box[3] - list_box[1] - list_box[3]) * 4 > list_height):
+        return None
+    letter = owned(rail, lambda node: node is not rail and clickable(node)
+                   and node.get("text") == "A" and node.get("content-desc") == "Jump to A")
+    return letter if letter is not None and contains(rail_box, bounds(letter)) else None
+
+
+def classic_remaining(root):
+    def parse(node):
+        value = node.get("text", "")
+        match = re.fullmatch(r"(0|[1-9][0-9]*) (spaces?) left", value)
+        if match is None:
+            return None
+        number, noun = match.groups()
+        return int(number) if (number == "1") == (noun == "space") else None
+
+    count = owned(root, lambda node: parse(node) is not None)
+    return parse(count) if count is not None else None
+
+
+def classic_workspace_slot(root, label):
+    workspace = DesktopJourney.workspace_page(root)
+    if workspace is None:
+        return None
+    item = text(workspace, label, clickable_only=True)
+    if item is None:
+        return None
+    box = bounds(item)
+    # An edge glimpse of the neighboring home page is not placed on this page.
+    if box[2] - box[0] < 32 or box[3] - box[1] < 32 or not contains(bounds(workspace), box):
+        return None
+    return box
+
+
 def launcher_pid(device):
     pid = device.shell("pidof", PACKAGE)
     if re.fullmatch(r"[1-9][0-9]*", pid) is None:
@@ -218,13 +271,16 @@ class DesktopJourney(Journey):
         if self.visible(key):
             raise FixtureAssertion("Expected the surface to close after Back")
 
-    def select_leaf(self, title):
-        def leaf(root, checked):
+    def checked_leaf(self, title, checked):
+        def leaf(root):
             row = text(root, title, clickable_only=True)
             return node_if(row, lambda node: node is not None and node.get("checkable") == "true"
                            and node.get("checked") == checked)
-        self.tap(self.wait_for(lambda root: leaf(root, "false")))
-        self.wait_for(lambda root: leaf(root, "true"))
+        return self.wait_for(leaf)
+
+    def select_leaf(self, title):
+        self.tap(self.checked_leaf(title, "false"))
+        self.checked_leaf(title, "true")
 
     def filter_key(self, key, query):
         self.key(key)
@@ -247,6 +303,75 @@ class DesktopJourney(Journey):
         assert_equal(tuple(node.get("text") for node in cells), (BETA, ALPHA),
                      "Children no longer follow selection order")
         return cells[0]
+
+    def classic_workspace(self, root):
+        if (self.workspace_page(root) is not None and resource(root, "drawer_batch_action") is None
+                and text(root, "Apps list", description=True, clickable_only=True) is not None):
+            return root
+        return None
+
+    def open_classic_add(self):
+        button = self.node("drawer_batch_action")
+        assert_equal(button.get("content-desc"), "Add apps", "Expected ordinary Add action")
+        self.tap(button)
+        return self.wait_for(classic_remaining)
+
+    def replay_classic(self):
+        self.stage = "classic-ordinary-home"
+        self.wait_for(self.classic_workspace, blocked=True)
+        self.desktop_one()
+        root = self.wait_for(self.classic_workspace, blocked=True)
+        for label in (ALPHA, BETA):
+            require(text(root, label) is None, "Fixture app already visible on Home")
+        self.drawer()
+        self.stage = "classic-drawer-rail"
+        self.tap(self.wait_for(classic_rail_letter))
+        self.label(ALPHA)
+
+        self.stage = "classic-empty-capacity"
+        capacity = self.open_classic_add()
+        require(capacity >= 2, "Use a disposable page with at least two free cells")
+        assert_equal(self.node("drawer_batch_action", active=False).get("enabled"), "false",
+                     "An empty Add can confirm")
+        self.key("KEYCODE_BACK")
+        self.wait_for(self.classic_workspace)
+
+        self.stage = "classic-folder-back"
+        self.drawer()
+        self.tap(self.wait_for(classic_rail_letter))
+        self.start_folder()
+        self.select_leaf(ALPHA)
+        self.checked_leaf(BETA, "false")
+        self.key("KEYCODE_BACK")
+        root = self.wait_for(self.classic_workspace)
+        assert_equal(text(root, ALPHA), None, "Back unexpectedly placed the checked app")
+
+        self.stage = "classic-carry-to-add"
+        self.drawer()
+        self.tap(self.wait_for(classic_rail_letter))
+        assert_equal(self.open_classic_add(), capacity - 1, "Carried Add count is wrong")
+        self.checked_leaf(ALPHA, "true")
+        self.checked_leaf(BETA, "false")
+        self.tap(self.node("drawer_batch_action"))
+
+        self.stage = "classic-one-workspace-slot"
+        root = self.wait_for(self.classic_workspace)
+        slot = self.wait_for(lambda root: classic_workspace_slot(root, ALPHA)
+                             if self.classic_workspace(root) is not None else None)
+        assert_equal(text(root, BETA), None, "Unselected fixture app appeared on Home")
+
+        self.stage = "classic-carry-consumed"
+        self.drawer()
+        self.tap(self.wait_for(classic_rail_letter))
+        assert_equal(self.open_classic_add(), capacity - 1, "Capacity did not reflect one placement")
+        self.checked_leaf(ALPHA, "false")
+        self.checked_leaf(BETA, "false")
+        assert_equal(self.node("drawer_batch_action", active=False).get("enabled"), "false",
+                     "Consumed selection remained confirmable")
+        self.key("KEYCODE_BACK")
+        root = self.wait_for(self.classic_workspace)
+        assert_equal(classic_workspace_slot(root, ALPHA), slot, "Placed shortcut moved")
+        assert_equal(text(root, BETA), None, "Unselected fixture app appeared on Home")
 
     def replay(self):
         self.stage = "desktop-page"
@@ -354,7 +479,10 @@ def main():
     parser.add_argument("--serial", required=True)
     parser.add_argument("--apk", required=True, type=Path)
     parser.add_argument("--fixture-apk", required=True, type=Path)
-    parser.add_argument("--verify-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--verify-only", action="store_true")
+    mode.add_argument("--classic-placement", action="store_true",
+                      help="probe overlay and placement carry on a local Classic build")
     args = parser.parse_args()
     stage = "isolate-and-verify"
     journey = None
@@ -363,7 +491,10 @@ def main():
         if args.verify_only:
             return 0
         journey = DesktopJourney(device)
-        journey.replay()
+        if args.classic_placement:
+            journey.replay_classic()
+        else:
+            journey.replay()
     except FixtureAssertion:
         print("FAIL candidate desktop fixture at " + journey.stage, file=sys.stderr)
         return 1
@@ -371,7 +502,10 @@ def main():
         print("BLOCKED candidate desktop fixture at " + (journey.stage if journey else stage),
               file=sys.stderr)
         return 2
-    print("PASS candidate desktop fixture: batch cancel/back, search, rename, child launch, warm/cold slot and order")
+    if args.classic_placement:
+        print("PASS candidate-only Classic desktop fixture: rail, folder Back, carried Add, one slot, consumption")
+    else:
+        print("PASS candidate desktop fixture: batch cancel/back, search, rename, child launch, warm/cold slot and order")
     return 0
 
 

@@ -170,6 +170,80 @@ class DesktopFixtureTest(unittest.TestCase):
         with self.assertRaises(fixture.FixtureBoundaryError):
             fixture.check_folder_titles(root, present=fixture.RENAMED, absent=(fixture.CREATED,))
 
+    def test_classic_rail_requires_short_overlay_and_owned_letter(self):
+        root = Element("hierarchy")
+
+        def node(parent, key, box, **attributes):
+            return SubElement(parent, "node", attrib={"package": fixture.PACKAGE,
+                "resource-id": fixture.PACKAGE + ":id/" + key, "bounds": box, **attributes})
+
+        drawer = node(root, "apps_view", "[0,0][1080,1872]")
+        node(drawer, "search_container_all_apps", "[0,64][1080,180]")
+        listing = node(drawer, "apps_list_view", "[0,180][1080,1872]")
+        rail = node(drawer, "drawer_section_rail", "[1018,895][1080,1115]")
+        letter = node(rail, "", "[1018,895][1080,935]", text="A", enabled="true",
+                      clickable="true", **{"content-desc": "Jump to A"})
+        self.assertIs(fixture.classic_rail_letter(root), letter)
+        for target, attribute, bad in (
+                (listing, "bounds", "[0,180][996,1872]"),
+                (rail, "bounds", "[996,180][1080,1872]"),
+                (rail, "bounds", "[1000,250][1080,390]"),
+                (letter, "bounds", "[1000,895][1080,935]"),
+                (letter, "package", "foreign"),
+                (letter, "enabled", "false"),
+                (letter, "content-desc", "Jump to B")):
+            original = target.get(attribute)
+            target.set(attribute, bad)
+            self.assertIsNone(fixture.classic_rail_letter(root))
+            target.set(attribute, original)
+        rail.remove(letter)
+        drawer.append(letter)
+        self.assertIsNone(fixture.classic_rail_letter(root))
+
+    def test_classic_slot_is_unique_and_owned_by_settled_workspace_not_dock(self):
+        root = Element("hierarchy")
+        space = SubElement(root, "node", attrib={"package": fixture.PACKAGE,
+            "resource-id": fixture.PACKAGE + ":id/workspace", "enabled": "true",
+            "bounds": "[0,80][1080,1760]"})
+        attrs = {"package": fixture.PACKAGE, "text": fixture.ALPHA, "enabled": "true",
+                 "clickable": "true", "bounds": "[50,90][160,250]"}
+        slot = SubElement(space, "node", attrib=attrs)
+        SubElement(root, "node", attrib=attrs)  # Same label outside Workspace cannot qualify.
+        self.assertEqual(fixture.classic_workspace_slot(root, fixture.ALPHA), (50, 90, 160, 250))
+        slot.set("bounds", "[0,90][1,250]")
+        self.assertIsNone(fixture.classic_workspace_slot(root, fixture.ALPHA))
+        slot.set("bounds", attrs["bounds"])
+        SubElement(space, "node", attrib=attrs)
+        with self.assertRaises(fixture.FixtureBoundaryError):
+            fixture.classic_workspace_slot(root, fixture.ALPHA)
+        space.clear()
+        self.assertIsNone(fixture.classic_workspace_slot(root, fixture.ALPHA))
+
+    def test_classic_remaining_requires_one_consistent_en_us_count(self):
+        root = Element("hierarchy")
+        count = SubElement(root, "node", attrib={"package": fixture.PACKAGE, "text": "1 space left"})
+        self.assertEqual(fixture.classic_remaining(root), 1)
+        count.set("text", "0 spaces left")
+        self.assertEqual(fixture.classic_remaining(root), 0)
+        for bad in ("0 space left", "1 spaces left", "01 space left", "-1 spaces left"):
+            count.set("text", bad)
+            self.assertIsNone(fixture.classic_remaining(root))
+        count.set("text", "2 spaces left")
+        SubElement(root, "node", attrib=count.attrib)
+        with self.assertRaises(fixture.FixtureBoundaryError):
+            fixture.classic_remaining(root)
+
+    def test_classic_opt_in_cannot_replace_the_existing_route(self):
+        args = ["tool", "--serial", "emulator-5554", "--apk", "app.apk",
+                "--fixture-apk", "fixture.apk"]
+        for flag, expected in (([], "replay"), (["--classic-placement"], "replay_classic")):
+            with patch.object(sys, "argv", args + flag), patch.object(fixture, "preflight"), \
+                    patch.object(fixture, "DesktopJourney") as desktop, \
+                    contextlib.redirect_stdout(StringIO()):
+                self.assertEqual(fixture.main(), 0)
+                getattr(desktop.return_value, expected).assert_called_once_with()
+                getattr(desktop.return_value, "replay_classic" if not flag else "replay").assert_not_called()
+
     def test_unsafe_observation_never_passes_or_prints_raw_output(self):
         arguments = ["tool", "--serial", "emulator-5554", "--apk", "app.apk",
                      "--fixture-apk", "fixture.apk"]

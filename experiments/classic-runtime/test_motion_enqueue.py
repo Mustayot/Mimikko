@@ -70,6 +70,17 @@ class MotionEnqueueTest(unittest.TestCase):
         manager = ROOT / "archived/decoded/smali/com/mimikko/live2d/view/a.smali"
         self.assertIn("->d(Landroid/content/Context;J)V", manager.read_text())
 
+    def test_donor_forces_only_dotted_priority_two_app_requests(self):
+        original = (ROOT / "archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali").read_text()
+        dispatch = original.split(".method private synthetic a(Ljava/lang/String;Ljava/lang/String;Z", 1)[1]
+        dispatch = dispatch.split(".end method", 1)[0]
+        self.assertIn("const/16 v1, 0x2e", dispatch)
+        self.assertIn("Ljava/lang/String;->indexOf(I)I", dispatch)
+        self.assertIn("if-lez v1", dispatch)
+        self.assertIn("->getPriority()I", dispatch)
+        self.assertIn("const/4 v4, 0x2", dispatch)
+        self.assertIn("if-ne v1, v4", dispatch)
+
     def test_body_lip_and_restored_fades_only_sample_on_draw(self):
         source = HERE / "android/org/mimikko/launcher/companion/ClassicGles.java"
         java = source.read_text(encoding="utf-8")
@@ -851,14 +862,17 @@ public final class Probe {
                         motionRow("tap_high", 4, "idle")),
                         "role", "ja", 1, "default", new Random(0))
                 : new ClassicActions(Arrays.asList(
-                        appRow("com.example.fixture", 4, "speech", "line", null),
-                        appRow("com.example.quiet", 4, null, null, "tap"),
-                        appRow("com.example.voiced", 4, "forced", "line", "tap"),
-                        appRow("com.example.denied", 2, null, null, "tap")),
+                        appRow("com.example.fixture", 2, "speech", "line", null),
+                        appRow("com.example.quiet", 2, null, null, "tap"),
+                        appRow("com.example.voiced", 2, "forced", "line", "tap"),
+                        appRow("com.example.denied", 1, null, null, "tap"),
+                        appRow("com.example.normal", 3, "speech", "line", "tap"),
+                        appRow("android", 2, "speech", "line", "tap"),
+                        appRow("com.example.timed", 2, "speech", "line", "tap"),
+                        appRow("com.example.timed_morning", 3, "speech", "line", "tap")),
                         "exact", "zh", 1, "默认称呼", new Random(1));
         ClassicPerformer performer = new ClassicPerformer(actions,
-                new ClassicActionTiming(timedDraws ? ClassicActionTiming.l3NamedActionBands()
-                        : Collections.emptyList()), clock, () -> run.wallTime,
+                new ClassicActionTiming(ClassicActionTiming.l3NamedActionBands()), clock, () -> run.wallTime,
                 () -> run.playback.focused, source -> run.permitsVoice
                         && (source != ClassicPerformer.VoiceSource.APP_LAUNCH || run.permitsAppVoice),
                 new ClassicPerformer.Surface() {
@@ -911,12 +925,16 @@ public final class Probe {
     }
 
     private static void firstTwoOrders(TextureRun run, ClassicSession session) {
+        firstTwoOrders(run, session, 1, 2);
+    }
+
+    private static void firstTwoOrders(TextureRun run, ClassicSession session, int shown, int pending) {
         run.orderClock.time = 1000;
-        check(session.submit(0, new ClassicSession.Order(1, 800, null, null, "base", 1, 40), true),
+        check(session.submit(0, new ClassicSession.Order(shown, 800, null, null, "base", 1, 40), true),
                 "base action could not enter its real session");
         run.draw(1100);
         run.orderClock.time = 1120;
-        check(session.submit(0, new ClassicSession.Order(2, 800, null, null, "unshown", 1, 400), true),
+        check(session.submit(0, new ClassicSession.Order(pending, 800, null, null, "unshown", 1, 400), true),
                 "first pending motion was not admitted");
     }
 
@@ -1050,6 +1068,90 @@ public final class Probe {
         near(run.engine.model.get("body"), .2f, "silent C lost its original body epoch");
     }
 
+    private static void onlyTheOriginalForcedPackageCanSpeakBeforeItsFrame() {
+        int premature = 0;
+        for (String packageName : Arrays.asList("com.example.normal", "android", "com.example.timed")) {
+            TextureRun run = wholeOrderTexture();
+            run.wallTime = LocalTime.of(7, 30);
+            orders(run);
+            run.orderClock.time = 1130;
+            check(run.performer.appLaunch(packageName), "the test package never selected a real order");
+            int beforeDraw = run.speech;
+            if (beforeDraw > 0) premature++;
+            run.draw(1230);
+            near(run.engine.model.get("mouth"), .25f, "ordinary package lost its authored mouth");
+            near(run.engine.model.get("body"), .2f, "ordinary package lost its authored body");
+            check(run.audible.equals(Collections.singletonList("speech")),
+                    "ordinary package did not speak exactly once on a successful current frame");
+            System.out.println("PACKAGE_FORCE_BOUNDARY " + packageName + " beforeDraw=" + beforeDraw
+                    + " afterDraw=" + run.speech);
+        }
+        check(premature == 0, "ordinary package orders used the forced pre-cover speaker path");
+
+        TextureRun evening = wholeOrderTexture();
+        evening.wallTime = LocalTime.of(20, 30); // No morning override; the same request now picks priority 2.
+        orders(evening);
+        evening.orderClock.time = 1130;
+        check(evening.performer.appLaunch("com.example.timed") && evening.speech == 1,
+                "the same dotted request lost the true priority-2 pre-cover opportunity");
+        evening.draw(1230);
+        check(evening.speech == 1, "its native draw started a second recording");
+    }
+
+    private static void ordinaryPackageStillRequiresItsOwnAudibleFrame() {
+        for (String mode : Arrays.asList("before-draw-cover", "before-receipt-cover",
+                "failed-swap", "muted", "superseded", "expired")) {
+            TextureRun run = wholeOrderTexture();
+            ClassicSession session = orders(run);
+            run.delayUi = true;
+            run.orderClock.time = 1130;
+            check(run.performer.appLaunch("com.example.normal") && run.speech == 0,
+                    "ordinary package acquired speaker access before the platform frame");
+            switch (mode) {
+                case "before-draw-cover":
+                    run.loop.stop(run.target);
+                    break;
+                case "failed-swap":
+                    run.loseSwap = true;
+                    break;
+                case "muted":
+                    run.permitsAppVoice = false;
+                    run.performer.voicePolicyChanged();
+                    run.permitsAppVoice = true;
+                    run.performer.voicePolicyChanged();
+                    break;
+                case "superseded":
+                    check(silentSuccessor(run, session, 4), "ordinary package did not yield to a higher priority");
+                    break;
+                case "expired":
+                    run.orderClock.time = 1930; // Exact original-order deadline.
+                    break;
+                default:
+                    break;
+            }
+            long drawAt = mode.equals("expired") ? 1930 : mode.equals("superseded") ? 1340 : 1230;
+            run.draw(drawAt);
+            if (mode.equals("before-receipt-cover")) {
+                check(run.ui.size() >= 2, "ordinary audio receipt never reached the platform queue");
+                near(run.engine.model.get("mouth"), .25f, "cover control did not start from real drawn mouth");
+                run.loop.stop(run.target);
+            }
+            run.drainUi();
+            check(run.speech == 0, mode + " authorized ordinary package audio on no current audible frame");
+            if (mode.equals("failed-swap")) {
+                check(run.errors == 1, "did not exercise the real swap failure");
+                run.orderClock.time = 1280;
+                run.open(1280, false);
+                run.flush();
+                check(run.speech == 0, "retry spoke before its own UI receipt");
+                run.drainUi();
+                check(run.audible.equals(Collections.singletonList("speech")),
+                        "same still-current order could not speak on the first successful replacement frame");
+            }
+        }
+        System.out.println("PASS: ordinary app cues stay silent on cover, replacement, mute, swap failure and exact expiry");
+    }
+
     private static void appLaunchBetweenActualSwapAndUiAudio() {
         java.util.concurrent.ExecutorService graphics = java.util.concurrent.Executors.newSingleThreadExecutor();
         try {
@@ -1071,9 +1173,14 @@ public final class Probe {
                 };
                 ClassicSession session = orders(run);
                 run.drainUi();
-                firstTwoOrders(run, session);
+                // B precedes the donor's priority-2 forced row. The separate
+                // ordinary-action controls still exercise a superseded pending body.
+                run.orderClock.time = 1000;
+                check(session.submit(0, new ClassicSession.Order(0, 800, null, null, "base", 1, 40), true),
+                        "the native force comparison did not show its preceding body");
+                run.draw(1100);
                 run.drainUi();
-                check(voiceOnly(run, session, 3), "the pending B voice did not enter the actual session");
+                check(voiceOnly(run, session, 1), "the pending B voice did not enter the actual session");
                 boolean drawn = !mode.equals("before-draw");
                 if (drawn) {
                     run.draw(1230);
@@ -1198,7 +1305,7 @@ public final class Probe {
 
         TextureRun app = wholeOrderTexture();
         ClassicSession appSession = orders(app);
-        firstTwoOrders(app, appSession);
+        firstTwoOrders(app, appSession, 0, 1);
         app.orderClock.time = 1130;
         check(app.performer.appLaunch("com.example.fixture") && app.speech == 1,
                 "native app-launch voice lost its existing pre-cover opportunity");
@@ -1796,6 +1903,8 @@ public final class Probe {
         onlyTheConsumedVisitOwnsTheNextIdle();
         undrawnVoiceAndLipCannotEnterTheNextOrder();
         sampledVoiceCanContinueThroughASilentSuccessor();
+        onlyTheOriginalForcedPackageCanSpeakBeforeItsFrame();
+        ordinaryPackageStillRequiresItsOwnAudibleFrame();
         appLaunchBetweenActualSwapAndUiAudio();
         wholeOrderSubmissionKeepsPermissionAndDeadline();
         wholeOrdersRetireFailuresAndWindows();

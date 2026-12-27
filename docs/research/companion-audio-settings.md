@@ -274,6 +274,23 @@ the vendor service's across-app playback or all-apps/hidden-app origins.
 A successful dispatch does not establish that Android displayed the target.
 The Home lease can expire immediately, even before audio starts.
 
+The [original controller](../../archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali#L275)
+forces an otherwise live package order only when the request name contains
+a dot after its first character and the selected row has priority 2.
+The existing pre-cover speech opportunity now requires both checks and an
+audible order. A different priority, including a time-specific override of
+a priority-2 base category, or a name without a dot follows the normal
+successful-frame speech path. Losing the order's exact Home window or
+reaching its audio deadline before that proof produces no speech. This
+does not alter order admission, body/lip timestamps, touch and master mute,
+or add background/after-cover playback.
+
+The [native staged probe](../../experiments/classic-runtime/test_motion_enqueue.py)
+reproduced premature audio requests for the three non-forced cases. Each now
+has zero before its draw and one after a successful current frame. The
+dotted priority-2 case still has one before draw and no duplicate on draw;
+loss, failure/retry, mute, an intervening order and expiry stay fenced.
+
 The [host route probe](../../tests/ci/test_classic_app_launch_voice.py)
 runs the real local launch hook and playback policy with a synthetic dispatch
 result and an order sink. It covers dispatch failure, matching and different

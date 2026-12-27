@@ -1,4 +1,5 @@
 import java.util.EnumMap;
+import java.util.HashMap;
 
 class WallpaperDeckPositionProbe {
     public static void main(String[] args) {
@@ -46,7 +47,77 @@ class WallpaperDeckPositionProbe {
         WallpaperDeckViewport fresh = activity.render(WallpaperSlots.Mode.ROTATING);
         fresh.layout(true, 350, 1008, true);
         equal(658, fresh.getScrollX(), "leaving Settings drops both display offsets");
-        System.out.println("10 M234 viewport controls passed");
+        recreate();
+        malformedOrFresh();
+        System.out.println("M234 viewport controls passed");
+    }
+
+    private static void recreate() {
+        Owner first = new Owner();
+        first.readSavedSettings(null);
+        first.settings = true;
+        WallpaperDeckViewport weekly = first.render(WallpaperSlots.Mode.WEEKLY);
+        weekly.layout(true, 320, 1008, false);
+        weekly.scrollTo(432, 0);
+        WallpaperDeckViewport rotating = first.render(WallpaperSlots.Mode.ROTATING);
+        rotating.layout(true, 320, 1008, true);
+        rotating.scrollTo(184, 0); // 504 px from logical start.
+        // Recreate while Android's picker owns the result and a replacement is not yet measured.
+        first.pending = new Object();
+        WallpaperDeckViewport unmeasured = first.render(WallpaperSlots.Mode.ROTATING);
+        Bundle saved = new Bundle();
+        first.density = 1.5f; // New resources can arrive before the old bound views are replaced.
+        first.onSaveInstanceState(saved);
+        if (first.visibleDeck != unmeasured) throw new AssertionError("saving retired the live viewport");
+
+        Owner replacement = new Owner();
+        replacement.density = 2;
+        replacement.readSavedSettings(saved);
+        replacement.render(null); // Settings shell can appear before the durable record loads.
+        WallpaperDeckViewport restored = replacement.render(WallpaperSlots.Mode.ROTATING);
+        restored.layout(true, 640, 2016, false);
+        equal(1008, restored.getScrollX(), "recreation lost the later rotating slot at a changed density");
+        WallpaperDeckViewport other = replacement.render(WallpaperSlots.Mode.WEEKLY);
+        other.layout(true, 640, 2016, true);
+        equal(512, other.getScrollX(), "recreation lost the independent Weekly slot with RTL");
+        if (replacement.pending != null || replacement.work != null || replacement.dialog != null
+                || replacement.message != R.string.local_wallpaper_interrupted) {
+            throw new AssertionError("viewport restore revived a picker or lost interrupted feedback");
+        }
+        if (saved.size() != 3 || !(saved.get("local_wallpaper_deck_position") instanceof int[])) {
+            throw new AssertionError("only Settings, interrupted notice and the two anchors may survive");
+        }
+
+        Owner wider = new Owner();
+        wider.readSavedSettings(saved);
+        WallpaperDeckViewport clamped = wider.render(WallpaperSlots.Mode.WEEKLY);
+        clamped.layout(true, 850, 1008, false);
+        equal(158, clamped.getScrollX(), "restored offset clamps to wider viewport");
+    }
+
+    private static void malformedOrFresh() {
+        int[][] malformed = {{0, 400, 200}, {144, -1, 200}, {144, 1009, 0}, {144, 400}};
+        for (int[] coordinates : malformed) {
+            Bundle saved = new Bundle();
+            saved.putBoolean("local_wallpaper_settings", true);
+            saved.putIntArray("local_wallpaper_deck_position", coordinates);
+            Owner candidate = new Owner();
+            candidate.readSavedSettings(saved);
+            WallpaperDeckViewport deck = candidate.render(WallpaperSlots.Mode.WEEKLY);
+            deck.layout(true, 320, 1008, false);
+            equal(0, deck.getScrollX(), "invalid display state is discarded");
+        }
+        Bundle catalog = new Bundle();
+        catalog.putIntArray("local_wallpaper_deck_position", new int[] {144, 432, 504});
+        for (Bundle startup : new Bundle[] {null, catalog}) {
+            Owner candidate = new Owner();
+            candidate.readSavedSettings(startup);
+            candidate.render(null);
+            candidate.settings = true;
+            WallpaperDeckViewport deck = candidate.render(WallpaperSlots.Mode.WEEKLY);
+            deck.layout(true, 320, 1008, false);
+            equal(0, deck.getScrollX(), "ordinary catalog entry never borrows an old anchor");
+        }
     }
 
     private static void equal(int expected, int actual, String message) {
@@ -54,10 +125,27 @@ class WallpaperDeckPositionProbe {
     }
 
     static final class WallpaperSlots {
+        static final int COUNT = 7;
         enum Mode { OFF, WEEKLY, ROTATING }
     }
 
     static class Context {}
+    static class Activity extends Context {
+        protected void onSaveInstanceState(Bundle saved) {}
+    }
+    static final class Bundle extends HashMap<String,Object> {
+        void putBoolean(String key, boolean value) { put(key, value); }
+        boolean getBoolean(String key) { return Boolean.TRUE.equals(get(key)); }
+        void putIntArray(String key, int[] value) { put(key, value); }
+        int[] getIntArray(String key) { return get(key) instanceof int[] ? (int[]) get(key) : null; }
+        void putBundle(String key, Bundle value) { put(key, value); }
+    }
+    static final class R {
+        static final class string { static final int local_wallpaper_interrupted = 1; }
+    }
+    static final class Search {
+        Bundle saveState() { throw new AssertionError("no search is active in these cases"); }
+    }
     static class View {
         static final int LAYOUT_DIRECTION_RTL = 1;
         int width;
@@ -87,11 +175,22 @@ class WallpaperDeckPositionProbe {
         protected void onLayout(boolean changed, int l, int t, int r, int b) {}
     }
 
-    static final class Owner extends Context {
+    static final class Owner extends Activity {
         final Object list = new Object();
         final EnumMap<WallpaperSlots.Mode, Integer> deckPositions = new EnumMap<>(WallpaperSlots.Mode.class);
         WallpaperDeckViewport visibleDeck;
         boolean settings = true;
+        Object pending, work, dialog, readOnlyHelp;
+        Search search;
+        int message, deckSlotWidth, deckSlotMargin;
+        float density = 1;
+        int dp(int value) { return Math.round(density * value); }
+
+$CONSTANTS
+
+        void readSavedSettings(Bundle saved) {
+$INITIAL
+        }
 
         WallpaperDeckViewport render(WallpaperSlots.Mode mode) {
             WallpaperDeckViewport previous = visibleDeck;

@@ -9,7 +9,7 @@ final class LauncherHelpProbe {
             static int launcher_help_title = 0, launcher_help_back = 1, launcher_help_feedback = 2,
                     launcher_help_home = 3, launcher_help_details = 4, launcher_help_use = 5,
                     launcher_help_default = 6, launcher_help_description = 7, launcher_help_open_tools = 8,
-                    launcher_help_open_home_settings = 9;
+                    launcher_help_open_home_settings = 9, launcher_help_root = 10, launcher_help_toolbar = 11;
         }
         static class string {
             static int tool_unavailable=1, home_unavailable=2, desktop_bottom_help=3, discover_guide=4,
@@ -89,7 +89,8 @@ final class LauncherHelpProbe {
     }
     static class Activity extends Context {
         final View[] views = {new TextView(), new View(), new TextView(), new ScrollView(),
-                new ScrollView(), new View(), new View(), new TextView(), new View(), new View()};
+                new ScrollView(), new View(), new View(), new TextView(), new View(), new View(),
+                new View(), new View()};
         boolean focused = true, finishing, destroyed, denied;
         int opened;
         Class<?> target;
@@ -100,6 +101,10 @@ final class LauncherHelpProbe {
         boolean hasWindowFocus() { return focused; }
         void finish() { finishing = true; }
         protected void onCreate(Bundle saved) {}
+        protected void onResume() {}
+        protected void onPause() {}
+        protected void onDestroy() { destroyed = true; }
+        public void onWindowFocusChanged(boolean value) { focused = value; }
         protected void onSaveInstanceState(Bundle saved) {}
         public void onBackPressed() { finish(); }
         void setContentView(int layout) { check(layout == R.layout.launcher_help); }
@@ -127,6 +132,16 @@ final class LauncherHelpProbe {
             if (owner.denied) throw new SecurityException();
             owner.toolsOpened++;
         }
+    }
+    // The actual theme and store are covered by SettingsThemeProbe, not the toolbar route probe.
+    static class SettingsThemeSurface {
+        static SettingsThemeSurface forPrivateBackground(Activity owner, View root, View toolbar) {
+            check(root != null && toolbar != null && root != toolbar);
+            return new SettingsThemeSurface();
+        }
+        void resume() {}
+        void invalidate() {}
+        void close() {}
     }
     static class LauncherSettingsMenu { static void markHeading(View view) {} }
     static class FeedbackDraftActivity {

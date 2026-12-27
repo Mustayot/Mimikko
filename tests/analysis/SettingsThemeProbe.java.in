@@ -21,6 +21,14 @@ import java.util.function.IntConsumer;
 final class SettingsThemeProbe {
     $RESOURCES
 
+    static final class Bundle {
+        final java.util.Map<String, Integer> values = new java.util.HashMap<>();
+        int getInt(String key, int fallback) { return values.getOrDefault(key, fallback); }
+        void putInt(String key, int value) { values.put(key, value); }
+    }
+    static final class Settings {
+        static final String ACTION_HOME_SETTINGS = "android.settings.HOME_SETTINGS";
+    }
     static final class ActivityNotFoundException extends RuntimeException {}
     static final class Uri {
         final String scheme, authority;
@@ -29,12 +37,17 @@ final class SettingsThemeProbe {
     }
     static final class Intent {
         static final String ACTION_OPEN_DOCUMENT = "open", CATEGORY_OPENABLE = "openable", EXTRA_LOCAL_ONLY = "local", EXTRA_ALLOW_MULTIPLE = "allow_multiple";
+        static final int FLAG_ACTIVITY_SINGLE_TOP = 1;
         final String action;
+        Class<?> component;
+        int flags;
         String type;
         boolean openable, local, multiple;
         Uri data;
         List<Uri> sources;
         Intent(String action) { this.action = action; }
+        Intent(Activity owner, Class<?> component) { this.action = null; this.component = component; }
+        Intent addFlags(int value) { flags |= value; return this; }
         Intent addCategory(String value) { openable = CATEGORY_OPENABLE.equals(value); return this; }
         Intent setType(String value) { type = value; return this; }
         Intent putExtra(String key, boolean value) { if (EXTRA_LOCAL_ONLY.equals(key)) local = value;
@@ -46,7 +59,7 @@ final class SettingsThemeProbe {
         final int pixel;
         Bitmap(int pixel) { this.pixel = pixel; }
     }
-    static final class Activity extends Context {
+    static class Activity extends Context {
         static final int RESULT_OK = 1;
         int picker, picks, reads, notices;
         boolean pickerUnavailable, cancelBindingUnavailable;
@@ -73,8 +86,44 @@ final class SettingsThemeProbe {
             launched = intent;
             picks++;
         }
+        final java.util.Map<Integer, View> content = new java.util.HashMap<>();
+        boolean windowFocus;
+        boolean hasWindowFocus() { return windowFocus; }
+        protected void onCreate(Bundle saved) {}
+        protected void onResume() {}
+        protected void onPause() {}
+        protected void onDestroy() { destroyed = true; }
+        public void onWindowFocusChanged(boolean focus) { windowFocus = focus; }
+        protected void onSaveInstanceState(Bundle out) {}
+        public void onBackPressed() { finish(); }
+        void finish() { finished = true; }
+        void startActivity(Intent intent) {
+            if (denied) throw new ActivityNotFoundException();
+            launched = intent;
+        }
+        void setContentView(int layout) {
+            check(layout == R.layout.launcher_help && content.isEmpty(), "Help layout was not owned");
+            content.put(R.id.launcher_help_root, new View(new Object()) {
+                @Override void setBackground(Object value) {
+                    if (value instanceof String) check(
+                            (getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0,
+                            "private Help paint arrived before capture protection");
+                    super.setBackground(value);
+                }
+            });
+            content.put(R.id.launcher_help_toolbar, new View(new Object()));
+            content.put(R.id.launcher_help_title, new TextView(this));
+            content.put(R.id.launcher_help_description, new TextView(this));
+            content.put(R.id.launcher_help_home, new ScrollView(this));
+            content.put(R.id.launcher_help_details, new ScrollView(this));
+            for (int id : new int[]{R.id.launcher_help_feedback, R.id.launcher_help_back,
+                    R.id.launcher_help_use, R.id.launcher_help_default,
+                    R.id.launcher_help_open_tools, R.id.launcher_help_open_home_settings}) {
+                content.put(id, new Button(this));
+            }
+        }
         @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) {
-            return (T) (id == R.id.settings_theme_toolbar_apply ? apply : heading);
+            return (T) content.getOrDefault(id, id == R.id.settings_theme_toolbar_apply ? apply : heading);
         }
         String getText(int id) { return Integer.toString(id); }
         Activity getContentResolver() { return this; }
@@ -101,7 +150,14 @@ final class SettingsThemeProbe {
 
 $ACTUAL_PHOTO_READ
 
+    static final class LauncherSettingsMenu { static void markHeading(View view) {} }
+    static final class FeedbackDraftActivity {
+        static void open(Activity owner) {
+            owner.startActivity(new Intent(owner, FeedbackDraftActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        }
+    }
     static final class DesktopTools {
+        static void open(Activity owner) { owner.startActivity(new Intent(owner, DesktopTools.class)); }
         static boolean external(Uri data) { return data != null && "content".equals(data.scheme); }
     }
     static final class PhotoReviewSelection {
@@ -235,7 +291,7 @@ $ACTUAL_PHOTO_READ
         static final int LENGTH_SHORT = 0;
         final Activity owner;
         Toast(Activity owner) { this.owner = owner; }
-        static Toast makeText(Activity owner, int message, int duration) { return new Toast(owner); }
+        static Toast makeText(Context owner, int message, int duration) { return new Toast((Activity) owner); }
         void show() { owner.notices++; }
     }
     static final class ForkJoinPool {
@@ -453,6 +509,11 @@ $ACTUAL_PHOTO_READ
         static final class LayoutParams { LayoutParams(int width, int height) {} }
         void addView(View child, LayoutParams params) { addView(child); }
     }
+    static class ScrollView extends FrameLayout {
+        int y;
+        ScrollView(Context owner) { super(owner); }
+        void scrollTo(int x, int y) { this.y = y; }
+    }
     static class HorizontalScrollView extends FrameLayout {
         HorizontalScrollView(Context owner) { super(owner); }
         void setHorizontalScrollBarEnabled(boolean enabled) {}
@@ -532,6 +593,7 @@ $PANEL
 
 $SURFACE
 $ROSTER_SKIN
+$HELP
 
     static final class Surface {
         final Activity owner = new Activity();
@@ -1669,12 +1731,100 @@ $ROSTER_SKIN
         }
     }
 
+    static void helpIndexAndTopics(Path root) throws Exception {
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        store.apply(store.read(), SettingsTheme.Snapshot.custom(0, 20, 40, new byte[]{6}));
+        long committed = store.revision();
+        LauncherHelpActivity help = new LauncherHelpActivity();
+        help.files = root.toFile();
+        help.onCreate(null);
+        View paper = help.findViewById(R.id.launcher_help_root);
+        View toolbar = help.findViewById(R.id.launcher_help_toolbar);
+        Object standardPaper = paper.getBackground(), standardBar = toolbar.getBackground();
+        int secure = WindowManager.LayoutParams.FLAG_SECURE;
+        help.onResume();
+        drainTheme();
+        check(paper.getBackground() == standardPaper && help.window.flags.flags == 0,
+                "Help read and painted before its window was focused");
+        help.onWindowFocusChanged(true);
+        drainTheme();
+        check("6:20:true".equals(paper.getBackground())
+                && toolbar.getBackground() instanceof ColorDrawable
+                && ((ColorDrawable) toolbar.getBackground()).color == 0xff313737
+                && help.window.flags.flags == secure, "focused Help lost the committed Custom photo and accent");
+        Object customPaper = paper.getBackground();
+        help.findViewById(R.id.launcher_help_use).tap();
+        check(paper.getBackground() == customPaper && ((TextView) help.findViewById(R.id.launcher_help_title))
+                .textId == R.string.discover_guide, "local Help article replaced the visible theme");
+        help.findViewById(R.id.launcher_help_open_tools).tap();
+        ScrollView article = help.findViewById(R.id.launcher_help_details);
+        article.y = 87;
+        check(help.launched.component == DesktopTools.class, "article no longer uses existing settings entry");
+        help.onWindowFocusChanged(false);
+        help.onPause();
+        check(paper.getBackground() == standardPaper && toolbar.getBackground() == standardBar
+                && help.window.flags.flags == secure, "covered Help retained paint or exposed its last buffer");
+        help.onWindowFocusChanged(true);
+        drainTheme();
+        check(paper.getBackground() == standardPaper, "focus arriving before resume replayed Help paint");
+        help.onResume();
+        drainTheme();
+        check("6:20:true".equals(paper.getBackground()) && article.y == 87 && article.isShown(),
+                "return from Settings did not restore only the skin on the same article");
+        help.onBackPressed();
+        help.findViewById(R.id.launcher_help_feedback).tap();
+        check(help.launched.component == FeedbackDraftActivity.class && store.revision() == committed,
+                "Help read or routed by writing a theme or lost private Feedback");
+        help.onPause();
+        help.onDestroy();
+
+        LauncherHelpActivity canceled = new LauncherHelpActivity();
+        canceled.files = root.toFile();
+        canceled.onCreate(null);
+        canceled.onResume();
+        canceled.onWindowFocusChanged(true);
+        check(ForkJoinPool.work.size() == 1, "expected one enabled Help display read");
+        ForkJoinPool.work.remove().run(); // work returned, its UI display is still queued
+        canceled.onWindowFocusChanged(false);
+        canceled.onDestroy();
+        drainTheme();
+        check(!("6:20:true".equals(canceled.findViewById(R.id.launcher_help_root).getBackground()))
+                && canceled.window.flags.flags == 0, "late private image painted a closed Help owner");
+
+        LauncherHelpActivity reopened = new LauncherHelpActivity();
+        reopened.files = root.toFile();
+        reopened.onCreate(null);
+        reopened.onWindowFocusChanged(true);
+        reopened.onResume();
+        drainTheme();
+        check("6:20:true".equals(reopened.findViewById(R.id.launcher_help_root).getBackground()),
+                "independent Help owner did not use the on-disk theme");
+        store.apply(store.read(), store.read().useDefault());
+        drainTheme();
+        check(!("6:20:true".equals(reopened.findViewById(R.id.launcher_help_root).getBackground()))
+                && reopened.window.flags.flags == secure, "Default painted the obsolete private background");
+        reopened.onDestroy();
+
+        LauncherHelpActivity ordinary = new LauncherHelpActivity();
+        ordinary.files = root.toFile();
+        ordinary.onCreate(null);
+        View normal = ordinary.findViewById(R.id.launcher_help_root);
+        Object base = normal.getBackground();
+        ordinary.onResume();
+        ordinary.onWindowFocusChanged(true);
+        drainTheme();
+        check(normal.getBackground() == base && ordinary.window.flags.flags == 0,
+                "brand-new Default Help was forced into secure/custom display");
+        ordinary.onDestroy();
+    }
+
     public static void main(String[] ignored) throws Exception {
         Path root = Files.createTempDirectory(java.nio.file.Paths.get("."), "theme");
         switch (ignored[0]) {
             case "ordinary": chooserAndCommit(Files.createDirectory(root.resolve("apply")));
                 interruptedSelection(Files.createDirectory(root.resolve("pick")));
                 realShellRoute(Files.createDirectory(root.resolve("shell"))); break;
+            case "help_skin": helpIndexAndTopics(root); break;
             case "frame": framing(root); break;
             case "import": allocationInPicker(root); break;
             case "blur": allocationInPreview(root); break;

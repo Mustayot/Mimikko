@@ -19,6 +19,8 @@ public final class LauncherHelpActivity extends Activity {
     private TextView title, description;
     private View index, feedback, tools, homeSettings;
     private ScrollView details;
+    private SettingsThemeSurface skin;
+    private boolean resumed, skinVisible;
 
     static boolean open(Context context) {
         if (!(context instanceof Activity)) return false;
@@ -36,6 +38,8 @@ public final class LauncherHelpActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         setContentView(R.layout.launcher_help);
+        skin = SettingsThemeSurface.forPrivateBackground(this, findViewById(R.id.launcher_help_root),
+                findViewById(R.id.launcher_help_toolbar));
         title = findViewById(R.id.launcher_help_title);
         description = findViewById(R.id.launcher_help_description);
         index = findViewById(R.id.launcher_help_home);
@@ -56,6 +60,37 @@ public final class LauncherHelpActivity extends Activity {
         homeSettings.setOnClickListener(v -> act(v, DEFAULT,
                 () -> startActivity(new Intent(Settings.ACTION_HOME_SETTINGS)), R.string.home_unavailable));
         showTopic(saved == null ? INDEX : saved.getInt(TOPIC, INDEX));
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+        updateSkinVisibility(hasWindowFocus());
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        updateSkinVisibility(focused);
+    }
+
+    @Override protected void onPause() {
+        resumed = false;
+        updateSkinVisibility(false);
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        if (skin != null) skin.close();
+        skin = null;
+        super.onDestroy();
+    }
+
+    private void updateSkinVisibility(boolean focused) {
+        boolean visible = resumed && focused && !isFinishing() && !isDestroyed();
+        if (skin == null || skinVisible == visible) return;
+        skinVisible = visible;
+        if (visible) skin.resume();
+        else skin.invalidate();
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {

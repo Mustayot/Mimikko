@@ -62,6 +62,10 @@ public class MotionEvent {
     public int getFlags() { return flags; }
     public int getPointerCount() { return ids.length; }
     public int getPointerId(int i) { return ids[i]; }
+    public int findPointerIndex(int id) {
+        for (int i = 0; i < ids.length; i++) if (ids[i] == id) return i;
+        return -1;
+    }
     public int getToolType(int i) { return tools[i]; }
     public long getDownTime() { return down; }
     public long getEventTime() { return time; }
@@ -193,7 +197,7 @@ public interface SharedPreferences {
 """
 
 
-def registration_and_touch(launcher, cell):
+def registration_and_touch(launcher, cell, workspace, pager):
     if not SOURCE.exists():
         raise AssertionError("No passive Companion workspace observer is wired yet")
 
@@ -217,6 +221,17 @@ def registration_and_touch(launcher, cell):
         ("$RECORD", "void recordCompanionCellTouch("),
     ):
         registration_probe = registration_probe.replace(marker, method(signature))
+
+    registration_probe = registration_probe.replace(
+        "$SCROLL_START", method("protected void determineScrollingStart(MotionEvent ev)", workspace))
+    registration_probe = registration_probe.replace("$PAGER_START", "\n".join(
+        method(signature, pager) for signature in ("protected void determineScrollingStart(MotionEvent ev)",
+                                                  "protected void determineScrollingStart(MotionEvent ev, float")))
+    for marker, signature in (
+        ("$HOLD_PLACEMENT", "boolean keepsCompanionPlacement("),
+        ("$CANCEL_COMPANION", "void cancelCompanionWorkspaceTouch()"),
+    ):
+        registration_probe = registration_probe.replace(marker, method(signature) if signature in launcher else "")
 
     with tempfile.TemporaryDirectory(prefix="mimikko-companion-workspace-") as parent:
         parent = Path(parent)
@@ -300,8 +315,9 @@ def main(patched):
     parse_native_sources(patched)
     launcher = (patched / "Launcher.java").read_text()
     cell = (patched / "CellLayout.java").read_text()
-    registration_and_touch(launcher, cell)
     workspace = (patched / "Workspace.java").read_text()
+    pager = (patched / "PagedView.java").read_text()
+    registration_and_touch(launcher, cell, workspace, pager)
     entry = launcher.split("public boolean dispatchTouchEvent(MotionEvent ev)", 1)[1].split("\n    }", 1)[0]
     assert entry.index("mCompanionTouch.beforeDispatch(ev);") < entry.index("super.dispatchTouchEvent(ev)")
     assert entry.index("super.dispatchTouchEvent(ev)") < entry.index("mCompanionTouch.afterDispatch")

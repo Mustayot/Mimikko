@@ -27,7 +27,8 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
     private final View datePanel;
     private final View welcomePanel;
     private final TextView greeting;
-    private final BooleanSupplier settledServices;
+    private final Visit services;
+    private long visit;
     private final ServiceGreetingPolicy cycle = new ServiceGreetingPolicy();
     private final Rect visible = new Rect();
     private final Random random = new Random();
@@ -45,9 +46,9 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
     private ValueAnimator motion;
     private View bottomHinge;
 
-    ServiceHeading(View heading, BooleanSupplier settledServices) {
+    ServiceHeading(View heading, Visit services) {
         this.heading = heading;
-        this.settledServices = settledServices;
+        this.services = services;
         datePanel = heading.findViewById(R.id.service_date_panel);
         welcomePanel = heading.findViewById(R.id.service_welcome_panel);
         greeting = heading.findViewById(R.id.service_greeting);
@@ -58,10 +59,19 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
 
     private boolean ownsWindow() {
         return heading.isAttachedToWindow() && heading.hasWindowFocus() && heading.isShown()
-                && settledServices.getAsBoolean();
+                && services.eligible();
+    }
+
+    private void refreshVisit() {
+        long current = services.generation();
+        if (current == visit) return;
+        visit = current;
+        if (cycle.active()) leave();
+        else cycle.leave();
     }
 
     private boolean ready() {
+        refreshVisit();
         return ownsWindow() && heading.getHeight() > 0 && heading.getGlobalVisibleRect(visible)
                 && visible.height() * 2 >= heading.getHeight();
     }
@@ -276,6 +286,7 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
 
     @Override public void onViewAttachedToWindow(View view) {
         if (observer != null) return;
+        refreshVisit();
         cycle.reattach(SystemClock.uptimeMillis(), SystemClock.elapsedRealtime());
         observer = view.getViewTreeObserver();
         observer.addOnPreDrawListener(frame);
@@ -289,7 +300,61 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
             observer.removeOnWindowFocusChangeListener(focus);
         }
         observer = null;
+        refreshVisit();
         cycle.detach(SystemClock.uptimeMillis(), SystemClock.elapsedRealtime());
         retirePresentation();
+    }
+
+    /** One page-level observer, independent of its recycled user card. */
+    static final class Visit implements View.OnAttachStateChangeListener {
+        private final View page;
+        private final BooleanSupplier settled;
+        private final ViewTreeObserver.OnPreDrawListener frame = this::observe;
+        private ViewTreeObserver observer;
+        private boolean viewing, disposed;
+        private long generation;
+
+        Visit(View page, BooleanSupplier settled) {
+            this.page = page;
+            this.settled = settled;
+            page.addOnAttachStateChangeListener(this);
+            if (page.isAttachedToWindow()) onViewAttachedToWindow(page);
+        }
+
+        boolean eligible() {
+            return !disposed && observer != null && settled.getAsBoolean();
+        }
+
+        long generation() {
+            // Native input or attachment can run before the next pre-draw.
+            observe();
+            return generation;
+        }
+
+        private boolean observe() {
+            boolean nowViewing = eligible();
+            if (viewing && !nowViewing) generation++;
+            viewing = nowViewing;
+            return true;
+        }
+
+        @Override public void onViewAttachedToWindow(View view) {
+            if (disposed || observer != null) return;
+            observer = view.getViewTreeObserver();
+            observer.addOnPreDrawListener(frame);
+            observe();
+        }
+
+        @Override public void onViewDetachedFromWindow(View view) {
+            if (observer != null && observer.isAlive()) observer.removeOnPreDrawListener(frame);
+            observer = null;
+            observe();
+        }
+
+        void dispose() {
+            disposed = true;
+            page.removeOnAttachStateChangeListener(this);
+            onViewDetachedFromWindow(page);
+        }
     }
 }

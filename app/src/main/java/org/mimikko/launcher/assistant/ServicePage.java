@@ -44,6 +44,7 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     private final SharedPreferences prefs;
     private final RecyclerView list;
     private final ServiceGrid grid;
+    private final ServiceHeading.Visit headingVisit;
     private List<Card> display;
     private ServiceEditor editor;
     private boolean disposed;
@@ -81,6 +82,8 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         });
         list.setLayoutManager(layout);
         list.addItemDecoration(new Spacing());
+        headingVisit = new ServiceHeading.Visit(controls,
+                () -> editorOwnerReady() && !launcher.isWorkspaceLocked());
         list.setAdapter(this);
         controls.addOnAttachStateChangeListener(editorOwner);
     }
@@ -117,8 +120,7 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
             FrameLayout panel = (FrameLayout) inflater.inflate(R.layout.service_user, parent, false);
             applyAvatar(panel);
             if (originalArt) applyPanelArt(panel);
-            new ServiceHeading(panel.findViewById(R.id.service_heading),
-                    () -> editorOwnerReady() && !launcher.isWorkspaceLocked());
+            new ServiceHeading(panel.findViewById(R.id.service_heading), headingVisit);
             return new Holder(panel);
         }
         View tile = inflater.inflate(type == Card.DAILY.type
@@ -414,6 +416,7 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     void dispose() {
         disposed = true;
         controls.removeOnAttachStateChangeListener(editorOwner);
+        headingVisit.dispose();
         stopEditor();
         myAssistant.dispose();
         list.setAdapter(null);

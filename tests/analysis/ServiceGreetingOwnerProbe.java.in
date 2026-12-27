@@ -6,6 +6,15 @@ import java.util.function.BooleanSupplier;
 
 final class ServiceGreetingOwnerProbe {
     static final class View {
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View view);
+            void onViewDetachedFromWindow(View view);
+        }
+        OnAttachStateChangeListener attachment;
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener value) { attachment = value; }
+        void removeOnAttachStateChangeListener(OnAttachStateChangeListener value) {
+            if (attachment == value) attachment = null;
+        }
         static final int VISIBLE = 0, GONE = 8, IMPORTANT_FOR_ACCESSIBILITY_AUTO = 0,
                 IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS = 4;
         boolean attached = true, focused = true, shown = true, intersects = true;
@@ -131,8 +140,10 @@ final class ServiceGreetingOwnerProbe {
     private final ViewTreeObserver.OnWindowFocusChangeListener focus = ignored -> inspectVisibility();
 $FRAME
     ServiceGreetingOwnerProbe() { welcomePanel.setVisibility(View.GONE); }
-    private boolean services = true;
-    private final BooleanSupplier settledServices = () -> services;
+    private boolean settled = true;
+    private final View page = new View();
+    private final Visit services = new Visit(page, () -> settled && page.attached);
+    private long visit;
     private final ServiceGreetingPolicy cycle = new ServiceGreetingPolicy();
     private final Runnable returnToDate = this::expire;
     private final Object time = new Object();
@@ -146,6 +157,7 @@ $FRAME
     private int hour() { return currentHour; }
     private void beginClock() { clockRegistrations++; watchingClock = true; }
 $METHODS
+$VISIT
 
     private static void expect(boolean condition, String label) {
         if (!condition) throw new AssertionError(label);
@@ -248,11 +260,11 @@ $METHODS
         departed.tap();
         departed.heading.exposed = 10;
         departed.heading.observer.render();
-        departed.services = false;
+        departed.settled = false;
         departed.heading.observer.render();
         departed.heading.attached = false;
         departed.onViewDetachedFromWindow(departed.heading);
-        departed.services = true;
+        departed.settled = true;
         departed.heading.attached = true;
         departed.heading.exposed = 75;
         departed.onViewAttachedToWindow(departed.heading);
@@ -277,6 +289,94 @@ $METHODS
         var replacement = mount(false, 14000, 36_000);
         expect(!replacement.cycle.welcoming() && replacement.greeting.shown == null,
                 "a replacement heading cannot inherit another view's greeting");
+    }
+
+
+    private static void detach(ServiceGreetingOwnerProbe p, long uptime, long elapsed) {
+        SystemClock.now = uptime;
+        SystemClock.elapsed = elapsed;
+        p.heading.attached = false;
+        p.onViewDetachedFromWindow(p.heading);
+    }
+
+    private static void attach(ServiceGreetingOwnerProbe p, long uptime, long elapsed) {
+        SystemClock.now = uptime;
+        SystemClock.elapsed = elapsed;
+        p.heading.attached = true;
+        p.onViewAttachedToWindow(p.heading);
+    }
+
+    private static void checkObservedPageExitDuringReturn() {
+        var p = mount(false, 100, 100);
+        p.tap();
+        detach(p, 200, 200);
+        p.settled = false;
+        attach(p, 500, 600);
+        p.heading.observer.render();
+        expect(!p.cycle.active() && p.heading.queued == 0, "off-page attachment never presents");
+        p.settled = true;
+        p.heading.observer.render();
+        expect(!p.cycle.welcoming() && p.heading.queued == 0,
+                "a mismatched Services visit replayed old greeting, timer=" + p.heading.delay);
+        p.tap();
+        expect(p.cycle.welcoming() && p.heading.delay == 5000 && p.heading.queued == 1,
+                "the new visible Services visit still accepts an explicit tap");
+    }
+
+    private static void checkPageExitWhileRowDetached() {
+        var p = mount(false, 100, 100);
+        p.tap();
+        detach(p, 200, 200);
+        expect(p.heading.observer.draw == null && p.page.observer.draw != null,
+                "the deck keeps observing ownership after its heading has detached");
+        p.settled = false;
+        p.page.observer.render();
+        p.settled = true;
+        p.page.observer.render();
+        attach(p, 500, 600);
+        p.heading.observer.render();
+        expect(!p.cycle.welcoming() && p.heading.queued == 0,
+                "actual Services exit and return while heading detached retires that face");
+
+        p.tap();
+        detach(p, 600, 700);
+        p.services.dispose();
+        expect(p.page.observer.draw == null && p.page.attachment == null,
+                "disposing Services removes the deck-level observer");
+        attach(p, 700, 800);
+        p.heading.observer.render();
+        expect(!p.cycle.active() && p.heading.queued == 0, "retired page cannot restore heading work");
+    }
+
+    private static void checkDormantRepeatDetach() {
+        var p = mount(false, 100, 100);
+        p.tap();
+        String selected = p.greeting.shown;
+        detach(p, 200, 200);
+        p.heading.exposed = 20;
+        attach(p, 500, 600);
+        p.heading.observer.render();
+        expect(!p.cycle.active() && p.heading.queued == 0, "clipped attachment does not present");
+        detach(p, 700, 800);
+        p.heading.exposed = 75;
+        attach(p, 900, 1100);
+        p.heading.observer.render();
+        expect(p.cycle.welcoming() && selected.equals(p.greeting.shown) && p.heading.delay == 4700
+                && p.heading.queued == 1 && p.motion == null,
+                "unrendered greeting did not survive the same view's second detach, timer=" + p.heading.delay);
+
+        var expired = mount(false, 1000, 2000);
+        expired.tap();
+        detach(expired, 1100, 2100);
+        expired.heading.exposed = 20;
+        attach(expired, 1300, 2400); // The dormant deadline is 6000 uptime.
+        expired.heading.observer.render();
+        detach(expired, 6000, 6600);
+        expired.heading.exposed = 75;
+        attach(expired, 6200, 6800);
+        expired.heading.observer.render();
+        expect(!expired.cycle.welcoming() && expired.heading.queued == 0,
+                "an already-expired dormant face cannot receive a new interval at the second detach");
     }
 
     private static void checkFoldGeometry() {
@@ -314,11 +414,11 @@ $METHODS
 
     public static void main(String[] unused) {
         var p = new ServiceGreetingOwnerProbe();
-        p.services = false;
+        p.settled = false;
         p.inspectVisibility();
         p.tap();
         expect(!p.loaded && p.rendered == 0 && p.clockRegistrations == 0, "off page never stages a greeting");
-        p.services = true;
+        p.settled = true;
         p.heading.exposed = 12;
         p.inspectVisibility();
         expect(!p.loaded, "clipped heading not yet the visible owner");
@@ -345,7 +445,7 @@ $METHODS
         p.tap();
         expect(p.cycle.welcoming() && p.heading.queued == 1, "explicit tap exposes heading");
         p.heading.attached = false;
-        p.services = false;
+        p.settled = false;
         p.onClock();
         expect(!p.cycle.active() && p.heading.queued == 0 && p.heading.context.unregistered == 2,
                 "late time update while detached cannot write or keep clock subscription");
@@ -365,9 +465,9 @@ $METHODS
         q.onClock(); // A again, without ever displaying B.
         expect(!q.cycle.welcoming() && q.heading.context.prefs.writes == 1 && q.heading.queued == 0,
                 "clock changes while reading the date do not write or arm a timer");
-        q.services = false;
+        q.settled = false;
         q.inspectVisibility();
-        q.services = true;
+        q.settled = true;
         SystemClock.now = 9000;
         q.inspectVisibility();
         expect(q.cycle.welcoming() && q.heading.context.prefs.writes == 2
@@ -397,6 +497,9 @@ $METHODS
                 && fallback.heading.context.prefs.writes == 0 && fallback.heading.delay == 5000,
                 "ordinary tap renders fallback without writing a selection");
         checkNativeHeadingReturn();
+        checkObservedPageExitDuringReturn();
+        checkPageExitWhileRowDetached();
+        checkDormantRepeatDetach();
         checkFoldGeometry();
         System.out.println("P9 exact heading methods: focus, clock, same-owner reattachment and both measured folds PASS");
     }

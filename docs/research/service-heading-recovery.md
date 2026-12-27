@@ -58,20 +58,25 @@ not enabled in an account-free Home.
    to the same greeting. The return delay is five seconds minus detached
    time, counted from attachment, not from the first visible frame. A
    retained face uses the existing selection without restarting the fold
-   or writing the selector again. Clipping alone, ordinary Services page
-   or focus exits, expired faces and a replacement heading do not replay
-   a retained face. A new qualified time period still follows the
-   existing fresh entry rule. Only a newly displayed qualified greeting
-   writes its period's nonrepeat index; no card setting or order changes.
+   or writing the selector again. If the same view reattaches while
+   clipped and detaches again before drawing, an unexpired face follows
+   the latest detached interval; an expired face does not revive.
+   The Services deck observes the existing settled page independently
+   of its recycled child: a real page exit retires the old face even
+   when the heading was detached throughout the exit and return. Clipping
+   alone, focus-only return and a replacement heading do not replay a
+   retired face. A new qualified period still follows the existing
+   fresh entry rule. Only a newly displayed qualified greeting writes its
+   period's nonrepeat index; no card setting or order changes.
 
 ## Verification
 
 `python3 -B tests/analysis/run-service-greeting-probe.py` exercises the
 pure state and actual heading owner/animator callbacks against host
 doubles, and runs under repository integrity. It reproduces the old date
-reset and current same-owner return, measures both panel hinges across
-size changes, and covers timing, retirement, selection and resource
-wiring. Pass `--original` to test all 24 hours against the seven records
+reset, a stale replay after a logical page exit, and lost deferred
+greetings on a second detach. It covers both panel hinges across size
+changes, deadline/retirement, selection and resource wiring. Pass `--original` to test all 24 hours against the seven records
 from the already available exact repository input. No greeting text or
 Android state is printed. Scoped compilation of the real heading sources
 with API 35 and linked normal app resources passes; installed rendering,

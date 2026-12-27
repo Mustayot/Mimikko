@@ -41,8 +41,9 @@ def run():
     optional = gradle.rsplit("if (classic) {", 1)[1]
     assert ARCHIVE in optional and SHA in optional and "p9_original" in optional
     product = (ASSISTANT / "ServicePage.java").read_text()
-    assert "new ServiceHeading(panel.findViewById(R.id.service_heading)," in product
-    assert "() -> editorOwnerReady() && !launcher.isWorkspaceLocked()" in product
+    assert "new ServiceHeading(panel.findViewById(R.id.service_heading), headingVisit)" in product
+    assert "new ServiceHeading.Visit(controls,\n                () -> editorOwnerReady() && !launcher.isWorkspaceLocked())" in product
+    assert "headingVisit.dispose();" in product
     actual = (ASSISTANT / "ServiceHeading.java").read_text()
     methods = [
         "private boolean ready()", "private void inspectVisibility()", "private void tap()",
@@ -57,6 +58,7 @@ def run():
                                   "private void updateBottomHinge(View panel)", "private boolean ownsWindow()",
                                   "private void retireInvisible()")
                    if "    " + method + " {" in actual)
+    methods.append("private void refreshVisit()")
     content = "\n\n".join(extract(actual, method) for method in methods)
     content = content.replace("@Override public void onView", "public void onView")
     # Count presentation calls using the existing assertions while running the actual animator body.
@@ -65,13 +67,14 @@ def run():
                               "        rendered++; if (!welcome && !animate) resetDate++;")
     frame = next(line for line in actual.splitlines()
                  if "ViewTreeObserver.OnPreDrawListener frame =" in line)
+    visit = extract(actual, "static final class Visit implements View.OnAttachStateChangeListener")
     with tempfile.TemporaryDirectory(prefix="mimikko-p9-heading-") as tmp:
         folder = Path(tmp)
         state = folder / "ServiceGreetingProbe.java"
         owner = folder / "ServiceGreetingOwnerProbe.java"
         state.write_text((here / "ServiceGreetingProbe.java.in").read_text())
         owner.write_text((here / "ServiceGreetingOwnerProbe.java.in").read_text().replace(
-            "$METHODS", content).replace("$FRAME", frame))
+            "$METHODS", content).replace("$FRAME", frame).replace("$VISIT", visit))
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp,
                         str(ASSISTANT / "WelcomeTime.java"), str(ASSISTANT / "ServiceGreetingPolicy.java"),
                         str(state), str(owner)], check=True)

@@ -99,7 +99,10 @@ final class ServiceGreetingPolicy {
     }
 
     void detach(long now, long elapsed) {
-        boolean returnToGreeting = (active && welcoming && now < deadline) || now < clippedUntil;
+        // A second RecyclerView detach can occur before the retained face has
+        // ever drawn. It is still the same face until its first return expires.
+        boolean returnToGreeting = (active && welcoming && now < deadline)
+                || now < clippedUntil || now < returnDeadline;
         leave();
         if (returnToGreeting) detachedAt = elapsed;
     }

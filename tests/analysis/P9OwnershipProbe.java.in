@@ -424,16 +424,23 @@ $THEME_ROUTE
     }
     static final class ServiceHeading {
         final View heading;
-        final BooleanSupplier settledServices;
+        static final class Visit {
+            final BooleanSupplier settled;
+            Visit(BooleanSupplier settled) { this.settled = settled; }
+            boolean eligible() { return settled.getAsBoolean(); }
+            void dispose() {}
+        }
+        final Visit services;
         final Rect visible = new Rect();
         final HeadingCycle cycle = new HeadingCycle();
-        ServiceHeading(View heading, BooleanSupplier settledServices) {
+        ServiceHeading(View heading, Visit services) {
             this.heading = heading;
-            this.settledServices = settledServices;
+            this.services = services;
 $HEADING_CLICK
         }
         void inspectVisibility() { cycle.active = true; }
         void resampleHour() { }
+        void refreshVisit() { }
         void render(boolean animate) { heading.headingDispatches++; }
 
 $HEADING_METHODS
@@ -484,6 +491,8 @@ $HOLDER_BINDINGS
         final Launcher launcher = new Launcher();
         final List<CharSequence> unavailable = new ArrayList<>();
         final FrameLayout controls = new FrameLayout();
+        final ServiceHeading.Visit headingVisit = new ServiceHeading.Visit(
+                () -> editorOwnerReady() && !launcher.isWorkspaceLocked());
         final ListView list = new ListView();
         final RunnableRoute myAssistant = new RunnableRoute();
         class RunnableRoute {

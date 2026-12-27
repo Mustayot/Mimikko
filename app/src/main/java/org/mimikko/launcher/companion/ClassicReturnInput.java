@@ -13,6 +13,7 @@ public final class ClassicReturnInput {
     private static final String RESUME = "key_resume_time";
     private final ClassicReturn returns = new ClassicReturn(new Random());
     private SharedPreferences settings;
+    private Long lastPauseWallTime;
     private long generation;
 
     public void resume(Context context) {
@@ -31,8 +32,13 @@ public final class ClassicReturnInput {
         if (previous == null) return;
         settings = null;
         generation++;
+        // ResumeUtils measures from the last real Launcher pause, even if its
+        // character did not draw in that visit. Keep that observation local to
+        // this Activity; only a visit that presented the role can write the pause record.
+        long wallTime = System.currentTimeMillis();
+        lastPauseWallTime = wallTime;
         if (returns.pause(SystemClock.elapsedRealtime())) {
-            previous.edit().putLong(PAUSE, System.currentTimeMillis()).apply();
+            previous.edit().putLong(PAUSE, wallTime).apply();
         }
     }
 
@@ -40,11 +46,14 @@ public final class ClassicReturnInput {
         SharedPreferences current = settings;
         if (current == null) return;
         long epoch = generation;
+        Long actualPause = lastPauseWallTime;
         ClassicReturn.Visit visit = returns.takeFrame();
         if (visit == null || muted(current)) return;
         String action;
         try {
-            action = returns.choose(visit.wallTime, current.getLong(RESUME, 0L), current.getLong(PAUSE, 0L),
+            long savedResume = current.getLong(RESUME, 0L);
+            long savedPause = current.getLong(PAUSE, 0L);
+            action = returns.choose(visit.wallTime, savedResume, actualPause != null ? actualPause : savedPause,
                     () -> profile(context).getString("key_birthday", null),
                     () -> profile(context).getString("key_career", "STUDENT"),
                     () -> CompanionRandomNotices.effectiveFlags(current), visit.elapsed);

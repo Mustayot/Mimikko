@@ -3,6 +3,10 @@ package com.android.launcher3;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -14,6 +18,7 @@ import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /** M159 app-private records: tap to restore, long-press to manage the selected backup. */
 final class BackupShelfView {
@@ -55,12 +60,12 @@ final class BackupShelfView {
     void pause() {
         resumed = false;
         action++;
-        if (actions != null) actions.dismiss();
-        actions = null;
+        dismissActions();
     }
 
     void refresh() {
         refreshOnResume = false;
+        dismissActions();
         final int display = ++generation;
         rows.removeAllViews();
         notice(R.string.snapshot_device_loading);
@@ -94,13 +99,13 @@ final class BackupShelfView {
             row.setText(label.toString());
             row.setAllCaps(false);
             row.setOnClickListener(v -> {
-                if (resumed && current(display)) {
+                if (v == row && ownsRow(display, row)) {
                     action++;
                     open.accept(entry);
                 }
             });
             row.setOnLongClickListener(v -> {
-                if (resumed && current(display)) inspectActions(display, entry);
+                if (v == row && ownsRow(display, row)) inspectActions(display, row, entry);
                 return true;
             });
             rows.addView(row);
@@ -115,17 +120,48 @@ final class BackupShelfView {
         return resumed && current(display) && selected == action;
     }
 
-    private void inspectActions(int display, LocalBackupShelf.Entry entry) {
+    private boolean ownsRow(int display, View row) {
+        return resumed && current(display) && (actions == null || !actions.isShowing())
+                && row.getParent() == rows && focused(row);
+    }
+
+    private boolean ownsAction(AlertDialog dialog, View control, int display, int selected) {
+        return active(display, selected) && actions == dialog && dialog.isShowing() && focused(control);
+    }
+
+    private static boolean focused(View control) {
+        return control.isAttachedToWindow() && control.isShown()
+                && control.isEnabled() && control.hasWindowFocus();
+    }
+
+    private void showActionDialog(AlertDialog dialog) {
+        actions = dialog;
+        dialog.setOnDismissListener(dismissed -> {
+            if (actions == dismissed) actions = null;
+        });
+        dialog.show();
+    }
+
+    private void dismissActions() {
+        AlertDialog previous = actions;
+        actions = null;
+        if (previous != null) previous.dismiss();
+    }
+
+    private void inspectActions(int display, View row, LocalBackupShelf.Entry entry) {
         final int selected = ++action;
         worker.execute(() -> {
             try {
                 int sections = shelf.availableSections(entry);
                 owner.runOnUiThread(() -> {
-                    if (active(display, selected)) showActions(display, selected,
-                            entry, sections);
+                    if (selected == action && ownsRow(display, row)) {
+                        showActions(display, selected, entry, sections);
+                    }
                 });
             } catch (IOException | SecurityException unavailable) {
-                owner.runOnUiThread(() -> showFailure(display, selected));
+                owner.runOnUiThread(() -> {
+                    if (ownsRow(display, row)) showFailure(display, selected);
+                });
             }
         });
     }
@@ -134,46 +170,81 @@ final class BackupShelfView {
             int sections) {
         boolean restorable = sections != 0;
         boolean shareable = restorable && (sections & DesktopSnapshot.WALLPAPER) == 0;
-        CharSequence delete = owner.getText(R.string.snapshot_device_delete);
-        CharSequence restore = owner.getText(R.string.snapshot_device_restore);
-        CharSequence[] choices = shareable
-                ? new CharSequence[]{restore, owner.getText(R.string.snapshot_device_share), delete}
-                : restorable ? new CharSequence[]{restore, delete} : new CharSequence[]{delete};
-        actions = new AlertDialog.Builder(owner).setTitle(entry.name)
-                .setItems(choices, (dialog, which) -> {
-                    if (!active(display, selected)) return;
-                    if (restorable && which == 0) {
-                        action++;
-                        open.accept(entry);
-                    } else if (shareable && which == 1) {
-                        confirmShare(display, selected, entry);
-                    } else {
-                        confirmRemoval(display, selected, entry);
-                    }
-                })
+        View body = owner.getLayoutInflater().inflate(R.layout.backup_shelf_actions, null);
+        TextView title = body.findViewById(R.id.backup_shelf_action_title);
+        title.setText(restorable ? entry.name : owner.getText(R.string.snapshot_device_invalid));
+        LauncherSettingsMenu.markHeading(title);
+        View restore = body.findViewById(R.id.backup_shelf_action_restore);
+        View share = body.findViewById(R.id.backup_shelf_action_share);
+        View delete = body.findViewById(R.id.backup_shelf_action_delete);
+        View divider = body.findViewById(R.id.backup_shelf_action_divider);
+        restore.setVisibility(restorable ? View.VISIBLE : View.GONE);
+        share.setVisibility(shareable ? View.VISIBLE : View.GONE);
+        divider.setVisibility(restorable ? View.VISIBLE : View.GONE);
+
+        AlertDialog sheet = new AlertDialog.Builder(owner).create();
+        sheet.setView(body, 0, 0, 0, 0);
+        bindSheetAction(restore, sheet, display, selected, () -> {
+            action++;
+            open.accept(entry);
+        });
+        bindSheetAction(share, sheet, display, selected, () -> confirmShare(display, selected, entry));
+        bindSheetAction(delete, sheet, display, selected, () -> confirmRemoval(display, selected, entry));
+        sheet.setCanceledOnTouchOutside(true);
+        showActionDialog(sheet);
+        Window window = sheet.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawableResource(android.R.color.transparent);
+            window.setGravity(Gravity.BOTTOM);
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
+    private void bindSheetAction(View target, AlertDialog sheet, int display,
+            int selected, Runnable handler) {
+        target.setOnClickListener(control -> {
+            if (target != control || !ownsAction(sheet, control, display, selected)) return;
+            dismissActions();
+            handler.run();
+        });
+    }
+
+    private void confirmAction(int display, int selected, int title, int question,
+            String name, IntConsumer admit) {
+        AlertDialog confirmation = new AlertDialog.Builder(owner)
+                .setTitle(title)
+                .setMessage(owner.getString(question, name))
                 .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                .setPositiveButton(title, null)
+                .create();
+        showActionDialog(confirmation);
+        Button yes = confirmation.getButton(AlertDialog.BUTTON_POSITIVE);
+        Button no = confirmation.getButton(AlertDialog.BUTTON_NEGATIVE);
+        no.setOnClickListener(control -> {
+            if (no != control || !ownsAction(confirmation, control, display, selected)) return;
+            action++;
+            dismissActions();
+        });
+        yes.setOnClickListener(control -> {
+            if (yes != control || !ownsAction(confirmation, control, display, selected)) return;
+            final int admitted = ++action;
+            dismissActions();
+            admit.accept(admitted);
+        });
     }
 
     private void confirmShare(int display, int selected, LocalBackupShelf.Entry entry) {
-        actions = new AlertDialog.Builder(owner)
-                .setTitle(R.string.snapshot_device_share)
-                .setMessage(owner.getString(R.string.snapshot_device_share_confirm, entry.name))
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.snapshot_device_share, (dialog, which) -> {
-                    if (!active(display, selected)) return;
-                    final int sharing = ++action;
-                    worker.execute(() -> {
-                        try {
-                            BackupShare.Copy copy = BackupShare.prepare(owner.getCacheDir(), shelf, entry,
-                                    System.currentTimeMillis());
-                            owner.runOnUiThread(() -> openChooser(display, sharing, copy));
-                        } catch (IOException | SecurityException unavailable) {
-                            owner.runOnUiThread(() -> showShareFailure(display, sharing));
-                        }
-                    });
-                })
-                .show();
+        confirmAction(display, selected, R.string.snapshot_device_share,
+                R.string.snapshot_device_share_confirm, entry.name, sharing ->
+            worker.execute(() -> {
+                try {
+                    BackupShare.Copy copy = BackupShare.prepare(owner.getCacheDir(), shelf, entry,
+                            System.currentTimeMillis());
+                    owner.runOnUiThread(() -> openChooser(display, sharing, copy));
+                } catch (IOException | SecurityException unavailable) {
+                    owner.runOnUiThread(() -> showShareFailure(display, sharing));
+                }
+            }));
     }
 
     private void openChooser(int display, int sharing, BackupShare.Copy copy) {
@@ -196,23 +267,16 @@ final class BackupShelfView {
     }
 
     private void confirmRemoval(int display, int selected, LocalBackupShelf.Entry entry) {
-        actions = new AlertDialog.Builder(owner)
-                .setTitle(R.string.snapshot_device_delete)
-                .setMessage(owner.getString(R.string.snapshot_device_delete_confirm, entry.name))
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.snapshot_device_delete, (dialog, which) -> {
-                    if (!active(display, selected)) return;
-                    final int removal = ++action;
-                    worker.execute(() -> {
-                        try {
-                            shelf.remove(entry);
-                            owner.runOnUiThread(this::removalCommitted);
-                        } catch (IOException | SecurityException unavailable) {
-                            owner.runOnUiThread(() -> showFailure(display, removal));
-                        }
-                    });
-                })
-                .show();
+        confirmAction(display, selected, R.string.snapshot_device_delete,
+                R.string.snapshot_device_delete_confirm, entry.name, removal ->
+            worker.execute(() -> {
+                try {
+                    shelf.remove(entry);
+                    owner.runOnUiThread(this::removalCommitted);
+                } catch (IOException | SecurityException unavailable) {
+                    owner.runOnUiThread(() -> showFailure(display, removal));
+                }
+            }));
     }
 
     private void removalCommitted() {

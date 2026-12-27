@@ -715,6 +715,37 @@ catalog and paired 2.7.6 are **NOT_RUN**.
 
 [verified] The separate `k5` (0x7f0d0191) declares a BottomPage. `MimikkoLauncher.dD` can request LAUNCHER_MENU, whose transition in `ayb` casts the group returned by `jv` to BottomPage. [unverified] A matching inflation or replacement of the default horizontal group and a reachable trigger for this path have not been established. Do not assign the six panel actions above to either fling, or assume the guide's earlier help and system-settings hints prove that this pager appeared. Verify resource variants, state, actual order and the caller on each track.
 
+#### Open the selected P6 menu from an ordinary Home app icon
+
+[Verified, L3 static] [DragLayer](../../reference/source/com/android/launcher3/dragndrop/DragLayer.java#L172-L203)
+checks widget resize and drag before the registered Quick Menu controller.
+[That controller](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/core/a.smali#L264-L459)
+uses the current workspace, excludes Services and competing foreground owners,
+and tests vertical travel, the active pointer and its speed without checking
+for an empty launch cell. [GestureDrawerLayout](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/core/GestureDrawerLayout.java#L157-L195)
+routes the two directions to the existing menu manager.
+
+[Provisional] A native, handled DOWN from an enabled, bound app icon on the exact
+settled ordinary Home page can now start the existing vertical Quick Menu
+gesture. The app icon does not handle movement on behalf of DragLayer: a tap,
+long press, slow pull and horizontal navigation keep their existing routes.
+The app-icon stream retires on detach or replacement, invalid placement, lost
+Home ownership or cancellation. It does not add a new route from folders,
+widgets, dock, app drawer, companion-owned occupied cells or Services. It
+uses the existing thresholds, direction, menu version and rejection of CANCEL.
+No catalog query, new app launch, preference or permission was added.
+
+[Verified, host] [The focused replay](../../tests/ci/test_home_menu_icon_touch.py)
+uses actual gesture owners and API doubles. With the pinned applied Launcher3
+directory supplied as `MIMIKKO_PINNED_GESTURE_SOURCE`, it additionally executes
+the actual BubbleTextView DOWN and DragLayer intercept methods. The preceding
+candidate lost the app-icon stream before it could qualify. The fixed replay
+covers both directions, ordinary tap, slow/diagonal/native competing inputs,
+the still-working blank-cell path and rejected retired or out-of-scope sources.
+Pinned API 35 Java and ordinary resource linking pass. Actual Android dispatch,
+input timing and paired official 2.7.6 are **NOT_RUN**. The existing hosted
+fixture does not fling from a bound Home icon.
+
 ## Settings routes
 
 Priority 3: #14 with #12 for desktop effects. [verified] Distinguish package-scoped application preferences (M63), the panel’s `/launcher_settings/main` (M150), and Android system settings. Candidate workspace settings route to private Launcher3 settings with a setup preference. System settings > Backup and restore opens the local snapshot tools; the separate Desktop tools page offers style flags, Planner, Photo studio and application management. The [M150 launcher settings slice](launcher-settings-recovery.md) restores the original section order and supported routes, including [local icon packs](icon-pack-recovery.md) and [M162 drawer layout](drawer-recovery.md), but not every row or the historical skin.

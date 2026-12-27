@@ -61,9 +61,14 @@ DOUBLES = {
             public void setContentView(int resource) { layout = resource; window.installedContent = true; }
             @SuppressWarnings("unchecked")
             public <T extends View> T findViewById(int resource) {
-                return (T) views.computeIfAbsent(resource, k ->
-                    k == com.android.launcher3.R.id.floating_assistant_character
-                            ? new android.widget.FrameLayout() : new View());
+                return (T) views.computeIfAbsent(resource, k -> {
+                    if (k == com.android.launcher3.R.id.floating_assistant_character)
+                        return new android.widget.FrameLayout();
+                    View view = new View();
+                    if (k == com.android.launcher3.R.id.floating_assistant_tabs)
+                        view.getLayoutParams().bottomMargin = 24;
+                    return view;
+                });
             }
             public void startActivity(Intent intent) { launched = intent; }
             public String getString(int resource) { return Integer.toString(resource); }
@@ -86,7 +91,63 @@ DOUBLES = {
             public final int[] colors;
             public ColorStateList(int[][] states, int[] colors) { this.colors = colors; }
         }""",
-    "FrameLayout.java": """package android.widget; public class FrameLayout extends android.view.View {}""",
+    "FrameLayout.java": """package android.widget;
+        public class FrameLayout extends android.view.View {
+            public static class LayoutParams {
+                public int leftMargin, topMargin, rightMargin, bottomMargin;
+                public void setMargins(int left, int top, int right, int bottom) {
+                    leftMargin = left; topMargin = top; rightMargin = right; bottomMargin = bottom;
+                }
+            }
+        }""",
+    "Color.java": "package android.graphics; public class Color { public static final int TRANSPARENT=0; }",
+    "Insets.java": """package android.graphics;
+        public final class Insets {
+            public final int left, top, right, bottom;
+            public Insets(int l, int t, int r, int b) { left=l; top=t; right=r; bottom=b; }
+        }""",
+    "DisplayCutout.java": """package android.view;
+        public final class DisplayCutout {
+            private final android.graphics.Insets safe;
+            public DisplayCutout(android.graphics.Insets safe) { this.safe=safe; }
+            public int getSafeInsetLeft() { return safe.left; }
+            public int getSafeInsetTop() { return safe.top; }
+            public int getSafeInsetRight() { return safe.right; }
+            public int getSafeInsetBottom() { return safe.bottom; }
+        }""",
+    "WindowInsets.java": """package android.view;
+        import android.graphics.Insets;
+        import android.os.Build;
+        public final class WindowInsets {
+            private final Insets bars, gestures, cutout;
+            public WindowInsets(Insets bars, Insets gestures, Insets cutout) {
+                this.bars=bars; this.gestures=gestures; this.cutout=cutout;
+            }
+            public static class Type {
+                public static int systemBars() { return 1; }
+                public static int displayCutout() { return 2; }
+                public static int mandatorySystemGestures() { return 4; }
+            }
+            public Insets getInsetsIgnoringVisibility(int types) {
+                if (Build.VERSION.SDK_INT < 30 || types != 7) throw new AssertionError("wrong insets types/API");
+                return new Insets(Math.max(bars.left, Math.max(gestures.left, cutout.left)),
+                        Math.max(bars.top, Math.max(gestures.top, cutout.top)),
+                        Math.max(bars.right, Math.max(gestures.right, cutout.right)),
+                        Math.max(bars.bottom, Math.max(gestures.bottom, cutout.bottom)));
+            }
+            public DisplayCutout getDisplayCutout() {
+                if (Build.VERSION.SDK_INT < 28) throw new AssertionError("no cutout API");
+                return new DisplayCutout(cutout);
+            }
+            public Insets getMandatorySystemGestureInsets() {
+                if (Build.VERSION.SDK_INT < 29) throw new AssertionError("no gesture insets API");
+                return gestures;
+            }
+            public int getStableInsetLeft() { return bars.left; }
+            public int getStableInsetTop() { return bars.top; }
+            public int getStableInsetRight() { return bars.right; }
+            public int getStableInsetBottom() { return bars.bottom; }
+        }""",
     "Build.java": """package android.os; public class Build {
         public static class VERSION { public static int SDK_INT = 35; }
     }""",
@@ -127,6 +188,9 @@ DOUBLES = {
         public interface WindowManager {
             class LayoutParams {
                 public static final int FLAG_SHOW_WALLPAPER = 0x00100000;
+                public static final int FLAG_TRANSLUCENT_STATUS = 0x04000000;
+                public static final int FLAG_TRANSLUCENT_NAVIGATION = 0x08000000;
+                public static final int FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS = 0x80000000;
                 public int flags = 0x00800000;
                 public static boolean acceptsTouchOptOut = true;
                 private boolean wallpaperTouch = true;
@@ -146,7 +210,20 @@ DOUBLES = {
         public class Window {
             private WindowManager.LayoutParams params = new WindowManager.LayoutParams();
             public boolean installedContent;
+            public boolean decorFits = true;
+            private final View decor = new View();
+            public int statusColor = -1, navColor = -1;
             public int background, updates;
+            public View getDecorView() { return decor; }
+            public void setDecorFitsSystemWindows(boolean fit) {
+                if (android.os.Build.VERSION.SDK_INT < 30 || installedContent)
+                    throw new AssertionError("invalid edge layout call");
+                decorFits = fit;
+            }
+            public void setStatusBarColor(int color) { statusColor = color; }
+            public void setNavigationBarColor(int color) { navColor = color; }
+            public void addFlags(int flags) { params.flags |= flags; }
+            public void clearFlags(int flags) { params.flags &= ~flags; }
             public WindowManager.LayoutParams getAttributes() { return params; }
             public void setAttributes(WindowManager.LayoutParams input) {
                 if (installedContent || input.areWallpaperTouchEventsEnabled())
@@ -161,10 +238,28 @@ DOUBLES = {
         }""",
     "View.java": """package android.view;
         import android.content.res.ColorStateList;
+        import android.widget.FrameLayout;
         public class View {
             public interface Click { void click(View source); }
             public boolean attached = true, shown = true, focus = true, enabled = true;
             public int normal, pressed, background;
+            public static final int SYSTEM_UI_FLAG_LAYOUT_STABLE = 0x100;
+            public static final int SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION = 0x200;
+            public static final int SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN = 0x400;
+            private int systemUi = 0x2000;
+            public int layoutWrites, insetRequests;
+            private FrameLayout.LayoutParams layout = new FrameLayout.LayoutParams();
+            public interface OnApplyWindowInsetsListener { WindowInsets apply(View view, WindowInsets insets); }
+            private OnApplyWindowInsetsListener whenInsets;
+            public void setOnApplyWindowInsetsListener(OnApplyWindowInsetsListener listener) { whenInsets=listener; }
+            public void requestApplyInsets() { insetRequests++; }
+            public WindowInsets dispatchInsets(WindowInsets insets) {
+                return whenInsets == null ? null : whenInsets.apply(this, insets);
+            }
+            public FrameLayout.LayoutParams getLayoutParams() { return layout; }
+            public void setLayoutParams(FrameLayout.LayoutParams next) { layout=next; layoutWrites++; }
+            public int getSystemUiVisibility() { return systemUi; }
+            public void setSystemUiVisibility(int visibility) { systemUi = visibility; }
             public void setBackgroundResource(int resource) { background = resource; }
             public CharSequence description;
             private Click click;
@@ -326,6 +421,26 @@ class FloatingAssistantEntryTest(unittest.TestCase):
             self.assertEqual((alpha[A + "duration"], alpha[A + "fromAlpha"], alpha[A + "toAlpha"]),
                              ("280", str(int(not entering)), str(int(entering))))
 
+    def test_role_stage_has_its_full_donor_viewport(self):
+        donor = ROOT / "archived/decoded/res/layout/bl.xml"
+        original = ElementTree.parse(donor).getroot()
+        self.assertEqual(original[0].get(A + "layout_height"), "fill_parent")
+        self.assertEqual(original[0].get(A + "layout_width"), "fill_parent")
+        page = (ROOT / "reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java").read_text()
+        self.assertIn("bhm.ac(this);\n        bhm.ad(this);", page)
+        chrome = (ROOT / "archived/decoded/smali_classes3/def/bhm.smali").read_text()
+        status = chrome.split(" ac(Landroid/app/Activity;)V", 1)[1].split(".end method", 1)[0]
+        nav = chrome.split(" e(Landroid/view/Window;)V", 1)[1].split(".end method", 1)[0]
+        self.assertIn("->setStatusBarColor(I)V", status)
+        self.assertIn("or-int/lit16 v0, v0, 0x400", status)
+        self.assertIn("->setNavigationBarColor(I)V", nav)
+        self.assertIn("or-int/lit16 v0, v0, 0x200", nav)
+        ui = ElementTree.parse(APP / "res/layout/floating_assistant_page.xml").getroot()
+        self.assertNotEqual(ui.get(A + "fitsSystemWindows"), "true",
+                            "system-bar padding removed part of the model and hit-test viewport")
+        for dimension in ("layout_width", "layout_height"):
+            self.assertEqual(ui[0].get(A + dimension), "match_parent")
+
     def test_my_assistant_button_forwards_the_admitted_profile_without_a_selector(self):
         donor = ROOT / "reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java"
         self.assertIn('eA("/servant/my").cn(this)', donor.read_text())
@@ -400,6 +515,9 @@ class FloatingAssistantEntryTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr.decode())
             self.assertIn("page, lifecycle, return and offline controls passed", result.stdout.decode())
             self.assertIn("M128 same-task configuration return controls passed", result.stdout.decode())
+            for api in (27, 28, 29, 30, 33, 34, 35):
+                self.assertIn(f"M128_VIEWPORT API{api} full=true status=0 navigation=0",
+                              result.stdout.decode())
 
     @staticmethod
     def page_manifest(path):

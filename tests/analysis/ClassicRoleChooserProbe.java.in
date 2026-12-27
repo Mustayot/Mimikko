@@ -11,12 +11,18 @@ import java.util.regex.Pattern;
 // The callback peer does not execute Home's surface/first-frame transaction or Android input.
 final class ClassicRoleChooserProbe {
     interface Owner extends ClassicWardrobeEntry.Owner {}
+    static final class android {
+        static final class R {
+            static final class string { static final int ok=21, cancel=22; }
+        }
+    }
     static class R {
         static class layout { static final int classic_role_chooser=1, classic_role_candidate=2; }
         static class id { static final int classic_role_candidates=3, classic_role_back=4,
                 classic_role_name=5, classic_role_choice=6; }
         static class string { static final int classic_role_current=7, classic_role_active=8,
-                classic_role_use=9, classic_role_status=10, classic_role_preparing=11; }
+                classic_role_use=9, classic_role_status=10, classic_role_preparing=11,
+                classic_voice_language=12, classic_voice_level=13, classic_voice_salutation=14; }
     }
     static final class Resources {
         static final class Display { float density=2; }
@@ -30,23 +36,66 @@ final class ClassicRoleChooserProbe {
                 case R.string.classic_role_active: return "In use";
                 case R.string.classic_role_use: return "Select";
                 case R.string.classic_role_preparing: return "Preparing…";
+                case android.R.string.ok: return "OK";
+                case android.R.string.cancel: return "Cancel";
                 case R.string.classic_role_status: return args[0] + ", " + args[1];
                 default: throw new AssertionError("unexpected string");
             }
         }
     }
     interface DialogInterface { void dismiss(); }
+    static final class ViewTreeObserver {
+        interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean focused); }
+        final List<OnWindowFocusChangeListener> focusListeners = new ArrayList<>();
+        boolean isAlive() { return true; }
+        void addOnWindowFocusChangeListener(OnWindowFocusChangeListener next) { focusListeners.add(next); }
+        void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener old) { focusListeners.remove(old); }
+        void dispatchFocus(boolean focus) {
+            for (OnWindowFocusChangeListener listener : new ArrayList<>(focusListeners)) {
+                listener.onWindowFocusChanged(focus);
+            }
+        }
+    }
     static class Window {
         int width, height;
         void setLayout(int w, int h) { width=w; height=h; }
     }
     static class AlertDialog implements DialogInterface {
+        static final int BUTTON_POSITIVE=-1, BUTTON_NEGATIVE=-2;
         View panel;
+        final Button positive, negative;
+        final ListView list = new ListView();
+        BiConsumer<DialogInterface,Integer> choose;
         final Window window = new Window();
         boolean showing, deferDismiss, dismissalQueued;
         Consumer<DialogInterface> onDismiss;
         void setOnDismissListener(Consumer<DialogInterface> callback) { onDismiss=callback; }
-        protected AlertDialog(Context c) {}
+        protected AlertDialog(Context c) {
+            positive = new Button(c);
+            negative = new Button(c);
+            positive.setText(android.R.string.ok);
+            negative.setText(android.R.string.cancel);
+        }
+        static final class Builder {
+            final AlertDialog dialog;
+            Builder(Context context) { dialog = new AlertDialog(context); }
+            Builder setTitle(int title) { return this; }
+            Builder setSingleChoiceItems(CharSequence[] labels, int checked,
+                    BiConsumer<DialogInterface,Integer> listener) {
+                dialog.list.setItemChecked(checked, true);
+                dialog.choose = listener;
+                return this;
+            }
+            Builder setNegativeButton(int label, BiConsumer<DialogInterface,Integer> listener) { return this; }
+            Builder setPositiveButton(int label, BiConsumer<DialogInterface,Integer> listener) { return this; }
+            AlertDialog create() { return dialog; }
+        }
+        ListView getListView() { return list; }
+        Button getButton(int kind) { return kind == BUTTON_POSITIVE ? positive : negative; }
+        void checkRow(int index) {
+            list.setItemChecked(index, true);
+            choose.accept(this, index);
+        }
         protected void onStart() {}
         void setView(View view) { panel = view; }
         Window getWindow() { return window; }
@@ -69,6 +118,12 @@ final class ClassicRoleChooserProbe {
         static final int ACCESSIBILITY_LIVE_REGION_NONE=0, ACCESSIBILITY_LIVE_REGION_POLITE=1;
         void setAccessibilityLiveRegion(int mode) {}
         boolean attached=true, focused=true;
+        final ViewTreeObserver tree = new ViewTreeObserver();
+        ViewTreeObserver getViewTreeObserver() { return tree; }
+        void focus(boolean next) {
+            focused = next;
+            tree.dispatchFocus(next);
+        }
         Runnable saved;
         final Map<Integer, View> children = new HashMap<>();
         ViewGroup.LayoutParams params;
@@ -81,6 +136,12 @@ final class ClassicRoleChooserProbe {
         boolean hasWindowFocus() { return focused; }
         void setOnClickListener(Consumer<View> callback) { saved = () -> callback.accept(this); }
         void tap() { if (saved != null) saved.run(); }
+    }
+    static final class ListView extends View {
+        int checked = -1;
+        boolean enabled = true;
+        void setItemChecked(int index, boolean value) { checked = value ? index : -1; }
+        void setEnabled(boolean next) { enabled = next; }
     }
     static class ViewGroup extends View {
         static class LayoutParams { static final int MATCH_PARENT=-1; int topMargin; }
@@ -136,7 +197,9 @@ final class ClassicRoleChooserProbe {
             ClassicWardrobe.Binding wardrobe() { return binding; }
         }
         static final class Trial {
+            static boolean expired;
             final Prepared prepared;
+            boolean expired() { return expired; }
             Trial(Prepared prepared) { this.prepared=prepared; }
             Prepared prepared() { return prepared; }
         }
@@ -150,6 +213,7 @@ final class ClassicRoleChooserProbe {
             void succeed(Prepared value) { accept.accept(new Trial(value)); }
         }
         static Request last;
+        static ClassicWardrobe.Voice requestedVoice;
         static boolean rejectNextSchedule;
         static Request switchRole(Snapshot base, ClassicWardrobe.Role role, Consumer<Trial> callback,
                 Runnable abort) {
@@ -161,7 +225,16 @@ final class ClassicRoleChooserProbe {
             return request;
         }
         static Request switchVoice(Snapshot base, ClassicWardrobe.Voice voice, Consumer<Trial> callback,
-                Runnable abort) { throw new AssertionError("role used voice switch"); }
+                Runnable abort) {
+            check(base.wardrobe().canUseVoice(voice), "unqualified request reached the worker peer");
+            requestedVoice=voice;
+            Request request=last=new Request(callback, abort);
+            if (rejectNextSchedule) {
+                rejectNextSchedule=false;
+                abort.run();
+            }
+            return request;
+        }
         static Request selectFromColorSheet(Snapshot base, ClassicWardrobe.Choice choice, Consumer<Trial> callback,
                 Runnable abort) { throw new AssertionError("role used color switch"); }
         interface Loader { Prepared load() throws IOException; }
@@ -196,11 +269,15 @@ final class ClassicRoleChooserProbe {
     }
 
     static ClassicWardrobe.Role role(String id, String name) {
+        return role(id, name, new ClassicVoiceProfile("local", 1, "local"));
+    }
+
+    static ClassicWardrobe.Role role(String id, String name, ClassicVoiceProfile profile) {
         ClassicAppearance appearance=new ClassicAppearance(id, "skin", "color");
         ClassicWardrobe.Choice choice=new ClassicWardrobe.Choice(appearance, "Local outfit", "Local color",
                 () -> new ClassicReadiness.Prepared() {
                     public ClassicAppearance appearance() { return appearance; }
-                    public ClassicVoiceProfile voiceProfile() { return new ClassicVoiceProfile("local", 1, "local"); }
+                    public ClassicVoiceProfile voiceProfile() { return profile; }
                 });
         ClassicWardrobe catalog=new ClassicWardrobe("r1", Collections.singletonList(choice), appearance);
         return name == null ? new ClassicWardrobe.Role(catalog) : new ClassicWardrobe.Role(name, catalog);
@@ -236,6 +313,7 @@ final class ClassicRoleChooserProbe {
         ClassicReadiness.Request wardrobeRequest;
         ClassicAttachment candidate;
         Object wardrobeOwner;
+        VoiceHandoff voiceHandoff;
         long wardrobeDialogRevision;
         Owner wardrobeOrigin, wardrobeApplyOrigin;
         int wardrobeOriginPage = 2;
@@ -289,7 +367,122 @@ final class ClassicRoleChooserProbe {
             wardrobeOrigin = new Origin();
             openAssistants(base, base.wardrobe());
         }
+        Origin openVoice() {
+            Origin owner=new Origin();
+            wardrobeOrigin=owner;
+            check(openVoices(base, base.wardrobe(), ClassicWardrobeEntry.Row.LANGUAGE), "qualified native voice picker did not open");
+            owner.source.focus(false);
+            return owner;
+        }
         $HOME_SWITCH
+    }
+
+    static void ownedHomeVoiceHandoff() throws IOException {
+        ClassicVoiceProfile zh=new ClassicVoiceProfile("zh",1,"默认称呼");
+        ClassicVoiceProfile ja=new ClassicVoiceProfile("ja",1,"默认称呼");
+        ClassicWardrobe.Voice first=new ClassicWardrobe.Voice("zh", "Chinese", "Lv1", zh,
+                role("same","Same",zh).wardrobe);
+        ClassicWardrobe.Voice exact=new ClassicWardrobe.Voice("ja", "Japanese", "Lv1", ja,
+                role("same","Same",ja).wardrobe);
+        Disk disk=new Disk();
+        ClassicWardrobe.Role role=new ClassicWardrobe.Role("Same",Arrays.asList(first,exact));
+        ClassicWardrobe.Binding binding=new ClassicWardrobe.Roster(Collections.singletonList(role)).loadSelected(disk);
+        HomeSwitch home=new HomeSwitch(binding);
+        HomeSwitch.Origin profile=home.openVoice();
+        AlertDialog picker=home.wardrobeDialog;
+        picker.checkRow(1);
+        picker.deferDismiss=true;
+        picker.positive.tap();
+        ClassicReadiness.Request pending=ClassicReadiness.last;
+        check(!picker.isShowing() && ClassicReadiness.requestedVoice==exact && picker.dismissalQueued,
+                "OK did not dispatch the exact choice and dismiss the ordinary donor-style picker");
+        pending.succeed(binding.switchVoice(exact));
+        check(home.navigations==0 && home.attached==0 && profile.current() && disk.writes==0,
+                "a prepared voice closed a covered M122 profile before its own window regained focus");
+        picker.deliverDismiss();
+        profile.source.focus(true);
+        check(home.attached==1 && home.navigations==1 && !profile.current()
+                && home.candidate!=null && disk.writes==0,
+                "returning focus to the exact profile did not stage one held-Home trial");
+        profile.source.focus(false);
+        profile.source.focus(true);
+        check(home.attached==1 && home.navigations==1, "a later focus event repeated the Home handoff");
+
+        HomeSwitch focusFirst=new HomeSwitch(binding);
+        HomeSwitch.Origin focusFirstProfile=focusFirst.openVoice();
+        AlertDialog delayedDismiss=focusFirst.wardrobeDialog;
+        delayedDismiss.deferDismiss=true;
+        delayedDismiss.checkRow(1);
+        delayedDismiss.positive.tap();
+        ClassicReadiness.Request completed=ClassicReadiness.last;
+        completed.succeed(binding.switchVoice(exact));
+        focusFirstProfile.source.focus(true);
+        delayedDismiss.deliverDismiss();
+        check(focusFirst.attached==1 && focusFirst.navigations==1
+                && focusFirstProfile.source.tree.focusListeners.isEmpty() && disk.writes==0,
+                "native focus before OnDismiss did not leave once or retained the listener");
+
+        HomeSwitch expired=new HomeSwitch(binding);
+        HomeSwitch.Origin expiredProfile=expired.openVoice();
+        expired.wardrobeDialog.checkRow(1);
+        expired.wardrobeDialog.positive.tap();
+        ClassicReadiness.Request deadline=ClassicReadiness.last;
+        deadline.succeed(binding.switchVoice(exact));
+        ClassicReadiness.Trial.expired=true;
+        expiredProfile.source.focus(true);
+        ClassicReadiness.Trial.expired=false;
+        deadline.abort.run();
+        check(expired.navigations==0 && expired.attached==0 && expiredProfile.current()
+                && deadline.cancelled && expired.errors==1
+                && expiredProfile.source.tree.focusListeners.isEmpty(),
+                "focus won against the trial deadline or left pending status behind");
+
+        HomeSwitch raced=new HomeSwitch(binding);
+        HomeSwitch.Origin raceProfile=raced.openVoice();
+        raced.wardrobeDialog.checkRow(1);
+        raced.wardrobeDialog.positive.tap();
+        ClassicReadiness.Request earlier=ClassicReadiness.last;
+        earlier.succeed(binding.switchVoice(exact));
+        ClassicReadiness.Request[] newer={null};
+        raced.duringAttach=() -> {
+            raced.closeAppearance(raceProfile);
+            raceProfile.current=false;
+            raced.openVoice();
+            raced.wardrobeDialog.checkRow(1);
+            raced.wardrobeDialog.positive.tap();
+            newer[0]=ClassicReadiness.last;
+            throw new IllegalStateException("test surface was retired");
+        };
+        raceProfile.source.focus(true);
+        check(earlier.cancelled && newer[0]!=null && !newer[0].cancelled
+                && raced.wardrobeRequest==newer[0] && raced.errors==0 && raced.navigations==0,
+                "a retired handoff's attachment failure cancelled the newer voice request");
+
+        HomeSwitch covered=new HomeSwitch(binding);
+        HomeSwitch.Origin hidden=covered.openVoice();
+        covered.wardrobeDialog.checkRow(1);
+        covered.wardrobeDialog.positive.tap();
+        ClassicReadiness.Request failure=ClassicReadiness.last;
+        failure.fail();
+        check(covered.navigations==0 && covered.attached==0 && covered.errors==0
+                && hidden.current() && covered.wardrobeRequest==null && failure.cancelled,
+                "a covered M122 voice failure reported against the wrong foreground");
+        hidden.source.focus(true);
+        check(covered.errors==0, "a dropped error unexpectedly resurfaced on focus");
+
+        HomeSwitch retired=new HomeSwitch(binding);
+        HomeSwitch.Origin old=retired.openVoice();
+        retired.wardrobeDialog.checkRow(1);
+        retired.wardrobeDialog.positive.tap();
+        ClassicReadiness.Request abandoned=ClassicReadiness.last;
+        abandoned.succeed(binding.switchVoice(exact));
+        retired.closeAppearance(old);
+        old.current=false;
+        old.source.focus(true);
+        check(abandoned.cancelled && retired.attached==0 && retired.navigations==0
+                && old.source.tree.focusListeners.isEmpty() && disk.writes==0,
+                "closing the exact parent did not retire deferred voice ownership");
+        System.out.println("M122 exact Home voice handoff and foreground feedback ownership passed");
     }
 
     static void ownedRolePreparation(long roleScreen) throws IOException {
@@ -553,6 +746,7 @@ final class ClassicRoleChooserProbe {
     public static void main(String[] args) throws IOException {
         unavailableInactiveRecord();
         roleFailureFeedbackOwnership();
+        ownedHomeVoiceHandoff();
         ownedRolePreparation(0L);
         ownedRolePreparation(1000L);
         Context ctx=new Context();

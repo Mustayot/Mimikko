@@ -92,21 +92,25 @@ class ClassicRoleChooserTest(unittest.TestCase):
                 text = re.sub(r"\bRow\b", "ClassicWardrobeEntry.Row", text)
             return "static " + text
 
-        actors = ["ClassicRoleChooser", "ClassicWardrobe", "ClassicWardrobeEntry",
+        actors = ["ClassicRoleChooser", "ClassicVoiceChooser", "ClassicWardrobe", "ClassicWardrobeEntry",
                   "ClassicAppearance", "ClassicVoiceProfile", "ClassicSelectionStore"]
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "ClassicRoleChooserProbe.java"
             home = (SOURCE / "HomeCompanion.java").read_text(encoding="utf-8")
             switch = "\n".join(method(home, f) for f in (
-                "private void openAssistants(", "private void showWardrobeDialog(",
-                "private boolean startSelection(", "private void cancelWardrobe("))
+                "private void openAssistants(", "private boolean openVoices(", "private void showWardrobeDialog(",
+                "private boolean startSelection(", "private void cancelWardrobe(", "public void closeAppearance("))
             marker = "private boolean startSelection(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option,"
             first = home.index(marker)
             later = home.find(marker, first + len(marker))
             if later >= 0:
                 switch += "\n" + method(home[later:], marker)
+            if "private final class VoiceHandoff " in home:
+                switch += "\n" + method(home, "private final class VoiceHandoff ")
+                switch += "\n" + method(home, "private void clearVoiceHandoff(")
             if "private void rolePreparationFailed(" in home:
                 switch += "\n" + method(home, "private void rolePreparationFailed(")
+            switch = re.sub(r"\bRow\b", "ClassicWardrobeEntry.Row", switch)
             program = probe.replace("$OWNERS", "\n".join(map(nested, actors))).replace("$HOME_SWITCH", switch)
             source.write_text(program, encoding="utf-8")
             subprocess.run(["java", str(source)], check=True, timeout=30)

@@ -129,6 +129,36 @@ Language and salutation use source order. The labels 语种, 语音等级 and
 does not reproduce login, vendor rewards, download state or the full
 legacy status display. Voice level does not award progression.
 
+### Ordinary Home voice confirmation and first-frame handoff
+
+**PROVISIONAL M122 / #11.** The [original voice selector](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L472)
+checks one row until explicit OK. The [dialog controller](../../archived/decoded/smali_classes3/def/bga%241.smali#L142)
+dispatches that button and then dismisses with the [parameter default](../../archived/decoded/smali_classes3/def/bgb.smali#L124).
+The [presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java#L372)
+ignores a processing package, offers a separate download prompt when needed,
+or updates the ready selection and refreshes M122. It does not have the
+maintained Home renderer's delayed first-frame transaction.
+
+The maintained Services → My Assistant voice picker still dismisses on OK
+and starts only the already qualified local choice. It does not borrow
+M128's pending selector or recreate a download. An asynchronous success
+now waits for the exact originating M122 window to regain focus before
+allowing the existing held-frame return to Home. Closing that profile or
+timing out retires the pending callback; failure before departure is shown
+only to the still-focused originating picker or profile. A completed load
+cannot close a covered profile, navigate on behalf of a replacement, or
+write the selection. The same live held-frame gate is still needed for
+the actual write. Returning to Home for that gate is an existing local
+adaptation, not the donor's confirmed-choice navigation.
+
+The [focused host probe](../../tests/ci/test_classic_role_chooser.py) runs
+the actual Home and native picker methods with Android-window and worker
+peers. The previous code prematurely closed M122 while it lacked focus.
+The probe covers both focus/dismiss callback orders, timeout, canceled
+parent, a stale attachment error while a newer request is active and
+failure feedback while covered. Installed Android focus/touch, actual
+voice/output, and paired official 2.7.6 are **NOT_RUN**.
+
 The optional source provides a [VoicePackage](../../app/src/main/java/org/mimikko/launcher/companion/ClassicExport.java)
 per independently pinned profile, with an opaque stable ID, display labels
 and a single qualified catalog. The first is the original default and must

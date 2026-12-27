@@ -1,0 +1,278 @@
+import java.util.*;
+
+class NativeShortcutPinProbe {
+    public static void main(String[] args) {
+        Fixture confirmed = new Fixture();
+        confirmed.open();
+        check(confirmed.preview == confirmed.request.item && confirmed.hint.gone
+                && !confirmed.closed && confirmed.actions.isEmpty(), "exact native preview, no pin on open");
+        confirmed.add.press();
+        check(confirmed.closed && confirmed.placement == confirmed.pinned && confirmed.failures == 0
+                && confirmed.actions.equals(Arrays.asList("accept", "resolve-pin", "queue")),
+                "one explicit confirmation uses the exact OS-verified record, not the parcel");
+        confirmed.owner.onPlaceAutomaticallyClick(confirmed.add);
+        check(confirmed.actions.size() == 3, "retired control cannot repeat its action");
+
+        for (String cause : Arrays.asList("wrong action", "missing token", "non-shortcut", "other profile",
+                    "locked", "not Home", "invalid token", "disabled package", "unavailable platform")) {
+            Fixture c = new Fixture();
+            switch (cause) {
+                case "wrong action": c.intent.action = "not-pin"; break;
+                case "missing token": c.apps.offer = null; break;
+                case "non-shortcut": c.request.type = 2; break;
+                case "other profile": c.request.item.user = new UserHandle(11); break;
+                case "locked": c.users.unlocked = false; break;
+                case "not Home": c.home = false; break;
+                case "invalid token": c.request.valid = false; break;
+                case "disabled package": c.apps.enabled = false; break;
+                case "unavailable platform": c.apps.reject = true; break;
+                default: throw new AssertionError(cause);
+            }
+            c.open();
+            check(c.closed && c.preview == null && c.actions.isEmpty(), cause);
+        }
+
+        for (String cause : Arrays.asList("invalid token", "changed ID", "changed profile", "changed package",
+                    "changed label", "removed package", "lost Home", "locked")) {
+            Fixture c = new Fixture();
+            c.open();
+            switch (cause) {
+                case "invalid token": c.request.valid = false; break;
+                case "changed ID": c.request.item = new ShortcutInfo("source.app", "other", "Shortcut"); break;
+                case "changed profile": c.request.item = new ShortcutInfo("source.app", "id", "Shortcut");
+                    c.request.item.user = new UserHandle(10); break;
+                case "changed package": c.request.item = new ShortcutInfo("other.app", "id", "Shortcut"); break;
+                case "changed label": c.request.item = new ShortcutInfo("source.app", "id", "Changed"); break;
+                case "removed package": c.apps.enabled = false; break;
+                case "lost Home": c.home = false; break;
+                case "locked": c.users.unlocked = false; break;
+                default: throw new AssertionError(cause);
+            }
+            c.add.press();
+            check(c.closed && c.failures == 1 && c.actions.isEmpty(), cause + " cannot accept or queue");
+        }
+
+        for (String cause : Arrays.asList("Android refused", "Android unavailable", "missing pinned result",
+                    "wrong pinned result", "ambiguous result", "unconfirmed result", "native queue failed")) {
+            Fixture c = new Fixture();
+            c.open();
+            switch (cause) {
+                case "Android refused": c.request.accepted = false; break;
+                case "Android unavailable": c.request.reject = true; break;
+                case "missing pinned result": c.apps.results = Collections.emptyList(); break;
+                case "wrong pinned result": c.apps.results = Collections.singletonList(
+                        new ShortcutInfo("other.app", "id", "Shortcut")); break;
+                case "ambiguous result": c.apps.results = Arrays.asList(c.pinned, c.pinned); break;
+                case "unconfirmed result": c.pinned.pinned = false; break;
+                case "native queue failed": c.rejectQueue = true; break;
+                default: throw new AssertionError(cause);
+            }
+            c.add.press();
+            check(c.closed && c.failures == 1 && c.placement == null, cause + " cannot report placement");
+            List<String> sequence = cause.startsWith("Android") ? Collections.singletonList("accept")
+                    : cause.startsWith("native") ? Arrays.asList("accept", "resolve-pin", "queue")
+                    : Arrays.asList("accept", "resolve-pin");
+            check(c.actions.equals(sequence), cause + " disposition");
+        }
+
+        Fixture covered = new Fixture();
+        covered.open();
+        covered.add.focused = false;
+        covered.add.press();
+        covered.add.focused = true;
+        covered.owner.onPlaceAutomaticallyClick(new View(covered.window.root));
+        covered.add.attached = false;
+        covered.add.press();
+        covered.add.attached = true;
+        covered.owner.onPause();
+        covered.add.press();
+        check(!covered.closed && covered.actions.isEmpty(), "unfocused, unrelated, detached or paused action");
+        covered.owner.onResume();
+        covered.add.press();
+        check(covered.placement == covered.pinned, "normal focus return can still confirm the same record");
+
+        Fixture canceled = new Fixture();
+        canceled.open();
+        canceled.cancel.press();
+        canceled.add.press();
+        check(canceled.closed && canceled.actions.isEmpty(), "cancel and late click never pin");
+        Fixture replaced = new Fixture();
+        replaced.open();
+        replaced.owner.onNewIntent(new Intent());
+        replaced.add.press();
+        check(replaced.closed && replaced.actions.isEmpty(), "replacement cannot take over the previous preview");
+        System.out.println("M115 exact native pin result, role/profile, focus, Cancel and stale/failed cases PASS");
+    }
+
+    static void check(boolean ok,String what){if(!ok)throw new AssertionError(what);}
+
+    static final class Fixture {
+        static Fixture next;
+        final Window window = new Window();
+        final View add=new View(window.root), cancel=new View(window.root), hint=new View(window.root);
+        final UserManager users = new UserManager();
+        final Intent intent = new Intent();
+        final ShortcutInfo pinned = new ShortcutInfo("source.app","id","Shortcut");
+        final PinItemRequest request = new PinItemRequest(this);
+        final LauncherApps apps = new LauncherApps(this);
+        final List<String> actions = new ArrayList<>();
+        final ClassicShortcutPinActivity owner;
+        boolean closed, home=true, rejectQueue;
+        ShortcutInfo preview, placement;
+        int failures;
+        Fixture(){next=this; owner=new ClassicShortcutPinActivity();}
+        void open(){owner.onCreate(new Bundle()); owner.onResume();}
+    }
+    static class BaseActivity {
+        final Fixture f=Fixture.next;
+        Object mDeviceProfile;
+        protected void onCreate(Bundle state){}
+        protected void onResume(){}
+        protected void onPause(){}
+        protected void onNewIntent(Intent incoming){}
+        Intent getIntent(){return f.intent;}
+        BaseActivity getApplicationContext(){return this;}
+        <T> T getSystemService(Class<T> type){
+            return type.cast(type==UserManager.class ? f.users : f.apps);
+        }
+        void setContentView(int id){check(id==R.layout.add_item_confirmation_activity,"native layout");}
+        @SuppressWarnings("unchecked")
+        <T extends View> T findViewById(int id) {
+            return (T)(id==R.id.shortcut_pin_add ? f.add : id==R.id.shortcut_pin_cancel ? f.cancel
+                    : id==R.id.shortcut_pin_drag_hint ? f.hint : new LivePreviewWidgetCell(f));
+        }
+        Window getWindow(){return f.window;}
+        boolean isFinishing(){return f.closed;}
+        boolean isDestroyed(){return false;}
+        void finish(){f.closed=true;}
+    }
+    static final class Intent {
+        String action=LauncherApps.ACTION_CONFIRM_PIN_SHORTCUT;
+        String getAction(){return action;}
+    }
+    static final class Bundle {}
+    static final class UserManager {boolean unlocked=true; boolean isUserUnlocked(){return unlocked;}}
+    static final class Process {static UserHandle myUserHandle(){return new UserHandle(1);}}
+    static final class HomeChoice {static boolean held(BaseActivity a){return a.f.home;}}
+    record UserHandle(int id) {}
+    static final class ShortcutInfo {
+        final String pkg,id,label;
+        boolean pinned=true;
+        UserHandle user=Process.myUserHandle();
+        ShortcutInfo(String pkg,String id,String label){this.pkg=pkg;this.id=id;this.label=label;}
+        String getPackage(){return pkg;}
+        String getId(){return id;}
+        CharSequence getShortLabel(){return label;}
+        UserHandle getUserHandle(){return user;}
+        boolean isEnabled(){return true;}
+        boolean isPinned(){return pinned;}
+    }
+    static final class LauncherApps {
+        static final String ACTION_CONFIRM_PIN_SHORTCUT="android.content.pm.action.CONFIRM_PIN_SHORTCUT";
+        final Fixture f;
+        PinItemRequest offer;
+        List<ShortcutInfo> results;
+        boolean enabled=true,reject;
+        LauncherApps(Fixture f){this.f=f;offer=f.request;results=Collections.singletonList(f.pinned);}
+        PinItemRequest getPinItemRequest(Intent intent){if(reject)throw new IllegalStateException();return offer;}
+        boolean isPackageEnabled(String name,UserHandle user){return enabled;}
+        List<ShortcutInfo> getShortcuts(ShortcutQuery q,UserHandle user){
+            check("source.app".equals(q.pkg) && Collections.singletonList("id").equals(q.ids)
+                    && q.flags==ShortcutQuery.FLAG_MATCH_PINNED && Process.myUserHandle().equals(user),
+                    "query only the exact launcher-owned pin");
+            f.actions.add("resolve-pin");
+            return results;
+        }
+    }
+    static final class ShortcutQuery {
+        static final int FLAG_MATCH_PINNED=2;
+        String pkg; List<String> ids; int flags;
+        ShortcutQuery setPackage(String v){pkg=v;return this;}
+        ShortcutQuery setShortcutIds(List<String> v){ids=v;return this;}
+        ShortcutQuery setQueryFlags(int v){flags=v;return this;}
+    }
+    static final class PinItemRequest {
+        static final int REQUEST_TYPE_SHORTCUT=1;
+        final Fixture f;
+        ShortcutInfo item=new ShortcutInfo("source.app","id","Shortcut");
+        boolean valid=true,accepted=true,reject;
+        int type=REQUEST_TYPE_SHORTCUT;
+        PinItemRequest(Fixture f){this.f=f;}
+        int getRequestType(){return type;}
+        boolean isValid(){return valid;}
+        ShortcutInfo getShortcutInfo(){return item;}
+        boolean accept(){
+            f.actions.add("accept");
+            if(reject)throw new SecurityException();
+            valid=false;
+            return accepted;
+        }
+    }
+    static final class Window {
+        final View root=new View(null);
+        View getDecorView(){return root;}
+    }
+    static class View {
+        static final int GONE=8;
+        final View root;
+        java.util.function.Consumer<View> listener;
+        boolean focused=true,attached=true,enabled=true,gone;
+        View(View root){this.root=root;}
+        View getRootView(){return root;}
+        boolean hasWindowFocus(){return focused;}
+        boolean isAttachedToWindow(){return attached;}
+        boolean isShown(){return !gone;}
+        boolean isEnabled(){return enabled;}
+        void setEnabled(boolean yes){enabled=yes;}
+        void setVisibility(int value){gone=value==GONE;}
+        void setOnClickListener(java.util.function.Consumer<View> cb){listener=cb;}
+        void setFilterTouchesWhenObscured(boolean yes){check(yes,"native obscure touch filter");}
+        void press(){listener.accept(this);}
+    }
+    static final class PinShortcutRequestActivityInfo {
+        final ShortcutInfo exact;
+        PinShortcutRequestActivityInfo(PinItemRequest request,BaseActivity activity){exact=request.item;}
+    }
+    static final class WidgetItem {
+        final ShortcutInfo info;
+        WidgetItem(PinShortcutRequestActivityInfo item){info=item.exact;}
+    }
+    static final class LivePreviewWidgetCell extends View {
+        final Fixture f;
+        LivePreviewWidgetCell(Fixture f){super(f.window.root);this.f=f;}
+        void applyFromCellItem(WidgetItem item,Object cache){f.preview=item.info;}
+        void ensurePreview(){}
+    }
+    static final class LauncherAppState {
+        static LauncherAppState getInstance(BaseActivity a){return new LauncherAppState();}
+        LauncherAppState getInvariantDeviceProfile(){return this;}
+        Object getDeviceProfile(BaseActivity context){return this;}
+        Object getWidgetCache(){return this;}
+    }
+    static final class ShortcutInfoCompat {
+        final ShortcutInfo exact;
+        ShortcutInfoCompat(ShortcutInfo exact){this.exact=exact;}
+    }
+    static final class InstallShortcutReceiver {
+        static void queueConfirmedShortcut(ShortcutInfoCompat info,BaseActivity a){
+            a.f.actions.add("queue");
+            if(a.f.rejectQueue)throw new IllegalStateException();
+            a.f.placement=info.exact;
+        }
+    }
+    static final class TextUtils {
+        static boolean isEmpty(CharSequence s){return s==null||s.length()==0;}
+        static boolean equals(CharSequence a,CharSequence b){return Objects.equals(a,b);}
+    }
+    static final class Toast {
+        static final int LENGTH_SHORT=0;
+        static Toast makeText(BaseActivity a,int res,int duration){
+            check(res==R.string.shortcut_pin_failed,"failure only");
+            a.f.failures++;
+            return new Toast();
+        }
+        void show(){}
+    }
+    static class R { $R_FIELDS }
+    $OWNER
+}

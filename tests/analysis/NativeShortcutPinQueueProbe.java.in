@@ -1,0 +1,443 @@
+import java.net.URISyntaxException;
+import java.util.*;
+import org.json.*;
+
+class NativeShortcutPinQueueProbe {
+    static final String PACKAGE = "fixture.app", ID = "entry";
+    static final UserHandle HERE = new UserHandle(0), OTHER = new UserHandle(10);
+    static final String QUEUE = "apps_to_install";
+
+    public static void main(String[] args) throws Exception {
+        for (String mode : args) {
+            if (mode.equals("legacy")) {
+                legacy();
+                continue;
+            }
+            Context context = new Context();
+            context.apps.items = List.of(pin(HERE, true, true));
+            InstallShortcutReceiver.enableInstallQueue(InstallShortcutReceiver.FLAG_ACTIVITY_PAUSED);
+            offerConfirmed(context, context.apps.items.get(0));
+            check(context.model.provider == null && context.prefs.encoded.size() == 1,
+                    "pause must persist one item without a scheduled model write");
+            Set<String> persisted = Set.copyOf(context.prefs.encoded);
+            for (String encoded : persisted) {
+                JSONObject data = new JSONObject(encoded);
+                check(data.getBoolean("isDeepShortcut") && data.getLong("userHandle") == 0,
+                        "native deep shortcut identity and profile survived serialization");
+                if (mode.equals("valid")) {
+                    check(data.length() == 4 && data.getBoolean("isConfirmedPin"),
+                            "only origin metadata is added; no request or payload is saved");
+                }
+            }
+
+            // New Context, preferences and model consume only the serialized pending record.
+            Context resumed = new Context();
+            resumed.prefs.encoded = persisted;
+            resumed.apps.items = List.of(pin(HERE, true, true));
+            switch (mode) {
+                case "disabled": resumed.apps.items = List.of(pin(HERE, false, true)); break;
+                case "dynamic": resumed.apps.items = List.of(pin(HERE, true, false)); break;
+                case "false-pinned-result":
+                    resumed.apps.forceResult = true;
+                    resumed.apps.items = List.of(pin(HERE, true, false));
+                    break;
+                case "wrong-persisted-profile": changeReceipt(resumed, "userHandle", OTHER.id); break;
+                case "missing-persisted-profile": changeReceipt(resumed, "userHandle", null); break;
+                case "unknown-persisted-profile": changeReceipt(resumed, "userHandle", 99); break;
+                case "malformed-origin": changeReceipt(resumed, "isConfirmedPin", "true"); break;
+                case "conflicting-origin": changeReceipt(resumed, "isAppShortcut", true); break;
+                case "wrong-profile": resumed.apps.items = List.of(pin(OTHER, true, true)); break;
+                case "wrong-package": resumed.apps.items = List.of(
+                        new PlatformShortcut("different.app", ID, HERE, true, true)); break;
+                case "wrong-id": resumed.apps.items = List.of(
+                        new PlatformShortcut(PACKAGE, "other", HERE, true, true)); break;
+                case "ambiguous": resumed.apps.items = List.of(pin(HERE, true, true), pin(HERE, true, true)); break;
+                case "denied": resumed.apps.denied = true; break;
+                case "locked": resumed.users.unlocked = false; break;
+                case "no-host": resumed.apps.host = false; break;
+                case "package": resumed.apps.enabled = false; break;
+                case "late-disabled": case "late-dynamic": case "before-write": case "valid": break;
+                default: throw new AssertionError(mode);
+            }
+            InstallShortcutReceiver.disableAndFlushInstallQueue(
+                    InstallShortcutReceiver.FLAG_ACTIVITY_PAUSED, resumed);
+            check(resumed.prefs.encoded.isEmpty(), "consumed record is retired");
+            if (mode.equals("late-disabled")) resumed.apps.items = List.of(pin(HERE, false, true));
+            if (mode.equals("late-dynamic")) resumed.apps.items = List.of(pin(HERE, true, false));
+            List<Pair<ItemInfo, Object>> items = resumed.model.provider == null
+                    ? List.of() : resumed.model.provider.get();
+            if (mode.equals("valid") || mode.equals("before-write")) {
+                check(items.size() == 1 && items.get(0).first.getIntent().getPackage().equals(PACKAGE)
+                        && items.get(0).first.getIntent().getStringExtra("shortcut_id").equals(ID)
+                        && items.get(0).first.user.equals(HERE), "enabled pinned record reaches native model");
+                ItemInfo item = items.get(0).first;
+                if (mode.equals("before-write")) {
+                    resumed.apps.items = List.of(pin(HERE, true, false));
+                    check(!mayPlace(resumed, item), "removed after icon bind must not reach placement");
+                } else {
+                    check(mayPlace(resumed, item), "exact live pin remains placeable");
+                }
+                // A publication can race platform/package changes. Never issue a second pin.
+                resumed.apps.items = List.of(pin(HERE, true, false));
+                BgDataModel model = new BgDataModel();
+                model.addItem(resumed, item, true);
+                check(model.workspaceItems.size() == 1 && model.pinnedShortcutCounts.size() == 1
+                        && resumed.apps.repins == 0, "confirmed row still counts but cannot re-pin");
+            } else {
+                check(items.isEmpty(), mode + " confirmed item emitted a stale Workspace row");
+            }
+            System.out.println("PASS " + mode);
+        }
+    }
+
+    static void changeReceipt(Context context, String key, Object value) {
+        JSONObject receipt = new JSONObject(context.prefs.encoded.iterator().next());
+        receipt.put(key, value);
+        context.prefs.encoded = Set.of(receipt.toString());
+    }
+
+    static void legacy() throws Exception {
+        Context context = new Context();
+        context.apps.items = List.of(pin(HERE, true, false)); // Ordinary dynamic shortcut.
+        InstallShortcutReceiver.enableInstallQueue(InstallShortcutReceiver.FLAG_ACTIVITY_PAUSED);
+        InstallShortcutReceiver.queueShortcut(new ShortcutInfoCompat(context.apps.items.get(0)), context);
+        InstallShortcutReceiver.queueActivityInfo(new LauncherActivityInfo(HERE), context);
+        InstallShortcutReceiver.queueWidget(new AppWidgetProviderInfo(HERE), 4, context);
+        Intent legacy = new Intent("legacy-action").setPackage(PACKAGE);
+        context.prefs.encoded.add(new JSONObject().put("intent.launch", legacy.toUri(0))
+                .put("name", "Existing legacy shortcut").toString());
+        check(context.prefs.encoded.size() == 4, "four independent native/legacy records");
+        for (String encoded : context.prefs.encoded) {
+            JSONObject data = new JSONObject(encoded);
+            if (data.optBoolean("isDeepShortcut"))
+                check(data.length() == 3, "ordinary deep queue retains the historical JSON shape");
+        }
+        InstallShortcutReceiver.disableAndFlushInstallQueue(
+                InstallShortcutReceiver.FLAG_ACTIVITY_PAUSED, context);
+        List<Pair<ItemInfo, Object>> items = context.model.provider.get();
+        check(items.size() == 4, "ordinary dynamic, app, widget and persisted old legacy all remain");
+        ItemInfo ordinary = items.stream().map(p -> p.first)
+                .filter(item -> item.itemType == 6).findFirst().orElseThrow();
+        BgDataModel model = new BgDataModel();
+        model.addItem(context, ordinary, true);
+        check(context.apps.repins == 1, "ordinary native pin behavior is unchanged");
+        System.out.println("PASS legacy");
+    }
+
+    static void offerConfirmed(Context context, PlatformShortcut info) {
+        // The exact Activity entry name is selected in Python; no platform token is fabricated.
+        InstallShortcutReceiver.$QUEUE_METHOD(new ShortcutInfoCompat(info), context);
+    }
+
+    static PlatformShortcut pin(UserHandle user, boolean enabled, boolean pinned) {
+        return new PlatformShortcut(PACKAGE, ID, user, enabled, pinned);
+    }
+
+    static void check(boolean ok, String detail) { if (!ok) throw new AssertionError(detail); }
+
+    // Retain Android's covariant JSONStringer API on the standard host JSON implementation.
+    static class JSONStringer {
+        private final org.json.JSONStringer json = new org.json.JSONStringer();
+        JSONStringer object() { json.object(); return this; }
+        JSONStringer key(String name) { json.key(name); return this; }
+        JSONStringer value(Object value) { json.value(value); return this; }
+        JSONStringer endObject() { json.endObject(); return this; }
+        public String toString() { return json.toString(); }
+    }
+    static class BroadcastReceiver {}
+    static class Context {
+        final SharedPreferences prefs = new SharedPreferences();
+        final LauncherModel model = new LauncherModel();
+        final LauncherApps apps = new LauncherApps();
+        final UserManager users = new UserManager();
+        Context getApplicationContext() { return this; }
+        PackageManager getPackageManager() { return new PackageManager(); }
+        <T> T getSystemService(Class<T> type) {
+            return type.cast(type == LauncherApps.class ? apps : users);
+        }
+    }
+    static class SharedPreferences {
+        Set<String> encoded = new HashSet<>();
+        Set<String> getStringSet(String key, Set<String> fallback) {
+            check(QUEUE.equals(key), "native queue pref key");
+            return encoded;
+        }
+        SharedPreferences edit() { return this; }
+        SharedPreferences putStringSet(String key, Set<String> value) {
+            check(QUEUE.equals(key), "native queue pref key");
+            encoded = new HashSet<>(value);
+            return this;
+        }
+        void apply() {}
+    }
+    record UserHandle(int id) {}
+    static class Process { static UserHandle myUserHandle() { return HERE; } }
+    static class UserManager { boolean unlocked = true; boolean isUserUnlocked() { return unlocked; } }
+    record ComponentName(String packageName, String className) {
+        String getPackageName() { return packageName; }
+        String getClassName() { return className; }
+    }
+    interface Parcelable {}
+    static class Bitmap implements Parcelable {}
+    static class BitmapFactory { static Bitmap decodeByteArray(byte[] data, int off, int len) { return new Bitmap(); } }
+    static class Base64 {
+        static final int DEFAULT = 0;
+        static String encodeToString(byte[] data, int off, int len, int options) {
+            return java.util.Base64.getEncoder().encodeToString(Arrays.copyOfRange(data, off, off+len));
+        }
+        static byte[] decode(String text, int options) { return java.util.Base64.getDecoder().decode(text); }
+    }
+    static class Intent implements Parcelable {
+        static final String ACTION_VIEW = "view", ACTION_MAIN = "main", CATEGORY_LAUNCHER = "launcher";
+        static final String EXTRA_SHORTCUT_INTENT = "intent", EXTRA_SHORTCUT_NAME = "name",
+                EXTRA_SHORTCUT_ICON = "icon", EXTRA_SHORTCUT_ICON_RESOURCE = "resource";
+        static final int FLAG_ACTIVITY_NEW_TASK = 1, FLAG_ACTIVITY_RESET_TASK_IF_NEEDED = 2;
+        static class ShortcutIconResource implements Parcelable { String packageName, resourceName; }
+        String pkg, action;
+        ComponentName component;
+        final Map<String,Object> extras = new HashMap<>();
+        Intent() {}
+        Intent(String action) { this.action = action; }
+        Intent setAction(String value) { action = value; return this; }
+        Intent setPackage(String value) { pkg = value; return this; }
+        Intent setComponent(ComponentName value) { component = value; return this; }
+        Intent addFlags(int flags) { return this; }
+        Intent putExtra(String key, Object value) { extras.put(key, value); return this; }
+        ComponentName getComponent() { return component; }
+        String getPackage() { return pkg; }
+        String getAction() { return action; }
+        Set<String> getCategories() { return Set.of(); }
+        String getStringExtra(String key) { return (String) extras.get(key); }
+        int getIntExtra(String key, int fallback) { return (int) extras.getOrDefault(key, fallback); }
+        @SuppressWarnings("unchecked")
+        <T extends Parcelable> T getParcelableExtra(String key) { return (T) extras.get(key); }
+        String toUri(int flags) {
+            JSONObject json = new JSONObject().put("p", pkg).put("a", action).put("values", new JSONObject(extras));
+            if (component != null) json.put("cp", component.packageName).put("cc", component.className);
+            return json.toString();
+        }
+        static Intent parseUri(String text, int flags) throws URISyntaxException {
+            JSONObject json = new JSONObject(text);
+            Intent intent = new Intent(json.optString("a", null)).setPackage(json.optString("p", null));
+            if (json.has("cp")) intent.setComponent(new ComponentName(json.getString("cp"), json.getString("cc")));
+            intent.extras.putAll(json.getJSONObject("values").toMap());
+            return intent;
+        }
+    }
+    static class PackageManager {
+        static class NameNotFoundException extends Exception {}
+        ActivityInfo getActivityInfo(ComponentName component, int flags) throws NameNotFoundException {
+            throw new NameNotFoundException();
+        }
+    }
+    static class ActivityInfo { CharSequence loadLabel(PackageManager pm) { return "activity"; } }
+    record LauncherActivityInfo(UserHandle user) {
+        UserHandle getUser() { return user; }
+        CharSequence getLabel() { return "App"; }
+    }
+    static class AppWidgetProviderInfo {
+        final UserHandle user;
+        final ComponentName provider = new ComponentName(PACKAGE, "Widget");
+        final String label = "Widget";
+        AppWidgetProviderInfo(UserHandle user) { this.user = user; }
+        UserHandle getProfile() { return user; }
+    }
+    static class AppWidgetManager {
+        static final String EXTRA_APPWIDGET_ID = "widgetId";
+        static AppWidgetManager getInstance(Context ctx) { return new AppWidgetManager(); }
+        AppWidgetProviderInfo getAppWidgetInfo(int id) { return id == 4 ? new AppWidgetProviderInfo(HERE) : null; }
+    }
+    static class LauncherAppWidgetProviderInfo extends AppWidgetProviderInfo {
+        LauncherAppWidgetProviderInfo(UserHandle user) { super(user); }
+        int minSpanX = 1, minSpanY = 1, spanX = 2, spanY = 2;
+        static LauncherAppWidgetProviderInfo fromProviderInfo(Context ctx, AppWidgetProviderInfo info) {
+            return new LauncherAppWidgetProviderInfo(info.user);
+        }
+    }
+    static class LauncherAppsCompat {
+        final Context context;
+        static LauncherAppsCompat getInstance(Context ctx) { return new LauncherAppsCompat(ctx); }
+        LauncherAppsCompat(Context ctx) { context = ctx; }
+        boolean isPackageEnabledForProfile(String name, UserHandle user) { return context.apps.isPackageEnabled(name, user); }
+        LauncherActivityInfo resolveActivity(Intent intent, UserHandle user) { return new LauncherActivityInfo(user); }
+    }
+    static class UserManagerCompat {
+        static UserManagerCompat getInstance(Context ctx) { return new UserManagerCompat(); }
+        long getSerialNumberForUser(UserHandle user) { return user.id; }
+        UserHandle getUserForSerialNumber(long id) { return id == 0 ? HERE : id == 10 ? OTHER : null; }
+        CharSequence getBadgedLabelForUser(CharSequence title, UserHandle user) { return title; }
+    }
+    record PlatformShortcut(String pkg, String id, UserHandle user, boolean enabled, boolean pinned) {
+        String getPackage() { return pkg; }
+        String getId() { return id; }
+        UserHandle getUserHandle() { return user; }
+        boolean isEnabled() { return enabled; }
+        boolean isPinned() { return pinned; }
+        CharSequence getShortLabel() { return "Application shortcut"; }
+    }
+    static class LauncherApps {
+        static class ShortcutQuery {
+            static final int FLAG_MATCH_DYNAMIC = 1, FLAG_MATCH_PINNED = 2, FLAG_MATCH_MANIFEST = 8;
+            String pkg;
+            List<String> ids;
+            int flags;
+            ShortcutQuery setPackage(String value) { pkg = value; return this; }
+            ShortcutQuery setActivity(ComponentName activity) { return this; }
+            ShortcutQuery setShortcutIds(List<String> value) { ids = value; return this; }
+            ShortcutQuery setQueryFlags(int value) { flags = value; return this; }
+        }
+        List<PlatformShortcut> items = List.of();
+        boolean enabled = true, host = true, denied, forceResult;
+        int repins;
+        boolean isPackageEnabled(String pkg, UserHandle user) { return enabled; }
+        boolean hasShortcutHostPermission() { return host; }
+        List<PlatformShortcut> getShortcuts(ShortcutQuery query, UserHandle user) {
+            check(PACKAGE.equals(query.pkg) && (query.ids == null || query.ids.equals(List.of(ID)))
+                    && HERE.equals(user), "query exact source key in current user");
+            if (denied) throw new SecurityException("visibility changed");
+            return items.stream().filter(s -> forceResult || s.pinned
+                    || (query.flags & ShortcutQuery.FLAG_MATCH_DYNAMIC) != 0).toList();
+        }
+        void pinShortcuts(String pkg, List<String> ids, UserHandle user) { repins++; }
+    }
+    static class ShortcutInfoCompat {
+        static final String EXTRA_SHORTCUT_ID = "shortcut_id";
+        final PlatformShortcut info;
+        ShortcutInfoCompat(PlatformShortcut info) { this.info = info; }
+        String getId() { return info.id; }
+        String getPackage() { return info.pkg; }
+        boolean isPinned() { return info.pinned; }
+        boolean isEnabled() { return info.enabled; }
+        CharSequence getShortLabel() { return info.getShortLabel(); }
+        UserHandle getUserHandle() { return info.user; }
+        Intent makeIntent() { return new Intent(Intent.ACTION_MAIN).setPackage(info.pkg).putExtra(EXTRA_SHORTCUT_ID, info.id); }
+    }
+    record ShortcutKey(ComponentName componentName, UserHandle user) {
+        String getId() { return componentName.className; }
+        static ShortcutKey fromIntent(Intent intent, UserHandle user) {
+            return new ShortcutKey(new ComponentName(intent.pkg, intent.getStringExtra("shortcut_id")), user);
+        }
+        static ShortcutKey fromItemInfo(ItemInfo item) { return fromIntent(item.getIntent(), item.user); }
+    }
+    static class DeepShortcutManager {
+        static final String TAG = "native shortcut manager";
+        static final int FLAG_GET_ALL = $ALL_FLAGS;
+        final LauncherApps mLauncherApps;
+        boolean mWasLastCallSuccess;
+        DeepShortcutManager(Context ctx) { mLauncherApps = ctx.apps; }
+        static DeepShortcutManager getInstance(Context ctx) { return new DeepShortcutManager(ctx); }
+        $DEEP_METHODS
+    }
+    static class LauncherModel {
+        Provider<List<Pair<ItemInfo, Object>>> provider;
+        Object getCallback() { return this; }
+        void addAndBindAddedWorkspaceItems(Provider<List<Pair<ItemInfo, Object>>> value) { provider = value; }
+        static Looper getWorkerLooper() { return Looper.WORKER; }
+        void updateAndBindShortcutInfo(Provider<ShortcutInfo> callback) { callback.get(); }
+    }
+    abstract static class Provider<T> { public abstract T get(); }
+    record Pair<A,B>(A first, B second) {
+        static <T,U> Pair<T,U> create(T t, U u) { return new Pair<>(t,u); }
+    }
+    static class LauncherAppState {
+        final Context context;
+        LauncherAppState(Context value) { context = value; }
+        static LauncherAppState getInstance(Context ctx) { return new LauncherAppState(ctx); }
+        static InvariantDeviceProfile getIDP(Context ctx) { return new InvariantDeviceProfile(); }
+        Context getContext() { return context; }
+        LauncherModel getModel() { return context.model; }
+        IconCache getIconCache() { return new IconCache(); }
+    }
+    static class InvariantDeviceProfile { int numColumns = 4, numRows = 4; }
+    static class IconCache {
+        Bitmap getDefaultIcon(UserHandle user) { return new Bitmap(); }
+        void getTitleAndIcon(ShortcutInfo info, LauncherActivityInfo activity, boolean lowRes) {}
+    }
+    static class LauncherIcons {
+        static Bitmap createShortcutIcon(ShortcutInfoCompat info, Context ctx) { return new Bitmap(); }
+        static Bitmap createIconBitmap(Object icon, Context ctx) { return new Bitmap(); }
+    }
+    static class Looper {
+        static final Looper WORKER = new Looper();
+        static Looper myLooper() { return WORKER; }
+    }
+    static class ItemInfo {
+        long id = 1, container = -100;
+        int itemType;
+        UserHandle user;
+        Intent getIntent() { return null; }
+    }
+    static class ShortcutInfo extends ItemInfo {
+        Intent intent;
+        Bitmap iconBitmap;
+        Intent.ShortcutIconResource iconResource;
+        CharSequence title, contentDescription;
+        ShortcutInfo() { itemType = 1; }
+        ShortcutInfo(ShortcutInfoCompat info, Context ctx) {
+            itemType = 6;
+            user = info.getUserHandle();
+            intent = info.makeIntent();
+        }
+        @Override Intent getIntent() { return intent; }
+    }
+    static class AppInfo {
+        UserHandle user;
+        String title;
+        Bitmap iconBitmap;
+        AppInfo(Context ctx, LauncherActivityInfo info, UserHandle user) { this.user = user; }
+        static Intent makeLaunchIntent(LauncherActivityInfo info) { return new Intent(Intent.ACTION_MAIN).setPackage(PACKAGE); }
+        ShortcutInfo makeShortcut() { ShortcutInfo info = new ShortcutInfo(); info.user = user; return info; }
+    }
+    static class LauncherAppWidgetInfo extends ItemInfo {
+        int minSpanX, minSpanY, spanX, spanY;
+        LauncherAppWidgetInfo(int id, ComponentName name) { itemType = 4; }
+    }
+    static class FolderInfo extends ItemInfo { void add(ShortcutInfo item, boolean animate) {} }
+    static class MutableInt { int value; MutableInt(int value) { this.value = value; } }
+    static class LauncherSettings {
+        static class Favorites {
+            static final int ITEM_TYPE_APPLICATION = 0, ITEM_TYPE_SHORTCUT = 1, ITEM_TYPE_FOLDER = 2,
+                    ITEM_TYPE_APPWIDGET = 4, ITEM_TYPE_CUSTOM_APPWIDGET = 5, ITEM_TYPE_DEEP_SHORTCUT = 6,
+                    CONTAINER_DESKTOP = -100, CONTAINER_HOTSEAT = -101;
+        }
+    }
+    static class BgDataModel {
+        static final String TAG = "model";
+        final Map<Long, ItemInfo> itemsIdMap = new HashMap<>();
+        final Map<Long, FolderInfo> folders = new HashMap<>();
+        final Map<ShortcutKey, MutableInt> pinnedShortcutCounts = new HashMap<>();
+        final List<ItemInfo> workspaceItems = new ArrayList<>();
+        final List<LauncherAppWidgetInfo> appWidgets = new ArrayList<>();
+        FolderInfo findOrMakeFolder(long id) { return folders.computeIfAbsent(id, k -> new FolderInfo()); }
+        $ADD_ITEM
+    }
+    static class Utilities {
+        static final boolean ATLEAST_NOUGAT_MR1 = true;
+        static SharedPreferences getPrefs(Context ctx) { return ctx.prefs; }
+        static boolean isEmpty(Collection<?> c) { return c == null || c.isEmpty(); }
+        static CharSequence trim(CharSequence s) { return s; }
+        static byte[] flattenBitmap(Bitmap bmp) { return new byte[0]; }
+        static boolean isLauncherAppTarget(Intent intent) { return false; }
+    }
+    static class PackageManagerHelper {
+        PackageManagerHelper(Context ctx) {}
+        boolean hasPermissionForActivity(Intent intent, String pkg) { return true; }
+    }
+    static class TextUtils { static boolean isEmpty(CharSequence s) { return s == null || s.length() == 0; } }
+    static class Preconditions { static void assertNonUiThread() {} }
+    @interface Thunk {}
+    @interface TargetApi { int value(); }
+    static class Log {
+        static void d(String tag, String message) {}
+        static void e(String tag, String message) {}
+        static void e(String tag, String message, Throwable t) {}
+        static void w(String tag, String message, Throwable t) {}
+    }
+
+    static boolean mayPlace(Context context, ItemInfo item) {
+        $FINAL_MODEL_FENCE
+        return true;
+    }
+    $CONFIRMED_PIN
+    $RECEIVER
+}

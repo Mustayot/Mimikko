@@ -272,8 +272,9 @@ final class ClassicPerformer implements ClassicSession.Backend {
                     LocalTime now = localTime.get();
                     String name = timing.idleAction(now, clock.now());
                     if (!submit(name, now, false, VoiceSource.REGULAR) && canDispatch()) {
+                        // L3 filters a missing idle before it reaches the model. Its live
+                        // body and mouth queues keep their own motion deadlines.
                         reconcileContinuingVoice();
-                        surface.idle();
                     }
                 } catch (RuntimeException failure) {
                     session.release();

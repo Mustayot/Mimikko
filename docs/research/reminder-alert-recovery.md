@@ -49,6 +49,33 @@ Back remains neutral. Roster/list inspection never arms a timeout. Rotation,
 system-dialog dismissal, lock-screen behavior and offscreen timing do not claim
 reference parity. No new receiver, network access or alarm permission.
 
+### Clear and Delay return to the owning alert window
+
+**PROVISIONAL M222.** The [original Activity](../../reference/source/com/mimikko/schedule/activity/AlarmScreenActivity.java)
+binds its own Clear and Delay controls. Its click handler calls awE or awF,
+which sends the corresponding action and finishes that Activity.
+The maintained journey stays in the existing private Planner. A queued
+button event may act only from the exact attached, shown and focused
+control of the current alert. Back from that same window is neutral.
+The existing unanswered-notification timeout additionally verifies live
+window focus before consuming its one attempt; its 120-second interval,
+focus-reset policy and notification-only scope are unchanged.
+
+An accepted action still commits the exact journal occurrence once.
+If M222 loses focus or pauses before the result arrives, it keeps that
+result without closing the covered screen, issuing feedback or loading a
+different generation. It presents the result only when that same screen
+is both resumed and focused, in either callback order. Back or destruction
+retires presentation, not an already accepted journal transaction; a new
+screen re-reads the journal independently. No notification action, signal,
+privilege, manifest, storage contract or scheduling rule is added.
+
+[Host controls](../../tests/ci/test_planner_alarm_journey.py) reproduce stale
+Clear/Delay/Back and a late successful Snooze in a covered window. They
+also cover the current owner's return, blocked delay, detached controls,
+and loss of focus before a queued timeout. Android event delivery and
+official 2.7.6 remain **NOT_RUN**.
+
 ## Checks and limits
 
 [verified, focused host] The notification/roster alert journey passed 84 controls using the real notification builder, origin predicate, alert screen and journal command with synthetic Android/time/storage. Disabling only the timeout fails the unanswered-notification assertion. Actual Android timing/delivery and paired official 2.7.6 remain NOT_RUN.

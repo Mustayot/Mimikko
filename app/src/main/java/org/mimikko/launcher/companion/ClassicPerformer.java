@@ -311,9 +311,9 @@ final class ClassicPerformer implements ClassicSession.Backend {
         int policy = source.ordinal();
         long allowed = voicePolicy[policy];
         Speech speech = audible ? new Speech(order.voice, start, order.duration, source) : null;
-        // A Home app launch can immediately cover this window. Keep its existing short
-        // audio opportunity; no new right to play after the focus lease has ended.
-        boolean immediate = source == VoiceSource.APP_LAUNCH;
+        // Give only an audible app launch its existing pre-cover speech opportunity.
+        // A silent launch affects continuing speech only after its own successful draw.
+        boolean immediate = source == VoiceSource.APP_LAUNCH && speech != null;
         if (!surface.queueOrder(order, start, live -> {
             if (!immediate) heard(number, owner, live, speech, policy, allowed);
         })) {
@@ -323,9 +323,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
         pendingDrawOrder = immediate ? 0 : number;
         cancelIdle();
         idleDue = false;
-        // L3's forced path requests audio only when the order needs sound. A silent
-        // launch must not invalidate an earlier draw whose audio receipt is still queued.
-        if (immediate && speech != null) heard(number, owner, owner.lease(), speech, policy, allowed);
+        if (immediate) heard(number, owner, owner.lease(), speech, policy, allowed);
     }
 
     private void heard(long number, Presentation owner, BooleanSupplier window,

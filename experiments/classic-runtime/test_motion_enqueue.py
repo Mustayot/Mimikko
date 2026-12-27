@@ -775,7 +775,8 @@ public final class Probe {
         java.util.concurrent.ExecutorService graphics = java.util.concurrent.Executors.newSingleThreadExecutor();
         try {
             for (String mode : Arrays.asList("silent", "voiced", "expired", "retired",
-                    "denied", "muted-app", "muted-line", "before-draw")) {
+                    "denied", "muted-app", "muted-line", "before-draw", "late-silent",
+                    "failed-silent", "failed-replacement")) {
                 TextureRun run = wholeOrderTexture();
                 run.delayUi = true;
                 Thread uiOwner = Thread.currentThread();
@@ -822,26 +823,68 @@ public final class Probe {
                     run.performer.voicePolicyChanged();
                 }
                 run.drainUi();
+                boolean quietReplacement = Arrays.asList("silent", "muted-app", "late-silent",
+                        "failed-silent", "failed-replacement").contains(mode);
                 String expected = mode.equals("voiced") ? "forced"
-                        : mode.equals("silent") || mode.equals("denied") || mode.equals("muted-app") ? "speech" : null;
+                        : quietReplacement || mode.equals("denied") ? "speech" : null;
                 if (mode.equals("silent")) System.out.println("SWAPPED_B_THEN_SILENT_APP auditions="
                         + run.audible.size() + " mouth=" + run.engine.model.get("mouth"));
                 check(run.audible.equals(expected == null ? Collections.emptyList() : Collections.singletonList(expected)),
                         mode + " app launch changed the already-swapped ordinary voice receipt: " + run.audible);
-                if (mode.equals("silent") || mode.equals("voiced") || mode.equals("before-draw")) {
+                if (quietReplacement || mode.equals("voiced") || mode.equals("before-draw")) {
+                    boolean failC = mode.equals("failed-silent");
+                    boolean lateC = mode.equals("late-silent");
+                    run.loseSwap = failC;
+                    run.orderClock.time = 1340;
                     run.draw(1340);
-                    run.drainUi();
+                    if (!lateC) run.drainUi();
                     near(run.engine.model.get("body"), .2f, "forced body missed its original epoch");
-                    near(run.engine.model.get("mouth"), mode.equals("silent") ? .525f : mode.equals("voiced") ? .25f : 0f,
-                            "forced launch replaced or revived the wrong mouth");
+                    float cMouth = (mode.equals("voiced") || mode.equals("muted-app")) ? .25f
+                            : mode.equals("before-draw") ? 0f : .525f;
+                    near(run.engine.model.get("mouth"), cMouth, "forced launch replaced or revived the wrong mouth");
                     check(run.audible.size() == (expected == null ? 0 : 1),
                             "a later forced draw played the wrong audio or replayed its own speech");
+                    if (failC) check(run.errors == 1, "C did not actually fail its swap");
+                    if (lateC) check(run.ui.size() >= 2 && run.target.lease().getAsBoolean(),
+                            "actual C receipt was not queued before retiring its EGL window");
+                    if (quietReplacement || mode.equals("voiced")) {
+                        ClassicPerformer.Presentation presentation = run.target;
+                        BooleanSupplier oldLease = presentation.lease();
+                        Probe oldRenderer = run.engine;
+                        if (mode.equals("failed-replacement")) {
+                            run.loseSwap = true;
+                            run.orderClock.time = 1360;
+                            run.open(1360, false);
+                            run.onNative.accept(run::flush);
+                            run.drainUi();
+                            check(run.errors == 1 && run.audible.equals(Collections.singletonList("speech")),
+                                    "failed replacement published another audible B");
+                        }
+                        run.orderClock.time = 1380;
+                        run.open(1380, false);
+                        run.onNative.accept(run::flush);
+                        run.drainUi();
+                        check(run.target == presentation && run.engine != oldRenderer
+                                && !oldLease.getAsBoolean() && presentation.lease().getAsBoolean(),
+                                "the replacement was not a different window of the same live presentation");
+                        float mouth = mode.equals("voiced") || mode.equals("muted-app") ? .35f : .625f;
+                        near(run.engine.model.get("mouth"), mouth,
+                                "replacement discarded the actually shown mouth or its timeline");
+                        if (mode.equals("silent")) System.out.println("SILENT_FORCE_DRAWN_THEN_REPLACE auditions="
+                                + run.audible + " mouth=" + run.engine.model.get("mouth"));
+                        // A genuinely audible C remains the sole current line and
+                        // may re-seek on a replacement. A silent C must not revive B.
+                        List<String> shots = mode.equals("voiced") ? Arrays.asList("forced", "forced")
+                                : Collections.singletonList("speech");
+                        check(run.audible.equals(shots),
+                                mode + " replacement changed the exact continuing/current recording: " + run.audible);
+                    }
                 }
             }
         } finally {
             graphics.shutdownNow();
         }
-        System.out.println("PASS: separate GL/UI forced-launch continuity, voice, mute, denial, expiry and retirement");
+        System.out.println("PASS: separate GL/UI forced-launch continuity, audio eligibility and exact EGL replacement");
     }
 
     private static void wholeOrderSubmissionKeepsPermissionAndDeadline() {

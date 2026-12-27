@@ -99,13 +99,15 @@ public final class PlannerActivity extends Activity {
         roster = getIntent().getBooleanExtra(DUTY_ROSTER, false);
         ScrollView scroll = new ScrollView(this);
         scroll.setFitsSystemWindows(true);
-        list = new LinearLayout(this);
+        boolean alert = AlarmTarget.ACTION.equals(getIntent().getAction());
+        NotebookBackupFlow.Page backupPage = !alert && getIntent().getBooleanExtra(NOTES_BACKUP, false)
+                ? new NotebookBackupFlow.Page(this) : null;
+        list = backupPage != null ? backupPage : new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         int gap = Math.round(20 * getResources().getDisplayMetrics().density);
-        boolean alert = AlarmTarget.ACTION.equals(getIntent().getAction());
         if (!roster && !alert) list.setPadding(gap, gap * 2, gap, gap * 2);
-        if (!alert && getIntent().getBooleanExtra(NOTES_BACKUP, false)) {
-            notesBackup = new NotebookBackupFlow(this, list, planner,
+        if (backupPage != null) {
+            notesBackup = new NotebookBackupFlow(this, backupPage, planner,
                     saved != null && saved.getBoolean(BACKUP_PENDING, false));
         } else if (alert) {
             scroll.setBackgroundColor(0xff181619);
@@ -131,7 +133,10 @@ public final class PlannerActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (notesBackup != null) return;
+        if (notesBackup != null) {
+            notesBackup.resume();
+            return;
+        }
         actions.resumeNotebookQuestions();
         planner.observe(journalChanged);
         if (alarmScreen != null) {
@@ -147,6 +152,7 @@ public final class PlannerActivity extends Activity {
 
     @Override protected void onPause() {
         if (notesBackup != null) {
+            notesBackup.pause();
             super.onPause();
             return;
         }
@@ -165,13 +171,14 @@ public final class PlannerActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (notesBackup != null) notesBackup.focusChanged(hasFocus);
         if (alarmScreen != null) alarmScreen.focusChanged(hasFocus);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (notesBackup != null) {
-            notesBackup.result(request, result, data);
+            if (!notesBackup.outputResult(request, result, data)) notesBackup.result(request, result, data);
             return;
         }
         ScheduleEditor current = scheduleEditor;

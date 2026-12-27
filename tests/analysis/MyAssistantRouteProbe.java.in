@@ -11,6 +11,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.android.launcher3.R;
+import java.util.function.BooleanSupplier;
 
 import org.mimikko.launcher.companion.ClassicReadiness;
 import org.mimikko.launcher.companion.ClassicWardrobeEntry;
@@ -1044,51 +1045,64 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 Color entry passed");
     }
 
-    private static void m128ColorReturn(String mode) {
+    private static void m128AppliedReturn(String mode, ClassicWardrobeEntry.Row axis, int rowId) {
         Context context = new Context();
         View source = new View();
         ClassicReadiness.configured = true;
         ClassicWardrobeEntry.Owner[] exact = {null};
-        String[] currentColor = {"Original tint"};
+        String[] committed = {"Before"};
         int[] oldReset = {0}, newReset = {0};
         ClassicWardrobeEntry projection = new ClassicWardrobeEntry() {
             @Override public Profile currentProfile() { return new Profile("Qualified role", 1); }
-            @Override public String currentLabel(Row row) { return row == Row.COLOR ? currentColor[0] : null; }
-            @Override public boolean offersAppearanceActions(Row row) { return row == Row.COLOR; }
+            @Override public String currentLabel(Row row) { return row == axis ? committed[0] : null; }
+            @Override public boolean offersAppearanceActions(Row row) { return row == axis; }
+            @Override public boolean hasVoiceChoices(Row row) { return row == axis; }
             @Override public boolean openAppearance(Row row, Owner owner) {
                 exact[0] = owner;
-                return row == Row.COLOR;
+                return row == axis;
             }
             @Override public void closeAppearance(Owner owner) {
                 check(owner == exact[0], "closed a different native profile");
             }
         };
         MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
-        check(entry.openForeground(source, projection, () -> { oldReset[0]++; return true; }),
-                "no foreground profile before palette selection");
+        MyAssistantRoute ordinary = mode.equals("ordinary") ? new MyAssistantRoute(context, source, projection) : null;
+        if (ordinary == null) {
+            check(entry.openForeground(source, projection, () -> { oldReset[0]++; return true; }),
+                    "no foreground profile before " + axis);
+        } else ordinary.open();
         AlertDialog parent = AlertDialog.latest;
         ScrollView before = parent.content.findViewById(R.id.my_assistant_screen_scroll);
         before.maxScroll = 500;
         before.scrollTo(0, 142);
-        parent.content.findViewById(R.id.my_assistant_color).performClick();
+        parent.content.findViewById(rowId).performClick();
         ClassicWardrobeEntry.Owner applied = exact[0];
-        check(applied != null, "applicable palette did not open from its own exact row");
+        check(applied != null, "applicable " + axis + " did not open from its own exact row");
         if (!mode.equals("unrequested")) check(applied.leaveForApply() && !parent.isShowing(),
-                "an accepted palette did not temporarily return to its live role page");
+                "an accepted selection did not temporarily return to its live role page");
         if (mode.equals("detached")) { source.attach(false); source.attach(true); }
         if (mode.equals("disposed")) entry.dispose();
         if (mode.equals("covered")) source.focused = false;
         if (mode.equals("manual")) check(entry.openForeground(source, projection, null), "new profile did not open");
         AlertDialog current = AlertDialog.latest;
-        currentColor[0] = "Applied tint";
-        applied.colorApplied(() -> { newReset[0]++; return true; });
+        committed[0] = "Applied selection";
+        BooleanSupplier fresh = () -> { newReset[0]++; return true; };
+        if (axis == ClassicWardrobeEntry.Row.COLOR) {
+            applied.voiceApplied(fresh);
+            check(AlertDialog.latest == current, "a voice callback reopened a palette");
+            applied.colorApplied(fresh);
+        } else {
+            applied.colorApplied(fresh);
+            check(AlertDialog.latest == current, "a palette callback reopened a voice profile");
+            applied.voiceApplied(fresh);
+        }
         if (mode.equals("return") || mode.equals("back-before-layout")) {
             AlertDialog reopened = AlertDialog.latest;
             check(reopened != parent && reopened.isShowing()
-                    && "Applied tint".equals(((TextView) reopened.content.findViewById(R.id.my_assistant_color)
+                    && "Applied selection".equals(((TextView) reopened.content.findViewById(rowId)
                             .findViewById(R.id.my_assistant_data_value)).getText())
                     && !parent.isShowing() && context.prefs.writes == 0,
-                    "color return did not reopen a fresh profile with the actual committed tint");
+                    axis + " did not reopen a fresh profile with the actual committed row");
             ScrollView restored = reopened.content.findViewById(R.id.my_assistant_screen_scroll);
             restored.maxScroll = 120;
             check(restored.calls == 0 && restored.getViewTreeObserver().pendingDraws() == 1,
@@ -1099,7 +1113,7 @@ public final class MyAssistantRouteProbe {
                 reopened.content.findViewById(R.id.my_assistant_screen_back).performClick();
                 oldDraw.onPreDraw();
                 check(!reopened.isShowing() && restored.getViewTreeObserver().pendingDraws() == 0
-                        && restored.calls == 0, "retired palette viewport scrolled after Back");
+                        && restored.calls == 0, "retired profile viewport scrolled after Back");
             } else {
                 restored.getViewTreeObserver().draw();
                 restored.getViewTreeObserver().draw();
@@ -1114,12 +1128,15 @@ public final class MyAssistantRouteProbe {
             }
         } else {
             check(AlertDialog.latest == current && context.prefs.writes == 0,
-                    mode + " color notification opened a stale or unauthorized profile");
+                    mode + " " + axis + " notification opened a stale or unauthorized profile");
         }
         AlertDialog unchanged = AlertDialog.latest;
         source.focused = true;
-        applied.colorApplied(() -> { throw new AssertionError("duplicated old reset capability"); });
-        check(AlertDialog.latest == unchanged, "the same color result reopened a second profile");
+        BooleanSupplier stale = () -> { throw new AssertionError("duplicated old reset capability"); };
+        if (axis == ClassicWardrobeEntry.Row.COLOR) applied.colorApplied(stale);
+        else applied.voiceApplied(stale);
+        check(AlertDialog.latest == unchanged, "the same selection reopened a second profile");
+        if (ordinary != null) ordinary.dispose();
         entry.dispose();
         ClassicReadiness.configured = false;
     }
@@ -1618,9 +1635,14 @@ public final class MyAssistantRouteProbe {
         foregroundVoiceEntry();
         foregroundOutfitEntry();
         foregroundColorEntry();
-        for (String mode : new String[] {"return", "back-before-layout", "unrequested",
-                "detached", "disposed", "covered", "manual"}) m128ColorReturn(mode);
+        String[] returns = {"return", "back-before-layout", "unrequested", "detached", "disposed", "covered", "manual"};
+        for (String mode : returns) m128AppliedReturn(mode, ClassicWardrobeEntry.Row.COLOR, R.id.my_assistant_color);
         System.out.println("Assistant M128 committed color return: 7 native route controls passed");
+        for (String mode : returns) m128AppliedReturn(mode, ClassicWardrobeEntry.Row.LANGUAGE, R.id.my_assistant_language);
+        m128AppliedReturn("return", ClassicWardrobeEntry.Row.LEVEL, R.id.my_assistant_level);
+        m128AppliedReturn("return", ClassicWardrobeEntry.Row.SALUTATION, R.id.my_assistant_salutation);
+        m128AppliedReturn("ordinary", ClassicWardrobeEntry.Row.LANGUAGE, R.id.my_assistant_language);
+        System.out.println("Assistant M128 voice return: 10 native route controls passed");
         for (String mode : new String[] {"valid", "detached", "covered", "newer", "provider-retired"}) {
             homeColorReturn(mode);
         }

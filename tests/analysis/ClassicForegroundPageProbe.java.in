@@ -767,12 +767,16 @@ final class ClassicForegroundPageProbe {
     private static final class Origin implements ClassicWardrobeEntry.Owner {
         final View row = new View();
         boolean current = true;
-        int departures, colorReturns;
-        BooleanSupplier colorReset;
+        int departures, colorReturns, voiceReturns;
+        BooleanSupplier colorReset, voiceReset;
         Runnable duringLeave = () -> {};
         public void colorApplied(BooleanSupplier reset) {
             colorReturns++;
             colorReset = reset;
+        }
+        public void voiceApplied(BooleanSupplier reset) {
+            voiceReturns++;
+            voiceReset = reset;
         }
         public View source() { return row; }
         public boolean current() { return current; }
@@ -936,7 +940,7 @@ final class ClassicForegroundPageProbe {
         f.done();
     }
 
-    private static void voiceChoice(ClassicWardrobeEntry.Row row) {
+    private static void voiceChoice(ClassicWardrobeEntry.Row row, String outcome) {
         Fixture f = new Fixture();
         f.binding.voiceRow = row;
         f.open(true); f.present();
@@ -1004,12 +1008,57 @@ final class ClassicForegroundPageProbe {
                 && parent.departures == 1, "voice replacement escaped before held frame");
         candidate.presented.accept(() -> false);
         check(ClassicReadiness.current == base && ClassicReadiness.writes == 0, "failed voice frame wrote");
-        candidate.presented.accept(() -> true);
-        candidate.presented.accept(() -> true);
+        if (outcome.equals("cover-before-proof")) {
+            f.page.focus = false; f.visit.focus(false);
+            f.page.focus = true; f.visit.focus(true);
+            candidate.presented.accept(() -> true);
+            ClassicHomePlayback.last.presented.accept(() -> true);
+            f.mount.flush();
+            check(ClassicReadiness.current == base && ClassicReadiness.writes == 0 && parent.voiceReturns == 0,
+                    "covered held voice candidate committed after a fresh focus-only return");
+            f.done();
+            return;
+        }
+        if (outcome.equals("refused")) ClassicReadiness.refuseWrite = true;
+        boolean[] live = {true};
+        BooleanSupplier proof = () -> live[0];
+        candidate.presented.accept(proof);
+        candidate.presented.accept(proof);
+        if (outcome.equals("refused")) {
+            f.mount.flush();
+            check(ClassicReadiness.current == base && ClassicReadiness.writes == 0 && parent.voiceReturns == 0,
+                    "refused voice store reopened the profile or changed its commitment");
+            f.done();
+            return;
+        }
         check(ClassicReadiness.current.wardrobe() == replacement && "Qualified role".equals(profile.currentProfile().name)
                 && "Chosen voice".equals(profile.currentLabel(row))
                 && ClassicReadiness.writes == 1 && candidate.touch.getAsBoolean(),
                 "voice did not replace exactly once under its existing role");
+        check(parent.voiceReturns == 0, "voice returned inside the held draw callback");
+        if (outcome.equals("cover")) f.cover();
+        if (outcome.equals("focus-only-cover")) {
+            f.page.focus = false; f.visit.focus(false);
+            f.page.focus = true; f.visit.focus(true);
+            ClassicHomePlayback.last.presented.accept(() -> true);
+        }
+        if (outcome.equals("replacement")) {
+            live[0] = false;
+            candidate.presented.accept(() -> true);
+        }
+        if (outcome.equals("new-selection")) {
+            ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
+        }
+        f.mount.flush();
+        if (outcome.equals("ok")) {
+            System.out.println("M128_VOICE_PROFILE " + row + " writes=" + ClassicReadiness.writes
+                    + " returns=" + parent.voiceReturns);
+            check(parent.voiceReturns == 1 && parent.colorReturns == 0 && parent.voiceReset != null
+                    && parent.voiceReset.getAsBoolean() && candidate.surface.resetWrites == 1,
+                    "the voice committed but dropped the exact profile return or new reset");
+        } else {
+            check(parent.voiceReturns == 0, "retired voice reopened the profile after " + outcome);
+        }
         f.done();
     }
 
@@ -1368,9 +1417,13 @@ final class ClassicForegroundPageProbe {
         outfitChoice(2);
         outfitChoice(3);
         outfitChoice(4);
-        voiceChoice(ClassicWardrobeEntry.Row.LANGUAGE);
-        voiceChoice(ClassicWardrobeEntry.Row.LEVEL);
-        voiceChoice(ClassicWardrobeEntry.Row.SALUTATION);
+        voiceChoice(ClassicWardrobeEntry.Row.LANGUAGE, "ok");
+        voiceChoice(ClassicWardrobeEntry.Row.LEVEL, "ok");
+        voiceChoice(ClassicWardrobeEntry.Row.SALUTATION, "ok");
+        for (String outcome : Arrays.asList("refused", "cover-before-proof", "cover", "focus-only-cover",
+                "replacement", "new-selection")) {
+            voiceChoice(ClassicWardrobeEntry.Row.LANGUAGE, outcome);
+        }
         System.out.println("M128 foreground: " + checks + " scoped controls passed");
     }
 }

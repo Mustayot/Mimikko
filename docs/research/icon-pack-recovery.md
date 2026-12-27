@@ -16,7 +16,7 @@ The following references are from the v19/modified (L3) decoded tree, not an off
 
 In **Desktop settings → Home**, **Icon pack** defaults to native icons. It lists enabled exported handlers for the four local queries, sorted by package identity with activity labels. A removed pack does not silently become a different pack: the launcher uses native art, retains the requested selection, and offers Default or another installed pack. No settings snapshot is changed. **Icon cache** clears only existing derived icon rows and memory on confirmation; it preserves the selection, launcher data and placement. A failed clear keeps the old cache visible.
 
-The app reads resources from the selected installed package, not a user-provided file or an arbitrary URI. It does not start a pack activity, load pack code, fetch a pack, or add a permission, export or broad package query. Literal names, package ownership, XML size and structure, bitmap size and decoded dimensions are checked. Unsupported art (including XML/vector assets in this slice), invalid resources or missing days fall back rather than importing other data. Picture filtering reflects the platform canvas; historical rendering, pack-specific quirks and chooser chrome remain open.
+The app reads resources from the selected installed package, not a user-provided file or an arbitrary URI. It does not start a pack activity, load pack code, fetch a pack, or add a permission, export or broad package query. Literal names, package ownership, XML size and structure, bitmap size and decoded dimensions are checked. Unsupported art (including XML/vector assets in this slice), invalid resources or missing days fall back rather than importing other data. Picture filtering reflects the platform canvas; historical rendering, pack-specific quirks and exact installed chooser appearance remain open.
 
 The pinned Launcher3 icon cache uses the existing personal-profile app pipeline, native badging and its existing database. Work profiles, explicit shortcut icons, widgets, promises and unresolved components do not inherit personal-pack art. The derived cache checks pack version and calendar date where applicable. Normal target-app version reconciliation still refreshes labels and art, even if an older low-resolution row bound before reconciliation. Date or selected-pack changes invalidate the relevant process cache; a cold restart checks stored stamps. No workspace database schema or launcher identity changes.
 
@@ -41,11 +41,33 @@ pass on a toast or navigation right. Concurrent label lookups coalesce by exact
 identity; one stale discovery may request the current identity again. Clearing
 derived cache remains separate.
 
+[Provisional] The [original chooser builder](../../reference/source/def/LauncherSettingFragment.java#L341-L383)
+uses a PromptDialog with Default, the installed package labels, one checked
+row, and Cancel. The maintained screen now uses the same local choice panel
+as the other Launcher settings: the original 293 dp panel width (capped to
+fit the current window), [Choose an icon pack](../../archived/decoded/res/values/strings.xml#L679),
+scrolling list and leading check indicator,
+and centered Cancel. It retains 48 dp touch targets. The original external
+store action is deliberately excluded; there are no icons in the choice
+rows, new pack queries, or new assets. A missing committed package leaves
+the list unchecked instead of marking Default.
+
+A catalog response cannot open the panel while Settings is covered. A list
+callback needs the exact, focused, live list and dialog. A rejected row
+restores the displayed check to the committed choice; pressing Cancel retires
+that prompt before dismissal. Back and a tap outside close it without saving,
+as in the [original nonfullscreen prompt](../../reference/source/def/PromptDialog.java#L353-L362).
+A queued row cannot apply after native dismissal, even before the dismissal
+listener runs.
+
 The synthetic ordinary-entry/attach tests exercise committed value, stale
 callbacks, missing packs and duplicate labels, same choice, Cancel, failure,
-successful local return and a foreign caller. API 35 scoped Java compilation
-covers the exact picker and row code with cache seams. Device pack artwork,
-focus and official paired 2.7.6 remain NOT_RUN.
+successful local return and a foreign caller. The same source replay exposes
+covered discovery and a covered row selection in the prior implementation,
+and verifies width, checked state and the queued Cancel/row ordering. The
+ordinary Java sources compile against Android API 35 with linked resources
+and the pinned Launcher3 source. Installed Android focus, device pack
+artwork and official paired 2.7.6 remain **NOT_RUN**.
 
 ### Clear derived icons and return
 

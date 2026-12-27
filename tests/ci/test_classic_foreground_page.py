@@ -66,6 +66,21 @@ class ClassicForegroundPageTest(unittest.TestCase):
         self.assertIn(".m(servantColor.getDisplayName()", applied)
         self.assertNotIn("finish(", applied)
 
+    def test_original_voice_confirmation_keeps_the_profile(self):
+        donor = ROOT / "reference/source/com/mimikko/servant/function/myservant"
+        ui = (donor / "MyServantActivity.java").read_text(encoding="utf-8")
+        picked = method(ui, "void c(bgh bghVar, List list, DialogInterface dialogInterface, int i)")
+        self.assertIn(".d((VoicePackageInfo) list.get(bghVar.value))", picked)
+        self.assertIn(".e((VoicePackageInfo) list.get(bghVar.value))", picked)
+        self.assertNotIn("finish(", picked)
+        presenter = (donor / "b.java").read_text(encoding="utf-8")
+        profile = method(presenter, "void d(VoicePackageInfo voicePackageInfo)")
+        self.assertIn("aye();", profile)
+        self.assertIn("ayf();", profile)
+        salutation = method(presenter, "void e(VoicePackageInfo voicePackageInfo)")
+        self.assertIn("this.dhr.jT(voicePackageInfo.getNickName());", salutation)
+        self.assertIn("ayg();", salutation)
+
     def test_qualified_adapter_wires_type_one_placement(self):
         source = ROOT / "reference/source/com/mimikko/servant/provider/ServantProvider.java"
         self.assertIn("azo2.setViewMatrix1(viewMatrix)", source.read_text())
@@ -137,4 +152,6 @@ class ClassicForegroundPageTest(unittest.TestCase):
             run = subprocess.run(["java", str(fixture)], capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("M128 foreground:", run.stdout)
+            for axis in ("LANGUAGE", "LEVEL", "SALUTATION"):
+                self.assertIn(f"M128_VOICE_PROFILE {axis} writes=1 returns=1", run.stdout)
             print(run.stdout.strip())

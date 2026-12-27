@@ -25,6 +25,14 @@ class IconPackVisitTest(unittest.TestCase):
             resource = ET.parse(ROOT / "app/src/main/res" / qualifier / "icon_packs.xml")
             self.assertIsNotNone(resource.find("./string[@name='launcher_icon_pack_applied']"))
 
+    def test_chooser_title_is_separate_from_the_settings_row(self):
+        resources = ROOT / "app/src/main/res"
+        zh = ET.parse(resources / "values-zh-rCN/icon_packs.xml")
+        original = ET.parse(ROOT / "archived/decoded/res/values/strings.xml")
+        current = zh.findtext("string[@name='launcher_icon_pack_choose']")
+        self.assertEqual(current, original.findtext("string[@name='oh']"))
+        self.assertNotEqual(current, zh.findtext("string[@name='launcher_icon_pack']"))
+
     def test_alias_families_use_exact_original_rows(self):
         donor = ET.parse(ROOT / "archived/decoded/res/xml/p.xml").getroot()
         expected = {}
@@ -52,11 +60,18 @@ class IconPackVisitTest(unittest.TestCase):
             start = tools.index("    private void returnFromIconPack() {")
             stop = tools.index("\n    }", start) + len("\n    }")
             code = INPUT.read_text(encoding="utf-8").replace("$NATIVE", "static " + body)
+            layout = (SRC / "LayoutPreference.java").read_text(encoding="utf-8")
+            focus = re.search(r"    static boolean ownsFocus\(View control\) \{.*?\n    \}", layout, re.S)
+            self.assertIsNotNone(focus)
+            code = code.replace("$FOCUS", "static class LayoutPreference {\n" + focus.group() + "\n}")
             fixture.write_text(code.replace("$RETURN", tools[start:stop]), encoding="utf-8")
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", temp,
                             str(fixture)], check=True)
-            subprocess.run(["java", "-cp", temp, "com.android.launcher3.IconPackVisitProbe"],
-                           check=True)
+            for mode in ("covered-discovery", "covered-choice", "outside-cancel", "full"):
+                with self.subTest(mode=mode):
+                    run = subprocess.run(["java", "-cp", temp, "com.android.launcher3.IconPackVisitProbe", mode],
+                                         text=True, capture_output=True, timeout=35)
+                    self.assertEqual(run.returncode, 0, run.stderr)
 
     def test_aliases_follow_real_cache_session_on_reopen_and_pack_removal(self):
         doubles = {

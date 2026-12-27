@@ -5,7 +5,11 @@ import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.text.TextUtils;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -147,39 +151,93 @@ final class IconPackSettings {
     }
 
     void choose() {
-        if (!ready()) return;
+        if (!ready() || !LayoutPreference.ownsFocus(row)) return;
         currentReadout = new WeakReference<>(this);
         IconCache icons = LauncherAppState.getInstance(owner).getIconCache();
         long stamp = visit;
         Object request = new Object();
         operation = request;
         if (!icons.loadLocalIconPackChoices(packs -> {
-            if (!finish(stamp, request)) return;
+            if (!finish(stamp, request) || !LayoutPreference.ownsFocus(row)) return;
             String expected = icons.localIconPackSelection();
-            CharSequence[] choices = new CharSequence[packs.size() + 1];
-            choices[0] = owner.getString(R.string.launcher_icon_pack_default);
+            String[] packages = new String[packs.size() + 1];
+            CharSequence[] labels = new CharSequence[packages.length];
+            packages[0] = "";
+            labels[0] = owner.getString(R.string.launcher_icon_pack_default);
             int checked = expected.isEmpty() ? 0 : -1;
             for (int i = 0; i < packs.size(); i++) {
                 LocalIconPack.Choice pack = packs.get(i);
-                choices[i + 1] = pack.label;
+                packages[i + 1] = pack.packageName;
+                labels[i + 1] = pack.label;
                 if (expected.equals(pack.packageName)) checked = i + 1;
             }
-            int current = checked;
-            renderValue(current < 0 ? owner.getString(R.string.launcher_icon_pack_missing) : choices[current]);
-            visible = new AlertDialog.Builder(owner)
-                    .setTitle(current >= 0 ? R.string.launcher_icon_pack : R.string.launcher_icon_pack_missing)
-                    .setSingleChoiceItems(choices, checked, (dialog, which) -> {
-                        if (!isCurrent(stamp, dialog) || which < 0 || which >= choices.length
-                                || which == current) return;
-                        dialog.dismiss();
-                        String picked = which == 0 ? "" : packs.get(which - 1).packageName;
-                        apply(icons, stamp, expected, picked, choices[which]);
-                    })
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
+            renderValue(checked < 0 ? owner.getString(R.string.launcher_icon_pack_missing) : labels[checked]);
+            showPackPicker(icons, stamp, expected, packages, labels, checked);
         }) && finish(stamp, request)) {
             toast(R.string.launcher_icon_pack_unavailable);
         }
+    }
+
+    private void showPackPicker(IconCache icons, long stamp, String expected,
+            String[] packages, CharSequence[] labels, int checked) {
+        View panel = owner.getLayoutInflater().inflate(R.layout.launcher_choice_panel, null);
+        TextView title = panel.findViewById(R.id.launcher_choice_title);
+        if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+        title.setText(R.string.launcher_icon_pack_choose);
+        ListView list = panel.findViewById(R.id.launcher_choice_items);
+        list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
+        list.setAdapter(new ArrayAdapter<>(owner, R.layout.launcher_choice_item, labels));
+        if (checked >= 0) {
+            list.setItemChecked(checked, true);
+            list.setSelection(checked);
+        }
+
+        AlertDialog dialog = new AlertDialog.Builder(owner).setView(panel).create();
+        visible = dialog;
+        list.setOnItemClickListener((parent, item, which, id) -> {
+            if (parent != list || !isCurrent(stamp, dialog)) return;
+            if (!LayoutPreference.ownsFocus(list) || which < 0 || which >= packages.length) {
+                // Android checks the row before dispatching the click. It has not been chosen.
+                list.clearChoices();
+                if (checked >= 0) list.setItemChecked(checked, true);
+                list.invalidateViews();
+                return;
+            }
+            if (!expected.equals(icons.localIconPackSelection())) {
+                closePackPicker(dialog);
+                refresh();
+            } else if (which != checked) {
+                closePackPicker(dialog);
+                if (owns(stamp)) apply(icons, stamp, expected, packages[which], labels[which]);
+            }
+        });
+        View cancel = panel.findViewById(R.id.launcher_choice_cancel);
+        cancel.setOnClickListener(button -> {
+            if (button == cancel && isCurrent(stamp, dialog) && LayoutPreference.ownsFocus(button)) {
+                closePackPicker(dialog);
+            }
+        });
+        dialog.setOnDismissListener(dismissed -> {
+            if (visible == dialog) visible = null;
+        });
+        try {
+            dialog.show();
+            Window window = dialog.getWindow();
+            if (window != null) {
+                window.setBackgroundDrawableResource(android.R.color.transparent);
+                int width = owner.getResources().getDisplayMetrics().widthPixels;
+                window.setLayout(Math.min(dp(293), Math.max(1, width - dp(32))),
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+        } catch (RuntimeException unavailable) {
+            if (visible == dialog) closePackPicker(dialog);
+            if (owns(stamp) && LayoutPreference.ownsFocus(row)) toast(R.string.launcher_icon_pack_unavailable);
+        }
+    }
+
+    private void closePackPicker(AlertDialog dialog) {
+        visible = null;
+        dialog.dismiss();
     }
 
     private void apply(IconCache icons, long stamp, String expected, String picked, CharSequence label) {

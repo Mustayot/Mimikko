@@ -2,6 +2,7 @@
 <resources>
     <string name="launcher_icon_pack">Icon pack</string>
     <string name="launcher_icon_pack_missing">Icon pack (previous pack unavailable)</string>
+    <string name="launcher_icon_pack_choose">Choose an icon pack</string>
     <string name="launcher_icon_pack_default">Default</string>
     <string name="launcher_icon_pack_unavailable">That icon pack is unavailable.</string>
     <string name="launcher_icon_cache_clear">Icon cache</string>

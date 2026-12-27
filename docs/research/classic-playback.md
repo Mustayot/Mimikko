@@ -192,6 +192,25 @@ focus/seek callbacks. The production voice compiled against Android API
 output latency or an official tolerance. Original audio, rendered
 mouth sync and paired 2.7.6 timing are **NOT_RUN**.
 
+## Terminal player failures before speech starts
+
+A synchronous failure to construct the player, bind its local source,
+prepare it, read its duration or first playback position, seek to its
+initial offset, request focus, or start it retires only the affected
+utterance. Returning to Home or recreating its surface does not try that
+failed line again. An ordinary texture loss can still re-seek a valid
+line; an error from a superseded player cannot stop the replacement.
+A new order can play the same recording, and the affected order's body
+and lip queues keep their original timing.
+
+The [host callback replay](../../experiments/classic-runtime/playback-trial/voice-call-host.py)
+injects each synchronous failure. An unmodified player construction failure
+reopened the line on a replacement texture. The controls also exercise a
+reentrant focus failure after a newer player was installed, and an
+uninterrupted line resumed at its nonzero offset. This is candidate
+playback lifecycle recovery; installed Android, original speech and
+paired 2.7.6 timing are **NOT_RUN**.
+
 ## Ordinary Home return before initial idle
 
 **PROVISIONAL #11/#40, M143/M188 → P1.** The original

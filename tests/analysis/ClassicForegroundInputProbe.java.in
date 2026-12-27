@@ -175,6 +175,7 @@ class ClassicForegroundInputProbe {
         check(!trial.confirmed(new MotionEvent(0, 260)) && accepted[0] == 1,
                 "retired window confirmed trial");
         placementFollowThrough();
+        lockedPlacementFollowThrough();
         managedHomePlacement();
         accessibleFace();
         System.out.println("foreground/Home gesture controls passed");
@@ -277,6 +278,103 @@ class ClassicForegroundInputProbe {
                 "placement move refused");
         check(surface.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_UP, 150, 2,
                 canceled ? MotionEvent.FLAG_CANCELED : 0)), "placement lift refused");
+    }
+
+    private static void lockedPlacementFollowThrough() {
+        // In the original the position lock skips pair MOVE before it reaches TouchManager.h.
+        TouchManager donor = new TouchManager();
+        donor.z(300, 20);
+        donor.A(200, 20);
+        check(donor.Zc() && donor.Zd() && donor.Zb() == 100, "locked donor lost the pending DOWN");
+        donor.A(199, 20);
+        check(donor.Zd() && donor.Zb() == 101 && donor.YV() == 300,
+                "locked donor lost the original crossing coordinates");
+
+        Surface page = lockedPage(true, true);
+        ClassicGaze.View saved = page.position.actual.frame();
+        check(page.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 300, 2)),
+                "locked second pointer did not retire tap recognition");
+        page.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 80, 2));
+        page.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_UP, 80, 2));
+        page.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 200));
+        check(page.playback.count == 0, "a locked pair, lift or exactly 100 pixels fired a reaction");
+        page.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 199));
+        check(page.playback.count == 1 && page.playback.x == 300,
+                "locked position swallowed the original post-pair flick");
+        check(page.position.actual.frame() == saved && page.position.prefs.writes == 0
+                && page.position.actual.pose().point.x == 199 && !page.click && page.singleTap == null,
+                "tracking-only pair moved the model, wrote placement, lost gaze or tapped");
+        stroke(page, MotionEvent.ACTION_MOVE, 177);
+        stroke(page, MotionEvent.ACTION_UP, 177);
+        check(page.playback.count == 1 && !page.position.ownsStream() && !page.click,
+                "locked follow-through repeated its flick or retained input after final lift");
+
+        Surface other = lockedPage(true, true);
+        check(other.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 300, 2)),
+                "locked contact pair refused");
+        check(other.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_UP, 150, 2) {
+            @Override int getActionIndex() { return 0; }
+        }), "lifting the original finger refused");
+        check(other.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 199) {
+            @Override int getPointerId(int which) { return 9; }
+        }) && other.playback.count == 1 && other.playback.x == 300
+                && other.position.prefs.writes == 0, "the second contact did not inherit the original crossing");
+
+        Surface wrongPointer = lockedPage(true, true);
+        wrongPointer.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 300, 2));
+        wrongPointer.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_UP, 150, 2) {
+            @Override int getActionIndex() { return 0; }
+        });
+        wrongPointer.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 180));
+        check(wrongPointer.playback.count == 0 && !wrongPointer.position.ownsStream(),
+                "a non-surviving contact borrowed the locked crossing");
+
+        Surface quiet = lockedPage(true, false);
+        pinch(quiet, false);
+        quiet.allowed = true;
+        stroke(quiet, MotionEvent.ACTION_MOVE, 188);
+        check(quiet.playback.count == 0 && quiet.position.prefs.writes == 0
+                && quiet.position.actual.pose().point.x == 188, "locked touch-off DOWN armed a later flick");
+        stroke(quiet, MotionEvent.ACTION_UP, 188);
+
+        Surface palm = lockedPage(true, true);
+        pinch(palm, true);
+        check(!palm.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 180))
+                && palm.position.prefs.writes == 0 && palm.playback.count == 0,
+                "canceled locked pair retained a flick");
+
+        Surface retired = lockedPage(true, true);
+        pinch(retired, false);
+        retired.target.windowTag = new Object();
+        retired.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 181));
+        check(retired.playback.count == 0 && !retired.position.ownsStream()
+                && retired.position.prefs.writes == 0, "a locked pair crossed into a replacement window");
+
+        Surface changed = lockedPage(true, true);
+        pinch(changed, false);
+        changed.position.prefs.edit().putBoolean(CompanionDisplayControls.LOCK, false).apply();
+        check(!changed.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 190))
+                && changed.playback.count == 0 && changed.position.prefs.writes == 1,
+                "changing the lock rescued an old pair or wrote placement");
+
+        Surface home = lockedPage(false, true);
+        check(!home.permitsWorkspacePlacement(), "Home obtained a lock-bypassing placement pair");
+        home.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 300, 2));
+        home.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_UP, 150, 2));
+        home.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 150));
+        check(home.playback.count == 0 && home.position.prefs.writes == 0 && !home.position.ownsStream(),
+                "locked direct-page continuation escaped to Home");
+        System.out.println("M128 locked placement follow-through passed");
+    }
+
+    private static Surface lockedPage(boolean foreground, boolean reactions) {
+        Surface page = open(foreground, reactions);
+        page.position = new Position();
+        page.position.prefs.data.put(CompanionDisplayControls.LOCK, true);
+        page.target.frame = orderedAt(300, ClassicHitAreas.FLICK, "flick_test");
+        page.trackingScene = new Scene();
+        stroke(page, MotionEvent.ACTION_DOWN, 300);
+        return page;
     }
 
     private static void managedHomePlacement() {
@@ -525,9 +623,9 @@ class Position {
     void sample(MotionEvent event) { samples++; actual.sample(event); }
     void cancel() { actual.cancel(); }
     boolean begin(MotionEvent event, int pointer, int w, int h, BooleanSupplier lease,
-            ClassicPositionInput.LookPoint prev) {
+            ClassicPositionInput.LookPoint prev, boolean keepLockedTracking) {
         begins++;
-        return available && actual.begin(event, pointer, w, h, lease, prev);
+        return available && actual.begin(event, pointer, w, h, lease, prev, keepLockedTracking);
     }
 }
 class Scene { ClassicPositionInput.LookPoint point; }

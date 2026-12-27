@@ -49,9 +49,14 @@ def run():
     args = parser.parse_args()
     native = args.launcher3.resolve() / PREFIX
     check_retained_consumers(native)
+    workspace_source = args.launcher3.resolve() / "src/com/android/launcher3/Workspace.java"
+    launcher_source = workspace_source.with_name("Launcher.java")
+    native_add = method(launcher_source.read_text(encoding="utf-8"), "FolderIcon addFolder(")
+    assert native_add.index("mWorkspace.addInScreen(newFolder, folderInfo)") < native_add.index(
+        "parent.getShortcutsAndWidgets().measureChild(newFolder)")
     patch = (ROOT / "app/launcher3.patch").read_text(encoding="utf-8")
     sections = re.split(r"(?=^diff --git )", patch, flags=re.M)
-    wanted = {PREFIX + name + ".java" for name in OVERLAY_FILES}
+    wanted = {PREFIX + name + ".java" for name in OVERLAY_FILES} | {"src/com/android/launcher3/Workspace.java"}
 
     with tempfile.TemporaryDirectory(prefix="closed-folder-preview-") as tmp:
         work = Path(tmp)
@@ -59,6 +64,8 @@ def run():
             path = work / PREFIX / (name + ".java")
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes((native / path.name).read_bytes())
+        workspace = work / "src/com/android/launcher3/Workspace.java"
+        workspace.write_bytes(workspace_source.read_bytes())
         targeted = "".join(section for section in sections if section
                            and section.splitlines()[0].split(" b/")[-1] in wanted)
         (work / "preview.patch").write_text(targeted, encoding="utf-8")
@@ -78,20 +85,32 @@ def run():
         fixture = Path(__file__).with_name("ClosedFolderPreviewProbe.java.in").read_text(encoding="utf-8")
         nested_click = method((native / "Folder.java").read_text(encoding="utf-8"), "public void onClick(View v)")
         sizing = (ROOT / "app/src/main/java/com/android/launcher3/ClassicFolderIconSizing.java").read_text(encoding="utf-8")
-        fixture = (fixture.replace("$FOLDER_CLICK", nested_click).replace("$ICON_CAP", cap)
+        workspace = workspace.read_text(encoding="utf-8")
+        assert "mFolderCreationMeasure = null;" in method(workspace, "public void onDragEnd()")
+        inflate = method(icon, "private static FolderIcon inflateIcon(")
+        assert ".inflate(resId, parent, false)" in inflate and "FolderInfo" not in inflate
+        factory = method(icon, "public static FolderIcon creationMeasure(")
+        assert "inflateIcon(R.layout.folder_icon" in factory and "fromXml(" not in factory
+        fixture = (fixture.replace("$HOVER_LISTENER", method(workspace, "class FolderCreationAlarmListener"))
+                   .replace("$CREATE_USER_FOLDER", method(workspace, "boolean createUserFolderIfNecessary("))
+                   .replace("$FOLDER_CLICK", nested_click).replace("$ICON_CAP", cap)
                    .replace("$SIZE_HELPER", method(sizing, "public static int preview("))
                    .replace("$ANIMATOR_COLORS", colors)
                    .replace("$RULE_INTERFACE", interface)
                    .replace("$ICON_METHODS", methods(icon, (
                        "private void init()", "protected void onMeasure(", "int classicPreviewSize(",
+                       "private static FolderIcon inflateIcon(", "public static FolderIcon creationMeasure(",
+                       "public void setupCreationPreview(",
                        "public void setTextVisible(", "public boolean getTextVisible()",
+                       "public void setFolderBackground(", "public Drawable prepareCreateAnimation(",
                        "protected void dispatchDraw(Canvas canvas)",
                        "public List<BubbleTextView> getPreviewItems()",
                        "public List<BubbleTextView> getPreviewItemsOnPage", "private float getLocalCenterForIndex",
                        "private void onDrop(final ShortcutInfo", "public void onFolderClose(int currentPage)"
                    )))
                    .replace("$BACKGROUND_METHODS", methods(background, (
-                        "public void setup(Launcher", "int getRadius()", "int getScaledRadius()",
+                        "public void setup(Launcher", "    void setup(Launcher",
+                        "int getRadius()", "int getScaledRadius()",
                         "int getOffsetX()", "int getOffsetY()", "public int getBgColor()", "public int getBackgroundAlpha()",
                         "public void drawBackground(Canvas", "public void drawBackgroundStroke", "public void drawLeaveBehind",
                         "private void drawPreviewShape", "private float classicCorner", "public Path getClipPath()"
@@ -99,6 +118,7 @@ def run():
                    .replace("$MANAGER_METHODS", methods(manager, (
                         "public void hidePreviewItem", "PreviewItemDrawingParams computePreviewItemDrawingParams",
                         "void buildParamsForPage", "void onFolderClose(", "void updateItemDrawingParams",
+                        "Drawable prepareCreateAnimation(",
                         "private void computePreviewDrawingParams", "private PreviewItemDrawingParams getFinalIconParams"
                    ))))
         compiled = work / "compiled"

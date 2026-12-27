@@ -31,6 +31,10 @@ $RESOURCES
     static final class GuideProfile {
         static final String FILE = "first_run", NAME = "launcher_name", CAREER = "career",
                 BIRTHDAY = "birthday", INITIALIZED = "initialized";
+        // This fixture starts from an existing profile; it does not run the Guide writer.
+        static Map<String, ?> committedFields(SharedPreferences prefs) {
+            return prefs.getAll();
+        }
     }
     static final class GuidePresenter { enum Career { STUDENT, OFFICE, SOHO } }
 

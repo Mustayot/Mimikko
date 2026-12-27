@@ -244,6 +244,10 @@ final class BirthdayHandoffProbe {
     static class GuideProfile {
         static final String FILE = "local", NAME = "name", CAREER = "career",
                 BIRTHDAY = "day", INITIALIZED = "ready";
+        // This fixture starts from an existing profile; it does not run the Guide writer.
+        static Map<String, ?> committedFields(SharedPreferences prefs) {
+            return new HashMap<>(prefs.getAll());
+        }
     }
     static class SharedPreferences {
         final Map<String, Object> fields = new HashMap<>();

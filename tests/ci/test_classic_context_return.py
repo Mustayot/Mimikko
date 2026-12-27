@@ -139,6 +139,7 @@ final class ClassicSurfaceContextProbe {
         final SurfaceTexture surface;
         final ClassicGaze.Drawn gaze = gazeHistory;
         final Model.HairHistory hair = hairHistory;
+        ClassicShake.Roll resizedRoll;
         final ClassicGlWindow egl=new ClassicGlWindow();
         final List<String> motion=new ArrayList<>();
         Scene(SurfaceTexture surface,int width,int height){this.surface=surface;scenes.add(this);}
@@ -379,7 +380,8 @@ class ClassicContextReturnTest(unittest.TestCase):
     def test_current_texture_rebuild_from_native_swap_error(self):
         base = (SRC / "ClassicSurface.java").read_text()
         performer = (SRC / "ClassicPerformer.java").read_text()
-        signatures = ("private void open()", "private void open(boolean replacement)", "public void resume(", "public void body(",
+        signatures = ("private void open()", "private void open(boolean replacement)",
+                      "private void open(boolean replacement, ClassicShake.Roll resizedRoll)", "public void resume(", "public void body(",
                       "public void lip(", "private boolean recoverContext(", "private boolean ownsFailedScene(",
                       "private void stop()", "public void pause()")
         adapter = "\n".join(block(base, signature) for signature in signatures if signature in base)

@@ -258,10 +258,13 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     private void open() { open(false); }
 
-    private void open(boolean replacement) {
+    private void open(boolean replacement) { open(replacement, null); }
+
+    private void open(boolean replacement, ClassicShake.Roll resizedRoll) {
         if (released || texture == null || target == null || width < 1 || height < 1) return;
         if (position != null) position.start();
         Scene scene = new Scene(texture, width, height);
+        scene.resizedRoll = resizedRoll;
         ClassicPerformer.Presentation expected = target;
         trackingScene = scene;
         Graphics.LOOP.start(expected, scene, motion.restore(SystemClock::elapsedRealtime),
@@ -367,10 +370,18 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int w, int h) {
         if (surface != texture) return;
+        ClassicPerformer.Presentation expected = target;
+        Scene previous = trackingScene;
+        // Only an already shown and qualified scene on this same surface can
+        // bridge its prior paint. The input subscription still stops below.
+        ClassicShake.Roll shown = previous != null && expected != null && !holdPresentation
+                && playback != null && playback.canTrackPose()
+                && Graphics.LOOP.inputWindow(expected) != null ? previous.lastShownRoll() : null;
         stop();
+        if (texture != surface || target != expected) return;
         width = w;
         height = h;
-        open();
+        open(false, shown);
     }
 
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
@@ -670,6 +681,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         private final int w, h;
         private final ClassicGaze.Drawn drawnGaze = gazeHistory;
         private final Model.HairHistory drawnHair = hairHistory;
+        private final ClassicShake.Roll frameRoll = new ClassicShake.Roll();
+        private final ClassicShake.Roll shownRoll = new ClassicShake.Roll();
+        private ClassicShake.Roll resizedRoll;
+        private boolean bridgingRoll, firstRoll;
         private ClassicGlWindow window;
         private GL10 gl;
         private Model model;
@@ -694,6 +709,11 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             model.load(gl, pack);
             model.restoreGaze(drawnGaze);
             if (drawnHair != null) model.restoreHair(drawnHair.shown);
+            if (resizedRoll != null && resizedRoll.painted()) {
+                frameRoll.copy(resizedRoll);
+                bridgingRoll = firstRoll = true;
+            }
+            resizedRoll = null;
         }
 
         @Override public void bodyWindow(BooleanSupplier live) { bodyWindow = live; }
@@ -707,8 +727,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             }
             if (sample == null) model.look(false, 0, 0, w, h);
             else model.look(true, sample.x, sample.y, w, h);
-            ClassicShake.Tilt input = tilt;
-            model.tilt(input == null ? 0f : input.degrees(SystemClock.elapsedRealtime()));
+            model.tilt(roll(SystemClock.elapsedRealtime()));
             // Read the one current whole action at consumption, not when an older
             // Handler command was due. Mouth and speech use that same decision.
             drawnOrder = holdPresentation ? null : motion.forFrame(bodyWindow);
@@ -727,6 +746,33 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             }
             window.swap();
             return result;
+        }
+
+        private ClassicShake.Roll lastShownRoll() {
+            synchronized (shownRoll) {
+                if (!shownRoll.painted()) return null;
+                ClassicShake.Roll snapshot = new ClassicShake.Roll();
+                snapshot.copy(shownRoll);
+                return snapshot;
+            }
+        }
+
+        private float roll(long now) {
+            ClassicShake.Tilt input = tilt;
+            if (firstRoll) return frameRoll.angle();
+            if (input != null && (!bridgingRoll || input.hasSample())) {
+                if (bridgingRoll) {
+                    // Only this window's new qualified sensor sample can
+                    // steer the resumed filter. Never keep the old target.
+                    input.seed(frameRoll);
+                    bridgingRoll = false;
+                }
+                return input.degrees(now, frameRoll);
+            }
+            // Released input naturally converges to neutral if no new pair arrives.
+            if (bridgingRoll) return frameRoll.step(0f, now);
+            frameRoll.clear();
+            return 0f;
         }
 
         @Override public void idle() {
@@ -756,6 +802,12 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         @Override public void frameSwapped(BooleanSupplier live) {
             if (masked) return;
             if (live.getAsBoolean()) {
+                synchronized (shownRoll) {
+                    if (live.getAsBoolean()) {
+                        shownRoll.copy(frameRoll);
+                        firstRoll = false;
+                    }
+                }
                 model.rememberGaze(drawnGaze);
                 if (drawnHair != null) {
                     Model.HairState captured = model.sampleHair(drawnHair.scratch);

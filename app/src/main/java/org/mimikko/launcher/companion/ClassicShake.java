@@ -11,22 +11,56 @@ final class ClassicShake {
     static final class Tilt {
         private volatile float target;
         private volatile boolean retired;
+        private volatile boolean sampled;
+        private final Roll roll = new Roll();
+
+        void retire() { retired = true; }
+        boolean hasSample() { return !retired && sampled; }
+
+        void seed(Roll shown) { roll.copy(shown); }
+
+        float degrees(long now) { return degrees(now, null); }
+
+        /** GL only, once per frame. L3 AccelHelper.update and Live2dModel.update. */
+        float degrees(long now, Roll painted) {
+            if (retired) {
+                if (painted != null) painted.clear();
+                return 0f;
+            }
+            float angle = roll.step(target, now);
+            if (painted != null) painted.copy(roll);
+            return angle;
+        }
+    }
+
+    /** Draw-only smoothing state; no sensor values, listener or input authority. */
+    static final class Roll {
         private float limited;
         private float filtered;
         private long previous = -1;
 
-        void retire() { retired = true; }
+        boolean painted() { return previous >= 0; }
+        float angle() { return 90f * filtered; }
 
-        /** GL only, once per frame. L3 AccelHelper.update and Live2dModel.update. */
-        float degrees(long now) {
-            if (retired) return 0f;
+        void copy(Roll from) {
+            limited = from.limited;
+            filtered = from.filtered;
+            previous = from.previous;
+        }
+
+        void clear() {
+            limited = filtered = 0f;
+            previous = -1;
+        }
+
+        float step(float target, long now) {
             float delta = target - limited;
             limited += Math.max(-.04f, Math.min(.04f, delta));
             float mix = previous < 0 ? .5f
                     : Math.min(.5f, Math.max(0L, now - previous) * .2f * 60f / 1000f);
             previous = Math.max(previous, now);
             filtered = limited * mix + filtered * (1f - mix);
-            return 90f * filtered;
+            return angle();
         }
     }
 
@@ -69,6 +103,7 @@ final class ClassicShake {
                 + Math.abs(currentZ - previousZ);
         energy = energy * .7f + delta * .3f;
         tilt.target = currentX;
+        tilt.sampled = true;
         previousX = currentX;
         previousY = currentY;
         previousZ = currentZ;

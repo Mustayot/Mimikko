@@ -48,6 +48,11 @@ class MotionEnqueueTest(unittest.TestCase):
         resize = manager.split("void onSurfaceChanged(GL10 gl10, int i, int i2)", 1)[1].split("\n    }", 1)[0]
         self.assertIn("this.bQv.setupView(i, i2);", resize)
         self.assertNotIn("this.bQu", resize)
+        view = (java / "com/mimikko/live2d/view/Live2dView.java").read_text()
+        viewport = view.split("void setupView(", 1)[1].split("\n    }", 1)[0]
+        self.assertNotIn("bQI", viewport)
+        self.assertIn("this.bQI.update();", view)
+        self.assertIn("this.bQB.i(this.bQI.Yx(),", view)
         renderer = (java / "com/mimikko/live2d/view/b.java").read_text()
         self.assertIn("aud Zm = this.bQB.Zm();", renderer)
         self.assertIn("Zm.update();", renderer)
@@ -72,6 +77,9 @@ class MotionEnqueueTest(unittest.TestCase):
         physics_transfer = java[java.index("    @Override public ClassicSurface.Model.HairState sampleHair"):
                                 end_look].replace("ClassicSurface.Model", "Model")
         surface = (ROOT / "app/src/main/java/org/mimikko/launcher/companion/ClassicSurface.java").read_text()
+        resize = surface[surface.index("    @Override public void onSurfaceTextureSizeChanged("):
+                         surface.index("    @Override public boolean onSurfaceTextureDestroyed(")]
+        resize = resize.replace("@Override ", "").replace("Graphics.LOOP", "loop")
         model = surface[surface.index("    interface Model {"):surface.index("    interface Factory ")]
         scene = surface[surface.index("    private final class Scene implements "):surface.rindex("\n}")]
         begin = surface.index("    @Override public void omitBody()")
@@ -104,7 +112,7 @@ public class b {
                 "bvi.java": """package def;
 public final class bvi { public static void n(String format, Object... args) {} }""",
                 "Probe.java": (PROBE.replace("IMPORTS", "\n".join(imports)).replace("COMMANDS", commands)
-                               .replace("EXACT_MODEL", model).replace("EXACT_SCENE", scene)
+                               .replace("EXACT_RESIZE", resize).replace("EXACT_MODEL", model).replace("EXACT_SCENE", scene)
                                .replace("EXACT_LOOK", look)
                                .replace("EXACT_PHYSICS_DRAW", physics_draw)
                                .replace("EXACT_PHYSICS_FRAME", physics_frame)
@@ -617,9 +625,6 @@ public final class Probe {
             static final class Pose { ClassicGaze.View view; LookPoint point; }
             Pose pose() { throw new AssertionError("host has no placement input"); }
         }
-        static final class ClassicShake {
-            static final class Tilt { float degrees(long now) { return 0; } }
-        }
         static final class ClassicHeldFrame {
             static void mask(HeldBuffer buffer, int w, int h, int bw, int bh) {}
         }
@@ -656,6 +661,27 @@ public final class Probe {
         LocalTime wallTime = LocalTime.NOON;
         Clock orderClock;
         final SurfaceTexture surface = new SurfaceTexture();
+        SurfaceTexture texture = surface;
+        int width = 100, height = 160;
+        float modelRoll;
+
+        void stop() {
+            if (latest != null && latest.tilt != null) latest.tilt.retire();
+            loop.stop(target);
+        }
+
+        Scene trackingScene;
+        final Playback playback = new Playback();
+        final class Playback {
+            boolean focused = true;
+            boolean canTrackPose() { return focused && target != null && target.visible(); }
+        }
+
+        void open(boolean replacement, ClassicShake.Roll shown) {
+            check(!replacement, "resize used context retry");
+            open(SystemClock.time, holdPresentation, width, height);
+            latest.resizedRoll = shown;
+        }
         interface Factory { Model create(); }
         EXACT_PHYSICS_FRAME
         final Factory factory = () -> {
@@ -691,6 +717,7 @@ public final class Probe {
                 final ClassicGaze gaze = renderer.gaze;
                 EXACT_LOOK
                 EXACT_PHYSICS_TRANSFER
+                @Override public void tilt(float degrees) { modelRoll = degrees; }
                 @Override public ClassicFrame draw(int w, int h) {
                     if (beforePose != null) {
                         Runnable transition = beforePose;
@@ -734,7 +761,7 @@ public final class Probe {
         void open(long at, boolean held, int width, int height) {
             SystemClock.time = at;
             holdPresentation = held;
-            latest = new Scene(surface, width, height);
+            latest = trackingScene = new Scene(surface, width, height);
             loop.start(target, latest, motion.restore(SystemClock::elapsedRealtime),
                     current -> { if (current.getAsBoolean()) errors++; }, held);
         }
@@ -748,6 +775,7 @@ public final class Probe {
             });
         }
         void drainUi() { while (!ui.isEmpty()) ui.remove().run(); }
+        EXACT_RESIZE
         EXACT_SURFACE_OMISSION
         EXACT_SURFACE_ORDER
         EXACT_MODEL
@@ -1447,6 +1475,98 @@ public final class Probe {
         System.out.println("PASS: gaze continuity, velocity, failed and retired swaps, and fresh presentation");
     }
 
+    private static ClassicShake lean(float x) {
+        ClassicShake sensor = new ClassicShake();
+        sensor.acceleration(x, 0, 0, 0);
+        sensor.magnetic(0, 1, 0, 0);
+        return sensor;
+    }
+
+    private static TextureRun displayedRoll() {
+        TextureRun run = new TextureRun();
+        run.open(1000, false);
+        run.flush();
+        run.latest.tilt = lean(-9.80665f).tilt;
+        for (long now = 1016; now < 1250; now += 16) run.draw(now);
+        check(run.modelRoll > 35f, "no displayed tilt established before resize");
+        return run;
+    }
+
+    private static void rollSurvivesNativeResize() {
+        TextureRun run = displayedRoll();
+        float shown = run.modelRoll;
+        ClassicShake.Tilt old = run.latest.tilt;
+        run.onSurfaceTextureSizeChanged(run.surface, 140, 200);
+        run.flush();
+        System.out.println("SAME_ROLE_TILT shown=" + shown + " replacement=" + run.modelRoll);
+        near(run.modelRoll, shown, "same active TextureView resize snapped the displayed roll to neutral");
+        near(old.degrees(1250), 0f, "the retired subscription still has paint authority");
+        check(run.latest.tilt == null, "replacement acquired the old sensor owner");
+        ClassicShake replacement = new ClassicShake();
+        run.latest.tilt = replacement.tilt;
+        TextureRun unsampled = displayedRoll();
+        unsampled.onSurfaceTextureSizeChanged(unsampled.surface, 140, 200);
+        unsampled.flush();
+        run.draw(1264);
+        unsampled.draw(1264);
+        near(run.modelRoll, unsampled.modelRoll,
+                "unpaired replacement input steered the held paint");
+        check(run.modelRoll > 30, "unpaired replacement input snapped to neutral");
+        replacement.acceleration(9.80665f, 0, 0, 0);
+        replacement.magnetic(0, 1, 0, 0);
+        run.draw(1280);
+        check(run.modelRoll > 20, "fresh input was not seeded from the continuous painted filter");
+        for (long now = 1296; now < 2300; now += 16) run.draw(now);
+        check(run.modelRoll < -75f, "fresh opposite tilt never took control");
+
+        TextureRun absent = displayedRoll();
+        absent.onSurfaceTextureSizeChanged(absent.surface, 140, 200);
+        absent.flush();
+        for (long now = 1264; now < 2350; now += 16) absent.draw(now);
+        check(Math.abs(absent.modelRoll) < .01f, "a denied or missing sensor left a stale pose indefinitely");
+
+        TextureRun raced = displayedRoll();
+        float last = raced.modelRoll;
+        raced.beforeSwap = () -> raced.onSurfaceTextureSizeChanged(raced.surface, 140, 200);
+        raced.draw(1312); // Real old draw computes a different roll before native size callback wins.
+        check(Math.abs(raced.modelRoll - last) > 1f, "retired draw did not exercise different paint");
+        raced.flush();
+        near(raced.modelRoll, last, "retired swap replaced the last accepted roll snapshot");
+
+        TextureRun failed = displayedRoll();
+        failed.loseSwap = true;
+        failed.draw(1312);
+        check(failed.errors == 1, "swap failure control did not exercise the real context error");
+        failed.onSurfaceTextureSizeChanged(failed.surface, 140, 200);
+        failed.flush();
+        near(failed.modelRoll, 0f, "a failed window authorized a resize roll");
+
+        TextureRun covered = displayedRoll();
+        covered.playback.focused = false;
+        covered.onSurfaceTextureSizeChanged(covered.surface, 140, 200);
+        covered.flush();
+        near(covered.modelRoll, 0f, "a covered view authorized a resize roll");
+
+        TextureRun preview = new TextureRun();
+        preview.open(1000, true);
+        preview.latest.tilt = lean(-9.80665f).tilt;
+        preview.flush();
+        check(preview.modelRoll > 0f, "masked control did not compute any tilt");
+        preview.onSurfaceTextureSizeChanged(preview.surface, 140, 200);
+        preview.flush();
+        near(preview.modelRoll, 0f, "masked preparation authorized a resize roll");
+
+        TextureRun next = displayedRoll();
+        next.onSurfaceTextureSizeChanged(new TextureRun.SurfaceTexture(), 140, 200);
+        check(next.width == 100 && next.height == 160 && next.target.visible(),
+                "a foreign size event affected the live role");
+        next.target = new ClassicPerformer.Presentation((owner, available) -> {});
+        next.open(1272, false);
+        next.flush();
+        near(next.modelRoll, 0f, "a fresh presentation borrowed the previous tilt");
+        System.out.println("PASS: same resize tilt, fresh/opposite input, neutral fallback and window ownership");
+    }
+
     private static TextureRun displayedHair() {
         TextureRun run = new TextureRun();
         run.simulateHair = true;
@@ -1524,6 +1644,7 @@ public final class Probe {
     public static void main(String[] arguments) throws Exception {
         gazeSurvivesNativeSceneReplacement();
         hairSurvivesNativeSceneReplacement();
+        rollSurvivesNativeResize();
         idleCannotEraseTheFirstTapFrame();
         onlyTheConsumedVisitOwnsTheNextIdle();
         undrawnVoiceAndLipCannotEnterTheNextOrder();

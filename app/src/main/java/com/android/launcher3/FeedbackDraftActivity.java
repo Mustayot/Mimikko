@@ -65,7 +65,9 @@ public final class FeedbackDraftActivity extends Activity {
     private FeedbackMediaReview mediaReview;
     private Dialog inspection;
     private SharedPreferences prefs;
-    private Object opened;
+    private FeedbackDraftStore.Visit opened;
+    private FeedbackDraftStore.Result checkpointResult;
+    private boolean checkpointSuppressed;
     private int type, module;
     private String[] modules;
     private EditText text;
@@ -116,15 +118,16 @@ public final class FeedbackDraftActivity extends Activity {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         prefs = getSharedPreferences(FeedbackDraftStore.FILE, MODE_PRIVATE);
-        opened = saved == null ? FeedbackDraftStore.read(prefs)
-                : saved.getBoolean("opening_valid") ? saved.getString("opening") : INVALID;
-        FeedbackDraft initial = FeedbackDraft.from(saved == null ? opened : saved.getString("editing"));
+        // Draft text stays in private preferences, not the framework's saved-state bundle.
+        opened = FeedbackDraftStore.read(prefs);
+        FeedbackDraft initial = opened.draft();
         modules = getResources().getStringArray(R.array.feedback_modules);
         if (modules.length != FeedbackDraft.MODULE_COUNT) throw new IllegalStateException();
         type = initial.type;
         module = initial.module;
 
         LinearLayout shell = column();
+        shell.setSaveFromParentEnabled(false); // Restore only the current private draft.
         shell.setFitsSystemWindows(true);
         button(shell, R.string.launcher_about_back, this::backFromDraft);
         ScrollView scroll = new ScrollView(this);
@@ -272,6 +275,10 @@ public final class FeedbackDraftActivity extends Activity {
         resumed = true;
         preparePhotos();
         displayPhotos();
+        if (checkpointResult != null) {
+            reportDraftError(checkpointResult);
+            checkpointResult = null;
+        }
     }
 
     @Override protected void onPause() {
@@ -281,6 +288,19 @@ public final class FeedbackDraftActivity extends Activity {
         if (mediaReview != null) mediaReview.window.dismiss();
         if (inspection != null && inspection.isShowing()) inspection.dismiss();
         super.onPause();
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        // The original saves an unsent draft on destruction; checkpoint before Android may
+        // reclaim a stopped screen without calling onDestroy. The draft stays text-only.
+        checkpointDraft();
+    }
+
+    private void checkpointDraft() {
+        if (checkpointSuppressed || isFinishing() || isDestroyed() || opened == null) return;
+        checkpointResult = FeedbackDraftStore.commit(prefs, opened, draft());
+        if (checkpointResult == FeedbackDraftStore.Result.UNCERTAIN) checkpointSuppressed = true;
     }
 
     @Override protected void onDestroy() {
@@ -293,13 +313,6 @@ public final class FeedbackDraftActivity extends Activity {
         photos.clear();
         videoDurations.clear();
         super.onDestroy();
-    }
-
-    @Override protected void onSaveInstanceState(Bundle out) {
-        super.onSaveInstanceState(out);
-        out.putBoolean("opening_valid", opened == null || opened instanceof String);
-        if (opened instanceof String) out.putString("opening", (String) opened);
-        out.putString("editing", draft().encode());
     }
 
     private FeedbackDraft draft() {
@@ -321,11 +334,21 @@ public final class FeedbackDraftActivity extends Activity {
 
     private void finishDraft(boolean discard) {
         if (!alive()) return;
+        // Never implicitly save the edit a user asked to discard, even if that write failed.
+        if (discard) checkpointSuppressed = true;
         FeedbackDraftStore.Result result = FeedbackDraftStore.commit(prefs, opened, discard ? null : draft());
+        if (result == FeedbackDraftStore.Result.UNCERTAIN) checkpointSuppressed = true;
+        if (result == FeedbackDraftStore.Result.SAVED || result == FeedbackDraftStore.Result.UNCHANGED) {
+            returnToMine();
+        } else {
+            reportDraftError(result);
+        }
+    }
+
+    private void reportDraftError(FeedbackDraftStore.Result result) {
         switch (result) {
             case SAVED:
             case UNCHANGED:
-                returnToMine();
                 return;
             case STALE: message(R.string.feedback_stale); break;
             case FAILED: message(R.string.feedback_save_failed); break;

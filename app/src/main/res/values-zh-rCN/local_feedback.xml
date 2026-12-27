@@ -1,6 +1,6 @@
 <resources>
     <string name="feedback_title">反馈建议</string>
-    <string name="feedback_local_only">返回时保留本机文字草稿，不会提交。请勿填写联系方式或账号信息。</string>
+    <string name="feedback_local_only">离开或切换应用时，文字草稿保留在本机，不会提交。请勿填写联系方式或账号信息。</string>
     <string name="feedback_kind">反馈建议</string>
     <string name="feedback_bug">提Bug</string>
     <string name="feedback_suggestion">提建议</string>
@@ -32,7 +32,7 @@
     <string name="feedback_stale">草稿已有更新，请重新打开反馈建议查看。</string>
     <string name="feedback_save_failed">无法保存草稿，请重试。</string>
     <string name="feedback_save_uncertain">无法确认草稿是否已保存，请重新打开反馈建议查看。</string>
-    <string name="feedback_leave">返回我的</string>
+    <string name="feedback_leave">离开，不保存更改</string>
     <string-array name="feedback_modules">
         <item>助手</item>
         <item>桌面</item>

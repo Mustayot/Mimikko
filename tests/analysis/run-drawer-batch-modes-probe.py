@@ -30,7 +30,7 @@ def main():
         ))
         # Keep the native FrameLayout math unchanged in the projection; validate the
         # logical positions rather than looking for particular source strings.
-        layout_start = entry.index("        int width = dp(header, 48);")
+        layout_start = entry.index("        int width = dp(header, originalArt ? 30 : 48);")
         layout_end = entry.index("        field.setLayoutParams(fieldParams);", layout_start)
         layout = entry[layout_start:layout_end]
         # Run the behavior regression on the predecessor too. Once the owned cancel

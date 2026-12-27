@@ -89,13 +89,25 @@ accessibility and paired 2.7.6 remain **NOT_RUN**.
 
 ### P4 drawer selection and return (modes 1, 4 and 16)
 
-[verified, L3 static] In j9, `right_icon` is immediately after search (logical end)
-and `batch_add_icon` is the outer control. Their names are misleading:
+[verified, L3 static] In j9, `bu` (0x7f0a005d, `batch_add_icon`) follows search.
+The outer control is `a20` (0x7f0a0422, `right_icon`). The presenter binds
+the former to `bm` and the latter to `bl`.
 `MimikkoSearchBarPresenter.bl` posts mode 4 (Add apps); `bm` checks vacancy
 and posts 16 (Create folder). Both use the original confirm icon go. Mode 4
 shows the remaining-cell hint with gn; mode 16 offers the editable folder name
 with gp. The j8 RadioContainer switches between unchecked wk and checked wj,
 separate from the app icon. The mode 8 hide picker retains its own secure owner.
+
+[verified, L1 and private debug on offline MuMu] At 1080 × 1920, 420 dpi,
+the normal row ended at y=184. The magnifier, input, folder and add controls
+occupied [21,97][74,150], [95,84][883,163], [896,84][975,163] and
+[980,84][1059,163] respectively in both runs. This supersedes the earlier
+48 dp adaptation for local Classic. The L1 resource table maps 0x7f0801e0
+to both gr.xml and xxhdpi gr.png. Staging both restored the full 53 px
+magnifier footprint. The candidate excludes its own setup component and
+showed the same eight visible app titles in order. The backdrop, row height,
+icon size, section rail and full hierarchy differ. The normal row observations
+do not establish picker, drag, search or transition parity.
 
 [provisional] The maintained drawer mounts these two normal actions in that
 logical order and enters mode-specific controls on the same recycler. In the

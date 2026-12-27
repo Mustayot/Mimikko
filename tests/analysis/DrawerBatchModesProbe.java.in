@@ -140,12 +140,14 @@ $NATIVE
 
     static void layout(boolean originalArt, int expectedStart, int expectedEnd) {
         Field field = new Field();
-        field.params.marginEnd = 8;
+        field.params.marginEnd = originalArt ? 13 : 8;
         Object header = new Object();
         $LAYOUT
-        check(actionParams.getMarginEnd() == expectedStart && folderParams.getMarginEnd() == 8
-                && fieldParams.getMarginEnd() == expectedEnd, "Add precedes Folder at logical end");
-        check(actionParams.height == 48 && folderParams.height == 48, "Keep 48dp hit targets");
+        check(folderParams.getMarginEnd() == expectedStart && actionParams.getMarginEnd() == 8
+                && fieldParams.getMarginEnd() == expectedEnd, "Folder precedes Add at logical end");
+        int size = originalArt ? 30 : 48;
+        check(actionParams.height == size && folderParams.height == size
+                && actionParams.width == size && folderParams.width == size, "Profile hit targets");
     }
 
     final Home home = new Home();
@@ -344,7 +346,7 @@ $BATCH
         check(!app.active() && app.submissions == 4, "Same-ID replacement retires the original picker");
         app.home.workspace.rebound = null;
 
-        layout(true, 56, 104);
+        layout(true, 40, 75);
         layout(false, 56, 104);
         System.out.println("Drawer batch modes: exact eligibility, capacity, cancel and focus passed");
     }

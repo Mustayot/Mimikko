@@ -24,6 +24,19 @@ final class ClassicMotionState {
         return scene -> stage(next, scene);
     }
 
+    synchronized Consumer<ClassicRenderLoop.Scene> omitBody() {
+        // A winning bodyless order displaces the pending slot, not the previously
+        // sampled body or its fading tails. Apply the same omission on replacement.
+        pending = null;
+        long owner = epoch;
+        return scene -> {
+            synchronized (this) {
+                if (owner != epoch) return;
+            }
+            scene.omitBody();
+        };
+    }
+
     private void stage(Body next, ClassicRenderLoop.Scene scene) {
         synchronized (this) {
             if (next.epoch != epoch || (confirmed != null && next.sequence <= confirmed.sequence)) return;

@@ -208,6 +208,32 @@ retirement and a later pending order. The 851 existing uninterrupted and
 recreated fade samples still agree. These are host motion samples, not
 installed Android drawing, original media or paired 2.7.6 (**NOT_RUN**).
 
+### A bodyless winner keeps the current motion, not an undrawn predecessor
+
+**PROVISIONAL #11 / C1–C9.** The L3
+[Live2dManager](../../reference/source/com/mimikko/live2d/view/a.java)
+overwrites its next-order slot even when the new order has no motion path.
+On the draw, that order still routes its own sound and mouth; its body
+branch is conditional on an existing path. If an earlier motion is already
+playing, it continues. A superseded motion that was never drawn does not
+enter the native blend queue.
+
+An admitted bodyless order now clears only the pending body slot, both in
+the current graphics scene and in the same presentation's replacement
+history. A rejected action does not clear it. A motion whose in-flight
+frame really swapped still owns its original history, while a failed
+swap cannot resurrect a superseded motion. Existing body tails, independent
+mouth and speech, volume, readiness and timing policy are unchanged.
+
+The [actual-source motion probe](test_motion_enqueue.py) follows a synthetic
+body, an undrawn successor and an admitted independent voice/mouth order
+through the runtime and staged Cubism 2. The old body contributed a 0.9
+parameter sample in both the live and replacement scene; the revised path
+keeps it at zero and preserves the prior body and winning mouth. A rejected
+order, successful and failed in-flight swaps and a newer real body are
+separate controls. The prior 851 restored fade comparisons remain active.
+Installed Android playback and paired official 2.7.6 remain **NOT_RUN**.
+
 ## Original MTN text rows
 
 **PROVISIONAL #11, body and lip.** The original Cubism 2

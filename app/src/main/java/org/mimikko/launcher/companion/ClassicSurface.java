@@ -37,6 +37,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         void idle();
         void lip(String key, long start);
         void body(String key, int fadeIn, int fadeOut, long start);
+        default void omitBody() {}
         default void restoreBody(String key, int in, int out, long start) { body(key, in, out, start); }
         // A backend without a blend queue must not replay an interrupted motion as current.
         default void fadingBody(String key, int in, int out, long start, long interrupted) {}
@@ -319,6 +320,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public void body(String key, int in, int out, long start, int duration) {
         Graphics.LOOP.command(target, motion.body(key, in, out, start, duration));
+    }
+
+    @Override public void omitBody() {
+        Graphics.LOOP.command(target, motion.omitBody());
     }
 
     @Override public void lip(String key, long start, int duration) {
@@ -686,6 +691,11 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         @Override public void body(String key, int in, int out, long start) {
             model.body(key, in, out, start);
             bodyReceipt = null;
+        }
+
+        @Override public void omitBody() {
+            bodyReceipt = null;
+            model.omitBody();
         }
 
         @Override public void stageBody(String key, int in, int out, long start,

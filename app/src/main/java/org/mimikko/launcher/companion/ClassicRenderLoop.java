@@ -22,6 +22,7 @@ final class ClassicRenderLoop {
         void open();
         void idle();
         void body(String key, int fadeIn, int fadeOut, long start);
+        default void omitBody() {}
         default void stageBody(String key, int in, int out, long start,
                 Consumer<BooleanSupplier> receipt) { body(key, in, out, start); }
         default void restoreBody(String key, int in, int out, long start) { body(key, in, out, start); }

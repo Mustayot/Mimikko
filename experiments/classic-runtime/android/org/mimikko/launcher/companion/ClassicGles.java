@@ -321,6 +321,10 @@ final class ClassicGles implements ClassicSurface.Model {
         body.stage(loadMotion(key, fadeIn, fadeOut), start);
     }
 
+    @Override public void omitBody() {
+        body.omitPending();
+    }
+
     @Override public void restoreBody(String key, int in, int out, long start) {
         queue(body, key, in, out, start);
     }
@@ -373,6 +377,8 @@ final class ClassicGles implements ClassicSurface.Model {
             pending = motion;
             start = elapsed;
         }
+
+        void omitPending() { pending = null; }
 
         @Override public boolean b(jp.live2d.ALive2DModel model) {
             b incoming = pending;

@@ -17,6 +17,10 @@ class MotionEnqueueTest(unittest.TestCase):
         frame = source.split("void f(GL10 gl10)", 1)[1].split("\n    }", 1)[0]
         self.assertIn("this.bQz = servantOrder;", sender)
         self.assertLess(frame.index("a(this.bQz, true);"), frame.index("this.bQz = null;"))
+        consume = source.split("void a(ServantOrder servantOrder, boolean z)", 1)[1].split("\n    }", 1)[0]
+        self.assertIn("playSound(servantOrder);", consume)
+        self.assertIn("this.bQu.eS(servantOrder.getSoundPath());", consume)
+        self.assertIn("if (z && auh.eT(servantOrder.getMotionPath()))", consume)
 
     def test_body_lip_and_restored_fades_only_sample_on_draw(self):
         source = HERE / "android/org/mimikko/launcher/companion/ClassicGles.java"
@@ -29,6 +33,9 @@ class MotionEnqueueTest(unittest.TestCase):
         surface = (ROOT / "app/src/main/java/org/mimikko/launcher/companion/ClassicSurface.java").read_text()
         model = surface[surface.index("    interface Model {"):surface.index("    interface Factory ")]
         scene = surface[surface.index("    private final class Scene implements "):surface.rindex("\n}")]
+        begin = surface.index("    @Override public void omitBody()")
+        end = surface.index("    @Override public void lip", begin)
+        surface_omission = surface[begin:end].replace("@Override ", "").replace("Graphics.LOOP", "loop")
         with tempfile.TemporaryDirectory() as out:
             tmp = Path(out)
             paths = []
@@ -52,7 +59,8 @@ public class b {
                 "bvi.java": """package def;
 public final class bvi { public static void n(String format, Object... args) {} }""",
                 "Probe.java": (PROBE.replace("IMPORTS", "\n".join(imports)).replace("COMMANDS", commands)
-                               .replace("EXACT_MODEL", model).replace("EXACT_SCENE", scene)),
+                               .replace("EXACT_MODEL", model).replace("EXACT_SCENE", scene)
+                               .replace("EXACT_SURFACE_OMISSION", surface_omission)),
                 "ClassicGles.java": """package org.mimikko.launcher.companion;
 class ClassicGles {
     static void fadeAt(jp.live2d.motion.d queue, long now) { Probe.fadeAt(queue, now); }
@@ -472,7 +480,8 @@ public final class Probe {
         boolean holdPresentation;
         boolean loseSwap;
         Runnable beforeSwap;
-        int errors;
+        int errors, speech;
+        Clock orderClock;
         final SurfaceTexture surface = new SurfaceTexture();
         interface Factory { Model create(); }
         final Factory factory = () -> {
@@ -485,6 +494,7 @@ public final class Probe {
                 @Override public void body(String key, int in, int out, long at) {
                     renderer.body(key, in, out, at);
                 }
+                @Override public void omitBody() { renderer.omitBody(); }
                 @Override public void restoreBody(String key, int in, int out, long at) {
                     renderer.restoreBody(key, in, out, at);
                 }
@@ -532,8 +542,138 @@ public final class Probe {
             flush();
             for (int left = frames.size(); left > 0; left--) frames.remove().run();
         }
+        EXACT_SURFACE_OMISSION
         EXACT_MODEL
         EXACT_SCENE
+    }
+
+    private static ClassicSession orders(TextureRun run) {
+        Clock clock = new Clock();
+        ClassicPerformer performer = new ClassicPerformer(
+                new ClassicActions(Collections.emptyList(), "exact", "zh", 1, "默认称呼", new Random(1)),
+                new ClassicActionTiming(Collections.emptyList()), clock, () -> LocalTime.NOON,
+                () -> true, source -> true, new ClassicPerformer.Surface() {
+                    @Override public void resume(ClassicPerformer.Presentation current) {
+                        run.target = current;
+                        run.open(1000, false);
+                        run.flush();
+                    }
+                    @Override public void pause() {}
+                    @Override public void release() {}
+                    @Override public void idle() { throw new AssertionError("not an idle/rest command"); }
+                    @Override public void body(String key, int in, int out, long at, int duration) {
+                        run.loop.command(run.target, run.motion.body(key, in, out, at, duration));
+                    }
+                    @Override public void omitBody() { run.omitBody(); }
+                    @Override public void lip(String key, long at, int duration) {
+                        run.loop.command(run.target, run.motion.lip(key, at, duration));
+                    }
+                }, new ClassicPerformer.Speaker() {
+                    @Override public void play(String key, long at, int duration,
+                            ClassicPerformer.VoiceSource source, BooleanSupplier window) {
+                        check("speech".equals(key) && at == 1130 && duration == 800 && window.getAsBoolean(),
+                                "voice-only order lost its own action time/window");
+                        run.speech++;
+                    }
+                    @Override public void stop() {}
+                    @Override public void release() {}
+                });
+        performer.waitForIdleUntil(() -> false);
+        ClassicSession session = new ClassicSession(performer, clock, () -> {});
+        performer.bind(session);
+        session.resume();
+        run.orderClock = clock;
+        return session;
+    }
+
+    private static void firstTwoOrders(TextureRun run, ClassicSession session) {
+        run.orderClock.time = 1000;
+        check(session.submit(0, new ClassicSession.Order(1, 800, null, null, "base", 1, 40), true),
+                "base action could not enter its real session");
+        run.draw(1100);
+        run.orderClock.time = 1120;
+        check(session.submit(0, new ClassicSession.Order(2, 800, null, null, "unshown", 1, 400), true),
+                "first pending motion was not admitted");
+    }
+
+    private static boolean voiceOnly(TextureRun run, ClassicSession session, int priority) {
+        run.orderClock.time = 1130;
+        return session.submit(0, new ClassicSession.Order(priority, 800, "speech", "line", null, 1, 400), true);
+    }
+
+    private static void voiceOnlyWinsBeforeDraw(boolean replace) {
+        TextureRun run = new TextureRun();
+        ClassicSession session = orders(run);
+        firstTwoOrders(run, session);
+        check(voiceOnly(run, session, 3), "voice-only action was not admitted");
+        check(run.speech == 1, "winning speech did not use its one actual session dispatch");
+        if (replace) {
+            run.open(1230, false);
+            run.flush();
+        } else {
+            run.draw(1230);
+        }
+        near(run.engine.model.get("unshown"), 0f, (replace ? "replacement" : "live")
+                + " frame resuscitated a motion from the superseded order");
+        near(run.engine.model.get("base"), 1f, "superseded body cut off the genuinely displayed motion");
+        near(run.engine.model.get("mouth"), .25f, "the winning mouth lost its independent elapsed time");
+        check(run.speech == (replace ? 2 : 1),
+                "omitting a body changed ordinary speech dispatch or existing window re-seek");
+    }
+
+    private static void omittedBodyKeepsExactFrameAndOrderOwnership() {
+        TextureRun muted = new TextureRun();
+        ClassicSession silent = orders(muted);
+        firstTwoOrders(muted, silent);
+        muted.orderClock.time = 1130;
+        check(silent.submit(0, new ClassicSession.Order(3, 800, "speech", "line", null, 1, 400), false),
+                "muting an admitted voice-only order changed its motion eligibility");
+        muted.draw(1230);
+        near(muted.engine.model.get("unshown"), 0f, "muted winner kept a superseded pending body");
+        near(muted.engine.model.get("mouth"), .25f, "muted winner lost its permitted mouth curve");
+        check(muted.speech == 0, "muted voice-only order played speech");
+
+        TextureRun rejected = new TextureRun();
+        ClassicSession rejecting = orders(rejected);
+        firstTwoOrders(rejected, rejecting);
+        check(!voiceOnly(rejected, rejecting, 1), "lower-priority bodyless order was admitted");
+        rejected.draw(1230);
+        near(rejected.engine.model.get("unshown"), .9f, "a denied order displaced the valid pending body");
+        check(rejected.speech == 0, "a denied order routed speech");
+
+        TextureRun swapped = new TextureRun();
+        ClassicSession live = orders(swapped);
+        firstTwoOrders(swapped, live);
+        swapped.beforeSwap = () -> check(voiceOnly(swapped, live, 3), "in-flight audible order missed admission");
+        swapped.draw(1128);
+        swapped.open(1230, false);
+        swapped.flush();
+        near(swapped.engine.model.get("unshown"), .9f, "bodyless order erased a genuine successful overlapping swap");
+        near(swapped.engine.model.get("mouth"), .25f, "the winning mouth did not survive in-flight completion");
+
+        TextureRun rejectedSwap = new TextureRun();
+        ClassicSession retry = orders(rejectedSwap);
+        firstTwoOrders(rejectedSwap, retry);
+        rejectedSwap.loseSwap = true;
+        rejectedSwap.beforeSwap = () -> check(voiceOnly(rejectedSwap, retry, 3), "in-flight rejection missed order admission");
+        rejectedSwap.draw(1128);
+        check(rejectedSwap.errors == 1, "request did not interleave with a failed swap");
+        rejectedSwap.open(1230, false);
+        rejectedSwap.flush();
+        near(rejectedSwap.engine.model.get("unshown"), 0f, "failed swap retried the superseded body");
+        near(rejectedSwap.engine.model.get("base"), 1f, "failed B shortened A on the reopened texture");
+
+        TextureRun newer = new TextureRun();
+        ClassicSession next = orders(newer);
+        firstTwoOrders(newer, next);
+        check(voiceOnly(newer, next, 3), "audible predecessor missed admission");
+        newer.orderClock.time = 1140;
+        ClassicSession.Order later = new ClassicSession.Order(4, 800, null, null, "tap", 1, 400);
+        check(next.submit(0, later, true), "later real body missed admission");
+        newer.draw(1240);
+        near(newer.engine.model.get("unshown"), 0f, "later order revived the omitted body");
+        near(newer.engine.model.get("body"), .2f, "earlier omission erased a later valid body");
+        System.out.println("PASS: bodyless orders omit only an unsampled body, on live and replacement frames");
     }
 
     private static TextureRun displayedBase() {
@@ -666,6 +806,9 @@ public final class Probe {
     public static void main(String[] arguments) throws Exception {
         restoredSceneDoesNotResurrectAnUnshownBody();
         receiptsRespectFailedRetiredAndAcceptedSwaps();
+        voiceOnlyWinsBeforeDraw(true);
+        voiceOnlyWinsBeforeDraw(false);
+        omittedBodyKeepsExactFrameAndOrderOwnership();
         stagedBodyConsumesOnlyTheLastBeforeFrame();
         timedIdle(false, false);
         timedIdle(true, true);

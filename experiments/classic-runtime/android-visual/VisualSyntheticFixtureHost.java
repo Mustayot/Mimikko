@@ -6,6 +6,7 @@ import jp.live2d.Live2D;
 import javax.imageio.ImageIO;
 import javax.microedition.khronos.opengles.GL10;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
@@ -50,6 +51,7 @@ public final class VisualSyntheticFixtureHost {
             try (var bytes = files.open(skin + "sample.moc")) {
                 model(btw.F(bytes), manifest.get(4).substring("placement=".length()));
             }
+            nativePoseCopy();
             pixelControls();
         } finally {
             try (Stream<Path> paths = Files.walk(root)) {
@@ -98,19 +100,61 @@ public final class VisualSyntheticFixtureHost {
         draws.clear();
         ClassicPose.Definition definition = ClassicPose.Definition.parse(Map.of("parts_visible",
                 List.of(Map.of("group", List.of(Map.of("id", "P"), Map.of("id", "Q"))))));
-        new ClassicPose(definition, new ClassicPose.Model() {
+        bindPose(definition, model).apply(1000);
+        model.update();
+        model.aLi();
+        check(draws.equals(List.of(40)) && model.mJ("P") == 1 && model.mJ("Q") == 0,
+                "declared pose must hide the second synthetic triangle: " + draws);
+        model.aLh();
+    }
+
+    private static void nativePoseCopy() throws IOException {
+        byte[] moc = VisualSyntheticFixture.model();
+        btw live = btw.F(new ByteArrayInputStream(moc));
+        btw rebuilt = btw.F(new ByteArrayInputStream(moc));
+        var rows = Map.of("parts_visible",
+                List.of(Map.of("group", List.of(Map.of("id", "P"), Map.of("id", "Q")))));
+        ClassicPose.Definition definition = ClassicPose.Definition.parse(rows);
+        ClassicPose pose = bindPose(definition, live);
+        live.aLf();
+        pose.apply(1000);
+        live.aLe();
+        live.d("VISIBLE:P", 0f);
+        live.d("VISIBLE:Q", 1f);
+        live.aLf();
+        pose.apply(1100);
+        check(Math.abs(live.mJ("Q") - .2f) < .00001f, "real Cubism pose did not crossfade");
+        live.aLe();
+        ClassicPose.Drawn shown = pose.capture(null);
+
+        ClassicPose replacement = bindPose(definition, rebuilt);
+        ClassicPose foreign = bindPose(ClassicPose.Definition.parse(rows), rebuilt);
+        check(!foreign.matches(shown), "a separately resolved definition matched previous paint");
+        replacement.restore(shown);
+        rebuilt.aLf();
+        for (long now : new long[]{1100, 1150, 1175, 1400, 1600}) {
+            live.aLe();
+            pose.apply(now);
+            rebuilt.aLe();
+            replacement.apply(now);
+            check(live.mJ("P") == rebuilt.mJ("P") && live.mJ("Q") == rebuilt.mJ("Q"),
+                    "real Cubism part alpha changed at the new viewport");
+        }
+        check(rebuilt.mJ("P") == 0f && rebuilt.mJ("Q") == 1f, "real Cubism pose did not settle");
+        live.aLh();
+        rebuilt.aLh();
+        System.out.println("PASS: exact real Cubism model replacement preserved saved visibility and part alpha");
+    }
+
+    private static ClassicPose bindPose(ClassicPose.Definition definition, btw model) {
+        return new ClassicPose(definition, new ClassicPose.Model() {
             @Override public int parameterIndex(String id) { return model.mH(id); }
             @Override public int partIndex(String id) { return model.mI(id); }
             @Override public float parameter(int index) { return model.qQ(index); }
             @Override public void parameter(int index, float value) { model.o(index, value); }
             @Override public float opacity(int index) { return model.qR(index); }
             @Override public void opacity(int index, float value) { model.r(index, value); }
-        }).apply(1000);
-        model.update();
-        model.aLi();
-        check(draws.equals(List.of(40)) && model.mJ("P") == 1 && model.mJ("Q") == 0,
-                "declared pose must hide the second synthetic triangle: " + draws);
-        model.aLh();
+        });
     }
 
     private static void inside(float[] triangle, float[] transform, int x, int y) {

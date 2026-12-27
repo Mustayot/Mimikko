@@ -1,6 +1,7 @@
 package org.mimikko.launcher.companion;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -91,12 +92,25 @@ final class ClassicPose {
 
     private static final class BoundPart {
         private final int index, visibility;
-        private final int[] links;
+        private final int[] links, linkVisibility;
 
-        private BoundPart(int index, int visibility, int[] links) {
+        private BoundPart(int index, int visibility, int[] links, int[] linkVisibility) {
             this.index = index;
             this.visibility = visibility;
             this.links = links;
+            this.linkVisibility = linkVisibility;
+        }
+    }
+
+    /** CPU values only. Index binding stays local to each model. */
+    static final class Drawn {
+        private final Definition definition;
+        private final float[] values;
+        private long at;
+
+        private Drawn(Definition definition, int slots) {
+            this.definition = definition;
+            values = new float[slots];
         }
     }
 
@@ -104,6 +118,7 @@ final class ClassicPose {
     private final Model model;
     private final List<BoundPart[]> groups = new ArrayList<>();
     private boolean started;
+    private int slots;
     private long previous;
 
     ClassicPose(Definition definition, Model model) {
@@ -114,6 +129,7 @@ final class ClassicPose {
     void apply(long now) {
         float elapsed = 0f;
         if (!started) {
+            bind();
             initialize();
             started = true;
         } else if (now >= previous) {
@@ -132,29 +148,88 @@ final class ClassicPose {
         }
     }
 
-    private void initialize() {
+    private void bind() {
         for (List<Part> parts : definition.groups) {
             BoundPart[] group = new BoundPart[parts.size()];
             for (int i = 0; i < parts.size(); i++) {
                 Part part = parts.get(i);
                 int visible = model.parameterIndex("VISIBLE:" + part.id);
                 int index = model.partIndex(part.id);
-                if (visible >= 0) model.parameter(visible, 1f);
-                int[] links = new int[index >= 0 ? part.links.size() : 0];
-                if (index >= 0) {
-                    float alpha = visible >= 0 && model.parameter(visible) != 0f ? 1f : 0f;
-                    model.opacity(index, alpha);
-                    if (visible >= 0) model.parameter(visible, alpha);
+                int[] links = new int[part.links.size()];
+                int[] linkVisibility = new int[links.length];
+                if (index < 0) {
+                    Arrays.fill(links, -1);
+                    Arrays.fill(linkVisibility, -1);
+                } else {
                     for (int j = 0; j < links.length; j++) {
                         String link = part.links.get(j);
-                        int linkVisible = model.parameterIndex("VISIBLE:" + link);
+                        linkVisibility[j] = model.parameterIndex("VISIBLE:" + link);
                         links[j] = model.partIndex(link);
-                        if (linkVisible >= 0) model.parameter(linkVisible, 1f);
                     }
                 }
-                group[i] = new BoundPart(index, visible, links);
+                group[i] = new BoundPart(index, visible, links, linkVisibility);
+                slots += 2 * (1 + links.length);
             }
             groups.add(group);
+        }
+    }
+
+    private void initialize() {
+        for (BoundPart[] group : groups) {
+            for (BoundPart part : group) {
+                int visible = part.visibility;
+                if (visible >= 0) model.parameter(visible, 1f);
+                if (part.index < 0) continue;
+                float alpha = visible >= 0 && model.parameter(visible) != 0f ? 1f : 0f;
+                model.opacity(part.index, alpha);
+                if (visible >= 0) model.parameter(visible, alpha);
+                for (int linkVisible : part.linkVisibility) {
+                    if (linkVisible >= 0) model.parameter(linkVisible, 1f);
+                }
+            }
+        }
+    }
+
+    /** Read opacity and the model's separately restored base visibility, not pose-init overrides. */
+    Drawn capture(Drawn scratch) {
+        if (!started) return null;
+        Drawn shown = matches(scratch) ? scratch : new Drawn(definition, slots);
+        shown.at = previous;
+        transfer(shown.values, false);
+        return shown;
+    }
+
+    boolean matches(Drawn shown) { return shown != null && shown.definition == definition; }
+
+    void restore(Drawn shown) {
+        if (started || !matches(shown)) throw new IllegalArgumentException("Foreign or live pose");
+        bind();
+        transfer(shown.values, true);
+        previous = shown.at;
+        started = true;
+    }
+
+    private void transfer(float[] state, boolean restore) {
+        int offset = 0;
+        for (BoundPart[] group : groups) {
+            for (BoundPart part : group) {
+                copyPart(state, offset, part.index, part.visibility, restore);
+                offset += 2;
+                for (int j = 0; j < part.links.length; j++) {
+                    copyPart(state, offset, part.links[j], part.linkVisibility[j], restore);
+                    offset += 2;
+                }
+            }
+        }
+    }
+
+    private void copyPart(float[] state, int offset, int index, int visible, boolean restore) {
+        if (restore) {
+            if (index >= 0) model.opacity(index, state[offset]);
+            if (visible >= 0) model.parameter(visible, state[offset + 1]);
+        } else {
+            if (index >= 0) state[offset] = model.opacity(index);
+            if (visible >= 0) state[offset + 1] = model.parameter(visible);
         }
     }
 

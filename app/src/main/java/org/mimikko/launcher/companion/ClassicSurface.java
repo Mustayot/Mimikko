@@ -50,6 +50,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         interface HairState {}
         default HairState sampleHair(HairState reusable) { return null; }
         default void restoreHair(HairState shown) {}
+        default ClassicPose.Drawn samplePose(ClassicPose.Drawn scratch) { return null; }
+        default void restorePose(ClassicPose.Drawn shown) {}
         // One holder per Presentation. Only the serial GL worker reads/writes
         // its two CPU snapshots; neither retains a model, texture, or input.
         final class HairHistory {
@@ -258,12 +260,12 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     private void open() { open(false); }
 
-    private void open(boolean replacement) { open(replacement, null); }
+    private void open(boolean replacement) { open(replacement, null, null); }
 
-    private void open(boolean replacement, ClassicShake.Roll resizedRoll) {
+    private void open(boolean replacement, ClassicShake.Roll resizedRoll, ClassicPose.Drawn resizedPose) {
         if (released || texture == null || target == null || width < 1 || height < 1) return;
         if (position != null) position.start();
-        Scene scene = new Scene(texture, width, height, resizedRoll);
+        Scene scene = new Scene(texture, width, height, resizedRoll, resizedPose);
         ClassicPerformer.Presentation expected = target;
         trackingScene = scene;
         Graphics.LOOP.start(expected, scene, motion.restore(SystemClock::elapsedRealtime),
@@ -377,6 +379,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         Scene previous = trackingScene;
         ClassicHomePlayback owner = playback;
         ClassicShake.Roll shown = null;
+        ClassicPose.Drawn pose = null;
         if (previous != null && previous.surface == surface && !holdPresentation
                 && owner != null && owner.ownsResize(expected)) {
             // Anchor a lineage only in independently admitted paint. A second
@@ -385,9 +388,9 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             boolean admitted = owner.canTrackPose() && Graphics.LOOP.inputWindow(expected) != null;
             stopInputs();
             if (Graphics.LOOP.stopForResize(expected, previous)
-                    && owner == playback && owner.ownsResize(expected)
-                    && (admitted || previous.resizedRoll != null)) {
-                shown = previous.rollForResize();
+                    && owner == playback && owner.ownsResize(expected)) {
+                if (admitted || previous.resizedRoll != null) shown = previous.rollForResize();
+                if (admitted || previous.resizedPose != null) pose = previous.poseForResize();
             }
         } else {
             stop();
@@ -395,7 +398,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         if (texture != surface || target != expected || trackingScene != null) return;
         width = w;
         height = h;
-        open(false, shown);
+        open(false, shown, pose);
     }
 
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
@@ -701,6 +704,11 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         // Sealed paint only. Set before GL start, never mutated or replaced.
         // Also available to a coalesced native size callback before our first swap.
         private final ClassicShake.Roll resizedRoll;
+        private final ClassicPose.Drawn resizedPose;
+        // Guarded by shownRoll's swap lock. Scratch is GL-owned. Only the
+        // retired scene's successful CPU paint can cross a native resize.
+        private ClassicPose.Drawn shownPose, scratchPose;
+        private boolean swappedPose;
         private boolean bridgingRoll, firstRoll;
         private ClassicGlWindow window;
         private GL10 gl;
@@ -713,9 +721,11 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         volatile ClassicShake.Tilt tilt;
         volatile LookPoint point; // Latest sample, no queued MOVE work surviving this window.
 
-        Scene(SurfaceTexture surface, int w, int h, ClassicShake.Roll resizedRoll) {
+        Scene(SurfaceTexture surface, int w, int h, ClassicShake.Roll resizedRoll,
+                ClassicPose.Drawn resizedPose) {
             this.surface = surface;
             this.resizedRoll = resizedRoll;
+            this.resizedPose = resizedPose;
             this.w = w;
             this.h = h;
         }
@@ -727,6 +737,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             model.load(gl, pack);
             model.restoreGaze(drawnGaze);
             if (drawnHair != null) model.restoreHair(drawnHair.shown);
+            if (resizedPose != null) model.restorePose(resizedPose);
             if (resizedRoll != null && resizedRoll.painted()) {
                 frameRoll.copy(resizedRoll);
                 bridgingRoll = firstRoll = true;
@@ -760,6 +771,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             masked = holdPresentation;
             if (masked) {
                 ClassicHeldFrame.mask(new HeldBuffer(gl), w, h, window.width(), window.height());
+            } else {
+                scratchPose = model.samplePose(scratchPose);
             }
             window.swap();
             return result;
@@ -772,6 +785,12 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
                 ClassicShake.Roll snapshot = new ClassicShake.Roll();
                 snapshot.copy(shownRoll);
                 return snapshot;
+            }
+        }
+
+        private ClassicPose.Drawn poseForResize() {
+            synchronized (shownRoll) {
+                return swappedPose ? shownPose : resizedPose;
             }
         }
 
@@ -825,6 +844,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
                         shownRoll.copy(frameRoll);
                         swappedRoll = true;
                         firstRoll = false;
+                        ClassicPose.Drawn previous = shownPose;
+                        shownPose = scratchPose;
+                        scratchPose = previous;
+                        swappedPose = true;
                     }
                 }
                 model.rememberGaze(drawnGaze);

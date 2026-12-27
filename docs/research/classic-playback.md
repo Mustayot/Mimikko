@@ -133,6 +133,46 @@ clamping, phase order, and fresh model ownership. Original part pixels,
 installed Android, real motion and paired official 2.7.6 remain
 **NOT_RUN**.
 
+### Keep an in-progress pose through a native viewport resize
+
+**PROVISIONAL #11/#32; P1 and M128 with an expressly declared pose.**
+The [L3 size callback](../../archived/decoded/smali/com/mimikko/live2d/view/a.smali)
+sets up the new projection without replacing its current model.
+[L2DPose](../../archived/decoded/smali/com/mimikko/live2d/framework/k.smali)
+initializes a group's VISIBLE parameters and part alpha only for a different
+model and otherwise continues from its previous monotonic update. The
+maintained TextureView recreates the EGL model at a size change. Previously
+this also reinitialized the declared pose, snapping a partly visible
+part and its linked layers to their default visibility.
+
+The same attached, qualified role now transfers CPU-only part/linked
+opacity, the pose clock and the saved values of those declared visibility
+parameters from its last successful, unmasked swap. The same pose
+definition rebinds indices in the new model before applying the next
+body/lip sample; the saved visibility can outlive its completed motion
+without turning first-pose writes into a permanent override. Coalesced
+size callbacks may continue the same lineage but cannot admit a new
+window, read new assets or restore input. Ordinary EGL recreation
+without a size handoff, a covered/retired owner, a failed current run,
+held trials and changed models do not carry this state. An unsuccessful
+or retired frame never becomes the saved paint. Models without an
+explicit pose are unchanged.
+
+The [native staged host regression](../../experiments/classic-runtime/test_motion_enqueue.py)
+runs the actual size callback, Scene, GLES restore operations, L2DPose port
+and staged L3 motion parsers with synthetic curves. The uninterrupted
+coat/face/link result at the example resize is 0.711538/0.48/0.48;
+the predecessor reset to 1/0/0, while the restored model matches the
+uninterrupted result. It also compares repeated callbacks before or
+after an intermediate swap but before UI admission, and checks
+failures, retired swaps, held frames and completed motions. The
+[generated model host check](../../experiments/classic-runtime/android-visual/VisualSyntheticFixtureHost.java)
+also compares two instances of the actual staged Cubism model, including
+the saved visibility buffer, intermediate alphas and settled parts.
+Actual installed Android pixels or official 2.7.6 comparisons are
+**NOT_RUN**; this does not establish which official characters declare
+a pose or supply any missing part art or motion.
+
 ## Touch confirmation during a UI stall
 
 L3 [Live2dView.onSingleTapConfirmed](../../reference/source/com/mimikko/live2d/view/Live2dView.java)

@@ -68,7 +68,7 @@ final class RosterDelayedRepeatProbe {
                 "live negative button wrote or failed to close");
         h.toggle(repeat);
         AlertDialog pause = h.visible;
-        java.lang.reflect.Method retire = Host.class.getDeclaredMethod("dismissDelayedRepeat");
+        java.lang.reflect.Method retire = Host.class.getDeclaredMethod("dismissRosterRepeatChoice");
         retire.setAccessible(true);
         retire.invoke(h);
         pause.list.click(1);
@@ -90,11 +90,75 @@ final class RosterDelayedRepeatProbe {
                 null,0,repeat.snoozeUntil,false));
         check(h.originalCancel == 2 && h.planner.writes == 2, "ordinary Planner/once delay scope changed");
         System.out.println("M217 delayed repeat switch passed");
+        ordinaryRepeat();
+    }
+
+    private static void ordinaryRepeat() throws Exception {
+        Host h = new Host();
+        long now = System.currentTimeMillis();
+        Reminder repeat = new Reminder(73, 5, Reminder.Kind.EVENT, "Synthetic regular repeat",
+                (now / 60000 + 120) * 60000, REQUESTED, Roster.Template.CUSTOM, Recurrence.EVERY_DAY);
+        h.planner.current = repeat;
+
+        h.toggle(repeat);
+        AlertDialog covered = h.visible;
+        check(covered != null, "ordinary M217 repeat did not open its action chooser");
+        covered.list.focus = false;
+        covered.list.click(1); // queued platform callback, after the exact choice window loses focus
+        check(h.planner.current == repeat && h.planner.writes == 0,
+                "covered ordinary Repeat Disable applied to the unchanged reminder");
+        check(covered.secure && covered.labels.length == 2 && covered.labels[0].equals("skip once")
+                && covered.labels[1].equals("disable"), "ordinary actions/secure dialog changed");
+        check(h.visible == covered, "covered choice retired the live prompt");
+        covered.list.focus = true;
+        covered.cancel.click();
+        check(h.visible == null && h.planner.writes == 0, "Cancel changed the ordinary reminder");
+
+        h.toggle(repeat);
+        AlertDialog retired = h.visible;
+        retired.deferred = true;
+        java.lang.reflect.Method retire = Host.class.getDeclaredMethod("dismissRosterRepeatChoice");
+        retire.setAccessible(true);
+        retire.invoke(h); // the actual pause/retirement method, not a mutated reminder generation
+        check(h.visible == null, "pause did not dismiss the ordinary repeat prompt");
+        retired.list.click(0);
+        check(h.planner.current == repeat && h.planner.writes == 0,
+                "retired Skip Once changed the still-current reminder");
+
+        h.toggle(repeat);
+        AlertDialog current = h.visible;
+        h.toggle(repeat);
+        check(h.visible == current, "duplicate switch opened a competing ordinary prompt");
+        retired.deliverDismiss();
+        retired.list.click(1);
+        current.list.row.parent = retired.list;
+        current.list.click(1);
+        current.list.row.parent = current.list;
+        current.list.click(2);
+        check(h.visible == current && h.planner.writes == 0,
+                "old dismissal, foreign row, or invalid choice affected the current prompt");
+        current.list.click(0);
+        current.list.click(1);
+        Reminder skipped = h.planner.current;
+        check(h.visible == null && skipped.state == WAITING && skipped.due == Roster.skip(repeat, now).due
+                && skipped.id == repeat.id && skipped.version == repeat.version + 1 && skipped.week == repeat.week
+                && h.planner.writes == 1 && h.planner.requests == 1,
+                "Skip Once did not preserve the recurring rule or accepted a second callback");
+
+        h.planner.current = repeat;
+        h.toggle(repeat);
+        h.visible.list.click(1);
+        Reminder disabled = h.planner.current;
+        check(h.visible == null && disabled.state == LOCAL && disabled.due == repeat.due
+                && disabled.id == repeat.id && disabled.version == repeat.version + 1 && disabled.week == repeat.week
+                && h.planner.writes == 2 && h.planner.requests == 1,
+                "Disable submitted another recurring alarm or changed the rule");
+        System.out.println("M217 ordinary repeat ownership passed");
     }
 
     static final class Host {
         boolean roster = true;
-        AlertDialog visible, delayedRepeat;
+        AlertDialog visible, rosterRepeatChoice;
         int originalCancel;
         final Journal planner = new Journal();
         boolean isFinishing(){ return false; }
@@ -103,6 +167,7 @@ final class RosterDelayedRepeatProbe {
         boolean offerBirthdayRearm(Reminder item){ throw new AssertionError("unexpected birthday"); }
         void cancelDelay(Reminder item){ originalCancel++; }
         String getString(int res){ return res == R.string.roster_delay_only ? "cancel only" : "disable"; }
+        Resources getResources(){ return new Resources(); }
         void guard(Runnable fn){ try { fn.run(); } catch (IllegalStateException stale) { } }
         void render(){ }
 $ROUTE
@@ -116,7 +181,6 @@ $ROUTE
         enum ActionResult { CLEARED, DELAY_REQUESTED, DELAY_BLOCKED, CANCELLED_DELAY, STALE }
         List<Reminder> entries(){ return Collections.singletonList(current); }
         boolean closeAlert(Reminder item,boolean failed){ throw new AssertionError("unexpected Clear"); }
-        void skip(Reminder item){ throw new AssertionError("unexpected Skip"); }
         void write(Reminder prior, Reminder next){
             if (prior.id!=current.id || prior.version!=current.version) throw new IllegalStateException("stale");
             retired=prior;
@@ -128,6 +192,12 @@ $TRANSACTIONS
     }
     static final class ReminderNotices {
         static void reconcile(Object app,Object notices,String channel,List<Reminder> rows){ }
+    }
+    static final class Resources {
+        CharSequence[] getTextArray(int id) {
+            check(id == R.array.roster_stop, "wrong ordinary Repeat choices");
+            return new CharSequence[]{"skip once", "disable"};
+        }
     }
     static final class NotebookActions {
         static void secure(AlertDialog prompt){ prompt.secure=true; }
@@ -184,7 +254,11 @@ $TRANSACTIONS
             Builder(Host owner){prompt=new AlertDialog(owner);}
             Builder setTitle(CharSequence text){return this;}
             Builder setNegativeButton(int label,Button click){return this;}
-            Builder setItems(int labels,Button click){return this;}
+            Builder setItems(int labels,Button click){
+                prompt.labels=new CharSequence[]{"skip once", "disable"};
+                if(click!=null) prompt.list.tap=(list,row,which,id)->{click.click(prompt,which);prompt.dismiss();};
+                return this;
+            }
             Builder setItems(CharSequence[] labels,Button click){prompt.labels=labels;return this;}
             AlertDialog create(){return prompt;}
             AlertDialog show(){prompt.show();return prompt;}

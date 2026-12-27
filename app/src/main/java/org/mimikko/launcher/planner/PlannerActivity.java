@@ -46,7 +46,7 @@ public final class PlannerActivity extends Activity {
     private Planner planner;
     private RosterView rosterView;
     private AlertDialog birthdayRearm;
-    private AlertDialog delayedRepeat;
+    private AlertDialog rosterRepeatChoice;
     private NotebookActions actions;
     private NotebookView notebook;
     private AlarmScreen alarmScreen;
@@ -153,7 +153,7 @@ public final class PlannerActivity extends Activity {
         if (alarmScreen != null) alarmScreen.pause();
         if (rosterView != null) rosterView.suspendRows();
         cancelBirthdayRearm();
-        dismissDelayedRepeat();
+        dismissRosterRepeatChoice();
         actions.save();
         if (notebook != null) notebook.pauseProtection();
         super.onPause();
@@ -182,7 +182,7 @@ public final class PlannerActivity extends Activity {
     @Override protected void onDestroy() {
         if (notesBackup != null) notesBackup.close();
         cancelBirthdayRearm();
-        dismissDelayedRepeat();
+        dismissRosterRepeatChoice();
         if (rosterView != null) rosterView.dismiss();
         if (scheduleEditor != null) scheduleEditor.dismiss();
         actions.dismiss();
@@ -330,9 +330,10 @@ public final class PlannerActivity extends Activity {
     }
 
     private void toggle(Reminder item) {
-        if (item.snoozeUntil != 0) {
-            if (roster && item.week != 0) guard(() -> openDelayedRepeat(item));
-            else cancelDelay(item);
+        if (roster && item.week != 0 && (item.snoozeUntil != 0 || item.pending())) {
+            guard(() -> openRosterRepeatChoice(item));
+        } else if (item.snoozeUntil != 0) {
+            cancelDelay(item);
         } else if (item.pending() && item.week != 0) {
             // ScheduleListAdapter: skipping once keeps the switch on. Cancel changes nothing.
             new AlertDialog.Builder(this).setTitle(item.text)
@@ -351,48 +352,52 @@ public final class PlannerActivity extends Activity {
         }
     }
 
-    private void openDelayedRepeat(Reminder item) {
-        if (delayedRepeat != null || isFinishing() || isDestroyed()) return;
-        CharSequence[] choices = {getString(R.string.roster_delay_only), getString(R.string.roster_delay_disable)};
+    private void openRosterRepeatChoice(Reminder item) {
+        if (rosterRepeatChoice != null || isFinishing() || isDestroyed()) return;
+        boolean snoozed = item.snoozeUntil != 0;
+        CharSequence[] choices = snoozed
+                ? new CharSequence[]{getString(R.string.roster_delay_only), getString(R.string.roster_delay_disable)}
+                : getResources().getTextArray(R.array.roster_stop);
         AlertDialog prompt = new AlertDialog.Builder(this).setTitle(item.text)
                 .setItems(choices, null)
                 .setNegativeButton(android.R.string.cancel, null)
                 .create();
         NotebookActions.secure(prompt);
-        delayedRepeat = prompt;
+        rosterRepeatChoice = prompt;
         prompt.setOnDismissListener(d -> {
-            if (delayedRepeat == prompt) delayedRepeat = null;
+            if (rosterRepeatChoice == prompt) rosterRepeatChoice = null;
         });
         try {
             prompt.show();
             prompt.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
-                if (ownsDelayedRepeat(prompt, v)) dismissDelayedRepeat();
+                if (ownsRosterRepeatChoice(prompt, v)) dismissRosterRepeatChoice();
             });
             prompt.getListView().setOnItemClickListener((list, row, which, id) -> {
-                if (!ownsDelayedRepeat(prompt, list) || !ownsDelayedRepeat(prompt, row)
+                if (!ownsRosterRepeatChoice(prompt, list) || !ownsRosterRepeatChoice(prompt, row)
                         || list != prompt.getListView() || row.getParent() != list
                         || (which != 0 && which != 1)) return;
-                dismissDelayedRepeat();
+                dismissRosterRepeatChoice();
                 guard(() -> {
-                    if (which == 0) planner.act(item.id, item.version, AlarmAction.CANCEL_DELAY);
-                    else planner.toggle(item);
+                    if (which == 1) planner.toggle(item);
+                    else if (snoozed) planner.act(item.id, item.version, AlarmAction.CANCEL_DELAY);
+                    else planner.skip(item);
                     render();
                 });
             });
         } catch (RuntimeException unavailable) {
-            if (delayedRepeat == prompt) dismissDelayedRepeat();
+            if (rosterRepeatChoice == prompt) dismissRosterRepeatChoice();
             throw unavailable;
         }
     }
 
-    private boolean ownsDelayedRepeat(AlertDialog prompt, View action) {
-        return delayedRepeat == prompt && prompt.isShowing() && !isFinishing() && !isDestroyed()
+    private boolean ownsRosterRepeatChoice(AlertDialog prompt, View action) {
+        return rosterRepeatChoice == prompt && prompt.isShowing() && !isFinishing() && !isDestroyed()
                 && action != null && action.isAttachedToWindow() && action.isShown() && action.hasWindowFocus();
     }
 
-    private void dismissDelayedRepeat() {
-        AlertDialog prompt = delayedRepeat;
-        delayedRepeat = null;
+    private void dismissRosterRepeatChoice() {
+        AlertDialog prompt = rosterRepeatChoice;
+        rosterRepeatChoice = null;
         if (prompt != null) prompt.dismiss();
     }
 

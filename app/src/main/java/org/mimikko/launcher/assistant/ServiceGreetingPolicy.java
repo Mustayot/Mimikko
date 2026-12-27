@@ -12,6 +12,9 @@ final class ServiceGreetingPolicy {
     private boolean welcoming;
     private boolean original;
     private long deadline;
+    private long clippedUntil;
+    private long detachedAt = -1;
+    private long returnDeadline;
 
     static int periodAt(int hour) {
         if (hour < 0 || hour > 23) throw new IllegalArgumentException("Hour outside local clock");
@@ -35,12 +38,24 @@ final class ServiceGreetingPolicy {
         return draw >= last ? draw + 1 : draw;
     }
 
-    void enter(int hour, boolean original, long now) {
-        if (active) return;
+    /** True only when this entry starts a new greeting, not when it restores a face. */
+    boolean enter(int hour, boolean original, long now) {
+        if (active) return false;
         active = true;
+        discardClipped();
         this.original = original;
         updateHour(hour);
-        if (original && pending) show(now);
+        long resumeUntil = returnDeadline;
+        returnDeadline = 0;
+        if (original && pending) {
+            show(now);
+            return true;
+        }
+        if (resumeUntil > now) {
+            welcoming = true;
+            deadline = resumeUntil;
+        }
+        return false;
     }
 
     void updateHour(int hour) {
@@ -68,6 +83,38 @@ final class ServiceGreetingPolicy {
     void leave() {
         active = false;
         welcoming = false;
+        discardClipped();
+        detachedAt = -1;
+        returnDeadline = 0;
+    }
+
+    void clip(long now) {
+        long until = welcoming && now < deadline ? deadline : 0;
+        leave();
+        clippedUntil = until;
+    }
+
+    void discardClipped() {
+        clippedUntil = 0;
+    }
+
+    void detach(long now, long elapsed) {
+        // A second RecyclerView detach can occur before the retained face has
+        // ever drawn. It is still the same face until its first return expires.
+        boolean returnToGreeting = (active && welcoming && now < deadline)
+                || now < clippedUntil || now < returnDeadline;
+        leave();
+        if (returnToGreeting) detachedAt = elapsed;
+    }
+
+    void reattach(long now, long elapsed) {
+        if (detachedAt < 0) return;
+        // UserCardPresenter.ajF restarts the return delay at attachment, less the
+        // elapsed (not UI uptime) spent detached. Waiting to become visible does
+        // not replenish it.
+        long away = Math.max(0, elapsed - detachedAt);
+        detachedAt = -1;
+        if (away < WelcomeTime.DURATION_MS) returnDeadline = now + WelcomeTime.DURATION_MS - away;
     }
 
     boolean expire(long now) {

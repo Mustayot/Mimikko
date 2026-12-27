@@ -169,6 +169,9 @@ public final class Probe {
             Path record = Paths.get(arguments[1]);
             if ("cold-reset".equals(arguments[0])) {
                 verifyForegroundReset(new Store(record.resolveSibling("foreground.properties")));
+            } else if (arguments[0].startsWith("home-reset")) {
+                homeReset(new Store(record.resolveSibling("home-reset.properties")),
+                        "home-reset-cold".equals(arguments[0]));
             } else {
                 coldJourney(arguments[0], record);
             }
@@ -536,6 +539,80 @@ public final class Probe {
         System.out.println("M128 original reset cold readback passed");
     }
 
+    private static void homeReset(Store store, boolean cold) {
+        ClassicGaze.View first = new ClassicGaze.View(1.5f, 1.5f, 0f, -.75f);
+        Map<String, Object> matrix = new HashMap<>();
+        matrix.put("tr", Arrays.<Number>asList(1.25f, 0, 0, 0, 0, 1.25f, 0, 0,
+                0, 0, 1, 0, .23f, -.34f, 0, 1));
+        Map<String, Object> role = new HashMap<>();
+        role.put("viewMatrix", matrix);
+        ClassicGaze.View original = ClassicPagePlacement.originalResetView(role);
+        check(original != null, "fixture did not use a supported authored reset matrix");
+        ClassicPositionInput home = ClassicPositionInput.home(store, first, "role_A", original);
+        ClassicPositionInput other = ClassicPositionInput.home(store, first, "role_B");
+        ClassicPositionInput foreground = ClassicPositionInput.foreground(store, first, "role_A");
+        home.start();
+        other.start();
+        foreground.start();
+        if (!cold) {
+            check(home.frame() == first && store.writes == 0, "authored reset replaced the untouched first view");
+            store.edit().putBoolean(CompanionDisplayControls.LOCK, true)
+                    .putBoolean("muted", true)
+                    .putBoolean("classic_home:role_B:placed", true)
+                    .putFloat("classic_home:role_B:scale", 1.4f)
+                    .putFloat("classic_home:role_B:x", .36f)
+                    .putFloat("classic_home:role_B:y", .12f).apply();
+            foreground.resetAction(new ClassicGaze.View(1.1f, 1.1f, -.21f, .07f)).run();
+            boolean[] settingsCurrent = {true};
+            CompanionDisplayControls settings = new CompanionDisplayControls(store,
+                    new CheckBox(), new CheckBox(), () -> settingsCurrent[0]);
+            settings.attach();
+            home.stop(); // Settings can cover the canvas and retire its current position listener.
+            int before = store.writes;
+            settings.resetPosition("role_A"); // No existing user drag is required.
+            home.start();
+            check(home.frame().scaleX == 1.25f && home.frame().offsetX == .23f && home.frame().offsetY == -.34f,
+                    "M123 reset left the launch viewport: scale=" + home.frame().scaleX
+                            + ", y=" + home.frame().offsetY);
+            check(store.writes == before + 1, "reset did not save in one existing Settings operation");
+            settings.resetPosition("role_A");
+            check(store.writes == before + 1, "duplicate reset wrote again");
+            store.edit().putBoolean("classic_home:role_A:placed", true)
+                    .putFloat("classic_home:role_A:scale", 1.75f)
+                    .putFloat("classic_home:role_A:x", -.17f)
+                    .putFloat("classic_home:role_A:y", .1f).apply();
+            check(home.frame().scaleX == 1.75f && home.frame().offsetX == -.17f,
+                    "later explicit movement did not override the authored reset");
+            before = store.writes;
+            settingsCurrent[0] = false;
+            settings.resetPosition("role_A");
+            check(store.writes == before && home.frame().scaleX == 1.75f,
+                    "covered Settings moved the current role");
+            settingsCurrent[0] = true;
+            settings.resetPosition("role_A");
+            check(store.writes == before + 1 && home.frame().offsetX == .23f,
+                    "reset of a live moved viewport did not return to the same authored position");
+            settings.detach();
+        } else {
+            check(store.writes == 0 && home.frame().scaleX == 1.25f
+                    && home.frame().offsetX == .23f && home.frame().offsetY == -.34f,
+                    "fresh process lost its exact Home reset");
+            ClassicPositionInput unsupported = ClassicPositionInput.home(store, first, "role_A");
+            unsupported.start();
+            check(unsupported.frame() == first && store.writes == 0,
+                    "a reset preference supplied missing or unsupported role content");
+            unsupported.stop();
+        }
+        check(other.frame().offsetX == .36f && foreground.frame().offsetX == -.21f
+                && store.getBoolean(CompanionDisplayControls.LOCK, false) && store.getBoolean("muted", false),
+                "Home reset changed another role, the M128 slot, lock or mute");
+        home.stop();
+        other.stop();
+        foreground.stop();
+        check(store.listeners.isEmpty(), "Home reset observer outlived the view");
+        System.out.println("M123 exact Home reset " + (cold ? "cold readback" : "while locked") + " passed");
+    }
+
     private static void coldJourney(String phase, Path record) throws IOException {
         Store store = new Store(record);
         CheckBox homeShow = new CheckBox(), homeTouch = new CheckBox();
@@ -592,6 +669,6 @@ java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -Xlint:-option
     "$prod/ClassicGaze.java" "$prod/ClassicPosition.java" "$prod/ClassicPositionInput.java" \
     "$prod/ClassicPagePlacement.java" "$prod/ClassicAppearance.java" "$root/reference/source/def/TouchManager.java"
 java -cp "$out" org.mimikko.launcher.companion.Probe
-for phase in toggle-leave cold-reopen cold-readback cold-reset; do
+for phase in toggle-leave cold-reopen cold-readback cold-reset home-reset home-reset-cold; do
     java -cp "$out" org.mimikko.launcher.companion.Probe "$phase" "$out/display.properties"
 done

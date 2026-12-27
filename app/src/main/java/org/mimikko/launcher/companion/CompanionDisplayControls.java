@@ -53,11 +53,12 @@ public final class CompanionDisplayControls implements SharedPreferences.OnShare
     }
 
     public void resetPosition(String role) {
-        // An old unowned placement can be explicitly cleared, but never inherited by a new role.
-        String marker = role == null ? PLACED : ClassicAppearance.homePositionPrefix(role) + "placed";
         if (!active()) return;
+        // Missing role-specific state means no explicit adjustment or reset yet.
+        // Write false for an explicit Reset; the legacy unowned slot still only clears.
+        String marker = role == null ? PLACED : ClassicAppearance.homePositionPrefix(role) + "placed";
         try {
-            if (!settings.getBoolean(marker, false)) return;
+            if (!settings.getBoolean(marker, role != null)) return;
         } catch (ClassCastException malformed) {
             // Explicit reset can retire a malformed marker without touching the raw coordinates.
         }

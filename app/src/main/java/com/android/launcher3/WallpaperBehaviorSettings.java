@@ -1,33 +1,27 @@
 package com.android.launcher3;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.os.Build;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import com.android.launcher3.DesktopSnapshot.Options;
+
 /** The two recovered M166 wallpaper switches. No gallery, image decoding or system write. */
 final class WallpaperBehaviorSettings {
-    static final String SCROLL = "settings_key_enable_scroll_wallpaper";
-    static final String ADAPT = "settings_key_enable_adaptation_light_wallpaper";
-
     private WallpaperBehaviorSettings() {}
 
     static boolean scroll(Context context) {
-        return read(Utilities.getPrefs(context), SCROLL);
+        return read(context, Options.WALLPAPER_SCROLL);
     }
 
     static boolean adapt(Context context) {
-        return read(Utilities.getPrefs(context), ADAPT);
+        return read(context, Options.LIGHT_WALLPAPER);
     }
 
-    private static boolean read(SharedPreferences preferences, String key) {
-        try {
-            return preferences.getBoolean(key, false);
-        } catch (ClassCastException invalid) {
-            return false;
-        }
+    private static boolean read(Context context, int option) {
+        return DesktopStore.option(context, option, 0) == 1;
     }
 
     static boolean useDarkMarks(boolean enabled, boolean platformSupportsHints, boolean lightHint) {
@@ -35,30 +29,42 @@ final class WallpaperBehaviorSettings {
     }
 
     static void bind(Context context, LinearLayout body) {
-        SharedPreferences preferences = Utilities.getPrefs(context);
-        addSwitch(context, body, preferences, R.id.desktop_wallpaper_scroll,
-                R.string.desktop_wallpaper_scroll, SCROLL, true);
-        addSwitch(context, body, preferences, R.id.desktop_wallpaper_adapt,
-                R.string.desktop_wallpaper_adapt, ADAPT, Build.VERSION.SDK_INT >= 31);
+        addSwitch(context, body, R.id.desktop_wallpaper_scroll, R.string.desktop_wallpaper_scroll,
+                Options.WALLPAPER_SCROLL, true);
+        addSwitch(context, body, R.id.desktop_wallpaper_adapt, R.string.desktop_wallpaper_adapt,
+                Options.LIGHT_WALLPAPER, Build.VERSION.SDK_INT >= 31);
         TextView note = new TextView(context);
         note.setText(R.string.desktop_wallpaper_adapt_limit);
         body.addView(note, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    private static void addSwitch(Context context, LinearLayout body, SharedPreferences preferences,
-            int id, int label, String key, boolean supported) {
+    private static void addSwitch(Context context, LinearLayout body,
+            int id, int label, int option, boolean supported) {
         Switch choice = new Switch(context);
         choice.setId(id);
         // These are private persisted switches; a restored View must not become a writer.
         choice.setSaveEnabled(false);
         choice.setText(label);
-        choice.setChecked(read(preferences, key));
+        choice.setChecked(read(context, option));
         choice.setEnabled(supported);
         choice.setMinHeight(Math.round(48 * context.getResources().getDisplayMetrics().density));
+        boolean[] binding = {false};
         choice.setOnCheckedChangeListener((button, enabled) -> {
+            if (binding[0]) return;
             if (supported && button.isAttachedToWindow() && button.hasWindowFocus()
-                    && enabled != read(preferences, key)) {
-                preferences.edit().putBoolean(key, enabled).apply();
+                    && enabled != read(context, option)) {
+                try {
+                    DesktopStore.setOptions(context, Options.EMPTY.with(option, enabled ? 1 : 0));
+                    return;
+                } catch (RuntimeException unavailable) {
+                    // A private store failure cannot leave a speculative checked value.
+                }
+            }
+            binding[0] = true;
+            try {
+                button.setChecked(read(context, option));
+            } finally {
+                binding[0] = false;
             }
         });
         body.addView(choice, new LinearLayout.LayoutParams(-1, -2));

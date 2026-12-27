@@ -90,6 +90,8 @@ public final class DesktopStore {
             case Options.COLUMNS: return "drawer.columns";
             case Options.EFFECT: return "workspace.scroll.effect";
             case Options.COMPANION_SCROLL: return "workspace.scroll.companion";
+            case Options.WALLPAPER_SCROLL: return "settings_key_enable_scroll_wallpaper";
+            case Options.LIGHT_WALLPAPER: return "settings_key_enable_adaptation_light_wallpaper";
             default: throw new IllegalArgumentException("Unknown desktop option");
         }
     }
@@ -110,19 +112,21 @@ public final class DesktopStore {
                     while (rows.moveToNext()) {
                         long value = rows.getLong(1), field = rows.getLong(0);
                         if (!"integer".equals(rows.getString(2)) || value < 0 || value > 255
-                                || field < 1 || field > Options.COMPANION_SCROLL) {
+                                || field < 1 || field > Options.LAST) {
                             throw new IOException("Invalid stored desktop option");
                         }
                         result = result.with((int) field, (int) value);
                     }
                 }
             }
-            for (int bit = 1; bit <= Options.COMPANION_SCROLL; bit <<= 1) {
+            for (int bit = 1; bit <= Options.LAST; bit <<= 1) {
                 if ((mask & bit) == 0 || (result.mask & bit) != 0) continue;
                 String key = oldKey(bit);
                 if (!prefs.contains(key)) continue;
                 try {
-                    int value = bit == Options.COMPANION_SCROLL
+                    boolean toggle = bit == Options.COMPANION_SCROLL
+                            || bit == Options.WALLPAPER_SCROLL || bit == Options.LIGHT_WALLPAPER;
+                    int value = toggle
                             ? (prefs.getBoolean(key, false) ? 1 : 0) : prefs.getInt(key, -1);
                     result = result.with(bit, value);
                 } catch (ClassCastException | IllegalArgumentException invalid) {
@@ -137,7 +141,7 @@ public final class DesktopStore {
 
     private int writeOptions(Options desired, Options now) {
         int changed = 0;
-        for (int bit = 1; bit <= Options.COMPANION_SCROLL; bit <<= 1) {
+        for (int bit = 1; bit <= Options.LAST; bit <<= 1) {
             if ((desired.mask & bit) == 0 || desired.value(bit, -1) == now.value(bit, -1)) continue;
             if (changed == 0) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS desktop_options_v1 "
@@ -158,7 +162,7 @@ public final class DesktopStore {
         try {
             android.content.SharedPreferences prefs = Utilities.getPrefs(context);
             android.content.SharedPreferences.Editor editor = null;
-            for (int bit = 1; bit <= Options.COMPANION_SCROLL; bit <<= 1) {
+            for (int bit = 1; bit <= Options.LAST; bit <<= 1) {
                 if ((mask & bit) == 0 || !prefs.contains(oldKey(bit))) continue;
                 if (editor == null) editor = prefs.edit();
                 editor.remove(oldKey(bit));
@@ -189,7 +193,7 @@ public final class DesktopStore {
                 store.db.beginTransactionNonExclusive();
                 try {
                     Options readBack = store.readOptions(read, true);
-                    for (int bit = 1; bit <= Options.COMPANION_SCROLL; bit <<= 1) {
+                    for (int bit = 1; bit <= Options.LAST; bit <<= 1) {
                         if ((readBack.mask & bit) != 0) visualCache = visualCache.with(bit, readBack.value(bit, -1));
                     }
                     store.db.setTransactionSuccessful();

@@ -23,27 +23,28 @@ public class MixedManagedBackupProbe {
         return out.toByteArray();
     }
     static void testNativeOptions(File dir, DesktopSnapshot image) throws Exception {
-        int[] values = {75,125,5,8,0};
-        for (int mask = 1; mask < 32; mask++) {
+        int[] values = {75,125,5,8,0,1,0};
+        for (int mask = 1; mask < 128; mask++) {
             DesktopSnapshot.Options options = DesktopSnapshot.Options.EMPTY;
-            for (int i=0;i<5;i++) if ((mask & (1<<i)) != 0) options = options.with(1<<i, values[i]);
+            for (int i=0;i<7;i++) if ((mask & (1<<i)) != 0) options = options.with(1<<i, values[i]);
             DesktopSnapshot full = new DesktopSnapshot(165, true, options);
             full.add(new DesktopSnapshot.Spot("test/Only", 0, 2, 3));
             DesktopSnapshot mixed = DesktopSnapshot.combine(full, image);
             for (int scope=1; scope<=7; scope++) {
                 DesktopSnapshot selected = mixed.select(scope);
                 byte[] bytes = selected.encode();
-                int expect = new int[]{0,2,5,5,3,4,6,6}[scope];
+                int expect = ((mask & 96) != 0 ? new int[]{0,2,7,7,3,4,8,8}
+                        : new int[]{0,2,5,5,3,4,6,6})[scope];
                 check(bytes[3]==expect && DesktopSnapshot.declaredSections(
                         new ByteArrayInputStream(bytes),bytes.length)==scope);
                 DesktopSnapshot decoded = parse(bytes);
                 check(Arrays.equals(decoded.encode(),bytes));
                 check(decoded.options.mask == ((scope & 2)==0?0:mask));
-                for (int i=0;i<5;i++) check(decoded.options.value(1<<i,-1)
+                for (int i=0;i<7;i++) check(decoded.options.value(1<<i,-1)
                         == (((scope & 2)!=0 && (mask & (1<<i))!=0) ? values[i]:-1));
-                if (mask==31) {
+                if (mask==31 || mask==127) {
                     LocalBackupShelf shelf = new LocalBackupShelf(dir);
-                    LocalBackupRequest request = new LocalBackupRequest("extended"+scope, scope);
+                    LocalBackupRequest request = new LocalBackupRequest("extended"+mask+"_"+scope, scope);
                     shelf.save(request, selected);
                     check(Arrays.equals(bytes,shelf.read(request.documentTitle).encode()));
                 }
@@ -53,6 +54,21 @@ public class MixedManagedBackupProbe {
                 {8,5},{8,6},{8,9},{16,2},{32,1},{0,0}}) {
             byte[] malformed = packet(new byte[]{0x4d,0x4d,0x44,5,2,(byte)field[0],(byte)field[1],0,0,0,0});
             reject(() -> parse(malformed));
+        }
+        byte[] exactLab = packet(new byte[]{0x4d,0x4d,0x44,7,2,96,1,0,0,0,0,0});
+        DesktopSnapshot lab = parse(exactLab);
+        check(lab.options.value(32,-1)==1 && lab.options.value(64,-1)==0
+                && Arrays.equals(lab.encode(), exactLab));
+        for (int[] fields : new int[][]{{0,0},{16,0},{32,2},{64,255},{128,1}}) {
+            byte[] malformed = packet(new byte[]{
+                    0x4d,0x4d,0x44,7,2,(byte)fields[0],(byte)fields[1],0,0,0,0});
+            reject(() -> parse(malformed));
+        }
+        byte[] newMixed = DesktopSnapshot.combine(lab,image).encode();
+        for (int replacement : new int[]{4,6}) {
+            byte[] downgrade = Arrays.copyOf(newMixed,newMixed.length-32);
+            downgrade[3]=(byte)replacement;
+            reject(() -> parse(packet(downgrade)));
         }
         byte[] validBody = {0x4d,0x4d,0x44,5,2,8,7,0,0,0,0};
         for (int scope: new int[]{0,1,4,6,7,255}) {
@@ -65,12 +81,14 @@ public class MixedManagedBackupProbe {
             byte[] bytes=DesktopSnapshot.combine(d,image).encode();
             byte[] swapped=Arrays.copyOf(bytes,bytes.length-32);swapped[3]=(byte)(swapped[3]==4?6:4);
             reject(() -> parse(packet(swapped)));
+            swapped[3]=8;
+            reject(() -> parse(packet(swapped)));
         }
         check(Arrays.equals(new DesktopSnapshot(2,false).encode(),
                 packet(new byte[]{0x4d,0x4d,0x44,1,2,0,0,0})));
         check(Arrays.equals(new DesktopSnapshot(2,false).select(2).encode(),
                 packet(new byte[]{0x4d,0x4d,0x44,2,2,2,0,0,0})));
-        System.out.println("31 field masks x 7 projections; v5/v6 input bounds, envelope and shelf controls passed");
+        System.out.println("127 field masks x 7 projections; v5-v8 wire, envelope and shelf controls passed");
     }
     public static void main(String[] args) throws Exception {
         File dir = new File(args[0]);

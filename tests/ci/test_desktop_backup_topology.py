@@ -324,6 +324,25 @@ class DesktopBackupTopologyTest(unittest.TestCase):
                     db.execute("CREATE TABLE desktop_grid_v1(id,profile)")
                     db.execute("INSERT INTO desktop_grid_v1 VALUES(1,?)", (profile,))
             case("visual-capture", src)
+            lab_source = opened("lab-source")
+            lab_target = opened("lab-target", "parked")
+            lab_failed = opened("lab-failed", "parked")
+            before_lab = rows(lab_target)
+            case("lab-capture", lab_source)
+            case("lab-restore", lab_target)
+            case("lab-cold", lab_target)
+            self.assertEqual(rows(lab_target)[:2], before_lab[:2])
+            with sqlite3.connect(lab_failed) as db:
+                db.executescript("""
+                    CREATE TABLE desktop_options_v1(field INTEGER PRIMARY KEY, value INTEGER NOT NULL);
+                    CREATE TRIGGER fail_lab BEFORE INSERT ON desktop_options_v1
+                        WHEN NEW.field=64 BEGIN SELECT RAISE(ABORT,'second Lab option'); END;
+                """)
+            before_lab_failure = rows(lab_failed)
+            case("lab-rollback", lab_failed)
+            self.assertEqual(rows(lab_failed), before_lab_failure)
+            with sqlite3.connect(lab_failed) as db:
+                self.assertEqual(db.execute("SELECT * FROM desktop_options_v1").fetchall(), [])
             case("visual-restore", target)
             case("visual-cold", target)
             after = rows(target)

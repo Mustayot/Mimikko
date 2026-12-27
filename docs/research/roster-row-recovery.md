@@ -50,6 +50,38 @@ without importing a donor drawable. Row typography, original task art and
 the precise Android touch/animation behavior remain provisional. No new
 permission, alarm behavior, storage format or companion integration.
 
+## Keep Skip Once and Disable on the live roster
+
+[Verified, L3 static] The ordinary
+[M217 Activity](../../reference/source/com/mimikko/schedule/activity/ScheduleAllTasksActivity.java)
+calls its [adapter's `axe`](../../reference/source/com/mimikko/schedule/adapters/ScheduleListAdapter.java)
+on resume, dismissing the stored repeat-choice dialog before refreshing the
+list. The adapter distinguishes Skip Once, Disable and Cancel; leaving the
+choice is not a request to change a reminder.
+
+[Provisional] In **Assistant → Duty roster**, an ordinary enabled repeating
+task now uses the same owned choice mechanism as a snoozed repeat. It still
+offers Skip Once and Disable with their existing meanings. The current
+focused list row is required to enter; a retired or covered switch cannot
+open the chooser. An unrelated app or screen covering the chooser cannot
+complete a queued choice. A pause or destruction dismisses it, and a stale
+dismissal or tap cannot affect a newer prompt, even when the reminder's
+saved generation has not changed. Cancel and Back write nothing; a valid
+saved operation still uses the existing reminder-generation transaction.
+The chooser for a snoozed repeat keeps Cancel Snooze Only and Disable,
+and the generic Planner, read-only Calendar, and notification path are
+unchanged. No schedule defaults, clock rules, permission or service
+change is introduced.
+
+[Host] The [switch probe](../../tests/ci/test_roster_delayed_repeat.py) executes
+the actual dispatch, skip/toggle and pause-retirement callbacks against
+recording dialogs and a synthetic journal. The previous ordinary dialog
+disabled a still-current reminder from a queued callback after losing
+focus. The [row binding](../../tests/ci/test_roster_row_identity.py)
+also reproduces the previously unguarded covered and detached ordinary
+switch. Installed Android touch, alarm delivery and paired official
+2.7.6 are **NOT_RUN**.
+
 ## Rearm a past Birthday from the ordinary task list
 
 [PROVISIONAL #14/#33] The [M217 switch](../../reference/source/com/mimikko/schedule/adapters/ScheduleListAdapter.java)

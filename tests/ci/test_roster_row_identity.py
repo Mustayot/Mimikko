@@ -197,6 +197,30 @@ public final class RosterRowIdentityProbe {
         check(calendarBirthday.rows.get(0).<Switch>findViewById(R.id.roster_switch).listener == null,
                 "Birthday rearm was exposed in the read-only calendar");
 
+        Reminder regular = new Reminder(28,2,Reminder.Kind.EVENT,"Synthetic regular task",due,
+                Reminder.State.REQUESTED,Roster.Template.HOMEWORK,Recurrence.WORK_DAYS);
+        probe.items = Collections.singletonList(regular);
+        int[] regularSwitches = {0};
+        probe.toggle = item -> {
+            check(item == regular, "ordinary Repeat switch dispatched the wrong item");
+            regularSwitches[0]++;
+        };
+        LinearLayout regularRows = new LinearLayout();
+        probe.rows(regularRows, null);
+        Switch plain = regularRows.rows.get(0).findViewById(R.id.roster_switch);
+        plain.focused = false;
+        plain.listener.onCheckedChanged(plain, false);
+        plain.focused = true;
+        plain.attached = false;
+        plain.listener.onCheckedChanged(plain, false);
+        plain.attached = true;
+        check(regularSwitches[0] == 0, "covered or detached ordinary Repeat switch dispatched");
+        plain.listener.onCheckedChanged(plain, false);
+        check(regularSwitches[0] == 1, "live ordinary Repeat switch did not dispatch");
+        probe.rowsVersion++;
+        plain.listener.onCheckedChanged(plain, false);
+        check(regularSwitches[0] == 1, "retired ordinary Repeat switch dispatched");
+
         Reminder snoozed = new Reminder(29,3,Reminder.Kind.EVENT,"Recurring homework",due,
                 Reminder.State.REQUESTED,Roster.Template.HOMEWORK,Recurrence.WORK_DAYS,due - 60000,false);
         probe.items = Collections.singletonList(snoozed);

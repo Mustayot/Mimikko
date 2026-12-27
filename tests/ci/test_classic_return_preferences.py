@@ -451,13 +451,15 @@ public final class TimedReturnProbe {
         check(failures, first.requests == 0 && replacement.requests == 0 && prefs.writes == 1
                 && Objects.equals(prefs.values.get(ReturnBranchProbe.RESUME), epoch(time.minusSeconds(2))),
                 "late bind chose a dawn cue or replacement took the same visit");
+        time = DAY.minusHours(2);
         launcher.onPause();
-        check(failures, prefs.writes == 2, "activity pause did not record previously presented visit");
+        check(failures, prefs.writes == 2
+                && Objects.equals(prefs.values.get(ReturnBranchProbe.PAUSE), epoch(time)),
+                "activity pause did not record the actual previously presented visit");
 
         time = DAY;
         SystemClock.elapsed += 10_000;
         prefs.values.put(ReturnBranchProbe.RESUME, epoch(DAY.minusHours(4)));
-        prefs.values.put(ReturnBranchProbe.PAUSE, epoch(DAY.minusHours(2)));
         launcher.onResume();
         launcher.mountReplacement(first);
         time = DAY.plusSeconds(2);
@@ -465,6 +467,43 @@ public final class TimedReturnProbe {
         check(failures, first.requests == 1 && "resume_short".equals(first.last)
                 && DAY.toLocalTime().equals(first.requestedAt) && replacement.requests == 0 && prefs.writes == 3,
                 "warm remount replayed return or initial owner lost its visit");
+    }
+
+    static void pauseWithoutARoleFrame(List<String> failures, long secondsAway, String expected, boolean replace) {
+        ReturnBranchProbe prefs = new ReturnBranchProbe(), profile = new ReturnBranchProbe();
+        ZonedDateTime returned = DAY.plusHours(2);
+        long coldRecord = epoch(returned.minusHours(8));
+        prefs.values.put(ReturnBranchProbe.RESUME, epoch(DAY.minusHours(5)));
+        prefs.values.put(ReturnBranchProbe.PAUSE, coldRecord);
+        prefs.values.put(ReturnBranchProbe.ENABLED, false);
+        NativeLauncher launcher = new NativeLauncher(prefs, profile);
+        ClassicPerformer voice = new ClassicPerformer(), nextSurface = new ClassicPerformer();
+
+        time = returned.minusSeconds(secondsAway + 30);
+        SystemClock.elapsed = 20_000;
+        launcher.onResume(); // Ordinary workspace/Services only, no qualified role frame.
+        time = returned.minusSeconds(secondsAway);
+        SystemClock.elapsed += 30_000;
+        launcher.onPause(); // The same user visits another application.
+        time = returned.minusSeconds(1);
+        launcher.onPause(); // A duplicate native retirement must not replace the real pause.
+        check(failures, prefs.writes == 0 && prefs.reads.equals(java.util.Collections.singleton("muted"))
+                && Objects.equals(prefs.values.get(ReturnBranchProbe.PAUSE), coldRecord),
+                "unpresented ordinary Home began reading history or persisting pauses");
+        if (replace) launcher = new NativeLauncher(prefs, profile);
+        time = returned;
+        SystemClock.elapsed += secondsAway * 1000;
+        launcher.onResume();
+        launcher.mountReplacement(voice); // The first eligible role frame of this new visit.
+        launcher.mountReplacement(nextSurface);
+        System.out.println("HOME_PAUSE_CUE elapsed=" + secondsAway + "s replacement=" + replace
+                + " cue=" + voice.last);
+        check(failures, Objects.equals(expected, voice.last) && voice.requests == (expected == null ? 0 : 1)
+                && nextSurface.requests == 0 && prefs.writes == 1 && profile.reads.isEmpty()
+                && Objects.equals(prefs.values.get(ReturnBranchProbe.RESUME), epoch(returned))
+                && Objects.equals(prefs.values.get(ReturnBranchProbe.PAUSE), coldRecord),
+                "expected " + expected + " after exact " + secondsAway + "s pause (replacement="
+                        + replace + ") but selected " + voice.last);
     }
 
     static void coldMuteReadCrossingDawn(List<String> failures, boolean observedMute) {
@@ -501,6 +540,14 @@ public final class TimedReturnProbe {
 
     public static void main(String[] args) {
         List<String> failures = new ArrayList<>();
+        if (args.length != 0) {
+            pauseWithoutARoleFrame(failures, 60, null, false);
+            pauseWithoutARoleFrame(failures, 2 * 60 * 60, "resume_short", false);
+            pauseWithoutARoleFrame(failures, 5 * 60 * 60 + 1, "resume_long", false);
+            pauseWithoutARoleFrame(failures, 60, "resume_long", true);
+            if (!failures.isEmpty()) throw new AssertionError(String.join("\\n", failures));
+            return;
+        }
         journey(failures, "one-hour boundary", DAY.minusSeconds(1), DAY.minusHours(2),
                 DAY.minusHours(1), null, false, 2);
         journey(failures, "three-hour boundary and duplicate resume", DAY.minusSeconds(1), DAY.minusHours(4),
@@ -547,7 +594,18 @@ class ClassicReturnPreferencesTest(unittest.TestCase):
     def test_delayed_owned_frame_keeps_the_actual_home_resume_time(self):
         self.check_return_frame("TimedReturnProbe", controlled_time=True)
 
-    def check_return_frame(self, class_name, *, controlled_time=False):
+    def test_same_launcher_remembers_a_real_pause_without_a_role_frame(self):
+        self.check_return_frame("TimedReturnProbe", "warm-pause", controlled_time=True)
+
+    def test_original_resume_uses_its_activity_pause_clock(self):
+        donor = (ROOT / "reference/source/com/mimikko/servant/utils/ResumeUtils.java").read_text()
+        on_pause = donor.split("public void pause() {", 1)[1].split("\n    }", 1)[0]
+        self.assertIn("this.dkc.GK().accept(Long.valueOf(Calendar.getInstance", on_pause)
+        self.assertIn("this.ckU = SystemClock.elapsedRealtime();", on_pause)
+        on_resume = donor.split("public void resume() {", 1)[1].split("\n    }", 1)[0]
+        self.assertIn("a(this.dkc.get(), Long.valueOf(calendar.getTimeInMillis()), 1)", on_resume)
+
+    def check_return_frame(self, class_name, *arguments, controlled_time=False):
         with tempfile.TemporaryDirectory() as temp:
             work = Path(temp)
             cases = []
@@ -575,10 +633,12 @@ class ClassicReturnPreferencesTest(unittest.TestCase):
             production = [SOURCE.parent / (name + ".java") for name in (
                 "ClassicReturnInput", "ClassicReturn", "ClassicActionTiming", "CompanionRandomNotices")]
             if controlled_time:
-                # Replace only the real wall-clock read, not any scheduling/admission decision.
+                # Control only wall-clock reads, not scheduling/admission decisions.
                 return_input = production[0].read_text(encoding="utf-8")
                 return_input = return_input.replace("ZonedDateTime.now()", "TimedReturnProbe.wall()")
                 return_input = return_input.replace("ZonedDateTime::now", "TimedReturnProbe::wall")
+                return_input = return_input.replace("System.currentTimeMillis()",
+                                                    "TimedReturnProbe.epoch(TimedReturnProbe.wall())")
                 path = work / "ClassicReturnInput.java"
                 path.write_text(return_input, encoding="utf-8")
                 production[0] = path
@@ -588,6 +648,6 @@ class ClassicReturnPreferencesTest(unittest.TestCase):
                  "-target", "8", "-Xlint:-options", "-d", temp, *production, *cases],
                 capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
-            result = subprocess.run(["java", "-cp", temp, f"org.mimikko.launcher.companion.{class_name}"],
+            result = subprocess.run(["java", "-cp", temp, f"org.mimikko.launcher.companion.{class_name}", *arguments],
                                     capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

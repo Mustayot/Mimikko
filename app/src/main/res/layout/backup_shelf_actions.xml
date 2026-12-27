@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?android:attr/windowBackground">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingTop="28dp">
+        <TextView
+            android:id="@+id/backup_shelf_action_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="32dp"
+            android:gravity="center_horizontal"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="24sp" />
+
+        <Button
+            android:id="@+id/backup_shelf_action_restore"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?android:attr/selectableItemBackground"
+            android:gravity="start|center_vertical"
+            android:minHeight="60dp"
+            android:padding="16dp"
+            android:text="@string/snapshot_device_restore"
+            android:textAllCaps="false" />
+
+        <View
+            android:id="@+id/backup_shelf_action_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="?android:attr/listDivider" />
+
+        <Button
+            android:id="@+id/backup_shelf_action_share"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?android:attr/selectableItemBackground"
+            android:gravity="start|center_vertical"
+            android:minHeight="60dp"
+            android:padding="16dp"
+            android:text="@string/snapshot_device_share"
+            android:textAllCaps="false" />
+
+        <Button
+            android:id="@+id/backup_shelf_action_delete"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?android:attr/selectableItemBackground"
+            android:gravity="start|center_vertical"
+            android:minHeight="60dp"
+            android:padding="16dp"
+            android:text="@string/snapshot_device_delete"
+            android:textAllCaps="false" />
+    </LinearLayout>
+</ScrollView>

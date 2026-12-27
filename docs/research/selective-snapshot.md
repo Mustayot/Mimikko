@@ -185,9 +185,21 @@ When backup metadata cannot be decoded, the original hides restore and sharing
 but still offers [removal](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/BackupListActivity.java#L391).
 These branches are evidence for interaction, not approval to remove any external file.
 
-[provisional #14] Long-press a managed record for **Restore backup** and
-**Delete backup**. A corrupt regular record can still be removed; it does not
-gain a restore shortcut. Restore keeps the existing category/apply confirmation.
+[provisional #14] Long-press a managed record to open the bottom actions
+sheet. Its [original layout](../../archived/decoded/res/layout/cx.xml)
+places a centered 24 sp record name above Restore, a divider, Share and
+Remove in that order. The maintained sheet keeps those positions, the 28 dp
+top inset and 60 dp minimum action height. It scrolls at large text sizes.
+Unavailable copies instead show the original unavailable title and Delete
+only. A private picture copy still cannot be shared. No original action art
+is bundled, and the stock bottom-gravity window does not implement the
+historical Support Design drag behavior.
+
+Only the attached, focused row can open the sheet after inspection. Sheet
+and confirmation actions require their exact live focused controls. Cancel
+retires confirmation before dismissal; a queued button cannot approve it,
+and a late dismissal cannot retire the next sheet. A corrupt regular record
+can still be removed; it does not gain a restore shortcut. Restore keeps the existing category/apply confirmation.
 Deletion is a separate explicit confirmation identifying the filename. It acts
 only within the same private shelf and only on the listed record's no-follow
 file key, modification time, size and in-process shelf revision. Losing the
@@ -203,9 +215,12 @@ action.
 [verified, host] The [private shelf test](../../app/src/test/java/com/android/launcher3/LocalBackupShelfTest.java)
 uses synthetic root directories for valid/damaged records, stale replacement,
 modification, disappearance and cross-shelf refusal. The [row action probe](../../tests/ci/test_backup_shelf_actions.py)
-compiles the actual view and shelf and checks tap vs long press, cancel, corrupt
-row options, stale confirmation and successful exact removal. It uses disposable
-files and recording Android API doubles and does not observe an Android dialog.
+compiles the actual view and shelf and checks tap vs long press, bottom-window
+position and original resource order, unavailable rows, covered inspection and
+action callbacks, Cancel before a queued positive, late dismissal, stale
+confirmation and successful exact removal. It uses disposable files and Android
+API doubles, not an installed dialog. API 35 compilation of the real changed
+view and its storage/share chain and AAPT2 layout/locale linking passed.
 
 Android, actual OEM menu/accessibility behavior and paired M159 verification
 are NOT_RUN; current Classic replay does not enter this list. On a disposable

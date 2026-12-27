@@ -45,16 +45,35 @@ final class HomeShortcutPool {
         private final List<ShortcutSelection.Pin> saved;
 
         private ReorderOffer(List<Item<AppInfo>> shown, ShortcutSelection state) {
-            this.shown = Collections.unmodifiableList(shown);
+            this.shown = Collections.unmodifiableList(new ArrayList<>(shown));
             saved = state.pins();
         }
 
         boolean allows(List<Item<AppInfo>> proposed) {
+            return previewCells(proposed) >= 0;
+        }
+
+        boolean hasAdd(List<Item<AppInfo>> proposed) {
+            int cells = previewCells(proposed);
+            return cells >= 0 && cells < ShortcutSelection.CAPACITY;
+        }
+
+        private int previewCells(List<Item<AppInfo>> proposed) {
+            if (proposed.size() != shown.size()) return -1;
             List<String> before = new ArrayList<>(), after = new ArrayList<>();
             for (Item<AppInfo> item : shown) before.add(item.preset.id);
-            for (Item<AppInfo> item : proposed) after.add(item.preset.id);
-            return before.equals(after)
-                    || ShortcutSelection.read(null, saved).reorderVisible(before, after);
+            for (Item<AppInfo> item : proposed) {
+                Item<AppInfo> offered = selectedSlot(shown, item.preset.id);
+                if (offered == null || !sameSlot(offered, item)) return -1;
+                after.add(item.preset.id);
+            }
+            // Invisible reservations keep their positions. Packing visible tiles alone
+            // misses a row gap created when a two-cell tile crosses that reserved space.
+            ShortcutSelection preview = ShortcutSelection.read(null, saved);
+            if (!before.equals(after) && !preview.reorderVisible(before, after)) return -1;
+            // Return to the saved order without an edit even when its legacy tail is clipped.
+            // reorderVisible already rejects any different order that exceeds capacity.
+            return preview.occupied();
         }
     }
 

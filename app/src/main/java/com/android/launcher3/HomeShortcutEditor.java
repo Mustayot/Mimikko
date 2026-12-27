@@ -202,11 +202,11 @@ final class HomeShortcutEditor {
         visible = offer.shown;
         int index = selectedIndex();
         selected = index >= 0 ? visible.get(index) : (visible.isEmpty() ? null : visible.get(0));
-        boolean add = pool.draft(null) != null;
+        boolean add = offer.hasAdd(visible);
         grid.setVisibility(visible.isEmpty() && !add ? View.GONE : View.VISIBLE);
         tipRow.setVisibility(!visible.isEmpty() && prefs.needsTip(HomeMenuPreferences.Tip.ARRANGE)
                 ? View.VISIBLE : View.GONE);
-        grid.show(offer, selected, add ? () -> openDraft(null) : null);
+        grid.show(offer, selected, () -> openDraft(null));
         renderActions();
         footer.removeAllViews();
         if (visible.isEmpty()) {

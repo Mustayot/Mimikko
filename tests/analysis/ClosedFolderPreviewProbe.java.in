@@ -29,6 +29,7 @@ final class ClosedFolderPreviewProbe {
             require(nativeCanvas.shapePaint == 0xa0123456
                     && alternate.mBackground.getBackgroundAlpha() == 160, "native themed fill preserved");
             new FolderAnimationManager(alternate.mLauncher, alternate.mBackground).verify(0xa0123456, 0xff123456);
+            checkContour(alternate, false);
             checkCreateHandoff(false, 90, 60, 0, 34, "legacy folder");
             checkQueuedFolderTarget();
             System.out.println("explicit Launcher3 legacy stack path PASS");
@@ -126,6 +127,7 @@ final class ClosedFolderPreviewProbe {
         require(icon.mBackground.getBgColor()==0x4dffffff && icon.mBackground.previewSize==60,
                 "theme rebind keeps original Classic paint and new icon dimensions");
         new FolderAnimationManager(icon.mLauncher, icon.mBackground).verify(0x4dffffff, 0x33ffffff);
+        checkContour(icon, true);
         Canvas leave=new Canvas(false);
         icon.mBackground.drawLeaveBehind(leave);
         require(leave.shapeRounded && icon.mBackground.mScale==1,"leave-behind releases scaled pose");
@@ -318,6 +320,45 @@ final class ClosedFolderPreviewProbe {
                 label + " correct native title visibility and both original item identities");
     }
 
+    private static void checkContour(FolderIcon icon, boolean classic) {
+        FolderAnimationManager manager = new FolderAnimationManager(icon.mLauncher, icon.mBackground);
+        // Different measured titles, cell widths and drag/background poses (including a narrow clamp).
+        int controls = 0;
+        for (int frame : new int[]{14, 36, 54, 67}) {
+            for (float backgroundScale : new float[]{0.55f, 1f, 1.2f}) {
+                icon.mBackground.previewSize = frame;
+                icon.mBackground.mScale = backgroundScale;
+                Path preview = icon.mBackground.getClipPath();
+                int diameter = icon.mBackground.getScaledRadius() * 2;
+                for (float panelScale : new float[]{0.24f, 0.38f, 0.75f}) {
+                    float closed = classic ? preview.corner : diameter / 2f;
+                    float open = classic ? 13f : 2f;
+                    float projectedClosed = closed / panelScale;
+                    for (boolean opening : new boolean[]{true, false}) {
+                        for (float fraction : new float[]{0f, 0.25f, 0.5f, 0.75f, 1f}) {
+                            float progress = opening ? fraction : 1f - fraction;
+                            float expected = projectedClosed * (1f - progress) + open * progress;
+                            close(manager.contour(diameter, panelScale, progress), expected,
+                                    (classic ? "Classic" : "legacy") + " folder contour "
+                                    + frame + "/" + backgroundScale + "/" + panelScale
+                                    + " opening=" + opening + " progress=" + progress);
+                            controls++;
+                        }
+                    }
+                }
+            }
+        }
+        icon.mBackground.mScale = 1f;
+        icon.measureAndRefresh();
+        // Theme text opacity is not the original Classic white caption reset.
+        int theme = icon.mLauncher.theme;
+        icon.mLauncher.theme = 0xc6123456;
+        require(manager.labelReset() == (classic ? 255 : 0xc6), "animation caption reset");
+        icon.mLauncher.theme = theme;
+        System.out.println((classic ? "Classic" : "Legacy") + " folder open/close contour and caption: "
+                + (controls + 1) + " controls");
+    }
+
     private static List<Integer> keys(List<BubbleTextView> list) {
         List<Integer> result=new ArrayList<>();
         for (BubbleTextView view:list) result.add(view.item.id);
@@ -428,6 +469,33 @@ final class FolderAnimationManager {
         $ANIMATOR_COLORS
         if (initialColor != closed || finalColor != open) throw new AssertionError("folder animation paint endpoints");
     }
+    FakeGradient mFolderBackground = new FakeGradient();
+    float contour(float initialSize, float initialScale, float progress) {
+        $ANIMATOR_RADII
+        NativeOutline outline = new NativeOutline(initialRadius, finalRadius);
+        outline.setProgress(progress);
+        return outline.mOutlineRadius;
+    }
+
+    int labelReset() {
+        final boolean classic = ClassicFolderPreviewLayoutRule.usesGrid();
+        $ANIMATOR_LABEL_RESET
+        return colorResetListener.alpha;
+    }
+}
+final class FakeGradient { float getCornerRadius() { return 13f; } }
+final class PropertyResetListener<T> {
+    final int alpha;
+    PropertyResetListener(Object property, int alpha) { this.alpha = alpha; }
+}
+final class NativeOutline {
+    static final int ROUNDED_TOP_CORNERS = 1, ROUNDED_BOTTOM_CORNERS = 2;
+    final float mStartRadius, mEndRadius;
+    final int mRoundedCorners = ROUNDED_TOP_CORNERS | ROUNDED_BOTTOM_CORNERS;
+    final Rect mStartRect = new Rect(), mEndRect = new Rect(), mOutline = new Rect();
+    float mOutlineRadius;
+    NativeOutline(float start, float end) { mStartRadius = start; mEndRadius = end; }
+    $NATIVE_OUTLINE_PROGRESS
 }
 final class PreviewItemManager {
     final FolderIcon mIcon;
@@ -513,6 +581,7 @@ class PreviewFrame extends FrameLayout {
 }
 abstract class TextView extends View { abstract Drawable[] getCompoundDrawables(); }
 final class BubbleTextView extends TextView {
+    static final Object TEXT_ALPHA_PROPERTY = new Object();
     final ShortcutInfo item;
     final Drawable graphic=new Drawable();
     final FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams();
@@ -700,7 +769,7 @@ final class DragLayer {
     }
 }
 final class Rect {
-    int x,y;
+    int x,y,left,top,right,bottom;
     void offset(int dx,int dy){x+=dx;y+=dy;}
 }
 final class DecelerateInterpolator {DecelerateInterpolator(int v){}}
@@ -740,12 +809,13 @@ final class Color {
     static int TRANSPARENT=0;
     static final int WHITE=0xffffffff;
     static int argb(int a,int r,int g,int b){return 0;}
+    static int alpha(int color){return color >>> 24;}
 }
 final class ColorUtils {static int setAlphaComponent(int color,int alpha){return (color&0xffffff)|(alpha<<24);}}
 final class RadialGradient {RadialGradient(float x,float y,float r,int[] c,float[] f,Shader.TileMode m){}}
 final class Shader {enum TileMode {CLAMP}}
 final class Themes {static int getAttrColor(Launcher launcher,int key){return launcher.theme;}}
-final class android {static final class R {static final class attr {static int colorPrimary=1;}}}
+final class android {static final class R {static final class attr {static int colorPrimary=1, textColorSecondary=2;}}}
 final class R {
     static final class id {static final int folder_icon_name=1, search_container_workspace=2;}
     static final class layout {static final int folder_icon=1;}
@@ -759,7 +829,10 @@ final class Resources {
     Metrics getDisplayMetrics(){return new Metrics();}
     static final class Metrics {float density=1;}
 }
-final class Utilities {static boolean isRtl(Resources r){return false;}}
+final class Utilities {
+    static boolean isRtl(Resources r){return false;}
+    static int pxFromDp(float x, Resources.Metrics m){return Math.round(x*m.density);}
+}
 final class ViewConfiguration {
     static ViewConfiguration get(Object c){return new ViewConfiguration();}
     float getScaledTouchSlop(){return 1;}

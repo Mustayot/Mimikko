@@ -287,17 +287,15 @@ rather than restarting sleeping. A nighttime tap redirected to awake
 updates the observation before looking up an order, even if the role has
 no matching order. Daytime idle clears it.
 
-The admitted Home and M128 renderers now consult the same observation for
-the same exact, in-memory L3 package. The
-[qualified adapter](../../experiments/classic-runtime/android/org/mimikko/launcher/companion/ClassicGles.java)
-builds their two independent surfaces with that one package. The
-[Home/Assistant performer](../../app/src/main/java/org/mimikko/launcher/companion/ClassicPerformer.java)
-still checks the current, presented view before it can update the clock.
-Opening a child, returning to Home or explicitly reopening M128 can retire
-the old renderer without replaying sleeping for the same original package.
-A wake on either admitted surface starts the 20-second window for both.
-A replacement package, a non-L3 fixture, or a new process starts separately.
-This is a narrower scope than the historical service across all its clients.
+The admitted Home and M128 renderers consult the one process-local L3
+controller observation. The donor dispatches [appearance/color reloads
+through the same controller](../../archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali#L1968);
+neither reload branch rewrites the observation. The maintained selection
+still uses independent qualified packs, but a successful wardrobe or
+voice-profile reload no longer restarts the 20-second sleep interval.
+This includes returning to the previously selected look. New processes
+and non-L3 fixtures start separately. No value is persisted or restored
+from a historical account.
 
 The shared state contains only elapsed timing. It retains no media, frames,
 pose, scheduled work or window references. The existing held-frame,
@@ -310,10 +308,13 @@ The [M128 foreground probe](../../tests/ci/test_classic_foreground_page.py)
 runs the exact owner, and requires a fresh frame on child return and on a
 new M128 offer. The [scheduler probe](../../tests/ci/test_classic_home_return_order.py)
 runs the actual hit, action selection and session with a manual clock: Home
-→ M128 → Home across wake and the 19,999/20,000 ms boundary, stale callbacks,
-muted touch speech with body/lip intact, a different or non-L3 package,
-and a daytime reset. Original motion/audio, installed Android paging and
-paired 2.7.6 are **NOT_RUN**.
+→ M128 → Home across wake and the 19,999/20,000 ms boundary, then a
+different admitted pack and a return to the old look. It also verifies
+a held day-time replacement cannot clear the live history, a non-L3
+fixture's wake remains isolated, stale callbacks cannot overwrite the
+observation, muted touch speech keeps the body/lip commands, and a live
+daytime idle clears the observation. Original motion/audio, installed
+Android paging and paired 2.7.6 are **NOT_RUN**.
 
 ## Verification and limits
 

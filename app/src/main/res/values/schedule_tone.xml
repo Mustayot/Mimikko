@@ -2,6 +2,7 @@
     <string name="schedule_tone_heading">Reminder sound</string>
     <string name="schedule_tone_row">Reminder sound: %1$s</string>
     <string name="schedule_tone_scope">Sound and vibration apply only to the open reminder screen. Android notifications are unchanged.</string>
+    <string name="schedule_tone_companion">Companion voice</string>
     <string name="schedule_tone_companion_unavailable">Assistant voice (unavailable)</string>
     <string name="schedule_tone_system">Default alarm sound</string>
     <string name="schedule_tone_custom">Local music</string>

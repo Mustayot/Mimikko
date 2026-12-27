@@ -13,6 +13,29 @@ JAVA = ROOT / "app/src/main/java/org/mimikko/launcher/planner"
 HARNESS = ROOT / "tests/analysis/PlannerAlarmProbe.java.in"
 
 DOUBLES = {
+    "org/mimikko/launcher/companion/ClassicAlarmVoice.java": """
+        package org.mimikko.launcher.companion;
+        import android.content.Context;
+        public final class ClassicAlarmVoice {
+            public enum Cue {
+                BREAKFAST;
+                public static Cue roster(String name) { return "BREAKFAST".equals(name) ? BREAKFAST : null; }
+            }
+            public static Clip approved;
+            public static boolean configured = true, muted;
+            public static Cue requested;
+            public static int selects;
+            public static Clip select(Context context, Cue cue) {
+                if (cue == null) return null;
+                requested = cue;
+                selects++;
+                return configured && !muted ? approved : null;
+            }
+            public static final class Clip {
+                public boolean live = true;
+                public boolean canStart(Context context) { return live; }
+            }
+        }""",
     "android/content/Context.java": """package android.content; public class Context {
         public final android.os.Vibrator vibrator = new android.os.Vibrator();
         public <T> T getSystemService(Class<T> service) { return service.cast(vibrator); }
@@ -40,6 +63,7 @@ DOUBLES = {
             public final Class<?> owner;
             private final java.util.Map<String,Boolean> flags = new java.util.HashMap<>();
             public String getAction() { return action; }
+            public String getDataString() { return data == null ? null : data.toString(); }
             public Intent putExtra(String key, boolean value) { flags.put(key,value); return this; }
             public boolean getBooleanExtra(String key, boolean fallback) { return flags.getOrDefault(key, fallback); }
             public String action;
@@ -126,6 +150,7 @@ DOUBLES = {
             }
             public void show() { shown++; }
         }""",
+    "android/os/Bundle.java": "package android.os; public class Bundle {}",
     "android/os/Looper.java": """package android.os;
         public class Looper { public static Looper getMainLooper() { return new Looper(); } }""",
     "android/os/Handler.java": """package android.os;
@@ -256,6 +281,13 @@ class PlannerAlarmJourneyTest(unittest.TestCase):
         probe = probe.replace("$SAVE_TASK", method(planner, "saveTask").replace(
             "System.currentTimeMillis()", "scheduleClock"))
         probe = probe.replace("$INTENT", method(activity, "alertIntent") + "\n" + method(activity, "fromDelivery"))
+        # Retain the Activity's exact Intent/state decision. Only add the
+        # manual executor of the existing real AlarmScreen host fixture.
+        on_create = activity.split("protected void onCreate(Bundle saved)", 1)[1].split(
+            "protected void onResume()", 1)[0]
+        alert_ctor = re.search(r"alarmScreen = (new AlarmScreen\([^;]+\));", on_create)
+        self.assertIsNotNone(alert_ctor)
+        probe = probe.replace("$ALERT_CREATE", alert_ctor[1][:-1] + ", worker)")
         actual = [JAVA / f"{name}.java" for name in
                   ("AlarmScreen", "AlarmVibration", "AlarmTone", "AlarmTarget", "AlarmAction", "Reminder", "ReminderNotices", "Roster",
                    "Recurrence", "ScheduleDraft")]
@@ -291,4 +323,7 @@ class PlannerAlarmJourneyTest(unittest.TestCase):
             run = subprocess.run(["java", "-cp", root, "org.mimikko.launcher.planner.PlannerAlarmProbe", *documents],
                                  capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn("Restored notification: starts=1 picks=1 writes=0", run.stdout)
+            self.assertIn("Notification recreation: original voice ownership and regular controls", run.stdout)
             self.assertIn("Active reminder journey:", run.stdout)
+            print(run.stdout.strip())

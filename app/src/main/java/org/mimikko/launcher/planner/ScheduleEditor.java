@@ -127,7 +127,7 @@ final class ScheduleEditor extends AlertDialog {
         time = field(this::timePicker);
         date = field(this::datePicker);
         week = new WeekStrip(context, draft.defaultWeek);
-        toneEditor = new AlarmToneEditor(owner, initialTone, this::liveForm, this::refresh, this::fail);
+        toneEditor = new AlarmToneEditor(owner, initialTone, draft.template, this::liveForm, this::refresh, this::fail);
         tone = field(() -> toneEditor.open(this::showPicker));
         vibration = new Switch(context);
         vibration.setMinHeight(3 * inset);

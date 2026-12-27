@@ -5,11 +5,15 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Intent;
 import android.net.Uri;
+
 import com.android.launcher3.R;
+import org.mimikko.launcher.companion.ClassicAlarmVoice;
+
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+
 import static org.mimikko.launcher.planner.AlarmTone.Mode;
 
 /** One schedule form owns the chooser and its single-use platform result. */
@@ -23,6 +27,7 @@ final class AlarmToneEditor {
 
     private final Activity owner;
     private final boolean motor;
+    private final ClassicAlarmVoice.Cue cue;
     private final AlarmTone.Draft draft;
     private final BooleanSupplier showsForm;
     private final Runnable refresh;
@@ -32,9 +37,10 @@ final class AlarmToneEditor {
     private String incomingGrant;
     private AlarmToneSheet chooser;
 
-    AlarmToneEditor(Activity owner, AlarmTone initial, BooleanSupplier showsForm,
-            Runnable refresh, IntConsumer failed) {
+    AlarmToneEditor(Activity owner, AlarmTone initial, Roster.Template template,
+            BooleanSupplier showsForm, Runnable refresh, IntConsumer failed) {
         this.owner = owner;
+        cue = template == null ? null : ClassicAlarmVoice.Cue.roster(template.name());
         motor = AlarmVibration.device(owner) != null;
         this.draft = new AlarmTone.Draft(initial);
         this.showsForm = showsForm;
@@ -54,7 +60,8 @@ final class AlarmToneEditor {
 
     int label(Mode mode) {
         switch (mode) {
-            case COMPANION: return R.string.schedule_tone_companion_unavailable;
+            case COMPANION: return ClassicAlarmVoice.available(cue)
+                    ? R.string.schedule_tone_companion : R.string.schedule_tone_companion_unavailable;
             case SYSTEM: return R.string.schedule_tone_system;
             case CUSTOM: return R.string.schedule_tone_custom;
             case VIBRATE: return motor ? R.string.schedule_tone_vibrate : R.string.schedule_tone_vibrate_unavailable;
@@ -100,7 +107,8 @@ final class AlarmToneEditor {
 
     private boolean available(Mode mode) {
         return mode == Mode.SYSTEM || mode == Mode.CUSTOM || mode == Mode.UNCHANGED
-                || (mode == Mode.VIBRATE && motor);
+                || (mode == Mode.VIBRATE && motor)
+                || (mode == Mode.COMPANION && ClassicAlarmVoice.available(cue));
     }
 
     private void pick() {

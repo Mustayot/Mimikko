@@ -11,6 +11,9 @@ import android.net.Uri;
 import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
+
+import org.mimikko.launcher.companion.ClassicAlarmVoice;
+
 import java.io.IOException;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
@@ -24,6 +27,8 @@ final class AlarmTonePlayback {
     private static final ThreadPoolExecutor ABORT = bounded(1);
     private static final AudioAttributes ATTRS = new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+    private static final AudioAttributes SPEECH = new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
 
     private static ThreadPoolExecutor bounded(int threads) {
         ThreadPoolExecutor executor = new ThreadPoolExecutor(threads, threads, 30,
@@ -50,44 +55,73 @@ final class AlarmTonePlayback {
     void play(AlarmTone tone, BooleanSupplier generation, BooleanSupplier visible, Runnable failed) {
         if (attempted || tone == null || !visible.getAsBoolean()
                 || (tone.mode != AlarmTone.Mode.CUSTOM && tone.mode != AlarmTone.Mode.SYSTEM)) return;
+        begin(tone, null, generation, visible, failed);
+    }
+
+    void playCompanion(AlarmTone tone, ClassicAlarmVoice.Cue cue, BooleanSupplier generation,
+            BooleanSupplier visible, Runnable failed) {
+        if (attempted || tone == null || tone.mode != AlarmTone.Mode.COMPANION
+                || cue == null || !visible.getAsBoolean()) return;
+        ClassicAlarmVoice.Clip clip = ClassicAlarmVoice.select(owner, cue);
+        if (clip == null) {
+            // No later retry, default tone, or substitute voice for this occurrence.
+            attempted = true;
+            return;
+        }
+        BooleanSupplier allowed = () -> visible.getAsBoolean() && clip.canStart(owner)
+                && visible.getAsBoolean();
+        if (allowed.getAsBoolean()) begin(tone, clip, generation, allowed, failed);
+        else attempted = true;
+    }
+
+    private void begin(AlarmTone tone, ClassicAlarmVoice.Clip clip, BooleanSupplier generation,
+            BooleanSupplier visible, Runnable failed) {
         attempted = true;
+        AudioAttributes attributes = clip == null ? ATTRS : SPEECH;
         Load ticket = new Load();
         loading = ticket;
         try {
-            READ.execute(() -> prepare(ticket, tone, generation, visible, failed));
+            READ.execute(() -> prepare(ticket, tone, clip, attributes, generation, visible, failed));
         } catch (RejectedExecutionException saturated) {
             loading = null;
             if (visible.getAsBoolean()) failed.run();
         }
     }
 
-    private void prepare(Load ticket, AlarmTone tone, BooleanSupplier generation,
-            BooleanSupplier visible, Runnable failed) {
+    private void prepare(Load ticket, AlarmTone tone, ClassicAlarmVoice.Clip clip,
+            AudioAttributes attributes, BooleanSupplier generation, BooleanSupplier visible, Runnable failed) {
         MediaPlayer result = null;
         try {
             if (ticket.retired) return;
             if (!generation.getAsBoolean()) throw new IOException();
-            Uri source = tone.mode == AlarmTone.Mode.CUSTOM
-                    ? Uri.parse(tone.source)
-                    : RingtoneManager.getActualDefaultRingtoneUri(owner, RingtoneManager.TYPE_ALARM);
-            if (source == null || ticket.retired || !generation.getAsBoolean()) throw new IOException();
-            if (tone.mode == AlarmTone.Mode.CUSTOM && !AlarmToneGrants.hasRead(owner.getContentResolver(), source)) {
-                throw new IOException();
-            }
-            try (AssetFileDescriptor descriptor = owner.getContentResolver()
-                    .openAssetFileDescriptor(source, "r", ticket.cancel)) {
-                if (descriptor == null || ticket.retired) throw new IOException();
+            if (clip != null) {
                 result = new MediaPlayer();
-                result.setAudioAttributes(ATTRS);
-                if (descriptor.getDeclaredLength() >= 0) {
-                    result.setDataSource(descriptor.getFileDescriptor(), descriptor.getStartOffset(),
-                            descriptor.getDeclaredLength());
-                } else if (descriptor.getStartOffset() == 0) {
-                    result.setDataSource(descriptor.getFileDescriptor());
-                } else {
+                result.setAudioAttributes(attributes);
+                clip.bind(result);
+                if (!ticket.retired) result.prepare();
+            } else {
+                Uri source = tone.mode == AlarmTone.Mode.CUSTOM
+                        ? Uri.parse(tone.source)
+                        : RingtoneManager.getActualDefaultRingtoneUri(owner, RingtoneManager.TYPE_ALARM);
+                if (source == null || ticket.retired || !generation.getAsBoolean()) throw new IOException();
+                if (tone.mode == AlarmTone.Mode.CUSTOM && !AlarmToneGrants.hasRead(owner.getContentResolver(), source)) {
                     throw new IOException();
                 }
-                if (!ticket.retired) result.prepare();
+                try (AssetFileDescriptor descriptor = owner.getContentResolver()
+                        .openAssetFileDescriptor(source, "r", ticket.cancel)) {
+                    if (descriptor == null || ticket.retired) throw new IOException();
+                    result = new MediaPlayer();
+                    result.setAudioAttributes(attributes);
+                    if (descriptor.getDeclaredLength() >= 0) {
+                        result.setDataSource(descriptor.getFileDescriptor(), descriptor.getStartOffset(),
+                                descriptor.getDeclaredLength());
+                    } else if (descriptor.getStartOffset() == 0) {
+                        result.setDataSource(descriptor.getFileDescriptor());
+                    } else {
+                        throw new IOException();
+                    }
+                    if (!ticket.retired) result.prepare();
+                }
             }
         } catch (RuntimeException | IOException unavailable) {
             dispose(result);
@@ -95,10 +129,11 @@ final class AlarmTonePlayback {
         }
         MediaPlayer prepared = result;
         if (ticket.retired) dispose(prepared);
-        else main.post(() -> ready(ticket, prepared, visible, failed));
+        else main.post(() -> ready(ticket, prepared, attributes, visible, failed));
     }
 
-    private void ready(Load ticket, MediaPlayer player, BooleanSupplier visible, Runnable failed) {
+    private void ready(Load ticket, MediaPlayer player, AudioAttributes attributes,
+            BooleanSupplier visible, Runnable failed) {
         if (loading != ticket || ticket.retired) {
             dispose(player);
             return;
@@ -117,7 +152,7 @@ final class AlarmTonePlayback {
             AudioManager audio = owner.getSystemService(AudioManager.class);
             if (audio == null) throw new IllegalStateException();
             AudioFocusRequest requested = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                    .setAudioAttributes(ATTRS)
+                    .setAudioAttributes(attributes)
                     .setOnAudioFocusChangeListener(change -> {
                         if (change < 0 && playing == player) stop();
                     }, main).build();

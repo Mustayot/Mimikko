@@ -362,6 +362,32 @@ equal priorities, return then idle, no cue, retired and covered input, replaceme
 window and independent M128. It does not run Android TextureView, GLES, motion or
 audio; installed and paired official 2.7.6 are **NOT_RUN**.
 
+### Measure a Home return from its last actual pause
+
+**PROVISIONAL #11/#40, P1.** The original
+[ResumeUtils.pause](../../archived/decoded/smali_classes2/com/mimikko/servant/utils/ResumeUtils.smali#L299-L355)
+records the Launcher pause's wall time regardless of whether its role
+rendered. A previously recorded absence is not the clock for another
+short trip out of the same Home. The maintained app used its last
+persisted, rendered visit instead, which could select the long-absence
+body and voice after briefly opening an app from another Home page.
+
+The same Launcher instance now uses its latest actual lifecycle pause
+when the next qualified, unmasked role frame considers a return. A
+visit with no such frame still makes no new pause write. A replacement
+or cold Launcher uses only the existing private record. Duplicate pauses
+do not move the clock. The original time bands, other return choices,
+profile settings, mute and action admission are unchanged.
+
+The [actual Launcher lifecycle host](../../tests/ci/test_classic_return_preferences.py)
+reproduces the long-absence cue after a one-minute and a two-hour
+departure on the old path. The new path requests no cue for one minute
+when optional reminders are off, a short-absence cue for two hours and
+a long-absence cue for a genuine long departure. A fresh Activity still
+uses the cold record. These are action requests with synthetic times and
+no new preference writes, not installed body/lip/audio or paired
+official 2.7.6 results.
+
 ## Named actions
 
 [verified, L3 static] [ServantControllerService.ak](../../archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali#L587) builds a name list and admits each category before querying. It tries the time-suffixed machine name before the plain name. During sleep, unless the name contains `sleep`, a name containing `tap_` or equal to `awake` goes exclusively to `awake`; other names go to `sleep_idle`. See [controller Java](../../reference/source/com/mimikko/servant/service/ServantControllerService.java#L296) and [name lookup](../../reference/source/com/mimikko/servant/utils/a.java#L33).

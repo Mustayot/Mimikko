@@ -9,8 +9,12 @@ import android.util.AttributeSet;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityManager;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.RelativeLayout;
 import android.widget.TextView;
 
 import com.android.launcher3.R;
@@ -27,7 +31,8 @@ public final class DrawerSectionRail extends LinearLayout {
     private Consumer<String> select = label -> {};
     private final Rect glyph = new Rect();
     private final int interval;
-    private final ColorStateList colors;
+    private ColorStateList colors;
+    private FrameLayout overlay;
     private final IntUnaryOperator labelTop = i -> getChildAt(i).getTop();
     private final IntUnaryOperator labelBottom = i -> getChildAt(i).getBottom();
     private int pointer = -1;
@@ -67,6 +72,15 @@ public final class DrawerSectionRail extends LinearLayout {
         }
         TextView first = (TextView) getChildAt(0);
         first.getPaint().getTextBounds("#", 0, 1, glyph);
+        if (overlay != null) {
+            // j6: wrap the measured # plus an 8dp interval and 8dp right inset. The
+            // donor centers the glyphs in that entire width, including the inset.
+            int width = resolveSize(glyph.width() + interval * 2, widthSpec);
+            int height = resolveSize(labels.size() * (glyph.height() + interval), heightSpec);
+            super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+            return;
+        }
         int padding = getPaddingTop() + getPaddingBottom();
         int available = MeasureSpec.getSize(heightSpec) - padding;
         int strip = DrawerSections.height(labels.size(), glyph.height(), interval, available);
@@ -77,6 +91,43 @@ public final class DrawerSectionRail extends LinearLayout {
 
     void bind(Consumer<String> callback) {
         select = callback;
+        if (overlay != null || getId() != R.id.drawer_section_rail
+                || !getResources().getBoolean(R.bool.classic_drawer_placement)
+                || !(getParent() instanceof RelativeLayout)) return;
+        RelativeLayout parent = (RelativeLayout) getParent();
+        View list = parent.findViewById(R.id.apps_list_view);
+        if (list == null || list.getParent() != parent
+                || !(list.getLayoutParams() instanceof RelativeLayout.LayoutParams)
+                || !(getLayoutParams() instanceof RelativeLayout.LayoutParams)) return;
+        RelativeLayout.LayoutParams listParams = (RelativeLayout.LayoutParams) list.getLayoutParams();
+        if (listParams.getRule(RelativeLayout.START_OF) != getId()) return;
+
+        // The pinned Launcher3 fallback reserves 32dp beside the recycler. j6 instead
+        // overlays a short, right-aligned SlideBar on the full-width list beneath j9.
+        RelativeLayout.LayoutParams hostParams = (RelativeLayout.LayoutParams) getLayoutParams();
+        int position = parent.indexOfChild(this);
+        parent.removeView(this);
+        listParams.removeRule(RelativeLayout.START_OF);
+        list.setLayoutParams(listParams);
+        hostParams.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+        hostParams.removeRule(RelativeLayout.ALIGN_PARENT_END);
+        hostParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+        overlay = new FrameLayout(getContext());
+        overlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        overlay.setPadding(0, 0, 0, getPaddingBottom());
+        setPadding(0, 0, 0, 0);
+        FrameLayout.LayoutParams inside = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        overlay.addView(this, inside);
+        parent.addView(overlay, position, hostParams);
+        colors = new ColorStateList(new int[][] {{android.R.attr.state_selected}, {}},
+                new int[]{Color.WHITE, 0xffc1c1c1});
+    }
+
+    void setBottomInset(int bottom) {
+        if (overlay == null) setPadding(0, 0, 0, bottom);
+        else overlay.setPadding(0, 0, 0, bottom);
     }
 
     void showSections(List<String> updated) {

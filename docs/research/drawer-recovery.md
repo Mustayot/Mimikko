@@ -235,6 +235,27 @@ rival scrolling/drag, drawer reset and reduced motion using view
 doubles. Installed recycling, actual frame timing, TalkBack and paired
 official 2.7.6 remain **NOT_RUN**.
 
+### P4 Classic rail footprint
+
+[verified, L3 static] In [j6](../../archived/decoded/res/layout/j6.xml)
+the list occupies the section frame width. The right rail is a sibling
+over it, wrapped to its content and centered vertically below the header.
+[SlideBar.onMeasure](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/SlideBar.smali)
+uses the 13sp `#` glyph bounds, an 8dp interval and 8dp right padding.
+The measured width includes the right padding; the draw code centers ink
+in that whole width. Default and visible-section ink are #ffc1c1c1 and white.
+
+[provisional] Only the qualified Classic P4 now releases the stock 32dp
+list reservation. Its measured, accessible index lies over the actual grid;
+bottom system insets apply to the host before centering, not to the letters.
+Existing labels, per-app input, search and fast-scroll control still own
+their state. The distinct hidden-app picker and standalone keep their
+previous layouts. The installed geometry, font baselines, individual icon
+bounds, RTL, gestures and full RGB still need a new L1 comparison.
+`python3 -B -m unittest discover -s tests/ci -p test_classic_drawer_overlay.py`
+exercises the production binding, dimensions, ordering and insets with host
+view doubles, including profile, unrelated-anchor and repeated-bind controls.
+
 ### P4 localized Han sections
 
 [Verified, L3 static] The [original catalog rebuild and locale gate](../../archived/decoded/smali/com/android/launcher3/allapps/e.smali#L1135-L1401)

@@ -80,10 +80,21 @@ def manifest_audit(path):
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.REQUEST_DELETE_PACKAGES",
         "android.permission.SET_WALLPAPER",
         "android.permission.SET_WALLPAPER_HINTS",
         "android.permission.VIBRATE",
     ], "Unexpected permissions")
+    uninstall_queries = [
+        query for query in root.findall("./queries/intent")
+        if any(action.get(ANDROID + "name") == "android.intent.action.DELETE"
+               for action in query.findall("action"))
+    ]
+    require(len(uninstall_queries) == 1 and not uninstall_queries[0].attrib
+            and [(child.tag, child.attrib, len(child)) for child in uninstall_queries[0]] == [
+                ("action", {ANDROID + "name": "android.intent.action.DELETE"}, 0),
+                ("data", {ANDROID + "scheme": "package"}, 0),
+            ], "Expected only the exact package uninstall query")
     activities = {a.get(ANDROID + "name"): a for a in app.findall("activity")}
     require(len(activities) == len(app.findall("activity")), "Duplicate activity")
     exported = {k for k, v in activities.items() if v.get(ANDROID + "exported") == "true"}

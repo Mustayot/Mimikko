@@ -40,6 +40,7 @@ final class ClassicHomePlayback {
     private final ClassicNetworkInput network;
     private final SharedPreferences settings;
     private boolean idleFrameReady;
+    private BooleanSupplier pageIdleWindow;
     private Runnable pageOutfitCue;
     final View view;
     final ClassicSession session;
@@ -112,7 +113,8 @@ final class ClassicHomePlayback {
         network = power == null ? null : new ClassicNetworkInput(home.getContext());
         if (usesL3Activities()) performer.waitForIdleUntil(() -> idleFrameReady);
         else if (isForegroundPage() && shake != null) {
-            performer.waitForIdleUntil(() -> pageOutfitCue == null);
+            performer.waitForIdleUntil(() -> pageIdleWindow != null
+                    && pageIdleWindow.getAsBoolean() && pageOutfitCue == null);
         }
     }
 
@@ -141,6 +143,14 @@ final class ClassicHomePlayback {
         if (isForegroundPage() && shake != null) {
             pageOutfitCue = () -> outfitApplied(before, after, window);
         }
+    }
+
+    private boolean recordFirstPageFrame(BooleanSupplier window, BooleanSupplier live) {
+        if (!live.getAsBoolean() || (pageIdleWindow != null && pageIdleWindow.getAsBoolean())) return false;
+        // The transparent admission swap is not a shown figure. Only this exact
+        // window's unmasked native update can release its initial idle.
+        pageIdleWindow = window;
+        return true;
     }
 
     private void presentPageOutfitCue(BooleanSupplier live) {
@@ -211,7 +221,10 @@ final class ClassicHomePlayback {
                 performer.refreshPresentation();
             }
         }
+        boolean initialPageWithoutCue = !ordinaryHome && recordFirstPageFrame(window, live)
+                && pageOutfitCue == null;
         if (!ordinaryHome) presentPageOutfitCue(live);
+        if (initialPageWithoutCue) performer.refreshPresentation();
         shake.frame(live, performer::shake);
         if (network != null) {
             network.frame(() -> live.getAsBoolean() && observesSystemNotices(),
@@ -230,6 +243,7 @@ final class ClassicHomePlayback {
     ClassicShake.Tilt tilt() { return shake == null ? null : shake.tilt(); }
 
     void stopActivities() {
+        pageIdleWindow = null;
         pageOutfitCue = null;
         idleFrameReady = false;
         if (shake != null) shake.stop();

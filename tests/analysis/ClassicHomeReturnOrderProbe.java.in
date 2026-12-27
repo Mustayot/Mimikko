@@ -45,7 +45,7 @@ final class ClassicHomeReturnOrderProbe {
 
     ClassicHomeReturnOrderProbe(boolean home, String cue, boolean l3Activities) {
         ClassicActions actions = new ClassicActions(Arrays.asList(
-                row("idle"), row("morning_resume"), row("shake"), row("wifi_yes"), row("charging")), "role", "zh", 1, "", new Random(1));
+                row("idle"), row("morning_resume"), row("shake"), row("wifi_yes"), row("charging"), row("dressup")), "role", "zh", 1, "", new Random(1));
         ClassicPerformer performer = new ClassicPerformer(actions,
                 new ClassicActionTiming(Collections.emptyList()), clock, () -> LocalTime.NOON,
                 () -> presentable, source -> true, new ClassicPerformer.Surface() {
@@ -301,7 +301,47 @@ final class ClassicHomeReturnOrderProbe {
         later.retire();
     }
 
+    private static void pageIdleRequiresItsOwnUnmaskedUpdate() {
+        ClassicHomeReturnOrderProbe page = new ClassicHomeReturnOrderProbe(false, null);
+        page.show(); // A held transparent swap proves a window, not a shown figure.
+        page.clock.advance();
+        require(page.voices.isEmpty(), "M128 idle used its transparent admission swap: " + page.voices);
+        page.playback.activityFrame(page.window.lease(), false);
+        page.clock.advance();
+        require(page.voices.isEmpty(), "a masked native update admitted M128 idle");
+
+        BooleanSupplier replaced = page.window.lease();
+        page.playback.activityFrame(replaced, true);
+        page.window.lost();
+        page.window.present(null, () -> true);
+        page.playback.activityFrame(replaced, true);
+        page.clock.advance();
+        require(page.voices.isEmpty(), "a replacement consumed the previous page lease");
+
+        page.playback.activityFrame(page.window.lease(), true);
+        page.playback.activityFrame(page.window.lease(), true);
+        page.clock.advance();
+        require(page.voices.equals(Collections.singletonList("idle")),
+                "current unmasked M128 never admitted idle exactly once: " + page.voices);
+
+        ClassicHomeReturnOrderProbe dressed = new ClassicHomeReturnOrderProbe(false, null);
+        dressed.show();
+        dressed.playback.offerOutfitCue(() -> dressed.playback.performer.request("dressup"));
+        dressed.playback.activityFrame(dressed.window.lease(), false);
+        dressed.clock.advance();
+        require(dressed.voices.isEmpty(), "outfit cue or idle escaped from a masked page");
+        dressed.playback.activityFrame(dressed.window.lease(), true);
+        require(dressed.voices.equals(Collections.singletonList("dressup")),
+                "a committed outfit did not get its exact first visible action opportunity");
+        dressed.playback.activityFrame(dressed.window.lease(), true);
+        dressed.clock.advance();
+        dressed.clock.advance();
+        require(dressed.voices.equals(Arrays.asList("dressup", "idle")),
+                "outfit replayed or prevented later idle: " + dressed.voices);
+    }
+
     public static void main(String[] args) {
+        pageIdleRequiresItsOwnUnmaskedUpdate();
         nighttimeWakeAndReturn();
         nighttimeAcrossLiveBindings();
         ClassicHomeReturnOrderProbe returning = new ClassicHomeReturnOrderProbe(true, "morning_resume");
@@ -380,6 +420,7 @@ final class ClassicHomeReturnOrderProbe {
         page.show();
         page.clock.advance();
         page.frame();
+        page.clock.advance();
         require(page.voices.equals(Collections.singletonList("idle")), "M128 idle or cue changed");
         require(page.playback.shake.owned != null && page.playback.power == null,
                 "M128 missing its own motion subscription or acquired a Home battery stream");
@@ -444,7 +485,7 @@ final class ClassicHomeReturnOrderProbe {
         }
     }
 
-    void frame() { playback.activityFrame(() -> true, true); }
+    void frame() { playback.activityFrame(window.lease(), true); }
 }
 
 final class ClassicHomePlayback {
@@ -463,6 +504,8 @@ final class ClassicHomePlayback {
         if (home != null) home.returnInput = new ReturnInput(cue);
         // PLAYBACK_INPUT_INIT
     }
+
+    void offerOutfitCue(Runnable cue) { pageOutfitCue = cue; }
 
     // PLAYBACK_METHODS
 

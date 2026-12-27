@@ -416,6 +416,35 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
                 "obsolete exception retired the still-valid order");
     }
 
+    void checkStartupRetirementOwnership() {
+        MediaPlayer expired = tap(0);
+        int opens = audio.requests;
+        SystemClock.now += expired.length; // The body order is still running.
+        expired.prepared.accept(expired);
+        check(expired.released && expired.starts == 0 && audio.requests == opens,
+                "already-ended clip requested focus");
+        silentOnReturn(expired, "clip already ended at prepare");
+
+        MediaPlayer old = tap(0);
+        audio.reading = () -> {
+            audio.reading = () -> {};
+            SystemClock.now += 12;
+            replaceWindow();
+            audio.mode = 1; // This answer belongs to the old, retired window.
+        };
+        old.prepared.accept(old);
+        audio.mode = 0;
+        MediaPlayer replacement = MediaPlayer.last;
+        check(old.released && old.starts == 0 && replacement != old && !replacement.released,
+                "stale startup policy reply disposed the replacement player");
+        int motions = bodies;
+        replacement.prepared.accept(replacement);
+        check(replacement.position == 12 && replacement.starts == 0, "valid replacement lost its seek");
+        replacement.seeked.accept(replacement);
+        check(replacement.starts == 1 && bodies == motions && lips == motions,
+                "stale startup policy reply retired a valid order or replayed its pose");
+    }
+
     void run() {
         performer.bind(session);
         session.resume();
@@ -431,6 +460,8 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
         audio.mode = 1;
         pending.prepared.accept(pending);
         check(pending.released && audio.requests == 0, "call while preparing");
+        audio.mode = 0;
+        silentOnReturn(pending, "ringing while preparing");
         MediaPlayer seeking = tap(0);
         SystemClock.now += 14;
         seeking.prepared.accept(seeking);
@@ -438,21 +469,29 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
         audio.mode = 2;
         seeking.seeked.accept(seeking);
         check(seeking.released && audio.requests == 0, "call during seek");
+        audio.mode = 0;
+        silentOnReturn(seeking, "call during seek");
         MediaPlayer shortClip = tap(0);
         SystemClock.now += 5;
         shortClip.prepared.accept(shortClip);
         SystemClock.now += 65;
         shortClip.seeked.accept(shortClip);
         check(shortClip.released && audio.requests == 0, "expired clip restarted during order");
+        silentOnReturn(shortClip, "clip ended during seek");
         MediaPlayer late = tap(0);
         audio.during = () -> audio.mode = 3;
         late.prepared.accept(late);
         check(late.released && late.starts == 0 && audio.held == null && audio.drops == 1,
                 "call during focus");
+        audio.mode = 0;
+        audio.during = () -> {};
+        silentOnReturn(late, "call during focus");
         MediaPlayer expired = tap(0);
         audio.during = () -> SystemClock.now += 70;
         expired.prepared.accept(expired);
         check(expired.released && expired.starts == 0 && audio.drops == 2, "clip expired during focus");
+        audio.during = () -> {};
+        silentOnReturn(expired, "clip ended during focus");
         audio.during = () -> {};
         audio.denied = true;
         MediaPlayer denied = tap(0);
@@ -526,6 +565,7 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
         if ("all".equals(regression) || "seek".equals(regression)) checkCorrectionErrors(true);
         if ("all".equals(regression) || "position".equals(regression)) checkCorrectionErrors(false);
         checkFatalStartFailures();
+        checkStartupRetirementOwnership();
         muted = true;
         check(tap(0) == null, "mute");
         session.release();

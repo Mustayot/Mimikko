@@ -25,7 +25,9 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
         smoke = ROOT / "experiments/classic-runtime/device-smoke/ClassicHomePlayback.java"
         self.assertIn("void activityFrame(BooleanSupplier window, boolean unmasked)",
                       smoke.read_text(encoding="utf-8"))
-        field = "private boolean idleFrameReady;\n    private Runnable pageOutfitCue;"
+        field = "\n".join(next(line for line in playback.splitlines() if marker in line)
+                          for marker in ("boolean idleFrameReady", "BooleanSupplier pageIdleWindow",
+                                         "Runnable pageOutfitCue;"))
         ctor = method(playback, "private ClassicHomePlayback(")
         input_init = ctor[ctor.index("shake ="):ctor.rindex("}")]
         self.assertIn("create(null, context, surface, timing, l3Activities,", playback)
@@ -40,7 +42,7 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
                  .replace("// CLASSIC_PACK_TIMING", timing)
                  .replace("// PLAYBACK_METHODS", "\n".join(method(playback, name) for name in
                           ("boolean usesL3Activities(", "boolean isForegroundPage(", "void activityFrame(",
-                           "private void presentPageOutfitCue(",
+                           "private boolean recordFirstPageFrame(", "private void presentPageOutfitCue(",
                            "private boolean observesSystemNotices(", "void stopActivities("))))
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / "ClassicHomeReturnOrderProbe.java"

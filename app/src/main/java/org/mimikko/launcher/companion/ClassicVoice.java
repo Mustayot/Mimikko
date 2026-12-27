@@ -115,15 +115,28 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
         }
     }
 
+    private boolean ownsWindow(Request request) {
+        return current == request && !request.line.retired() && request.window.getAsBoolean()
+                && current == request;
+    }
+
     private boolean allowed(Request request) {
-        // The mode query can cross a process boundary. Recheck the request and lease afterwards.
-        return current == request && !request.line.retired() && canSpeak(request.line.source)
-                && current == request && !request.line.retired() && request.window.getAsBoolean();
+        return ownsWindow(request) && canSpeak(request.line.source) && ownsWindow(request);
+    }
+
+    private boolean allowedToStart(Request request) {
+        if (!ownsWindow(request)) return false;
+        // The audio-mode query can cross a process boundary. A stale answer
+        // must not retire the utterance on a replacement window.
+        boolean permitted = canSpeak(request.line.source);
+        if (!ownsWindow(request)) return false;
+        if (!permitted) request.line.retire();
+        return permitted;
     }
 
     private void open(Request request, String key, long start, int duration) {
         dispose();
-        if (!allowed(request) || SystemClock.elapsedRealtime() - start >= duration) return;
+        if (!allowedToStart(request) || SystemClock.elapsedRealtime() - start >= duration) return;
         MediaPlayer opening = null;
         try {
             AudioAttributes attributes = new AudioAttributes.Builder()
@@ -140,20 +153,15 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
             });
             candidate.setOnPreparedListener(ready -> {
                 if (player != ready) return;
-                long elapsed = SystemClock.elapsedRealtime() - start;
-                if (!allowed(request) || elapsed >= duration) {
-                    dispose();
-                    return;
-                }
                 try {
-                    int length = ready.getDuration();
-                    if (length > 0 && elapsed >= length) {
-                        dispose();
+                    if (liveOffset(ready, request, start + duration) < 0) {
+                        finish(ready);
                         return;
                     }
+                    int length = ready.getDuration();
                     // A seek or focus acquisition may outlive a short clip while the body continues.
                     long end = start + (length > 0 ? Math.min(length, duration) : duration);
-                    elapsed = liveOffset(ready, request, end);
+                    long elapsed = liveOffset(ready, request, end);
                     if (elapsed < 0) finish(ready);
                     else if (elapsed > 0) seek(ready, request, attributes, end, elapsed, true);
                     else start(ready, request, attributes, end, true);
@@ -178,9 +186,15 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
     }
 
     private long liveOffset(MediaPlayer ready, Request request, long end) {
-        if (player != ready || !allowed(request)) return -1;
+        if (player != ready || !allowedToStart(request) || player != ready) return -1;
         long now = SystemClock.elapsedRealtime();
-        return now >= request.line.start && now < end ? now - request.line.start : -1;
+        if (now >= end) {
+            // The recording can end before the body order. A new window must
+            // not reopen a clip whose actual end we have already observed.
+            retire(ready, request);
+            return -1;
+        }
+        return now >= request.line.start ? now - request.line.start : -1;
     }
 
     private void seek(MediaPlayer ready, Request request, AudioAttributes attributes,

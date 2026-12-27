@@ -474,6 +474,28 @@ chooser or renderer. Host controls verify the actual callback path, covered and
 stale owners, authored numeric-matrix controls and cold readback. Installed
 Android windows, frame output and official 2.7.6 parity remain **NOT_RUN**.
 
+## Initial idle belongs to the first shown page frame
+
+[Verified, L3 static] [ServantPageActivity](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java)
+attaches the type-1 view and resumes its manager. [ServantManager.onResume](../../reference/source/def/ServantManager.java#L180-L190)
+resumes the view before notifying the [controller](../../reference/source/com/mimikko/servant/service/ServantControllerService.java#L123-L128),
+which starts the normal idle decision for its live client. This establishes
+the owner transition, not the original time between pixels and sound.
+
+[Provisional] The reconstruction's first held swap can be transparent.
+It proves the M128 window but does not start its ordinary idle order.
+The first unmasked native update for the exact current window now gives a
+committed outfit its existing action opportunity, then permits idle if
+nothing else owns the order. A replacement must supply its own update; a
+queued idle cannot borrow a retired window's proof. Home's first-return
+cue, ordinary action rules and audio re-seek policy are unchanged.
+
+The [host replay](../../tests/ci/test_classic_home_return_order.py) previously
+started idle on the transparent admission swap. The real scheduler now
+waits through masking and window replacement, retains outfit before idle
+and does not replay either from a duplicate update. Installed pixels,
+sound, relative timing and official 2.7.6 comparison are **NOT_RUN**.
+
 ## Motion on the dedicated page
 
 **PROVISIONAL M128 / #11.** [ServantPageActivity](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java) resumes its type-1 manager. The [manager](../../reference/source/com/mimikko/live2d/view/a.java) creates and updates a normal [Live2dView](../../reference/source/com/mimikko/live2d/view/Live2dView.java): it consumes the shake score, sends the named action and passes filtered motion to the character. This is view input, not a Home return or power broadcast.

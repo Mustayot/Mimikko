@@ -59,7 +59,7 @@ final class ClassicHomePlayback {
     static ClassicHomePlayback createPage(Context context, PreparedSurface surface,
             ClassicActionTiming timing, boolean l3Activities, BooleanSupplier canPresent,
             BooleanSupplier canTouch, Consumer<BooleanSupplier> presented, Runnable released) {
-        // The original foreground view owns motion input, but not Home lifecycle or battery cues.
+        // The original type-1 view can receive system cues, but does not own Home return or app launch.
         return create(null, context, surface, timing, l3Activities, canPresent, canTouch,
                 presented, released);
     }
@@ -109,8 +109,8 @@ final class ClassicHomePlayback {
         this.session = session;
         this.settings = settings;
         shake = l3Activities ? new ClassicShakeInput(view.getContext(), view) : null;
-        power = l3Activities && home != null ? new ClassicPowerInput(home.getContext()) : null;
-        network = power == null ? null : new ClassicNetworkInput(home.getContext());
+        power = l3Activities ? new ClassicPowerInput(view.getContext()) : null;
+        network = l3Activities ? new ClassicNetworkInput(view.getContext()) : null;
         if (usesL3Activities()) performer.waitForIdleUntil(() -> idleFrameReady);
         else if (isForegroundPage() && shake != null) {
             performer.waitForIdleUntil(() -> pageIdleWindow != null
@@ -203,8 +203,8 @@ final class ClassicHomePlayback {
         performer.appLaunch(packageName);
     }
 
-    // Home-only activity cues. The Assistant page may own motion input separately.
-    boolean usesL3Activities() { return power != null; }
+    // Home return and app-launch cues are separate from view-owned motion and system notices.
+    boolean usesL3Activities() { return home != null && power != null; }
 
     void activityFrame(BooleanSupplier window, boolean unmasked) {
         if (shake == null) return;

@@ -363,9 +363,41 @@ The [focused host probe](../../tests/ci/test_my_assistant_entry.py) checks both 
 
 ## Foreground network cue
 
-**PROVISIONAL M123 → Home / #11.** The [original settings fragment](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java) places the network voice switch between battery and app-launch voice (L3 strings `a98/a99`). The [original receiver](../../reference/source/com/mimikko/servant/receivers/NetworkReceiver.java) starts with the existing route and settles changes for 500 ms before choosing a cue. The local port connects the four basic Wi-Fi/mobile connect/disconnect cues to the existing character action policy. Only an already qualified, presented, unmasked original Home observes the system; opening the page, returning to Home or seeing a duplicate topology notice cannot manufacture an order. Ineligible, covered or detached Home and the separate Assistant page do not subscribe. The system-notices preference gates the input; the network-voice switch and master mute gate speech separately from motion.
+**PROVISIONAL M123 → Home / #11.** The [original settings fragment](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java) places the network voice switch between battery and app-launch voice (L3 strings `a98/a99`). The [original receiver](../../reference/source/com/mimikko/servant/receivers/NetworkReceiver.java) starts with the existing route and settles changes for 500 ms before choosing a cue. The local port connects the four basic Wi-Fi/mobile connect/disconnect cues to the existing character action policy. An already qualified, presented, unmasked original Home can observe the system; opening the page, returning to Home or seeing a duplicate topology notice cannot manufacture an order. Ineligible, covered or detached windows do not subscribe. The [dedicated Assistant](#system-notices-on-the-dedicated-assistant) admits its own visible window separately. The system-notices preference gates the input; the network-voice switch and master mute gate speech separately from motion.
 
 The normal Android `ACCESS_NETWORK_STATE` permission reads only coarse active transport. There is no Internet permission, outgoing request, SSID or address lookup, persistent connectivity record, global receiver, service or location permission. VPN/unknown transitions stay silent. This does **not** implement the old named home-Wi-Fi cue. Targeted host tests exercise production receiver/debounce ownership, settings and the action scheduler with synthetic platform signatures. Actual Android broadcast delivery, movement, audibility and paired 2.7.6 behavior are **NOT_RUN**; ordinary builds still require an original binding for this character journey.
+
+## System notices on the dedicated Assistant
+
+**PROVISIONAL #11, M128.** The original
+[type-1 view](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java)
+resumes through the [view presenter](../../reference/source/def/ServantViewPresenter.java)
+and the [Servant manager](../../reference/source/def/ServantManager.java).
+The [controller](../../reference/source/com/mimikko/servant/service/ServantControllerService.java)
+registers its network and battery receivers independently of Home and
+forwards orders to the current resumed client. These are L3 source
+observations, not proof of an official 2.7.6 device event or its timing.
+
+The dedicated Assistant now routes fresh battery and coarse Wi-Fi/mobile
+events through that qualified role's existing action table. Only its own
+current, unmasked window can observe them, after the same first-frame
+presentation handoff. A held frame, a covered or retired window, a
+non-original binding, or a disabled or unreadable system-notices setting
+cannot observe a device event. Reopening or re-enabling does not replay
+a connection sampled on entry. Sound still follows the separate battery
+or network switch and master mute. There is no new permission, polling,
+background service, network request, SSID lookup, or change to Home
+return, app-launch and outfit cue precedence.
+
+The [host route](../../tests/ci/test_classic_home_return_order.py) runs
+the real action selection and scheduler with platform-input doubles.
+The prior dedicated window produced only idle for the charging control.
+The candidate routes charging and Wi-Fi with their own voice origins and
+drops masked, covered or disabled inputs. Separate tests cover the actual
+[battery decision](../../app/src/test/java/org/mimikko/launcher/companion/ClassicPowerTest.java)
+and [network subscription](../../tests/ci/test_classic_network_input.py).
+Installed receiver delivery, pixels, audio, and official paired 2.7.6
+remain **NOT_RUN**; no role pack is added or qualified here.
 
 ## First visible Home pose and system reactions
 

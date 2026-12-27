@@ -15,6 +15,27 @@ PROBE = ROOT / "tests/analysis/ClassicHomeReturnOrderProbe.java.in"
 
 @unittest.skipUnless(shutil.which("java"), "JDK required")
 class ClassicHomeReturnOrderTest(unittest.TestCase):
+    def test_original_type_one_view_uses_the_controller_device_notice_route(self):
+        reference = ROOT / "reference/source"
+        servant = reference / "com/mimikko/servant"
+        page = (servant / "function/servant/ServantPageActivity.java").read_text(encoding="utf-8")
+        presenter = (reference / "def/ServantViewPresenter.java").read_text(encoding="utf-8")
+        manager = (reference / "def/ServantManager.java").read_text(encoding="utf-8")
+        view = (reference / "com/mimikko/live2d/view/a.java").read_text(encoding="utf-8")
+        service = (servant / "service/ServantControllerService.java").read_text(encoding="utf-8")
+        self.assertIn("this.dhH.jI(1);", page)
+        self.assertIn("ServantPageActivity.this.dhH.onResume();", page)
+        self.assertIn("this.dia.b(this.dif);", method(presenter, "public void onResume("))
+        self.assertIn("onResume();", method(view, "public void b(InterfaceC0037a"))
+        self.assertIn("this.dhT.sendClientResumedNotification(this.mId);",
+                      method(manager, "public void onResume("))
+        self.assertIn("ServantControllerService.this.diK = i;", service)
+        self.assertIn("this.diK == ((Integer) this.diU.getBroadcastCookie(i2)).intValue()", service)
+        self.assertIn("this.diQ = new NetworkReceiver(this);", service)
+        self.assertIn("this.diR = new BatteryReceiver();", service)
+        self.assertIn("this.diQ.register(this);", service)
+        self.assertIn("this.diR.register(this);", service)
+
     def test_initial_home_cue_precedes_equal_priority_idle(self):
         playback = (COMPANION / "ClassicHomePlayback.java").read_text(encoding="utf-8")
         surface = (COMPANION / "ClassicSurface.java").read_text(encoding="utf-8")
@@ -57,4 +78,5 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
                 capture_output=True, text=True, timeout=30)
             self.assertEqual(probe_run.returncode, 0, probe_run.stderr)
             self.assertIn("M128 night actions:", probe_run.stdout)
+            self.assertIn("M128 device reactions:", probe_run.stdout)
             print(probe_run.stdout.strip())

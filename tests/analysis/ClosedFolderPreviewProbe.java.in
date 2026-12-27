@@ -1,5 +1,6 @@
 package com.android.launcher3.folder;
 
+import android.os.Handler;
 import com.android.launcher3.FolderInfo;
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.config.FeatureFlags;
@@ -15,9 +16,12 @@ final class ClosedFolderPreviewProbe {
             require(FolderIcon.NUM_ITEMS_IN_PREVIEW==3, "explicit legacy cap");
             require(alternate.mPreviewLayoutRule instanceof StackFolderIconLayoutRule, "explicit legacy stack");
             alternate.mFolder.fill(4);
+            alternate.mLauncher.workspaceIconPercent = 75;
             alternate.measureAndRefresh();
             require(alternate.getPreviewItems().size()==3 && !alternate.mBackground.getClipPath().rounded
                     && alternate.mBackground.previewSize==34, "legacy geometry stays native");
+            close(alternate.mPreviewItemManager.computePreviewItemDrawingParams(-1, 0,
+                    new PreviewItemDrawingParams(0,0,0,0)).scale, 1, "native final icon ignores K45");
             alternate.mLauncher.theme = 0xff123456;
             alternate.measureAndRefresh();
             Canvas nativeCanvas = new Canvas(false);
@@ -25,6 +29,8 @@ final class ClosedFolderPreviewProbe {
             require(nativeCanvas.shapePaint == 0xa0123456
                     && alternate.mBackground.getBackgroundAlpha() == 160, "native themed fill preserved");
             new FolderAnimationManager(alternate.mLauncher, alternate.mBackground).verify(0xa0123456, 0xff123456);
+            checkCreateHandoff(false, 90, 60, 0, 34, "legacy folder");
+            checkQueuedFolderTarget();
             System.out.println("explicit Launcher3 legacy stack path PASS");
             return;
         }
@@ -116,7 +122,7 @@ final class ClosedFolderPreviewProbe {
         icon.mBackground.mColorMultiplier=1f;
         icon.mLauncher.theme=0xff123456;
         icon.mLauncher.grid.iconSizePx=60;
-        icon.measureAndRefresh();
+        icon.layoutAndRefresh(80, 100);
         require(icon.mBackground.getBgColor()==0x4dffffff && icon.mBackground.previewSize==60,
                 "theme rebind keeps original Classic paint and new icon dimensions");
         new FolderAnimationManager(icon.mLauncher, icon.mBackground).verify(0x4dffffff, 0x33ffffff);
@@ -124,7 +130,192 @@ final class ClosedFolderPreviewProbe {
         icon.mBackground.drawLeaveBehind(leave);
         require(leave.shapeRounded && icon.mBackground.mScale==1,"leave-behind releases scaled pose");
 
+        FolderIcon resized = new FolderIcon();
+        resized.mFolder.fill(4);
+        resized.mLauncher.workspaceIconPercent = 75;
+        resized.measureAndRefresh();
+        require(resized.mBackground.previewSize == 40, "K45 75% scales the actual closed folder frame");
+        resized.layoutAndRefresh(90, 100);
+        require(resized.captionTop() == 44 && resized.mBackground.getOffsetX() == 25,
+                "resized label follows the closed frame and the native gap");
+        PreviewItemDrawingParams endpoint = new PreviewItemDrawingParams(0, 0, 0, 0);
+        close(resized.mPreviewItemManager.computePreviewItemDrawingParams(-1, 0, endpoint).scale,
+                40f/54f, "create/dissolve endpoint shares the small measured frame");
+        resized.mLauncher.workspaceIconPercent = 125;
+        resized.layoutAndRefresh(90, 100);
+        require(resized.mBackground.previewSize == 67 && resized.captionTop() == 71
+                && resized.mBackground.getOffsetX() == 11, "125% refreshes paint and layout with unchanged width");
+        close(resized.mPreviewItemManager.computePreviewItemDrawingParams(-1, 0, endpoint).scale,
+                67f/54f, "create/dissolve endpoint shares the large measured frame");
+        resized.layoutOnly(90, 60);
+        close(resized.mPreviewItemManager.computePreviewItemDrawingParams(-1, 0, endpoint).scale,
+                67f/54f, "an in-flight endpoint keeps the current preview until native geometry is rebound");
+        resized.mPreviewItemManager.recomputePreviewDrawingParams();
+        require(resized.mBackground.previewSize == 36 && resized.captionTop() == 40,
+                "height-only resize retires cached frame and protects the visible title");
+        resized.setTextVisible(false);
+        require(resized.layoutRequests == 1, "dock label visibility remeasures the same native owner");
+        resized.layoutAndRefresh(90, 60);
+        require(resized.mBackground.previewSize == 60, "hidden dock title reserves no vertical space");
+        resized.setTextVisible(true);
+        resized.layoutAndRefresh(41, 100);
+        require(resized.mBackground.previewSize == 41 && resized.captionTop() == 45
+                && resized.mFolder.items.size() == 4, "return to narrow Home fits the same ranked icons");
+        resized.layoutAndRefresh(90, 100);
+        require(resized.mBackground.previewSize == 67 && resized.getTextVisible(),
+                "reopen after a narrow viewport retains the stored size and ordinary title");
+        checkQueuedFolderTarget();
+        checkFolderAlarmRetirement();
+        checkCreateHandoff(false, 90, 60, 0, 36, "short Home");
+        checkCreateHandoff(true, 90, 60, 0, 60, "short hotseat");
+        checkCreateHandoff(false, 90, 68, 8, 36, "padded Home");
+        checkCreateHandoff(false, 35, 100, 0, 35, "narrow Home");
         System.out.println("closed preview 0/1/4/9/10, rank/rebind, RTL/resize, drag/drop, return, child route and paint PASS");
+    }
+
+    private static CellLayout filledPage(Workspace workspace) {
+        CellLayout page = new CellLayout(new BubbleTextView(new ShortcutInfo(31)), false, 90, 60, 0);
+        page.other = new BubbleTextView(new ShortcutInfo(32));
+        workspace.setCurrentDropLayout(page);
+        return page;
+    }
+
+    private static void checkQueuedFolderTarget() {
+        Workspace workspace = new Workspace(new Launcher());
+        CellLayout page = filledPage(workspace);
+        View left = page.child, right = page.other;
+        DragObject drag = workspace.beginFolderDrag();
+        workspace.hover(drag, 1, 2, 0);
+        require(workspace.mFolderCreationAlarm.alarmPending() && page.clearCount == 0,
+                "native zero-delay left hover is queued, not yet accepted");
+        Workspace.FolderCreationAlarmListener first = workspace.mClassicFolderHover;
+        workspace.hover(drag, 2, 2, 0);
+        require(page.child == left && page.other == right && page.isAttachedToWindow(),
+                "both same-page shortcuts are still attached before Handler dispatch");
+        if (first != null) first.onAlarm(workspace.mFolderCreationAlarm);
+        Handler.dispatch();
+        drag.dragComplete = true;
+        workspace.onDragExit(drag);
+        int expected = ClassicFolderPreviewLayoutRule.usesGrid() ? 2 : 1;
+        require(page.lastHoverX == expected && page.clearCount == 1 && workspace.mCreateUserFolderOnDrop,
+                "queued left alarm armed a drop over the right shortcut");
+        workspace.onDragEnd();
+        require(workspace.mCreateUserFolderOnDrop && workspace.mFolderCreationMeasure == null,
+                "drag end releases measurement, not a valid configured shortcut drop");
+        workspace.removeAllWorkspaceScreens();
+        require(workspace.mCreateUserFolderOnDrop != ClassicFolderPreviewLayoutRule.usesGrid(),
+                "Classic rebind retires a drop receipt without changing the legacy holder");
+    }
+
+    private static void checkFolderAlarmRetirement() {
+        for (String cause : new String[]{"detach", "rebind", "page removal", "source", "item", "drag",
+                "ended", "inactive-controller", "complete", "canceled", "radius"}) {
+            Workspace workspace = new Workspace(new Launcher());
+            CellLayout page = filledPage(workspace);
+            DragObject drag = workspace.beginFolderDrag();
+            workspace.hover(drag, 1, 2, 0);
+            Workspace.FolderCreationAlarmListener queued = workspace.mClassicFolderHover;
+            switch (cause) {
+                case "detach": page.attached=false; break;
+                case "rebind": workspace.removeAllWorkspaceScreens(); break;
+                case "page removal": workspace.onChildViewRemoved(workspace, page); break;
+                case "source": drag.dragSource=new DragSource(){}; break;
+                case "item": drag.dragInfo=new ShortcutInfo(91); break;
+                case "drag": workspace.beginFolderDrag(); break;
+                case "ended": workspace.onDragEnd(); break;
+                case "inactive-controller": workspace.mDragController.active=false; break;
+                case "complete": drag.dragComplete=true; break;
+                case "canceled": drag.cancelled=true; break;
+                case "radius": workspace.hover(drag, 1, 2, 20); break;
+                default: throw new AssertionError(cause);
+            }
+            queued.onAlarm(workspace.mFolderCreationAlarm);
+            Handler.dispatch();
+            require(page.child!=null && page.other!=null && page.clearCount==0
+                    && workspace.mFolderCreateBg==null && !workspace.mCreateUserFolderOnDrop
+                    && workspace.mFolderCreationMeasure==null, cause + " must not paint or authorize");
+        }
+        Workspace workspace = new Workspace(new Launcher());
+        CellLayout page = filledPage(workspace);
+        DragObject drag = workspace.beginFolderDrag();
+        drag.accessibleDrag=true;
+        workspace.hover(drag, 2, 2, 0);
+        require(page.lastHoverX==2 && page.clearCount==1 && !workspace.mFolderCreationAlarm.alarmPending(),
+                "accessibility's synchronous alarm has the same live owner");
+        drag.dragComplete = true;
+        workspace.onDragExit(drag);
+        require(workspace.mCreateUserFolderOnDrop, "live accessible drop keeps native permission");
+
+        Workspace configured = new Workspace(new Launcher());
+        CellLayout priorPage = filledPage(configured);
+        DragObject installing = configured.beginFolderDrag();
+        configured.hover(installing, 1, 2, 0);
+        Handler.dispatch();
+        installing.dragComplete=true;
+        configured.onDragExit(installing);
+        configured.onDragEnd();
+        require(configured.createUserFolderIfNecessary(new BubbleTextView(new ShortcutInfo(37)),
+                -100, priorPage, new int[]{1, 2}, 0, true, null, null)
+                && priorPage.other.getTag() instanceof ShortcutInfo
+                && keys(((FolderIcon)priorPage.child).getPreviewItems()).equals(java.util.Arrays.asList(31, 37)),
+                "an accepted configured shortcut completes on the native no-drag-view path after drag end");
+        System.out.println("native Alarm queue: same-page retarget, stale drag/source/item, lifecycle and ordinary/accessibility PASS");
+    }
+
+    private static void checkCreateHandoff(boolean hotseat, int width, int height, int top,
+            int size, String label) {
+        Launcher launcher = new Launcher();
+        launcher.workspaceIconPercent = 125;
+        BubbleTextView target = new BubbleTextView(new ShortcutInfo(21));
+        target.width = width;
+        target.height = height;
+        target.paddingTop = top;
+        CellLayout cell = new CellLayout(target, hotseat, width, height, top);
+        Workspace workspace = new Workspace(launcher);
+        int priorInflations = LayoutInflater.count;
+        DragObject drag = workspace.beginFolderDrag();
+        workspace.setCurrentDropLayout(cell);
+        workspace.hover(drag, 1, 2, 0);
+        require(LayoutInflater.count == priorInflations, label + " queued alarm does not inflate a folder");
+        if (ClassicFolderPreviewLayoutRule.usesGrid()) {
+            cell.child = new BubbleTextView(new ShortcutInfo(31));
+            Handler.dispatch();
+            require(LayoutInflater.count == priorInflations && workspace.mFolderCreateBg == null,
+                    label + " replaced target does not mount or allocate a preview");
+            cell.child = target;
+            workspace.hover(drag, 1, 2, 0);
+        }
+        Handler.dispatch();
+        FolderIcon measuring = workspace.mFolderCreationMeasure;
+        workspace.hover(drag, 2, 2, 20);
+        workspace.hover(drag, 1, 2, 0);
+        Handler.dispatch();
+        require(workspace.mFolderCreationMeasure == measuring
+                && LayoutInflater.count == priorInflations + (measuring == null ? 0 : 1),
+                label + " repeated callbacks reuse the same unbound measurement");
+        drag.dragComplete = true;
+        workspace.onDragExit(drag);
+        PreviewBackground hover = workspace.mFolderCreateBg;
+        require(hover.mInvalidateDelegate == null && (measuring == null || measuring.getTag() == null),
+                label + " no measuring view or item is retained by the hovering background");
+        int oldSize = hover.previewSize;
+        int oldX = hover.getOffsetX(), oldY = hover.getOffsetY();
+        require(cell.outlineCleared && hover.mScale == 1.2f && !hover.isClipping && cell.child == target,
+                label + " alarm preserves real creation feedback, before committing anything");
+        BubbleTextView dragged = new BubbleTextView(new ShortcutInfo(22));
+        require(workspace.createUserFolderIfNecessary(dragged, hotseat ? -101 : -100, cell,
+                new int[]{1, 2}, 0, true, new DragView(), null), label + " drop creates folder");
+        FolderIcon folder = (FolderIcon) cell.child;
+        require(folder.mBackground == hover && workspace.mFolderCreateBg != hover
+                && hover.mInvalidateDelegate == folder && hover.mScale == 1.2f,
+                label + " hands off the same running background to the real folder");
+        require(oldSize == size && hover.previewSize == size
+                && hover.getOffsetX() == oldX && hover.getOffsetY() == oldY,
+                label + " running hover and prepared folder disagree: " + oldSize + " -> "
+                        + hover.previewSize + " px");
+        require(folder.getTextVisible() == !hotseat
+                && keys(folder.getPreviewItems()).equals(java.util.Arrays.asList(21, 22)),
+                label + " correct native title visibility and both original item identities");
     }
 
     private static List<Integer> keys(List<BubbleTextView> list) {
@@ -149,9 +340,9 @@ final class FolderIcon extends PreviewFrame {
     $ICON_CAP
     static final int DROP_IN_ANIMATION_DURATION=400;
     final FolderIconPreviewVerifier mPreviewVerifier=new FolderIconPreviewVerifier(new InvariantDeviceProfile());
-    final Launcher mLauncher=new Launcher();
-    final Folder mFolder=new Folder(mLauncher);
-    final PreviewBackground mBackground=new PreviewBackground();
+    Launcher mLauncher;
+    final Folder mFolder;
+    PreviewBackground mBackground=new PreviewBackground();
     final boolean mBackgroundIsVisible=true;
     final boolean mAnimating=false;
     float mSlop;
@@ -161,8 +352,25 @@ final class FolderIcon extends PreviewFrame {
     PreviewItemManager mPreviewItemManager;
     PreviewItemDrawingParams mTmpParams=new PreviewItemDrawingParams(0,0,0,0);
     Runnable deferred;
+    BubbleTextView mFolderName = new BubbleTextView(null);
+    private int mClassicPreviewHeight = Integer.MAX_VALUE;
 
-    FolderIcon(){init();}
+    FolderIcon(){this(new Launcher());}
+    FolderIcon(Launcher launcher){
+        mLauncher=launcher;
+        mFolder=new Folder(launcher);
+        init();
+    }
+    void setClipToPadding(boolean clip){}
+    View findViewById(int id){return mFolderName;}
+    void setLayoutParams(CellLayout.LayoutParams lp){}
+    void onDragEnter(ItemInfo info){}
+    void performCreateAnimation(ShortcutInfo destInfo, View destView, ShortcutInfo srcInfo,
+            DragView srcView, Rect dstRect, float scale, Runnable after) {
+        prepareCreateAnimation(destView);
+        addItem(destInfo);
+        addItem(srcInfo);
+    }
     Resources getResources(){return mLauncher.res;}
     Object getContext(){return this;}
     void drawBadge(Canvas c){}
@@ -177,6 +385,14 @@ final class FolderIcon extends PreviewFrame {
     }
     void postDelayed(Runnable r,long delay){deferred=r;}
     void measureAndRefresh(){mPreviewItemManager.refresh();}
+    void layoutOnly(int width, int height) {
+        onMeasure(MeasureSpec.EXACTLY | width, MeasureSpec.EXACTLY | height);
+    }
+    void layoutAndRefresh(int width, int height) {
+        layoutOnly(width, height);
+        mPreviewItemManager.recomputePreviewDrawingParams();
+    }
+    int captionTop(){return ((FrameLayout.LayoutParams)mFolderName.getLayoutParams()).topMargin;}
     void drop(ShortcutInfo item,boolean drag){
         onDrop(item,drag?new DragView():null,new Rect(),1f,mFolder.items.size(),null);
     }
@@ -185,7 +401,8 @@ final class FolderIcon extends PreviewFrame {
     $ICON_METHODS
 }
 final class PreviewBackground {
-    private View mInvalidateDelegate;
+    View mInvalidateDelegate;
+    boolean isClipping=true;
     int previewSize,basePreviewOffsetX,basePreviewOffsetY,mClassicCornerRadius;
     float mStrokeWidth,mScale=1f,mColorMultiplier=1f;
     int mBgColor,mStrokeAlpha=225;
@@ -197,6 +414,9 @@ final class PreviewBackground {
     void invalidate(){}
     void drawShadow(Canvas c){}
     void clipCanvasHardware(Canvas c){c.circleMask=true;}
+    void animateToAccept(CellLayout layout,int x,int y){mScale=1.2f; layout.lastHoverX=x;}
+    void animateToRest(){}
+    void setInvalidateDelegate(View v){mInvalidateDelegate=v;}
 
     $BACKGROUND_METHODS
 }
@@ -212,8 +432,8 @@ final class FolderAnimationManager {
 final class PreviewItemManager {
     final FolderIcon mIcon;
     private float mIntrinsicIconSize=-1;
-    private int mTotalWidth=-1,mPrevTopPadding=-1;
-    private Drawable mReferenceDrawable;
+    private int mTotalWidth=-1,mPrevTopPadding=-1, mPrevClassicPreviewSize=-1;
+    private Drawable mReferenceDrawable = new Drawable();
     final ArrayList<PreviewItemDrawingParams> mFirstPageParams=new ArrayList<>();
     final ArrayList<PreviewItemDrawingParams> mCurrentPageParams=new ArrayList<>();
     boolean mShouldSlideInFirstPage;
@@ -223,12 +443,11 @@ final class PreviewItemManager {
         DROP_IN_ANIMATION_DURATION=400;
     PreviewItemManager(FolderIcon owner){mIcon=owner;}
     float getIntrinsicIconSize(){return mIntrinsicIconSize;}
-    void refresh(){mTotalWidth=-1;computePreviewDrawingParams(54,54);}
-    void recomputePreviewDrawingParams(){computePreviewDrawingParams(54,54);}
+    void refresh(){mTotalWidth=-1;recomputePreviewDrawingParams();}
+    void recomputePreviewDrawingParams(){computePreviewDrawingParams(54,mIcon.getWidth());}
     void onParamsChanged(){}
     void draw(Canvas c){}
     void onDrop(List<BubbleTextView> before,List<BubbleTextView> after,ShortcutInfo item){}
-    PreviewItemDrawingParams getFinalIconParams(PreviewItemDrawingParams p){throw new AssertionError("unexpected full-size sentinel");}
 
     $MANAGER_METHODS
 }
@@ -255,32 +474,66 @@ final class Folder {
     $FOLDER_CLICK
 }
 class View {
+    static final int VISIBLE=0, INVISIBLE=4;
+    static final class MeasureSpec {
+        static final int EXACTLY=1 << 30, UNSPECIFIED=0;
+        static int getMode(int spec){return spec & 0xc0000000;}
+        static int getSize(int spec){return spec & 0x3fffffff;}
+    }
+    int width=54, height=54, visibility=VISIBLE, layoutRequests, paddingTop;
     Object getTag(){return null;}
     View getParent(){return new CellLayout();}
-    int getPaddingTop(){return 0;}
-    int getWidth(){return 54;}
-    int getHeight(){return 54;}
+    int getPaddingTop(){return paddingTop;}
+    int getPaddingBottom(){return 0;}
+    int getVisibility(){return visibility;}
+    void setVisibility(int value){visibility=value;}
+    void requestLayout(){layoutRequests++;}
+    int getWidth(){return width;}
+    int getHeight(){return height;}
+    int getMeasuredWidth(){return width;}
+    int getMeasuredHeight(){return height;}
     float getScaleX(){return 1;}
     float getScaleY(){return 1;}
     void setScaleX(float f){}
     void setScaleY(float f){}
     void invalidate(){}
+    boolean isAttachedToWindow(){return true;}
 }
-class PreviewFrame extends View {
+class ViewGroup extends View {
+    Object getContext(){return this;}
+    void removeView(View view){}
+    void onChildViewRemoved(View parent,View child){}
+}
+class FrameLayout extends ViewGroup {
+    static final class LayoutParams { int topMargin; }
+}
+class PreviewFrame extends FrameLayout {
+    protected void onMeasure(int w, int h){width=MeasureSpec.getSize(w); height=MeasureSpec.getSize(h);}
     protected void dispatchDraw(Canvas canvas){}
 }
-final class BubbleTextView extends View {
+abstract class TextView extends View { abstract Drawable[] getCompoundDrawables(); }
+final class BubbleTextView extends TextView {
     final ShortcutInfo item;
     final Drawable graphic=new Drawable();
+    final FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams();
+    void setCompoundDrawablePadding(int padding){}
+    int getLineHeight(){return 16;}
+    int getCompoundPaddingTop(){return 1;}
+    int getCompoundPaddingBottom(){return 3;}
+    Object getLayoutParams(){return lp;}
     BubbleTextView(ShortcutInfo item){this.item=item;}
     Object getTag(){return item;}
     Drawable[] getCompoundDrawables(){return new Drawable[]{null,graphic};}
 }
-final class Drawable {void setCallback(View target){}}
-final class ShortcutInfo {
+final class Drawable {int getIntrinsicWidth(){return 54;} void setCallback(View target){}}
+class ItemInfo {}
+final class ShortcutInfo extends ItemInfo {
     final int id;
     int cellX=1,cellY=1;
     ShortcutInfo(int id){this.id=id;}
+}
+final class ClassicFolderIconSizing {
+    $SIZE_HELPER
 }
 final class Launcher {
     int getColor(int id) {return id;}
@@ -288,21 +541,149 @@ final class Launcher {
     final DeviceProfile grid=new DeviceProfile();
     final DragLayer drag=new DragLayer();
     ShortcutInfo launched;
-    int theme=42;
+    int theme=42, workspaceIconPercent=100;
+    final class SettingsSizing {
+        int scaleIcon(int base){return (int)(base * (workspaceIconPercent / 100f));}
+    }
+    SettingsSizing desktopIconSizing(){return new SettingsSizing();}
     void onClick(View v){launched=(ShortcutInfo)v.getTag();}
+    void unlockScreenOrientation(boolean force){}
+    void onInteractionEnd(){}
     DeviceProfile getDeviceProfile(){return grid;}
     Resources getResources(){return res;}
+    boolean isHotseatLayout(View layout){return ((CellLayout)layout).hotseat;}
     DragLayer getDragLayer(){return drag;}
-    Workspace getWorkspace(){return new Workspace();}
+    Workspace getWorkspace(){return new Workspace(this);}
+    FolderIcon addFolder(CellLayout cell,long container,long screen,int x,int y) {
+        FolderIcon folder=new FolderIcon(this);
+        folder.setTextVisible(container != -101);
+        folder.paddingTop=cell.paddingTop;
+        folder.layoutOnly(cell.width, cell.height);
+        cell.child=folder;
+        return folder;
+    }
 }
 final class DeviceProfile {
-    int iconSizePx=54,folderIconSizePx=54,folderIconPreviewPadding=10,folderBackgroundOffset=7;
+    int iconSizePx=54,folderIconSizePx=54,folderIconPreviewPadding=10,folderBackgroundOffset=7,iconDrawablePaddingPx=4;
 }
-final class Workspace {
+final class Workspace extends ViewGroup {
+    static final int DRAG_MODE_NONE=0, DRAG_MODE_CREATE_FOLDER=1, DRAG_MODE_ADD_TO_FOLDER=2,
+            DRAG_MODE_REORDER=3, FOLDER_CREATION_TIMEOUT=0;
+    static final boolean ENFORCE_DRAG_EVENT_ORDER=false;
+    final Launcher mLauncher;
+    Workspace(Launcher launcher){mLauncher=launcher;}
+    PreviewBackground mFolderCreateBg;
+    FolderIcon mFolderCreationMeasure, mDragOverFolderIcon;
+    DragObject mClassicFolderDrag;
+    FolderCreationAlarmListener mClassicFolderHover;
+    final DragController mDragController=new DragController();
+    boolean mDeferRemoveExtraEmptyScreen;
+    Object mDragSourceInternal, mOutlineProvider;
+    boolean mCreateUserFolderOnDrop, mAddToExistingFolderOnDrop;
+    int mDragMode=DRAG_MODE_NONE,mDragOverX=-1,mDragOverY=-1;
+    final int[] mTargetCell = new int[2];
+    final Alarm mFolderCreationAlarm = new Alarm();
+    final SpringLoadedDragController mSpringLoadedDragController=new SpringLoadedDragController();
+    final List<Long> mScreenOrder=new ArrayList<>(), mWorkspaceScreens=new ArrayList<>();
+    Object mPendingExternalDrop;
+    DragObject beginFolderDrag(){
+        DragObject drag=new DragObject();
+        if (ClassicFolderPreviewLayoutRule.usesGrid()) {
+            resetClassicFolderHover(true);
+            mClassicFolderDrag=drag;
+        }
+        return drag;
+    }
+    CellLayout mDragTargetLayout,mDropToLayout;
+    float mMaxDistanceForFolderCreation=10;
+    DragInfo mDragInfo;
+    void hover(DragObject drag,int x,int y,float distance){
+        mTargetCell[0]=x; mTargetCell[1]=y;
+        setCurrentDropOverCell(x,y);
+        manageFolderFeedback(mDragTargetLayout, mTargetCell, distance, drag);
+    }
+    void cleanupAddToFolder(){}
+    void cleanupReorder(boolean cancel){}
+    boolean willCreateUserFolder(ItemInfo info,View item,boolean considerTimeout){
+        return item!=null && item.getTag() instanceof ShortcutInfo;
+    }
+    boolean willAddToExistingUserFolder(ItemInfo item,View target){return false;}
+    void enforceDragParity(String where,int a,int b){}
+    void setCurrentDragOverlappingLayout(CellLayout ignored){}
+    void retireWidgetResizeHandoff(){}
+    void disableLayoutTransitions(){}
+    boolean hasCustomContent(){return false;}
+    void removeCustomContentPage(){}
+    View findViewById(int id){return null;}
+    void removeAllViews(){} // Retain old attached doubles to challenge the explicit rebind fence.
+    void removeExtraEmptyScreen(boolean a,boolean b){}
+    void updateChildrenLayersEnabled(boolean enable){}
+    void drainWidgetResizeHandoff(){}
+    void bindAndInitFirstWorkspaceScreen(View qsb){}
+    void enableLayoutTransitions(){}
+    long getIdForScreen(CellLayout layout){return layout.attached ? 1 : -1;}
+    CellLayout getParentCellLayoutForView(View view){return (CellLayout) view.getParent();}
     void setFinalTransitionTransform(CellLayout c){}
     void resetTransitionTransform(CellLayout c){}
+    $HOVER_FLOW
+    $HOVER_LISTENER
+    $CREATE_USER_FOLDER
 }
-final class CellLayout extends View {}
+final class DragController {boolean active=true; boolean isDragging(){return active;}}
+final class InstallShortcutReceiver {
+    static final int FLAG_DRAG_AND_DROP=1;
+    static void disableAndFlushInstallQueue(int flag,Object context){}
+}
+final class SpringLoadedDragController {void cancel(){}}
+interface DragSource {}
+final class DragObject {
+    DragSource dragSource=new DragSource(){};
+    ItemInfo dragInfo=new ShortcutInfo(40);
+    StateAnnouncer stateAnnouncer;
+    boolean accessibleDrag,dragComplete,cancelled;
+}
+final class StateAnnouncer {void announce(CharSequence ignored){}}
+final class WorkspaceAccessibilityHelper {
+    static CharSequence getDescriptionForDropOver(View item,Object context){return "";}
+}
+final class DragInfo {View cell; int cellX,cellY;}
+final class CellLayout extends ViewGroup {
+    static final class LayoutParams { LayoutParams(int x,int y,int width,int height){} }
+    View child,other;
+    boolean outlineCleared,attached=true;
+    int lastHoverX=-1,clearCount;
+    final boolean hotseat;
+    CellLayout(){this(null,false,54,54,0);}
+    CellLayout(View child, boolean hotseat, int width, int height, int paddingTop){
+        this.child=child; this.hotseat=hotseat; this.width=width; this.height=height;
+        this.paddingTop=paddingTop;
+    }
+    View getChildAt(int x,int y){return x==1 ? child : x==2 ? other : null;}
+    boolean isAttachedToWindow(){return attached;}
+    void onDragEnter(){}
+    void onDragExit(){}
+    void revertTempState(){}
+    ShortcutsAndWidgets getShortcutsAndWidgets(){return new ShortcutsAndWidgets(this);}
+    void clearDragOutlines(){outlineCleared=true;clearCount++;}
+    void removeView(View old){if (child!=old) throw new AssertionError("wrong child"); child=null;}
+}
+final class ShortcutsAndWidgets {
+    final CellLayout layout;
+    ShortcutsAndWidgets(CellLayout layout){this.layout=layout;}
+    void measureChild(FolderIcon view){
+        view.paddingTop=layout.paddingTop;
+        view.layoutOnly(layout.width, layout.height);
+    }
+}
+final class LayoutInflater {
+    static int count;
+    static LayoutInflater from(Object context){return new LayoutInflater();}
+    View inflate(int resId, ViewGroup parent, boolean attach){
+        if (attach) throw new AssertionError("measurement must not attach a view");
+        count++;
+        return new FolderIcon();
+    }
+}
 final class DragView {
     int getMeasuredWidth(){return 0;}
     int getMeasuredHeight(){return 0;}
@@ -365,7 +746,10 @@ final class RadialGradient {RadialGradient(float x,float y,float r,int[] c,float
 final class Shader {enum TileMode {CLAMP}}
 final class Themes {static int getAttrColor(Launcher launcher,int key){return launcher.theme;}}
 final class android {static final class R {static final class attr {static int colorPrimary=1;}}}
-final class R {static final class color {static final int classic_open_folder_surface=0x33ffffff;}
+final class R {
+    static final class id {static final int folder_icon_name=1, search_container_workspace=2;}
+    static final class layout {static final int folder_icon=1;}
+    static final class color {static final int classic_open_folder_surface=0x33ffffff;}
     static final class dimen {
     static final int classic_closed_folder_inset=5,classic_closed_folder_gap=1,classic_closed_folder_corner=13;
 }}

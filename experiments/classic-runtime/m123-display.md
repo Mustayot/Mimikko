@@ -235,3 +235,31 @@ implementations and also checks ordinary placement without a regrip.
 Pointer IDs validate ownership, but only the current event's indexed slots
 enter the original placement math. This is a source/host input comparison,
 not Android touch or official 2.7.6 pixel, audio or original-role playback evidence.
+
+
+## M128 locked placement still permits the surviving finger's reaction
+
+**PROVISIONAL #11, direct Assistant only.** The original
+[Live2dView dispatch](../../reference/source/com/mimikko/live2d/view/Live2dView.java)
+checks position lock for a two-finger placement MOVE, not for a later
+solo MOVE. The [original input state](../../reference/source/def/TouchManager.java)
+keeps the first DOWN and tests the first strict crossing beyond 100
+physical pixels. A locked placement does not turn off the companion's
+look target or ordinary touch responses.
+
+A qualified, directly owned M128 page now keeps a valid locked pair for
+tracking only. The pair neither moves the viewport nor writes its
+placement. After a valid lift, the exact surviving finger can resume
+gaze and test the original one-shot flick. No pair motion, lift or
+completed multi-finger gesture can submit a tap or hold. A lock change,
+canceled pointer, stale stream or lost renderer window retires the
+continuation. The existing touch-reaction switch still gates hits; Home's
+native pair arbitration and unlocked placement saves are unchanged.
+
+The [direct-input host test](../../tests/ci/test_classic_foreground_input.py)
+checks the literal donor distance and candidate dispatch. On the prior
+code a locked pair swallowed the admitted post-lift flick. The corrected
+path covers either surviving pointer, the 100/101-pixel boundary, no
+placement writes, touch-off gaze, lock changes, palm cancellation and
+window loss. Installed pointer delivery, model motion/audio, and paired
+official 2.7.6 remain **NOT_RUN**.

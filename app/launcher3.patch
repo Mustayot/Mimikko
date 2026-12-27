@@ -5475,7 +5475,7 @@ index 524f266..9140acd 100644
 -        }
 +        int colorHints = android.os.Build.VERSION.SDK_INT >= 31 ? colors.getColorHints() : 0;
 diff --git a/src/com/android/launcher3/dragndrop/DragController.java b/src/com/android/launcher3/dragndrop/DragController.java
-index b852714..1bb6cd7 100644
+index b852714..5b10e4c 100644
 --- a/src/com/android/launcher3/dragndrop/DragController.java
 +++ b/src/com/android/launcher3/dragndrop/DragController.java
 @@ -31,6 +31,7 @@ import android.view.inputmethod.InputMethodManager;
@@ -5510,7 +5510,7 @@ index b852714..1bb6cd7 100644
      }
 
 +    private void completeUninstallDrop(View target) {
-+        final DragObject settled = mDragObject;
++        final DropTarget.DragObject settled = mDragObject;
 +        final ItemInfo item = settled.dragInfo;
 +        mLauncher.getUserEventDispatcher().logDragNDrop(settled, target);
 +

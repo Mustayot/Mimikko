@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
+from test_classic_foreground_input import method
+
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "app/src/main/java/org/mimikko/launcher/companion"
 
@@ -14,6 +16,7 @@ PACKAGES = {
     "DialogInterface": "android.content", "Window": "android.view", "AlertDialog": "android.app",
     "View": "android.view", "ViewGroup": "android.view", "LinearLayout": "android.widget",
     "TextView": "android.widget", "Button": "android.widget", "LayoutInflater": "android.view",
+    "ListView": "android.widget", "ViewTreeObserver": "android.view",
 }
 
 
@@ -46,6 +49,13 @@ def chooser_peers():
         imports = "".join("import " + pkg + "." + cls + ";\n" for cls, pkg in PACKAGES.items() if cls != name)
         peers[name] = ("package " + package + ";\nimport java.util.*;\nimport java.util.function.*;\n"
                        + imports + data)
+    # Reuse the same platform button IDs without importing android.R over the app's R.
+    platform = method(original, "    static final class android ")
+    resources = method(platform, "static final class R ")
+    peers["android/R"] = ("package android;\n" + resources
+                          .replace("static final class R", "public final class R", 1)
+                          .replace("static final class string", "public static final class string")
+                          .replace("static final int", "public static final int"))
     return peers
 
 
@@ -74,6 +84,7 @@ public class SystemClock { public static long elapsedRealtime() { return 50; } }
             files = []
             for name, data in peers.items():
                 path = temp / (name + ".java")
+                path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(data, encoding="utf-8")
                 files.append(path)
             actors = ("ClassicRuntime", "ClassicReviewedCatalog", "ClassicExport", "ClassicWardrobe",

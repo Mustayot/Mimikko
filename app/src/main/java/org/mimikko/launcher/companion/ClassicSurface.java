@@ -491,7 +491,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             if (followThrough != null) stroke = null;
             LookPoint previous = trackingScene == null ? null : trackingScene.point;
             cancelGesture();
-            if (position.begin(event, pointer, width, height, target.lease(), previous)) {
+            if (position.begin(event, pointer, width, height, target.lease(), previous, followThrough != null)) {
                 placementFlick = followThrough;
             }
             return true;

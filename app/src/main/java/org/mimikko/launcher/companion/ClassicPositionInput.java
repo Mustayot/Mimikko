@@ -29,6 +29,7 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
 
     private volatile Pose pose;
     private ClassicPosition drag;
+    private boolean paired, trackingOnly;
     private int a, b;
     private int width, height;
     // The donor's touch manager retains both last two-finger samples until a solo MOVE.
@@ -76,6 +77,8 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     void cancel() {
         window = null;
         drag = null;
+        paired = false;
+        trackingOnly = false;
         liftedPair = null;
         pose = new Pose(saved, null);
     }
@@ -133,14 +136,25 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
 
     boolean begin(MotionEvent event, int first, int width, int height, BooleanSupplier lease,
             LookPoint previous) {
+        return begin(event, first, width, height, lease, previous, false);
+    }
+
+    boolean begin(MotionEvent event, int first, int width, int height, BooleanSupplier lease,
+            LookPoint previous, boolean keepLockedTracking) {
         cancel();
-        if (!available() || !lease.getAsBoolean()
-                || (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0
+        if (!active || !lease.getAsBoolean() || (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0
                 || width <= 0 || height <= 0) return false;
+        boolean locked = prefs.getBoolean(CompanionDisplayControls.LOCK, false);
+        if (locked && !keepLockedTracking) return false;
+        // The direct view's position lock prevents placement, not the next solo gaze/flick.
+        trackingOnly = locked;
         this.width = width;
         this.height = height;
         a = first;
-        if (!startPair(event)) return false;
+        if (!startPair(event)) {
+            cancel();
+            return false;
+        }
         window = lease;
         pose = new Pose(saved, previous);
         return true;
@@ -151,7 +165,8 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
         int index = event.getActionIndex();
         if (index > 1 || index < 0 || event.getPointerId(1 - index) != a) return false;
         b = event.getPointerId(index);
-        drag = liftedPair != null ? liftedPair : new ClassicPosition(saved, width, height);
+        paired = true;
+        if (!trackingOnly) drag = liftedPair != null ? liftedPair : new ClassicPosition(saved, width, height);
         liftedPair = null;
         return true;
     }
@@ -165,13 +180,13 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     void sample(MotionEvent event) {
         if (window == null) return;
         int action = event.getActionMasked();
-        if (!window.getAsBoolean() || prefs.getBoolean(CompanionDisplayControls.LOCK, false)
+        if (!window.getAsBoolean() || prefs.getBoolean(CompanionDisplayControls.LOCK, false) != trackingOnly
                 || (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0) {
             // Palm rejection can arrive as a canceled POINTER_UP, not ACTION_CANCEL.
             cancel();
             return;
         }
-        if (drag == null) {
+        if (!paired) {
             // L3 TouchManager.A resets separation on a one-finger MOVE, not on lift.
             // A regrip without that MOVE continues the previous two-finger samples.
             if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1
@@ -195,6 +210,7 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
             return;
         }
         if (action == MotionEvent.ACTION_MOVE) {
+            if (trackingOnly) return; // Keep the last solo gaze; no paired pose or matrix changes.
             // IDs establish ownership. L3 Live2dView.h feeds the current event's
             // indexed coordinates to TouchManager, which compares by slot.
             float x = event.getX(0), y = event.getY(0), x2 = event.getX(1), y2 = event.getY(1);
@@ -211,8 +227,9 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
         // L3 saves placement here, but only the final UP or a revoke ends the look.
         liftedPair = drag;
         drag = null;
+        paired = false;
         a = event.getPointerId(1 - lifted);
-        if (pose.view != saved) {
+        if (!trackingOnly && pose.view != saved) {
             saved = pose.view;
             prefs.edit().putFloat(scaleKey, saved.scaleX).putFloat(xKey, saved.offsetX)
                     .putFloat(yKey, saved.offsetY).putBoolean(placedKey, true).apply();

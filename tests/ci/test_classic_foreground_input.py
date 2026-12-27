@@ -21,6 +21,14 @@ def method(source, marker):
 
 
 class ClassicForegroundInputTest(unittest.TestCase):
+    def test_original_position_lock_applies_to_the_paired_move_not_the_solo_move(self):
+        donor = ROOT / "reference/source/com/mimikko/live2d/view/Live2dView.java"
+        source = donor.read_text(encoding="utf-8")
+        touch = method(source, "public boolean onTouchEvent(")
+        self.assertRegex(touch, r"if \(pointerCount2 == 1\) \{\s+A\(motionEvent.getX\(\), motionEvent.getY\(\)\);")
+        self.assertIn("pointerCount2 == 2 && !this.bQB.isLocked()", touch)
+        self.assertIn("this.bQB.Zq();", touch)
+
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_sampled_direct_page_and_deferred_workspace(self):
         surface = (COM / "ClassicSurface.java").read_text(encoding="utf-8")
@@ -55,3 +63,4 @@ class ClassicForegroundInputTest(unittest.TestCase):
             result = subprocess.run(["java", str(path)], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("foreground/Home gesture controls passed", result.stdout)
+            self.assertIn("M128 locked placement follow-through passed", result.stdout)

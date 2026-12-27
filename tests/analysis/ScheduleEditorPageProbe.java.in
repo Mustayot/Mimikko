@@ -249,7 +249,7 @@ public final class ScheduleEditorPageProbe {
     static class AlarmToneEditor {
         AlarmTone chosen;
         boolean pending;
-        AlarmToneEditor(Activity owner, AlarmTone tone, java.util.function.BooleanSupplier live,
+        AlarmToneEditor(Activity owner, AlarmTone tone, Roster.Template template, java.util.function.BooleanSupplier live,
                 Runnable refresh, java.util.function.IntConsumer fail) { chosen = tone; }
         AlarmTone current() { return chosen; }
         String incomingGrant() { return null; }

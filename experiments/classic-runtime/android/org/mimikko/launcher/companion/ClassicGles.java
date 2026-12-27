@@ -89,7 +89,11 @@ final class ClassicGles implements ClassicSurface.Model {
             List<ClassicActionTiming.Band> bands, boolean l3Activities, String witnessedTap, ClassicGaze.View view) {
         float[] matrix = checkedTransform(viewTimesModel);
         List<ClassicActionTiming.Band> timing = Collections.unmodifiableList(new ArrayList<>(bands));
-        return new ClassicReadiness.Prepared() {
+        return new ClassicAlarmVoice.Prepared() {
+            private final ClassicAlarmVoice.Source alarm = l3Activities
+                    ? new ClassicAlarmVoice.Source(pack, timing) : null;
+
+            @Override public ClassicAlarmVoice.Source alarmVoice() { return alarm; }
             @Override public ClassicAppearance appearance() { return pack.variant.appearance; }
             @Override public ClassicVoiceProfile voiceProfile() { return pack.profile; }
             @Override public boolean l3Activities() { return l3Activities; }

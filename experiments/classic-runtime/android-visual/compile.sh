@@ -33,7 +33,7 @@ PYTHON
 java -m jdk.compiler/com.sun.tools.javac.Main -proc:none -source 8 -target 8 -Xlint:-options \
     -encoding UTF-8 -cp "$api:$out/classes" -d "$out/classes" "@$out/core.args" \
     "$out/BuildConfig.java" "$prod/ClassicReviewedCatalog.java" \
-    "$prod/ClassicExport.java" "$prod/ClassicReadiness.java" "$prod/ClassicRuntime.java" \
+    "$prod/ClassicExport.java" "$prod/ClassicReadiness.java" "$prod/ClassicRuntime.java" "$prod/ClassicAlarmVoice.java" \
     "$prod/ClassicPagePlacement.java" \
     "$prod/ClassicSelectionStore.java" "$prod/ClassicWardrobe.java" "$prod/ClassicWardrobeEntry.java" \
     "$runtime/android/jp/live2d/motion/ClassicMotionStart.java" \

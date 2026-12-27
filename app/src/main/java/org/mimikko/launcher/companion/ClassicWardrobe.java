@@ -424,6 +424,8 @@ final class ClassicWardrobe {
 
         @Override public boolean l3Activities() { return prepared.l3Activities(); }
 
+        ClassicReadiness.Prepared runtimeForAlarmCue() { return prepared; }
+
         @Override public ClassicHomePlayback.PreparedSurface create(Context context,
                 Consumer<BooleanSupplier> failed) {
             return prepared.create(context, failed);

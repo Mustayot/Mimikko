@@ -79,6 +79,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
         void idle();
         void lip(String key, long start, int duration);
         void body(String key, int fadeIn, int fadeOut, long start, int duration);
+        default void omitBody() {}
     }
 
     enum VoiceSource { REGULAR, TOUCH, SHAKE, BATTERY, NETWORK, APP_LAUNCH }
@@ -422,6 +423,10 @@ final class ClassicPerformer implements ClassicSession.Backend {
 
     @Override public void body(String key, int fadeIn, int fadeOut) {
         surface.body(key, fadeIn, fadeOut, start, duration);
+    }
+
+    @Override public void omitBody() {
+        surface.omitBody();
     }
 
     @Override public void pause() {

@@ -18,6 +18,7 @@ final class ClassicSession {
         // Replace the lip queue. A null key means clear only.
         void lip(String key, int fadeIn, int fadeOut);
         void body(String key, int fadeIn, int fadeOut);
+        default void omitBody() {}
     }
 
     interface Timer {
@@ -102,6 +103,8 @@ final class ClassicSession {
         audible = soundAllowed && order.voice != null;
         try {
             backend.begin(timer.now(), order.duration);
+            // A bodyless winner still displaces the pending body before posting its voice and lips.
+            if (order.body == null) backend.omitBody();
             // Manager.a and aud.eS: mute affects audio, not the existence of a lip track.
             if (audible) backend.voice(order.voice);
             if (order.voice != null) {

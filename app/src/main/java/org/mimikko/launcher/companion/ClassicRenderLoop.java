@@ -20,10 +20,13 @@ final class ClassicRenderLoop {
 
     interface Scene {
         void open();
+        default void bodyWindow(BooleanSupplier live) {}
         void idle();
         void body(String key, int fadeIn, int fadeOut, long start);
-        default void stageBody(String key, int in, int out, long start,
-                Consumer<BooleanSupplier> receipt) { body(key, in, out, start); }
+        default void stageBody(String key, int in, int out, long start, BooleanSupplier canConsume,
+                Consumer<BooleanSupplier> receipt) {
+            if (canConsume.getAsBoolean()) body(key, in, out, start);
+        }
         default void restoreBody(String key, int in, int out, long start) { body(key, in, out, start); }
         default void frameSwapped(BooleanSupplier live) {}
         default void fadingBody(String key, int in, int out, long start, long interrupted) {}
@@ -145,6 +148,7 @@ final class ClassicRenderLoop {
                 if (owner != this) {
                     owner = this;
                     scene.open();
+                    scene.bodyWindow(liveWindow);
                     if (this != current) return;
                     restore.accept(scene);
                 }

@@ -208,6 +208,38 @@ retirement and a later pending order. The 851 existing uninterrupted and
 recreated fade samples still agree. These are host motion samples, not
 installed Android drawing, original media or paired 2.7.6 (**NOT_RUN**).
 
+### A bodyless winner keeps the current motion, not an undrawn predecessor
+
+**PROVISIONAL #11 / C1–C9.** The L3
+[Live2dManager](../../reference/source/com/mimikko/live2d/view/a.java)
+overwrites its next-order slot even when the new order has no motion path.
+On the draw, that order still routes its own sound and mouth; its body
+branch is conditional on an existing path. If an earlier motion is already
+playing, it continues. A superseded motion that was never drawn does not
+enter the native blend queue.
+
+An admitted bodyless order clears the pending body slot immediately.
+Cubism checks the current order and native run when consuming a staged
+command, not when a GL callback stages it or when the frame swaps.
+Even an overdue draw running before subsequent callbacks cannot enqueue an
+obsolete body or start a fade. A later valid body uses its own existing
+GL delivery and authored time. A rejected action leaves the pending slot
+alone. If a body was already consumed when the winner arrived, its current
+successful swap still fixes its history; a failed or retired swap cannot.
+Existing body tails, independent mouth and speech, volume, readiness and
+order timing policy are unchanged.
+
+The [actual-source motion probe](test_motion_enqueue.py) follows a synthetic
+body, an undrawn successor and an admitted independent voice/mouth order
+through the runtime and staged Cubism 2. The old body contributed a 0.9
+parameter sample in both the live and replacement scene; the revised path
+keeps it at zero and preserves the prior body and winning mouth. A rejected
+order, successful and failed in-flight swaps, a newer body, a retired
+generation, exact priority deadline, and an overdue GL draw ahead of queued
+callbacks are separate controls. The prior 851 restored fade comparisons
+remain active.
+Installed Android playback and paired official 2.7.6 remain **NOT_RUN**.
+
 ## Original MTN text rows
 
 **PROVISIONAL #11, body and lip.** The original Cubism 2

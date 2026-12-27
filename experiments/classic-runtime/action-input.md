@@ -218,20 +218,26 @@ branch is conditional on an existing path. If an earlier motion is already
 playing, it continues. A superseded motion that was never drawn does not
 enter the native blend queue.
 
-An admitted bodyless order now clears only the pending body slot, both in
-the current graphics scene and in the same presentation's replacement
-history. A rejected action does not clear it. A motion whose in-flight
-frame really swapped still owns its original history, while a failed
-swap cannot resurrect a superseded motion. Existing body tails, independent
-mouth and speech, volume, readiness and timing policy are unchanged.
+An admitted bodyless order clears the pending body slot immediately.
+Cubism checks the current order and native run when consuming a staged
+command, not when a GL callback stages it or when the frame swaps.
+Even an overdue draw running before subsequent callbacks cannot enqueue an
+obsolete body or start a fade. A later valid body uses its own existing
+GL delivery and authored time. A rejected action leaves the pending slot
+alone. If a body was already consumed when the winner arrived, its current
+successful swap still fixes its history; a failed or retired swap cannot.
+Existing body tails, independent mouth and speech, volume, readiness and
+order timing policy are unchanged.
 
 The [actual-source motion probe](test_motion_enqueue.py) follows a synthetic
 body, an undrawn successor and an admitted independent voice/mouth order
 through the runtime and staged Cubism 2. The old body contributed a 0.9
 parameter sample in both the live and replacement scene; the revised path
 keeps it at zero and preserves the prior body and winning mouth. A rejected
-order, successful and failed in-flight swaps and a newer real body are
-separate controls. The prior 851 restored fade comparisons remain active.
+order, successful and failed in-flight swaps, a newer body, a retired
+generation, exact priority deadline, and an overdue GL draw ahead of queued
+callbacks are separate controls. The prior 851 restored fade comparisons
+remain active.
 Installed Android playback and paired official 2.7.6 remain **NOT_RUN**.
 
 ## Original MTN text rows

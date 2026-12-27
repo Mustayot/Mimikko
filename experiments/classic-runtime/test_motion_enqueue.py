@@ -479,7 +479,7 @@ public final class Probe {
         Probe engine;
         boolean holdPresentation;
         boolean loseSwap;
-        Runnable beforeSwap;
+        Runnable beforePose, beforeSwap;
         int errors, speech;
         Clock orderClock;
         final SurfaceTexture surface = new SurfaceTexture();
@@ -494,7 +494,9 @@ public final class Probe {
                 @Override public void body(String key, int in, int out, long at) {
                     renderer.body(key, in, out, at);
                 }
-                @Override public void omitBody() { renderer.omitBody(); }
+                @Override public void stageBody(String key, int in, int out, long at, BooleanSupplier consume) {
+                    renderer.stageBody(key, in, out, at, consume);
+                }
                 @Override public void restoreBody(String key, int in, int out, long at) {
                     renderer.restoreBody(key, in, out, at);
                 }
@@ -502,6 +504,11 @@ public final class Probe {
                     renderer.fadingBody(key, in, out, at, interrupted);
                 }
                 @Override public ClassicFrame draw(int w, int h) {
+                    if (beforePose != null) {
+                        Runnable transition = beforePose;
+                        beforePose = null;
+                        transition.run();
+                    }
                     renderer.draw(SystemClock.time);
                     return new ClassicFrame(new ClassicHitAreas(Collections.emptyList()), new float[16], w, h);
                 }
@@ -676,6 +683,82 @@ public final class Probe {
         System.out.println("PASS: bodyless orders omit only an unsampled body, on live and replacement frames");
     }
 
+    private static void overdueFrameConsumesTheExactCurrentBody(int winnerPriority, int hold) {
+        TextureRun run = new TextureRun();
+        ClassicSession session = orders(run);
+        run.orderClock.time = 1000;
+        check(session.submit(0, new ClassicSession.Order(1, 800, null, null, "base", 1, 400), true),
+                "the original motion did not enter the real session");
+        run.draw(1100);
+
+        run.orderClock.time = TextureRun.SystemClock.time = 1105;
+        check(session.submit(0, new ClassicSession.Order(2, hold, null, null, "unshown", 1, 400), true),
+                "B did not enter the real session before its draw");
+        run.flush(); // The later frame is due at 1116, but has not yet executed.
+        check(!run.frames.isEmpty() && run.engine.model.get("unshown") == 0f,
+                "B already sampled or the overdue frame was absent");
+
+        boolean won = voiceOnly(run, session, winnerPriority); // UI effective at 1130.
+        check(won == (winnerPriority > 2 || hold == 25), "unexpected action deadline boundary");
+        TextureRun.SystemClock.time = 1230;
+        run.frames.remove().run(); // Older due timestamp runs before the subsequently queued media commands.
+        near(run.engine.model.get("unshown"), won ? 0f : .9f,
+                "overdue frame sampled an order that was no longer current at its consumption");
+        if (won) {
+            near(run.engine.model.get("base"), 1f, "rejecting an undrawn body cut its drawn predecessor");
+            check(run.speech == 1, "the admitted speech used a different owner or timestamp");
+            run.draw(1230);
+            near(run.engine.model.get("mouth"), .25f, "the already queued mouth lost its original order time");
+        }
+    }
+
+    private static void overdueAdmissionKeepsTheNewBodyAndRejectsRetiredGeneration() {
+        TextureRun latest = new TextureRun();
+        ClassicSession session = orders(latest);
+        firstTwoOrders(latest, session);
+        latest.flush();
+        check(voiceOnly(latest, session, 3), "superseding bodyless order was not accepted");
+        latest.orderClock.time = 1140;
+        check(session.submit(0, new ClassicSession.Order(4, 800, null, null, "tap", 1, 400), true),
+                "a legitimate body could not replace the bodyless order");
+        TextureRun.SystemClock.time = 1230;
+        latest.frames.remove().run();
+        near(latest.engine.model.get("unshown"), 0f, "the overdue frame used B instead of waiting for the new body");
+        near(latest.engine.model.get("body"), 0f, "the overdue frame borrowed a not-yet-staged command");
+        near(latest.engine.model.get("base"), 1f, "declining B cut the existing body");
+        latest.draw(1240);
+        near(latest.engine.model.get("body"), .2f, "later valid body missed its authored time");
+        near(latest.engine.model.get("unshown"), 0f, "later valid body brought back B");
+
+        TextureRun retired = displayedBase();
+        retired.body("unshown", 1120);
+        retired.flush();
+        retired.motion.clear(); // Existing UI epoch reset beats the already-due old frame.
+        TextureRun.SystemClock.time = 1230;
+        retired.frames.remove().run();
+        near(retired.engine.model.get("unshown"), 0f, "retired motion generation entered the native queue");
+        retired.target = new ClassicPerformer.Presentation((owner, visible) -> {});
+        retired.open(1230, false);
+        retired.flush();
+        retired.body("tap", 1240);
+        retired.draw(1340);
+        near(retired.engine.model.get("body"), .2f, "retirement suppressed a new owner's valid motion");
+        System.out.println("PASS: native consumption fences overdue, equal-deadline and retired body tickets");
+    }
+
+    private static void oldRunCannotConsumeAfterItsReplacementClaimsTheWindow() {
+        TextureRun run = displayedBase();
+        Probe retired = run.engine;
+        run.body("unshown", 1120);
+        run.flush();
+        run.beforePose = () -> run.open(1230, false);
+        run.draw(1128);
+        near(retired.model.get("unshown"), 0f,
+                "old run consumed a staged body after a replacement took its window");
+        run.flush();
+        near(run.engine.model.get("unshown"), .9f, "old run displaced the still-valid replacement body");
+    }
+
     private static TextureRun displayedBase() {
         TextureRun run = new TextureRun();
         run.open(1000, false);
@@ -797,7 +880,7 @@ public final class Probe {
         winner(cutoff); // Queued after replacement. Its command must not appear on the earlier swap.
         cutoff.flush();
         near(cutoff.engine.model.get("body"), 0f, "restore borrowed a later scene command");
-        near(cutoff.engine.model.get("unshown"), .9f, "the actual queued restore lost B before its frame");
+        near(cutoff.engine.model.get("unshown"), 0f, "the earlier restore consumed a superseded body");
         cutoff.draw(1230);
         near(cutoff.engine.model.get("body"), .2f, "queued successor C did not appear on its own frame");
         System.out.println("PASS: actual scenes preserve witnessed bodies across resize, failure, retry and retirement");
@@ -809,6 +892,11 @@ public final class Probe {
         voiceOnlyWinsBeforeDraw(true);
         voiceOnlyWinsBeforeDraw(false);
         omittedBodyKeepsExactFrameAndOrderOwnership();
+        overdueFrameConsumesTheExactCurrentBody(3, 800);
+        overdueFrameConsumesTheExactCurrentBody(2, 25); // Exact deadline allows equal priority.
+        overdueFrameConsumesTheExactCurrentBody(2, 26); // One millisecond early leaves B valid.
+        overdueAdmissionKeepsTheNewBodyAndRejectsRetiredGeneration();
+        oldRunCannotConsumeAfterItsReplacementClaimsTheWindow();
         stagedBodyConsumesOnlyTheLastBeforeFrame();
         timedIdle(false, false);
         timedIdle(true, true);

@@ -260,8 +260,8 @@ public final class ClassicPerformerTest {
             @Override public ClassicFrame draw() { return displayed; }
             @Override public void lip(String key, long at) { fail(); }
             @Override public void body(String key, int in, int out, long at) { fail(); }
-            @Override public void stageBody(String key, int in, int out, long at,
-                    Consumer<BooleanSupplier> sampled) {
+            @Override public void stageBody(String key, int in, int out, long at, BooleanSupplier canConsume, Consumer<BooleanSupplier> sampled) {
+            if (!canConsume.getAsBoolean()) return;
                 assertEquals("b-tap_face_day", key);
                 assertNotNull(draw()); // One current visible frame before the shake.
                 sampled.accept(() -> true);

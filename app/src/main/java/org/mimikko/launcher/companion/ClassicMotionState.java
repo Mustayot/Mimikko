@@ -24,26 +24,20 @@ final class ClassicMotionState {
         return scene -> stage(next, scene);
     }
 
-    synchronized Consumer<ClassicRenderLoop.Scene> omitBody() {
-        // A winning bodyless order displaces the pending slot, not the previously
-        // sampled body or its fading tails. Apply the same omission on replacement.
+    synchronized void omitBody() {
+        // Publish the bodyless winner to the draw immediately. A GL handler
+        // callback posted here could run after an already-due, delayed frame.
         pending = null;
-        long owner = epoch;
-        return scene -> {
-            synchronized (this) {
-                if (owner != epoch) return;
-            }
-            scene.omitBody();
-        };
     }
 
+    private synchronized boolean current(Body next) { return pending == next && next.epoch == epoch; }
+
     private void stage(Body next, ClassicRenderLoop.Scene scene) {
-        synchronized (this) {
-            if (next.epoch != epoch || (confirmed != null && next.sequence <= confirmed.sequence)) return;
-        }
-        // The native scene coalesces its as-yet-unsampled command. Only its exact
-        // unmasked swap can confirm which order actually entered the drawn queue.
-        scene.stageBody(next.key, next.in, next.out, next.start, live -> sampled(next, live));
+        if (!current(next)) return;
+        // Stage on the owning GL queue, but admit only at native consumption.
+        // A qualified draw can then finish swapping after a new order wins UI.
+        scene.stageBody(next.key, next.in, next.out, next.start,
+                () -> current(next), live -> sampled(next, live));
     }
 
     private synchronized void sampled(Body next, BooleanSupplier live) {

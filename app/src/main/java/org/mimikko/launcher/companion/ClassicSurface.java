@@ -37,7 +37,9 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         void idle();
         void lip(String key, long start);
         void body(String key, int fadeIn, int fadeOut, long start);
-        default void omitBody() {}
+        default void stageBody(String key, int in, int out, long start, BooleanSupplier consume) {
+            if (consume.getAsBoolean()) body(key, in, out, start);
+        }
         default void restoreBody(String key, int in, int out, long start) { body(key, in, out, start); }
         // A backend without a blend queue must not replay an interrupted motion as current.
         default void fadingBody(String key, int in, int out, long start, long interrupted) {}
@@ -323,7 +325,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     }
 
     @Override public void omitBody() {
-        Graphics.LOOP.command(target, motion.omitBody());
+        motion.omitBody();
     }
 
     @Override public void lip(String key, long start, int duration) {
@@ -643,6 +645,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         private ClassicGlWindow window;
         private GL10 gl;
         private Model model;
+        private BooleanSupplier bodyWindow = () -> false;
         private Consumer<BooleanSupplier> bodyReceipt; // GL only, for the staged command of this exact scene.
         private boolean masked;
         volatile ClassicShake.Tilt tilt;
@@ -660,6 +663,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             model = factory.create();
             model.load(gl, pack);
         }
+
+        @Override public void bodyWindow(BooleanSupplier live) { bodyWindow = live; }
 
         @Override public ClassicFrame draw() {
             LookPoint sample = point;
@@ -693,15 +698,14 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             bodyReceipt = null;
         }
 
-        @Override public void omitBody() {
-            bodyReceipt = null;
-            model.omitBody();
-        }
-
         @Override public void stageBody(String key, int in, int out, long start,
-                Consumer<BooleanSupplier> receipt) {
-            body(key, in, out, start);
-            bodyReceipt = receipt;
+                BooleanSupplier canConsume, Consumer<BooleanSupplier> receipt) {
+            bodyReceipt = null;
+            model.stageBody(key, in, out, start, () -> {
+                if (!canConsume.getAsBoolean() || !bodyWindow.getAsBoolean()) return false;
+                bodyReceipt = receipt;
+                return true;
+            });
         }
 
         @Override public void restoreBody(String key, int in, int out, long start) {

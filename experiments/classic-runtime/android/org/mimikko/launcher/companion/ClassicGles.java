@@ -318,11 +318,11 @@ final class ClassicGles implements ClassicSurface.Model {
     }
 
     @Override public void body(String key, int fadeIn, int fadeOut, long start) {
-        body.stage(loadMotion(key, fadeIn, fadeOut), start);
+        body.stage(loadMotion(key, fadeIn, fadeOut), start, () -> true);
     }
 
-    @Override public void omitBody() {
-        body.omitPending();
+    @Override public void stageBody(String key, int in, int out, long start, BooleanSupplier consume) {
+        body.stage(loadMotion(key, in, out), start, consume);
     }
 
     @Override public void restoreBody(String key, int in, int out, long start) {
@@ -372,18 +372,21 @@ final class ClassicGles implements ClassicSurface.Model {
     private static final class BodyChannel extends d {
         private b pending;
         private long start;
+        private BooleanSupplier consume;
 
-        void stage(b motion, long elapsed) {
+        void stage(b motion, long elapsed, BooleanSupplier take) {
             pending = motion;
             start = elapsed;
+            consume = take;
         }
-
-        void omitPending() { pending = null; }
 
         @Override public boolean b(jp.live2d.ALive2DModel model) {
             b incoming = pending;
+            BooleanSupplier take = consume;
             pending = null;
-            if (incoming != null) {
+            consume = null;
+            // Linearize consumption here, not at handler dispatch or after swap.
+            if (incoming != null && take.getAsBoolean()) {
                 // The caller owns the frame override. Enqueue anchors the entry at
                 // the order epoch; restore the current draw's elapsed clock before
                 // the body, lip and any older fading bodies sample their curves.
@@ -399,6 +402,7 @@ final class ClassicGles implements ClassicSurface.Model {
 
         @Override public void aLZ() {
             pending = null;
+            consume = null;
             super.aLZ();
         }
     }

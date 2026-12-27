@@ -45,7 +45,9 @@ public final class BodyBlendHost implements ClassicRenderLoop.Scene {
         ClassicMotionStart.enqueue(bodies, new Curve(key, in, out), start);
     }
 
-    @Override public void stageBody(String key, int in, int out, long start, Consumer<BooleanSupplier> sampled) {
+    @Override public void stageBody(String key, int in, int out, long start, BooleanSupplier canConsume,
+            Consumer<BooleanSupplier> sampled) {
+        if (!canConsume.getAsBoolean()) return;
         receipt = sampled;
     }
 

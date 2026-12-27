@@ -54,7 +54,8 @@ public final class ClassicRenderLoopTest {
         @Override public void idle() { trace.add(name + " idle"); }
         @Override public void body(String key, int in, int out, long start) { trace.add(key); }
         @Override public void lip(String key, long start) { trace.add(key); }
-        @Override public void stageBody(String key, int in, int out, long start, Consumer<BooleanSupplier> sampled) {
+        @Override public void stageBody(String key, int in, int out, long start, BooleanSupplier canConsume, Consumer<BooleanSupplier> sampled) {
+            if (!canConsume.getAsBoolean()) return;
             body(key, in, out, start);
             receipt = sampled;
         }

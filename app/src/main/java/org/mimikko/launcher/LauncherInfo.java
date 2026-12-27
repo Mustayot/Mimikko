@@ -93,7 +93,7 @@ final class LauncherInfo {
     }
 
     static LauncherInfo read(SharedPreferences prefs, int currentYear) {
-        Map<String, ?> fields = prefs.getAll();
+        Map<String, ?> fields = GuideProfile.committedFields(prefs);
         Object name = fields.get(GuideProfile.NAME);
         Object role = fields.get(GuideProfile.CAREER);
         Object day = fields.get(GuideProfile.BIRTHDAY);

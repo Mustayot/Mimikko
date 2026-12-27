@@ -1,0 +1,221 @@
+package android.content;
+
+import java.util.Map;
+import java.util.Set;
+
+public interface SharedPreferences {
+    Map<String, ?> getAll();
+    boolean getBoolean(String key, boolean fallback);
+    int getInt(String key, int fallback);
+    Editor edit();
+
+    interface Editor {
+        Editor putString(String key, String value);
+        Editor putStringSet(String key, Set<String> value);
+        Editor putBoolean(String key, boolean value);
+        Editor putInt(String key, int value);
+        Editor putLong(String key, long value);
+        Editor putFloat(String key, float value);
+        Editor remove(String key);
+        boolean commit();
+        void apply();
+    }
+}
+// HOST
+package org.mimikko.launcher;
+
+import android.content.SharedPreferences;
+import java.util.*;
+
+public class GuideDurableCompletionProbe {
+    static final String VERSION = "key_servant_pkg_version";
+    static class Store implements SharedPreferences {
+        final Map<String,Object> disk, memory;
+        int rejected;
+        boolean rollbackThrows;
+        int writes, asynced;
+        Runnable duringCommit;
+
+        Store(Map<String,Object> disk) { this.disk = disk; this.memory = new LinkedHashMap<>(disk); }
+        @Override public Map<String,?> getAll() { return new LinkedHashMap<>(memory); }
+        @Override public boolean getBoolean(String key, boolean fallback) {
+            return (Boolean) memory.getOrDefault(key, fallback);
+        }
+        @Override public int getInt(String key, int fallback) {
+            return (Integer) memory.getOrDefault(key, fallback);
+        }
+        @Override public Editor edit() {
+            return new Editor() {
+                final Map<String,Object> draft = new LinkedHashMap<>();
+                @Override public Editor putString(String key,String value) { draft.put(key,value); return this; }
+                @Override public Editor putStringSet(String key,Set<String> value) { draft.put(key,value); return this; }
+                @Override public Editor putBoolean(String key,boolean value) { draft.put(key,value); return this; }
+                @Override public Editor putInt(String key,int value) { draft.put(key,value); return this; }
+                @Override public Editor putLong(String key,long value) { draft.put(key,value); return this; }
+                @Override public Editor putFloat(String key,float value) { draft.put(key,value); return this; }
+                @Override public Editor remove(String key) { draft.put(key,null); return this; }
+                @Override public boolean commit() {
+                    writes++;
+                    if (rollbackThrows && writes == 2) throw new IllegalStateException("rollback rejected before memory publication");
+                    draft.forEach((key,value) -> {
+                        if (value == null) memory.remove(key);
+                        else memory.put(key,value);
+                    });
+                    if (duringCommit != null) duringCommit.run();
+                    if (rejected > 0) { rejected--; return false; }
+                    disk.clear();
+                    disk.putAll(memory);
+                    return true;
+                }
+                @Override public void apply() { asynced++; commit(); }
+            };
+        }
+    }
+
+    static class SystemClock {
+        static long tick;
+        static long uptimeMillis() { return tick; }
+    }
+    static class Host {
+        boolean destroyed;
+        boolean isFinishing() { return false; }
+        boolean isDestroyed() { return destroyed; }
+    }
+    static class Dialog { boolean isShowing() { return true; } }
+    static class R { static class string { static final int guide_profile_save_failed = 1; } }
+    static class Toast {
+        static final int LENGTH_SHORT = 0;
+        static int seen;
+        static Toast makeText(Host context, int message, int length) {
+            check(message == R.string.guide_profile_save_failed,"exact failure feedback");
+            return new Toast();
+        }
+        void show() { seen++; }
+    }
+    static class FirstRun {
+        final Host home = new Host();
+        final GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2024,1,29),"Mimi");
+        final GuideProfile profile;
+        Preparation.Source source;
+        Dialog dialog = new Dialog();
+        boolean resumed = true, started = true, guideHandoffPending, guideSaveRetry;
+        int prepared, showed, verified;
+        FirstRun(Store prefs) {
+            profile = new GuideProfile(prefs);
+            source = new Preparation.Source() {
+                @Override public boolean verified() { verified++; return false; }
+                @Override public void prepare(Preparation attempt) { }
+                @Override public void load(Preparation attempt) { }
+            };
+        }
+        void open() { throw new AssertionError("same owner must not cold-open"); }
+        void prepare() { prepared++; }
+        void dispose() { throw new AssertionError("no qualified role; cannot enter Home directly"); }
+        void showPage(int direction) {
+            check(direction < 0 && guide.page() == GuidePresenter.Page.CONFIRM, "exact confirmation restored");
+            showed++;
+        }
+        $ACTUAL
+    }
+
+    static FirstRun begin(Store store, boolean resumed) {
+        Toast.seen = 0;
+        FirstRun owner = new FirstRun(store);
+        for (int i = 0; i < 4; i++) owner.guide.next("", false, 0);
+        owner.guide.select(GuidePresenter.Career.SOHO);
+        owner.guide.next("  Rin  ", false, 0);
+        owner.guide.select(false);
+        owner.guide.next("", false, 0);
+        owner.guide.next("", false, 0);
+        owner.resumed = resumed;
+        check(owner.guide.page() == GuidePresenter.Page.LAST, "real terminal path");
+        return owner;
+    }
+    static void check(boolean ok,String message) { if (!ok) throw new AssertionError(message); }
+
+    static void failure(boolean paused, boolean rollbackThrows) {
+        Map<String,Object> disk = new LinkedHashMap<>();
+        disk.put("local_unrelated", 32);
+        disk.put(GuideProfile.NAME, "Typed previous value");
+        disk.put(GuideProfile.BIRTHDAY, 7);
+        disk.put(VERSION, 6);
+        Map<String,Object> previous = new LinkedHashMap<>(disk);
+        Store store = new Store(disk);
+        store.rejected = rollbackThrows ? 1 : 2;
+        store.rollbackThrows = rollbackThrows;
+        FirstRun owner = begin(store,!paused);
+        SystemClock.tick = 4999;
+        owner.finish();
+        check(store.writes == 0, "original timer remains intact");
+        SystemClock.tick = 5000;
+        owner.finish();
+        check(owner.prepared == 0 && !owner.guideHandoffPending && owner.verified == 0,
+                "a disk-rejected profile advanced to Preparation");
+        check(new GuideProfile(store).entry(() -> {throw new AssertionError("unacknowledged role verification");})
+                        == GuidePresenter.Entry.GUIDE && LauncherInfo.read(store, 2024) == null,
+                "same-process profile readers trusted a failed in-memory initialization");
+        check(owner.guide.page() == GuidePresenter.Page.CONFIRM && !owner.guide.wantsHome()
+                        && owner.guide.name().equals("Rin") && owner.guide.career() == GuidePresenter.Career.SOHO,
+                "exact accepted fields must return to explicit confirmation without changing Home consent");
+        check(owner.guide.birthday().get(Calendar.DAY_OF_MONTH) == 29 && disk.equals(previous),
+                "failed storage neither invents a receipt nor alters prior disk fields");
+        if (!rollbackThrows) check(store.memory.equals(previous), "rollback restores raw fields and absence");
+        check(new GuideProfile(new Store(disk)).entry(() -> false) == GuidePresenter.Entry.GUIDE,
+                "cold failure returns to uninitialized onboarding");
+        check(owner.showed == (paused ? 0 : 1) && Toast.seen == (paused ? 0 : 1),
+                "only a foreground owner may show the failure and Summary");
+        owner.resume(); owner.resume();
+        check(owner.showed == 1 && Toast.seen == 1 && owner.prepared == 0,
+                "same owner shows failure once, without redoing the guide or presenting preparation");
+        SystemClock.tick = 5500;
+        owner.finish();
+        check(store.writes == 2, "old terminal callback cannot retry itself");
+        store.rejected = 0;
+        owner.guide.next("", false, 6000);
+        SystemClock.tick = 10999;
+        owner.finish();
+        check(store.writes == 2, "retry requires a fresh five-second confirmed timer");
+        SystemClock.tick = 11000;
+        owner.finish(); owner.finish(); owner.resume();
+        check(owner.prepared == 1 && owner.verified == 1 && store.writes == 3 && store.asynced == 0,
+                "one acknowledged retry enters real Preparation under existing receipt checks");
+        Store cold = new Store(disk);
+        LauncherInfo info = LauncherInfo.read(cold,2024);
+        check(info != null && info.name.equals("Rin") && info.career == GuidePresenter.Career.SOHO
+                && info.date.getDayOfMonth() == 29 && Objects.equals(disk.get(VERSION), 6)
+                && Objects.equals(disk.get("local_unrelated"), 32), "cold restart retains exact fields only");
+    }
+
+    static void normal() {
+        Map<String,Object> disk = new LinkedHashMap<>();
+        Store store = new Store(disk);
+        FirstRun owner = begin(store,false);
+        store.duringCommit = () -> {
+            check(LauncherInfo.read(store,2024) == null
+                    && new GuideProfile(store).entry(() -> false) == GuidePresenter.Entry.GUIDE,
+                    "same-process observer must not see transient initialization during commit");
+        };
+        SystemClock.tick = 5000;
+        owner.finish();
+        check(owner.guideHandoffPending && owner.prepared == 0 && store.writes == 1
+                && !disk.containsKey(VERSION) && store.asynced == 0, "success retains background non-handoff");
+        owner.resume(); owner.resume();
+        check(owner.prepared == 1 && owner.showed == 0 && Toast.seen == 0
+                && LauncherInfo.read(store,2024).name.equals("Rin"), "normal path commits once then hands off");
+        new GuideProfile(store).save("Stale", GuidePresenter.Career.STUDENT, "2024年01月01日");
+        check(store.writes == 1 && LauncherInfo.read(store,2024).name.equals("Rin"), "later owner cannot overwrite initialized profile");
+    }
+
+    public static void main(String[] args) {
+        for (String mode : args) {
+            switch (mode) {
+                case "failure": failure(false,false); break;
+                case "paused": failure(true,false); break;
+                case "rollback-error": failure(false,true); break;
+                case "normal": normal(); break;
+                default: throw new AssertionError(mode);
+            }
+            System.out.println("Guide profile commit: " + mode + " PASS");
+        }
+    }
+}

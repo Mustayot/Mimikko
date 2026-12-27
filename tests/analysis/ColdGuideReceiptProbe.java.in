@@ -1,5 +1,6 @@
 package android.content;
 public interface SharedPreferences {
+    java.util.Map<String, ?> getAll();
     boolean getBoolean(String key, boolean fallback);
     int getInt(String key, int fallback);
     Editor edit();
@@ -7,6 +8,11 @@ public interface SharedPreferences {
         Editor putString(String key, String value);
         Editor putBoolean(String key, boolean value);
         Editor putInt(String key, int value);
+        default Editor putStringSet(String key, java.util.Set<String> value) { throw new AssertionError(key); }
+        default Editor putLong(String key, long value) { throw new AssertionError(key); }
+        default Editor putFloat(String key, float value) { throw new AssertionError(key); }
+        default Editor remove(String key) { throw new AssertionError(key); }
+        default boolean commit() { throw new AssertionError("unexpected profile commit"); }
         void apply();
     }
 }
@@ -47,6 +53,7 @@ final class ColdGuideReceiptProbe {
     static final class Prefs implements SharedPreferences, SharedPreferences.Editor {
         final Map<String, Object> data = new HashMap<>();
         int writes;
+        public Map<String, ?> getAll() { return new HashMap<>(data); }
         public boolean getBoolean(String key, boolean fallback) {
             return (Boolean) data.getOrDefault(key, fallback);
         }

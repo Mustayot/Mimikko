@@ -108,6 +108,7 @@ public final class FirstRun {
     private boolean started;
     private boolean resumed;
     private boolean guideHandoffPending;
+    private boolean guideSaveRetry;
     private Dialog coldPreparationOwner;
     private boolean coldPreparationFocused;
     private boolean revealing;
@@ -150,6 +151,7 @@ public final class FirstRun {
         if (home.isFinishing() || home.isDestroyed()) return;
         resumed = true;
         if (started) {
+            retryGuideSave();
             handoffGuide();
             return;
         }
@@ -297,6 +299,7 @@ public final class FirstRun {
         clearViewport();
         resumed = false;
         guideHandoffPending = false;
+        guideSaveRetry = false;
         retireColdPreparation();
         guide.dispose();
         closeHomeRecovery();
@@ -686,9 +689,24 @@ public final class FirstRun {
     }
 
     private void finish() {
-        if (!guide.finish(SystemClock.uptimeMillis(), profile)) return;
+        try {
+            if (!guide.finish(SystemClock.uptimeMillis(), profile)) return;
+        } catch (GuideProfile.WriteFailed failure) {
+            guide.retryConfirmation();
+            guideSaveRetry = true;
+            retryGuideSave();
+            return;
+        }
         guideHandoffPending = true;
         handoffGuide();
+    }
+
+    private void retryGuideSave() {
+        if (!guideSaveRetry || !resumed || home.isFinishing() || home.isDestroyed()
+                || dialog == null || !dialog.isShowing()) return;
+        guideSaveRetry = false;
+        showPage(-1);
+        Toast.makeText(home, R.string.guide_profile_save_failed, Toast.LENGTH_SHORT).show();
     }
 
     private void handoffGuide() {

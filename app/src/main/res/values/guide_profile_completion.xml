@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_profile_save_failed">Couldn’t save your profile. Please confirm again.</string>
+</resources>

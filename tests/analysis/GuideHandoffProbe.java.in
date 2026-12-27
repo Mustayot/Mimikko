@@ -39,7 +39,7 @@ final class GuideHandoffProbe {
         void putInt(String key, int value) { put(key, value); }
     }
     private Preparation attempt;
-    private boolean observingLifecycle, resumed, started, guideHandoffPending, coldPreparationFocused;
+    private boolean observingLifecycle, resumed, started, guideHandoffPending, guideSaveRetry, coldPreparationFocused;
     private Dialog coldPreparationOwner;
     private int starts, preparations;
 
@@ -56,6 +56,17 @@ final class GuideHandoffProbe {
     private void closeSky() {}
     private void closeHomeRecovery() { homeRecovery = null; }
     private void retireTravel() {}
+
+    static class GuideProfile {
+        static final class WriteFailed extends RuntimeException { }
+    }
+    static class R { static class string { static final int guide_profile_save_failed = 1; } }
+    static class Toast {
+        static final int LENGTH_SHORT = 0;
+        static Toast makeText(Activity context, int id, int duration) { throw new AssertionError("unexpected save error"); }
+        void show() {}
+    }
+    private void showPage(int direction) { throw new AssertionError("unexpected summary retry"); }
 
     static class Source implements Preparation.Source {
         boolean valid;
@@ -82,7 +93,7 @@ final class GuideHandoffProbe {
         void unregisterActivityLifecycleCallbacks(Object callback) {}
     }
     static class Callbacks { void removeCallbacksAndMessages(Object ignored) {} }
-    static class Dialog { void dismiss() {} }
+    static class Dialog { void dismiss() {} boolean isShowing() { return true; } }
     static class SystemClock {
         static long now;
         static long uptimeMillis() { return now; }

@@ -163,6 +163,11 @@ $PICK
         long wardrobeDialogRevision;
         int wardrobeOriginPage=2, calls;
         AlertDialog wardrobeDialog, wardrobeStatusDialog;
+        VoiceHandoff voiceHandoff; // The extracted outfit route never starts a voice handoff.
+        static final class VoiceHandoff {
+            AlertDialog picker;
+            void continueIfFocused() { throw new AssertionError("outfit ran a voice handoff"); }
+        }
         Owner wardrobeOrigin=new Owner(), wardrobeApplyOrigin;
         boolean disposed, resumed=true, attached=true, classicOwned=true, accept;
         ClassicWardrobe.Choice requested;

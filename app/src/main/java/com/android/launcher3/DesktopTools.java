@@ -194,6 +194,7 @@ public final class DesktopTools extends Activity {
         if (backupShelf != null && restorePanel == null) backupShelf.resume();
         if (themeSurface != null) themeSurface.resume();
         if (homeNotice != null) homeNotice.refresh();
+        if (desktopSizing != null) desktopSizing.resume();
         if (tintPanel != null) tintPanel.resume();
         if (themePanel != null) themePanel.setForeground(true);
     }

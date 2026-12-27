@@ -470,6 +470,45 @@ Priority 2: P6, #12 with #10 for competing touches. [verified] The candidate All
 | P6.back | After guide-task check, gesture layer offers Back to the showing manager before dismissal; shortcut modes 2 and 3 handle Back separately | Nested edit, item selection, normal menu, drag and floating view; compare order and single activation |
 | P6.top | Help and system settings actions, Home selection and deletion; vertical slide/fade 200 ms with 56 dp fallback offset on show | Compare actual height, edit visibility, cancel and return to selected page |
 
+### P6 blank Home hold, page reorder and return
+
+**PROVISIONAL #12/#33.** The [L3 opened Home hold](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher.java#L488-L536)
+distinguishes an idle workspace hold, a page-background hold, and an
+item drag. An ordinary hold requests Overview and native long-press
+feedback. In Overview, a page hold invokes the pager's existing reorder
+operation. [L3 Launcher](../../reference/source/com/android/launcher3/Launcher.java#L1682-L1710)
+taps a page to return to that page, or taps the workspace background to
+close without choosing a different page. The [L3 end callback](../../reference/source/com/android/launcher3/Workspace.java#L1556-L1593)
+uses the actual child order; the maintained writer and removal transaction
+are unchanged.
+
+The native callback now keeps these actions with the resumed, focused
+and attached workspace. A normal hold originates at the live workspace,
+current visible Home cell layout or native dock background; a stale page,
+Services or active pager/drag owner cannot open Overview. The structural
+first Home page still allows an ordinary hold. In Overview, only actual
+native reorder admission acknowledges a page hold and gives feedback;
+a reserved page cannot pretend to start a drag. A thumbnail must still be
+the attached native screen for its current index when tapped. The distinct
+Add tile and existing keyboard, accessibility, persistent order, drag,
+folder and Home selection owners stay separate. No new gesture or art
+and no change to stored pages.
+
+The [host callback probe](../../tests/analysis/run-overview-input-owner-probe.py)
+takes the pinned applied `src/com/android/launcher3` directory. The old
+callbacks opened Overview from an unrelated empty view, acknowledged a
+rejected reserved-page hold and let a stale foreign thumbnail snap to an
+unrelated page. The probe uses the actual native entry, tap and reorder
+start methods with synthetic windows, a separate competing touch/drag
+owner and reserved pages; it also checks hold, native reorder admission
+and adjacent-page return. It does not execute drag settlement, persist
+an order, or send input to Android. Hosted Welcome and the existing
+candidate first-run and folder replays do not exercise this path. On a
+disposable emulator with an offline working Home, hold an empty cell,
+reorder a populated ordinary page and tap an adjacent thumbnail; check
+Back, protected pages, drawer/folder and reopen separately. Installed
+Android and paired official 2.7.6 remain **NOT_RUN**.
+
 ### P6 pinch to overview
 
 [verified, source] [MimikkoWorkspace Smali](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/workspace/MimikkoWorkspace.smali) lines 1900–2038 and 2074–2206 are separate paths. Idle interception uses the strict absolute touch-slop boundary and excludes negative IDs and the companion ID 1000. Direct touch uses the Euclidean span captured at the second pointer down, strict ratio **below 0.7** for normal-to-overview off service, and **above 2.5** for overview-to-normal.

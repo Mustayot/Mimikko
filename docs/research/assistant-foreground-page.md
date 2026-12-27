@@ -42,7 +42,7 @@ wallpaper-engine input isolation, navigation transitions and paired official
 
 ## Maintained ownership
 
-Only a currently presented, already qualified original Home binding can offer an opaque process-local token through the existing explicit floating-button path. The page never prepares a source, looks up an asset by path, borrows the Home view, writes Home placement, reopens saved content, touches system overlays, or substitutes a fixture. Its scoped role and voice actions use the same qualified selection transaction as Home. A current token grants a separate view under the four tabs; only its own held window proof retires the unavailable message. The renderer requires attached, started, resumed, focused and still-current ownership. Pause, background, finish or detach retires action and frame authority, hides the view, pauses/releases playback, then removes it. Returning from a child on the same current visit creates a fresh surface. A stale readiness snapshot, unsupported provider, missing frame or backend failure never promotes or invalidates the Home attachment.
+The existing explicit floating-button path can offer the already qualified original Home binding through an opaque process-local token. A cold, hidden Home instead offers permission for [its own focused page to prepare the reviewed selection](#desktop-display-and-the-dedicated-assistant). Neither route looks up an asset by path independently, borrows the Home view, writes Home placement, touches system overlays, or substitutes a fixture. Its scoped role and voice actions use the same qualified selection transaction as Home. A current token grants a separate view under the four tabs; only its own held window proof retires the unavailable message. The renderer requires attached, started, resumed, focused and still-current ownership. Pause, background, finish or detach retires action and frame authority, hides the view, pauses/releases playback, then removes it. Returning from a child on the same current visit creates a fresh surface. A stale readiness snapshot, unsupported provider, missing frame or backend failure never promotes or invalidates the Home attachment.
 
 The isolated qualified adapter derives the foreground matrix as `pageView × inverse(homeView) × admittedViewTimesModel`, preserving the admitted model factor and keeping rendering/hit/gaze coordinates on the same view basis. It uses the source fallback for a type-1 role without a saved local placement. It does not import stored historical `viewMatrix1` data. The ordinary provider still has no qualified original binding by default, so normal builds continue to show the existing unavailable notice and offer the same four functional routes. Voice follows the existing exact original action policy when a binding is present; Home return and app-launch cues still belong to Home. The qualified foreground view owns its [motion input](#motion-on-the-dedicated-page) and [battery and network reactions](companion-audio-settings.md#system-notices-on-the-dedicated-assistant).
 
@@ -59,19 +59,45 @@ The original M123 Desktop display preference is read by the Home
 The separate [M128 Activity](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java#L61-L69)
 mounts type 1 and does not use that Home display setting.
 
-In this port, hiding the desktop character still stops Home input, graphics
-and role preparation. The normal floating Assistant entry can use an
-already admitted current original attachment from the same live Home
-owner. The dedicated viewport must prove its own frame on each owned
-window, whether the desktop is shown or hidden; the shared touch and
-voice gates and focus/background/retirement checks are unchanged. A cold
-hidden Home with no proved attachment, debug omission, a missing original,
-a closed renderer or an obsolete selection cannot supply the foreground role.
-This does not make prepared-only or fixture data eligible.
+Hiding the desktop character still stops Home input, graphics and automatic
+role preparation. Opening the floating Assistant can use the original
+attachment if Home already presented it. On a cold start with Desktop display
+off, the explicit launch from the attached, resumed, focused Home can instead
+offer a one-visit capability for the existing pinned reviewed provider. The
+qualified M128 binding uses its own type-1 view, following
+[ServantPageActivity.onCreate and onStart](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java)
+rather than temporarily showing the desktop character.
 
-The host driver composes the real Home offer with the dedicated owner and
-checks hide → open → cover/return → exit/reopen, along with the negative
-owners. Installed Android display/audio and official 2.7.6 parity are
+On first focus, the attached and resumed M128 page must find the exact
+originating Home view still attached in the same task and generation. Home
+can be paused and unfocused; that is expected while M128 takes foreground.
+An unbound, detached or replaced origin cannot start the read. A duplicate
+launch from that same Home keeps the pending token. Later Activity replacement
+requires the one-use, same-task object delivered through Android's
+nonconfiguration handoff; a saved Intent or Bundle is not sufficient.
+
+The page uses the same pinned provider, serial worker and cancelable load
+machinery as Home, but with a separate per-request readiness state. Neither
+a returned package nor a successful page frame publishes Home or Guide
+readiness. An independently authorized Home/Guide readiness change retires
+an obsolete page-local result rather than transferring its authority.
+Focus loss, detach, stop and destruction cancel only the page's outstanding
+ticket. A ten-second preparation deadline is distinct from the first-window
+deadline. Missing, stale or unreviewed input leaves the unavailable stage;
+an explicit new visit can retry. The current type-1 held frame unlocks the
+drawing, input and read-only profile of the locally opened role, not shared
+role, voice or wardrobe changes. Entry writes neither selection nor placement.
+The standard build still has no provider. Debug omission and an unproved
+visible Home do not open this route. This is a local lifecycle adaptation,
+not the donor service or a claim about original timing.
+
+The [host driver](../../tests/ci/test_classic_foreground_page.py) composes the
+real Home offer, dedicated owner and startup state methods with controllable
+worker/frame boundaries. It covers a retired or rebound Home, valid focus
+handoff, stale or cross-task restore, exact retained configuration ownership,
+focus-only cover before Android delivers its callback, a completion at
+timeout, a successful isolated render and subsequent independent global
+readiness. Installed Android display/audio and official 2.7.6 parity are
 **NOT_RUN**.
 
 ## My Assistant profile and Settings return
@@ -79,15 +105,15 @@ owners. Installed Android display/audio and official 2.7.6 parity are
 The original [ServantPageActivity.aE](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java)
 opens `/servant/my` from My Assistant; the
 [original M122 presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java)
-reads the selected role. This local route now shows the exact previously admitted
-Home role's committed name, level and known appearance/voice labels when opened
+reads the selected role. This local route now shows the exact admitted
+role's committed name, level and known appearance/voice labels when opened
 from M128. Opening the profile retires foreground drawing on focus loss, not
 the admitted role projection. Back from Settings returns to the same profile.
 An absent, revoked, replaced or hidden source cannot supply labels. The
 projection does not prepare a source or expose unqualified changes.
 Home's wardrobe and tint controls are unchanged.
 
-With a proved window and another qualified roster role, **Current assistant**
+With the already globally qualified role, a proved window and another qualified roster role, **Current assistant**
 opens the same M124 status chooser used from Home. Only an enabled action in
 that chooser's own focused window stages the exact role. Its My Assistant
 parent remains open during load. Successful staging can dismiss only that

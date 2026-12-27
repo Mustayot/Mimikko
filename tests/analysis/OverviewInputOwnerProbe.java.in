@@ -1,0 +1,280 @@
+import java.util.ArrayList;
+import java.util.List;
+
+final class OverviewInputOwnerProbe {
+    static final class HapticFeedbackConstants {
+        static final int LONG_PRESS = 0, FLAG_IGNORE_VIEW_SETTING = 1;
+    }
+    static final class LauncherLogProto {
+        static final class Action {
+            enum Type { TOUCH }
+            enum Direction { NONE }
+        }
+        enum ContainerType { OVERVIEW }
+    }
+    static final class Action {
+        enum Touch { LONGPRESS }
+        enum Direction { NONE }
+    }
+    enum ContainerType { WORKSPACE, OVERVIEW }
+    static final class FeatureFlags { static final boolean NO_ALL_APPS_ICON = false; }
+    static final class DragOptions {}
+    static class DragController {
+        boolean active;
+        boolean isDragging() { return active; }
+    }
+    static class Accessibility {
+        boolean active;
+        boolean isInAccessibleDrag() { return active; }
+    }
+    static class AllApps {
+        boolean active;
+        boolean isTransitioning() { return active; }
+    }
+    static class Profile {
+        final Profile inv = this;
+        boolean edge;
+        boolean shouldIgnoreLongPressToOverview(float x) { return edge; }
+        boolean isAllAppsButtonRank(int rank) { return rank == 0; }
+    }
+    static class Animation {
+        Animation scaleX(float n) { return this; }
+        Animation scaleY(float n) { return this; }
+        Animation setDuration(long n) { return this; }
+        void start() {}
+    }
+    static class View {
+        View parent;
+        boolean attached = true, shown = true;
+        Object tag;
+        Object getWindowToken() { return attached ? this : null; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return shown; }
+        View getParent() { return parent; }
+        Object getTag() { return tag; }
+        Animation animate() { return new Animation(); }
+        int getLeft() { return 30; }
+    }
+    static class CellLayout extends View {
+        final long id;
+        CellLayout(long id) { this.id = id; }
+        static class CellInfo {
+            final View cell;
+            final int cellX, cellY = 0;
+            CellInfo(View cell, ItemInfo info) { this.cell = cell; cellX = info.x; }
+        }
+    }
+    static final class Hotseat extends View {
+        final CellLayout layout = new CellLayout(-1);
+        Hotseat() { layout.parent = this; }
+        CellLayout getLayout() { return layout; }
+        int getOrderInHotseat(int x, int y) { return x; }
+    }
+    static class ItemInfo { int x = 1; }
+    static final class ShortcutInfo extends ItemInfo {}
+    static final class FolderInfo extends ItemInfo {}
+    static final class AppInfo extends ItemInfo {}
+    static final class LauncherAppWidgetInfo extends ItemInfo {}
+    static final class FolderIcon extends View {}
+    static final class Folder extends View {}
+    static final class PageIndicator extends View {}
+    static final class PendingAppWidgetHostView extends View {}
+    static final class AbstractFloatingView {
+        static View getTopOpenView(Launcher launcher) { return launcher.cover; }
+    }
+    static final class Workspace extends View {
+        enum State { NORMAL, OVERVIEW }
+        static final int TOUCH_STATE_REST = 0;
+        final List<CellLayout> views = new ArrayList<>();
+        final int[] mTempVisiblePagesRange = new int[2];
+        int mTouchState, index = 1, next = 1, snap = -1, haptics, items, nativeStarts;
+        int mDragViewBaselineLeft;
+        boolean ordering, moving, switching, mReorderingStarted;
+        View mDragView;
+        State state = State.NORMAL;
+        Workspace() {
+            for (long id : new long[] {-301, 0, 8, 24, -202}) {
+                CellLayout page = new CellLayout(id);
+                page.parent = this;
+                views.add(page);
+            }
+        }
+        State getState() { return state; }
+        boolean isInOverviewMode() { return state == State.OVERVIEW; }
+        boolean isSwitchingState() { return switching; }
+        boolean isFinishedSwitchingState() { return true; }
+        boolean isPageInTransition() { return moving; }
+        boolean isTouchActive() { return mTouchState != TOUCH_STATE_REST; }
+        boolean isReordering(boolean touch) { return ordering; }
+        int getCurrentPage() { return index; }
+        int getNextPage() { return next; }
+        int indexOfChild(View v) { return views.indexOf(v); }
+        CellLayout getChildAt(int i) { return i < 0 || i >= views.size() ? null : views.get(i); }
+        CellLayout getScreenWithId(long id) {
+            for (CellLayout view : views) if (view.id == id) return view;
+            return null;
+        }
+        long getScreenIdForPageIndex(int i) { return getChildAt(i) == null ? -1 : getChildAt(i).id; }
+        void snapToPageFromOverView(int page) { snap = page; }
+        void performHapticFeedback(int code, int flags) { haptics++; }
+        void startDrag(CellLayout.CellInfo item, DragOptions options) { items++; }
+        void getReorderingPageRange(int[] range) { range[0] = 2; range[1] = 3; }
+        int getPageCount() { return views.size(); }
+        int getPageNearestToCenterOfScreen() { return index; }
+        void snapToPage(int page) {}
+        void cancelPendingReorderingHover() {}
+        void disableFreeScroll() {}
+        void onStartReordering() { nativeStarts++; ordering = true; }
+        $REORDER
+    }
+    static final class Launcher {
+        enum State { WORKSPACE, APPS }
+        final Workspace mWorkspace = new Workspace();
+        final Hotseat mHotseat = new Hotseat();
+        final DragController mDragController = new DragController();
+        final Accessibility mAccessibilityDelegate = new Accessibility();
+        final AllApps mAllAppsController = new AllApps();
+        final Profile mDeviceProfile = new Profile();
+        final View mAllAppsButton = new View();
+        final EventLog log = new EventLog();
+        State mState = State.WORKSPACE;
+        boolean mHomeResumed = true, mHasFocus = true, finishing, destroyed, locked;
+        float mLastDispatchTouchEventX;
+        int entries, exits, shortcutClicks;
+        Object mPendingRequestArgs;
+        View cover;
+        boolean isDraggingEnabled() { return !locked; }
+        boolean isWorkspaceLocked() { return locked; }
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+        boolean isHotseatLayout(View view) { return view == mHotseat.layout; }
+        void onClickAppShortcut(View view) { shortcutClicks++; }
+        void onClickFolderIcon(View view) {}
+        void onClickAllAppsButton(View view) {}
+        void startAppShortcutOrInfoActivity(View view) {}
+        void onClickPendingWidget(PendingAppWidgetHostView view) {}
+        void showOverviewMode(boolean animated) { entries++; mWorkspace.state = Workspace.State.OVERVIEW; }
+        void showWorkspace(boolean animated) { exits++; mWorkspace.state = Workspace.State.NORMAL; }
+        EventLog getUserEventDispatcher() { return log; }
+        $CALLBACKS
+    }
+    static final class EventLog {
+        int seen;
+        void logActionOnContainer(Object... detail) { seen++; }
+    }
+
+    static void check(boolean yes, String why) { if (!yes) throw new AssertionError(why); }
+
+    static void rejectedHold(Launcher l, View v, String reason) {
+        check(!l.onLongClick(v) && l.entries == 0 && l.mWorkspace.nativeStarts == 0
+                && l.mWorkspace.haptics == 0 && l.log.seen == 0, reason);
+    }
+
+    static void accepted() {
+        Launcher l = new Launcher();
+        Workspace w = l.mWorkspace;
+        w.index = w.next = 2;
+        check(l.onLongClick(w.getChildAt(2)) && l.entries == 1 && w.haptics == 1, "native page hold");
+        check(l.onLongClick(w.getChildAt(2)) && w.nativeStarts == 1 && w.mDragView == w.getChildAt(2)
+                && w.haptics == 2, "native reorder claimed exact held page");
+        w.ordering = false;
+        l.onClick(w.getChildAt(3));
+        check(l.exits == 1 && w.snap == 3, "adjacent bound thumbnail returned directly");
+        check(l.onLongClick(w) && l.entries == 2 && w.haptics == 3, "native workspace hold");
+        w.snap = -1;
+        l.onClick(w);
+        check(l.exits == 2 && w.snap == -1, "background tap returned without changing target");
+        View item = new View();
+        item.tag = new ShortcutInfo();
+        check(l.onLongClick(item) && w.items == 1 && l.entries == 2, "item still goes through native drag");
+        l.onClick(item);
+        check(l.shortcutClicks == 1, "shortcut click unchanged");
+        check(l.onLongClick(l.mHotseat) && l.entries == 3, "native dock background remains supported");
+        Launcher initial = new Launcher();
+        check(initial.onLongClick(initial.mWorkspace.getChildAt(1)) && initial.entries == 1,
+                "the structural first Home page still admits its ordinary background hold");
+    }
+
+    static void invalidHolds() {
+        Launcher l = new Launcher();
+        Workspace w = l.mWorkspace;
+        rejectedHold(l, new View(), "an unrelated view opened Overview");
+        rejectedHold(l, w.getChildAt(3), "adjacent page held while still on Home");
+        w.index = w.next = 2;
+        w.getChildAt(2).attached = false;
+        rejectedHold(l, w.getChildAt(2), "detached page claimed hold");
+        w.getChildAt(2).attached = true;
+        w.getChildAt(2).shown = false;
+        rejectedHold(l, w.getChildAt(2), "invisible page claimed hold");
+        w.getChildAt(2).shown = true;
+        l.mHasFocus = false;
+        rejectedHold(l, w.getChildAt(2), "covered Launcher claimed hold");
+        l.mHasFocus = true;
+        l.mHomeResumed = false;
+        rejectedHold(l, w, "paused Launcher claimed hold");
+        l.mHomeResumed = true;
+        l.mDragController.active = true;
+        rejectedHold(l, w, "active item drag lost its workspace");
+        l.mDragController.active = false;
+        l.cover = new View();
+        rejectedHold(l, w, "visible native floating view lost its window");
+        l.cover = null;
+        w.mTouchState = 1;
+        rejectedHold(l, w.getChildAt(2), "active pager gesture lost ownership");
+        w.mTouchState = 0;
+        w.moving = true;
+        rejectedHold(l, w.getChildAt(2), "moving page claimed hold");
+        w.moving = false;
+        w.next = 3;
+        rejectedHold(l, w, "stale visible index claimed hold");
+        w.index = w.next = 0;
+        rejectedHold(l, w, "Services leaked into normal Overview long press");
+        w.index = w.next = 2;
+        l.mDeviceProfile.edge = true;
+        rejectedHold(l, w, "native edge exclusion was lost");
+    }
+
+    static void invalidReorder() {
+        Launcher l = new Launcher();
+        Workspace w = l.mWorkspace;
+        w.state = Workspace.State.OVERVIEW;
+        rejectedHold(l, w.getChildAt(1), "reserved page native refusal still acknowledged a hold");
+        rejectedHold(l, w.getChildAt(4), "edit-only Add page pretended to start a reorder");
+        rejectedHold(l, new CellLayout(8), "retired page pretended to start a reorder");
+        l.mHasFocus = false;
+        rejectedHold(l, w.getChildAt(2), "covered Overview reordered a page");
+        l.mHasFocus = true;
+        w.ordering = true;
+        rejectedHold(l, w.getChildAt(2), "second hold stole native reorder");
+    }
+
+    static void invalidTaps() {
+        Launcher l = new Launcher();
+        Workspace w = l.mWorkspace;
+        w.state = Workspace.State.OVERVIEW;
+        l.onClick(new CellLayout(8));
+        check(l.exits == 0 && w.snap == -1, "foreign retained window token snapped to an unrelated page");
+        l.onClick(w.getChildAt(4));
+        check(l.exits == 0 && w.snap == -1, "edit-only Add is not an ordinary page click");
+        l.mHasFocus = false;
+        l.onClick(w.getChildAt(2));
+        check(l.exits == 0 && w.snap == -1, "covered Overview claimed a tap");
+        l.mHasFocus = true;
+        w.ordering = true;
+        l.onClick(w);
+        check(l.exits == 0 && w.snap == -1, "native reorder lost its background");
+    }
+
+    public static void main(String[] args) {
+        for (String mode : args.length == 0 ? new String[]{"entry", "reorder", "tap", "accepted"} : args) {
+            switch (mode) {
+                case "entry": invalidHolds(); break;
+                case "reorder": invalidReorder(); break;
+                case "tap": invalidTaps(); break;
+                case "accepted": accepted(); break;
+                default: throw new AssertionError(mode);
+            }
+            System.out.println("Native Overview input: " + mode + " PASS");
+        }
+    }
+}

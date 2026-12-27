@@ -19,7 +19,8 @@ class ClassicForegroundPageTest(unittest.TestCase):
         self.assertIn("if (!configured()) return null;", ordinary)
         foreground = (COM / "ClassicForeground.java").read_text(encoding="utf-8")
         self.assertIn("binding.createPage(activity", foreground)
-        self.assertNotIn("ClassicReadiness.prepare", foreground)
+        self.assertNotIn("ClassicRuntime.load", foreground)
+        self.assertNotIn("binding.create(activity", foreground)
         self.assertNotIn("ClassicReadiness.failed", foreground)
         adapter = ROOT / "experiments/classic-runtime/android/org/mimikko/launcher/companion/ClassicGles.java"
         adapter_code = adapter.read_text(encoding="utf-8")
@@ -29,6 +30,20 @@ class ClassicForegroundPageTest(unittest.TestCase):
         self.assertIn("new ClassicGles(foreground, witnessedTap, page)", adapter_code)
         compile_script = ROOT / "experiments/classic-runtime/android-visual/compile.sh"
         self.assertIn('"$prod/ClassicPagePlacement.java"', compile_script.read_text(encoding="utf-8"))
+
+    def test_original_foreground_constructs_its_own_type_one_view(self):
+        reference = ROOT / "reference/source"
+        page = (reference / "com/mimikko/servant/function/servant/ServantPageActivity.java").read_text()
+        creation = method(page, "protected void onCreate(")
+        self.assertIn("this.dhH = new bkz(this);", creation)
+        self.assertIn("this.dhH.jI(1);", creation)
+        self.assertIn(".addView(ayr, -1, -1);", creation)
+        self.assertIn("this.dhI.run();", method(page, "protected void onStart()"))
+        desktop = (reference / "def/ServantViewProxy.java").read_text()
+        self.assertIn("getBoolean(bep.cNO, true)", method(desktop, "private boolean eC("))
+        refresh = method(desktop, "public void refresh()")
+        self.assertIn("this.ctw.setVisibility(4);", refresh)
+        self.assertIn("onPause();", refresh)
 
     def test_original_profile_separates_outfit_inspection_and_color_change(self):
         donor = ROOT / "reference/source/com/mimikko/servant/function/myservant/b.java"
@@ -57,6 +72,14 @@ class ClassicForegroundPageTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_exact_synthetic_foreground_owner_and_matrix(self):
         probe = (ROOT / "tests/analysis/ClassicForegroundPageProbe.java.in").read_text(encoding="utf-8")
+        state_source = (COM / "ClassicReadiness.java").read_text(encoding="utf-8")
+        prefix = state_source[state_source.index("static final class State {"):
+                              state_source.index("        Request select(Snapshot")]
+        prefix = prefix.replace("        private Trial trial;\n", "")
+        tails = state_source[state_source.index("        private final class Batch"):]
+        probe = probe.replace("// ACTUAL STATE", prefix + tails[:tails.rindex("\n}")])
+        probe = probe.replace("// PAGE PREPARER", method(
+            state_source, "static Request prepareForeground(Executor"))
         for name in ("ClassicForeground", "ClassicPagePlacement", "ClassicGaze", "ClassicPosition", "ClassicWindowFailure",
                      "ClassicActionTiming"):
             java = (COM / (name + ".java")).read_text(encoding="utf-8")
@@ -78,17 +101,25 @@ class ClassicForegroundPageTest(unittest.TestCase):
         methods = []
         for signature in ("private boolean canPrepareClassic()", "private boolean originalHomeOwner()",
                           "private ClassicReadiness.Snapshot admittedOriginalAttachment()",
-                          "public boolean hasClassicWardrobe()", "ClassicReadiness.Snapshot presentedForegroundRole()"):
+                          "public boolean hasClassicWardrobe()", "ClassicReadiness.Snapshot presentedForegroundRole()",
+                          "boolean canPrepareHiddenForegroundRole()", "long foregroundOriginEpoch()",
+                          "boolean retainsHiddenForegroundOrigin(long"):
             if signature not in home:
                 continue
             start = home.index(signature)
-            methods.append(home[start:home.index("\n    }", start) + len("\n    }")])
+            methods.append(home[start:home.index("\n", start)] if "Epoch()" in signature
+                           else method(home, signature))
+        self.assertIn("foregroundOriginEpoch++;", method(home, "protected void onDetachedFromWindow()"))
         probe = probe.replace("// HOME OFFER", "\n".join(methods))
         entry = (COM / "ClassicWardrobeEntry.java").read_text(encoding="utf-8")
         probe += "\n" + entry[entry.index("interface ClassicWardrobeEntry"):]
         with tempfile.TemporaryDirectory(prefix="mimikko-m128-owner-") as scratch:
             fixture = Path(scratch) / "ClassicForegroundPageProbe.java"
             fixture.write_text(probe, encoding="utf-8")
+            for regression in ("retired-origin", "no-global-readiness"):
+                with self.subTest(regression=regression):
+                    result = subprocess.run(["java", str(fixture), regression], capture_output=True, text=True, timeout=30)
+                    self.assertEqual(result.returncode, 0, result.stderr)
             run = subprocess.run(["java", str(fixture)], capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("M128 foreground:", run.stdout)

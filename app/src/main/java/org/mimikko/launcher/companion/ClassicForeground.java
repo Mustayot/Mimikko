@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
@@ -11,6 +12,7 @@ import android.widget.Toast;
 
 import com.android.launcher3.R;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -18,31 +20,76 @@ import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
-/** One scoped M128 foreground attachment. Never prepares a source or borrows a Home view. */
+/** One scoped M128 foreground attachment. Never borrows a Home view or opens its own files. */
 public final class ClassicForeground implements View.OnAttachStateChangeListener,
         ViewTreeObserver.OnPreDrawListener {
     private static final class Offer {
         final String token = UUID.randomUUID().toString();
+        final WeakReference<Activity> home;
+        final WeakReference<HomeCompanion> origin;
+        final long originEpoch;
+        final int task;
+        final boolean independent;
         ClassicReadiness.Snapshot snapshot;
+        ClassicReadiness.Snapshot base;
+        ClassicWardrobe.Binding local;
         ClassicForeground visit;
-        Offer(ClassicReadiness.Snapshot snapshot) { this.snapshot = snapshot; }
+        boolean bound, originAccepted;
+        Object configuration;
+
+        Offer(Activity home, HomeCompanion origin, ClassicReadiness.Snapshot snapshot) {
+            this.home = new WeakReference<>(home);
+            this.origin = new WeakReference<>(origin);
+            originEpoch = origin.foregroundOriginEpoch();
+            task = home.getTaskId();
+            independent = snapshot == null;
+            this.snapshot = snapshot;
+        }
+
+        boolean ownsOrigin() {
+            Activity activity = home.get();
+            HomeCompanion attached = origin.get();
+            return activity != null && attached != null
+                    && !activity.isFinishing() && !activity.isDestroyed() && activity.getTaskId() == task
+                    && activity.findViewById(R.id.classic_home_companion) == attached
+                    && attached.retainsHiddenForegroundOrigin(originEpoch);
+        }
+
+        boolean canBind(Activity page, Object retained) {
+            if (!independent) return true;
+            return task >= 0 && task == page.getTaskId() && visit == null
+                    && (bound ? retained != null && retained == configuration : retained == null);
+        }
     }
 
-    // Main-thread, process-local capability. A restored Activity cannot reload material.
+    // Main-thread, process-local capability. Neither a saved Intent nor Bundle restores a cold grant.
     private static Offer last;
 
     public static String offer(Activity home) {
+        if (!home.hasWindowFocus() || home.isFinishing() || home.isDestroyed()) return null;
         View bound = home.findViewById(R.id.classic_home_companion);
-        ClassicReadiness.Snapshot snapshot = bound instanceof HomeCompanion && home.hasWindowFocus()
-                ? ((HomeCompanion) bound).presentedForegroundRole() : null;
-        if (snapshot == null) return null;
-        if (last != null && last.snapshot == snapshot) return last.token;
-        last = new Offer(snapshot);
+        if (!(bound instanceof HomeCompanion)) return null;
+        HomeCompanion companion = (HomeCompanion) bound;
+        ClassicReadiness.Snapshot snapshot = companion.presentedForegroundRole();
+        if (snapshot == null && (home.getTaskId() < 0 || !companion.canPrepareHiddenForegroundRole())) return null;
+        if (last != null && last.snapshot == snapshot && (snapshot != null
+                || (!last.originAccepted && last.origin.get() == companion && last.ownsOrigin()))) {
+            // A queued duplicate launch must not obsolete the token in the first Intent.
+            return last.token;
+        }
+        last = new Offer(home, companion, snapshot);
         return last.token;
     }
 
     public static void revoke(String token) {
         if (last != null && last.token.equals(token)) last = null;
+    }
+
+    private static final class InitialPreparation {
+        final long deadline = SystemClock.elapsedRealtime() + ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS;
+        ClassicReadiness.Snapshot base;
+        ClassicReadiness.Request request;
+        Runnable timeout;
     }
 
     private static final class Slot {
@@ -91,7 +138,8 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private final SharedPreferences settings;
     private ViewTreeObserver observer;
     private Slot slot;
-    private ClassicReadiness.Snapshot admitted;
+    private InitialPreparation initialPreparation;
+    private Object admitted;
     private long admissionEpoch;
     private AlertDialog choiceDialog;
     private ClassicWardrobeEntry.Owner chooserOwner;
@@ -102,17 +150,29 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         if (slot != null && slot.playback != null) slot.playback.voicePolicyChanged();
     };
 
-    public ClassicForeground(Activity activity, FrameLayout mount, View unavailable, String token) {
+    public ClassicForeground(Activity activity, FrameLayout mount, View unavailable, String token,
+            Object retained) {
         this.activity = activity;
         this.mount = mount;
         this.unavailable = unavailable;
-        source = last != null && last.token.equals(token) ? last : null;
+        source = last != null && last.token.equals(token) && last.canBind(activity, retained) ? last : null;
         settings = source == null ? null : CompanionVoiceControls.preferences(activity);
         if (source != null) {
             source.visit = this;
+            source.bound = true;
+            source.configuration = null;
             mount.addOnAttachStateChangeListener(this);
             if (mount.isAttachedToWindow()) onViewAttachedToWindow(mount);
         }
+    }
+
+    /** Android alone hands this one-use grant to the replacement of this Activity record. */
+    public Object retainForConfiguration() {
+        if (source == null || !source.independent || source != last || source.visit != this
+                || closed || activity.getTaskId() != source.task || !activity.isChangingConfigurations()
+                || activity.isFinishing() || activity.isDestroyed()) return null;
+        source.configuration = new Object();
+        return source.configuration;
     }
 
     /** M128's M122 child can change its own qualified role, outfit, color or voice. */
@@ -161,7 +221,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
 
     private ClassicWardrobe.Binding admittedBinding() {
         ClassicWardrobe.Binding binding = profileBinding();
-        return !failed && binding != null && admitted == source.snapshot ? binding : null;
+        return !failed && binding != null && !source.independent && admitted == source.snapshot ? binding : null;
     }
 
     private boolean canSwitchRole() {
@@ -386,7 +446,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         if (current == null || current.frame == null || !owns(current) || !current.frame.getAsBoolean()) {
             return null;
         }
-        ClassicReadiness.Snapshot exact = source.snapshot;
+        Object exact = acceptedIdentity();
         long epoch = admissionEpoch;
         Runnable reset = current.playback.foregroundPositionReset();
         if (admitted != exact || reset == null) return null;
@@ -394,7 +454,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             // A profile/settings window may cover the admitted view, but an Activity pause,
             // failed frame or role replacement permanently retires that captured capability.
             if (failed || !currentSource() || admitted != exact
-                    || source.snapshot != exact || admissionEpoch != epoch) return false;
+                    || acceptedIdentity() != exact || admissionEpoch != epoch) return false;
             reset.run();
             return true;
         };
@@ -403,7 +463,9 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private ClassicWardrobe.Binding profileBinding() {
         // The child dialog covers this Activity; focus loss retires the GL window, not
         // the admitted role. Stop/detach/destroy and an obsolete snapshot still retire it.
-        return currentSource() ? source.snapshot.wardrobe() : null;
+        if (!currentSource()) return null;
+        if (!source.independent) return source.snapshot.wardrobe();
+        return admitted == source.local ? source.local : null;
     }
 
     public void start() { started = true; update(); }
@@ -415,7 +477,11 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     public void destroy() {
         closed = true;
         update();
-        if (source != null && source.visit == this) source.visit = null;
+        if (source != null && source.visit == this) {
+            source.visit = null;
+            if (source == last && (!activity.isChangingConfigurations()
+                    || (source.independent && source.configuration == null))) last = null;
+        }
         removeObserver();
         mount.removeOnAttachStateChangeListener(this);
     }
@@ -454,15 +520,78 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         return true;
     }
 
-    private boolean window() {
-        return !failed && focused && activity.hasWindowFocus() && mount.isShown() && currentSource();
+    private boolean focusedVisit() {
+        return !failed && focused && activity.hasWindowFocus() && mount.isShown() && currentVisit();
+    }
+
+    private boolean window() { return focusedVisit() && currentSource(); }
+
+    private boolean currentVisit() {
+        return !closed && started && resumed && observer != null && !activity.isFinishing()
+                && !activity.isDestroyed() && mount.isAttachedToWindow()
+                && source != null && source == last && source.visit == this;
     }
 
     private boolean currentSource() {
-        return !closed && started && resumed && observer != null && !activity.isFinishing()
-                && !activity.isDestroyed() && mount.isAttachedToWindow()
-                && source != null && source == last && source.visit == this
-                && source.snapshot == ClassicReadiness.current();
+        if (!currentVisit()) return false;
+        return source.independent ? source.local != null && source.base == ClassicReadiness.current()
+                : source.snapshot == ClassicReadiness.current();
+    }
+
+    private Object acceptedIdentity() {
+        return source.independent ? source.local : source.snapshot;
+    }
+
+    private ClassicReadiness.Prepared selected() {
+        return source.independent ? source.local : source.snapshot.prepared;
+    }
+
+    private void prepareInitialSource() {
+        if (initialPreparation != null) return;
+        if (!source.originAccepted) {
+            // Validate once on the acquiring focused page, not when its Intent was posted.
+            if (!source.ownsOrigin()) {
+                failed = true;
+                return;
+            }
+            source.originAccepted = true;
+        }
+        InitialPreparation pending = new InitialPreparation();
+        pending.base = ClassicReadiness.current();
+        initialPreparation = pending;
+        pending.timeout = () -> finishInitialSource(pending, null);
+        if (!mount.postDelayed(pending.timeout, ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS)) {
+            finishInitialSource(pending, null);
+            return;
+        }
+        ClassicReadiness.Request request = ClassicReadiness.prepareForeground(activity,
+                result -> finishInitialSource(pending, result));
+        if (initialPreparation == pending) pending.request = request;
+        else request.cancel();
+    }
+
+    private void finishInitialSource(InitialPreparation pending, ClassicReadiness.Snapshot result) {
+        if (initialPreparation != pending) return;
+        cancelInitialPreparation();
+        if (!focusedVisit()) return;
+        if (result == null || pending.base != ClassicReadiness.current() || !result.isPreparedOriginal()
+                || SystemClock.elapsedRealtime() >= pending.deadline) {
+            failed = true; // Keep the existing fallback. An explicit new visit can retry.
+            return;
+        }
+        // Preparation proves the files, not the window. Keep the profile, actions and
+        // fallback unqualified until this page accepts its own held type-1 buffer.
+        source.base = pending.base;
+        source.local = result.wardrobe();
+        update();
+    }
+
+    private void cancelInitialPreparation() {
+        InitialPreparation pending = initialPreparation;
+        if (pending == null) return;
+        initialPreparation = null;
+        mount.removeCallbacks(pending.timeout);
+        if (pending.request != null) pending.request.cancel();
     }
 
     private boolean owns(Slot candidate) { return slot == candidate && window(); }
@@ -473,6 +602,11 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     }
 
     private void update() {
+        if (source != null && source.independent && source.local == null) {
+            if (focusedVisit()) prepareInitialSource();
+            else cancelInitialPreparation();
+            return;
+        }
         if (!currentSource()) {
             retireAdmission();
             dismissChoice();
@@ -483,7 +617,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             stopSlot();
         } else if (slot == null) {
             Selection pending = selection;
-            if (pending == null) mountSlot(source.snapshot.prepared, null);
+            if (pending == null) mountSlot(selected(), null);
             else if (pending.returned) mountSlot(pending.trial.prepared(), pending);
         }
     }
@@ -550,7 +684,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             selection = null;
             candidate.change = null;
         }
-        admitted = source.snapshot;
+        admitted = acceptedIdentity();
         clearDeadline(candidate);
         candidate.frame = proof;
         if (change != null && change.outfitCue) {

@@ -29,6 +29,7 @@ final class HomeShortcutEditor {
     private final Function<Runnable, AlertDialog> configure;
     private final LinearLayout contents;
     private final ShortcutDragGrid grid;
+    private final ShortcutEditMotion editMotion;
     private final LinearLayout tipRow;
     private final HomeMenuPreferences prefs;
     private final LinearLayout actions;
@@ -72,6 +73,7 @@ final class HomeShortcutEditor {
         hideTip.setOnClickListener(this::dismissTip);
         tipRow.addView(hideTip, new LinearLayout.LayoutParams(-2, -2));
         contents.addView(tipRow);
+        editMotion = new ShortcutEditMotion(grid, tipRow, this::canAnimateEdit);
         actions = column();
         contents.addView(actions);
         footer = column();
@@ -137,6 +139,7 @@ final class HomeShortcutEditor {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             editorTouch = true;
+            editMotion.suspend();
             dropTransitionTouch = transition.running();
         } else if (transition.running()) {
             dropTransitionTouch = true;
@@ -160,6 +163,7 @@ final class HomeShortcutEditor {
     void close() {
         if (closed) return;
         closed = true;
+        editMotion.close();
         transition.cancel();
         grid.close();
         container.removeView(edit);
@@ -181,8 +185,13 @@ final class HomeShortcutEditor {
                 && draft == null && picker == null && settings == null;
     }
 
+    private boolean canAnimateEdit() {
+        return !editorTouch && active();
+    }
+
     private void openSettings() {
         if (!active()) return;
+        editMotion.suspend();
         backdropVisit++;
         grid.endEditorTouch();
         settings = configure.apply(() -> {
@@ -314,6 +323,7 @@ final class HomeShortcutEditor {
         grid.endEditorTouch();
         backdropVisit++;
         draft = offered;
+        editMotion.suspend();
         TextView preview = new TextView(context);
         preview.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         updatePreview(preview, offered);
@@ -360,6 +370,7 @@ final class HomeShortcutEditor {
     private void showPicker(AlertDialog owner) {
         backdropVisit++;
         picker = owner;
+        editMotion.suspend();
         owner.setOnDismissListener(dialog -> {
             if (picker != owner) return;
             picker = null;

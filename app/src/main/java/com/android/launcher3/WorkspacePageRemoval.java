@@ -104,7 +104,7 @@ final class WorkspacePageRemoval {
                     model, home, context, screen, rows, outcome.previousOrder);
             home.runOnUiThread(() -> presentCommittedRemoval(
                     screen, page, rows, outcome, submittedVisit, retained));
-        })) complete(screen, page, rows, null, false);
+        })) complete(screen, page, rows, null, false, false);
     }
 
     private static WorkspacePageRemovalStore.Outcome remove(Context context, long screen,
@@ -131,12 +131,12 @@ final class WorkspacePageRemoval {
         if (outcome == null || !retained || submittedVisit != presentationVisit
                 || !canFade(screen, page) || !rows.equals(snapshot(page, screen))
                 || !ValueAnimator.areAnimatorsEnabled()) {
-            complete(screen, page, rows, outcome, retained);
+            complete(screen, page, rows, outcome, retained, false);
             return;
         }
         // Donor TopMenuBar fades both properties before detaching the view. Our transaction
         // must already be durable; a visual callback never decides whether to delete data.
-        ExitFade exit = new ExitFade(screen, page, rows, outcome);
+        ExitFade exit = new ExitFade(screen, page, rows, outcome, submittedVisit);
         fading = exit;
         exit.start();
     }
@@ -157,14 +157,16 @@ final class WorkspacePageRemoval {
         private final CellLayout page;
         private final Map<Long, WorkspacePageRemovalStore.Row> rows;
         private final WorkspacePageRemovalStore.Outcome outcome;
+        private final Object visit;
         private ObjectAnimator animation;
 
         ExitFade(long screen, CellLayout page, Map<Long, WorkspacePageRemovalStore.Row> rows,
-                WorkspacePageRemovalStore.Outcome outcome) {
+                WorkspacePageRemovalStore.Outcome outcome, Object visit) {
             this.screen = screen;
             this.page = page;
             this.rows = rows;
             this.outcome = outcome;
+            this.visit = visit;
         }
 
         void start() {
@@ -198,13 +200,21 @@ final class WorkspacePageRemoval {
                 if (interrupted) animation.cancel();
             }
             // Detach may arrive from inside a Workspace rebind. Publish after that stack exits.
-            Runnable publish = () -> complete(screen, page, rows, outcome, true);
+            Runnable publish = () -> complete(screen, page, rows, outcome, true,
+                    !interrupted && visit == presentationVisit && canTravel(screen, page));
             if (!ui.post(publish)) publish.run();
         }
     }
 
+    private boolean canTravel(long screen, CellLayout page) {
+        Workspace workspace = home.getWorkspace();
+        return canFade(screen, page) && ValueAnimator.areAnimatorsEnabled()
+                && !workspace.isPageInTransition() && !workspace.isReordering(false)
+                && workspace.getCurrentPage() == workspace.getNextPage();
+    }
+
     private void complete(long screen, CellLayout page, Map<Long, WorkspacePageRemovalStore.Row> rows,
-            WorkspacePageRemovalStore.Outcome outcome, boolean retained) {
+            WorkspacePageRemovalStore.Outcome outcome, boolean retained, boolean travel) {
         LauncherModel model = home.getModel();
         LauncherModel.Callbacks callbacks = model.getCallback();
         Launcher live = callbacks instanceof Launcher ? (Launcher) callbacks : null;
@@ -221,7 +231,7 @@ final class WorkspacePageRemoval {
                             && live.getWorkspace().getScreenWithId(screen) == page
                             && page.getParent() == live.getWorkspace() && page.isAttachedToWindow()
                             && rows.equals(snapshot(page, screen))) {
-                        published = detachPageViews(screen, page, outcome.revealScreen);
+                        published = detachPageViews(screen, page, outcome.revealScreen, travel);
                     }
                 }
             } catch (RuntimeException staleView) {
@@ -239,7 +249,7 @@ final class WorkspacePageRemoval {
         }
     }
 
-    private boolean detachPageViews(long screen, CellLayout page, long reveal) {
+    private boolean detachPageViews(long screen, CellLayout page, long reveal, boolean travel) {
         ViewGroup group = page.getShortcutsAndWidgets();
         // Native item teardown removes only this page's folder listeners and drop targets.
         // The transaction already removed the rows; do not send another write.
@@ -250,7 +260,7 @@ final class WorkspacePageRemoval {
                     || group.getChildCount() != before - 1) return false;
         }
         Workspace workspace = home.getWorkspace();
-        workspace.applyCommittedPageRemoval(screen, reveal);
+        workspace.applyCommittedPageRemoval(screen, reveal, travel && canTravel(screen, page));
         return workspace.getScreenWithId(screen) == null;
     }
 

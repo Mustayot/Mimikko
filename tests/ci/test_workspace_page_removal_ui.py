@@ -282,11 +282,14 @@ final class Workspace extends ViewGroup {
     final ViewGroup rows=new ViewGroup();
     final CellLayout page=new CellLayout(rows);
     CellLayout current=page;
-    boolean overview = true, switching;
+    boolean overview = true, switching, paging, reordering, revealTravel;
     Workspace(Launcher home) { this.home=home; page.parent=this; }
     boolean isInOverviewMode() { return overview; }
     boolean isSwitchingState() { return switching; }
     int getNextPage() { return 1; }
+    int getCurrentPage() { return paging ? 0 : 1; }
+    boolean isPageInTransition() { return paging; }
+    boolean isReordering(boolean touchOnly) { return reordering; }
     long getScreenIdForPageIndex(int page) { return home.screen; }
     CellLayout getScreenWithId(long id) { return id==2 ? current : null; }
     void add(long id) { ShortcutInfo item=new ShortcutInfo(); item.id=id; add(item); }
@@ -294,7 +297,8 @@ final class Workspace extends ViewGroup {
         rows.addView(new View(item));
         LauncherModel.sBgDataModel.itemsIdMap.add(item);
     }
-    void applyCommittedPageRemoval(long removed,long reveal) {
+    void applyCommittedPageRemoval(long removed,long reveal,boolean travel) {
+        revealTravel = travel;
         if (removed != 2 || reveal != 3) throw new AssertionError("neighbor from store changed");
         current.detach();
         current = null;
@@ -393,6 +397,118 @@ public final class BgDataModel {
 
 
 class WorkspaceRemovalUiControls(unittest.TestCase):
+    def test_native_neighbor_plan_and_original_duration_cap(self):
+        java = shutil.which("java")
+        if java is None and os.environ.get("GITHUB_ACTIONS") != "true":
+            self.skipTest("Workspace native Overview controls NOT_RUN: install a JDK 17+")
+        self.assertIsNotNone(java, "JDK required for native Overview controls")
+        patch = (ROOT / "app/launcher3.patch").read_text(encoding="utf-8")
+        start = patch.index("+    void applyCommittedPageRemoval(")
+        end = patch.index("\n+    }", start) + len("\n+    }")
+        code = "\n".join(line[1:] for line in patch[start:end].splitlines())
+        probe = r"""package com.android.launcher3;
+import java.util.*;
+final class NeighborNativeProbe {
+    static final class CellLayout {
+        final long id;
+        boolean attached = true, laidOut = true;
+        CellLayout(long id) { this.id = id; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isLaidOut() { return laidOut; }
+    }
+    static final class Home {
+        int updates;
+        void updateOverviewHomePage() { updates++; }
+    }
+    static final class WorkspaceScrollSettings {
+        static WorkspaceScrollSettings read(NeighborNativeProbe owner) {
+            WorkspaceScrollSettings settings = new WorkspaceScrollSettings();
+            settings.effect = owner.effect;
+            return settings;
+        }
+        WorkspaceMotion.Effect effect;
+    }
+    final Home mLauncher = new Home();
+    final ArrayList<Long> mScreenOrder = new ArrayList<>();
+    final ArrayList<CellLayout> children = new ArrayList<>();
+    final Map<Long, CellLayout> mWorkspaceScreens = new HashMap<>();
+    WorkspaceMotion.Effect effect = WorkspaceMotion.Effect.CLASSIC;
+    boolean overview = true, mIsSwitchingState, touching;
+    long active;
+    int scroll, snapDuration, index = -1;
+    NeighborNativeProbe(long active) {
+        this.active = active;
+        for (long id : new long[]{0, 2, 3}) {
+            CellLayout child = new CellLayout(id);
+            children.add(child);
+            mWorkspaceScreens.put(id, child);
+            mScreenOrder.add(id);
+        }
+        scroll = getScrollForPage(getNextPage());
+    }
+    int getNextPage() { return mScreenOrder.indexOf(active); }
+    long getScreenIdForPageIndex(int i) { return mScreenOrder.get(i); }
+    void removeView(CellLayout page) { children.remove(page); }
+    int getPageIndexForScreenId(long id) { return mScreenOrder.indexOf(id); }
+    int getDefaultPage() { return 0; }
+    CellLayout getChildAt(int i) { return children.get(i); }
+    boolean isInOverviewMode() { return overview; }
+    boolean isTouchActive() { return touching; }
+    int getScrollForPage(int i) { return i * 200; }
+    int getUnboundedScrollX() { return scroll; }
+    NeighborNativeProbe getContext() { return this; }
+    void snapToPage(int next, int duration) { index = next; snapDuration = duration; }
+    void setCurrentPage(int next) { index = next; }
+    $NATIVE
+    void expect(long removed, long reveal, boolean travel, int destination, int ms) {
+        applyCommittedPageRemoval(removed, reveal, travel);
+        if (mWorkspaceScreens.containsKey(removed) || mScreenOrder.contains(removed)
+                || index != destination || snapDuration != ms || mLauncher.updates != 1) {
+            throw new AssertionError("remove=" + removed + " reveal=" + reveal + " duration=" + snapDuration);
+        }
+    }
+    public static void main(String[] ignored) {
+        int[] durations = {750, 400, 750, 300, 750, 750, 330};
+        for (int i = 0; i < durations.length; i++) {
+            NeighborNativeProbe page = new NeighborNativeProbe(3);
+            page.effect = WorkspaceMotion.Effect.values()[i];
+            page.expect(3, 2, true, 1, durations[i]);
+        }
+        new NeighborNativeProbe(2).expect(2, 3, true, 1, 0); // Same slot, no otherwise empty snap.
+        new NeighborNativeProbe(0).expect(2, 3, true, 0, 0); // Preserve another active page.
+        new NeighborNativeProbe(3).expect(3, 2, false, 1, 0);
+        new NeighborNativeProbe(3).expect(3, 42, true, 0, 0); // No stale neighbor.
+        NeighborNativeProbe page = new NeighborNativeProbe(3);
+        page.mWorkspaceScreens.get(2L).laidOut = false;
+        page.expect(3, 2, true, 1, 0);
+        page = new NeighborNativeProbe(3);
+        page.mWorkspaceScreens.get(2L).attached = false;
+        page.expect(3, 2, true, 1, 0);
+        page = new NeighborNativeProbe(3);
+        page.mIsSwitchingState = true;
+        page.expect(3, 2, true, 1, 0);
+        page = new NeighborNativeProbe(3);
+        page.touching = true;
+        page.expect(3, 2, true, 1, 0);
+        page = new NeighborNativeProbe(3);
+        page.overview = false;
+        page.expect(3, 2, true, 1, 0);
+    }
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="workspace-neighbor-") as tmp:
+            work = Path(tmp)
+            fake_pages = work / "HomePages.java"
+            fake_pages.write_text("package org.mimikko.launcher.companion; "
+                                  "public final class HomePages { public static final long COMPANION=0; }\n")
+            native = work / "NeighborNativeProbe.java"
+            native.write_text(probe.replace("$NATIVE", code))
+            motion = (ROOT / CONTROLLER).with_name("WorkspaceMotion.java")
+            subprocess.run([java, "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp,
+                            str(motion), str(fake_pages), str(native)], check=True, timeout=30)
+            subprocess.run([java, "-cp", tmp, "com.android.launcher3.NeighborNativeProbe"],
+                           check=True, timeout=30)
+
     def test_empty_confirm_cancel_stale_and_post_commit_publication(self):
         java = shutil.which("java")
         if java is None and os.environ.get("GITHUB_ACTIONS") != "true":

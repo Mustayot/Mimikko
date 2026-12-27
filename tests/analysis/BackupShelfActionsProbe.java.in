@@ -3,6 +3,9 @@ package com.android.launcher3;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.TextView;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.Toast;
@@ -19,6 +22,27 @@ import java.util.List;
 final class BackupShelfActionsProbe {
     static void require(boolean ok, String detail) {
         if (!ok) throw new AssertionError(detail);
+    }
+
+    static Activity newActivity(Path root) {
+        Activity a = new Activity(root.toFile());
+        a.inflate = layout -> {
+            require(layout == R.layout.backup_shelf_actions, "unexpected backup layout");
+            View sheet = new View(a);
+            sheet.views.put(R.id.backup_shelf_action_title, new TextView(a));
+            sheet.views.put(R.id.backup_shelf_action_restore, action(a, R.string.snapshot_device_restore));
+            sheet.views.put(R.id.backup_shelf_action_divider, new View(a));
+            sheet.views.put(R.id.backup_shelf_action_share, action(a, R.string.snapshot_device_share));
+            sheet.views.put(R.id.backup_shelf_action_delete, action(a, R.string.snapshot_device_delete));
+            return sheet;
+        };
+        return a;
+    }
+
+    static Button action(Activity a, int label) {
+        Button result = new Button(a);
+        result.setText(label);
+        return result;
     }
 
     static Button row(LinearLayout parent, String title) {
@@ -48,12 +72,19 @@ final class BackupShelfActionsProbe {
         activity.deliver();
         AlertDialog options = activity.dialog;
         require(options.items.length == expectedActions, "unexpected actions for record");
+        require(options.content != null && options.getWindow().gravity == Gravity.BOTTOM
+                && options.getWindow().width == -1 && options.getWindow().height == -2,
+                "managed actions must be a full-width bottom sheet, not a centered list");
         return options;
     }
 
     public static void main(String[] args) throws Exception {
+        if (!args[0].equals("full")) {
+            retiredAction(args[0]);
+            return;
+        }
         Path root = Files.createDirectory(Paths.get("synthetic-backups"));
-        Activity activity = new Activity(root.toFile());
+        Activity activity = newActivity(root);
         LocalBackupShelf shelf = new LocalBackupShelf(root.toFile());
         save(shelf, "Valid", DesktopSnapshot.HOME);
         save(shelf, "Keep", DesktopSnapshot.BOTH);
@@ -82,8 +113,11 @@ final class BackupShelfActionsProbe {
         require(shelf.list().contains("Valid.mmd"), "cancel removed the file");
 
         AlertDialog corrupt = options(activity, row(parent, "Corrupt.mmd"), 1);
-        require(String.valueOf(R.string.snapshot_device_delete).contentEquals(corrupt.items[0]),
-                "corrupt row offers more than Delete");
+        TextView invalidTitle = corrupt.content.findViewById(R.id.backup_shelf_action_title);
+        View invalidDivider = corrupt.content.findViewById(R.id.backup_shelf_action_divider);
+        require(String.valueOf(R.string.snapshot_device_delete).contentEquals(corrupt.items[0])
+                && String.valueOf(R.string.snapshot_device_invalid).contentEquals(invalidTitle.text)
+                && !invalidDivider.isShown(), "corrupt row offers more than Delete or kept valid chrome");
         corrupt.choose(0);
         activity.dialog.confirm();
         activity.deliver(); // Removal callback refreshes asynchronously.
@@ -129,7 +163,7 @@ final class BackupShelfActionsProbe {
         DesktopSnapshot mixed = DesktopSnapshot.combine(new DesktopSnapshot(9, false),
                 DesktopSnapshot.wallpaper(new byte[]{(byte)255, (byte)216, 1, (byte)255, (byte)217}));
         imageShelf.save(new LocalBackupRequest("Mixed", mixed.sections), mixed);
-        Activity imageOwner = new Activity(privateRoot.toFile());
+        Activity imageOwner = newActivity(privateRoot);
         LinearLayout imageParent = new LinearLayout(imageOwner);
         BackupShelfView imageView = new BackupShelfView(imageOwner, imageParent, restores::add);
         imageView.resume();
@@ -144,6 +178,7 @@ final class BackupShelfActionsProbe {
             throw new AssertionError("private wallpaper was copied to share cache");
         } catch (IOException refused) { }
 
+        privateActions.dismiss(); // Native outside/Back before opening another record.
         Button row = row(imageParent, "Mixed.mmd");
         require(row.text.toString().equals("Mixed.mmd\n" + R.string.snapshot_home + "\n"
                 + R.string.snapshot_settings + "\n" + R.string.snapshot_wallpaper), "missing category labels");
@@ -156,13 +191,66 @@ final class BackupShelfActionsProbe {
         } catch (IOException refused) { }
         System.out.println("managed backup: restore, delete, share and cache controls passed");
     }
+    private static void retiredAction(String mode) throws Exception {
+        Path root = Files.createTempDirectory(Paths.get("."), "sheet-owner");
+        Activity a = newActivity(root);
+        LocalBackupShelf shelf = new LocalBackupShelf(root.toFile());
+        save(shelf, "Only exact", DesktopSnapshot.HOME);
+        ArrayDeque<Runnable> worker = new ArrayDeque<>();
+        LinearLayout parent = new LinearLayout(a);
+        List<LocalBackupShelf.Entry> opened = new ArrayList<>();
+        BackupShelfView view = new BackupShelfView(a, parent, opened::add, worker::add);
+        view.resume();
+        view.refresh();
+        flush(a, worker);
+        require(row(parent, "Only exact.mmd").longClick(), "action request missing");
+        if (mode.equals("covered-results")) {
+            a.focused = false;
+            flush(a, worker);
+            require(a.dialog == null, "covered settings opened a late backup sheet");
+            return;
+        }
+        flush(a, worker);
+        AlertDialog sheet = a.dialog;
+        if (mode.equals("covered-action")) {
+            sheet.focused = false;
+            sheet.choose(2);
+            require(a.dialog == sheet && worker.isEmpty(), "covered backup sheet opened a Delete confirmation");
+            return;
+        }
+        if (mode.equals("late-dismiss")) {
+            sheet.deferDismiss = true;
+            sheet.dismiss(); // Native Back/outside: not showing before delayed OnDismiss.
+            Runnable oldDismiss = a.takeCallback();
+            sheet.choose(2);
+            require(a.dialog == sheet && worker.isEmpty(), "dismissed sheet retained a queued action");
+            row(parent, "Only exact.mmd").longClick();
+            flush(a, worker);
+            require(a.dialog != sheet && a.dialog.isShowing(), "fresh focused record did not get its own sheet");
+            oldDismiss.run();
+            a.dialog.choose(0);
+            require(opened.size() == 1 && opened.get(0).name.equals("Only exact.mmd"), "restore did not survive dismissal");
+            return;
+        }
+        boolean share = mode.equals("queued-share-cancel");
+        require(share || mode.equals("queued-cancel") || mode.equals("covered-confirmation"), "unknown mode");
+        sheet.choose(share ? 1 : 2);
+        AlertDialog confirmation = a.dialog;
+        require(confirmation != sheet, "backup confirmation missing");
+        if (mode.equals("covered-confirmation")) confirmation.focused = false;
+        else confirmation.cancelDeferred();
+        confirmation.confirm();
+        require(worker.isEmpty() && shelf.list().size() == 1 && a.launches == 0,
+                "covered or canceled confirmation scheduled a backup operation");
+    }
+
     private static void pausedDeletion(boolean resumeBeforeCallback, boolean startRefresh)
             throws Exception {
         Path root = Files.createTempDirectory(Paths.get("."), "paused-deletion");
         LocalBackupShelf shelf = new LocalBackupShelf(root.toFile());
         save(shelf, "Remove me", DesktopSnapshot.HOME);
         save(shelf, "Keep me", DesktopSnapshot.SETTINGS);
-        Activity activity = new Activity(root.toFile());
+        Activity activity = newActivity(root);
         LinearLayout parent = new LinearLayout(activity);
         ArrayDeque<Runnable> worker = new ArrayDeque<>();
         BackupShelfView view = new BackupShelfView(activity, parent,
@@ -197,7 +285,7 @@ final class BackupShelfActionsProbe {
         Path root = Files.createTempDirectory(Paths.get("."), "destroyed-deletion");
         LocalBackupShelf shelf = new LocalBackupShelf(root.toFile());
         save(shelf, "Remove me", DesktopSnapshot.HOME);
-        Activity old = new Activity(root.toFile());
+        Activity old = newActivity(root);
         ArrayDeque<Runnable> worker = new ArrayDeque<>();
         LinearLayout parent = new LinearLayout(old);
         BackupShelfView original = new BackupShelfView(old, parent, item -> {}, worker::add);
@@ -209,7 +297,7 @@ final class BackupShelfActionsProbe {
         worker.remove().run();
         old.destroyed = true;
 
-        Activity replacement = new Activity(root.toFile());
+        Activity replacement = newActivity(root);
         LinearLayout replacementParent = new LinearLayout(replacement);
         BackupShelfView fresh = new BackupShelfView(replacement, replacementParent, item -> {}, worker::add);
         fresh.refresh();
@@ -232,7 +320,7 @@ final class BackupShelfActionsProbe {
     private static void share() throws Exception {
         Path root = Files.createDirectory(Paths.get("synthetic-share"));
         Path cache = Files.createDirectory(root.resolve("cache"));
-        Activity activity = new Activity(root.toFile());
+        Activity activity = newActivity(root);
         LocalBackupShelf shelf = new LocalBackupShelf(root.toFile());
         DesktopSnapshot contents = new DesktopSnapshot(DesktopSnapshot.WARM, true);
         contents.add(new DesktopSnapshot.Spot("synthetic.test/Mock", 1, 2, 3));

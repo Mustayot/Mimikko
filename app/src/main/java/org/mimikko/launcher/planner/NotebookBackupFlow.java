@@ -16,6 +16,7 @@ import com.android.launcher3.R;
 import java.io.File;
 import java.io.IOException;
 import java.text.DateFormat;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -44,9 +45,13 @@ final class NotebookBackupFlow {
 
         synchronized void retire() { retired = true; }
 
-        synchronized void publish(NotebookBackupFiles.Publish mutation) throws IOException {
+        synchronized void check() throws IOException {
             if (retired) throw new IOException("Notes backup owner retired");
             cancel.throwIfCanceled();
+        }
+
+        synchronized void publish(NotebookBackupFiles.Publish mutation) throws IOException {
+            check();
             mutation.run();
         }
     }
@@ -63,6 +68,7 @@ final class NotebookBackupFlow {
     private AlertDialog dialog;
     private Work work;
     private int pending;
+    private Planner.NotesExport outputOffer;
     private boolean closed;
 
     NotebookBackupFlow(Activity activity, LinearLayout view, Planner planner, boolean interrupted) {
@@ -124,7 +130,8 @@ final class NotebookBackupFlow {
                         R.string.notes_backup_save_here, () ->
                                 performOwned(ticket -> planner.commitNotesBackup(offer, files, ticket::publish),
                                         savedCopy -> refresh(R.string.notes_backup_saved),
-                                        R.string.notes_backup_write_failed)),
+                                        R.string.notes_backup_write_failed),
+                        () -> openOutputDocument(offer)),
                 R.string.notes_backup_bad);
     }
 
@@ -215,6 +222,65 @@ final class NotebookBackupFlow {
         }
     }
 
+    private void openOutputDocument(Planner.NotesExport offer) {
+        if (!ready()) return;
+        int code = NEXT.getAndIncrement();
+        if (code < 0x5100 || code >= 0x6100) {
+            status.setText(R.string.tool_unavailable);
+            return;
+        }
+        try {
+            Intent request = NotebookBackupOutput.picker(activity);
+            if (request == null) {
+                status.setText(R.string.tool_unavailable);
+                return;
+            }
+            pending = code;
+            outputOffer = offer;
+            controls();
+            activity.startActivityForResult(request, code);
+        } catch (RuntimeException unavailable) {
+            pending = 0;
+            outputOffer = null;
+            status.setText(R.string.tool_unavailable);
+            controls();
+        }
+    }
+
+    boolean outputResult(int request, int result, Intent receipt) {
+        if (outputOffer == null || pending != request) return false;
+        Planner.NotesExport offer = outputOffer;
+        outputOffer = null;
+        pending = 0;
+        if (!owns()) return true;
+        controls();
+        if (result != Activity.RESULT_OK) return true;
+        final Uri destination;
+        try {
+            destination = NotebookBackupOutput.selected(activity, receipt);
+        } catch (RuntimeException invalid) {
+            status.setText(R.string.notes_backup_output_invalid);
+            return true;
+        }
+        if (destination == null) {
+            status.setText(R.string.notes_backup_output_invalid);
+            return true;
+        }
+        performOwned(ticket -> {
+            planner.admitNotesDocument(offer, ticket::check);
+            byte[] bytes = offer.archive.encode();
+            try {
+                NotebookBackupOutput.write(activity.getContentResolver(), destination, bytes, ticket.cancel,
+                        () -> planner.admitNotesDocument(offer, ticket::check));
+            } finally {
+                Arrays.fill(bytes, (byte) 0);
+            }
+            return null;
+        }, savedFile -> status.setText(R.string.notes_backup_output_saved),
+                R.string.notes_backup_output_failed);
+        return true;
+    }
+
     void result(int request, int result, Intent receipt) {
         if (!owns() || pending == 0 || request != pending) return;
         pending = 0;
@@ -255,10 +321,16 @@ final class NotebookBackupFlow {
     }
 
     private void confirm(int title, String message, int positive, Runnable action) {
+        confirm(title, message, positive, action, null);
+    }
+
+    private void confirm(int title, String message, int positive, Runnable action, Runnable document) {
         if (!ready()) return;
-        AlertDialog choice = new AlertDialog.Builder(activity).setTitle(title).setMessage(message)
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle(title).setMessage(message)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(positive, null).create();
+                .setPositiveButton(positive, null);
+        if (document != null) builder.setNeutralButton(R.string.notes_backup_save_file, null);
+        AlertDialog choice = builder.create();
         dialog = choice;
         controls();
         try {
@@ -270,19 +342,34 @@ final class NotebookBackupFlow {
                 }
             });
             choice.show();
-            choice.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                if (!owns() || dialog != choice || !choice.isShowing()) return;
-                dialog = null;
-                choice.dismiss();
-                controls();
-                action.run();
-            });
+            choice.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v ->
+                    choose(choice, action, document != null));
+            if (document != null) {
+                choice.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v ->
+                        choose(choice, document, true));
+                // Retire inline. A posted action must not win after Cancel but before dismissal.
+                choice.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v ->
+                        choose(choice, null, true));
+            }
         } catch (RuntimeException unavailable) {
             dialog = null;
             choice.dismiss();
             status.setText(R.string.tool_unavailable);
             controls();
         }
+    }
+
+    private void choose(AlertDialog choice, Runnable action, boolean requireFocus) {
+        if (!owns() || dialog != choice || !choice.isShowing()) return;
+        if (requireFocus) {
+            if (choice.getWindow() == null) return;
+            android.view.View decor = choice.getWindow().getDecorView();
+            if (!decor.isAttachedToWindow() || !decor.hasWindowFocus()) return;
+        }
+        dialog = null;
+        choice.dismiss();
+        controls();
+        if (action != null) action.run();
     }
 
     private <T> void perform(Action<T> operation, Consumer<T> success, int failure) {
@@ -332,6 +419,7 @@ final class NotebookBackupFlow {
     void close() {
         closed = true;
         pending = 0;
+        outputOffer = null;
         if (dialog != null) dialog.dismiss();
         Work retired = work;
         work = null;

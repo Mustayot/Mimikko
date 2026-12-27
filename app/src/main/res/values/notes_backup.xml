@@ -4,7 +4,7 @@
     <string name="notes_backup_save">Save Notes backup</string>
     <string name="notes_backup_load">Open Notes backup</string>
     <string name="notes_backup_counts">Folders: %1$d · Memos: %2$d · Checklists: %3$d</string>
-    <string name="notes_backup_unencrypted">The unencrypted copy stays in app storage on this device. Uninstalling the app removes it unless you save a separate copy using a trusted app.</string>
+    <string name="notes_backup_unencrypted">This copy is unencrypted. Saving on this device keeps it in Mimikko until uninstall. Saving to a file lets you choose where to keep it.</string>
     <string name="notes_backup_save_here">Save on this device</string>
     <string name="notes_backup_folder">Restored Notes</string>
     <string name="notes_backup_bad">Unable to prepare this Notes backup. Check its format, folder depth, Notebook capacity or document access.</string>
@@ -30,4 +30,8 @@
     <string name="notes_backup_delete_confirm">Delete the saved copy %1$s? This will not remove any notes or independently saved copies.</string>
     <string name="notes_backup_deleted">Saved copy deleted.</string>
     <string name="notes_backup_list_failed">Could not update the saved Notes copies.</string>
+    <string name="notes_backup_save_file">Save to a file</string>
+    <string name="notes_backup_output_invalid">This destination does not grant permission to save a new Notes backup.</string>
+    <string name="notes_backup_output_saved">Notes backup saved to the selected file.</string>
+    <string name="notes_backup_output_failed">Could not save the Notes backup. An unfinished file may remain at the selected location.</string>
 </resources>

@@ -11,7 +11,8 @@ or authenticated Notes, or claim mixed-scope transactional restore.
   control starts disabled and unchecked in [Restore `bb`](../../archived/decoded/res/layout/bb.xml).
 - Tracked [NewBackupActivity](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/NewBackupActivity.java)
   validates the name and selected sections, offers `CREATE_DOCUMENT`
-  for an explicit destination, and sets bit 8 when Notes is checked.
+  for an explicit destination (see the [exact Android dispatch](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/NewBackupActivity.smali#L850-L872)),
+  and sets bit 8 when Notes is checked.
   [RestoreBackupActivity](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/RestoreBackupActivity.java)
   enables Notes when metadata includes bit 8, except v1 required both
   Home (bit 1) and Settings (bit 2). That format and its wider data
@@ -23,10 +24,28 @@ Open **Backup and restore → Notes backup and restore**. **Save Notes
 backup** snapshots the ordinary Notebook and shows folder/memo/checklist
 counts. **Save on this device** creates a separate, unencrypted copy in app
 storage excluded from Android automatic backup. Cancel writes nothing.
-A new private slot is reserved for every save; the app verifies the
-staged bytes before an atomic commit in that slot. No external destination,
-placeholder, or preexisting backup is opened for writing. A full shelf
-refuses a new copy and never evicts a saved one.
+A new private slot is reserved for every device save; the app verifies
+the staged bytes before an atomic commit in that slot. Device save opens
+no external destination or preexisting copy. A full shelf refuses a new
+copy and never evicts a saved one.
+
+**Save to a file** is a separate explicit choice in that same count-only,
+secure confirmation. It offers Android's system `CREATE_DOCUMENT` picker
+with an editable `Notes.mnb` suggestion and the same generic MIME type as
+Notes Share, not the original `.shed` type. Only the exact current visit and one
+matching write-granted external document can receive the already reviewed
+MNB1 copy. No URI, contents, success, or request is retained for replay after
+recreation; a new attempt requires another user choice. The document is
+unencrypted and outside Mimikko's private shelf. No provider receives
+backup data merely by opening the picker.
+
+The existing lock revision and owner are checked before preparing bytes
+and again before any bytes reach the selected file, even if opening the
+provider blocked while a lock or owner changed. Provider I/O holds no
+Notebook monitor. A file failure does not delete or automatically retry the
+user-selected destination. Android may leave an empty or unfinished document;
+the checksum still rejects a partial copy. No legacy format, mixed-scope
+archive, implicit destination, new permission or retained grant is added.
 
 Saved copies are still listed after reopening the app. **Review for restore**
 reads a saved copy; **Delete saved copy** requires confirmation and removes
@@ -62,11 +81,12 @@ and checklist layouts reflow; no raw SQLite database, settings, dates,
 alarm data, lock metadata, credentials or timestamps enter the format.
 The v8 to v9 migration adds only an alarm vibration flag, which is not
 part of the archive. The store accepts only v9 and holds no persistent
-provider grant. Existing Home/Settings documents and the Desktop backup shelf
-are unchanged. The original CREATE_DOCUMENT destination flow is not used
-for Notes; app-owned saves and read-only handoffs are an intentional
-provisional boundary, not official storage-picker parity. Typed archives can be untrusted; restore only files you
-know, using the visible count and destination confirmation.
+provider grant. Existing Home/Settings documents and the Desktop backup
+shelf are unchanged. Notes file output retains the maintained MNB1 format
+and requires the native write grant for that one device-selected document;
+it is not official storage-picker or archive parity. Typed archives can be
+untrusted; restore only files you know, using the visible count and
+destination confirmation.
 
 ## Verification boundary
 
@@ -80,6 +100,12 @@ checks equal-byte private saves, a bound without eviction, cold re-list,
 explicit exact-slot deletion and the separately cached chooser's read-only
 grant with host doubles. The [owner probe](../../tests/analysis/run-notebook-backup-owner-probe.py)
 checks import cancellation, result ownership, preview confirmation and no
-unfocused chooser launch. No external provider is written or recipient
-contacted during tests. Real Android Save/Open/Share, provider grants and
-paired official visuals remain **NOT_RUN**. Qualify only on synthetic records.
+unfocused chooser launch. The [file-output probe](../../tests/analysis/run-notebook-document-output-probe.py)
+exercises the exact system-picker request, write grant and URI admission,
+current result, Cancel-before-dismiss, late locks/retired visits/provider
+failures, and a synthetic write of the reviewed bytes. The import's
+read-only controls remain separate and unchanged. No actual external
+provider or recipient was contacted. The existing hosted fixture does not
+cover Notes document picking; real Android Save/Open/Share, provider grants
+and paired official visuals remain **NOT_RUN**. Qualify only on synthetic
+records.

@@ -169,7 +169,7 @@ public final class PlannerActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (notesBackup != null) {
-            notesBackup.result(request, result, data);
+            if (!notesBackup.outputResult(request, result, data)) notesBackup.result(request, result, data);
             return;
         }
         ScheduleEditor current = scheduleEditor;

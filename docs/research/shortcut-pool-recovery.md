@@ -96,6 +96,23 @@ trigger to those native Overview actions.
 
 [inferred, candidate] The existing New shortcut editor uses the pinned RecyclerView with four columns and logical start/end drag. Only visible exact targets can appear in the grid. Moves are a private preview; a single-pointer release can commit a changed order once after the current saved pins and visible exact targets are rechecked. An unavailable slot stays at its original position, without a label or icon. A cancel, multi-touch stream, detach, re-entry, backtrack or stale target cannot commit the old preview. A no-release idle is treated as cancellation rather than accepting every L3 idle transition. The editor sees additional pointers before dispatch can split them between the grid and its siblings. A retired v7 helper clears its selection before detach, and its old queued frames cannot see the new helper on a reattached grid. Move arrows remain available without a drag gesture; opening an editor tile does not launch its app. The read-only shortcut view, opening gesture, animation and local routing are unchanged.
 
+
+[provisional] The donor `onMove` adds or removes the virtual Add cell as the
+preview crosses the 16-cell limit. Two-cell shortcuts can create or remove
+an entire row gap. The maintained editor updates the Add tile in the same
+accepted move using the full saved slot order, including invisible pins.
+A 17-cell result is invalid and sends no adapter update. Add is not a drag
+target and cannot act during the preview or until the authoritative rebind.
+Cancel leaves the last notified preview inert until that rebind, avoiding
+an unreported change to the RecyclerView count. Only the existing changed
+single-pointer drop can save a new order.
+
+The [focused host probe](../../tests/ci/test_shortcut_drag_capacity.py) uses
+the actual drag, adapter count and selection code: 15→16→15 in one drag,
+16→15, 17-cell rejection, reserved invisible slots, retired targets and
+release versus cancellation. The prior source failed the first Add
+removal. Installed Android and paired official observations are NOT_RUN.
+
 [verified, host] Java unit and synthetic editor checks cover traversal, one-save release, committed reopen, canceled detach and rotation, unchanged placement of unavailable slots, exact component/profile changes and accessible arrow action. [unverified] Native physical and emulator touch, TalkBack, RTL, large type and paired 2.7.6 parity NOT_RUN. M46 replay does not exercise the shortcut editor. Old chrome, unavailable vendor art and multi-span catalog tiles remain outside this slice.
 
 ## New tile presentation

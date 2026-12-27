@@ -39,7 +39,11 @@ assert finish.index("draft = null;") < finish.index("pool.finish(offered)")
 close = editor.split("void close()", 1)[1].split("\n    }", 1)[0]
 assert close.index("draft.cancel()") < close.index("previous.dismiss()")
 assert close.index("picker = null;") < close.index("previous.dismiss()")
-assert "return rows.size() + (add == null ? 0 : 1);" in grid
+assert "return rows.size() + (showAdd ? 1 : 0);" in grid
+assert "showAdd = add != null && offer.hasAdd(rows);" in grid
+assert "current == rows.size() && showAdd && add != null" in grid
+assert "if (closed || awaitingRefresh || drag != null) return;" in grid
+assert "tiles.notifyItemInserted(rows.size());" in grid and "tiles.notifyItemRemoved(rows.size());" in grid
 assert "validPosition(to)" in grid and "position < rows.size()" in grid
 assert "result == ShortcutDraft.Result.SAVED) save(state);" in pool
 assert "this::openEditorSettings" in host and "previewRows(selected, prefs.showsLabels()" in host

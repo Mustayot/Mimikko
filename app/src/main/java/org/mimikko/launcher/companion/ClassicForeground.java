@@ -180,12 +180,13 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
 
     private boolean canChooseColor() {
         ClassicWardrobe.Binding binding = admittedBinding();
-        return binding != null && !binding.catalog.colors(binding.appearance()).isEmpty();
+        return binding != null && binding.catalog.colors(binding.appearance()).size() > 1;
     }
 
     private boolean canChooseOutfit() {
         ClassicWardrobe.Binding binding = admittedBinding();
-        return binding != null && binding.catalog.outfits.size() > 1;
+        // A selected outfit is inspectable even if Save has no different look to apply.
+        return binding != null && !binding.catalog.outfits.isEmpty();
     }
 
     private boolean canOpenChoice(ClassicWardrobeEntry.Owner origin) {

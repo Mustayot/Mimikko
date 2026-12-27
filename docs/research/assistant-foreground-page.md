@@ -114,8 +114,13 @@ lifetime and profile/Settings navigation with signature doubles, including both
 missing and stale projections. Android focus and installed paired 2.7.6 behavior
 remain **NOT_RUN**. No profile content is bundled or downloaded.
 
-With at least two qualified outfits in the exact current role and voice
-package, **Outfit** opens the same donor-ordered M127 grid as Home.
+The [L3 M122 presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java)
+makes Outfit actionable when the current appearance descriptor exists,
+even if only the selected outfit is available. In M128, **Outfit** now
+opens the donor-ordered M127 grid on a qualified, already admitted role
+with one or more outfits in the exact role and voice package. Inspecting
+the sole outfit and using Back or keeping it on Save never starts a
+model read, reload or selection write.
 The [L3 Outfit activity](../../reference/source/com/mimikko/servant/function/appearance/AppearanceListActivity.java)
 binds grid selection separately from the toolbar Save; its
 [presenter](../../reference/source/com/mimikko/servant/function/appearance/b.java)
@@ -155,15 +160,20 @@ completion, covered result, focused timeout, explicit retry and held-frame
 commit. Actual original outfits, installed focus/accessibility and paired
 official 2.7.6 are **NOT_RUN**.
 
-For the exact current outfit and voice package, **Outfit color** opens the
-same donor-backed Color sheet as Home. The focused sheet's explicit row
-stages its approved color, even if the row is already checked. Nothing
+The same M122 presenter makes Color read-only when there is only one
+color. On this M128 route it keeps the exact committed color label but
+opens no sheet until the current outfit and voice package have multiple
+qualified colors. Where the Color sheet is available, its explicit row
+can still stage the approved color already checked. Nothing
 writes until its own type-1 held frame commits; Back, a stale/covered
 request, failed preparation or store refusal keep the old selection. The
 role, outfit and voice package do not change. No automatic reaction,
-new colors or media are supplied. The existing native sheet and foreground
-host paths cover the scoped checks; installed pixels, accessibility and
-paired 2.7.6 remain **NOT_RUN**.
+new colors or media are supplied. The foreground probe reproduces both
+reversed single-look actions on the previous code, and tests inspection,
+unchanged Save, no single-color reload, and ordinary multi-color
+selection. This changes the dedicated M128 entry only; Home entry is
+unchanged. Installed pixels, accessibility and paired official 2.7.6
+remain **NOT_RUN**.
 
 ### Return to My Assistant or Assistant Settings after a cover
 

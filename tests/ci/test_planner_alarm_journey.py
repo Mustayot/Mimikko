@@ -68,6 +68,7 @@ DOUBLES = {
             public static final int VISIBLE = 0, GONE = 8;
             private int visibility;
             private boolean enabled = true;
+            public boolean attached = true, focused = true;
             private java.util.function.Consumer<View> click;
             protected final java.util.Map<Integer,View> children = new java.util.HashMap<>();
             public <T extends View> T findViewById(int id) {
@@ -77,6 +78,10 @@ DOUBLES = {
             }
             public void setVisibility(int value) { visibility = value; }
             public void setEnabled(boolean value) { enabled = value; }
+            public boolean isEnabled() { return enabled; }
+            public boolean isAttachedToWindow() { return attached; }
+            public boolean hasWindowFocus() { return focused; }
+            public boolean isShown() { return visibility == VISIBLE; }
             public void setOnClickListener(java.util.function.Consumer<View> callback) { click = callback; }
             public void tap() { if (enabled && visibility == VISIBLE && click != null) click.accept(this); }
         }""",
@@ -114,12 +119,12 @@ DOUBLES = {
     "android/widget/Toast.java": """package android.widget;
         public class Toast {
             public static final int LENGTH_LONG = 1, LENGTH_SHORT = 0;
-            public static int last;
+            public static int last, shown;
             public static Toast makeText(android.content.Context owner, int label, int length) {
                 last = label;
                 return new Toast();
             }
-            public void show() {}
+            public void show() { shown++; }
         }""",
     "android/os/Looper.java": """package android.os;
         public class Looper { public static Looper getMainLooper() { return new Looper(); } }""",
@@ -144,10 +149,12 @@ DOUBLES = {
     "android/app/Activity.java": """package android.app;
         public class Activity extends android.content.Context {
             private boolean finishing;
+            public boolean focused = true, destroyed;
             public android.view.LayoutInflater getLayoutInflater() {return new android.view.LayoutInflater();}
             public android.content.res.Resources getResources() {return new android.content.res.Resources();}
             public boolean isFinishing() {return finishing;}
-            public boolean isDestroyed() {return false;}
+            public boolean isDestroyed() {return destroyed;}
+            public boolean hasWindowFocus() {return focused;}
             public void finish() {finishing = true;}
         }""",
     "android/app/Application.java": """package android.app;

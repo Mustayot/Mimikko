@@ -62,9 +62,16 @@ final class AlarmScreen {
         clock = surface.findViewById(R.id.alarm_alert_clock);
         snooze = surface.findViewById(R.id.alarm_alert_snooze);
         clear = surface.findViewById(R.id.alarm_alert_clear);
-        snooze.setOnClickListener(v -> submit(AlarmAction.SNOOZE));
-        clear.setOnClickListener(v -> submit(AlarmAction.CLEAR));
-        surface.findViewById(R.id.alarm_alert_back).setOnClickListener(v -> owner.finish());
+        snooze.setOnClickListener(v -> {
+            if (ownsControl(v, snooze)) submit(AlarmAction.SNOOZE);
+        });
+        clear.setOnClickListener(v -> {
+            if (ownsControl(v, clear)) submit(AlarmAction.CLEAR);
+        });
+        View back = surface.findViewById(R.id.alarm_alert_back);
+        back.setOnClickListener(v -> {
+            if (ownsControl(v, back)) owner.finish();
+        });
         host.addView(surface);
         showStatus(R.string.alarm_alert_checking);
     }
@@ -72,12 +79,7 @@ final class AlarmScreen {
     void resume() {
         if (owner.isFinishing() || owner.isDestroyed()) return;
         visible = true;
-        if (pendingCompletion != null) {
-            Runnable completion = pendingCompletion;
-            pendingCompletion = null;
-            completion.run();
-            return;
-        }
+        if (presentPendingCompletion()) return;
         if (!resolved && !busy) showStatus(R.string.alarm_alert_checking);
         refresh();
     }
@@ -130,10 +132,20 @@ final class AlarmScreen {
         if (!focused) {
             cancelUnanswered();
             stopSignals();
-        } else {
+        } else if (!presentPendingCompletion()) {
             offerSignal();
             armUnanswered();
         }
+    }
+
+    private boolean ownsWindow() {
+        // Focus may already be gone when Android delivers a queued click or result.
+        return visible && owner.hasWindowFocus() && !owner.isFinishing() && !owner.isDestroyed();
+    }
+
+    private boolean ownsControl(View source, View control) {
+        return source == control && ownsWindow() && source.isAttachedToWindow()
+                && source.isShown() && source.isEnabled() && source.hasWindowFocus();
     }
 
     private void cancelUnanswered() {
@@ -142,14 +154,13 @@ final class AlarmScreen {
     }
 
     private void armUnanswered() {
-        if (!delivered || unanswered != null || attemptedDelay || !windowFocused || !visible
-                || busy || resolved || entry == null || owner.isFinishing() || owner.isDestroyed()) return;
+        if (!delivered || unanswered != null || attemptedDelay || !windowFocused || !ownsWindow()
+                || busy || resolved || entry == null) return;
         unanswered = new Runnable() {
             @Override public void run() {
                 if (this != unanswered) return;
                 unanswered = null;
-                if (!visible || !windowFocused || busy || resolved || entry == null
-                        || owner.isFinishing() || owner.isDestroyed()) return;
+                if (!windowFocused || !ownsWindow() || busy || resolved || entry == null) return;
                 attemptedDelay = true;
                 // act() compares the immutable occurrence inside the journal, even if it changed meanwhile.
                 submit(AlarmAction.SNOOZE);
@@ -229,7 +240,7 @@ final class AlarmScreen {
     }
 
     private void submit(AlarmAction action) {
-        if (!visible || entry == null || busy || resolved) return;
+        if (!ownsWindow() || entry == null || busy || resolved) return;
         cancelUnanswered();
         busy = true;
         stopSignals();
@@ -248,15 +259,24 @@ final class AlarmScreen {
     }
 
     private void complete(Planner.ActionResult result) {
-        busy = false;
         if (owner.isFinishing() || owner.isDestroyed()) return;
-        // Hold presentation only on this live screen. A recreated owner inspects the
-        // journal independently and never restores an action or its transient outcome.
-        if (!visible) {
-            pendingCompletion = () -> showCompletion(result);
-            return;
+        // Keep the transaction result on this screen through cover or pause. Keep
+        // refresh, signals and further commands disabled until that result is shown.
+        pendingCompletion = () -> {
+            busy = false;
+            showCompletion(result);
+        };
+        presentPendingCompletion();
+    }
+
+    private boolean presentPendingCompletion() {
+        Runnable completion = pendingCompletion;
+        if (completion == null) return false;
+        if (ownsWindow()) {
+            pendingCompletion = null;
+            completion.run();
         }
-        showCompletion(result);
+        return true;
     }
 
     private void showCompletion(Planner.ActionResult result) {

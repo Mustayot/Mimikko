@@ -140,6 +140,11 @@ public final class PlannerAlarmProbe {
             }
         }
 
+        void focus(boolean on) {
+            activity.focused = on;
+            screen.focusChanged(on);
+        }
+
         void tap(int id) { host.findViewById(id).tap(); }
         TextView label(int id) { return host.findViewById(id); }
         String text(int id) { return label(id).text; }
@@ -151,7 +156,7 @@ public final class PlannerAlarmProbe {
         Intent roster = PlannerActivity.alertIntent(new Application(), row);
         for (Intent origin : new Intent[]{roster, notice}) {
             Stage stage = new Stage(row, PlannerActivity.fromDelivery(origin));
-            stage.screen.resume(); stage.screen.focusChanged(true); stage.drain();
+            stage.screen.resume(); stage.focus(true); stage.drain();
             Handler.advance(119999);
             check(stage.work.isEmpty(), "early delay");
             stage.screen.refresh(); stage.drain(); // same visible row, must not postpone the deadline
@@ -160,23 +165,127 @@ public final class PlannerAlarmProbe {
                     "unanswered notification must delay, roster inspection must not");
         }
         Stage s = new Stage(row, true);
-        s.screen.resume(); s.screen.focusChanged(true); s.drain();
-        Handler.advance(90000); s.screen.focusChanged(false); Handler.advance(50000);
+        s.screen.resume(); s.focus(true); s.drain();
+        Handler.advance(90000); s.focus(false); Handler.advance(50000);
         check(s.work.isEmpty(), "unfocused view scheduled a snooze");
-        s.screen.focusChanged(true); Handler.advance(119999);
+        s.focus(true); Handler.advance(119999);
         check(s.work.isEmpty(), "resumed timer included background time");
         s.tap(R.id.alarm_alert_clear); Handler.advance(1); s.drain();
         check(s.planner.rows.get(0).snoozeUntil == 0, "manual clear raced unanswered delay");
         Stage stale = new Stage(row, true);
-        stale.screen.resume(); stale.screen.focusChanged(true); stale.drain();
+        stale.screen.resume(); stale.focus(true); stale.drain();
         Reminder replaced = alert(15, 2, false);
         stale.planner.rows.set(0, replaced);
         Handler.advance(120000); stale.drain();
         check(stale.planner.rows.get(0) == replaced, "stale timeout changed replacement occurrence");
         Stage back = new Stage(row, true);
-        back.screen.resume(); back.screen.focusChanged(true); back.drain();
+        back.screen.resume(); back.focus(true); back.drain();
         back.tap(R.id.alarm_alert_back); Handler.advance(120000);
         check(back.work.isEmpty(), "Back scheduled snooze");
+    }
+
+    private static void exactWindowActions() {
+        Reminder item = alert(62, 8, true);
+        int coveredRequests = 0;
+        for (int action : new int[]{R.id.alarm_alert_clear, R.id.alarm_alert_snooze}) {
+            Stage covered = new Stage(item);
+            covered.screen.resume(); covered.focus(true); covered.drain();
+            // The actual window already lost focus; its callback and a click are queued.
+            covered.activity.focused = false;
+            covered.tap(action);
+            coveredRequests += covered.work.size();
+        }
+        Stage back = new Stage(item);
+        back.screen.resume(); back.focus(true); back.drain();
+        back.focus(false);
+        back.tap(R.id.alarm_alert_back);
+
+        Stage completed = new Stage(item);
+        completed.screen.resume(); completed.focus(true); completed.drain();
+        int priorToasts = Toast.shown;
+        completed.tap(R.id.alarm_alert_snooze);
+        completed.focus(false);
+        completed.drain();
+        check(coveredRequests == 0 && !back.activity.isFinishing()
+                && !completed.activity.isFinishing() && priorToasts == Toast.shown,
+                "covered M222 acted: queued=" + coveredRequests + ", Back=" + back.activity.isFinishing()
+                        + ", completion=" + completed.activity.isFinishing() + ", toasts=" + (Toast.shown - priorToasts));
+        check(completed.planner.writes == 1 && completed.work.isEmpty(),
+                "the accepted focused action did not commit once while covered");
+        completed.screen.refresh();
+        check(completed.work.isEmpty(), "covered accepted result allowed an extra load");
+        completed.focus(true);
+        check(completed.activity.isFinishing() && Toast.shown == priorToasts + 1,
+                "focus-only return lost the exact Snooze result");
+        completed.focus(true);
+        completed.screen.resume();
+        check(completed.planner.writes == 1 && Toast.shown == priorToasts + 1,
+                "a second focus/resume repeated the result");
+
+        Stage detached = new Stage(item);
+        detached.screen.resume(); detached.focus(true); detached.drain();
+        detached.label(R.id.alarm_alert_clear).attached = false;
+        detached.tap(R.id.alarm_alert_clear);
+        detached.label(R.id.alarm_alert_snooze).focused = false;
+        detached.tap(R.id.alarm_alert_snooze);
+        check(detached.work.isEmpty() && detached.planner.rows.get(0).alertOpen,
+                "retired button or foreign window mutated an active occurrence");
+
+        Stage missingFocus = new Stage(item, true);
+        missingFocus.screen.resume(); missingFocus.focus(true); missingFocus.drain();
+        missingFocus.activity.focused = false;
+        Handler.advance(120000);
+        check(missingFocus.work.isEmpty(), "an unanswered timer won before the lost-focus callback");
+        missingFocus.focus(false);
+        missingFocus.focus(true);
+        Handler.advance(119999);
+        check(missingFocus.work.isEmpty(), "unfocused time counted towards a new unanswered delay");
+        Handler.advance(1); missingFocus.drain();
+        check(missingFocus.planner.writes == 1,
+                "a lost-focus timeout consumed the next uninterrupted foreground interval");
+
+        for (boolean focusBeforeResume : new boolean[]{false, true}) {
+            Stage paused = new Stage(item);
+            paused.screen.resume(); paused.focus(true); paused.drain();
+            paused.tap(R.id.alarm_alert_clear);
+            paused.focus(false);
+            paused.screen.pause();
+            paused.drain();
+            if (focusBeforeResume) paused.focus(true);
+            else paused.screen.resume();
+            check(!paused.activity.isFinishing() && paused.work.isEmpty() && paused.planner.clears == 1,
+                    "one half of the return displayed or reloaded an accepted Clear");
+            if (focusBeforeResume) paused.screen.resume();
+            else paused.focus(true);
+            check(paused.activity.isFinishing() && paused.work.isEmpty() && paused.planner.clears == 1,
+                    "both halves of the return did not render the already-committed Clear exactly once");
+        }
+
+        Stage retired = new Stage(item);
+        retired.screen.resume(); retired.focus(true); retired.drain();
+        int beforeRetirement = Toast.shown;
+        retired.tap(R.id.alarm_alert_snooze);
+        retired.activity.destroyed = true;
+        retired.drain();
+        retired.focus(true);
+        retired.screen.resume();
+        check(retired.planner.writes == 1 && !retired.activity.isFinishing()
+                && Toast.shown == beforeRetirement && retired.work.isEmpty(),
+                "a destroyed screen published, repeated or lost its already-accepted command");
+
+        Stage denied = new Stage(item);
+        denied.planner.deny = true;
+        denied.screen.resume(); denied.focus(true); denied.drain();
+        denied.tap(R.id.alarm_alert_snooze);
+        denied.focus(false);
+        denied.drain();
+        check(denied.planner.writes == 1
+                && !("" + R.string.alarm_alert_blocked).equals(denied.text(R.id.alarm_alert_status)),
+                "blocked Snooze presented under another window");
+        denied.focus(true);
+        check(!denied.activity.isFinishing() && denied.planner.writes == 1
+                && ("" + R.string.alarm_alert_blocked).equals(denied.text(R.id.alarm_alert_status)),
+                "current alert lost its saved-but-blocked snooze outcome");
     }
 
     private static void notices() {
@@ -382,7 +491,7 @@ public final class PlannerAlarmProbe {
         stage.screen.resume();
         stage.drain();
         check(AlarmTonePlayback.prepared == null, "unfocused alert requested a sound");
-        stage.screen.focusChanged(true);
+        stage.focus(true);
         check(AlarmTonePlayback.prepared != null, "focused exact alert did not request its sound");
         AlarmTonePlayback.ready();
         check(AlarmTonePlayback.starts == 1 && AlarmTonePlayback.playing, "focused exact alert could not start");
@@ -390,7 +499,7 @@ public final class PlannerAlarmProbe {
         check(!AlarmTonePlayback.playing, "paused alert retained its sound");
         Stage lost = new Stage(item);
         lost.planner.setting = AlarmTone.restore(1, null, "test.package");
-        lost.screen.focusChanged(true);
+        lost.focus(true);
         lost.screen.resume();
         lost.drain();
         check(AlarmTonePlayback.prepared != null, "owned sound was not staged");
@@ -407,14 +516,14 @@ public final class PlannerAlarmProbe {
         first.screen.resume();
         first.drain();
         check(first.activity.vibrator.starts == 0, "background vibration");
-        first.screen.focusChanged(true);
+        first.focus(true);
         check(first.activity.vibrator.starts == 1, "focused vibrate-only alert did not start");
         check(AlarmTonePlayback.prepared == null, "vibration requested an audio player");
         first.screen.refresh();
         first.drain();
         check(first.activity.vibrator.starts == 1, "duplicate waveform");
-        first.screen.focusChanged(false);
-        first.screen.focusChanged(true);
+        first.focus(false);
+        first.focus(true);
         check(first.activity.vibrator.cancels == 1 && first.activity.vibrator.starts == 1,
                 "focus change replay");
         first.screen.pause();
@@ -423,7 +532,7 @@ public final class PlannerAlarmProbe {
             Stage next = new Stage(row);
             next.planner.setting = AlarmTone.restore(1, null, "test.package").withVibration(true);
             next.screen.resume();
-            next.screen.focusChanged(true);
+            next.focus(true);
             next.drain();
             AlarmTonePlayback.ready();
             check(next.activity.vibrator.starts == 1 && AlarmTonePlayback.playing, "combined signal");
@@ -436,7 +545,7 @@ public final class PlannerAlarmProbe {
         rejected.activity.vibrator.reject = true;
         rejected.planner.setting = first.planner.setting;
         rejected.screen.resume();
-        rejected.screen.focusChanged(true);
+        rejected.focus(true);
         rejected.drain();
         rejected.tap(R.id.alarm_alert_clear);
         check(rejected.activity.vibrator.starts == 0 && rejected.work.size() == 1,
@@ -481,6 +590,7 @@ public final class PlannerAlarmProbe {
     }
 
     public static void main(String[] args) {
+        exactWindowActions();
         notices();
         unansweredDelivery();
         clearAndBack();

@@ -56,6 +56,32 @@ voice, body and lip. At night a tap requests `awake`; idle uses the recovered
 20-second sleep interval. A replaced order cannot reenter through a late idle
 callback or queued voice.
 
+## An idle miss leaves an admitted pose running
+
+**PROVISIONAL #11 / C1–C9, same live window.** L3
+[ServantControllerService.afE and setupOrder](../../archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali#L534)
+requests idle after the catalogue order's deadline. The
+[empty-candidate filter](../../archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali#L1456)
+prevents an unavailable idle from reaching the
+[model's body and lip queues](../../archived/decoded/smali/com/mimikko/live2d/view/a.smali#L481).
+The catalogue time controls order arbitration, while the
+[MTN queue](../../reference/source/jp/live2d/motion/d.java) owns clip time
+and fades. These can be different; an idle miss is not a rest command.
+
+A still-visible qualified role now lets its admitted motion and mouth
+curves finish naturally when the eligible idle row is absent or refused.
+It starts no substitute, reroll, retry or audio. A genuine new action
+still uses the existing queues; pause, renderer failure, cover and
+retirement still use their existing ownership rules. No clip binding,
+deadline, switch, default provider or texture replacement is changed.
+
+The [host test](test_motion_enqueue.py) drives the real performer and
+recovered queues with synthetic 10fps body/lip clips and a short catalogue
+order. At the daytime-to-nighttime transition, the previous code froze
+the last tap sample on a missing sleeping row. The controls also include
+an inadmissible row and an accepted sleeping motion. No original media,
+installed Android output or official 2.7.6 comparison is established.
+
 ## Surface recreation
 
 **PROVISIONAL #11, P2 → C1–C9.** In L3 [Live2dModel.c and eS](../../reference/source/def/Live2dModel.java),

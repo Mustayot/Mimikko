@@ -2,9 +2,9 @@ package org.mimikko.launcher.companion;
 
 import java.time.LocalTime;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -82,7 +82,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
         default void omitBody() {}
         default void useDrawOrders() {}
         default boolean queueOrder(ClassicSession.Order order, long start,
-                Consumer<BooleanSupplier> drawn) { return false; }
+                BiConsumer<BooleanSupplier, Long> drawn) { return false; }
     }
 
     enum VoiceSource { REGULAR, TOUCH, SHAKE, BATTERY, NETWORK, APP_LAUNCH }
@@ -118,7 +118,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
     // leave an older recording playing on this same window until its own end.
     private Speech continuingVoice;
     private Runnable continuingEnd;
-    private long nextOrder, heardOrder, pendingDrawOrder;
+    private long nextOrder, heardOrder, pendingDrawOrder, pendingIdleOrder;
     private final long[] voicePolicy = new long[VoiceSource.values().length];
 
     ClassicPerformer(ClassicActions actions, ClassicActionTiming timing, ClassicSession.Timer clock,
@@ -314,17 +314,27 @@ final class ClassicPerformer implements ClassicSession.Backend {
         // Give only an audible app launch its existing pre-cover speech opportunity.
         // A silent launch affects continuing speech only after its own successful draw.
         boolean immediate = source == VoiceSource.APP_LAUNCH && speech != null;
-        if (!surface.queueOrder(order, start, live -> {
-            if (!immediate) heard(number, owner, live, speech, policy, allowed);
+        if (!surface.queueOrder(order, start, (live, swappedAt) -> {
+            if (immediate) return;
+            // A successful old window can deliver after EGL replacement on this
+            // same presentation. That proves consumption, not a new audio lease.
+            if (presentation == owner && pendingIdleOrder == number) {
+                pendingIdleOrder = 0;
+                session.orderPresented(swappedAt, order.duration);
+            }
+            heard(number, owner, live, speech, policy, allowed);
         })) {
+            pendingIdleOrder = 0;
             ClassicSession.Backend.super.dispatch(order, audible, start);
             return;
         }
-        pendingDrawOrder = immediate ? 0 : number;
+        pendingIdleOrder = pendingDrawOrder = immediate ? 0 : number;
         cancelIdle();
         idleDue = false;
         if (immediate) heard(number, owner, owner.lease(), speech, policy, allowed);
     }
+
+    @Override public boolean awaitsOrderFrame() { return pendingIdleOrder != 0; }
 
     private void heard(long number, Presentation owner, BooleanSupplier window,
             Speech speech, int policy, long allowed) {
@@ -486,7 +496,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
 
     @Override public void pause() {
         presentation = null;
-        pendingDrawOrder = 0;
+        pendingIdleOrder = pendingDrawOrder = 0;
         idleDue = false;
         currentVoice = null;
         clearContinuingVoice();
@@ -497,7 +507,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
 
     @Override public void release() {
         presentation = null;
-        pendingDrawOrder = 0;
+        pendingIdleOrder = pendingDrawOrder = 0;
         idleDue = false;
         currentVoice = null;
         clearContinuingVoice();

@@ -23,6 +23,7 @@ import com.android.launcher3.R;
 import org.mimikko.launcher.companion.ClassicPositionInput.LookPoint;
 
 import java.nio.ByteBuffer;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -335,9 +336,9 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     @Override public void useDrawOrders() { drawOrders = true; }
 
     @Override public boolean queueOrder(ClassicSession.Order order, long start,
-            Consumer<BooleanSupplier> spoken) {
+            BiConsumer<BooleanSupplier, Long> effect) {
         if (!drawOrders) return false;
-        motion.queueOrder(order, start, spoken);
+        motion.queueOrder(order, start, effect);
         return true;
     }
 
@@ -740,7 +741,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             ClassicMotionState.DrawOrder order = drawnOrder;
             drawnOrder = null;
             if (order != null && motion.swapped(order, live)) {
-                drawnEffect = () -> order.spoken.accept(live);
+                long swappedAt = SystemClock.elapsedRealtime();
+                drawnEffect = () -> order.effect.accept(live, swappedAt);
             }
         }
 

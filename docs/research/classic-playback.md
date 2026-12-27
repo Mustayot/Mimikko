@@ -196,6 +196,39 @@ A forced launch before B draws still leaves no B sound or mouth.
 Inputs and parameters are synthetic. Actual installed Android rendering,
 audible output, latency and paired official 2.7.6 remain **NOT_RUN**.
 
+## An ordinary reaction gets its frame before automatic idle
+
+**PROVISIONAL C1–C9 / #11.** The original
+[manager draw](../../archived/decoded/smali/com/mimikko/live2d/view/a.smali#L774)
+consumes the pending order before its
+[dispatch](../../archived/decoded/smali/com/mimikko/live2d/view/a.smali#L481)
+forwards the duration. The
+[controller's cM](../../archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali#L2559)
+then schedules idle after that duration plus 10 ms. Enqueuing an order
+on a control thread is not the same as consuming it on a frame.
+
+The maintained qualified Home/M128 draw path now starts the ordinary
+automatic idle timer from the order's first successful unmasked swap.
+Previously a delayed graphics worker could let the enqueue-based timer
+replace a tap with idle before the tap's first frame. The elapsed
+admission cutoff, body/lip/audio timestamps, same-window voice policy
+and independently voiced app-launch timing are unchanged. A later
+qualifying order still wins before draw. A failed swap supplies no
+receipt, and a retired visit or an older action cannot schedule for its
+successor. A successful receipt delivered after EGL replacement on the
+same presentation still proves consumption, but grants no older audio
+window. The swap boundary and the elapsed admission cutoff are local
+safety adaptations, not measured original service or device timing.
+
+The [staged regression](../../experiments/classic-runtime/test_motion_enqueue.py)
+runs the production owner/session, draw and repaired Cubism queues with
+synthetic tracks. In the same delayed-frame scenario, the first coat
+parameter is now the tap's 0.9 instead of idle's 0.4, with body 0.22
+and mouth 0.30. Two-thread controls verify the exact idle deadline,
+delayed UI delivery, valid EGL replacement, failed swap and retry,
+newer equal-priority taps, pause and retirement. No original media,
+installed behavior or paired official 2.7.6 was run.
+
 ## Silent actions during an audible line
 
 **PROVISIONAL #11 / C4–C8.** The [L3 role manager](../../reference/source/com/mimikko/live2d/view/a.java#L198-L212)

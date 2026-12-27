@@ -287,7 +287,7 @@ index 3ee6e51..859aeb7 100644
 @@ -86,0 +87 @@ public abstract class BaseRecyclerView extends RecyclerView
 +        if (!mScrollbar.isShown()) return false;
 diff --git a/src/com/android/launcher3/BubbleTextView.java b/src/com/android/launcher3/BubbleTextView.java
-index ac842f9..9549463 100644
+index ac842f92..32d737d6 100644
 --- a/src/com/android/launcher3/BubbleTextView.java
 +++ b/src/com/android/launcher3/BubbleTextView.java
 @@ -83 +83,8 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
@@ -313,7 +313,12 @@ index ac842f9..9549463 100644
 +        Paint.FontMetrics initialFont = getPaint().getFontMetrics();
 +        mDesktopFontHeight = mDesktopBaseLabel > 0
 +                ? (initialFont.bottom - initialFont.top) / mDesktopBaseLabel : 1f;
-@@ -418,0 +434,19 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
+@@ -308,0 +324,4 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
++        if (result && event.getActionMasked() == MotionEvent.ACTION_DOWN
++                && mLauncher != null && !mDrawerDisplay && getTag() instanceof ShortcutInfo) {
++            mLauncher.getHomeMenuTouch().appIconDown(this, event);
++        }
+@@ -418,0 +438,19 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
 +        DesktopIconSizing desktop = isDesktopSizingTarget()
 +                ? mLauncher.desktopIconSizing() : DesktopIconSizing.NORMAL;
 +        boolean fitDesktop = !desktop.equals(DesktopIconSizing.NORMAL)
@@ -333,13 +338,13 @@ index ac842f9..9549463 100644
 +            setDesktopMetrics(mDefaultIconSize, mDesktopBaseLabel, mDesktopBasePadding);
 +            mDesktopSizeApplied = false;
 +        }
-@@ -424,2 +458,3 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
+@@ -424,2 +462,3 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
 -            setPadding(getPaddingLeft(), (height - cellHeightPx) / 2, getPaddingRight(),
 -                    getPaddingBottom());
 +            int top = fitDesktop ? Math.max(0, (height - getPaddingBottom() - cellHeightPx) / 2)
 +                    : (height - cellHeightPx) / 2;
 +            setPadding(getPaddingLeft(), top, getPaddingRight(), getPaddingBottom());
-@@ -429,0 +465,100 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
+@@ -429,0 +469,100 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
 +    @Override public boolean performClick() {
 +        DrawerBatchAdd batch = activeDrawerBatch();
 +        if (batch == null) return super.performClick();

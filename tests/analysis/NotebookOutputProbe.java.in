@@ -1,0 +1,441 @@
+package org.mimikko.launcher.planner;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.io.IOException;
+import java.net.URI;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Consumer;
+
+final class NotebookOutputProbe {
+    static int checks;
+    static void check(boolean condition) {
+        checks++;
+        if (!condition) throw new AssertionError("Notes output case " + checks);
+    }
+
+    static class PackageManager {
+        static final int MATCH_DEFAULT_ONLY = 1, MATCH_SYSTEM_ONLY = 2;
+        ResolveInfo answer = new ResolveInfo();
+        ResolveInfo resolveActivity(Intent request, int flags) {
+            check(flags == (MATCH_DEFAULT_ONLY | MATCH_SYSTEM_ONLY));
+            return answer;
+        }
+    }
+    static class ResolveInfo { ActivityInfo activityInfo = new ActivityInfo(); }
+    static class ActivityInfo {
+        boolean exported = true, enabled = true;
+        ApplicationInfo applicationInfo = new ApplicationInfo();
+        String packageName = "com.android.documentsui", name = "FilesActivity";
+    }
+    static class ApplicationInfo {
+        static final int FLAG_SYSTEM=1, FLAG_UPDATED_SYSTEM_APP=2;
+        int flags = FLAG_SYSTEM;
+    }
+    static final class Activity {
+        static final int RESULT_OK = -1;
+        final PackageManager packages = new PackageManager();
+        final ContentResolver resolver = new ContentResolver();
+        Intent launched;
+        int request;
+        boolean launchFails, focused = true, queueUi;
+        final Window window = new Window();
+        Window getWindow() { return window; }
+        final ArrayDeque<Runnable> posts = new ArrayDeque<>();
+        boolean hasWindowFocus() { return focused; }
+        void runOnUiThread(Runnable action) { if (queueUi) posts.add(action); else action.run(); }
+        void deliverUi() { while (!posts.isEmpty()) posts.remove().run(); }
+        PackageManager getPackageManager() { return packages; }
+        ContentResolver getContentResolver() { return resolver; }
+        String getPackageName() { return "org.mimikko.fixture"; }
+        void startActivityForResult(Intent intent, int code) {
+            if (launchFails) throw new IllegalStateException();
+            launched = intent;
+            request = code;
+        }
+    }
+    static class Uri {
+        final URI value;
+        Uri(String raw) { value = URI.create(raw); }
+        String getScheme() { return value.getScheme(); }
+        String getEncodedAuthority() { return value.getRawAuthority(); }
+        String getEncodedQuery() { return value.getRawQuery(); }
+        String getEncodedFragment() { return value.getRawFragment(); }
+        List<String> getPathSegments() {
+            ArrayList<String> parts = new ArrayList<>();
+            for (String part : value.getPath().split("/")) if (!part.isEmpty()) parts.add(part);
+            return parts;
+        }
+        @Override public String toString() { return value.toString(); }
+        @Override public boolean equals(Object other) {
+            return other instanceof Uri && value.equals(((Uri) other).value);
+        }
+        @Override public int hashCode() { return value.hashCode(); }
+    }
+    static class ClipData {
+        final Uri[] values;
+        ClipData(Uri... items) { values = items; }
+        int getItemCount() { return values.length; }
+        ClipData getItemAt(int index) { return new ClipData(values[index]); }
+        Uri getUri() { return values[0]; }
+    }
+    static class Intent {
+        static final int FLAG_GRANT_READ_URI_PERMISSION=1, FLAG_GRANT_WRITE_URI_PERMISSION=2;
+        static final String ACTION_CREATE_DOCUMENT="android.intent.action.CREATE_DOCUMENT";
+        static final String CATEGORY_OPENABLE="android.intent.category.OPENABLE";
+        static final String EXTRA_LOCAL_ONLY="android.intent.extra.LOCAL_ONLY", EXTRA_TITLE="android.intent.extra.TITLE";
+        final String action;
+        String component, mime, title, category;
+        boolean local;
+        Uri data;
+        int flags;
+        ClipData clip;
+        Intent(String action) { this.action = action; }
+        Intent addCategory(String given) { category=given; return this; }
+        Intent putExtra(String key, String val) { if (EXTRA_TITLE.equals(key)) title=val; return this; }
+        Intent putExtra(String key, boolean val) { if (EXTRA_LOCAL_ONLY.equals(key)) local=val; return this; }
+        Intent setType(String given) { mime=given; return this; }
+        Intent addFlags(int given) { flags |= given; return this; }
+        Intent setClassName(String pkg, String cls) { component=pkg+"/"+cls; return this; }
+        Uri getData() { return data; }
+        int getFlags() { return flags; }
+        ClipData getClipData() { return clip; }
+    }
+    static class DocumentsContract {
+        static boolean isDocumentUri(Activity activity, Uri uri) {
+            return "writable.documents".equals(uri.getEncodedAuthority());
+        }
+    }
+    static class CancellationSignal {
+        boolean canceled;
+        void cancel() { canceled=true; }
+        void throwIfCanceled() { if (canceled) throw new IllegalStateException(); }
+    }
+    static class ContentResolver {
+        final ByteArrayOutputStream stored = new ByteArrayOutputStream();
+        int opens, closes;
+        Runnable onOpen = () -> {}, onFirstByte = () -> {};
+        boolean deny, writeFails, closeFails;
+        ParcelFileDescriptor openFileDescriptor(Uri uri, String mode, CancellationSignal cancel)
+                throws IOException {
+            check("wt".equals(mode));
+            cancel.throwIfCanceled();
+            opens++;
+            onOpen.run();
+            if (deny) throw new IOException();
+            return new ParcelFileDescriptor(this);
+        }
+    }
+    static class ParcelFileDescriptor {
+        final ContentResolver resolver;
+        ParcelFileDescriptor(ContentResolver resolver) { this.resolver=resolver; }
+        static class AutoCloseOutputStream extends OutputStream {
+            final ContentResolver target;
+            AutoCloseOutputStream(ParcelFileDescriptor descriptor) { target=descriptor.resolver; }
+            @Override public void write(int value) throws IOException {
+                if (target.writeFails) throw new IOException();
+                target.stored.write(value);
+                if (target.stored.size() == 1) target.onFirstByte.run();
+            }
+            @Override public void close() throws IOException {
+                target.closes++;
+                if (target.closeFails) throw new IOException();
+            }
+        }
+    }
+    static class Planner {
+        static class NotesExportBlocked extends IOException {}
+        static class NotesExport {
+            final NotebookArchive archive;
+            final long lockRevision = 1;
+            NotesExport() {
+                this(new NotebookArchive(List.of(NotebookArchive.Entry.memo(Notebook.MEMOS,
+                        "example", NoteDocument.plain("example note").encode()))));
+            }
+            NotesExport(NotebookArchive archive) { this.archive = archive; }
+        }
+        long revision = 1;
+        boolean locked;
+        long exportLockRevision() throws NotesExportBlocked {
+            if (locked) throw new NotesExportBlocked();
+            return revision;
+        }
+$LOCK_OWNER
+    }
+    static class R {
+        static class string {
+            static final int tool_unavailable=1, notes_backup_output_invalid=2,
+                    notes_backup_output_saved=3, notes_backup_output_failed=4, notes_backup_lock_changed=5,
+                    notes_backup_busy=6, notes_backup_interrupted=7;
+        }
+    }
+    static class Status { int value; void setText(Integer code) { value=code == null ? 0 : code; } }
+    static class NotebookBackupFiles {
+        interface Publish { void run() throws IOException; }
+    }
+$WORK
+$RECEIPT
+    interface OwnedAction<T> { T run(Work ticket) throws Exception; }
+    static class View {
+        static final int VISIBLE=0, INVISIBLE=4;
+        boolean attached=true, focused=true, shown=true;
+        int visibility=VISIBLE;
+        View root=this;
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return focused; }
+        boolean isShown() { return shown; }
+        int getWindowVisibility() { return visibility; }
+        View getRootView() { return root; }
+    }
+    static class Window {
+        final View decor = new View();
+        View getDecorView() { return decor; }
+    }
+    static class AlertDialog {
+        final Window window = new Window();
+        boolean showing=true;
+        Window getWindow() { return window; }
+        boolean isShowing() { return showing; }
+        void dismiss() { showing = false; }
+    }
+    static class Screen {
+        static final AtomicInteger NEXT = new AtomicInteger(0x5100);
+        final Planner planner = new Planner();
+        final Activity activity = new Activity();
+        final Status status = new Status();
+        Work work;
+        final ArrayDeque<Runnable> queuedWorkers = new ArrayDeque<>();
+        boolean queueWorker;
+        final Executor IO = action -> { if (queueWorker) queuedWorkers.add(action); else action.run(); };
+        final Executor ABORT = Runnable::run;
+        final View page = new View();
+        AlertDialog dialog;
+        Planner.NotesExport outputOffer;
+        OutputReceipt outputReceipt;
+        int pending;
+        boolean alive = true, resumed, outputInterrupted;
+        Screen() { page.root = activity.window.decor; }
+        boolean owns() { return alive; }
+        void controls() {}
+        void resumeHost() { $RESUME_HOOK }
+        void pauseHost() { activity.focused = false; $PAUSE_HOOK }
+        void focusHost(boolean focused) { activity.focused = focused; $FOCUS_HOOK }
+        void visibilityHost(int visibility) {
+            page.visibility = visibility;
+            outputVisibilityChanged(visibility);
+        }
+        void detachHost() {
+            page.attached = false;
+            outputDetached();
+        }
+$FLOW
+    }
+$OUTPUT
+
+    static Intent receipt(String uri, int flags, ClipData clip) {
+        Intent receipt = new Intent("return");
+        receipt.data = uri == null ? null : new Uri(uri); receipt.flags=flags; receipt.clip=clip;
+        return receipt;
+    }
+    static Screen start() { return start(new Planner.NotesExport()); }
+    static Screen start(Planner.NotesExport offer) {
+        Screen screen = new Screen();
+        screen.resumeHost();
+        screen.openOutputDocument(offer);
+        Intent intent = screen.activity.launched;
+        check(intent != null && Intent.ACTION_CREATE_DOCUMENT.equals(intent.action));
+        check(Intent.CATEGORY_OPENABLE.equals(intent.category) && intent.local);
+        check("Notes.mnb".equals(intent.title) && "application/octet-stream".equals(intent.mime));
+        check("com.android.documentsui/FilesActivity".equals(intent.component)
+                && intent.flags == Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        return screen;
+    }
+    public static void main(String[] args) throws Exception {
+        String destination = "content://writable.documents/document/new";
+        Intent write = receipt(destination, 2, new ClipData(new Uri(destination)));
+        Screen valid = start();
+        int request = valid.activity.request;
+        check(!valid.outputResult(request + 1, -1, write) && valid.activity.resolver.opens == 0);
+        check(valid.outputResult(request, -1, write));
+        byte[] bytes = valid.activity.resolver.stored.toByteArray();
+        NotebookArchive decoded = NotebookArchive.read(new ByteArrayInputStream(bytes));
+        check(valid.status.value == R.string.notes_backup_output_saved
+                && valid.activity.resolver.opens == 1 && valid.activity.resolver.closes == 1
+                && Arrays.equals(bytes, new Planner.NotesExport().archive.encode())
+                && decoded.memos == 1 && "example".equals(decoded.entries.get(0).title));
+        check(!valid.outputResult(request, -1, write) && valid.activity.resolver.opens == 1);
+
+        for (Intent invalid : new Intent[]{null, receipt(destination, 1, null),
+                receipt("content://other.documents/document/new", 2, null),
+                receipt("content://ORG.MIMIKKO.fixture.backup/document/new", 2, null),
+                receipt("content://writable.documents/tree/new", 2, null),
+                receipt(destination + "#other", 2, null), receipt(destination + "?query", 2, null),
+                receipt("content://5@writable.documents/document/new", 2, null),
+                receipt(destination, 2, new ClipData(new Uri(destination), new Uri(destination))),
+                receipt(destination, 2, new ClipData(new Uri("content://writable.documents/document/different"))),
+                receipt(null, 2, new ClipData(new Uri(destination)))}) {
+            Screen screen = start();
+            check(screen.outputResult(screen.activity.request, -1, invalid));
+            check(screen.status.value == R.string.notes_backup_output_invalid
+                    && screen.activity.resolver.opens == 0);
+        }
+        for (String exit : new String[]{"cancel", "retired", "locked", "changed-lock",
+                                       "lock-during-open", "retire-during-open", "deny", "write", "close"}) {
+            Screen screen = start();
+            if (exit.equals("retired")) screen.alive=false;
+            if (exit.equals("locked")) screen.planner.locked=true;
+            if (exit.equals("changed-lock")) screen.planner.revision++;
+            if (exit.equals("lock-during-open")) screen.activity.resolver.onOpen=() -> screen.planner.revision++;
+            if (exit.equals("retire-during-open")) screen.activity.resolver.onOpen=() -> screen.work.retire();
+            if (exit.equals("deny")) screen.activity.resolver.deny=true;
+            if (exit.equals("write")) screen.activity.resolver.writeFails=true;
+            if (exit.equals("close")) screen.activity.resolver.closeFails=true;
+            check(screen.outputResult(screen.activity.request, exit.equals("cancel") ? 0 : -1, write));
+            check(screen.status.value != R.string.notes_backup_output_saved);
+            if (!exit.equals("close")) check(screen.activity.resolver.stored.size() == 0);
+            if (List.of("cancel", "retired", "locked", "changed-lock").contains(exit))
+                check(screen.activity.resolver.opens == 0);
+            if (exit.contains("lock")) check(screen.status.value == R.string.notes_backup_lock_changed);
+        }
+        for (String denied : new String[]{"third-party", "not-exported", "absent", "launch-failed"}) {
+            Screen screen = new Screen();
+            ActivityInfo picker = screen.activity.packages.answer.activityInfo;
+            if (denied.equals("third-party")) picker.applicationInfo.flags = 0;
+            if (denied.equals("not-exported")) picker.exported=false;
+            if (denied.equals("absent")) screen.activity.packages.answer=null;
+            if (denied.equals("launch-failed")) screen.activity.launchFails=true;
+            screen.openOutputDocument(new Planner.NotesExport());
+            check(screen.activity.launched == null && screen.outputOffer == null && screen.pending == 0
+                    && screen.status.value == R.string.tool_unavailable);
+        }
+        try {
+            ContentResolver unavailable = new ContentResolver();
+            NotebookBackupOutput.write(unavailable, new Uri(destination),
+                    new byte[NotebookArchive.MAX_BYTES + 1], new CancellationSignal(), () -> {
+                        throw new AssertionError("oversized bytes reached admission"); });
+            throw new AssertionError("oversized bytes were accepted");
+        } catch (IOException expected) {
+            check(true);
+        }
+        Screen covered = start();
+        covered.activity.resolver.onOpen = covered::pauseHost;
+        check(covered.outputResult(covered.activity.request, -1, write));
+        if (covered.activity.resolver.stored.size() != 0
+                || covered.status.value == R.string.notes_backup_output_saved) {
+            throw new AssertionError("ordinary cover during native provider open: bytes="
+                    + covered.activity.resolver.stored.size() + " saved="
+                    + (covered.status.value == R.string.notes_backup_output_saved));
+        }
+        covered.resumeHost();
+        covered.focusHost(true);
+        check(covered.activity.resolver.opens == 1 && covered.activity.resolver.stored.size() == 0);
+
+        for (boolean focusFirst : new boolean[]{false, true}) {
+            Screen returning = start();
+            int code = returning.activity.request;
+            returning.pauseHost(); // The actual system document picker covers Notes.
+            check(returning.outputResult(code, -1, write)); // Android may deliver before resume.
+            check(!returning.outputResult(code, -1, write) && returning.activity.resolver.opens == 0);
+            if (focusFirst) returning.focusHost(true);
+            else returning.resumeHost();
+            check(returning.activity.resolver.opens == 0);
+            if (focusFirst) returning.resumeHost();
+            else returning.focusHost(true);
+            check(returning.activity.resolver.opens == 1
+                    && returning.status.value == R.string.notes_backup_output_saved);
+        }
+        Screen waiting = start();
+        waiting.pauseHost();
+        waiting.resumeHost(); // Result arrives just after resume, still without window focus.
+        check(waiting.outputResult(waiting.activity.request, -1, write));
+        check(waiting.activity.resolver.opens == 0);
+        waiting.page.root = new View(); // A wrong root alone must block even with focus/resume.
+        waiting.focusHost(true);
+        check(waiting.activity.resolver.opens == 0);
+        waiting.page.root = waiting.activity.window.decor;
+        waiting.visibilityHost(View.VISIBLE);
+        check(waiting.status.value == R.string.notes_backup_output_saved);
+
+        Screen declinedReturn = start();
+        declinedReturn.pauseHost();
+        check(declinedReturn.outputResult(declinedReturn.activity.request, -1, write));
+        declinedReturn.resumeHost();
+        declinedReturn.pauseHost(); // This is now a separate cover, not the original picker.
+        declinedReturn.focusHost(true);
+        declinedReturn.resumeHost();
+        check(declinedReturn.activity.resolver.opens == 0 && declinedReturn.outputReceipt == null);
+
+        Screen beforeOpen = start();
+        beforeOpen.queueWorker = true;
+        check(beforeOpen.outputResult(beforeOpen.activity.request, -1, write));
+        beforeOpen.focusHost(false);
+        beforeOpen.focusHost(true);
+        beforeOpen.queuedWorkers.remove().run();
+        check(beforeOpen.activity.resolver.opens == 0);
+
+        for (String boundary : new String[]{"focus", "window-invisible", "detach"}) {
+            Screen replacing = start();
+            replacing.activity.resolver.onOpen = () -> {
+                if (boundary.equals("focus")) replacing.focusHost(false);
+                if (boundary.equals("window-invisible")) replacing.visibilityHost(View.INVISIBLE);
+                if (boundary.equals("detach")) replacing.detachHost();
+            };
+            check(replacing.outputResult(replacing.activity.request, -1, write));
+            check(replacing.activity.resolver.stored.size() == 0
+                    && replacing.status.value != R.string.notes_backup_output_saved);
+        }
+        Screen revokedReceipt = start();
+        revokedReceipt.pauseHost();
+        check(revokedReceipt.outputResult(revokedReceipt.activity.request, -1, write));
+        revokedReceipt.planner.revision++;
+        revokedReceipt.resumeHost();
+        revokedReceipt.focusHost(true);
+        check(revokedReceipt.activity.resolver.opens == 0
+                && revokedReceipt.status.value == R.string.notes_backup_lock_changed);
+
+        Screen replacement = new Screen();
+        replacement.resumeHost();
+        check(!replacement.outputResult(revokedReceipt.activity.request, -1, write)
+                && replacement.activity.resolver.opens == 0);
+        ArrayList<NotebookArchive.Entry> manyNotes = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            manyNotes.add(NotebookArchive.Entry.memo(Notebook.MEMOS, "example "+i,
+                    NoteDocument.plain("a".repeat(1000)).encode()));
+        }
+        Planner.NotesExport larger = new Planner.NotesExport(new NotebookArchive(manyNotes));
+        check(larger.archive.encode().length > 8192);
+        Screen writing = start(larger);
+        writing.activity.resolver.onFirstByte = writing::pauseHost;
+        check(writing.outputResult(writing.activity.request, -1, write));
+        // The first write was already issued while live. No second chunk may begin after cover.
+        check(writing.activity.resolver.stored.size() == 8192
+                && writing.status.value != R.string.notes_backup_output_saved);
+        Screen late = start();
+        late.activity.queueUi = true;
+        check(late.outputResult(late.activity.request, -1, write) && late.activity.resolver.stored.size() > 0);
+        late.focusHost(false); // Bytes accepted while live; queued UI must not announce success.
+        late.focusHost(true);
+        late.activity.deliverUi();
+        check(late.status.value != R.string.notes_backup_output_saved);
+
+        Screen dialog = new Screen();
+        AlertDialog choice = new AlertDialog();
+        dialog.dialog = choice;
+        choice.window.decor.focused = false;
+        dialog.choose(choice, () -> { throw new AssertionError("covered choice dispatched"); }, true);
+        check(dialog.dialog == choice);
+        choice.window.decor.focused = true;
+        dialog.choose(choice, null, true);
+        dialog.choose(choice, () -> { throw new AssertionError("cancelled choice dispatched"); }, true);
+        check(dialog.dialog == null && !choice.showing);
+        System.out.println("M161 native Notes document output: " + checks + " controls");
+    }
+}

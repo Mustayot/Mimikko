@@ -129,7 +129,10 @@ public final class PlannerActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (notesBackup != null) return;
+        if (notesBackup != null) {
+            notesBackup.resume();
+            return;
+        }
         actions.resumeNotebookQuestions();
         planner.observe(journalChanged);
         if (alarmScreen != null) {
@@ -145,6 +148,7 @@ public final class PlannerActivity extends Activity {
 
     @Override protected void onPause() {
         if (notesBackup != null) {
+            notesBackup.pause();
             super.onPause();
             return;
         }
@@ -163,13 +167,14 @@ public final class PlannerActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (notesBackup != null) notesBackup.focusChanged(hasFocus);
         if (alarmScreen != null) alarmScreen.focusChanged(hasFocus);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (notesBackup != null) {
-            notesBackup.result(request, result, data);
+            if (!notesBackup.outputResult(request, result, data)) notesBackup.result(request, result, data);
             return;
         }
         ScheduleEditor current = scheduleEditor;

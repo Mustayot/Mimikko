@@ -177,6 +177,48 @@ Check Cancel, Back, keyboard search, stale selections, repeated taps,
 rotation, restart and TalkBack. Compare the exact skin, insets, button
 placement, motion and visible options against official 2.7.6. Android
 and paired L1 comparison NOT_RUN.
+### Delete one file or an occupied folder from its live confirmation
+
+[verified, L3 static] [NoteListFragment](../../archived/decoded/smali/com/mimikko/mimikkoui/note/ui/list/NoteListFragment.smali#L2168-L2334)
+offers Delete, Move and folder-only Rename in its long-press menu before
+the [separate delete question](../../archived/decoded/smali/com/mimikko/mimikkoui/note/ui/list/NoteListFragment.smali#L2442-L2534).
+Its [foreground receiver registration](../../archived/decoded/smali/com/mimikko/mimikkoui/note/ui/list/NoteListFragment.smali#L3166-L3206)
+and [close callback](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/note/ui/list/NoteListFragment%241.smali#L33-L43)
+dismiss the current question when system dialogs close. The maintained
+route does not add that historical system broadcast subscription.
+
+[provisional] In either the secure Home drawer or the standalone
+Notebook, the live operation menu and its confirmation belong to one
+foreground visit. Pause, Cancel, Back and replacement retire the
+previous question. An affirmative callback must still belong to that
+exact attached, focused, secure dialog and to the current Notebook row.
+It is retired before committing so a late or repeated click cannot
+delete anything. A covered dialog does not act. The existing exact
+file version and prepared-folder transaction still own the deletion;
+there is no change to editor save, list sorting, Move, Rename, PIN
+checks or roster confirmation.
+
+[verified, host only] On exact main `25c07a30` a queued affirmative
+reached the actual file and occupied-folder delete owners after Cancel
+or focus loss. The
+[actual callback probe](../../tests/ci/test_notebook_delete_ownership.py)
+rejects those same paths and covers background, replacement, detached
+control, stale row, secure-window loss, live exact confirmation once and
+unchanged Move and lock entries. This test uses platform and database
+boundary doubles and does not exercise Android dispatch or prove
+deletion on a real device.
+
+Candidate-only Android retest: reach ordinary Home via **Use Home
+offline** on the supported post-Guide fixture, open P5 from the start
+edge, and create a disposable note and a folder containing one
+disposable note. Long-press each, choose Delete, then Back/Cancel and
+reopen. Cover the confirmation with the shade; press Home or switch apps
+while the question is visible, return and verify both records still
+exist. From a newly opened focused question confirm once, then reopen
+the list and cold-reopen the app to check only the chosen file or folder
+was removed. Repeat from the standalone Notebook opened through Desktop
+tools. Android and paired official 2.7.6 remain **NOT_RUN**.
+
 ## Read, edit and return to an ordinary note (M252)
 
 [L3 static] In [f0](../../archived/decoded/res/layout/f0.xml) the toolbar

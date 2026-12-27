@@ -1,0 +1,284 @@
+import java.util.*;
+import java.util.function.*;
+
+final class NotebookDeleteOwnershipProbe {
+    static final class android {
+        static final class R { static final class string { static final int cancel = 0, ok = 1; } }
+    }
+    static final class R { $RESOURCES }
+    static final class Activity {
+        boolean finishing, destroyed;
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+        String getString(int id) { return Integer.toString(id); }
+    }
+    static final class WindowManager {
+        static final class LayoutParams {
+            static final int FLAG_SECURE = 8192, SOFT_INPUT_STATE_ALWAYS_VISIBLE = 5;
+            int flags;
+        }
+    }
+    static final class Window {
+        final View decor = new View(null);
+        final WindowManager.LayoutParams params = new WindowManager.LayoutParams();
+        void addFlags(int flags) { params.flags |= flags; }
+        WindowManager.LayoutParams getAttributes() { return params; }
+        View peekDecorView() { return decor; }
+        void setSoftInputMode(int mode) {}
+    }
+    static class View {
+        View root;
+        boolean focused = true, shown = true, attached = true, enabled = true;
+        Consumer<View> click;
+        View(View root) { this.root = root == null ? this : root; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return shown; }
+        boolean isEnabled() { return enabled; }
+        boolean hasWindowFocus() { return focused; }
+        View getRootView() { return root; }
+        void setOnClickListener(Consumer<View> listener) { click = listener; }
+        Runnable postedClick() {
+            // Capture the event already posted to the native control before any later dismissal.
+            Consumer<View> listener = click;
+            return () -> listener.accept(this);
+        }
+    }
+    static final class InputType { static final int TYPE_CLASS_TEXT = 1; }
+    static final class EditorInfo {
+        static final int IME_ACTION_DONE = 6, IME_FLAG_NO_PERSONALIZED_LEARNING = 1 << 24;
+    }
+    interface InputFilter { static final class LengthFilter implements InputFilter { LengthFilter(int max) {} } }
+    interface EditorListener { boolean action(EditText edit, int action, Object event); }
+    static final class EditText extends View {
+        String text = "";
+        EditText(Activity owner) { super(null); }
+        void setInputType(int type) {}
+        void setSingleLine(boolean single) {}
+        void setSaveEnabled(boolean save) {}
+        void setImeOptions(int options) {}
+        void setFilters(InputFilter[] filters) {}
+        void setHint(int hint) {}
+        void setText(String value) { text = value; }
+        void setSelection(int end) {}
+        void requestFocus() {}
+        String getText() { return text; }
+        void setError(String message) {}
+        void setOnEditorActionListener(EditorListener listener) {}
+    }
+    interface DialogInterface {
+        void dismiss();
+    }
+    interface DialogClick { void click(DialogInterface dialog, int which); }
+
+    static final class AlertDialog implements DialogInterface {
+        static final int BUTTON_POSITIVE = -1;
+        static AlertDialog last;
+        final Window window = new Window();
+        final View positive = new View(window.decor);
+        final View list = new View(window.decor);
+        boolean showing;
+        String title, message;
+        DialogClick positiveAction, itemAction;
+        Consumer<AlertDialog> dismissed;
+        Window getWindow() { return window; }
+        View getButton(int button) { return positive; }
+        View getListView() { return list; }
+        boolean isShowing() { return showing; }
+        void show() {
+            showing = true;
+            last = this;
+            positive.setOnClickListener(view -> {
+                if (positiveAction != null) positiveAction.click(this, BUTTON_POSITIVE);
+                dismiss();
+            });
+        }
+        void setOnDismissListener(Consumer<AlertDialog> callback) { dismissed = callback; }
+        public void dismiss() {
+            if (!showing) return;
+            showing = false;
+            positive.attached = list.attached = false;
+            if (dismissed != null) dismissed.accept(this);
+        }
+        Runnable postedSystemPositive() {
+            // The framework's standard positive-button callback is sent as a message.
+            // With a custom click handler, exercise the posted View click instead.
+            return positiveAction == null ? positive.postedClick()
+                    : () -> positiveAction.click(this, BUTTON_POSITIVE);
+        }
+        Runnable postedItem(int index) { return () -> itemAction.click(this, index); }
+        void choose(int index) {
+            postedItem(index).run();
+            dismiss();
+        }
+        static final class Builder {
+            final AlertDialog dialog = new AlertDialog();
+            Builder(Activity owner) {}
+            Builder setMessage(int id) { dialog.message = String.valueOf(id); return this; }
+            Builder setMessage(String content) { dialog.message = content; return this; }
+            Builder setTitle(int id) { dialog.title = String.valueOf(id); return this; }
+            Builder setTitle(String title) { dialog.title = title; return this; }
+            Builder setView(EditText edit) { edit.root = dialog.window.decor; return this; }
+            Builder setNegativeButton(int id, DialogClick click) { return this; }
+            Builder setNeutralButton(int id, DialogClick click) { return this; }
+            Builder setPositiveButton(int id, DialogClick click) { dialog.positiveAction = click; return this; }
+            Builder setItems(String[] options, DialogClick click) { dialog.itemAction = click; return this; }
+            AlertDialog create() { return dialog; }
+        }
+    }
+    static final class Reminder {
+        enum Kind { NOTE, TODO, ALARM }
+        final Kind kind;
+        final String text;
+        final long due = 0;
+        Reminder(Kind kind, String text) { this.kind = kind; this.text = text; }
+        static boolean timed(Kind kind) { return kind == Kind.ALARM; }
+    }
+    static final class FolderIndex {
+        final Folder item = new Folder();
+        static final class Folder { final String title = "Original folder"; final int parent = -1; }
+        boolean current(Folder expected) { return expected == item; }
+    }
+    static final class NotebookLockIndex { static final class Visit {} }
+    static final class FolderStore {
+        record Deletion(FolderIndex.Folder folder) { boolean hasContents() { return true; } }
+    }
+    static final class Planner {
+        static final class StaleEdit extends RuntimeException {}
+        final FolderIndex index = new FolderIndex();
+        Reminder deleted;
+        FolderStore.Deletion staged, removed;
+        int deletes, folderDeletes;
+        FolderIndex folderIndex() { return index; }
+        FolderStore.Deletion prepareFolderDeletion(FolderIndex opened, FolderIndex.Folder source) {
+            check(opened == index && source == index.item, "exact folder snapshot");
+            return staged = new FolderStore.Deletion(source);
+        }
+        void deleteFolder(FolderStore.Deletion request) {
+            check(request == staged, "exact staged subtree");
+            removed = request;
+            folderDeletes++;
+        }
+        void delete(Reminder item) { deleted = item; deletes++; }
+        void save(Reminder old, Reminder.Kind kind, String title, long due, boolean done) {}
+        void createFolder(FolderIndex opened, int parent, String title) {}
+        void changeFolder(FolderIndex opened, FolderIndex.Folder source, int parent, String title) {}
+    }
+    static class NoteEditor {
+        NoteEditor(Activity a, Planner p, Reminder r, FolderIndex.Folder f, NotebookLockIndex.Visit visit) {}
+        boolean showing() { return false; }
+        boolean onPause() { return true; }
+        void show(Runnable close) {}
+        void dismiss() {}
+    }
+    static final class TodoEditor extends NoteEditor {
+        TodoEditor(Activity a, Planner p, Reminder r, FolderIndex.Folder f, NotebookLockIndex.Visit visit) {
+            super(a,p,r,f,visit);
+        }
+    }
+    static final class Fixture {
+        final Activity owner = new Activity();
+        final Planner planner = new Planner();
+        final Reminder target = new Reminder(Reminder.Kind.NOTE, "Original note");
+        boolean current = true;
+        int refreshes, moves, locks;
+        final NotebookActions actions = new NotebookActions(owner, planner, () -> refreshes++, () -> {},
+                Runnable::run, item -> {});
+        Fixture() { actions.resumeNotebookQuestions(); }
+        final FolderDialogs folders = new FolderDialogs(actions);
+        AlertDialog menu(boolean folder) {
+            if (folder) folders.options(planner.index.item, () -> current, () -> moves++, () -> locks++,
+                    false, true);
+            else folders.fileOptions(target, true, () -> current, () -> moves++, () -> locks++, false, true);
+            return AlertDialog.last;
+        }
+        AlertDialog deletion(boolean folder) {
+            AlertDialog choices = menu(folder);
+            choices.choose(0);
+            AlertDialog question = AlertDialog.last;
+            check(question != choices && question.isShowing(), "ordinary Delete opens a separate confirmation");
+            check((question.window.params.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0
+                    && (folder ? planner.index.item.title : target.text).equals(question.title),
+                    "private exact title and secure dialog");
+            return question;
+        }
+        int effects() { return planner.deletes + planner.folderDeletes + refreshes + moves + locks; }
+    }
+
+    static void check(boolean valid, String detail) {
+        if (!valid) throw new AssertionError(detail);
+    }
+
+    static void checkStale(String cause, boolean folder) {
+        Fixture host = new Fixture();
+        AlertDialog prompt = host.deletion(folder);
+        Runnable posted = prompt.postedSystemPositive();
+        if (cause.equals("canceled")) prompt.dismiss();
+        if (cause.equals("covered")) prompt.positive.focused = false;
+        if (cause.equals("security-lost")) prompt.window.params.flags = 0;
+        if (cause.equals("detached")) prompt.positive.attached = false;
+        if (cause.equals("target-stale")) host.current = false;
+        posted.run();
+        check(host.effects() == 0, cause + " leaked through Notebook " + (folder ? "folder" : "file") + " confirmation");
+    }
+
+    static void validAndPaused(boolean folder) {
+        Fixture host = new Fixture();
+
+        AlertDialog coveredMenu = host.menu(folder);
+        coveredMenu.list.focused = false;
+        coveredMenu.postedItem(0).run();
+        check(host.effects() == 0 && AlertDialog.last == coveredMenu,
+                "covered menu cannot open a deletion question");
+        Runnable staleMenu = coveredMenu.postedItem(0);
+        host.actions.pauseNotebookQuestions();
+        check(!coveredMenu.isShowing(), "background retires the ordinary menu");
+        staleMenu.run();
+        check(AlertDialog.last == coveredMenu, "paused menu cannot open a new question");
+        host.actions.resumeNotebookQuestions();
+        AlertDialog retired = host.deletion(folder);
+        Runnable retiredPositive = retired.postedSystemPositive();
+        host.actions.pauseNotebookQuestions();
+        retiredPositive.run();
+        check(!retired.isShowing() && host.effects() == 0, "background retires the deletion question");
+
+        host.actions.resumeNotebookQuestions();
+        AlertDialog live = host.deletion(folder);
+        check(live != retired && live.isShowing(), "explicitly opened new confirmation");
+        staleMenu.run();
+        retiredPositive.run();
+        check(AlertDialog.last == live && live.isShowing() && host.effects() == 0,
+                "older menu or confirmation cannot replace or commit the current question");
+        Runnable accept = live.postedSystemPositive();
+        accept.run();
+        accept.run();
+        check(!live.isShowing(), "successful positive retires its exact dialog");
+        if (folder) {
+            check(host.planner.folderDeletes == 1 && host.planner.deletes == 0
+                    && host.planner.removed.folder() == host.planner.index.item,
+                    "one exact occupied folder deletion");
+        } else check(host.planner.deletes == 1 && host.planner.folderDeletes == 0
+                && host.planner.deleted == host.target && host.refreshes == 1, "one exact file deletion");
+    }
+
+    static void validAlternative(boolean folder) {
+        Fixture host = new Fixture();
+        host.menu(folder).choose(1);
+        check(host.moves == 1 && host.planner.deletes == 0 && host.planner.folderDeletes == 0,
+                "live native Move choice retained");
+        host.menu(folder).choose(folder ? 3 : 2);
+        check(host.locks == 1 && host.moves == 1, "existing explicit protection route retained");
+    }
+
+    public static void main(String[] cases) {
+        for (String value : cases) {
+            String[] split = value.split(":");
+            boolean folder = split[1].equals("folder");
+            if (split[0].equals("valid-and-paused")) validAndPaused(folder);
+            else if (split[0].equals("valid-alternative")) validAlternative(folder);
+            else checkStale(split[0], folder);
+            System.out.println("PASS " + value);
+        }
+    }
+
+    $PRODUCTION
+}

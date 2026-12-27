@@ -93,6 +93,7 @@ public final class RosterConfirmationProbe {
         System.out.println("Roster confirmation: 10 controls passed");
 
         Owner file = new Owner();
+        file.actions.resumeNotebookQuestions();
         boolean[] current = {true};
         file.actions.confirmFileDelete(NOTE, () -> current[0]);
         check(NOTE.text.equals(file.activity.shown.title), "address only the selected file");

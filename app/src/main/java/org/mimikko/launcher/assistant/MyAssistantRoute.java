@@ -30,7 +30,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private final View servicePage;
     private ClassicWardrobeEntry wardrobe;
     private BooleanSupplier foregroundReset;
-    private ClassicWardrobeEntry.Owner appearance, colorReturn;
+    private ClassicWardrobeEntry.Owner appearance, profileReturn;
     private ScrollView profileViewport;
     private Runnable removeProfileScroll;
     private ViewTreeObserver menuTree;
@@ -75,7 +75,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
     private void open(ReturnPage destination, int settingsScroll, int profileOffset) {
         if (disposed || menu != null || !servicePage.isAttachedToWindow()) return;
-        colorReturn = null;
+        profileReturn = null;
         View content = LayoutInflater.from(context).inflate(R.layout.my_assistant, null);
         profileViewport = content.findViewById(R.id.my_assistant_screen_scroll);
         AlertDialog prompt = new AlertDialog.Builder(context).setView(content).create();
@@ -255,8 +255,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         TextView valueView = target.findViewById(R.id.my_assistant_data_value);
         View arrow = target.findViewById(R.id.my_assistant_data_arrow);
         title.setText(label);
-        boolean voice = row == ClassicWardrobeEntry.Row.LANGUAGE || row == ClassicWardrobeEntry.Row.LEVEL
-                || row == ClassicWardrobeEntry.Row.SALUTATION;
+        boolean voice = voiceRow(row);
         return () -> {
             boolean available = originalSource();
             String value = available ? wardrobe.currentLabel(row) : null;
@@ -274,6 +273,11 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         };
     }
 
+    private static boolean voiceRow(ClassicWardrobeEntry.Row row) {
+        return row == ClassicWardrobeEntry.Row.LANGUAGE || row == ClassicWardrobeEntry.Row.LEVEL
+                || row == ClassicWardrobeEntry.Row.SALUTATION;
+    }
+
     private void openAppearance(AlertDialog parent, View row, ClassicWardrobeEntry.Row choice) {
         ClassicWardrobeEntry route = wardrobe;
         if (route == null) return;
@@ -289,32 +293,42 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
             @Override public boolean leaveForApply() {
                 if (appearance != this || !current()) return false;
-                boolean returnColor = choice == ClassicWardrobeEntry.Row.COLOR;
-                if (returnColor && profileViewport != null) profileOffset = profileViewport.getScrollY();
-                close(returnColor ? this : null);
+                boolean returnToProfile = choice == ClassicWardrobeEntry.Row.COLOR
+                        || (foregroundReset != null && voiceRow(choice));
+                if (returnToProfile && profileViewport != null) profileOffset = profileViewport.getScrollY();
+                close(returnToProfile ? this : null);
                 return true;
             }
 
-            private boolean canReturnColor() {
-                return colorReturn == this && !disposed && menu == null && wardrobe == route && originalSource()
+            private boolean canReturnProfile() {
+                return profileReturn == this && !disposed && menu == null && wardrobe == route && originalSource()
                         && servicePage.isAttachedToWindow() && servicePage.isShown() && servicePage.hasWindowFocus()
                         && route.currentProfile() != null;
             }
 
             @Override public View colorReturnSource() {
-                return foregroundReset == null && canReturnColor() ? servicePage : null;
+                return choice == ClassicWardrobeEntry.Row.COLOR && foregroundReset == null
+                        && canReturnProfile() ? servicePage : null;
             }
 
             @Override public void colorApplied(BooleanSupplier reset) {
-                boolean current = canReturnColor();
-                if (colorReturn == this) colorReturn = null;
+                if (choice == ClassicWardrobeEntry.Row.COLOR) returnAfterApply(reset);
+            }
+
+            @Override public void voiceApplied(BooleanSupplier reset) {
+                if (foregroundReset != null && voiceRow(choice)) returnAfterApply(reset);
+            }
+
+            private void returnAfterApply(BooleanSupplier reset) {
+                boolean current = canReturnProfile();
+                if (profileReturn == this) profileReturn = null;
                 if (!current) return;
-                // Only M128's reset capability was retired with the replaced color's view.
+                // Only M128's reset capability was retired with the replaced view.
                 if (foregroundReset != null) foregroundReset = reset == null ? () -> false : reset;
                 try {
                     open(ReturnPage.PROFILE, 0, profileOffset);
                 } catch (RuntimeException unavailable) {
-                    close(); // The committed look is unaffected if the dialog cannot be recreated.
+                    close(); // The commitment is unaffected if the dialog cannot be recreated.
                 }
             }
         };
@@ -496,7 +510,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private void close() { close(null); }
 
     private void close(ClassicWardrobeEntry.Owner returnOwner) {
-        colorReturn = returnOwner;
+        profileReturn = returnOwner;
         clearProfileScroll();
         profileViewport = null;
         AlertDialog child = settings, help = rules, parent = menu;

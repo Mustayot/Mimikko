@@ -234,6 +234,35 @@ checks the updated label, first-layout viewport, Back, retired owners and
 the fresh reset route without Home writes. Installed touch/pixels and
 official 2.7.6 paired comparison remain **NOT_RUN**.
 
+### Return to My Assistant after changing a voice
+
+**PROVISIONAL #11/#33, M128 → M122 → Voice.** The original
+[voice prompt](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L473-L511)
+keeps the checked row separate from OK. For an already installed package,
+its [presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java#L372-L422)
+updates the same M122 profile after confirmation. It does not finish
+that profile.
+
+The maintained dedicated page still temporarily leaves M122 to prove the
+qualified package on its own held type-1 frame. After that exact frame
+commits, only the originating profile can reopen, with the newly committed
+voice language, level or form of address and its prior reading position.
+Settings reset belongs to the new role view, and the chooser is not
+restored. Back or a covered picker before handoff, a stale or replaced
+proof, a refused commit, a covered window or a newer profile cannot
+reopen the old route. The ordinary Home voice flow, Color return,
+outfit cue, approved content, and speech policy are unchanged.
+
+The [foreground controls](../../tests/ci/test_classic_foreground_page.py)
+reproduce a successful write with no return on the previous code. Each
+of the three voice axes now commits once and returns once; covered,
+replaced, superseded and refused cases return zero times. The
+[native profile probe](../../tests/ci/test_my_assistant_entry.py)
+checks the fresh displayed value, clamped scroll, Back, a current
+M128 reset and the unchanged ordinary Home route. These checks use
+synthetic package/Android seams, not original recordings, installed
+navigation or a paired official 2.7.6 comparison.
+
 ### Return to My Assistant or Assistant Settings after a cover
 
 **PROVISIONAL #11/#33, M128 → M122 → M123.** The original

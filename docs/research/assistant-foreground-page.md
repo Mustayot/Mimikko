@@ -40,6 +40,23 @@ fallback, missing renderer, and ordinary routes. Actual wallpaper pixels,
 wallpaper-engine input isolation, navigation transitions and paired official
 2.7.6 remain **NOT_RUN**.
 
+## Dedicated portrait presentation
+
+The [L3 M128 declaration](../../archived/decoded/AndroidManifest.xml#L128)
+requests portrait for the dedicated role page. The maintained Activity
+now makes the same request, independently of Home and whether the original
+role is ready. It retains its non-exported same-task entry and existing
+configuration return; it does not copy the donor's process, task affinity
+or private permission. Home, the floating control and the child Activities
+keep their existing orientation policies.
+
+The [manifest control](../../tests/ci/test_floating_assistant_entry.py)
+checks the original declaration, the maintained request and unchanged
+ownership. An API 35 AAPT2 resource-only link of the exact maintained
+Activity declaration confirms the platform portrait enum in its binary
+manifest. Installed rotation, OEM/window-mode handling and the paired
+official 2.7.6 comparison remain **NOT_RUN**.
+
 ## Full stage behind the visible system bars
 
 **PROVISIONAL #11/#33; M128.** The original Activity calls

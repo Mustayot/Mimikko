@@ -14,8 +14,18 @@ HARNESS = ROOT / "tests/analysis/FloatingMemoryProxyProbe.java.in"
 @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
 class FloatingMemoryProxyTest(unittest.TestCase):
     def test_native_mode_selection_sample_and_retirement(self):
+        self.run_probe("menu")
+
+    def test_settings_previews_the_same_mode_surface_without_actions(self):
+        self.run_probe("preview")
+
+    def test_all_settings_swatches_keep_original_rgb_and_home_contrast(self):
+        self.run_probe("tint")
+
+    def run_probe(self, mode):
         names = ("HomeFloatingButton", "FloatingModeMenu", "FloatingProxyMode",
-                 "FloatingBounds", "FloatingMemory")
+                 "FloatingBounds", "FloatingMemory", "FloatingControlSettings",
+                 "FloatingControlAppearance", "FloatingControlColors")
         parts = []
         for name in names:
             file = SOURCE / (name + ".java")
@@ -26,13 +36,15 @@ class FloatingMemoryProxyTest(unittest.TestCase):
                                       if start in source))
             parts.append("static " + source[start:])
         fixture = HARNESS.read_text(encoding="utf-8")
-        body = fixture.replace("$NATIVE", "\n".join(parts))
+        snapshot = (SOURCE / "DesktopSnapshot.java").read_text(encoding="utf-8")
+        flag = re.search(r"static final int FLOAT = ([^;]+);", snapshot)[1]
+        body = fixture.replace("$NATIVE", "\n".join(parts)).replace("$FLOAT_FLAG", flag)
         resources = sorted(set(re.findall(r"(?<!android\.)\bR\.string\.(\w+)", body)))
         body = body.replace("$STRINGS", " ".join(f"static final int {key}={i};"
                                                  for i, key in enumerate(resources, 1)))
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "FloatingMemoryProxyProbe.java"
             path.write_text(body, encoding="utf-8")
-            result = subprocess.run(["java", str(path)], capture_output=True, text=True, timeout=35)
+            result = subprocess.run(["java", str(path), mode], capture_output=True, text=True, timeout=35)
         self.assertEqual(result.returncode, 0, result.stderr)
         print(result.stdout.strip())

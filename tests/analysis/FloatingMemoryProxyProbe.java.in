@@ -20,6 +20,16 @@ final class FloatingMemoryProxyProbe {
     }
     static class Color { static final int TRANSPARENT=0, WHITE=-1; }
     static class Context {
+        static final int MODE_PRIVATE=0;
+        final SharedPreferences style=new SharedPreferences();
+        final DisplayMetrics metrics=new DisplayMetrics();
+        final LauncherResources resources=new LauncherResources(metrics);
+        LauncherResources getResources(){return resources;}
+        SharedPreferences getSharedPreferences(String name,int mode){
+            check(name.equals("floating_control_appearance.v1") && mode==MODE_PRIVATE,
+                    "settings changed the existing private preference scope");
+            return style;
+        }
         final ActivityManager am = new ActivityManager();
         boolean memorySupported = true;
         <T> T getSystemService(Class<T> kind) {
@@ -41,7 +51,7 @@ final class FloatingMemoryProxyProbe {
         }
     }
     static final class Launcher extends Context {
-        final SharedPreferences config = new SharedPreferences(), style = new SharedPreferences(), voice = new SharedPreferences();
+        final SharedPreferences config = new SharedPreferences(), voice = new SharedPreferences();
         Assets getAssets() { return new Assets(); }
         boolean finishing, destroyed, resumed=true, ready=true;
         boolean canOpenHomeMenu() { return isHomeWorkspaceReady(); }
@@ -63,14 +73,49 @@ final class FloatingMemoryProxyProbe {
     static class ColorDrawable extends Drawable { ColorDrawable(int value) {} }
     static class GradientDrawable extends Drawable {
         enum Orientation { TOP_BOTTOM }
-        final int[] shades;
-        int stroke;
+        static final int OVAL=1;
+        int[] shades;
+        int stroke,ink;
         float radius;
         GradientDrawable(){ shades=null; }
         GradientDrawable(Orientation dir,int[] colors){ shades=colors; }
         void setColor(int ignored){}
-        void setStroke(int width,int color){stroke=width;}
+        void setStroke(int width,int color){stroke=width;ink=color;}
+        void setShape(int shape){}
+        void setColors(int[] colors){shades=colors;}
         void setCornerRadius(float dips){radius=dips;}
+    }
+    static class LayerDrawable extends Drawable {
+        LayerDrawable(Drawable[] layers){}
+        void setLayerInset(int i,int left,int top,int right,int bottom){}
+    }
+    static class Paint {
+        static final int ANTI_ALIAS_FLAG=1;
+        enum Style { STROKE, FILL }
+        Paint(int flags){}
+        void setColor(int color){}
+        void setStyle(Style style){}
+        void setStrokeWidth(float width){}
+    }
+    static class Canvas { void drawCircle(float x,float y,float radius,Paint paint){} }
+    static final class LauncherSettingsMenu { static void markHeading(TextView view){} }
+    static final class DesktopSnapshot { static final int FLOAT=$FLOAT_FLAG; }
+    static final class DesktopStore {
+        static final Map<Context,Integer> saved=new IdentityHashMap<>();
+        static int writes;
+        final Context context;
+        DesktopStore(Context context){this.context=context;}
+        static int flags(Context context){return saved.getOrDefault(context,0);}
+        void setFloatingControl(boolean enabled){
+            writes++;
+            int old=flags(context);
+            saved.put(context,enabled?old|DesktopSnapshot.FLOAT:old & ~DesktopSnapshot.FLOAT);
+        }
+    }
+    static class Toast {
+        static final int LENGTH_LONG=1;
+        static Toast makeText(Context c,int message,int duration){throw new AssertionError("unexpected settings error");}
+        void show(){}
     }
     interface Animatable { void start(); void stop(); boolean isRunning(); }
     static class ImageDecoder {
@@ -79,7 +124,7 @@ final class FloatingMemoryProxyProbe {
     }
     static class Log { static void w(String tag, String message) {} }
     static class TypedValue { static final int COMPLEX_UNIT_SP = 2; }
-    static class Gravity { static final int TOP = 48, START = 3, CENTER = 17; }
+    static class Gravity { static final int TOP = 48, START = 3, CENTER = 17, CENTER_HORIZONTAL = 1; }
     static class ViewConfiguration {
         static ViewConfiguration get(Launcher home) { return new ViewConfiguration(); }
         int getScaledTouchSlop() { return 8; }
@@ -146,21 +191,22 @@ final class FloatingMemoryProxyProbe {
         static boolean isMuted(SharedPreferences prefs) { return prefs.getBoolean("mute",false); }
         static void toggle(SharedPreferences prefs) { prefs.edit().putBoolean("mute", !isMuted(prefs)).apply(); }
     }
-    static class FloatingControlAppearance {
-        static final String TINT="tint", ASSISTANT_ACTIONS="assistant";
-        static SharedPreferences prefs(Launcher home) { return home.style; }
-        static boolean assistantActions(SharedPreferences prefs) { return prefs.getBoolean(ASSISTANT_ACTIONS,false); }
-        static int read(SharedPreferences prefs) { return 1; }
-        static void paint(Button view,int tint) {}
-    }
     static class View {
-        static final int VISIBLE=0, INVISIBLE=4, GONE=8, IMPORTANT_FOR_ACCESSIBILITY_NO=2, OVER_SCROLL_NEVER=2;
+        static final int VISIBLE=0, INVISIBLE=4, GONE=8, IMPORTANT_FOR_ACCESSIBILITY_NO=2,
+                IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS=4, OVER_SCROLL_NEVER=2;
+        static class MeasureSpec {
+            static final int UNSPECIFIED=0, EXACTLY=1, AT_MOST=2;
+            static int makeMeasureSpec(int size,int mode){return size*4+mode;}
+            static int getMode(int value){return value%4;}
+            static int getSize(int value){return value/4;}
+        }
         final Context context;
         final Map<Runnable, Long> posted = new LinkedHashMap<>();
         final AnimatorView animation = new AnimatorView();
         boolean attached=true, focused=true, selected, requested;
         Drawable background;
-        int leftPadding;
+        int leftPadding,important;
+        boolean focusable,clickable;
         int visibility=VISIBLE, window=VISIBLE;
         View parent;
         int width=390, height=780;
@@ -170,7 +216,7 @@ final class FloatingMemoryProxyProbe {
         FrameLayout.LayoutParams lp;
         View(Context context) { this.context=context; }
         Context getContext() { return context; }
-        LauncherResources getResources() { return new LauncherResources(); }
+        LauncherResources getResources() { return context.getResources(); }
         boolean isAttachedToWindow() { return attached; }
         boolean isShown() { return visibility == VISIBLE; }
         boolean hasWindowFocus() { return focused; }
@@ -181,9 +227,10 @@ final class FloatingMemoryProxyProbe {
         boolean isInTouchMode() { return false; }
         boolean requestFocus() { return requested=true; }
         void setContentDescription(CharSequence value) { description=value; }
-        void setImportantForAccessibility(int flag) {}
-        void setFocusable(boolean value) {}
-        void setClickable(boolean value) {}
+        void setImportantForAccessibility(int flag) {important=flag;}
+        void setFocusable(boolean value) {focusable=value;}
+        void setClickable(boolean value) {clickable=value;}
+        void setLongClickable(boolean value){}
         void setEnabled(boolean value) {}
         void setPressed(boolean value) {}
         void setAlpha(float value) {}
@@ -191,7 +238,7 @@ final class FloatingMemoryProxyProbe {
         void setY(float y) {}
         void setLayoutParams(FrameLayout.LayoutParams p) { lp=p; }
         FrameLayout.LayoutParams getLayoutParams() { return lp; }
-        void setOnClickListener(Consumer<View> listener) { click=listener; }
+        void setOnClickListener(Consumer<View> listener) { click=listener;clickable=listener!=null; }
         void setOnLongClickListener(Predicate<View> listener) { longClick=listener; }
         void performClick() { if (click!=null) click.accept(this); }
         boolean performLongClick() { return longClick!=null && longClick.test(this); }
@@ -208,6 +255,9 @@ final class FloatingMemoryProxyProbe {
         protected void onWindowVisibilityChanged(int visibility) {}
         protected void onAttachedToWindow() {}
         protected void onDetachedFromWindow() {}
+        protected void onDraw(Canvas canvas){}
+        void invalidate(){}
+        protected void onMeasure(int w,int h){width=MeasureSpec.getSize(w);height=MeasureSpec.getSize(h);}
         public boolean onTouchEvent(MotionEvent event) { return false; }
         public boolean onInterceptTouchEvent(MotionEvent event) { return false; }
     }
@@ -217,19 +267,25 @@ final class FloatingMemoryProxyProbe {
         void start() {}
         void cancel() {}
     }
+    static class DisplayMetrics { float density=1; int widthPixels=390,heightPixels=780; }
     static class LauncherResources {
-        DisplayMetrics getDisplayMetrics() { return new DisplayMetrics(); }
-        static class DisplayMetrics { float density=1; }
+        final DisplayMetrics metrics;
+        LauncherResources(DisplayMetrics metrics){this.metrics=metrics;}
+        DisplayMetrics getDisplayMetrics() { return metrics; }
     }
     static class FrameLayout extends View {
         final List<View> children=new ArrayList<>();
         FrameLayout(Context context) { super(context); }
         static class LayoutParams {
+            static final int MATCH_PARENT=-1,WRAP_CONTENT=-2;
             final int width, height;
+            int gravity,topMargin,bottomMargin;
             LayoutParams(int width,int height) { this.width=width;this.height=height; }
             LayoutParams(int width,int height,int gravity) { this(width,height); }
         }
         void addView(View view, LayoutParams placement) { children.add(view);view.parent=this;view.lp=placement; }
+        void addView(View view){addView(view,new LayoutParams(-1,-2));}
+        void addView(View view,int width,int height){addView(view,new LayoutParams(width,height));}
     }
     static class ScrollView extends FrameLayout {
         boolean fill;
@@ -249,16 +305,25 @@ final class FloatingMemoryProxyProbe {
             LayoutParams(int width,int height,float value){super(width,height);weight=value;}
         }
     }
+    static class HorizontalScrollView extends ScrollView {
+        HorizontalScrollView(Context context){super(context);}
+        void setHorizontalScrollBarEnabled(boolean value){}
+    }
+    static class TextView extends View {
+        TextView(Context context){super(context);}
+        void setText(int id){}
+    }
     static class Button extends View {
         CharSequence text;
         Drawable mark;
         int minHeight, gap, textSize;
-        Button(Context context) { super(context); }
+        Button(Context context) { super(context);clickable=true;focusable=true; }
         Button(Context context,Object attrs,int style) { this(context); }
         void setTextSize(int size){textSize=size;}
         void setTextColor(int color){}
         void setGravity(int flags){}
         void setMinHeight(int height){minHeight=height;}
+        void setMinimumHeight(int height){minHeight=height;}
         void setSelected(boolean value){selected=value;}
         void setCompoundDrawablesRelative(Drawable l,Drawable t,Drawable r,Drawable b){mark=t;}
         void setCompoundDrawablePadding(int value){gap=value;}
@@ -267,6 +332,23 @@ final class FloatingMemoryProxyProbe {
         void setPadding(int l,int t,int r,int b) {}
         void setAllCaps(boolean allCaps) {}
         void setAutoSizeTextTypeUniformWithConfiguration(int a,int b,int c,int unit) {}
+    }
+    static class RadioButton extends Button {
+        boolean checked;
+        RadioButton(Context context){super(context);}
+        void setButtonDrawable(Drawable drawable){}
+        boolean isChecked(){return checked;}
+        void setChecked(boolean value){checked=value;}
+    }
+    static class Switch extends RadioButton {
+        BiConsumer<Switch,Boolean> listener;
+        Switch(Context context){super(context);}
+        void setOnCheckedChangeListener(BiConsumer<Switch,Boolean> value){listener=value;}
+        @Override void setChecked(boolean value){
+            if(checked==value)return;
+            super.setChecked(value);
+            if(listener!=null)listener.accept(this,value);
+        }
     }
     static class ImageView extends View {
         enum ScaleType { FIT_CENTER, CENTER_INSIDE }
@@ -350,19 +432,19 @@ $NATIVE
 
     private static void disableOrFinishWhileStillAttached() {
         Launcher owner = new Launcher();
-        owner.style.data.put("assistant", true);
+        owner.style.data.put(FloatingControlAppearance.ASSISTANT_ACTIONS, true);
         HomeFloatingButton control = mount(owner);
         check(control.performLongClick(), "supplemental selector did not open");
         check(AlertDialog.last.outside, "native Back/outside cancellation unavailable");
         AlertDialog.last.click(2, true);
         check(owner.am.reads == 1, "visible explicit mode did not sample initially");
         Runnable stale = sample(control);
-        owner.style.edit().putBoolean("assistant", false).apply();
+        owner.style.edit().putBoolean(FloatingControlAppearance.ASSISTANT_ACTIONS, false).apply();
         stale.run();
         check(owner.am.reads == 1 && sample(control) == null
                 && owner.config.getInt("key_float_ball_type", -1) == 1,
                 "disabling actions retained a sample or erased the chosen mode");
-        owner.style.edit().putBoolean("assistant", true).apply();
+        owner.style.edit().putBoolean(FloatingControlAppearance.ASSISTANT_ACTIONS, true).apply();
         check(owner.am.reads == 2 && sample(control) != null, "return from tools did not refresh Memory once");
 
         owner.am.total = 3;
@@ -417,7 +499,7 @@ $NATIVE
 
     private static void pauseAndReopenChooser() {
         Launcher home = new Launcher();
-        home.style.data.put("assistant", true);
+        home.style.data.put(FloatingControlAppearance.ASSISTANT_ACTIONS, true);
         HomeFloatingButton floating = mount(home);
         check(floating.performLongClick(), "focused active Home did not open chooser");
         AlertDialog previous = AlertDialog.last;
@@ -447,10 +529,165 @@ $NATIVE
                 "fresh focused chooser after pause did not commit its exact mode once");
     }
 
+    private static <T extends View> T find(View root,Class<T> type) {
+        if(type.isInstance(root)) return type.cast(root);
+        if(root instanceof FrameLayout) for(View child:((FrameLayout)root).children){
+            T found=find(child,type);
+            if(found!=null)return found;
+        }
+        return null;
+    }
+
+    private static void assertTint(FloatingModeMenu menu,GradientDrawable fill,int tint,
+            boolean preview){
+        int expectedRgb = preview ? tint & 0xffffff : (tint & 0xfefefe) >>> 1;
+        check(((GradientDrawable)menu.background).ink == (0x33000000 | (tint & 0xffffff)),
+                "outline lost the selected swatch RGB or original alpha");
+        check(Arrays.equals(fill.shades,new int[]{0xcc000000|expectedRgb,0x7f000000|expectedRgb}),
+                preview ? "preview fill lost the full swatch RGB" : "live chooser contrast changed");
+    }
+
+    private static void allSwatches(){
+        Launcher owner=new Launcher();
+        LinearLayout controls=new LinearLayout(owner);
+        FloatingControlSettings.bind(owner,controls);
+        FloatingModeMenu preview=find(controls,FloatingModeMenu.class);
+        check(preview!=null,"M164 lost its read-only menu");
+        GradientDrawable outline=(GradientDrawable)preview.background;
+        GradientDrawable fill=(GradientDrawable)preview.children.get(0).background;
+        HorizontalScrollView rail=find(controls,HorizontalScrollView.class);
+        LinearLayout swatches=(LinearLayout)rail.children.get(0);
+        check(swatches.children.size()==17 && FloatingControlColors.count()==17,
+                "the source palette must retain all 17 swatches");
+        int previewOutlines=0,previewFills=0,homeFills=0;
+        String red="";
+        for(int i=0;i<17;i++){
+            int tint=FloatingControlColors.at(i);
+            int rgb=tint & 0xffffff;
+            swatches.children.get(i).performClick();
+            check(FloatingControlAppearance.read(owner.style)==tint
+                    && ((RadioButton)swatches.children.get(i)).isChecked(),
+                    "select an exact saved swatch before reading paint");
+            if(outline.ink==(0x33000000|rgb)) previewOutlines++;
+            // aq/ar retain their source alpha; bhs.c/a applies an opaque swatch as SRC_IN.
+            if(Arrays.equals(fill.shades,new int[]{0xcc000000|rgb,0x7f000000|rgb})) previewFills++;
+            if(rgb==0xf63f3b) red=String.format(Locale.ROOT,"%08x/%08x",fill.shades[0],fill.shades[1]);
+            FloatingModeMenu live=new FloatingModeMenu(owner,390,780,tint,FloatingProxyMode.SERVANT);
+            int dimmed=(tint & 0xfefefe) >>> 1;
+            if(Arrays.equals(((GradientDrawable)live.children.get(0).background).shades,
+                    new int[]{0xcc000000|dimmed,0x7f000000|dimmed})) homeFills++;
+            check(((GradientDrawable)live.background).ink==(0x33000000|rgb),
+                    "interactive Home outline changed");
+        }
+        check(previewOutlines==17 && homeFills==17,
+                "preview outline or interactive Home paint changed");
+        check(previewFills==17,"M164 preview gradients matched "+previewFills
+                +"/17; preview outlines "+previewOutlines+"/17; unchanged Home gradients "+homeFills
+                +"/17; #F63F3B got "+red+" expected ccf63f3b/7ff63f3b");
+        check(owner.style.writes==16 && owner.config.writes==0 && owner.am.reads==0
+                && owner.voice.writes==0 && DesktopStore.writes==0,
+                "palette changed more than the 16 distinct new color choices");
+        System.out.println("M164 reference tint: "+previewFills+"/17 gradients, "
+                +previewOutlines+"/17 outlines; unchanged M266: "+homeFills+"/17 gradients");
+    }
+
+    private static void settingsPreview(){
+        Launcher owner=new Launcher();
+        int initialFlags=(1<<3)|(1<<10);
+        DesktopStore.saved.put(owner,initialFlags);
+        LinearLayout controls=new LinearLayout(owner);
+        FloatingControlSettings.bind(owner,controls);
+        FloatingModeMenu preview=find(controls,FloatingModeMenu.class);
+        check(preview!=null,"M164 renders a small text button instead of the original read-only mode panel");
+        check(preview.important==View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                && !preview.clickable && preview.children.size()==1
+                && !(preview.children.get(0) instanceof ScrollView),
+                "read-only preview exposes actions or nests a scroll owner");
+
+        LinearLayout panel=(LinearLayout)preview.children.get(0);
+        GradientDrawable fill=(GradientDrawable)panel.background;
+        assertTint(preview,fill,FloatingControlColors.DEFAULT,true);
+        check(preview.leftPadding==10 && panel.children.size()==2,"wrong measured panel topology");
+        preview.onMeasure(View.MeasureSpec.makeMeasureSpec(390,View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+        check(preview.width==273,"preview did not wrap at seventy percent of the shorter viewport");
+        preview.onMeasure(View.MeasureSpec.makeMeasureSpec(180,View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+        check(preview.width==180,"preview was wider than its own parent");
+        preview.setOnChoice((view,mode)->{throw new AssertionError("read-only preview dispatched a mode");});
+        for(int i=0;i<3;i++){
+            LinearLayout row=(LinearLayout)panel.children.get(i/2);
+            Button tile=(Button)row.children.get(i%2);
+            check(tile.click==null && !tile.focusable && !tile.clickable && !tile.selected,
+                    "preview tile is interactive or projects a stale selection");
+            int[] expectedMarks={R.drawable.floating_mode_assistant,R.drawable.floating_mode_voice,
+                    R.drawable.floating_mode_memory};
+            check(tile.mark.name==expectedMarks[i],"preview lost a real supported menu icon");
+            tile.performClick();
+        }
+        check(owner.style.writes==0 && owner.config.writes==0 && DesktopStore.writes==0
+                && owner.am.reads==0 && owner.voice.writes==0 && ServantProxyActivity.opens==0,
+                "entry or preview tap selected a mode, sampled or wrote a setting");
+
+        HorizontalScrollView rail=find(controls,HorizontalScrollView.class);
+        LinearLayout swatches=(LinearLayout)rail.children.get(0);
+        check(swatches.children.size()==FloatingControlColors.count(),"palette changed");
+        RadioButton first=(RadioButton)swatches.children.get(0);
+        RadioButton third=(RadioButton)swatches.children.get(2);
+        check(first.isChecked() && !third.isChecked(),"initial checked swatch changed");
+        third.performClick();
+        check(owner.style.writes==1 && third.isChecked() && !first.isChecked(),
+                "explicit choice must write only one exact changed color");
+        check(preview==find(controls,FloatingModeMenu.class) && fill==panel.background,
+                "recolor replaced the live preview");
+        int saved=FloatingControlColors.at(2);
+        assertTint(preview,fill,saved,true);
+        third.performClick();
+        check(owner.style.writes==1,"current swatch wrote again");
+        check(DesktopStore.flags(owner)==initialFlags && owner.config.writes==0 && owner.am.reads==0,
+                "swatch changed Home enablement, proxy mode or memory");
+
+        LinearLayout pane=(LinearLayout)controls.children.get(0);
+        Switch enable=(Switch)pane.children.get(0), assistant=(Switch)pane.children.get(2);
+        check(!enable.isChecked() && !assistant.isChecked(),"preview activated a Home setting");
+        assistant.setChecked(true);
+        check(FloatingControlAppearance.assistantActions(owner.style) && owner.style.writes==2
+                && preview==find(controls,FloatingModeMenu.class) && owner.config.writes==0,
+                "the existing Assistant switch did not stay separate from the preview");
+        enable.setChecked(true);
+        check(DesktopStore.writes==1 && DesktopStore.flags(owner)==(initialFlags|DesktopSnapshot.FLOAT)
+                && owner.style.writes==2 && owner.config.writes==0 && owner.am.reads==0,
+                "the existing enable switch activated memory/mode or rewrote appearance");
+        FloatingModeMenu live=new FloatingModeMenu(owner,390,780,
+                FloatingControlAppearance.read(owner.style),FloatingProxyMode.SERVANT);
+        assertTint(live,(GradientDrawable)live.children.get(0).background,saved,false);
+        check(((Button)((LinearLayout)((LinearLayout)((ScrollView)live.children.get(0))
+                .children.get(0)).children.get(0)).children.get(0)).clickable,
+                "the real Home chooser became inert");
+
+        LinearLayout reopened=new LinearLayout(owner);
+        FloatingControlSettings.bind(owner,reopened);
+        FloatingModeMenu restored=find(reopened,FloatingModeMenu.class);
+        check(preview!=restored && owner.style.writes==2 && DesktopStore.writes==1,
+                "reopening rewrote the saved tint or enablement");
+        assertTint(restored,(GradientDrawable)restored.children.get(0).background,saved,true);
+
+        Launcher narrow=new Launcher();
+        narrow.metrics.widthPixels=128;
+        LinearLayout narrowControls=new LinearLayout(narrow);
+        FloatingControlSettings.bind(narrow,narrowControls);
+        FloatingModeMenu compact=find(narrowControls,FloatingModeMenu.class);
+        check(((LinearLayout)compact.children.get(0)).children.size()==3
+                && narrow.style.writes==0,"narrow settings lost a supported row or wrote appearance");
+        System.out.println("M164 preview: "+checks+" real settings/menu controls");
+    }
+
     public static void main(String[] args) {
+        if(args.length>0 && args[0].equals("preview")){settingsPreview();return;}
+        if(args.length>0 && args[0].equals("tint")){allSwatches();return;}
         pauseAndReopenChooser();
         Launcher owner = new Launcher();
-        owner.style.data.put("assistant",true);
+        owner.style.data.put(FloatingControlAppearance.ASSISTANT_ACTIONS,true);
         HomeFloatingButton control = mount(owner);
         check(owner.am.reads==0 && sample(control)==null, "default Assistant read device memory");
         check(control.performLongClick(), "settled Assistant did not open its mode chooser");
@@ -539,7 +776,7 @@ $NATIVE
         check(owner.config.getInt("key_float_ball_type",-1)==2, "retired dialog replaced a later mode");
 
         Launcher legacy = new Launcher();
-        legacy.style.data.put("assistant",true);
+        legacy.style.data.put(FloatingControlAppearance.ASSISTANT_ACTIONS,true);
         legacy.config.data.put("key_float_ball_type",1);
         HomeFloatingButton unselected=mount(legacy);
         unselected.performClick();

@@ -40,6 +40,7 @@ final class ClassicHomePlayback {
     private final ClassicNetworkInput network;
     private final SharedPreferences settings;
     private boolean idleFrameReady;
+    private BooleanSupplier pageIdleWindow;
     private Runnable pageOutfitCue;
     final View view;
     final ClassicSession session;
@@ -112,7 +113,7 @@ final class ClassicHomePlayback {
         network = power == null ? null : new ClassicNetworkInput(home.getContext());
         if (usesL3Activities()) performer.waitForIdleUntil(() -> idleFrameReady);
         else if (isForegroundPage() && shake != null) {
-            performer.waitForIdleUntil(() -> pageOutfitCue == null);
+            performer.waitForIdleUntil(this::pageReadyForIdle);
         }
     }
 
@@ -143,12 +144,20 @@ final class ClassicHomePlayback {
         }
     }
 
-    private void presentPageOutfitCue(BooleanSupplier live) {
-        if (pageOutfitCue == null || !live.getAsBoolean()) return;
+    private boolean pageReadyForIdle() {
+        return pageIdleWindow != null && pageIdleWindow.getAsBoolean() && pageOutfitCue == null;
+    }
+
+    private void presentPageFrame(BooleanSupplier window, BooleanSupplier live) {
+        if (!live.getAsBoolean()) return;
+        // The admission frame can be transparent. Grant idle only to the
+        // window that owns this unmasked native update.
+        boolean first = pageIdleWindow == null || !pageIdleWindow.getAsBoolean();
+        if (first) pageIdleWindow = window;
         Runnable cue = pageOutfitCue;
         pageOutfitCue = null;
-        cue.run();
-        performer.refreshPresentation();
+        if (cue != null) cue.run();
+        if ((first || cue != null) && live.getAsBoolean()) performer.refreshPresentation();
     }
 
     void setWorkspaceTouchObserved(boolean observed) { surface.setWorkspaceTouchObserved(observed); }
@@ -211,7 +220,7 @@ final class ClassicHomePlayback {
                 performer.refreshPresentation();
             }
         }
-        if (!ordinaryHome) presentPageOutfitCue(live);
+        if (!ordinaryHome) presentPageFrame(window, live);
         shake.frame(live, performer::shake);
         if (network != null) {
             network.frame(() -> live.getAsBoolean() && observesSystemNotices(),
@@ -230,6 +239,7 @@ final class ClassicHomePlayback {
     ClassicShake.Tilt tilt() { return shake == null ? null : shake.tilt(); }
 
     void stopActivities() {
+        pageIdleWindow = null;
         pageOutfitCue = null;
         idleFrameReady = false;
         if (shake != null) shake.stop();

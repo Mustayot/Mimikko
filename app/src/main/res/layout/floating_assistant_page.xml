@@ -35,26 +35,26 @@
             <Button
                 android:id="@+id/floating_assistant_mine"
                 style="@style/FloatingAssistantTab"
-                android:drawableTop="@android:drawable/ic_menu_myplaces"
+                android:drawableTop="@drawable/floating_assistant_mine_mark"
                 android:text="@string/floating_servant_mine" />
 
             <Button
                 android:id="@+id/floating_assistant_bangumi"
                 style="@style/FloatingAssistantTab"
-                android:drawableTop="@android:drawable/ic_menu_slideshow"
+                android:drawableTop="@drawable/floating_assistant_bangumi_mark"
                 android:textColor="#333333"
                 android:text="@string/floating_servant_bangumi" />
 
             <Button
                 android:id="@+id/floating_assistant_schedule"
                 style="@style/FloatingAssistantTab"
-                android:drawableTop="@android:drawable/ic_menu_agenda"
+                android:drawableTop="@drawable/floating_assistant_schedule_mark"
                 android:text="@string/floating_servant_schedule" />
 
             <Button
                 android:id="@+id/floating_assistant_exit"
                 style="@style/FloatingAssistantTab"
-                android:drawableTop="@android:drawable/ic_menu_close_clear_cancel"
+                android:drawableTop="@drawable/floating_assistant_exit_mark"
                 android:text="@string/floating_servant_exit" />
         </LinearLayout>
     </ScrollView>

@@ -123,10 +123,24 @@ or restart it. System Back or Exit returns to Home; a later tap opens a fresh pa
 Unready or hidden roles are not substituted. The page displays that its full-size renderer
 is still missing, marks Bangumi offline and does not open anything in its place.
 
-The bottom-end order, colored tabs and press behavior are recovered; ordinary fallback icons,
-minimum touch targets and scrolling in shorter windows are maintained-platform adaptations.
-The optional historical idle clip remains unchanged in the private art build; it is not the
-missing full-size model. No additional permissions, Input Method access or account are needed.
+The bottom-end order, colored tabs and press behavior are recovered. In the
+explicit, offline private Classic build, all four M128 tabs now use the
+existing 28 dp L3 marks from `bl.xml`: Assistant `la`, Bangumi `l8`, Roster
+`l_` and Exit `l9`. The same isolated overlay uses the 48 dp `bs` vector
+inside the donor's single-layer `bt` backing. The drawable bytes are verified
+before entering the existing private source set. Neither the ordinary app
+nor the separate M266 preview bundles these additional vectors; the ordinary
+fallbacks, labels, touch targets, short-window scrolling, contrast and four
+routes are unchanged. The tabs do not depend on an installed character pack.
+
+A focused host test pins those exact drawable routes. AAPT2 links the same
+maintained layout against both resource sets, resolving four framework aliases
+in the ordinary package and four original vector resources plus the original
+backing in the isolated resource package. That verifies selection and
+compilation, not installed drawing or paired 2.7.6 parity.
+The optional historical idle clip remains unchanged in the separate private
+M266 art build; it is not the missing full-size model. No additional
+permissions, Input Method access or account are needed.
 
 [verified, host] The [focused control](../../tests/ci/test_floating_assistant_entry.py)
 checks ordinary manifest and opt-in wiring, native source against platform signatures, lower-end

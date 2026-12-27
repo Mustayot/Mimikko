@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The guarded local Classic overlay replaces these existing platform fallbacks. -->
+    <item name="floating_assistant_mine_mark" type="drawable">@android:drawable/ic_menu_myplaces</item>
+    <item name="floating_assistant_bangumi_mark" type="drawable">@android:drawable/ic_menu_slideshow</item>
+    <item name="floating_assistant_schedule_mark" type="drawable">@android:drawable/ic_menu_agenda</item>
+    <item name="floating_assistant_exit_mark" type="drawable">@android:drawable/ic_menu_close_clear_cancel</item>
+
     <style name="FloatingAssistantTab" parent="@android:style/Widget.Material.Button.Borderless">
         <item name="android:background">@drawable/floating_assistant_tab</item>
         <item name="android:layout_width">wrap_content</item>

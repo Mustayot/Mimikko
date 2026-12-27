@@ -15,9 +15,12 @@ final class ClosedFolderPreviewProbe {
             require(FolderIcon.NUM_ITEMS_IN_PREVIEW==3, "explicit legacy cap");
             require(alternate.mPreviewLayoutRule instanceof StackFolderIconLayoutRule, "explicit legacy stack");
             alternate.mFolder.fill(4);
+            alternate.mLauncher.workspaceIconPercent = 75;
             alternate.measureAndRefresh();
             require(alternate.getPreviewItems().size()==3 && !alternate.mBackground.getClipPath().rounded
                     && alternate.mBackground.previewSize==34, "legacy geometry stays native");
+            close(alternate.mPreviewItemManager.computePreviewItemDrawingParams(-1, 0,
+                    new PreviewItemDrawingParams(0,0,0,0)).scale, 1, "native final icon ignores K45");
             alternate.mLauncher.theme = 0xff123456;
             alternate.measureAndRefresh();
             Canvas nativeCanvas = new Canvas(false);
@@ -116,7 +119,7 @@ final class ClosedFolderPreviewProbe {
         icon.mBackground.mColorMultiplier=1f;
         icon.mLauncher.theme=0xff123456;
         icon.mLauncher.grid.iconSizePx=60;
-        icon.measureAndRefresh();
+        icon.layoutAndRefresh(80, 100);
         require(icon.mBackground.getBgColor()==0x4dffffff && icon.mBackground.previewSize==60,
                 "theme rebind keeps original Classic paint and new icon dimensions");
         new FolderAnimationManager(icon.mLauncher, icon.mBackground).verify(0x4dffffff, 0x33ffffff);
@@ -124,6 +127,40 @@ final class ClosedFolderPreviewProbe {
         icon.mBackground.drawLeaveBehind(leave);
         require(leave.shapeRounded && icon.mBackground.mScale==1,"leave-behind releases scaled pose");
 
+        FolderIcon resized = new FolderIcon();
+        resized.mFolder.fill(4);
+        resized.mLauncher.workspaceIconPercent = 75;
+        resized.measureAndRefresh();
+        require(resized.mBackground.previewSize == 40, "K45 75% scales the actual closed folder frame");
+        resized.layoutAndRefresh(90, 100);
+        require(resized.captionTop() == 44 && resized.mBackground.getOffsetX() == 25,
+                "resized label follows the closed frame and the native gap");
+        PreviewItemDrawingParams endpoint = new PreviewItemDrawingParams(0, 0, 0, 0);
+        close(resized.mPreviewItemManager.computePreviewItemDrawingParams(-1, 0, endpoint).scale,
+                40f/54f, "create/dissolve endpoint shares the small measured frame");
+        resized.mLauncher.workspaceIconPercent = 125;
+        resized.layoutAndRefresh(90, 100);
+        require(resized.mBackground.previewSize == 67 && resized.captionTop() == 71
+                && resized.mBackground.getOffsetX() == 11, "125% refreshes paint and layout with unchanged width");
+        close(resized.mPreviewItemManager.computePreviewItemDrawingParams(-1, 0, endpoint).scale,
+                67f/54f, "create/dissolve endpoint shares the large measured frame");
+        resized.layoutOnly(90, 60);
+        close(resized.mPreviewItemManager.computePreviewItemDrawingParams(-1, 0, endpoint).scale,
+                67f/54f, "an in-flight endpoint keeps the current preview until native geometry is rebound");
+        resized.mPreviewItemManager.recomputePreviewDrawingParams();
+        require(resized.mBackground.previewSize == 36 && resized.captionTop() == 40,
+                "height-only resize retires cached frame and protects the visible title");
+        resized.setTextVisible(false);
+        require(resized.layoutRequests == 1, "dock label visibility remeasures the same native owner");
+        resized.layoutAndRefresh(90, 60);
+        require(resized.mBackground.previewSize == 60, "hidden dock title reserves no vertical space");
+        resized.setTextVisible(true);
+        resized.layoutAndRefresh(41, 100);
+        require(resized.mBackground.previewSize == 41 && resized.captionTop() == 45
+                && resized.mFolder.items.size() == 4, "return to narrow Home fits the same ranked icons");
+        resized.layoutAndRefresh(90, 100);
+        require(resized.mBackground.previewSize == 67 && resized.getTextVisible(),
+                "reopen after a narrow viewport retains the stored size and ordinary title");
         System.out.println("closed preview 0/1/4/9/10, rank/rebind, RTL/resize, drag/drop, return, child route and paint PASS");
     }
 
@@ -161,6 +198,8 @@ final class FolderIcon extends PreviewFrame {
     PreviewItemManager mPreviewItemManager;
     PreviewItemDrawingParams mTmpParams=new PreviewItemDrawingParams(0,0,0,0);
     Runnable deferred;
+    BubbleTextView mFolderName = new BubbleTextView(null);
+    private int mClassicPreviewHeight = Integer.MAX_VALUE;
 
     FolderIcon(){init();}
     Resources getResources(){return mLauncher.res;}
@@ -177,6 +216,14 @@ final class FolderIcon extends PreviewFrame {
     }
     void postDelayed(Runnable r,long delay){deferred=r;}
     void measureAndRefresh(){mPreviewItemManager.refresh();}
+    void layoutOnly(int width, int height) {
+        onMeasure(MeasureSpec.EXACTLY | width, MeasureSpec.EXACTLY | height);
+    }
+    void layoutAndRefresh(int width, int height) {
+        layoutOnly(width, height);
+        mPreviewItemManager.recomputePreviewDrawingParams();
+    }
+    int captionTop(){return ((FrameLayout.LayoutParams)mFolderName.getLayoutParams()).topMargin;}
     void drop(ShortcutInfo item,boolean drag){
         onDrop(item,drag?new DragView():null,new Rect(),1f,mFolder.items.size(),null);
     }
@@ -212,8 +259,8 @@ final class FolderAnimationManager {
 final class PreviewItemManager {
     final FolderIcon mIcon;
     private float mIntrinsicIconSize=-1;
-    private int mTotalWidth=-1,mPrevTopPadding=-1;
-    private Drawable mReferenceDrawable;
+    private int mTotalWidth=-1,mPrevTopPadding=-1, mPrevClassicPreviewSize=-1;
+    private Drawable mReferenceDrawable = new Drawable();
     final ArrayList<PreviewItemDrawingParams> mFirstPageParams=new ArrayList<>();
     final ArrayList<PreviewItemDrawingParams> mCurrentPageParams=new ArrayList<>();
     boolean mShouldSlideInFirstPage;
@@ -223,12 +270,11 @@ final class PreviewItemManager {
         DROP_IN_ANIMATION_DURATION=400;
     PreviewItemManager(FolderIcon owner){mIcon=owner;}
     float getIntrinsicIconSize(){return mIntrinsicIconSize;}
-    void refresh(){mTotalWidth=-1;computePreviewDrawingParams(54,54);}
-    void recomputePreviewDrawingParams(){computePreviewDrawingParams(54,54);}
+    void refresh(){mTotalWidth=-1;recomputePreviewDrawingParams();}
+    void recomputePreviewDrawingParams(){computePreviewDrawingParams(54,mIcon.getWidth());}
     void onParamsChanged(){}
     void draw(Canvas c){}
     void onDrop(List<BubbleTextView> before,List<BubbleTextView> after,ShortcutInfo item){}
-    PreviewItemDrawingParams getFinalIconParams(PreviewItemDrawingParams p){throw new AssertionError("unexpected full-size sentinel");}
 
     $MANAGER_METHODS
 }
@@ -255,32 +301,55 @@ final class Folder {
     $FOLDER_CLICK
 }
 class View {
+    static final int VISIBLE=0, INVISIBLE=4;
+    static final class MeasureSpec {
+        static final int EXACTLY=1 << 30, UNSPECIFIED=0;
+        static int getMode(int spec){return spec & 0xc0000000;}
+        static int getSize(int spec){return spec & 0x3fffffff;}
+    }
+    int width=54, height=54, visibility=VISIBLE, layoutRequests;
     Object getTag(){return null;}
     View getParent(){return new CellLayout();}
     int getPaddingTop(){return 0;}
-    int getWidth(){return 54;}
-    int getHeight(){return 54;}
+    int getPaddingBottom(){return 0;}
+    int getVisibility(){return visibility;}
+    void setVisibility(int value){visibility=value;}
+    void requestLayout(){layoutRequests++;}
+    int getWidth(){return width;}
+    int getHeight(){return height;}
     float getScaleX(){return 1;}
     float getScaleY(){return 1;}
     void setScaleX(float f){}
     void setScaleY(float f){}
     void invalidate(){}
 }
-class PreviewFrame extends View {
+class FrameLayout extends View {
+    static final class LayoutParams { int topMargin; }
+}
+class PreviewFrame extends FrameLayout {
+    protected void onMeasure(int w, int h){width=MeasureSpec.getSize(w); height=MeasureSpec.getSize(h);}
     protected void dispatchDraw(Canvas canvas){}
 }
 final class BubbleTextView extends View {
     final ShortcutInfo item;
     final Drawable graphic=new Drawable();
+    final FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams();
+    int getLineHeight(){return 16;}
+    int getCompoundPaddingTop(){return 1;}
+    int getCompoundPaddingBottom(){return 3;}
+    Object getLayoutParams(){return lp;}
     BubbleTextView(ShortcutInfo item){this.item=item;}
     Object getTag(){return item;}
     Drawable[] getCompoundDrawables(){return new Drawable[]{null,graphic};}
 }
-final class Drawable {void setCallback(View target){}}
+final class Drawable {int getIntrinsicWidth(){return 54;} void setCallback(View target){}}
 final class ShortcutInfo {
     final int id;
     int cellX=1,cellY=1;
     ShortcutInfo(int id){this.id=id;}
+}
+final class ClassicFolderIconSizing {
+    $SIZE_HELPER
 }
 final class Launcher {
     int getColor(int id) {return id;}
@@ -288,7 +357,11 @@ final class Launcher {
     final DeviceProfile grid=new DeviceProfile();
     final DragLayer drag=new DragLayer();
     ShortcutInfo launched;
-    int theme=42;
+    int theme=42, workspaceIconPercent=100;
+    final class SettingsSizing {
+        int scaleIcon(int base){return (int)(base * (workspaceIconPercent / 100f));}
+    }
+    SettingsSizing desktopIconSizing(){return new SettingsSizing();}
     void onClick(View v){launched=(ShortcutInfo)v.getTag();}
     DeviceProfile getDeviceProfile(){return grid;}
     Resources getResources(){return res;}
@@ -296,7 +369,7 @@ final class Launcher {
     Workspace getWorkspace(){return new Workspace();}
 }
 final class DeviceProfile {
-    int iconSizePx=54,folderIconSizePx=54,folderIconPreviewPadding=10,folderBackgroundOffset=7;
+    int iconSizePx=54,folderIconSizePx=54,folderIconPreviewPadding=10,folderBackgroundOffset=7,iconDrawablePaddingPx=4;
 }
 final class Workspace {
     void setFinalTransitionTransform(CellLayout c){}

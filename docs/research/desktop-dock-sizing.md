@@ -50,3 +50,52 @@ change only the icon scale at 75/100/125 and return, then change only
 label size. Reopen cold, move an app between desktop and dock, switch
 Drawer artwork and open/hold the unchanged button. Repeat on a narrow
 or vertical hotseat. Keep paired 2.7.6 and accessibility logs separate.
+
+
+## Closed Home and dock folders
+
+**PROVISIONAL M163/K45 → P3.folder.** The
+[L3 DeviceProfile](../../reference/source/com/android/launcher3/k.java#L209-L240)
+sets the preview size `vG` from the scaled workspace icon `vy`.
+[PreviewBackground](../../reference/source/com/android/launcher3/folder/f.java#L103-L119)
+consumes that size. [FolderIcon](../../reference/source/com/android/launcher3/folder/FolderIcon.java#L162-L176)
+places the existing title just below the same icon size and native gap.
+[PreviewItemManager](../../reference/source/com/android/launcher3/folder/h.java#L74-L89)
+uses `vy` for the full-icon end of folder creation or dissolution. The
+[k.smali assignments](../../archived/decoded/smali/com/android/launcher3/k.smali#L1055-L1068)
+and [h.smali endpoint](../../archived/decoded/smali/com/android/launcher3/folder/h.smali#L223-L257)
+independently preserve both links. These are source observations, not an
+installed result for 2.7.6.
+
+The native Classic preview and caption offset now use the same already-held
+M163 icon factor as ordinary Home. Both stay within the measured cell, after
+leaving space for a visible title. The dock's native hidden title does not
+reserve that space. Insets, physical 3 × 3 ranks, fill, visible title font,
+enter/drop indices and any explicit legacy stack are unchanged. The size key
+includes the computed preview, so a height-only resize or a dock/desktop move
+cannot reuse stale item positions. Create and dissolve use the geometry of
+the current drawn preview, not the next measure's pending size. No titles,
+folder members, positions or preferences are written by this view.
+
+The [pinned folder probe](../../tests/analysis/run-closed-folder-preview-probe.py)
+exercises the real preview/caption/cache/animation callbacks. Main
+`456bf6c9` failed the 75% frame test (54px stayed 54px). The candidate
+covers 40px and 67px on a 54px base, different width/height budgets, unchanged
+width with changed artwork size, hidden dock title, return to a taller cell,
+in-flight geometry, physical RTL and legacy paint. The canonical overlay,
+pinned compiler and API35 resource/Java link are engineering evidence only.
+
+**Candidate Android retest (NOT_RUN):** On the existing disposable offline
+API28 fixture route, run `python3 -B tools/verification/first_run_fixture.py
+--serial <isolated-emulator> --apk <exact-fixture-apk>`. It ends at cold
+Preparation; choose the existing **Use Home offline** without granting the
+Home role. From real All Apps create a folder with two disposable apps,
+rename it, and note the closed shape and label. In ordinary Overview →
+Desktop settings → Icon layout, choose 75%, 100% and 125% one at a time and
+return to that page, then reopen cold and repeat in the dock. Check create
+and dissolve on the disposable folder, unchanged order, label fit under
+large text, and the ordinary drawer action. The existing candidate fixture
+does not assert these new folder steps, and the four Welcome checkpoints
+do not cover them. Compare separately on pinned official 2.7.6 only after
+an authorized ordinary Home entrance is available. Installed and paired
+results are **NOT_RUN**.

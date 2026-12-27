@@ -19,6 +19,28 @@
 
 [Host tests](../../app/src/test/java/org/mimikko/launcher/companion/ClassicPerformerTest.java) use synthetic schedules, frame, output and clock: accepted-hit preemption, muted lip/body continuity, night wake, stale callbacks and release. [Projection cases](../../app/src/test/java/org/mimikko/launcher/companion/ClassicFrameTest.java) exercise a rotated non-square view, perspective division, clipped planes and geometry retained after the source matrix changes. Android loader, decoder, focus, visual presentation and official paired timing remain NOT_RUN locally. Check off-thread failure before attachment, slow prepare and seek, denial, stale completion during replacement, Home transitions and surface reconstruction on a qualified target.
 
+## Overlapping Home and Assistant motion clocks
+
+Each prepared [surface](../../app/src/main/java/org/mimikko/launcher/companion/ClassicSurface.java)
+owns a GL worker. Starting or restoring body and lip queues and rendering a frame
+temporarily override the Cubism clock; source L3's single static override is not
+an ownership boundary between two workers. In the maintained [runtime staging
+adapter](../../experiments/classic-runtime/stage.py), the override is per thread.
+Reset restores that worker's original free-running clock. This does not
+serialize rendering or change order start, fade duration, or the separate voice
+and physics clocks.
+
+[Host regression](../../experiments/classic-runtime/test_motion_enqueue.py):
+with Home rendering 250 ms into a synthetic motion, a foreground enqueue/draw
+formerly advanced Home to the last body sample (0.8). The test interrupts that
+same frame again immediately before the mouth queue. With the repair, both
+windows' body and mouth equal their individually rendered controls, including
+after a foreground clock reset. The [source-pinned pose/hair
+replay](../../experiments/classic-runtime/scene_clock_host.py) still compares
+the no-optional-pose path. This is a candidate runtime correction, not an
+observation of an official 2.7.6 overlapping-window session. Android, original
+character pixels, and original audible/lip timing on this revision: **NOT_RUN**.
+
 ## Declared initial role state on the first draw
 
 **PROVISIONAL #11/#32, Home and M128.** The L3

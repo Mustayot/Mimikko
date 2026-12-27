@@ -49,6 +49,7 @@ def probe(out):
 
     app = "app/src/main/java/" + PACKAGE.replace(".", "/")
     put("ClassicGaze", read(app + "/ClassicGaze.java"))
+    put("ClassicPose", read(app + "/ClassicPose.java"))
     gles = (HERE / "android" / PACKAGE.replace(".", "/") / "ClassicGles.java").read_text(encoding="utf-8")
     # Extract the frame up to projection. No Android/GL, real clip or asset claims.
     opened = between(gles, "    private long ", ";")
@@ -112,6 +113,8 @@ final class ClockProbe {
     final Track body = new Track(), lip = new Track(), bMH = new Track(), bMI = new Track();
     final ALive2DModel model = new ALive2DModel(), bME = new ALive2DModel();
     final ClassicGaze gaze = new ClassicGaze(new ClassicGaze.View(1, 1, 0, 0));
+    // This source-pinned oracle has no optional pose descriptor.
+    final ClassicPose pose = null;
     long bMX;
     float bMS, bMV, bMW, roll;
     EPOCH_FIELD;

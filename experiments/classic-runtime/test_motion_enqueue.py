@@ -221,7 +221,60 @@ public final class Probe {
         System.out.println("PASS: signed L3 global/parameter fades, body and lip");
     }
 
-    public static void main(String[] arguments) throws IOException {
+    // A foreground renderer may still be retiring/priming a queue while Home renders
+    // its first frame. Force both interleavings on different real threads, without sleeps.
+    private static void overlappingWindows() throws Exception {
+        Probe expected = new Probe(), home = new Probe(), page = new Probe();
+        for (Probe rig : new Probe[]{expected, home}) {
+            rig.body("idle", 0, 0, 1000);
+            rig.lip("line", 1000);
+        }
+        expected.draw(1250);
+        java.util.concurrent.ExecutorService other = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            bvl.di(1250);
+            other.submit(() -> {
+                page.body("tap", 0, 0, 4000);
+                page.lip("line", 4000);
+                bvl.di(4130);
+            }).get(5, java.util.concurrent.TimeUnit.SECONDS);
+            home.model.aLe();
+            home.body.b(home.model);
+            other.submit(() -> {
+                // Read the foreground window's own clock after the Home body sampled.
+                check(bvl.aMp() == 4130, "foreground epoch replaced by Home");
+                page.model.aLe();
+                page.body.b(page.model);
+                page.lip.b(page.model);
+                page.model.aLf();
+                bvl.aMr(); // The foreground frame releases its override before Home's lip.
+            }).get(5, java.util.concurrent.TimeUnit.SECONDS);
+            home.lip.b(home.model);
+            home.model.aLf();
+            near(home.model.get("body"), expected.model.get("body"), "Home body after foreground enqueue");
+            near(home.model.get("mouth"), expected.model.get("mouth"), "Home lip after foreground release");
+            check(bvl.aMp() == 1250, "foreground release cleared Home frame");
+            Probe local = new Probe();
+            local.body("tap", 0, 0, 4000);
+            local.lip("line", 4000);
+            local.draw(4130);
+            near(page.model.get("body"), local.model.get("body"), "foreground body");
+            near(page.model.get("mouth"), local.model.get("mouth"), "foreground mouth");
+            check(other.submit(() -> {
+                long wall = bvl.aMq();
+                try { return bvl.aMp() == wall && wall == bvl.aMt(); }
+                finally { bvl.aMr(); }
+            }).get(5, java.util.concurrent.TimeUnit.SECONDS), "reused foreground thread inherited epoch");
+        } finally {
+            bvl.aMr();
+            other.shutdownNow();
+        }
+        check(bvl.aMp() == bvl.aMt(), "Home release did not restore the free clock");
+        System.out.println("PASS: overlapping foreground/Home body and lip match isolated timelines");
+    }
+
+    public static void main(String[] arguments) throws Exception {
+        overlappingWindows();
         originalSignedFades();
         originalTextRows("indented", false);
         originalTextRows("indented", true);

@@ -10,7 +10,11 @@ import org.mimikko.launcher.companion.ClassicWardrobeEntry;
 /** Opens the existing offline Assistant on the originating local page, not off-screen P9. */
 public final class MyAssistantWorkspaceEntry {
     /** Navigation only: no dialog, draft, renderer lease or preference value. */
-    public enum ReturnPage { PROFILE, SETTINGS }
+    public enum ReturnPage {
+        PROFILE, SETTINGS, REMINDERS;
+
+        boolean includesSettings() { return this != PROFILE; }
+    }
 
     private static final BooleanSupplier RESET_UNAVAILABLE = () -> false;
 
@@ -34,7 +38,7 @@ public final class MyAssistantWorkspaceEntry {
     public boolean reopenForeground(View page, ClassicWardrobeEntry profile, BooleanSupplier reset,
             ReturnPage destination) {
         // An unavailable M128 reset is still M128, never the Home reset path.
-        int scroll = destination == ReturnPage.SETTINGS && page == coveredSettingsSurface
+        int scroll = destination != null && destination.includesSettings() && page == coveredSettingsSurface
                 ? coveredSettingsScroll : 0;
         return mount(page, profile, reset == null ? RESET_UNAVAILABLE : reset, destination, scroll);
     }
@@ -46,7 +50,7 @@ public final class MyAssistantWorkspaceEntry {
         dispose();
         route = new MyAssistantRoute(home, page, profile, foregroundReset);
         try {
-            route.open(destination == ReturnPage.SETTINGS, scroll);
+            route.open(destination, scroll);
             return true;
         } catch (RuntimeException unavailable) {
             dispose();
@@ -56,9 +60,8 @@ public final class MyAssistantWorkspaceEntry {
 
     public ReturnPage pauseForReturn() {
         if (route == null) return null; // An earlier cover can still be waiting for focus.
-        ReturnPage destination = !route.hasReturnPage() ? null
-                : route.returnsToSettings() ? ReturnPage.SETTINGS : ReturnPage.PROFILE;
-        int scroll = destination == ReturnPage.SETTINGS ? route.settingsScrollForReturn() : 0;
+        ReturnPage destination = route.returnPage();
+        int scroll = destination != null && destination.includesSettings() ? route.settingsScrollForReturn() : 0;
         View origin = scroll > 0 ? route.source() : null;
         dispose();
         coveredSettingsSurface = origin;

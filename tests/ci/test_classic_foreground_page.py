@@ -30,6 +30,14 @@ class ClassicForegroundPageTest(unittest.TestCase):
         compile_script = ROOT / "experiments/classic-runtime/android-visual/compile.sh"
         self.assertIn('"$prod/ClassicPagePlacement.java"', compile_script.read_text(encoding="utf-8"))
 
+    def test_original_profile_separates_outfit_inspection_and_color_change(self):
+        donor = ROOT / "reference/source/com/mimikko/servant/function/myservant/b.java"
+        original = donor.read_text(encoding="utf-8")
+        rows = method(original, "private void ayd()")
+        self.assertIn(".l(this.dhr.getAppearanceName(), this.dfT != null)", rows)
+        self.assertIn("this.dfT.getAppearanceColors().size() > 1", rows)
+        self.assertIn("bVar.m(colorName, z)", rows)
+
     def test_qualified_adapter_wires_type_one_placement(self):
         source = ROOT / "reference/source/com/mimikko/servant/provider/ServantProvider.java"
         self.assertIn("azo2.setViewMatrix1(viewMatrix)", source.read_text())

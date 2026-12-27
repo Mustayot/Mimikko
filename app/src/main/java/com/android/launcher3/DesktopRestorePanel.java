@@ -173,7 +173,6 @@ final class DesktopRestorePanel {
             int label = options.value(DesktopSnapshot.Options.LABEL, -1);
             int columns = options.value(DesktopSnapshot.Options.COLUMNS, -1);
             int effect = options.value(DesktopSnapshot.Options.EFFECT, -1);
-            int companion = options.value(DesktopSnapshot.Options.COMPANION_SCROLL, -1);
             if (icon >= 0) text(owner.getString(R.string.desktop_sizing_summary,
                     owner.getText(R.string.desktop_sizing_icon), icon));
             if (label >= 0) text(owner.getString(R.string.desktop_sizing_summary,
@@ -181,8 +180,15 @@ final class DesktopRestorePanel {
             if (columns >= 0) text(owner.getString(R.string.snapshot_drawer_columns, columns));
             if (effect >= 0) text(owner.getString(R.string.snapshot_scroll_effect,
                     owner.getText(WorkspaceScrollSettings.effectLabel(effect))));
-            if (companion >= 0) text((companion == 0 ? "○ " : "● ") + owner.getText(R.string.scroll_companion));
+            option(options, DesktopSnapshot.Options.COMPANION_SCROLL, R.string.scroll_companion);
+            option(options, DesktopSnapshot.Options.WALLPAPER_SCROLL, R.string.desktop_wallpaper_scroll);
+            option(options, DesktopSnapshot.Options.LIGHT_WALLPAPER, R.string.desktop_wallpaper_adapt);
         }
+    }
+
+    private void option(DesktopSnapshot.Options options, int bit, int label) {
+        int value = options.value(bit, -1);
+        if (value >= 0) text((value == 0 ? "○ " : "● ") + owner.getText(label));
     }
 
     private CheckBox category(int label, int section) {

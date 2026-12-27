@@ -275,6 +275,35 @@ The existing host checks exercise the real preference binding and synthetic
 dialog lifecycle, not Android focus or UI rendering. The sampled Android
 settings journey, cold app reopen, original audio, and paired 2.7.6 are **NOT_RUN**.
 
+### Returning to M126 inside the dedicated Assistant
+
+[Verified, L3 static] [M123](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java)
+opens `/servant/setting/random_notice`. The
+[archived manifest](../../archived/decoded/AndroidManifest.xml) identifies
+[M126](../../reference/source/com/mimikko/servant/function/setting/ServantNoticeSettingActivity.java)
+as a separate portrait Activity, rather than part of the M123 settings
+list. This does not prove how the official task handles a new launch.
+
+[Provisional] **M128 → My Assistant → Settings → Unscheduled reminders**
+keeps M126 as its return destination after an ordinary Activity cover or
+same-task configuration replacement. Previously the same visit returned
+one level early to M123. It now creates a new M122, then a new M123 and
+M126 as each parent gains focus. It never revives old dialogs, views,
+queued settings actions or a role binding. A second cover before either
+parent gains focus retains only that pending destination. Back leaves
+M126 for the same M123; one already dismissed M126 is not restored even
+if its dismiss callback is still queued. Explicit exits and cold starts
+do not restore a child. Existing preference storage is unchanged and
+fresh controls read it without writing. The same-surface M123 scroll
+bookmark still applies; the M126 viewport offset itself is not retained.
+
+The [route controls](../../tests/ci/test_my_assistant_entry.py) execute
+the actual reminder binding and account-free cover/reopen journey. The
+[Activity probe](../../tests/ci/test_floating_assistant_entry.py) carries
+the exact queued M126 destination through the existing same-task handoff.
+Installed Android focus, gestures, private preference persistence,
+original sound and paired official 2.7.6 are **NOT_RUN**.
+
 ### Guide profile to an ordinary Home return
 
 **PROVISIONAL #11/#40; M143/M188 → P1, with M126 preferences.** In the

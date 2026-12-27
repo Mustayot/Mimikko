@@ -184,7 +184,7 @@ DOUBLES = {
         }""",
     "MyAssistantWorkspaceEntry.java": """package org.mimikko.launcher.assistant;
         public final class MyAssistantWorkspaceEntry {
-            public enum ReturnPage { PROFILE, SETTINGS }
+            public enum ReturnPage { PROFILE, SETTINGS, REMINDERS }
             public static int opened, disposed, reopened, effectiveDisposals;
             public static ReturnPage active, restored;
             public static boolean canOpen = true;

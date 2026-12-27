@@ -203,11 +203,11 @@ public final class FloatingAssistantPageProbe {
         return page;
     }
 
-    private static void configurationReturn() {
+    private static void configurationReturn(MyAssistantWorkspaceEntry.ReturnPage nested) {
         int oldReopens = MyAssistantWorkspaceEntry.reopened;
         int oldDisposals = MyAssistantWorkspaceEntry.effectiveDisposals;
         ServantProxyActivity original = openProfile();
-        MyAssistantWorkspaceEntry.active = MyAssistantWorkspaceEntry.ReturnPage.SETTINGS;
+        MyAssistantWorkspaceEntry.active = nested;
         // The system can stop an already covered Activity, then recreate it before resume.
         original.onWindowFocusChanged(false);
         original.onPause();
@@ -236,8 +236,8 @@ public final class FloatingAssistantPageProbe {
         freshSurface.attached = true;
         replacement.onWindowFocusChanged(true);
         check(MyAssistantWorkspaceEntry.reopened == oldReopens + 1
-                && MyAssistantWorkspaceEntry.restored == MyAssistantWorkspaceEntry.ReturnPage.SETTINGS,
-                "same-task config change lost the settings route");
+                && MyAssistantWorkspaceEntry.restored == nested,
+                "same-task config change lost the " + nested + " route");
         check(MyAssistantWorkspaceEntry.source == freshSurface
                 && MyAssistantWorkspaceEntry.profile == noLongerQualified
                 && MyAssistantWorkspaceEntry.reset == null,
@@ -388,7 +388,8 @@ public final class FloatingAssistantPageProbe {
         check(legacy.enter == R.anim.servant_page_close_enter && legacy.leave == R.anim.servant_page_close_exit,
                 "API27 closing transition");
         assistantReturn();
-        configurationReturn();
+        configurationReturn(MyAssistantWorkspaceEntry.ReturnPage.SETTINGS);
+        configurationReturn(MyAssistantWorkspaceEntry.ReturnPage.REMINDERS);
         System.out.println("page, lifecycle, return and offline controls passed");
     }
 }

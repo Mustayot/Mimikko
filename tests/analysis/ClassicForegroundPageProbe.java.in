@@ -558,7 +558,9 @@ final class ClassicForegroundPageProbe {
         old.presented.accept(() -> true);
         f.page.focus = false; f.visit.focus(false);
         check(!profile.hasVoiceChoices(ClassicWardrobeEntry.Row.OUTFIT)
-                && !profile.openAppearance(ClassicWardrobeEntry.Row.OUTFIT, parent), "voice broadened wardrobe capability");
+                && !profile.hasVoiceChoices(ClassicWardrobeEntry.Row.COLOR)
+                && !profile.offersAppearanceActions(ClassicWardrobeEntry.Row.COLOR),
+                "voice options made an unavailable Color action selectable");
         check(profile.hasVoiceChoices(row) && profile.openAppearance(row, parent),
                 "proved foreground M122 did not open its qualified voice row");
         AlertDialog dialog = AlertDialog.last;
@@ -622,10 +624,54 @@ final class ClassicForegroundPageProbe {
         f.done();
     }
 
+    private static void singleLookAllowsInspectionOnly() {
+        Fixture f = new Fixture();
+        f.binding.catalog.offered = true;
+        check(f.binding.catalog.outfits.size() == 1
+                && f.binding.catalog.colors(f.binding.appearance()).size() == 1, "not a single-look fixture");
+        f.open(true);
+        f.present();
+        ClassicWardrobeEntry profile = f.visit.profileEntry();
+        Origin parent = new Origin();
+        check(!profile.offersAppearanceActions(ClassicWardrobeEntry.Row.OUTFIT)
+                && !profile.offersAppearanceActions(ClassicWardrobeEntry.Row.COLOR),
+                "unproved single look offered an appearance action");
+        ClassicHomePlayback.last.presented.accept(() -> true);
+        f.page.focus = false;
+        f.visit.focus(false);
+
+        boolean outfit = profile.offersAppearanceActions(ClassicWardrobeEntry.Row.OUTFIT);
+        boolean color = profile.offersAppearanceActions(ClassicWardrobeEntry.Row.COLOR);
+        check(outfit && !color, "single-look profile reversed the donor actions: outfit="
+                + outfit + " color=" + color);
+        check("Qualified OUTFIT".equals(profile.currentLabel(ClassicWardrobeEntry.Row.OUTFIT))
+                && "Qualified COLOR".equals(profile.currentLabel(ClassicWardrobeEntry.Row.COLOR)),
+                "single look lost the committed appearance labels");
+        AlertDialog previous = AlertDialog.last;
+        check(!profile.openAppearance(ClassicWardrobeEntry.Row.COLOR, parent)
+                && AlertDialog.last == previous && ClassicReadiness.pending == null,
+                "read-only Color still opened a sheet or started a reload");
+        check(profile.openAppearance(ClassicWardrobeEntry.Row.OUTFIT, parent),
+                "single qualified outfit could not be inspected");
+        AlertDialog grid = AlertDialog.last;
+        check(grid.isShowing() && grid.outfit.opened == f.binding && grid.outfit.checked() == 0,
+                "inspection did not use the exact selected outfit");
+        grid.dismiss();
+        check(parent.current && parent.departures == 0 && ClassicReadiness.pending == null,
+                "Back from the single outfit changed the profile or requested a trial");
+        check(profile.openAppearance(ClassicWardrobeEntry.Row.OUTFIT, parent), "single outfit could not reopen");
+        AlertDialog reopened = AlertDialog.last;
+        check(reopened != grid && reopened.saveOutfit() && !reopened.isShowing()
+                && parent.current && parent.departures == 0 && ClassicReadiness.pending == null
+                && ClassicReadiness.outfitReads == 0 && ClassicReadiness.writes == 0,
+                "unchanged single-outfit Save did not return without reading or writing");
+        f.done();
+    }
+
     private static void colorChoice(int outcome) {
         Fixture f = new Fixture();
         f.binding.catalog.offered = true;
-        f.binding.catalog.includeTint = outcome!=1; // one checked option can still be reapplied
+        f.binding.catalog.includeTint = true; // an actionable sheet can still reapply its checked row
         f.open(true); f.present();
         ClassicWardrobeEntry profile = f.visit.profileEntry();
         Origin parent = new Origin();
@@ -639,7 +685,7 @@ final class ClassicForegroundPageProbe {
                 "proved foreground M122 did not open its qualified color sheet");
         AlertDialog sheet = AlertDialog.last;
         check(sheet.checked == 0 && sheet.colors.get(0).argb == 0xff135833
-                && sheet.colors.size() == (outcome==1?1:2), "role color sheet lost exact checked swatches");
+                && sheet.colors.size() == 2, "role color sheet lost exact checked swatches");
         sheet.dismiss();
         check(parent.departures==0 && ClassicReadiness.pending==null, "Back staged a color");
         check(profile.openAppearance(ClassicWardrobeEntry.Row.COLOR,parent), "could not reopen color sheet");
@@ -890,6 +936,7 @@ final class ClassicForegroundPageProbe {
         roleSwitch(true);
         abandonRoleSwitch();
         ownedForegroundPreparation();
+        singleLookAllowsInspectionOnly();
         for(int outcome=0; outcome<4; outcome++) colorChoice(outcome);
         outfitChoice(0);
         outfitChoice(1);

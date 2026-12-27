@@ -61,7 +61,10 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
         refresh();
     }
 
-    public boolean hasOpenDialog() { return visit != null; }
+    public boolean hasOpenDialog() { return visit != null && visit.dialog.isShowing(); }
+
+    /** Reopen the same local child after its fresh Settings owner gains focus. */
+    public boolean reopenForReturn() { return open(entry); }
 
     public void close() {
         if (!attached) return;
@@ -78,9 +81,9 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
         return attached && owner.getAsBoolean() && entry.isAttachedToWindow();
     }
 
-    private void open(View source) {
+    private boolean open(View source) {
         if (!current() || visit != null || source != entry || !source.hasWindowFocus()
-                || !mayOpen.getAsBoolean()) return;
+                || !mayOpen.getAsBoolean()) return false;
         AlertDialog.Builder page = new AlertDialog.Builder(context, R.style.ClassicAssistantPage);
         View content = LayoutInflater.from(page.getContext()).inflate(R.layout.my_assistant_reminder_screen, null);
         AlertDialog dialog = page.setView(content).create();
@@ -101,6 +104,7 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
         Window window = dialog.getWindow();
         if (window != null) window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         refresh();
+        return owns(next);
     }
 
     private boolean owns(Visit expected) {

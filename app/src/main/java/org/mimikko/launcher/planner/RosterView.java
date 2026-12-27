@@ -134,11 +134,9 @@ final class RosterView {
                         button.setOnCheckedChangeListener(null);
                         button.setChecked(item.pending());
                         button.setOnCheckedChangeListener(this);
-                        boolean opensOwnedChoice = item.template == Roster.Template.BIRTHDAY
-                                || (item.snoozeUntil != 0 && item.week != 0);
-                        if (opensOwnedChoice && (binding != rowsVersion || !active
-                                || !button.isAttachedToWindow() || !button.isShown() || !button.hasWindowFocus()
-                                || activity.isFinishing() || activity.isDestroyed())) return;
+                        if (binding != rowsVersion || !active || !button.isAttachedToWindow()
+                                || !button.isShown() || !button.hasWindowFocus()
+                                || activity.isFinishing() || activity.isDestroyed()) return;
                         closeOpenRow();
                         toggle.accept(item);
                     }

@@ -567,6 +567,21 @@ class MyAssistantEntryTest(unittest.TestCase):
         self.assertEqual(toolbar[0].get(a + "contentDescription"), "@string/my_assistant_back")
         self.assertEqual(toolbar[1].get(a + "id"), "@+id/assistant_page_title")
 
+    def test_donor_m126_is_a_separate_assistant_settings_activity(self):
+        a = "{http://schemas.android.com/apk/res/android}"
+        manifest = ElementTree.parse(ROOT / "archived/decoded/AndroidManifest.xml").getroot()
+        settings = ROOT / "reference/source/com/mimikko/servant/function/setting"
+        m126 = manifest.find("./application/activity[@%s='com.mimikko.servant.function.setting.ServantNoticeSettingActivity']"
+                             % (a + "name"))
+        self.assertIsNotNone(m126)
+        self.assertEqual(m126.get(a + "screenOrientation"), "portrait")
+        self.assertNotEqual(m126.get(a + "noHistory"), "true")
+        path = '"/servant/setting/random_notice"'
+        self.assertIn("atr.XL().eA(" + path + ").cn(this.mContext)",
+                      (settings / "MyServantSettingActivity.java").read_text(encoding="utf-8"))
+        self.assertIn("@ff(path = " + path + ")",
+                      (settings / "ServantNoticeSettingActivity.java").read_text(encoding="utf-8"))
+
     def test_random_notice_layout_preserves_master_and_original_categories(self):
         resources = ROOT / "app/src/main/res"
         path = resources / "layout/my_assistant_random_notices.xml"
@@ -690,6 +705,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant M128 Outfit entry passed", result.stdout)
             self.assertIn("Assistant M128 Color entry passed", result.stdout)
             self.assertIn("Assistant M128 background return: 16 assertions passed", result.stdout)
+            self.assertIn("Assistant M128 nested M126 return:", result.stdout)
             self.assertIn("Assistant M128 exact reset after cover: 13 assertions passed", result.stdout)
             self.assertIn("Assistant M128 Settings viewport controls passed", result.stdout)
 

@@ -101,6 +101,65 @@ public final class DesktopBackupTopologyProbe {
                     companion = DesktopSnapshot.Options.COMPANION_SCROLL;
             DesktopSnapshot.Options empty = DesktopSnapshot.Options.EMPTY;
             switch (args[0]) {
+                case "lab-capture":
+                    // Existing M166 stored these booleans independently of the backup owner.
+                    Utilities.legacy.put("settings_key_enable_scroll_wallpaper", true);
+                    Utilities.legacy.put("settings_key_enable_adaptation_light_wallpaper", false);
+                    DesktopSnapshot labCapture = store.scan(SETTINGS).local;
+                    check(labCapture.options.mask == 96
+                            && labCapture.options.value(32, -1) == 1
+                            && labCapture.options.value(64, -1) == 0,
+                            "Settings copy must include each explicitly saved M166 switch");
+                    check(Utilities.legacy.size() == 2 && store.scan(HOME).local.options.mask == 0,
+                            "capture must not migrate inputs or expose settings in a Home copy");
+                    Files.write(Paths.get("lab.mmd"), labCapture.encode());
+                    break;
+                case "lab-restore":
+                    Utilities.legacy.put("settings_key_enable_scroll_wallpaper", false);
+                    Utilities.legacy.put("settings_key_enable_adaptation_light_wallpaper", true);
+                    DesktopSnapshot lab = read("lab.mmd");
+                    DesktopStore.Preview labPreview = store.previewRestore(lab);
+                    check(Utilities.legacy.size() == 2, "M160 review must not migrate the Lab");
+                    check(store.apply(lab, labPreview) == DesktopStore.RestoreChange.REBIND,
+                            "committed Lab choices are visible without a full Home reinflate");
+                    check(DesktopStore.option(context, 32, -1) == 1
+                            && DesktopStore.option(context, 64, -1) == 0
+                            && Utilities.legacy.isEmpty(), "restore must use the same native option owner");
+                    check(store.apply(lab, store.previewRestore(lab)) == DesktopStore.RestoreChange.NO_CHANGE,
+                            "same Lab values are already restored");
+                    break;
+                case "lab-cold":
+                    Utilities.legacy.put("settings_key_enable_scroll_wallpaper", false);
+                    Utilities.legacy.put("settings_key_enable_adaptation_light_wallpaper", true);
+                    check(DesktopStore.option(context, 32, -1) == 1
+                            && DesktopStore.option(context, 64, -1) == 0,
+                            "committed values survive reopen and shadow old preferences");
+                    DesktopSnapshot preLabFile = read("visual.mmd");
+                    store.apply(preLabFile, store.previewRestore(preLabFile));
+                    check(DesktopStore.option(context, 32, -1) == 1
+                            && DesktopStore.option(context, 64, -1) == 0,
+                            "a copy made before Lab was supported cannot overwrite either switch");
+                    DesktopSnapshot staleLab = read("lab.mmd");
+                    DesktopStore.Preview stagedLab = store.previewRestore(staleLab);
+                    DesktopStore.setOptions(context, empty.with(64, 1));
+                    denied("Reopen preview", () -> store.apply(staleLab, stagedLab));
+                    check(DesktopStore.option(context, 64, -1) == 1,
+                            "a stale Lab restore cannot overwrite a newer local edit");
+                    break;
+                case "lab-rollback":
+                    Utilities.legacy.put("settings_key_enable_scroll_wallpaper", false);
+                    Utilities.legacy.put("settings_key_enable_adaptation_light_wallpaper", true);
+                    DesktopSnapshot brokenLab = read("lab.mmd");
+                    DesktopStore.Preview labReview = store.previewRestore(brokenLab);
+                    try {
+                        store.apply(brokenLab, labReview);
+                        throw new AssertionError("expected second Lab option write to abort");
+                    } catch (SQLiteException expected) { /* no partial commit */ }
+                    check(Utilities.legacy.size() == 2
+                            && DesktopStore.option(context, 32, -1) == 0
+                            && DesktopStore.option(context, 64, -1) == 1,
+                            "failure must preserve both prior choices and legacy keys");
+                    break;
                 case "visual-capture":
                     Utilities.legacy.put("desktop.icon-scale.v1", 90);
                     Utilities.legacy.put("desktop.label-scale.v1", 110);

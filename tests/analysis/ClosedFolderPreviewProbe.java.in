@@ -18,6 +18,13 @@ final class ClosedFolderPreviewProbe {
             alternate.measureAndRefresh();
             require(alternate.getPreviewItems().size()==3 && !alternate.mBackground.getClipPath().rounded
                     && alternate.mBackground.previewSize==34, "legacy geometry stays native");
+            alternate.mLauncher.theme = 0xff123456;
+            alternate.measureAndRefresh();
+            Canvas nativeCanvas = new Canvas(false);
+            alternate.mBackground.drawBackground(nativeCanvas);
+            require(nativeCanvas.shapePaint == 0xa0123456
+                    && alternate.mBackground.getBackgroundAlpha() == 160, "native themed fill preserved");
+            new FolderAnimationManager(alternate.mLauncher, alternate.mBackground).verify(0xa0123456, 0xff123456);
             System.out.println("explicit Launcher3 legacy stack path PASS");
             return;
         }
@@ -97,17 +104,27 @@ final class ClosedFolderPreviewProbe {
                     "same rounded crop on both canvases");
             require(canvas.layerCount==0 && !canvas.circleMask && canvas.countRestores==1, "rounded owner");
         }
-        require(icon.mBackground.mBgColor==icon.mLauncher.theme,"preserves selected theme fill");
-        icon.mLauncher.theme=99;
+        for (float multiplier : new float[]{1f, 1.25f, 1.5f, 3f}) {
+            icon.mBackground.mColorMultiplier = multiplier;
+            int opacity = (int) Math.min(225, 77 * multiplier);
+            int expected = (opacity << 24) | 0xffffff;
+            Canvas paint = new Canvas(false);
+            icon.mBackground.drawBackground(paint);
+            require(paint.shapePaint == expected && icon.mBackground.getBgColor() == expected
+                    && icon.mBackground.getBackgroundAlpha() == opacity, "original preview paint and alpha " + multiplier);
+        }
+        icon.mBackground.mColorMultiplier=1f;
+        icon.mLauncher.theme=0xff123456;
         icon.mLauncher.grid.iconSizePx=60;
         icon.measureAndRefresh();
-        require(icon.mBackground.mBgColor==99 && icon.mBackground.previewSize==60,
-                "rebound theme and icon dimensions");
+        require(icon.mBackground.getBgColor()==0x4dffffff && icon.mBackground.previewSize==60,
+                "theme rebind keeps original Classic paint and new icon dimensions");
+        new FolderAnimationManager(icon.mLauncher, icon.mBackground).verify(0x4dffffff, 0x33ffffff);
         Canvas leave=new Canvas(false);
         icon.mBackground.drawLeaveBehind(leave);
         require(leave.shapeRounded && icon.mBackground.mScale==1,"leave-behind releases scaled pose");
 
-        System.out.println("closed preview 0/1/4/9/10, rank/rebind, RTL/resize, drag/drop, return, child route and theme PASS");
+        System.out.println("closed preview 0/1/4/9/10, rank/rebind, RTL/resize, drag/drop, return, child route and paint PASS");
     }
 
     private static List<Integer> keys(List<BubbleTextView> list) {
@@ -175,13 +192,22 @@ final class PreviewBackground {
     private RadialGradient mShadowShader;
     private final Paint mPaint=new Paint();
     private final Path mPath=new Path();
-    private static final int BG_OPACITY=160,MAX_BG_OPACITY=225,SHADOW_OPACITY=40;
+    private static final int BG_OPACITY=160,CLASSIC_BG_OPACITY=77,MAX_BG_OPACITY=225,SHADOW_OPACITY=40;
     boolean drawingDelegated(){return false;}
     void invalidate(){}
-    void drawBackground(Canvas c){drawPreviewShape(c,0);}
+    void drawShadow(Canvas c){}
     void clipCanvasHardware(Canvas c){c.circleMask=true;}
 
     $BACKGROUND_METHODS
+}
+final class FolderAnimationManager {
+    final Launcher mContext;
+    final PreviewBackground mPreviewBackground;
+    FolderAnimationManager(Launcher ctx, PreviewBackground bg) { mContext=ctx; mPreviewBackground=bg; }
+    void verify(int closed, int open) {
+        $ANIMATOR_COLORS
+        if (initialColor != closed || finalColor != open) throw new AssertionError("folder animation paint endpoints");
+    }
 }
 final class PreviewItemManager {
     final FolderIcon mIcon;
@@ -257,6 +283,7 @@ final class ShortcutInfo {
     ShortcutInfo(int id){this.id=id;}
 }
 final class Launcher {
+    int getColor(int id) {return id;}
     final Resources res=new Resources();
     final DeviceProfile grid=new DeviceProfile();
     final DragLayer drag=new DragLayer();
@@ -302,14 +329,15 @@ final class Canvas {
     int layerCount,countRestores;
     Path clip;
     boolean circleMask,shapeRounded;
+    int shapePaint;
     Canvas(boolean hw){this.hw=hw;}
     boolean isHardwareAccelerated(){return hw;}
     int saveLayer(float l,float t,float r,float b,Object paint){layerCount++;return 1;}
     int save(){return 1;}
     void restoreToCount(int n){countRestores++;}
     void clipPath(Path p,Region.Op op){clip=p;}
-    void drawCircle(float x,float y,float radius,Paint paint){shapeRounded=false;}
-    void drawRoundRect(float l,float t,float r,float b,float x,float y,Paint paint){shapeRounded=true;}
+    void drawCircle(float x,float y,float radius,Paint paint){shapeRounded=false;shapePaint=paint.color;}
+    void drawRoundRect(float l,float t,float r,float b,float x,float y,Paint paint){shapeRounded=true;shapePaint=paint.color;}
 }
 final class Path {
     enum Direction {CW}
@@ -323,19 +351,22 @@ final class Region {enum Op {INTERSECT}}
 final class Paint {
     enum Style {FILL,STROKE}
     void setStyle(Style s){}
-    void setColor(int c){}
+    int color;
+    void setColor(int c){color=c;}
     void setStrokeWidth(float w){}
 }
 final class Color {
     static int TRANSPARENT=0;
+    static final int WHITE=0xffffffff;
     static int argb(int a,int r,int g,int b){return 0;}
 }
-final class ColorUtils {static int setAlphaComponent(int color,int alpha){return color;}}
+final class ColorUtils {static int setAlphaComponent(int color,int alpha){return (color&0xffffff)|(alpha<<24);}}
 final class RadialGradient {RadialGradient(float x,float y,float r,int[] c,float[] f,Shader.TileMode m){}}
 final class Shader {enum TileMode {CLAMP}}
 final class Themes {static int getAttrColor(Launcher launcher,int key){return launcher.theme;}}
 final class android {static final class R {static final class attr {static int colorPrimary=1;}}}
-final class R {static final class dimen {
+final class R {static final class color {static final int classic_open_folder_surface=0x33ffffff;}
+    static final class dimen {
     static final int classic_closed_folder_inset=5,classic_closed_folder_gap=1,classic_closed_folder_corner=13;
 }}
 final class Resources {

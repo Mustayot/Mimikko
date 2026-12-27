@@ -3,7 +3,7 @@
 **PROVISIONAL #17/#33, M213 → M207 and a local M211-style preview.**
 The original endpoint and history are not used. No login, submission, camera,
 video playback, contacts, device model, shared cache, photo export or network calls. Only
-text, a type and a module are retained locally when the user keeps the draft.
+text, a type and a module are retained in the private draft.
 
 ## Source and verification
 
@@ -23,9 +23,10 @@ text, a type and a module are retained locally when the user keeps the draft.
   which stores the remaining selection count. It returns an array. The
   maintained branch accepts mixed photos and video posters in one visit, up to five
   attachments in total. It does not restore the original media scan, playback, retries or upload.
-  [On destruction](../../reference/source/com/mimikko/user/function/feedback/edit/FeedbackActivity.java#L355-L369)
-  M207 records the draft; the maintained path keeps text on Back or explicit
-  Keep. Discard explicitly deletes the local text draft.
+  [On destruction](../../reference/source/com/mimikko/user/function/feedback/edit/FeedbackActivity.java#L355-L369),
+  M207 passes the unfinished form to the [presenter's local writer](../../reference/source/com/mimikko/user/function/feedback/edit/d.java#L240-L257).
+  The presenter keeps the unsent draft and [reads it on the next open](../../reference/source/com/mimikko/user/function/feedback/edit/d.java#L71-L79).
+  This supports draft recovery, not the old submission, contact fields or receipt history.
 - The [M207 form](../../archived/decoded/res/layout/aj.xml) specifies three
   columns. [Attachment](../../archived/decoded/res/layout/fv.xml) and
   [footer](../../archived/decoded/res/layout/fw.xml) frames are 96 dp with
@@ -52,11 +53,39 @@ text, a type and a module are retained locally when the user keeps the draft.
 Open **Mine → Feedback**. The activity is private and screen-secure. The native
 form retains the original type order, count and module choices; Feedback has
 no session dependency. A changed module stages until confirmation. Keeping
-the draft or leaving via Back compares the original text snapshot and performs
-a private commit. Stale drafts cannot replace newer ones. A failed commit
-attempts rollback and reports failure or uncertainty; leaving without writing
-is available after an error. A supplementary character uses two units without
-being split at the limit.
+the draft or leaving via Back performs an exact private commit. A supplementary
+character uses two units without being split at the limit.
+
+### Recovering a draft after leaving the screen
+
+[Provisional] Type in Feedback from Mine or Help, switch apps, then reopen
+Feedback from a fresh launcher task. The regular stopped-screen callback
+checkpoints the same text, type and chosen module before Android may reclaim
+the Activity. This can also happen while the system document picker covers
+the form. The app reads the committed private draft on a fresh open or
+recreation, not text carried in an Activity instance-state bundle. This is
+a maintained lifecycle adaptation of the donor's destruction/write boundary,
+not an observed exact callback match. An untouched blank visit does not write,
+and attachments still exist only during the current visit.
+
+An acknowledged checkpoint advances that visit's exact revision. A competing
+write or explicit Discard retires older snapshots, even if the text later
+returns to the same value or to empty. Discard does not leave text behind
+and is never followed by an implicit save from that visit, even on failure.
+A failed write attempts rollback. The prior confirmed draft remains the
+fallback; if the same Activity returns, it reports a failed or uncertain
+checkpoint and allows leaving without overwriting the current draft. An
+uncertain rollback suppresses further automatic saves from that visit.
+A force-stop or kill before Android runs the stopped callback is not promised
+to preserve edits.
+
+[Host](../../tests/ci/test_feedback_draft.py) runs the actual sampled
+Activity callbacks and private-store implementation against simulated Android
+lifecycle/preferences. It checks fresh reopen, no instance-state text,
+unchanged stops, Keep, Discard, an older owner after a change back to empty,
+write failure, and rollback uncertainty. [JVM storage checks](../../app/src/test/java/com/android/launcher3/FeedbackDraftTest.java)
+also cover an intervening change back to identical text. Installed task
+recreation, actual disk-failure timing and paired official 2.7.6 are **NOT_RUN**.
 
 ### Reviewing a long draft
 

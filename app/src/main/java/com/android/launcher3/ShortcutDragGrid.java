@@ -27,6 +27,7 @@ final class ShortcutDragGrid extends RecyclerView {
     private ReorderOffer offer;
     private Item<AppInfo> selected;
     private Runnable add;
+    private boolean showAdd;
     private List<Item<AppInfo>> rows = Collections.emptyList();
     private ShortcutDragOrder<Item<AppInfo>> drag;
     private boolean editorSinglePointer;
@@ -61,6 +62,7 @@ final class ShortcutDragGrid extends RecyclerView {
         this.selected = selected;
         this.add = add;
         rows = offer.shown;
+        refreshAddPresence();
         tiles.notifyDataSetChanged();
     }
 
@@ -165,7 +167,8 @@ final class ShortcutDragGrid extends RecyclerView {
         if (drag == null) return;
         List<Item<AppInfo>> result = drag.finish(commit);
         drag = null;
-        rows = result == null ? offer.shown : result;
+        // Keep the last notified rows and Add count together until the editor posts its
+        // authoritative render. The preview is inert while that rebind is pending.
         if (notify && !closed) {
             awaitingRefresh = true;
             settle.accept(offer, result);
@@ -173,6 +176,10 @@ final class ShortcutDragGrid extends RecyclerView {
     }
 
     private boolean validPosition(int position) { return position >= 0 && position < rows.size(); }
+
+    private void refreshAddPresence() {
+        showAdd = add != null && offer.hasAdd(rows);
+    }
 
     private final class Drag extends ItemTouchHelper.Callback {
         @Override public boolean isLongPressDragEnabled() {
@@ -206,8 +213,14 @@ final class ShortcutDragGrid extends RecyclerView {
             int from = tile.getAdapterPosition();
             int to = target.getAdapterPosition();
             if (!singlePointer || drag == null || !validPosition(to) || !drag.move(from, to, offer::allows)) return false;
+            boolean previousAdd = showAdd;
             rows = drag.preview();
+            refreshAddPresence();
             tiles.notifyItemMoved(from, to);
+            if (previousAdd != showAdd) {
+                if (showAdd) tiles.notifyItemInserted(rows.size());
+                else tiles.notifyItemRemoved(rows.size());
+            }
             return true;
         }
 
@@ -215,7 +228,7 @@ final class ShortcutDragGrid extends RecyclerView {
     }
 
     private final class TileAdapter extends Adapter<Tile> {
-        @Override public int getItemCount() { return rows.size() + (add == null ? 0 : 1); }
+        @Override public int getItemCount() { return rows.size() + (showAdd ? 1 : 0); }
 
         @Override public Tile onCreateViewHolder(ViewGroup parent, int type) {
             Tile holder = new Tile(new ShortcutTileView(parent.getContext()));
@@ -225,14 +238,14 @@ final class ShortcutDragGrid extends RecyclerView {
                 int current = holder.getAdapterPosition();
                 if (closed || awaitingRefresh || drag != null) return;
                 if (validPosition(current)) choose.accept(rows.get(current));
-                else if (current == rows.size() && add != null) add.run();
+                else if (current == rows.size() && showAdd && add != null) add.run();
             });
             return holder;
         }
 
         @Override public void onBindViewHolder(Tile holder, int position) {
             holder.view.cancelPendingInputEvents();
-            if (position == rows.size() && add != null) {
+            if (position == rows.size() && showAdd) {
                 CharSequence name = getContext().getText(R.string.shortcut_pool_add);
                 holder.view.bind("add", name, name, getContext().getDrawable(android.R.drawable.ic_input_add),
                         false, true);

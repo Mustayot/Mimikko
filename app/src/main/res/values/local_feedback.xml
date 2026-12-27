@@ -1,6 +1,6 @@
 <resources>
     <string name="feedback_title">Feedback</string>
-    <string name="feedback_local_only">Back keeps a local text draft. Nothing is submitted. Avoid adding contact details or account information.</string>
+    <string name="feedback_local_only">Draft text stays on this device, including when you leave or switch apps. Nothing is submitted. Avoid adding contact details or account information.</string>
     <string name="feedback_kind">Feedback type</string>
     <string name="feedback_bug">Report a bug</string>
     <string name="feedback_suggestion">Make a suggestion</string>
@@ -32,7 +32,7 @@
     <string name="feedback_stale">The saved draft changed. Reopen Feedback to see the current version.</string>
     <string name="feedback_save_failed">Could not save the draft. Try again.</string>
     <string name="feedback_save_uncertain">Could not verify draft storage. Reopen Feedback to check what was saved.</string>
-    <string name="feedback_leave">Return to Mine</string>
+    <string name="feedback_leave">Leave without saving changes</string>
     <string-array name="feedback_modules">
         <item>Assistant</item>
         <item>Launcher</item>

@@ -1,0 +1,273 @@
+import java.util.ArrayList;
+import java.util.List;
+
+final class FolderFooterOwnerProbe {
+    static final int VISIBLE = 0;
+    static final int STATE_OPEN = 2;
+    static final int FOLDER_NAME_ANIMATION_DURATION = 633;
+    @interface SuppressLint { String value(); }
+    static final class android {
+        static final class R {
+            static final class interpolator { static final int fast_out_slow_in = 1; }
+        }
+    }
+    static final class AnimationUtils {
+        static Interpolator loadInterpolator(Launcher owner, int id) {
+            check(id == android.R.interpolator.fast_out_slow_in, "original footer name curve");
+            return new Interpolator();
+        }
+    }
+    static class Interpolator {}
+    static final class OvershootInterpolator extends Interpolator {
+        OvershootInterpolator(float tension) {}
+    }
+    static class AnimatorListenerAdapter {
+        public void onAnimationStart(Animator value) {}
+        public void onAnimationCancel(Animator value) {}
+        public void onAnimationEnd(Animator value) {}
+    }
+    static class Animator {
+        final List<AnimatorListenerAdapter> listeners = new ArrayList<>();
+        void addListener(AnimatorListenerAdapter l) { listeners.add(l); }
+        void start() { for (var l : listeners) l.onAnimationStart(this); }
+        void cancel() {
+            for (var l : listeners) l.onAnimationCancel(this);
+            end();
+        }
+        void end() { for (var l : listeners) l.onAnimationEnd(this); }
+    }
+    static final class AnimatorSet extends Animator {
+        static AnimatorSet last;
+        final List<ValueAnimator> children = new ArrayList<>();
+        AnimatorSet() { last = this; }
+        void play(ValueAnimator next) { children.add(next); }
+    }
+    interface AnimatorUpdateListener { void onAnimationUpdate(ValueAnimator value); }
+    static final class ValueAnimator extends Animator {
+        private AnimatorUpdateListener updater;
+        private float fraction;
+        static ValueAnimator ofFloat(float from, float to) { return new ValueAnimator(); }
+        ValueAnimator setDuration(long millis) { return this; }
+        void setStartDelay(long millis) {}
+        void setInterpolator(Interpolator value) {}
+        void addUpdateListener(AnimatorUpdateListener l) { updater = l; }
+        Object getAnimatedValue() { return fraction; }
+        void sample(float frame) { fraction = frame; updater.onAnimationUpdate(this); }
+    }
+    static final class PageIndicatorDots {
+        static final float ENTER_ANIMATION_OVERSHOOT_TENSION = 4.9f;
+        static final long ENTER_ANIMATION_DURATION = 400;
+        static final long ENTER_ANIMATION_START_DELAY = 300;
+        static final long ENTER_ANIMATION_STAGGERED_DELAY = 150;
+        private float[] mEntryAnimationRadiusFactors;
+        private AnimatorSet mEntryAnimator;
+        int mNumPages = 2;
+        void invalidate() {}
+        void invalidateOutline() {}
+$DOTS
+    }
+    static final class FolderIcon {}
+    static final class FolderInfo {
+        static final int FLAG_MULTI_PAGE_ANIMATION = 4;
+        boolean seen;
+        int writes;
+        boolean hasOption(int key) { return seen; }
+        void setOption(int key, boolean value, Object writer) {
+            check(key == FLAG_MULTI_PAGE_ANIMATION && writer != null, "native option only");
+            seen = value;
+            writes++;
+        }
+    }
+    static final class Content {
+        int pages = 2;
+        boolean mIsRtl;
+        int getPageCount() { return pages; }
+        int getDesiredWidth() { return 160; }
+    }
+    static final class Launcher {
+        final Object dragLayer = new Object();
+        Object getDragLayer() { return dragLayer; }
+        Object getModelWriter() { return this; }
+    }
+    static final class Footer {
+        int getPaddingLeft() { return 10; }
+        int getPaddingRight() { return 10; }
+    }
+    static final class Paint {
+        float measureText(String value) { return 60; }
+    }
+    static final class Name {
+        float offset;
+        int runs, cancels;
+        long millis;
+        Paint getPaint() { return new Paint(); }
+        CharSequence getText() { return "Folder"; }
+        Name animate() { return this; }
+        Name setDuration(long duration) { millis = duration; return this; }
+        Name translationX(float to) { runs++; offset = to; return this; }
+        Name setInterpolator(Interpolator value) { return this; }
+        void setTranslationX(float to) { offset = to; }
+        void cancel() { cancels++; }
+    }
+    static final class Folder {
+        final Launcher mLauncher = new Launcher();
+        final PageIndicatorDots mPageIndicator = new PageIndicatorDots();
+        final Content mContent = new Content();
+        final Footer mFooter = new Footer();
+        final Name mFolderName = new Name();
+        FolderIcon mFolderIcon = new FolderIcon();
+        FolderInfo mInfo = new FolderInfo();
+        boolean mDragInProgress, mIsOpen = true, attached = true, focused = true, top = true;
+        int mState = STATE_OPEN, windowVisibility = VISIBLE;
+        private AnimatorSet mCurrentAnimator;
+        private Object mClassicFooterVisit;
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return focused; }
+        int getWindowVisibility() { return windowVisibility; }
+        Object getParent() { return attached ? mLauncher.dragLayer : null; }
+        Folder getTopOpenView(Launcher owner) { return top ? this : null; }
+
+        void wire(AnimatorSet anim, boolean classicOpen) {
+$FOOTER
+            mCurrentAnimator = anim;
+        }
+
+        void rebind(FolderInfo next) {
+$REBIND
+            mInfo = next;
+        }
+
+        void close() {
+$CLOSE
+            mIsOpen = false;
+        }
+
+        void detach() {
+$DETACH
+            attached = false;
+        }
+
+$RETIRE
+    }
+
+    static void check(boolean ok, String what) {
+        if (!ok) throw new AssertionError(what);
+    }
+
+    static void canceled() {
+        var f = new Folder();
+        var opening = new AnimatorSet();
+        f.wire(opening, true);
+        check(f.mFolderName.offset == 40 && f.mPageIndicator.mEntryAnimationRadiusFactors.length == 2,
+                "prepares real centered name and hidden dots");
+        f.close();
+        opening.cancel();
+        check(f.mInfo.writes == 0 && f.mFolderName.runs == 0
+                 && f.mPageIndicator.mEntryAnimationRadiusFactors == null,
+                "canceled opening spent the one-time footer: writes=" + f.mInfo.writes
+                        + " start=" + f.mFolderName.runs);
+    }
+
+    static void rebound() {
+        var f = new Folder();
+        var first = f.mInfo;
+        var opening = new AnimatorSet();
+        f.wire(opening, true);
+        var replacement = new FolderInfo();
+        f.rebind(replacement);
+        opening.end();
+        check(first.writes == 0 && replacement.writes == 0 && f.mFolderName.runs == 0,
+                "old opening wrote the replacement folder: old=" + first.writes
+                        + " replacement=" + replacement.writes);
+        var successor = new AnimatorSet();
+        f.wire(successor, true);
+        opening.cancel();
+        check(f.mPageIndicator.mEntryAnimationRadiusFactors != null && f.mFolderName.offset == 40,
+                "old cancel cannot reset the successor's native footer");
+        successor.end();
+        successor.end();
+        check(replacement.writes == 1 && f.mFolderName.runs == 1,
+                "the current successor completes once after the retired callback");
+
+        var covered = new Folder();
+        var underDialog = new AnimatorSet();
+        covered.wire(underDialog, true);
+        covered.top = false;
+        underDialog.end();
+        check(covered.mInfo.writes == 0 && covered.mPageIndicator.mEntryAnimationRadiusFactors == null,
+                "an intervening open surface does not spend this footer");
+        var detached = new Folder();
+        var delayed = new AnimatorSet();
+        detached.wire(delayed, true);
+        detached.detach();
+        delayed.end();
+        check(detached.mInfo.writes == 0 && detached.mFolderName.runs == 0,
+                "a detached folder does not consume or paint the old intro");
+    }
+
+    static void competingDots() {
+        var dots = new PageIndicatorDots();
+        dots.prepareEntryAnimation();
+        dots.playEntryAnimation();
+        var retired = AnimatorSet.last;
+        dots.mNumPages = 3;
+        dots.prepareEntryAnimation();
+        dots.playEntryAnimation();
+        var current = AnimatorSet.last;
+        current.children.get(1).sample(.5f);
+        retired.children.get(1).sample(.9f);
+        check(dots.mEntryAnimationRadiusFactors != null && dots.mEntryAnimationRadiusFactors[1] == .5f,
+                "old dot animator painted into the current visit");
+        retired.end();
+        check(dots.mEntryAnimationRadiusFactors != null, "old dot completion cleared the new visit's radius array");
+        current.children.get(2).sample(.75f);
+        check(dots.mEntryAnimationRadiusFactors[2] == .75f, "new multi-page dot sample lost");
+        current.end();
+        check(dots.mEntryAnimationRadiusFactors == null, "normal dots return to steady radii");
+    }
+
+    static void ordinary() {
+        var f = new Folder();
+        f.mContent.mIsRtl = true;
+        var opening = new AnimatorSet();
+        f.wire(opening, true);
+        check(f.mFolderName.offset == -40, "original RTL centering");
+        opening.end();
+        check(f.mInfo.writes == 1 && f.mInfo.seen && f.mFolderName.runs == 1
+                && f.mFolderName.millis == 633 && f.mFolderName.offset == 0,
+                "normal visible current folder plays and records the original footer once");
+        f.detach();
+
+        var single = new Folder();
+        single.mContent.pages = 1;
+        var noIntro = new AnimatorSet();
+        single.wire(noIntro, true);
+        noIntro.end();
+        check(single.mInfo.writes == 0 && single.mFolderName.runs == 0, "one page has no footer");
+        var dragged = new Folder();
+        dragged.mDragInProgress = true;
+        var dragOpen = new AnimatorSet();
+        dragged.wire(dragOpen, true);
+        dragOpen.end();
+        check(dragged.mInfo.writes == 0 && dragged.mFolderName.runs == 1, "drag intro does not mark it seen early");
+
+        var legacy = new Folder();
+        var stock = new AnimatorSet();
+        legacy.wire(stock, false);
+        stock.end();
+        check(legacy.mInfo.writes == 1 && legacy.mFolderName.runs == 1, "stock legacy behavior unchanged");
+    }
+
+    public static void main(String[] cases) {
+        for (String one : cases) {
+            switch (one) {
+                case "cancel": canceled(); break;
+                case "rebind": rebound(); break;
+                case "indicator": competingDots(); break;
+                case "ordinary": ordinary(); break;
+                default: throw new AssertionError(one);
+            }
+            System.out.println("P3 footer " + one + " PASS");
+        }
+    }
+}

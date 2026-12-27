@@ -172,7 +172,11 @@ def main():
         prior = args.compare_before.read_text(encoding="utf-8")
         for name in ("onClick", "onBackKey", "onEditorAction", "onFocusChange", "getActiveTextView",
                      "closeComplete", "onDropCompleted", "bind", "beginExternalDrag"):
-            assert method(source, name) == method(prior, name), f"unrelated native method changed: {name}"
+            actual = method(source, name)
+            if name == "bind":
+                # The dedicated footer probe owns the pre-bind retirement hook.
+                actual = actual.replace("        retireClassicFolderFooter();\n", "")
+            assert actual == method(prior, name), f"unrelated native method changed: {name}"
         print("PASS native rename, child activation, drag return and close/rebind code unchanged", flush=True)
     template = Path(__file__).with_name("ClassicFolderSceneProbe.java.in").read_text(encoding="utf-8")
     if args.baseline:

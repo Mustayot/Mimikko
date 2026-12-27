@@ -45,6 +45,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         // A backend without a blend queue must not replay an interrupted motion as current.
         default void fadingBody(String key, int in, int out, long start, long interrupted) {}
         default void look(boolean tracking, float px, float py, int width, int height) {}
+        default void rememberGaze(ClassicGaze.Drawn shown) {}
+        default void restoreGaze(ClassicGaze.Drawn shown) {}
         default void position(ClassicGaze.View current) {}
         default void tilt(float degrees) {}
         ClassicFrame draw(int width, int height);
@@ -84,6 +86,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private long rehearsalDownTime = -1;
     private boolean deliveringRehearsalSample;
     private ClassicPerformer.Presentation target;
+    private ClassicGaze.Drawn gazeHistory;
     private SurfaceTexture texture;
     private Scene trackingScene;
     private boolean contextRetried;
@@ -295,6 +298,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         if (target != presentation) {
             contextRetried = false;
             motion.clear();
+            gazeHistory = new ClassicGaze.Drawn();
         }
         target = presentation;
         open();
@@ -303,6 +307,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     @Override public void pause() {
         stop();
         target = null;
+        gazeHistory = null;
         motion.clear();
     }
 
@@ -652,6 +657,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private final class Scene implements ClassicRenderLoop.Scene {
         private final SurfaceTexture surface;
         private final int w, h;
+        private final ClassicGaze.Drawn drawnGaze = gazeHistory;
         private ClassicGlWindow window;
         private GL10 gl;
         private Model model;
@@ -674,6 +680,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             gl = window.open(surface);
             model = factory.create();
             model.load(gl, pack);
+            model.restoreGaze(drawnGaze);
         }
 
         @Override public void bodyWindow(BooleanSupplier live) { bodyWindow = live; }
@@ -735,6 +742,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
         @Override public void frameSwapped(BooleanSupplier live) {
             if (masked) return;
+            if (live.getAsBoolean()) model.rememberGaze(drawnGaze);
             Consumer<BooleanSupplier> receipt = bodyReceipt;
             bodyReceipt = null;
             if (receipt != null) receipt.accept(live);

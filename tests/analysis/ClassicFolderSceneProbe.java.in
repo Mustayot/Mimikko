@@ -432,6 +432,8 @@ public final class ClassicFolderSceneProbe {
         /* SCENE_BEGIN */
         // Name-session behavior has its own native callback probe.
         void retireFolderNameEdit() {}
+        // The folder footer has its own native animator and option probe.
+        void retireClassicFolderFooter() {}
         final ClassicFolderUnderlay mClassicUnderlay = new ClassicFolderUnderlay();
         final ClassicFolderAppearance mClassicAppearance = new ClassicFolderAppearance();
         final Content mContent = new Content();

@@ -299,7 +299,9 @@ zero-initialized epoch. Sway and breathing follow the [runtime clock](../../refe
 not time since the last texture load. Only [hair physics](../../reference/source/com/mimikko/live2d/framework/j.java)
 starts a fresh local timeline. Sample the awake clock once per pose,
 including gaze, while retaining elapsed realtime for the audio and motion
-queues. This does not restore a retired strand’s velocity or old gaze.
+queues. This does not restore a retired strand’s velocity or an old touch
+target. [Same-presentation gaze recovery](gaze.md#keep-the-displayed-look-through-a-same-view-native-replacement)
+retains only the last displayed smoothed look and its velocity.
 
 Run `python3 -B experiments/classic-runtime/scene_clock_host.py` and
 `ClassicRenderLoopTest`. With synthetic input and a parameter double,

@@ -43,3 +43,49 @@ Exit 0 covers this **candidate-only** journey; 1 is an observed mismatch; 2 is b
 unqualified evidence. No role change, reset, installation or personal data is handled by the runner.
 Always restore the fallback Home manually and discard the disposable image after testing.
 P3/P4 exact paired 2.7.6 behavior and any unavailable Android run remain **NOT_RUN**.
+
+### Classic refusal and placement, without changing Android Home
+
+This separate candidate-only probe needs the private qualified Classic build;
+ordinary debug does not enable the carry or overlay rail. Follow the
+[offline Classic build procedure](../../docs/research/first-run-recovery.md)
+and assemble the disposable fixture separately. Do not combine `localClassic`
+with `deviceFixture` or bypass the private build's CI guard. Keep both APKs
+on the authorized, isolated test host. Use the same API 28 x86 English LTR
+profile as above, with an unrelated resolved fallback Home and at least two
+vacancies on Desktop 1; neither fixture app may already be pinned. Use a
+candidate containing the original-projection Welcome correction.
+
+```sh
+./gradlew --offline --no-build-cache --no-configuration-cache --dependency-verification strict \
+  -PlocalClassic=true :app:assembleDebug
+./gradlew --no-daemon --dependency-verification strict -PdeviceFixture=true \
+  :deviceFixture:assembleDebug
+# After the isolated profile/installation checks described above:
+python3 -B tools/verification/desktop_fixture.py --serial "$ANDROID_SERIAL" \
+  --apk "$CLASSIC_APK" --fixture-apk "$FIXTURE_APK" \
+  --classic-placement --from-clean-welcome
+```
+
+Start on the unrelated fallback with freshly installed candidate state. The
+probe launches only the candidate and recognizes the public Welcome and local
+WebView holder, including two separately named, non-overlapping native actions.
+It confirms system Back alone returns to Welcome without offering the refusal
+exit, then uses **Disagree** and **Use Home without agreeing**. It verifies the
+same resolved Android Home handler after refusal and after placement. It does
+not activate the Agree control, select Android Home, write preferences, emulate
+readiness, or script the original. `--classic-placement` alone is also available
+if a human has already reached and left the candidate Workspace foreground; it
+does not use Android Home. The existing ordinary fixture still requires the
+manual candidate Home role for its child launch and return checks.
+
+From Desktop 1 the Classic probe checks the owned short rail over the list,
+counts empty Add capacity, marks one app in Create folder, leaves via one Back,
+reopens Add with the one carried mark, places it once, and reopens Add empty.
+The actual shortcut must be inside the Workspace, not the dock. Missing or
+ambiguous evidence fails closed. A PASS would cover only this candidate
+interaction on the named profile. The fixture host tests use simulated view
+trees only. The isolated Android run and exact official P3/P4 comparison remain
+**NOT_RUN**; the four Welcome samples do not exercise these stages. Observe any
+eligible official path manually on its independent isolated AVD. Do not script
+consent or force past unavailable readiness.

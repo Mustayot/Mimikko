@@ -233,6 +233,89 @@ class DesktopFixtureTest(unittest.TestCase):
         with self.assertRaises(fixture.FixtureBoundaryError):
             fixture.classic_remaining(root)
 
+    def test_classic_refusal_selectors_match_only_exact_owned_native_actions(self):
+        root = Element("hierarchy")
+
+        def node(key, widget, x, name="", caption=""):
+            return SubElement(root, "node", attrib={"package": fixture.PACKAGE,
+                "resource-id": fixture.PACKAGE + ":id/" + key, "class": "android.widget." + widget,
+                "bounds": f"[{x},80][{x+80},160]", "enabled": "true", "clickable": "true",
+                "content-desc": name, "text": caption})
+
+        title = node("first_run_welcome_title", "FrameLayout", 20)
+        next_button = node("first_run_welcome_next", "FrameLayout", 120)
+        self.assertIs(fixture.classic_welcome_next(root), next_button)
+        exit_button = node("first_run_offline_exit", "Button", 220, caption="Use Home without agreeing")
+        self.assertIsNone(fixture.classic_welcome_next(root))
+        self.assertIs(fixture.classic_refusal_exit(root), exit_button)
+        exit_button.set("text", "Skip")
+        self.assertIsNone(fixture.classic_refusal_exit(root))
+        for child in (title, next_button, exit_button):
+            root.remove(child)
+
+        reader = node("guide_terms_browser", "WebView", 20)
+        reader.set("class", "android.webkit.WebView")
+        disagree = node("guide_disagree", "Button", 120, name="Disagree")
+        agree = node("guide_agree", "Button", 220, name="Agree")
+        self.assertIs(fixture.classic_disagree(root), disagree)
+        for target, attr, bad in ((reader, "class", "android.widget.TextView"),
+                                  (disagree, "content-desc", "Agree"),
+                                  (agree, "bounds", disagree.get("bounds")),
+                                  (agree, "package", "foreign"),
+                                  (disagree, "clickable", "false")):
+            original = target.get(attr)
+            target.set(attr, bad)
+            self.assertIsNone(fixture.classic_disagree(root))
+            target.set(attr, original)
+        SubElement(root, "node", attrib=disagree.attrib)
+        with self.assertRaises(fixture.FixtureBoundaryError):
+            fixture.classic_disagree(root)
+
+    def test_classic_refusal_replay_never_accepts_or_requests_home(self):
+        device = Mock()
+        journey = fixture.DesktopJourney(device)
+        next_button, disagree, exit_button, workspace = object(), object(), object(), object()
+        journey.wait_for = Mock(side_effect=[next_button, disagree, next_button, disagree, exit_button, workspace])
+        journey.require_foreground = Mock()
+        journey.poll_foreground = Mock()
+        journey.tap = Mock()
+        journey.key = Mock()
+        fallback = "com.android.launcher3/com.android.launcher3.Launcher"
+        with patch.object(fixture, "resolved_home", return_value=fallback):
+            self.assertEqual(journey.enter_classic_offline(), fallback)
+        device.act.assert_called_once_with(fixture.PACKAGE, ["icon"])
+        self.assertEqual([args[0] for args, _ in journey.tap.call_args_list],
+                         [next_button, next_button, disagree, exit_button])
+        journey.key.assert_called_once_with("KEYCODE_BACK")
+        journey.require_foreground.assert_called_once_with(fallback)
+        journey.poll_foreground.assert_called_once_with(fixture.HOME)
+        device.reset_mock()
+        with patch.object(fixture, "resolved_home", return_value=fixture.HOME):
+            with self.assertRaises(ValueError):
+                journey.enter_classic_offline()
+        device.act.assert_not_called()
+
+    def test_ordinary_preflight_stays_strict_where_classic_makes_no_home_key_request(self):
+        device = Mock()
+        device.shell.side_effect = ["0", "package:/data/app/fixture/base.apk",
+                                    "0", "package:/data/app/fixture/base.apk"]
+        device.run.return_value = b"fixture"
+        with patch.object(fixture, "local_preflight"), patch.object(fixture.subprocess, "run",
+                return_value=Mock(stdout=b"List of devices attached\nemulator-5554\tdevice")), \
+                patch.object(fixture, "verified_device", return_value=device), \
+                patch.object(Path, "read_bytes", return_value=b"fixture"), \
+                patch.object(fixture, "check_home") as check_home, \
+                patch.object(fixture, "foreground", return_value=fixture.HOME) as foreground:
+            fixture.preflight("emulator-5554", Path("app.apk"), Path("fixture.apk"))
+            check_home.assert_called_once_with(device)
+            foreground.assert_called_once_with(device)
+            check_home.reset_mock()
+            foreground.reset_mock()
+            fixture.preflight("emulator-5554", Path("app.apk"), Path("fixture.apk"),
+                              allow_visible_classic=True)
+            check_home.assert_not_called()
+            foreground.assert_not_called()
+
     def test_classic_opt_in_cannot_replace_the_existing_route(self):
         args = ["tool", "--serial", "emulator-5554", "--apk", "app.apk",
                 "--fixture-apk", "fixture.apk"]

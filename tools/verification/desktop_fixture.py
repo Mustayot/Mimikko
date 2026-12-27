@@ -1,6 +1,7 @@
 """Candidate-only P3/P4 folder journey on the verified disposable offline replay profile.
 
-No install, role change, login, database reads or resets. See tests/device/README.md.
+No install, role change, consent, login, database reads or resets. The optional
+Classic entry explicitly turns down the local candidate reader. See tests/device/README.md.
 """
 from __future__ import annotations
 
@@ -23,6 +24,8 @@ HOME = PACKAGE + "/com.android.launcher3.Launcher"
 ALPHA, BETA = "AA Fixture Alpha", "AB Fixture Beta"
 BETA_ACTIVITY = DEVICE_FIXTURE + "/.FolderBeta"
 CREATED, RENAMED = "OfflineFolder", "OfflineRenamed"
+WELCOME_TITLE, WELCOME_NEXT = "first_run_welcome_title", "first_run_welcome_next"
+OFFLINE_EXIT, TERMS_BROWSER = "first_run_offline_exit", "guide_terms_browser"
 
 
 def component(value):
@@ -40,12 +43,18 @@ def foreground(device):
     return component(matches[0][1])
 
 
-def check_home(device):
+def resolved_home(device):
     output = device.shell(
         "cmd", "package", "resolve-activity", "--brief", "--user", "0",
         "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
-    require(output and component(output.splitlines()[-1]) == HOME,
-            "Set the candidate as Home manually on the disposable profile")
+    target = output.splitlines()[-1] if output else ""
+    require(re.fullmatch(r"[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+", target) is not None,
+            "The fallback Home is not uniquely resolved")
+    return component(target)
+
+
+def check_home(device):
+    require(resolved_home(device) == HOME, "Set the candidate as Home manually on the disposable profile")
 
 
 def local_preflight(serial):
@@ -62,7 +71,7 @@ def local_preflight(serial):
     require(shutil.which("adb") is not None, "Local ADB executable unavailable")
 
 
-def preflight(serial, apk, fixture):
+def preflight(serial, apk, fixture, *, allow_visible_classic=False):
     local_preflight(serial)
     devices = subprocess.run(
         ["adb", "devices"], capture_output=True, stdin=subprocess.DEVNULL, timeout=8, check=True)
@@ -74,8 +83,9 @@ def preflight(serial, apk, fixture):
     require(re.fullmatch(r"package:/data/app/[a-zA-Z0-9._=+/-]+/base\.apk", path)
             and digest(device.run("exec-out", "cat", path[8:])) == digest(fixture.read_bytes()),
             "Installed fixture must match the supplied APK")
-    check_home(device)
-    require(foreground(device) == HOME, "Finish the setup and start on Home manually")
+    if not allow_visible_classic:
+        check_home(device)
+        require(foreground(device) == HOME, "Finish the setup and start on Home manually")
     return device
 
 
@@ -116,6 +126,52 @@ def check_folder_titles(root, *, present=None, absent=()):
     for title in absent:
         assert_equal(folder_icon(root, title), None, "Unexpected pre-existing folder title")
     return folder_icon(root, present) if present is not None else None
+
+
+def native_control(root, key, widget, *, description=None, caption=None):
+    node = resource(root, key)
+    if (not clickable(node) or node.get("class") != widget
+            or (description is not None and node.get("content-desc") != description)
+            or (caption is not None and node.get("text") != caption)):
+        return None
+    bounds(node)
+    return node
+
+
+def classic_welcome(root):
+    title = resource(root, WELCOME_TITLE)
+    return (title is not None and title.get("class") == "android.widget.FrameLayout"
+            and resource(root, TERMS_BROWSER) is None and resource(root, "guide_agree") is None
+            and resource(root, "guide_disagree") is None)
+
+
+def classic_welcome_next(root):
+    if classic_welcome(root) and resource(root, OFFLINE_EXIT) is None:
+        return native_control(root, WELCOME_NEXT, "android.widget.FrameLayout")
+    return None
+
+
+def classic_refusal_exit(root):
+    if classic_welcome(root) and native_control(root, WELCOME_NEXT, "android.widget.FrameLayout") is not None:
+        return native_control(root, OFFLINE_EXIT, "android.widget.Button", caption="Use Home without agreeing")
+    return None
+
+
+def classic_disagree(root):
+    reader = resource(root, TERMS_BROWSER)
+    if (reader is None or reader.get("class") != "android.webkit.WebView"
+            or any(resource(root, key) is not None for key in (WELCOME_TITLE, WELCOME_NEXT, OFFLINE_EXIT))):
+        return None
+    bounds(reader)
+    disagree = native_control(root, "guide_disagree", "android.widget.Button", description="Disagree")
+    agree = native_control(root, "guide_agree", "android.widget.Button", description="Agree")
+    if disagree is None or agree is None:
+        return None
+    # On this fixed English LTR profile the button at left is the refusal. Reject
+    # swapped, overlapping or vertically disjoint geometry rather than guessing.
+    x1, y1, x2, y2 = bounds(disagree)
+    a1, b1, _, b2 = bounds(agree)
+    return disagree if x1 < x2 <= a1 and max(y1, b1) < min(y2, b2) else None
 
 
 def contains(outer, inner):
@@ -305,7 +361,9 @@ class DesktopJourney(Journey):
         return cells[0]
 
     def classic_workspace(self, root):
-        if (self.workspace_page(root) is not None and resource(root, "drawer_batch_action") is None
+        if (self.workspace_page(root) is not None
+                and all(resource(root, key) is None for key in (
+                    WELCOME_TITLE, WELCOME_NEXT, TERMS_BROWSER, OFFLINE_EXIT, "drawer_batch_action"))
                 and text(root, "Apps list", description=True, clickable_only=True) is not None):
             return root
         return None
@@ -315,6 +373,29 @@ class DesktopJourney(Journey):
         assert_equal(button.get("content-desc"), "Add apps", "Expected ordinary Add action")
         self.tap(button)
         return self.wait_for(classic_remaining)
+
+    def enter_classic_offline(self):
+        self.stage = "classic-refusal-fallback"
+        fallback = resolved_home(self.device)
+        require(fallback != HOME, "Start with the unrelated fallback launcher, not the candidate Home role")
+        self.require_foreground(fallback)
+        self.device.act(PACKAGE, ["icon"])
+        self.poll_foreground(HOME)
+        self.stage = "classic-refusal-before"
+        self.tap(self.wait_for(classic_welcome_next, blocked=True))
+        self.wait_for(classic_disagree, blocked=True)
+        self.stage = "classic-refusal-back-control"
+        self.key("KEYCODE_BACK")
+        # Initial Back is not a refusal; the only enabled selector here requires
+        # the original Welcome frame and the absence of the offline-exit button.
+        self.tap(self.wait_for(classic_welcome_next))
+        self.stage = "classic-refusal-explicit"
+        self.tap(self.wait_for(classic_disagree, blocked=True))
+        self.tap(self.wait_for(classic_refusal_exit))
+        self.stage = "classic-refusal-workspace"
+        self.wait_for(self.classic_workspace, blocked=True)
+        assert_equal(resolved_home(self.device), fallback, "Decline changed the Android Home handler")
+        return fallback
 
     def replay_classic(self):
         self.stage = "classic-ordinary-home"
@@ -483,16 +564,25 @@ def main():
     mode.add_argument("--verify-only", action="store_true")
     mode.add_argument("--classic-placement", action="store_true",
                       help="probe overlay and placement carry on a local Classic build")
+    parser.add_argument("--from-clean-welcome", action="store_true",
+                        help="explicitly refuse the local candidate reader before Classic placement")
     args = parser.parse_args()
+    if args.from_clean_welcome and not args.classic_placement:
+        parser.error("--from-clean-welcome requires --classic-placement")
     stage = "isolate-and-verify"
     journey = None
     try:
-        device = preflight(args.serial, args.apk, args.fixture_apk)
+        device = preflight(args.serial, args.apk, args.fixture_apk,
+                           allow_visible_classic=args.classic_placement)
         if args.verify_only:
             return 0
         journey = DesktopJourney(device)
         if args.classic_placement:
+            fallback = journey.enter_classic_offline() if args.from_clean_welcome else None
             journey.replay_classic()
+            if fallback is not None:
+                journey.stage = "classic-refusal-fallback-after-placement"
+                assert_equal(resolved_home(device), fallback, "Placement changed the Android Home handler")
         else:
             journey.replay()
     except FixtureAssertion:
@@ -503,6 +593,8 @@ def main():
               file=sys.stderr)
         return 2
     if args.classic_placement:
+        if args.from_clean_welcome:
+            print("PASS candidate-only refusal: Back stays on Guide; Disagree opens offline Home without a role change")
         print("PASS candidate-only Classic desktop fixture: rail, folder Back, carried Add, one slot, consumption")
     else:
         print("PASS candidate desktop fixture: batch cancel/back, search, rename, child launch, warm/cold slot and order")

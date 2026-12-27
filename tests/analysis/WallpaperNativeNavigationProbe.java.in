@@ -1,0 +1,168 @@
+import java.util.function.BooleanSupplier;
+
+/** Synthetic Android callbacks; actual Workspace methods, native pager and receipt projected by runner. */
+final class WallpaperNativeNavigationProbe {
+    static final class Bundle { }
+    static final class Canvas { }
+    static final class AccessibilityNodeInfo {
+        static final int ACTION_SCROLL_FORWARD = 4096, ACTION_SCROLL_BACKWARD = 8192;
+    }
+    interface TimeInterpolator { float getInterpolation(float fraction); }
+
+    static class View {
+        static final int FOCUS_LEFT = 17, FOCUS_UP = 33, FOCUS_RIGHT = 66;
+        View parent;
+        boolean attached = true;
+        boolean isAttachedToWindow() { return attached; }
+        View getParent() { return parent; }
+        int forcedPage = -1;
+        boolean claimed;
+        boolean dispatchUnhandledMove(View focused, int direction) { return claimed; }
+        boolean performAccessibilityAction(int action, Bundle arguments) {
+            if (forcedPage >= 0 && this instanceof Workspace) {
+                ((Workspace) this).snapToPage(forcedPage, 0, 0, true, null);
+            }
+            return claimed;
+        }
+    }
+
+    static class PagedView extends View {
+        final View[] pages = {new View(), new View(), new View()};
+        int current, next;
+        boolean moving, mIsRtl;
+        PagedView() { for (View page : pages) page.parent = this; }
+        int getCurrentPage() { return current; }
+        int getNextPage() { return next; }
+        int getPageCount() { return pages.length; }
+        int getChildCount() { return pages.length; }
+        View getChildAt(int index) { return index >= 0 && index < pages.length ? pages[index] : null; }
+        boolean isPageInTransition() { return moving; }
+        boolean isTouchActive() { return false; }
+        void snapToPage(int target) { snapToPage(target, 100, 100, false, null); }
+        protected void snapToPage(int whichPage, int delta, int duration, boolean immediate,
+                TimeInterpolator interpolator) {
+            next = whichPage;
+            if (immediate) current = next;
+            moving = !immediate;
+        }
+        protected void dispatchDraw(Canvas canvas) { }
+$PAGER
+    }
+
+    static final class WorkspaceMotion {
+        static final class Effect { float tension; }
+        static int duration(Effect effect, int duration) { return duration; }
+        static float interpolate(Effect effect, float fraction) { return fraction; }
+    }
+    static final class PageEffects {
+        WorkspaceMotion.Effect snapEffect(Workspace workspace, int oldPage, int newPage) { return null; }
+        void draw(Workspace host, boolean eligible) { }
+    }
+
+$OWNER
+
+    static final class Launcher {
+        final Workspace workspace;
+        int rotates, releases;
+        boolean foreground = true;
+        final WallpaperPageTurn wallpaper = new WallpaperPageTurn(() -> releases++);
+        Launcher(Workspace workspace) { this.workspace = workspace; }
+        boolean canOpenHomeMenu() { return foreground && !workspace.moving && !workspace.modal; }
+        WallpaperPageTurn wallpaperPageTurn() { return wallpaper; }
+        void rememberWorkspacePage() { }
+        void wallpaperPageSettled() { rotates++; }
+    }
+
+    static final class Workspace extends PagedView {
+        final Launcher mLauncher = new Launcher(this);
+        final PageEffects mPageEffects = new PageEffects();
+        boolean modal;
+        boolean workspaceInModalState() { return modal; }
+        boolean isFinishedSwitchingState() { return true; }
+        boolean canApplyPageEffect(boolean pageMoving) { return false; }
+        void updateClassicDock() { }
+        void settle() {
+            current = next;
+            moving = false;
+            dispatchDraw(new Canvas());
+        }
+$WORKSPACE
+    }
+
+    static int assertions;
+    static void check(boolean result, String message) {
+        assertions++;
+        if (!result) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) {
+        Workspace keyboard = new Workspace();
+        check(keyboard.dispatchUnhandledMove(keyboard.pages[0], View.FOCUS_RIGHT), "native D-pad did not page");
+        keyboard.dispatchDraw(new Canvas());
+        check(keyboard.mLauncher.rotates == 0, "native D-pad rotated before the viewport settled");
+        keyboard.settle();
+        check(keyboard.current == 1 && keyboard.mLauncher.rotates == 1,
+                "explicit D-pad page settled but never armed the rotating deck");
+        keyboard.dispatchDraw(new Canvas());
+        check(keyboard.mLauncher.rotates == 1, "one D-pad action rotated twice");
+
+        Workspace rtl = new Workspace();
+        rtl.mIsRtl = true;
+        check(!rtl.dispatchUnhandledMove(rtl.pages[0], View.FOCUS_RIGHT), "RTL boundary handled phantom page");
+        rtl.settle();
+        check(rtl.mLauncher.rotates == 0, "RTL boundary rotated");
+        check(rtl.dispatchUnhandledMove(rtl.pages[0], View.FOCUS_LEFT), "native RTL direction did not page");
+        rtl.settle();
+        check(rtl.current == 1 && rtl.mLauncher.rotates == 1, "physical RTL left reached wrong owner");
+
+        Workspace access = new Workspace();
+        check(access.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, new Bundle()),
+                "native accessibility forward was blocked");
+        access.settle();
+        check(access.current == 1 && access.mLauncher.rotates == 1, "explicit accessibility scroll did not rotate");
+        check(access.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, new Bundle()),
+                "native accessibility backward was blocked");
+        access.settle();
+        check(access.current == 0 && access.mLauncher.rotates == 2, "backward accessibility scroll used stale page");
+
+        Workspace unrelated = new Workspace();
+        unrelated.snapToPage(1); // programmatic, focus helpers and automatic navigation use this seam
+        unrelated.settle();
+        check(unrelated.current == 1 && unrelated.mLauncher.rotates == 0, "programmatic movement rotated");
+        unrelated.performAccessibilityAction(64, new Bundle()); // ACTION_ACCESSIBILITY_FOCUS
+        unrelated.settle();
+        check(unrelated.mLauncher.rotates == 0, "focus-only accessibility rotated");
+        unrelated.forcedPage = 2;
+        unrelated.claimed = true;
+        unrelated.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, new Bundle());
+        unrelated.settle();
+        check(unrelated.current == 2 && unrelated.mLauncher.rotates == 0, "immediate replacement rotated");
+
+        Workspace canceled = new Workspace();
+        canceled.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, new Bundle());
+        canceled.pages[1] = new View(); // same logical index, unrelated attached child
+        canceled.pages[1].parent = canceled;
+        canceled.settle();
+        check(canceled.mLauncher.rotates == 0, "rebound child reused the previous authorization");
+        canceled.dispatchUnhandledMove(canceled.pages[1], View.FOCUS_LEFT);
+        canceled.mLauncher.foreground = false;
+        canceled.settle();
+        canceled.mLauncher.foreground = true;
+        canceled.dispatchDraw(new Canvas());
+        check(canceled.mLauncher.rotates == 0, "covered page redeemed after returning to focus");
+        canceled.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, new Bundle());
+        canceled.mLauncher.wallpaper.cancel(); // real focus/detach/competing owner tears down page turn
+        canceled.settle();
+        check(canceled.mLauncher.rotates == 0, "retired navigation survived the owner");
+
+        Workspace blocked = new Workspace();
+        blocked.modal = true;
+        check(!blocked.dispatchUnhandledMove(blocked.pages[0], View.FOCUS_RIGHT), "modal keyboard policy changed");
+        blocked.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, new Bundle());
+        blocked.snapToPage(2);
+        blocked.settle();
+        check(blocked.mLauncher.rotates == 0, "modal accessibility armed a deck advance");
+
+        System.out.println("Native Home page-navigation wallpaper: " + assertions + " controls passed");
+    }
+}

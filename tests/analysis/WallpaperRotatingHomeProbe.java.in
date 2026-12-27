@@ -39,7 +39,7 @@ public final class WallpaperRotatingHomeProbe {
         Object first = new Object(), second = new Object();
         owner.pageTurn.begin(first);
         owner.pageTurn.beginRelease();
-        owner.pageTurn.expect(first, second);
+        owner.pageTurn.expect(first, second, false);
         owner.pageTurn.finishRelease();
         home.workspace.transition = true;
         frame.tree.draw.onPreDraw();
@@ -70,7 +70,7 @@ public final class WallpaperRotatingHomeProbe {
         owner.pageTurn.begin(second);
         finish(moving, false);
         owner.pageTurn.beginRelease();
-        owner.pageTurn.expect(second, first);
+        owner.pageTurn.expect(second, first, false);
         owner.pageTurn.finishRelease();
         check(owner.pageTurn.take(first, first, false, true),
                 "starting the new touch destroyed its own committed turn");

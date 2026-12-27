@@ -55,11 +55,13 @@ final class DrawerBatchActionProbe {
         static final int VISIBLE = 0, INVISIBLE = 4, GONE = 8, NO_ID = -1;
         static final int IMPORTANT_FOR_ACCESSIBILITY_NO = 2, ACCESSIBILITY_LIVE_REGION_POLITE = 1;
         final Context context;
-        int id = NO_ID, visibility = VISIBLE, start, top, end, bottom;
+        int id = NO_ID, visibility = VISIBLE, windowVisibility = VISIBLE, start, top, end, bottom;
         View parent;
         Object params;
         boolean attached, windowFocused = true, enabled = true, focused;
+        boolean pressed;
         Click listener;
+        final Runnable performClick = this::performClick;
         CharSequence description, tooltip;
         Drawable foreground;
         final List<OnAttachStateChangeListener> attachment = new ArrayList<>();
@@ -85,6 +87,7 @@ final class DrawerBatchActionProbe {
         Object getLayoutParams() { return params; }
         void setLayoutParams(Object value) { params = value; }
         int getVisibility() { return visibility; }
+        int getWindowVisibility() { return windowVisibility; }
         void setVisibility(int value) {
             if (visibility == value) return;
             visibility = value;
@@ -92,8 +95,32 @@ final class DrawerBatchActionProbe {
         }
         void dispatchVisibility(View changed, int visible) { onVisibilityChanged(changed, visible); }
         protected void onVisibilityChanged(View changed, int visible) {}
+        void dispatchWindowFocusChanged(boolean focused) {
+            windowFocused = focused;
+            onWindowFocusChanged(focused);
+        }
+        public void onWindowFocusChanged(boolean focused) {}
+        void dispatchWindowVisibilityChanged(int visibility) {
+            windowVisibility = visibility;
+            onWindowVisibilityChanged(visibility);
+        }
+        protected void onWindowVisibilityChanged(int visibility) {}
+        // AOSP View uses a single native Runnable for the posted touch click.
+        // Visibility alone does not remove it; explicit pending-input cancellation
+        // and native detachment do. Synchronous key/accessibility clicks do not post it.
+        void setPressed(boolean value) { pressed = value; }
+        void touchDown() { setPressed(true); }
+        void touchUp() {
+            if (pressed) postTouchClick();
+            setPressed(false);
+        }
+        void postTouchClick() { post(performClick); }
+        public final void cancelPendingInputEvents() {
+            context.posted.removeIf(action -> action == performClick);
+        }
         void addOnAttachStateChangeListener(OnAttachStateChangeListener value) { attachment.add(value); }
         void setAttached(boolean value) {
+            if (attached && !value) cancelPendingInputEvents();
             attached = value;
             for (OnAttachStateChangeListener change : List.copyOf(attachment)) {
                 if (attached) change.onViewAttachedToWindow(this);
@@ -151,6 +178,14 @@ final class DrawerBatchActionProbe {
             } finally {
                 dispatchingChildren = false;
             }
+        }
+        @Override void dispatchWindowFocusChanged(boolean focused) {
+            super.dispatchWindowFocusChanged(focused);
+            for (View view : views) view.dispatchWindowFocusChanged(focused);
+        }
+        @Override void dispatchWindowVisibilityChanged(int visibility) {
+            super.dispatchWindowVisibilityChanged(visibility);
+            for (View view : views) view.dispatchWindowVisibilityChanged(visibility);
         }
         @Override void setAttached(boolean value) {
             super.setAttached(value);
@@ -238,7 +273,6 @@ $ENTRY
     static final class Owner {
         final FrameLayout header;
         final DrawerBatchEntry entry;
-        final ArrayDeque<Runnable> queue = new ArrayDeque<>();
         int opened, created, confirmed, canceled;
         Owner(boolean classic) {
             Context context = new Context();
@@ -256,8 +290,8 @@ $ENTRY
         DrawerBatchEntry entry() { return entry; }
         View action() { return header.findViewById(R.id.drawer_batch_action); }
         View folder() { return header.findViewById(R.id.desktop_create_folder); }
-        void postClick(View view) { queue.add(view::performClick); }
-        void deliver() { queue.remove().run(); }
+        void postClick(View view) { view.postTouchClick(); }
+        void deliver() { header.context.drain(); }
         void chooseOne() { entry.showRemaining(2, true); }
     }
     static void check(boolean condition, String reason) {
@@ -344,6 +378,124 @@ $ENTRY
         check(o.confirmed == 1, "the newly attached confirmation still commits normally");
     }
 
+    static void retiredOpener(boolean classic, boolean startWithFolder) {
+        Owner o = new Owner(classic);
+        View stale = startWithFolder ? o.folder() : o.action();
+        View keyboard = startWithFolder ? o.action() : o.folder();
+        o.postClick(stale);
+        keyboard.performClick();
+        // Native Back leaves this visit before the posted touch click is delivered.
+        o.entry.cancelFromUser();
+        check(stale.isAttachedToWindow() && stale.isShown(), "ordinary opener was not reused");
+        o.deliver();
+        check((startWithFolder ? o.created : o.opened) == 0,
+                startWithFolder ? "queued Create reopened after Back" : "queued Add reopened after Back");
+        check(o.action() != null && o.canceled == 1, "stale opener altered the return");
+        o.postClick(stale);
+        o.deliver();
+        check((startWithFolder ? o.created : o.opened) == 1, "fresh touch on reused opener failed");
+        o.chooseOne();
+        o.action().performClick();
+        check(o.confirmed == 1, "fresh opener loses its native confirmation action");
+    }
+
+    static void retiredCancel(boolean classic) {
+        if (classic) return; // Donor-art mode has native Back, not a standalone button.
+        Owner o = new Owner(false);
+        o.action().performClick();
+        Button old = o.entry.cancelAction;
+        o.postClick(old);
+        o.entry.cancelFromUser();
+        o.folder().performClick();
+        o.chooseOne();
+        check(old == o.entry.cancelAction && old.isAttachedToWindow() && old.isShown(),
+                "standalone cancel was not reused");
+        o.deliver();
+        check(o.canceled == 1 && o.created == 1, "queued Cancel dropped the successor");
+        // A fresh keyboard/accessibility invocation on the same native Cancel still works.
+        old.performClick();
+        check(o.canceled == 2 && o.confirmed == 0 && o.folder().hasFocus(),
+                "live Cancel lost cancellation or keyboard focus restoration");
+    }
+
+    static void openerBoundary(boolean classic, String boundary) {
+        for (boolean folder : new boolean[] {false, true}) {
+            Owner o = new Owner(classic);
+            View current = folder ? o.folder() : o.action();
+            o.postClick(current);
+            if (boundary.equals("hidden")) {
+                o.header.setVisibility(View.INVISIBLE);
+                o.header.setVisibility(View.VISIBLE);
+            } else if (boundary.equals("covered")) {
+                o.header.dispatchWindowFocusChanged(false);
+                o.header.dispatchWindowFocusChanged(true);
+            } else if (boundary.equals("window-hidden")) {
+                o.header.dispatchWindowVisibilityChanged(View.INVISIBLE);
+                o.header.dispatchWindowVisibilityChanged(View.VISIBLE);
+            } else if (boundary.equals("reattached")) {
+                o.header.setAttached(false);
+                o.header.setAttached(true);
+            } else throw new AssertionError(boundary);
+            check(current.isAttachedToWindow() && current.isShown() && current.hasWindowFocus(),
+                    "test did not recover the same active opener");
+            o.deliver();
+            check(o.opened == 0 && o.created == 0, "queued opener leaked across " + boundary);
+            current.performClick();
+            check(folder ? o.created == 1 : o.opened == 1, "fresh action after " + boundary + " failed");
+        }
+    }
+
+    static void pressedAcrossVisit(boolean classic) {
+        for (boolean folder : new boolean[] {false, true}) {
+            Owner o = new Owner(classic);
+            View held = folder ? o.folder() : o.action();
+            held.touchDown();
+            (folder ? o.action() : o.folder()).performClick();
+            o.entry.cancelFromUser();
+            held.touchUp();
+            o.deliver();
+            check((folder ? o.created : o.opened) == 0, "late UP opened a new visit");
+            held.touchDown();
+            held.touchUp();
+            o.deliver();
+            check((folder ? o.created : o.opened) == 1, "fresh press did not work after Back");
+        }
+        if (!classic) {
+            Owner o = new Owner(false);
+            o.action().performClick();
+            View held = o.entry.cancelAction;
+            held.touchDown();
+            o.entry.cancelFromUser();
+            o.folder().performClick();
+            held.touchUp();
+            o.deliver();
+            check(o.canceled == 1, "late Cancel UP dropped a new visit");
+            held.touchDown();
+            held.touchUp();
+            o.deliver();
+            check(o.canceled == 2, "fresh Cancel press did not work");
+        }
+    }
+
+    static void coveredCancel(boolean classic) {
+        if (classic) return;
+        Owner o = new Owner(false);
+        o.folder().performClick();
+        View button = o.entry.cancelAction;
+        o.header.dispatchWindowFocusChanged(false);
+        button.performClick();
+        check(o.canceled == 0, "covered standalone Cancel invoked a mode");
+        o.header.dispatchWindowFocusChanged(true);
+        o.postClick(button);
+        o.header.dispatchWindowFocusChanged(false);
+        o.header.dispatchWindowFocusChanged(true);
+        o.deliver();
+        check(o.canceled == 0, "queued Cancel crossed a covered window boundary");
+        o.postClick(button);
+        o.deliver();
+        check(o.canceled == 1 && o.folder().hasFocus(), "fresh standalone Cancel failed");
+    }
+
     public static void main(String[] args) {
         for (boolean classic : new boolean[] {false, true}) {
             for (String mode : args.length == 0 ? new String[]{"normal", "retired", "replacement", "detached"} : args) {
@@ -351,6 +503,13 @@ $ENTRY
                 else if (mode.equals("retired")) retiredConfirm(classic);
                 else if (mode.equals("replacement")) replacementConfirm(classic);
                 else if (mode.equals("detached")) detachedConfirm(classic);
+                else if (mode.equals("add-back")) retiredOpener(classic, false);
+                else if (mode.equals("create-back")) retiredOpener(classic, true);
+                else if (mode.equals("cancel-back")) retiredCancel(classic);
+                else if (mode.equals("covered-cancel")) coveredCancel(classic);
+                else if (mode.equals("pressed")) pressedAcrossVisit(classic);
+                else if (List.of("hidden", "covered", "window-hidden", "reattached").contains(mode))
+                    openerBoundary(classic, mode);
                 else throw new AssertionError(mode);
             }
         }

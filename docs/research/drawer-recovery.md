@@ -93,13 +93,30 @@ Retiring a visit removes action authority and accessibility immediately,
 and releases the old view after the platform's visibility/detach traversal.
 Neither the editable name nor the Add/Create placement transaction changes.
 
+Add, Create and the ordinary standalone Cancel retain their native buttons
+and actions across visits. A view or ancestor becoming hidden, the window
+becoming hidden, or window focus loss now retires their queued touch clicks
+and unfinished presses: simply hiding/re-showing an attached View does not
+remove its posted callback. The public pending-input operation removes
+`PerformClick` and the delayed pre-press on
+[API 28](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-9.0.0_r1/core/java/android/view/View.java#L18455-L18487)
+and
+[API 35](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/view/View.java#L22983-L23015);
+clearing the pressed state also denies a later UP from that earlier visit.
+Native key/accessibility input and the distinct current Confirm are not
+replaced. Cancel requires its own live, visible selection-bar button;
+system Back retains the existing separate cancellation/return path.
+
 The [host check](../../tests/ci/test_drawer_ordinary_chrome.py) exercises the
 entire real header with a native-click queue double. The exact earlier
 callbacks allowed queued Add to confirm, retired Confirm to reopen Add,
 and one mode's confirmation to apply a newer folder. Ordinary and Classic
 controls now reject those events and retain current one-click confirmation,
-the native slot, keyboard return and repeated selection. No apps were
-placed on a device. The existing [folder device journey](../../tools/verification/desktop_fixture.py)
+the native slot, keyboard return and repeated selection. The regression
+also covers queued ordinary Add/Create across a keyboard mode and Back,
+queued Cancel across Back and a successor, old press/new UP, window
+coverage, ancestor/window hide-and-return, detach and fresh actions on
+the same attached buttons. No apps were placed on a device. The existing [folder device journey](../../tools/verification/desktop_fixture.py)
 can check the ordinary happy path but not forced queue interleavings.
 Installed touch, keyboard and paired official 2.7.6 remain **NOT_RUN**.
 

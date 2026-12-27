@@ -71,7 +71,11 @@ class OrdinaryDrawerChromeTest(unittest.TestCase):
             probe = Path(tmp) / "DrawerBatchActionProbe.java"
             probe.write_text(template.replace("$ENTRY", "static " + entry).replace("$RESOURCES", resources),
                              encoding="utf-8")
-            for mode in ("normal", "retired", "replacement", "detached"):
+            for mode in (
+                "normal", "retired", "replacement", "detached", "add-back", "create-back",
+                "cancel-back", "covered-cancel", "hidden", "covered", "window-hidden", "reattached",
+                "pressed",
+            ):
                 with self.subTest(mode=mode):
                     result = subprocess.run(["java", str(probe), mode], capture_output=True,
                                             text=True, timeout=30)

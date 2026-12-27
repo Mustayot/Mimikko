@@ -1,5 +1,6 @@
 package com.android.launcher3.allapps;
 
+import android.content.Context;
 import android.graphics.drawable.Drawable;
 import android.text.Editable;
 import android.text.InputType;
@@ -64,7 +65,7 @@ public final class DrawerBatchEntry {
         field = input;
         leading = header.findViewById(R.id.drawer_search_leading);
         originalArt = field.getResources().getBoolean(R.bool.desktop_drawer_art);
-        folder = new Button(header.getContext(), null, android.R.attr.borderlessButtonStyle);
+        folder = new ModeButton(header.getContext());
         style(folder);
         folder.setId(R.id.desktop_create_folder);
         label(folder, R.string.desktop_create_folder, R.drawable.desktop_batch_folder,
@@ -72,7 +73,7 @@ public final class DrawerBatchEntry {
         folder.setOnClickListener(view -> {
             if (!selecting && ownsAction(view)) create.run();
         });
-        action = new Button(header.getContext(), null, android.R.attr.borderlessButtonStyle);
+        action = new ModeButton(header.getContext());
         style(action);
         action.setId(R.id.drawer_batch_action);
         label(action, R.string.drawer_batch_add, R.drawable.desktop_batch_apps,
@@ -124,10 +125,13 @@ public final class DrawerBatchEntry {
         selectionBar.setOrientation(LinearLayout.HORIZONTAL);
         selectionBar.setGravity(Gravity.CENTER_VERTICAL);
         selectionBar.setVisibility(View.GONE);
-        cancelAction = new Button(header.getContext(), null, android.R.attr.borderlessButtonStyle);
+        cancelAction = new ModeButton(header.getContext());
         style(cancelAction);
         cancelAction.setText(android.R.string.cancel);
-        cancelAction.setOnClickListener(view -> cancelFromUser());
+        cancelAction.setOnClickListener(view -> {
+            if (view.getParent() == selectionBar && selectionBar.getParent() == header
+                    && isLiveAction(view)) cancelFromUser();
+        });
         if (originalArt) cancelAction.setVisibility(View.GONE);
         cancelSelection = cancel;
         selectionBar.addView(cancelAction,
@@ -237,8 +241,42 @@ public final class DrawerBatchEntry {
     }
 
     private boolean ownsAction(View view) {
-        return view.getParent() == header && view.isAttachedToWindow() && view.isShown()
-                && view.isEnabled() && view.hasWindowFocus();
+        return view.getParent() == header && isLiveAction(view);
+    }
+
+    private static boolean isLiveAction(View view) {
+        return view.isAttachedToWindow() && view.isShown() && view.isEnabled()
+                && view.getWindowVisibility() == View.VISIBLE && view.hasWindowFocus();
+    }
+
+    private static final class ModeButton extends Button {
+        ModeButton(Context context) {
+            super(context, null, android.R.attr.borderlessButtonStyle);
+        }
+
+        // View queues touch UP as PerformClick. Hiding a still-attached control
+        // does not revoke that click. Remove it before the same control can enter
+        // a new selection/search visit, without replacing native click dispatch.
+        // Clear an unfinished press too: its later UP must not post a fresh click.
+        private void retireInput() {
+            cancelPendingInputEvents();
+            setPressed(false);
+        }
+
+        @Override protected void onVisibilityChanged(View changed, int visibility) {
+            super.onVisibilityChanged(changed, visibility);
+            if (visibility != VISIBLE) retireInput();
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility != VISIBLE) retireInput();
+        }
+
+        @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
+            super.onWindowFocusChanged(hasWindowFocus);
+            if (!hasWindowFocus) retireInput();
+        }
     }
 
     private void showConfirmAction() {

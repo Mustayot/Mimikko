@@ -30,7 +30,7 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
     private final int[] ownerOrigin = new int[2], imageOrigin = new int[2];
     private final TextView label;
     private Window current;
-    private boolean presented;
+    private boolean mounted, presented, rejected;
 
     LocalHomeGeometryPreview(Context context) {
         super(context);
@@ -53,14 +53,18 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
                 Gravity.BOTTOM));
     }
 
-    @Override public boolean framePresented() { return presented; }
+    @Override public boolean framePresented() {
+        Window window = current;
+        return presented && window != null && active(window);
+    }
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        mounted = true;
         // L1 draws behind the dock. CellLayout clips its own children at the last icon row.
         // Keep the page as lifecycle and touch owner, with a passive surface behind Launcher.
         post(() -> {
-            if (!isAttachedToWindow() || layer.getParent() != null) return;
+            if (!mounted || !isAttachedToWindow() || layer.getParent() != null) return;
             View content = getRootView().findViewById(android.R.id.content);
             FrameLayout host = content instanceof FrameLayout ? (FrameLayout) content : this;
             host.addView(layer, 0, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -68,9 +72,15 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
     }
 
     @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) {
-        if (current != null || !isAttachedToWindow() || !image.isHardwareAccelerated()
-                || width != WIDTH || height != HEIGHT) return;
-        surface.setDefaultBufferSize(width, height);
+        beginQualification(surface, width, height);
+    }
+
+    private void beginQualification(SurfaceTexture surface, int width, int height) {
+        if (current != null || !mounted || rejected || !isAttachedToWindow()
+                || !image.isHardwareAccelerated() || !image.isAvailable()
+                || image.getSurfaceTexture() != surface || width != WIDTH || height != HEIGHT
+                || image.getWidth() != WIDTH || image.getHeight() != HEIGHT) return;
+        surface.setDefaultBufferSize(WIDTH, HEIGHT);
         Window window = new Window(surface);
         current = window;
         RENDER.execute(() -> {
@@ -167,7 +177,13 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
 
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) {
         Window w = current;
-        if (w == null || w.surface != surface || w.retired) return;
+        if (w == null) {
+            // Available can precede the resize back from the expanded layout. Only start
+            // once this same, still-current TextureView has its exact qualification size.
+            beginQualification(surface, width, height);
+            return;
+        }
+        if (w.surface != surface || !active(w)) return;
         if (!presented) {
             if (width != WIDTH || height != HEIGHT) reject();
             return;
@@ -195,6 +211,9 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
         if (window == null || window.surface != surface) return true;
         retire();
         current = null;
+        // The Android TextureView may stay attached after losing its SurfaceTexture.
+        // Do not leave it expanded, or reuse the old window's readback on its successor.
+        image.setLayoutParams(new LayoutParams(WIDTH, HEIGHT, Gravity.CENTER));
         return window.lease.destroyed();
     }
 
@@ -204,6 +223,7 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
     }
 
     @Override protected void onDetachedFromWindow() {
+        mounted = false;
         retire();
         if (layer.getParent() instanceof FrameLayout) {
             FrameLayout host = (FrameLayout) layer.getParent();
@@ -236,12 +256,13 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
     }
 
     private void reject() {
+        rejected = true;
         retire();
         image.setVisibility(INVISIBLE);
     }
 
     private boolean active(Window w) {
-        return current == w && !w.retired && isAttachedToWindow() && image.isAvailable()
+        return current == w && !w.retired && mounted && isAttachedToWindow() && image.isAvailable()
                 && image.getSurfaceTexture() == w.surface;
     }
 
@@ -252,7 +273,8 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
             return;
         }
         long timestamp = w.surface.getTimestamp();
-        if (!w.lease.inspectable(true, timestamp)) {
+        if (image.getWidth() != WIDTH || image.getHeight() != HEIGHT
+                || !w.lease.inspectable(true, timestamp)) {
             ui.postDelayed(() -> latch(w, outcome, deadline), 16);
             return;
         }

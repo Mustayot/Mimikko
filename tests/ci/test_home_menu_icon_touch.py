@@ -62,7 +62,32 @@ def fixture(native):
             mLauncher.getHomeMenuTouch().cancel();
         return mActiveController != null;
     }"""
-    return (FIXTURE.read_text(encoding="utf-8")
+    if native and (native / "Hotseat.java").is_file():
+        dock = "\n".join(method(native / "Hotseat.java", signature) for signature in (
+            "public CellLayout getLayout()", "int getCellXFromOrder(int rank)",
+            "int getCellYFromOrder(int rank)", "public boolean onInterceptTouchEvent(MotionEvent ev)"))
+    else:
+        dock = """    public CellLayout getLayout() { return mContent; }
+    int getCellXFromOrder(int rank) { return mHasVerticalHotseat ? 0 : rank; }
+    int getCellYFromOrder(int rank) { return mHasVerticalHotseat ? mContent.getCountY() - rank - 1 : 0; }
+    public boolean onInterceptTouchEvent(MotionEvent ev) {
+        return !mLauncher.getWorkspace().workspaceIconsCanBeDragged()
+                && !mLauncher.getAccessibilityDelegate().isInAccessibleDrag();
+    }
+"""
+    if native and (native / "Workspace.java").is_file():
+        bind = method(native / "Workspace.java", "public void addInScreenFromBind(View child, ItemInfo info)")
+    else:
+        bind = """    public void addInScreenFromBind(View child, ItemInfo info) {
+        int x = info.cellX, y = info.cellY;
+        if (info.container == LauncherSettings.Favorites.CONTAINER_HOTSEAT) {
+            x = mLauncher.getHotseat().getCellXFromOrder((int) info.screenId);
+            y = mLauncher.getHotseat().getCellYFromOrder((int) info.screenId);
+        }
+        addInScreen(child, info.container, info.screenId, x, y, info.spanX, info.spanY);
+    }
+"""
+    return (FIXTURE.read_text(encoding="utf-8").replace("@HOTSEAT@", dock).replace("@BIND@", bind)
             .replace("@BUBBLE@", bubble).replace("@DRAG@", drag)
             .replace("@OWNERS@", "\n".join(production(name) for name in
                                            ("HomeMenuGesture", "HomeMenuMotion", "HomeMenuTouch"))))

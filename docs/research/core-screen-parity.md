@@ -730,9 +730,11 @@ settled ordinary Home page can now start the existing vertical Quick Menu
 gesture. The app icon does not handle movement on behalf of DragLayer: a tap,
 long press, slow pull and horizontal navigation keep their existing routes.
 The app-icon stream retires on detach or replacement, invalid placement, lost
-Home ownership or cancellation. It does not add a new route from folders,
-widgets, dock, app drawer, companion-owned occupied cells or Services. It
-uses the existing thresholds, direction, menu version and rejection of CANCEL.
+Home ownership or cancellation. The initial recovery kept dock gestures
+separate; the [native dock follow-up](#open-the-selected-p6-menu-from-a-dock-app)
+covers ordinary dock applications, not folders, widgets, the app drawer,
+companion-owned cells or Services. The existing thresholds, direction,
+menu version and rejection of CANCEL are unchanged.
 No catalog query, new app launch, preference or permission was added.
 
 [Verified, host] [The focused replay](../../tests/ci/test_home_menu_icon_touch.py)
@@ -745,6 +747,40 @@ the still-working blank-cell path and rejected retired or out-of-scope sources.
 Pinned API 35 Java and ordinary resource linking pass. Actual Android dispatch,
 input timing and paired official 2.7.6 are **NOT_RUN**. The existing hosted
 fixture does not fling from a bound Home icon.
+
+#### Open the selected P6 menu from a dock app
+
+[Verified, L3 static] The [Dock/Hotseat](../../reference/source/com/android/launcher3/Hotseat.java#L73-L89)
+maps the saved rank into the row or the vertical column. It yields native
+contact in its [normal workspace state](../../reference/source/com/android/launcher3/Hotseat.java#L129-L132).
+The [root DragLayer](../../reference/source/com/android/launcher3/dragndrop/DragLayer.java#L172-L203)
+also feeds that stream to the registered vertical controller after resize
+and drag. The [controller](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/core/a.smali#L264-L459)
+checks page, foreground, distance and velocity, not a workspace cell hit.
+This is static evidence rather than installed official input behavior.
+
+[Provisional] A fast one-finger swipe starting on a real, enabled app icon
+in the current dock now opens the existing selected Quick Menu in either
+direction. The native child still owns DOWN. The bound app, exact dock
+layout and rank-mapped native cell, and the same settled ordinary workspace
+page must remain current through release. Native portrait or vertical
+hotseat mapping supplies the cell, not the item's persisted x/y.
+Normal app taps, native drag/Notes/resize priority, slow drawer motion,
+the actual All Apps button, empty dock cells and non-app icons keep their
+previous paths. A canceled release, rebound icon, changed workspace,
+displaced dock or companion/Services page cannot open the menu.
+There is no new placement, setting, role or app-launch route.
+
+[Verified, host] The [same focused replay](../../tests/ci/test_home_menu_icon_touch.py)
+runs the applied pinned child DOWN, DragLayer and Hotseat interception,
+Workspace bind handoff and Hotseat rank methods. The previous eligible dock DOWN let the competing drawer
+controller take the stream before the qualifying move. Both directions
+and mapped orientations, normal taps, slow swipe, native drag priority,
+CANCEL, changed rank/layout/page and non-app inputs are covered.
+The gesture owners and native rank methods compile against API 35.
+Installed native hit testing, long press, touch timing, display/RTL,
+accessibility and paired official 2.7.6 are **NOT_RUN**. The current
+emulator comparison does not fling from a bound dock icon.
 
 ## Settings routes
 

@@ -71,12 +71,14 @@ class HomeMenuAppIconTouchProbe {
     }
     static class LauncherSettings {
         static class Favorites {
-            static final int ITEM_TYPE_APPLICATION = 0, CONTAINER_DESKTOP = -100;
+            static final int ITEM_TYPE_APPLICATION = 0, CONTAINER_DESKTOP = -100, CONTAINER_HOTSEAT = -101;
         }
     }
-    static class ShortcutInfo {
-        int itemType, cellX, cellY;
+    static class ItemInfo {
+        int itemType, cellX, cellY, spanX = 1, spanY = 1;
         long container = LauncherSettings.Favorites.CONTAINER_DESKTOP, screenId = 8;
+    }
+    static class ShortcutInfo extends ItemInfo {
         boolean disabled, promise;
         boolean isDisabled() { return disabled; }
         boolean isPromise() { return promise; }
@@ -87,16 +89,30 @@ class HomeMenuAppIconTouchProbe {
     static class CellLayout extends View {
         final ShortcutAndWidgetContainer rows = new ShortcutAndWidgetContainer();
         View cell;
-        int cellColumn;
+        int cellColumn, cellRow, columns = 4, rowCount = 1;
         ShortcutAndWidgetContainer getShortcutsAndWidgets() { return rows; }
-        View getChildAt(int x, int y) { return x == cellColumn && y == 0 ? cell : null; }
-        int getCountX() { return 4; }
+        View getChildAt(int x, int y) { return x == cellColumn && y == cellRow ? cell : null; }
+        int getCountX() { return columns; }
+        int getCountY() { return rowCount; }
         void pointToCellExact(int x, int y, int[] cell) { cell[0] = x < 32 ? 0 : 1; cell[1] = 0; }
     }
+    static class Hotseat extends View {
+        final CellLayout mContent = new CellLayout();
+        boolean mHasVerticalHotseat;
+        final Launcher mLauncher;
+        Hotseat(Launcher mLauncher) { this.mLauncher = mLauncher; mContent.parent = this; }
+        void vertical(boolean vertical) {
+            mHasVerticalHotseat = vertical;
+            mContent.columns = vertical ? 1 : 4;
+            mContent.rowCount = vertical ? 4 : 1;
+        }
+@HOTSEAT@
+    }
     static class Workspace {
+        Launcher mLauncher;
         CellLayout page;
         long id = 8;
-        boolean transit, touching;
+        boolean transit, touching, modal;
         int getCurrentPage() { return 0; }
         int getNextPage() { return transit ? 1 : 0; }
         long getScreenIdForPageIndex(int index) { return id; }
@@ -104,18 +120,36 @@ class HomeMenuAppIconTouchProbe {
         CellLayout getChildAt(int index) { return index == 0 ? page : null; }
         long getIdForScreen(CellLayout target) { return target == page ? id : -1; }
         boolean isTouchActive() { return touching; }
+        boolean workspaceIconsCanBeDragged() { return !modal; }
+        void addInScreen(View child, long container, long screen, int x, int y, int spanX, int spanY) {
+            CellLayout target = container == LauncherSettings.Favorites.CONTAINER_HOTSEAT
+                    ? mLauncher.getHotseat().getLayout() : getScreenWithId(screen);
+            target.cell = child;
+            target.cellColumn = x;
+            target.cellRow = y;
+            child.parent = target.rows;
+        }
+@BIND@
+    }
+    static class Accessibility {
+        boolean isInAccessibleDrag() { return false; }
     }
     static class Launcher extends Context {
         final Workspace workspace = new Workspace();
+        Hotseat dock = new Hotseat(this);
+        final Accessibility accessibility = new Accessibility();
         final List<HomeMenuGesture.Decision> shown = new ArrayList<>();
         final HomeMenuTouch menu = new HomeMenuTouch(this, shown::add);
         boolean ready = true, services, role;
         Controller notes;
         Launcher() {
+            workspace.mLauncher = this;
             workspace.page = new CellLayout();
             workspace.page.parent = workspace;
         }
         Workspace getWorkspace() { return workspace; }
+        Hotseat getHotseat() { return dock; }
+        Accessibility getAccessibilityDelegate() { return accessibility; }
         boolean canOpenHomeMenu() { return ready; }
         boolean isOnCustomContent() { return services; }
         boolean ownsCompanionDesktopCell(CellLayout page) { return role && page == workspace.page; }
@@ -185,12 +219,25 @@ class HomeMenuAppIconTouchProbe {
         Stream() {
             icon.parent = page.rows; icon.tag = info; page.cell = icon;
         }
+        void bindDock(boolean vertical) {
+            page.cell = null;
+            info.container = LauncherSettings.Favorites.CONTAINER_HOTSEAT;
+            info.screenId = 2;
+            info.cellX = 2;
+            info.cellY = 0; // The saved model coordinates are not the vertical view slot.
+            home.dock.vertical(vertical);
+            home.workspace.addInScreenFromBind(icon, info);
+            CellLayout slot = home.dock.getLayout();
+            check(slot.getChildAt(vertical ? 0 : 2, vertical ? 1 : 0) == icon,
+                    "native orientation-specific dock binding changed");
+        }
         MotionEvent frame(int action, float x, float y, float velocity) {
             return new MotionEvent(action, x, y, velocity, 1, MotionEvent.TOOL_TYPE_FINGER);
         }
         void down() { down(frame(MotionEvent.ACTION_DOWN, 16, 64, 0)); }
         void down(MotionEvent event) {
             check(!layer.onInterceptTouchEvent(event), "DOWN stole app tap");
+            if (icon.parent == home.dock.getLayout().rows && home.dock.onInterceptTouchEvent(event)) return;
             icon.onTouchEvent(event);
         }
         boolean move(float x, float y, float v) {
@@ -254,6 +301,87 @@ class HomeMenuAppIconTouchProbe {
         check(blank.move(42, 31, -530) && blank.layer.mActiveController == blank.home.menu,
                 "current blank-cell gesture was lost");
     }
+    static void dockRoutes() {
+        for (boolean vertical : new boolean[]{false, true}) {
+            for (boolean up : new boolean[]{true, false}) {
+                Stream s = new Stream();
+                s.bindDock(vertical);
+                s.layer.mAllAppsController.active = true;
+                s.down();
+                int sign = up ? -1 : 1;
+                check(!s.move(16, 64 + sign * 12, sign * 500),
+                        "bound dock DOWN was lost before the qualifying P6 move");
+                check(s.move(16, 64 + sign * 33, sign * 530) && s.layer.mActiveController == s.home.menu,
+                        "bound dock app did not start its native P6 direction");
+                s.finish(MotionEvent.ACTION_UP, 16, 64 + sign * 41);
+                check(s.home.shown.equals(List.of(up ? HomeMenuGesture.Decision.UP : HomeMenuGesture.Decision.DOWN))
+                        && s.icon.clicks == 0 && s.icon.cancels == 1 && s.icon.listeners.isEmpty(),
+                        "dock release activated the app, duplicated the menu or leaked its owner");
+            }
+        }
+        Stream tap = new Stream();
+        tap.bindDock(false);
+        tap.down();
+        tap.finish(MotionEvent.ACTION_UP, 16, 64);
+        check(tap.icon.clicks == 1 && tap.home.shown.isEmpty(), "ordinary dock tap changed");
+        Stream slow = new Stream();
+        slow.bindDock(false);
+        slow.layer.mAllAppsController.active = true;
+        slow.down();
+        check(slow.move(16,31,-220) && slow.layer.mActiveController == slow.layer.mAllAppsController,
+                "nonqualifying dock swipe no longer reaches ordinary drawer controller");
+        Stream cancel = new Stream();
+        cancel.bindDock(false);
+        cancel.down();
+        cancel.acquire();
+        cancel.finish(MotionEvent.ACTION_CANCEL,16,20);
+        check(cancel.home.shown.isEmpty(), "dock CANCEL opened a menu");
+        Stream drag = new Stream();
+        drag.bindDock(false);
+        drag.down();
+        drag.layer.mDragController.active = true;
+        check(drag.move(16,31,-530) && drag.layer.mActiveController == drag.layer.mDragController,
+                "the dock menu outranked a native drag");
+        for (int i=0;i<9;i++) {
+            Stream s = new Stream();
+            s.bindDock(true);
+            s.down();
+            s.acquire();
+            switch (i) {
+                case 0: s.info.screenId++; break;
+                case 1: s.home.dock = new Hotseat(s.home); break;
+                case 2: s.icon.tag = new ShortcutInfo(); break;
+                case 3: s.home.dock.shown = false; break;
+                case 4: s.home.workspace.id++; break;
+                case 5: s.icon.attach(false); s.icon.attach(true); break;
+                case 6: s.home.dock.vertical(false); break;
+                case 7: s.home.dock.getLayout().cell = new View(); break;
+                case 8: s.home.services = true; break;
+            }
+            s.finish(MotionEvent.ACTION_UP,16,20);
+            check(s.home.shown.isEmpty() && s.icon.listeners.isEmpty(),
+                    "retired dock stream opened a menu or leaked its listener: " + i);
+        }
+        for (int i=0;i<11;i++) {
+            Stream s = new Stream();
+            s.bindDock(true);
+            switch (i) {
+                case 0: s.icon.tag = null; break; // All Apps or another unbound control.
+                case 1: s.info.itemType = 1; break; // Not an application.
+                case 2: s.info.disabled = true; break;
+                case 3: s.info.promise = true; break;
+                case 4: s.info.screenId = -1; break;
+                case 5: s.info.screenId = (long)Integer.MAX_VALUE + 1; break;
+                case 6: s.home.role = true; break;
+                case 7: s.home.dock.attach(false); break;
+                case 8: s.icon.handles = false; break;
+                case 9: s.info.screenId = 12; break; // Not a real cell in this dock.
+                case 10: s.home.workspace.modal = true; break; // Native hotseat withholds DOWN.
+            }
+            s.down();
+            s.rejected("ineligible dock owner became a P6 source: " + i);
+        }
+    }
     static void competingAndStale() {
         Stream drag = new Stream();
         drag.down();
@@ -300,7 +428,7 @@ class HomeMenuAppIconTouchProbe {
             switch (i) {
                 case 0: s.home.role = true; break;
                 case 1: s.home.services = true; s.home.workspace.id = -1001; break;
-                case 2: s.info.container = -101; break; // dock or another non-workspace owner
+                case 2: s.info.container = -101; break; // a dock claim without a real dock parent
                 case 3: s.icon.parent = new Object(); break; // drawer/folder
                 case 4: s.icon.tag = new Object(); break; // not an app entry
                 case 5: s.info.disabled = true; break;
@@ -321,6 +449,7 @@ class HomeMenuAppIconTouchProbe {
     }
     public static void main(String[] args) {
         ordinary();
+        dockRoutes();
         competingAndStale();
         wrongSources();
         System.out.println("Home app icon gestures PASS");

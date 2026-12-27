@@ -118,7 +118,7 @@ DOUBLES = {
                         my_assistant_random_notice=51, random_notice_enabled=52,
                         random_notice_identity=53, random_notice_official=54,
                         random_notice_cute=55, random_notice_birthday=56, random_notice_daily=57,
-                        random_notice_unreadable=58, my_assistant_settings_body=80;
+                        random_notice_unreadable=58, my_assistant_settings_body=80, my_assistant_screen_scroll=81;
             }
         }
     """,
@@ -338,6 +338,7 @@ DOUBLES = {
                 view.inflationContext = context;
                 if (id == R.layout.my_assistant) {
                     view.add(R.id.my_assistant_screen_back, new View());
+                    view.add(R.id.my_assistant_screen_scroll, new android.widget.ScrollView());
                     view.add(R.id.my_assistant_settings, dataRow());
                     view.add(R.id.my_assistant_profile_name, new TextView());
                     view.add(R.id.my_assistant_profile_level, new TextView());
@@ -705,6 +706,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant M128 exact voice row passed", result.stdout)
             self.assertIn("Assistant M128 Outfit entry passed", result.stdout)
             self.assertIn("Assistant M128 Color entry passed", result.stdout)
+            self.assertIn("Assistant M128 committed color return: 7 native route controls passed", result.stdout)
             self.assertIn("Assistant M128 background return: 16 assertions passed", result.stdout)
             self.assertIn("Assistant M128 nested M126 return:", result.stdout)
             self.assertIn("Assistant M128 exact reset after cover: 13 assertions passed", result.stdout)

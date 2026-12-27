@@ -2,6 +2,8 @@ package org.mimikko.launcher.companion;
 
 import android.view.View;
 
+import java.util.function.BooleanSupplier;
+
 /** A local character or apparel entry on the owning My Assistant page, not a second renderer or catalog. */
 public interface ClassicWardrobeEntry {
     enum Row { OUTFIT, COLOR, ASSISTANT, LANGUAGE, LEVEL, SALUTATION }
@@ -23,6 +25,9 @@ public interface ClassicWardrobeEntry {
         View source();
         boolean current();
         boolean leaveForApply();
+
+        /** A dedicated-page color trial committed; this exact closed profile may return. */
+        default void colorApplied(BooleanSupplier reset) {}
     }
 
     /** Display a committed value even when no alternative can be selected. Never an ID or a trial. */

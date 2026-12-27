@@ -767,8 +767,13 @@ final class ClassicForegroundPageProbe {
     private static final class Origin implements ClassicWardrobeEntry.Owner {
         final View row = new View();
         boolean current = true;
-        int departures;
+        int departures, colorReturns;
+        BooleanSupplier colorReset;
         Runnable duringLeave = () -> {};
+        public void colorApplied(BooleanSupplier reset) {
+            colorReturns++;
+            colorReset = reset;
+        }
         public View source() { return row; }
         public boolean current() { return current; }
         public boolean leaveForApply() {
@@ -1108,12 +1113,16 @@ final class ClassicForegroundPageProbe {
         check(ClassicReadiness.current==base && ClassicReadiness.writes==0,
                 "stale tint frame wrote selection");
         ClassicReadiness.refuseWrite=outcome==2;
-        trial.presented.accept(()->true);
-        trial.presented.accept(()->true);
+        boolean[] live = {true};
+        BooleanSupplier accepted = () -> live[0];
+        trial.presented.accept(accepted);
+        trial.presented.accept(accepted);
         if (outcome==2) {
             f.visit.onPreDraw();
+            f.mount.flush();
             check(ClassicReadiness.current==base && ClassicReadiness.writes==0 && trial.surface.released==1
-                    && ClassicHomePlayback.last!=trial,"failed tint write displaced the original");
+                    && ClassicHomePlayback.last!=trial && parent.colorReturns==0,
+                    "failed tint write displaced the original or reopened the profile");
         } else {
             check(ClassicReadiness.current.wardrobe()==replacement
                     && replacement.voiceProfile()==f.binding.voiceProfile()
@@ -1122,6 +1131,24 @@ final class ClassicForegroundPageProbe {
                     && replacement.colorLabel.equals(profile.currentLabel(ClassicWardrobeEntry.Row.COLOR))
                     && ClassicReadiness.writes==1 && trial.touch.getAsBoolean(),
                     "held tint did not commit exactly once under its existing role and outfit");
+            check(parent.colorReturns == 0, "profile opened inside the render callback");
+            if (outcome == 4) f.cover();
+            if (outcome == 5) {
+                live[0] = false; // A replacement native window supplies a different lease.
+                trial.presented.accept(() -> true);
+            }
+            if (outcome == 6) ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
+            f.mount.flush();
+            if (outcome <= 1) {
+                System.out.println("M128_COLOR_POP_RETURN committed=" + ClassicReadiness.writes
+                        + " reopened=" + parent.colorReturns);
+                check(parent.colorReturns == 1 && parent.colorReset != null
+                        && parent.colorReset.getAsBoolean() && trial.surface.resetWrites == 1,
+                        "the palette committed but dropped the exact My Assistant return or new reset capability");
+            } else {
+                check(ClassicReadiness.writes == 1 && parent.colorReturns == 0,
+                        "covered, replaced or superseded palette callback reopened a stale profile");
+            }
         }
         f.done();
     }
@@ -1335,7 +1362,7 @@ final class ClassicForegroundPageProbe {
         abandonRoleSwitch();
         ownedForegroundPreparation();
         singleLookAllowsInspectionOnly();
-        for(int outcome=0; outcome<4; outcome++) colorChoice(outcome);
+        for(int outcome=0; outcome<7; outcome++) colorChoice(outcome);
         outfitChoice(0);
         outfitChoice(1);
         outfitChoice(2);

@@ -13,6 +13,7 @@ import com.android.launcher3.folder.FolderPagedView;
 import com.android.launcher3.util.ComponentKey;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -193,40 +194,48 @@ final class DrawerBatchAdd {
     }
 
     private boolean submit(long screen, CellLayout page, List<String> selected, String title) {
-        if (home.drawerBatchScreen() != screen || home.getWorkspace().getScreenWithId(screen) != page) {
-            return false;
-        }
+        if (!ownsPage(screen, page)) return false;
+        List<DrawerBatchPlan.Cell> initial = cells(page);
+        if (initial.isEmpty()) return false;
 
-        List<DrawerBatchPlan.Cell> cells = cells(page);
         Map<String, AppInfo> visible = liveApps.get();
+        // Validate the entire selection. Only lack of space can trim the Add batch;
+        // an unavailable suffix must not turn a stale selection into a partial write.
         List<AppInfo> apps = title == null
-                ? DrawerBatchPlan.resolve(selected, visible, cells.size())
-                : DrawerBatchPlan.resolveFolder(selected, visible, cells.size());
+                ? DrawerBatchPlan.resolve(selected, visible, visible.size())
+                : DrawerBatchPlan.resolveFolder(selected, visible, initial.size());
         if (apps.isEmpty()) return false;
-        for (AppInfo app : apps) {
-            if (!exactLaunchable.test(app)
-                    || (!classicPlacement && home.getWorkspace().alreadyPinned(app))) return false;
-        }
 
         if (title != null) {
-            placeFolder(screen, page, cells.get(0), apps, title);
+            List<DrawerBatchPlan.Cell> vacant = checkedCells(screen, page, selected, apps);
+            if (vacant.isEmpty()) return false;
+            placeFolder(screen, page, vacant.get(0), apps, title);
             closeDrawer.run();
             return true;
         }
 
-        // Inflate all previews before queuing a database operation. Use the same placement
-        // writer and Workspace binding as a regular drawer drop, without a folder or new page.
+        for (AppInfo app : apps) {
+            if (!canPlace(app)) return false;
+        }
+
+        // Prepare previews before queuing a write, then read actual occupancy again.
         List<ShortcutInfo> shortcuts = new ArrayList<>();
         List<View> views = new ArrayList<>();
         for (AppInfo app : apps) {
+            if (!ownsPage(screen, page)) return false;
             ShortcutInfo shortcut = app.makeShortcut();
             shortcuts.add(shortcut);
             views.add(home.createDrawerBatchShortcut(page, shortcut));
         }
+        List<DrawerBatchPlan.Cell> vacant = checkedCells(screen, page, selected, apps);
+        // L3 ayr.aF visits the next vacancy for each shortcut in tap order. Commit
+        // only the surviving prefix on this exact page, through one native write.
+        int count = Math.min(shortcuts.size(), vacant.size());
+        if (count == 0) return false;
         home.getModelWriter().editPlacement(() -> {
-            for (int i = 0; i < shortcuts.size(); i++) {
+            for (int i = 0; i < count; i++) {
                 ShortcutInfo item = shortcuts.get(i);
-                DrawerBatchPlan.Cell cell = cells.get(i);
+                DrawerBatchPlan.Cell cell = vacant.get(i);
                 home.getModelWriter().addItemToDatabase(item, Favorites.CONTAINER_DESKTOP,
                         screen, cell.x, cell.y);
                 home.getWorkspace().addInScreen(views.get(i), item);
@@ -234,6 +243,28 @@ final class DrawerBatchAdd {
         });
         closeDrawer.run();
         return true;
+    }
+
+    private boolean ownsPage(long screen, CellLayout page) {
+        return page != null && home.drawerBatchScreen() == screen
+                && home.getWorkspace().getScreenWithId(screen) == page;
+    }
+
+    private boolean canPlace(AppInfo app) {
+        return exactLaunchable.test(app) && (classicPlacement || !home.getWorkspace().alreadyPinned(app));
+    }
+
+    private List<DrawerBatchPlan.Cell> checkedCells(long screen, CellLayout page,
+            List<String> selected, List<AppInfo> apps) {
+        if (!ownsPage(screen, page)) return Collections.emptyList();
+        Map<String, AppInfo> current = liveApps.get();
+        for (int index = 0; index < apps.size(); index++) {
+            AppInfo app = apps.get(index);
+            if (current.get(selected.get(index)) != app || !canPlace(app)) {
+                return Collections.emptyList();
+            }
+        }
+        return ownsPage(screen, page) ? cells(page) : Collections.emptyList();
     }
 
     /** L3 ayr.i/j: insert the named parent, then the selected children in selection order. */
@@ -267,7 +298,7 @@ final class DrawerBatchAdd {
 
     private static List<DrawerBatchPlan.Cell> cells(CellLayout page) {
         return DrawerBatchPlan.available(page.getCountX(), page.getCountY(),
-                (x, y) -> page.getChildAt(x, y) == null);
+                (x, y) -> !page.isOccupied(x, y) && page.getChildAt(x, y) == null);
     }
 
     private void unavailable() {

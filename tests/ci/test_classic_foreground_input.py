@@ -29,11 +29,11 @@ class ClassicForegroundInputTest(unittest.TestCase):
         probe = (ROOT / "tests/analysis/ClassicForegroundInputProbe.java.in").read_text(encoding="utf-8")
         probe = probe.replace("// SURFACE_METHODS", "\n".join(method(surface, start) for start in (
             "public void bind(", "public boolean onTouchEvent(", "private boolean sampleTouch(",
-            "private boolean dispatch(", "void bindRehearsalInput(", "private boolean rehearsalCanTrack(",
+            "private void cancelGesture(", "private boolean dispatch(", "void bindRehearsalInput(", "private boolean rehearsalCanTrack(",
             "private boolean canSampleInput(", "private boolean acceptsInputReaction(", "private void offerDirectTap(", "private boolean confirmTap(",
             "public boolean permitsWorkspacePlacement(", "public boolean beginWorkspacePlacement(",
             "public void observeWorkspaceTouch(",
-            "public void setWorkspaceTouchObserved(")))
+            "public void setWorkspaceTouchObserved(")).replace("LookPoint", "ClassicPositionInput.LookPoint"))
         probe = probe.replace("// ACCESSIBILITY_METHODS", "\n".join(method(surface, start)
                               for start in ("public void onInitializeAccessibilityNodeInfo(",
                                             "public boolean performAccessibilityAction(",
@@ -42,9 +42,13 @@ class ClassicForegroundInputTest(unittest.TestCase):
         probe = probe.replace("// PLAYBACK_METHODS", "\n".join(method(playback, start) for start in (
             "boolean isForegroundPage(", "boolean canTrackPose(", "boolean touchable(")))
         probe += "\n" + gesture[gesture.index("final class ClassicGesture"):]
-        for actor in ("ClassicFrame", "ClassicHitAreas"):
+        for actor in ("ClassicFrame", "ClassicHitAreas", "ClassicGaze", "ClassicPosition", "ClassicPositionInput"):
             source = (COM / (actor + ".java")).read_text(encoding="utf-8")
             probe += "\n" + source[source.index("final class "):]
+        # Replay the actual donor's state, not a second hand-coded distance check.
+        donor = (ROOT / "reference/source/def/TouchManager.java").read_text(encoding="utf-8")
+        probe += "\n" + donor[donor.index("public class TouchManager"):].replace(
+            "public class TouchManager", "class TouchManager", 1)
         with tempfile.TemporaryDirectory(prefix="m128-input-") as folder:
             path = Path(folder) / "ClassicForegroundInputProbe.java"
             path.write_text(probe, encoding="utf-8")

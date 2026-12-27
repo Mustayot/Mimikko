@@ -100,7 +100,12 @@ profile. It stages the existing mode only; Save continues to own all durable
 writes. A role retiring while the picker is open cannot authorize a stale tap.
 No language, level, nickname, or media is inferred. On an explicitly opened
 current M222 notification, an awake/open and focused screen may play one
-selected row of that role. The existing native alarm player's bounded
+selected row of that role. Restoring the same delivered screen from Android
+saved state does not replay or retry an original cue, even if it did not
+play on the first opening. A new tap on the same still-open notification
+can play it once. The restored screen retains its delivered identity and
+ordinary audio modes, vibration, timeout, Clear and Delay behavior. No
+donor task or orientation flags are copied. The native alarm player's bounded
 prepare, focus, and retirement path reads its pinned recording without a
 directory scan, document grant, provider load, or body/lip request.
 Its start still checks the exact generation, role, master mute and call mode.
@@ -113,7 +118,9 @@ service, background playback or official L1 timing.
 
 The [focused route](../../tests/ci/test_planner_alarm_journey.py) reproduced
 a current eligible Breakfast alert never requesting its qualified source.
-The [owner test](../../tests/ci/test_alarm_tone_sheet.py) covers retired and
+It also drives the exact immutable notification and Activity creation path:
+a restored Activity cannot add a role selection or audible start, while a
+fresh explicit visit to the same occurrence can. The [owner test](../../tests/ci/test_alarm_tone_sheet.py) covers retired and
 exact scoped choices, and the [source test](../../tests/ci/test_classic_roster_alarm_voice.py)
 covers the exact cue/profile, one row selection, immutable bytes, local
 policy and replacing the binding before playback can start. The

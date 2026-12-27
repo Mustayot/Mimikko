@@ -47,21 +47,46 @@ final class ClassicSession {
         }
     }
 
+    /** Only short-lived admission state is shared. No role, playback or window references. */
+    static final class Admission {
+        private Accepted accepted;
+    }
+
+    private static final class Accepted {
+        final Object owner;
+        final int client, priority;
+        final boolean audible;
+        final long end;
+
+        Accepted(Object owner, int client, int priority, boolean audible, long end) {
+            this.owner = owner;
+            this.client = client;
+            this.priority = priority;
+            this.audible = audible;
+            this.end = end;
+        }
+    }
+
     private final Backend backend;
     private final Timer timer;
     private final Runnable onReleased;
+    private final Object owner = new Object();
+    private final Admission admission;
+    private final boolean retainAdmission;
     private boolean active;
     private boolean closed;
-    private int priority;
-    private long deadline;
-    private int lastClient;
-    private boolean audible;
     private Runnable pending;
 
     ClassicSession(Backend backend, Timer timer, Runnable onReleased) {
+        this(backend, timer, onReleased, null);
+    }
+
+    ClassicSession(Backend backend, Timer timer, Runnable onReleased, Admission sharedAdmission) {
         this.backend = backend;
         this.timer = timer;
         this.onReleased = onReleased;
+        retainAdmission = sharedAdmission != null;
+        admission = retainAdmission ? sharedAdmission : new Admission();
     }
 
     boolean closed() { return closed; }
@@ -84,10 +109,34 @@ final class ClassicSession {
         return order != null && submit(client, order, soundAllowed);
     }
 
+    /**
+     * If a qualified predecessor's still-live priority alone prevented this
+     * idle, let the current owner try once at the controller's normal idle time.
+     */
+    boolean submitIdleAction(int client, ClassicActions actions, String name, String timeCode,
+            boolean soundAllowed) {
+        if (!active || closed || client < 0 || !backend.canDispatch()) return false;
+        Accepted previous = admission.accepted;
+        boolean[] blocked = {false};
+        Order order = actions.choose(name, false, timeCode, priority -> {
+            boolean allowed = admits(client, priority);
+            blocked[0] |= !allowed;
+            return allowed;
+        });
+        if (order != null) return submit(client, order, soundAllowed);
+        if (retainAdmission && pending == null && blocked[0] && previous != null
+                && previous == admission.accepted) {
+            long delay = Math.max(0L, previous.end + 10L - timer.now());
+            if (!scheduleIdle(previous, delay)) release();
+        }
+        return false;
+    }
+
     // L3 ServantControllerService.ak: a different live client can preempt a silent order.
     private boolean admits(int client, int value) {
-        return pending == null || value > priority || timer.now() >= deadline
-                || (client != lastClient && !audible);
+        Accepted previous = admission.accepted;
+        return previous == null || value > previous.priority || timer.now() >= previous.end
+                || ((previous.owner != owner || previous.client != client) && !previous.audible);
     }
 
     /** Preserve the legacy voice-key exception; even a declared lip file does not run for it. */
@@ -97,9 +146,7 @@ final class ClassicSession {
         if (!active || closed || client < 0 || order.duration < 0 || !backend.canDispatch()) return false;
         if (!admits(client, order.priority)) return false;
         cancelIdle();
-        priority = order.priority;
-        lastClient = client;
-        audible = soundAllowed && order.voice != null;
+        boolean audible = soundAllowed && order.voice != null;
         try {
             backend.begin(timer.now(), order.duration);
             // Manager.a and aud.eS: mute affects audio, not the existence of a lip track.
@@ -110,24 +157,36 @@ final class ClassicSession {
             if (order.body != null) backend.body(order.body, order.fadeIn, order.fadeOut);
 
             // cM uses elapsed time for admission but schedules the idle request 10 ms later.
-            deadline = timer.now() + order.duration;
-            pending = new Runnable() {
-                @Override public void run() {
-                    if (pending != this) return;
-                    pending = null;
-                    try {
-                        backend.idle();
-                    } catch (RuntimeException failure) {
-                        release();
-                    }
-                }
-            };
-            if (timer.schedule(pending, order.duration + 10L)) return true;
-            pending = null;
+            Accepted accepted = new Accepted(owner, client, order.priority, audible,
+                    timer.now() + order.duration);
+            if (scheduleIdle(accepted, order.duration + 10L)) {
+                admission.accepted = accepted;
+                return true;
+            }
         } catch (RuntimeException failure) {
             // Quarantine the failed surface, not the launcher.
         }
         release();
+        return false;
+    }
+
+    private boolean scheduleIdle(Accepted expires, long delay) {
+        pending = new Runnable() {
+            @Override public void run() {
+                if (pending != this) return;
+                pending = null;
+                // A predecessor or an older presentation cannot interrupt the next winner.
+                if (admission.accepted != expires) return;
+                if (!retainAdmission) admission.accepted = null;
+                try {
+                    backend.idle();
+                } catch (RuntimeException failure) {
+                    release();
+                }
+            }
+        };
+        if (timer.schedule(pending, delay)) return true;
+        pending = null;
         return false;
     }
 
@@ -140,6 +199,7 @@ final class ClassicSession {
         if (!active) return;
         active = false;
         cancelIdle();
+        if (!retainAdmission) admission.accepted = null;
         try {
             backend.pause();
         } catch (RuntimeException failure) {

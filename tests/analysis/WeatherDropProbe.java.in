@@ -8,7 +8,7 @@ public final class WeatherDropProbe {
     final WeatherDropProbe home = this, host = this;
     PendingRequestArgs waiting;
     boolean vacant = true, placed, rejected;
-    int starts, externalStarts, writes, writtenWidth, writtenHeight;
+    int starts, externalStarts, writes, writtenWidth, writtenHeight, writtenPlacementOptions;
 
     record ComponentName(Object home, Class<?> type) {}
     static class Context {
@@ -59,7 +59,9 @@ $REGISTRY
         Object configure;
     }
     static class LauncherAppWidgetInfo {
-        int itemType, container, screenId, cellX, cellY, spanX, spanY;
+        static final int OPTION_FIXED_WEATHER_FOOTPRINT = 1 << 8;
+        int itemType, container, screenId, cellX, cellY, spanX, spanY, placementOptions;
+        void setPlacementOptions(Object home, int options) { placementOptions = options; }
         LauncherAppWidgetInfo(int id, Object provider) {}
         void copyFrom(PendingRequestArgs args) { spanX = args.spanX; spanY = args.spanY; }
     }
@@ -104,6 +106,7 @@ $REGISTRY
         writes++;
         writtenWidth = item.spanX;
         writtenHeight = item.spanY;
+        writtenPlacementOptions = item.placementOptions;
     }
 $VACANCY
     AppWidgetHostView create(Object item, Object provider) { return new AppWidgetHostView(); }
@@ -146,6 +149,8 @@ $ADVANCE
                 p.advance(p.waiting, !result.equals("back"), new Intent(result.equals("foreign") ? 10 : 9, null));
                 check(p.waiting == null && p.starts == 1 && p.externalStarts == 0);
                 check(result.equals("ready") ? p.placed && p.writes == 1 : p.rejected && p.writes == 0);
+                check(p.writtenPlacementOptions == (result.equals("ready") && style == WeatherClock.class
+                        ? LauncherAppWidgetInfo.OPTION_FIXED_WEATHER_FOOTPRINT : 0));
             }
         }
         for (int width = 4; width <= 7; width++) {
@@ -185,7 +190,8 @@ $ADVANCE
         PendingRequestArgs foreignClockDrop = new PendingRequestArgs(BIND, new Intent(9, foreignClock.source.provider));
         foreignClockDrop.spanX = 2;
         foreignClock.advance(foreignClockDrop, true, null);
-        check(foreignClock.placed && foreignClock.starts == 0 && foreignClock.writtenWidth == 2);
+        check(foreignClock.placed && foreignClock.starts == 0 && foreignClock.writtenWidth == 2
+                && foreignClock.writtenPlacementOptions == 0);
 
         var foreignBottle = new WeatherDropProbe();
         foreignBottle.source.provider = new ComponentName(new Context(), BottleInWeather.class);

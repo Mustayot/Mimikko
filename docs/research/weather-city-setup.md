@@ -58,12 +58,24 @@ completely vacant row and cannot shrink to four cells within a wider row.
 Grids narrower than four columns omit it from Widgets. Binding and city
 return both recheck the current row width; a changed grid declines the old
 placement rather than moving anything or rewriting previously saved widgets.
-The provider metadata and post-placement Resize behavior remain as before,
-including for new instances. Restoring the original no-resize policy after
-placement without changing existing instances is deferred. Tall, Bottle
-and foreign providers keep their own geometry and setup paths. Other
-launchers can add the clock without an initial city; tap the panel to
-configure it.
+The accepted newer Home placement records the original non-resizable
+footprint. The [L3 parser](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/widget/appwidgets/a.java#L161-L174)
+defaults resize mode to 0; the exact horizontal row in r.xml does not
+override it. Only the already accepted, exact current-profile horizontal
+placement after city selection writes a bit in the same Favorites row.
+No preference, schema change or reverse qualification of older clocks:
+unmarked saved clocks still resize and keep their actual saved rectangle.
+Other providers, Tall and Bottle behavior, and Android's external
+AppWidget provider metadata are unchanged. A different launcher can
+still add the clock without an initial city; tap its panel to configure it.
+
+The owned Home host uses the saved item's actual width and height as both
+drag minima, so a later native move to a vacant row keeps its rectangle.
+A partial gap never authorizes shrinking it. A later layout change does
+not silently rewrite the old recorded footprint or add a migration.
+The native touch resize-frame handoff and accessibility Resize both
+exclude the marked instance; Move, city reconfiguration and removal
+remain independent. No Android permissions or new weather calls.
 TextClock displays local time and date without polling. Tap an existing
 panel to change its city. The picker holds the exact installed widget and revision, ignores
 superseded rows, and saves only a selected public city name and its
@@ -110,10 +122,18 @@ results and other providers. The [native allocator probe](../../tests/analysis/r
 executes the pinned picker filter, provider size initialization, new-drop
 constructor and vacancy allocator: excludes three columns, accepts one
 complete row at widths four through seven, and refuses smaller gaps without
-reordering neighbors. It also exercises the exact native bound move and
-Resize callback using the unchanged provider geometry. API 35 signature
-compilation for the clock and picker uses
-generated resource constants, not the full launcher build.
+reordering neighbors. The same probe accepts the validated canonical Launcher3 source archive
+as an alternative to a pinned Git checkout. It runs the exact native
+post-move callback, per-row model writer/reader, host drag bounds and
+accessibility entry points. The previous attached move incorrectly
+offered a resize frame for the fixed instance. The candidate keeps its
+4–7-cell saved width after recreation, declines both touch and
+accessibility resize, rejects invalid provider/profile/ID origin bits,
+and retains the editable legacy clock on the same provider. The
+pending-drop probe confirms only the accepted horizontal case writes
+the option, with no placement on Back, stale geometry or invalid
+results. These are synthetic host inputs, not an Android widget
+binding/device or official L1 pair.
 [unverified] Exercise the actual Widgets picker, grant and refusal, city
 choice, locale and timezone changes, rebind after restart and removal on
 Android. Neither host controls nor static L3 evidence establishes L1 parity.

@@ -4,13 +4,15 @@ import argparse
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 PIN = "51722a312d590cd591ae53a87dcf13c113e8407d"
 SOURCES = ("LauncherAppWidgetProviderInfo.java", "widget/PendingAddWidgetInfo.java",
            "CellLayout.java", "model/WidgetsModel.java", "model/WidgetItem.java",
-           "widget/WidgetCell.java", "Workspace.java")
+           "widget/WidgetCell.java", "Workspace.java", "LauncherAppWidgetInfo.java",
+           "model/LoaderTask.java", "accessibility/LauncherAccessibilityDelegate.java")
 WEATHER = ROOT / "app/src/main/java/org/mimikko/launcher/assistant/WeatherClock.java"
 
 
@@ -25,16 +27,22 @@ def main():
     arg.add_argument("--patch", type=Path, default=ROOT / "app/launcher3.patch")
     arg.add_argument("--clock", type=Path, default=WEATHER)
     opts = arg.parse_args()
+    archive = opts.launcher3.is_file()
     with tempfile.TemporaryDirectory(prefix="mimikko-weather-span-") as work:
         root = Path(work)
+        if archive:
+            sys.path.insert(0, str(ROOT))
+            from tools.build.prepare_home import unpack
+            unpack(opts.launcher3, root)
         patched = {}
         parts = re.split(r"(?=^diff --git )", opts.patch.read_text(), flags=re.M)
         for name in SOURCES:
             native = f"src/com/android/launcher3/{name}"
             destination = root / native
             destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_bytes(subprocess.check_output(
-                ["git", "-C", str(opts.launcher3), "show", f"{PIN}:{native}"]))
+            if not archive:
+                destination.write_bytes(subprocess.check_output(
+                    ["git", "-C", str(opts.launcher3), "show", f"{PIN}:{native}"]))
             sections = [part for part in parts if part.startswith(f"diff --git a/{native} ")]
             if sections:
                 text, = sections
@@ -68,6 +76,30 @@ def main():
         end = workspace.index("                    mLauncher.getModelWriter().modifyItemInDatabase", start)
         controls = controls.replace("$BOUND_DROP", workspace[start:end])
         controls = controls.replace("$BOUND_RESIZE", method(workspace, "private Runnable widgetResizeAfterDrop("))
+        info = patched["LauncherAppWidgetInfo.java"]
+        options = [line for line in info.splitlines()
+                   if "static final int OPTION_FIXED_WEATHER_FOOTPRINT =" in line
+                   or "private int mPlacementOptions;" in line]
+        assert len(options) == 2
+        options += [method(info, signature) for signature in (
+            "public void setPlacementOptions(", "public boolean hasFixedWeatherFootprint(",
+            "public static boolean permitsResize(", "public void onAddToDatabase(",
+        )]
+        controls = controls.replace("$PLACEMENT_OPTIONS", "\n".join(options))
+        cold, = re.findall(r"(?m)^\s+(appWidgetInfo.setPlacementOptions\(context, c.getInt\(optionsIndex\)\);)$",
+                           patched["model/LoaderTask.java"])
+        controls = controls.replace("$LOAD_OPTIONS", cold)
+        delegate = patched["accessibility/LauncherAccessibilityDelegate.java"]
+        assert "if (actions.isEmpty()) return false;" in method(delegate,
+                    "public boolean performAction(")
+        controls = controls.replace("$ACCESS_RESIZE", "\n".join(method(delegate, signature) for signature in (
+            "private ArrayList<Integer> getSupportedResizeActions(",
+            "@Thunk void performResizeAction(",
+        )).replace("@Thunk ", ""))
+        hosted = (ROOT / "app/src/main/java/com/android/launcher3/HostedWidgets.java").read_text()
+        host_sizes, = re.findall(r"(?m)(^        item.minSpanX = [^\n]+;\n        item.minSpanY = [^\n]+;)$",
+                                 method(hosted, "private AppWidgetHostView create("))
+        controls = controls.replace("$MIN_BOUNDS", host_sizes)
         allocator = patched["CellLayout.java"]
         controls = controls.replace("$ALLOCATOR", "\n".join(method(allocator, signature) for signature in (
             "int[] findNearestVacantArea(", "private void lazyInitTempRectStack(",

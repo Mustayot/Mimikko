@@ -1,3 +1,5 @@
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Stack;
 
 final class TallWeatherSpanProbe {
@@ -7,8 +9,10 @@ final class TallWeatherSpanProbe {
     }
     record ComponentName(String pkg, Class<?> type) {
         ComponentName(Context owner, Class<?> type) { this(owner.pkg, type); }
+        String flattenToString() { return pkg + "/" + type.getName(); }
     }
     record Point(int x, int y) {}
+    static class Process { static Integer myUserHandle() { return 0; } }
     static final class Rect {
         int left, top, right, bottom;
         Rect() {}
@@ -21,6 +25,10 @@ final class TallWeatherSpanProbe {
         }
     }
     static final class R {
+        static class string {
+            static final int action_increase_width=1, action_decrease_width=2, action_increase_height=3,
+                    action_decrease_height=4, widget_resized=5;
+        }
         static class layout { static final int weather_clock = 1, weather_clock_tall = 2,
                 weather_bottle_in = 3, weather_bottle_out = 4; }
         static class id { static final int weather_clock_panel = 5, weather_clock_city = 6,
@@ -93,6 +101,8 @@ $SPANS
         static final class Favorites {
             static final int ITEM_TYPE_CUSTOM_APPWIDGET = 5, ITEM_TYPE_APPWIDGET = 4,
                     CONTAINER_HOTSEAT = -101, CONTAINER_DESKTOP = -100;
+            static final String APPWIDGET_ID = "appWidgetId", APPWIDGET_PROVIDER = "appWidgetProvider",
+                    RESTORED = "restored", INTENT = "intent", OPTIONS = "options";
         }
     }
     static class PendingAddItemInfo {
@@ -132,10 +142,20 @@ $PICKER
         final int[] mTmpPoint = new int[2];
         final Occupied mOccupied;
         Object parent;
-        final Object cells = new Object();
+        final WidgetParent cells = new WidgetParent(this);
         Object getParent() { return parent; }
         Object getShortcutsAndWidgets() { return cells; }
         boolean isAttachedToWindow() { return true; }
+        int occupancyChanges;
+        void markCellsAsUnoccupiedForView(View view) { occupancyChanges++; }
+        void markCellsAsOccupiedForView(View view) { occupancyChanges++; }
+        boolean isRegionVacant(int x, int y, int w, int h) {
+            if (x < 0 || y < 0 || x + w > mCountX || y + h > mCountY) return false;
+            for (int i=x; i<x+w; i++) for (int j=y; j<y+h; j++)
+                if (mOccupied.cells[i][j]) return false;
+            return true;
+        }
+        static class LayoutParams { int cellHSpan, cellVSpan, cellX, cellY; }
         private final Stack<Rect> mTempRectStack = new Stack<>();
         CellLayout(int countX, int countY) {
             mCountX = countX;
@@ -152,31 +172,85 @@ $ALLOCATOR
         boolean accessibleDrag;
         boolean isDragging() { return false; }
     }
-    static class View {}
+    record WidgetParent(CellLayout page) { CellLayout getParent() { return page; } }
+    static class View {
+        static final int LAYOUT_DIRECTION_RTL = 1;
+        final CellLayout.LayoutParams params = new CellLayout.LayoutParams();
+        WidgetParent getParent() { return null; }
+        Object getTag() { return null; }
+        Object getLayoutParams() { return params; }
+        int getLayoutDirection() { return 0; }
+        boolean isAttachedToWindow() { return true; }
+        void requestLayout() {}
+    }
+    static class ContentWriter extends HashMap<String, Object> {
+        @Override public ContentWriter put(String name, Object value) {
+            super.put(name, value);
+            return this;
+        }
+    }
+    static class ItemInfo {
+        int spanX, spanY, minSpanX, minSpanY, cellX, cellY;
+        int itemType = LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET;
+        Integer user = 0;
+        public void onAddToDatabase(ContentWriter writer) {}
+    }
+    static final class LauncherAppWidgetInfo extends ItemInfo {
+        int appWidgetId, restoreStatus;
+        Object bindOptions;
+        final ComponentName providerName;
+        LauncherAppWidgetInfo(int id, ComponentName provider, int w, int h) {
+            appWidgetId = id; providerName = provider; spanX = w; spanY = h;
+        }
+$PLACEMENT_OPTIONS
+    }
+    record SavedOptions(int value) { int getInt(int optionsIndex) { return value; } }
+    static void loadOptions(Context context, LauncherAppWidgetInfo appWidgetInfo, int value) {
+        SavedOptions c = new SavedOptions(value);
+        int optionsIndex = 0;
+$LOAD_OPTIONS
+    }
+    static void nativeMinimums(LauncherAppWidgetInfo item, LauncherAppWidgetProviderInfo info) {
+$MIN_BOUNDS
+    }
     static final class LauncherAppWidgetHostView extends View {
         final AppWidgetProviderInfo provider;
-        final Object parent, tag = new Object();
-        LauncherAppWidgetHostView(AppWidgetProviderInfo provider, Object parent) {
+        final WidgetParent parent;
+        final LauncherAppWidgetInfo tag;
+        LauncherAppWidgetHostView(AppWidgetProviderInfo provider, WidgetParent parent,
+                LauncherAppWidgetInfo item) {
             this.provider = provider;
             this.parent = parent;
+            tag = item;
         }
         AppWidgetProviderInfo getAppWidgetInfo() { return provider; }
-        Object getTag() { return tag; }
-        Object getParent() { return parent; }
-        int getAppWidgetId() { return 17; }
-        boolean isAttachedToWindow() { return true; }
+        @Override Object getTag() { return tag; }
+        @Override WidgetParent getParent() { return parent; }
+        int getAppWidgetId() { return tag.appWidgetId; }
+        void updateAppWidgetSize(Object ignored, int left, int top, int right, int bottom) {}
+    }
+    static final class AppWidgetResizeFrame {
+        static void getWidgetSizeRanges(Launcher owner, int width, int height, Rect bounds) {}
     }
     static final class Launcher {
-        int opened;
+        int opened, writes;
         LauncherAppWidgetHostView host;
         boolean isFinishing() { return false; }
         boolean isDestroyed() { return false; }
         boolean canOpenHomeMenu() { return true; }
+        String getString(int id, String... args) { return ""; }
         Launcher getDragLayer() { return this; }
+        Launcher getModelWriter() { return this; }
+        void updateItemInDatabase(LauncherAppWidgetInfo item) { writes++; }
         void addResizeFrame(LauncherAppWidgetHostView widget, CellLayout page) {
             host = widget;
             opened++;
         }
+    }
+    static final class Accessibility {
+        final Launcher mLauncher = new Launcher();
+        void announceConfirmation(String ignored) {}
+$ACCESS_RESIZE
     }
     static final class Workspace {
         enum State { NORMAL, SPRING_LOADED }
@@ -201,19 +275,78 @@ $ALLOCATOR
             d.accessibleDrag = accessibleDrag;
             long container = LauncherSettings.Favorites.CONTAINER_DESKTOP, screenId = 42;
             CellLayout dropTargetLayout = page;
+            Object info = ((LauncherAppWidgetHostView) cell).getTag();
 $BOUND_DROP
         }
 $BOUND_RESIZE
     }
     static void verifyBoundResize(LauncherAppWidgetProviderInfo oldInfo, int columns) {
         Workspace w = new Workspace(new CellLayout(columns, 4));
-        var existing = new LauncherAppWidgetHostView(oldInfo, w.page.cells);
+        var item = new LauncherAppWidgetInfo(17, oldInfo.provider, columns, 1);
+        nativeMinimums(item, oldInfo);
+        var existing = new LauncherAppWidgetHostView(oldInfo, w.page.cells, item);
         w.moved(existing, false);
         if (w.mDelayedResizeRunnable == null) throw new AssertionError("existing Weather lost bound Resize");
         w.mDelayedResizeRunnable.run();
         w.mDelayedResizeRunnable.run();
         if (w.mLauncher.opened != 1 || w.mLauncher.host != existing)
             throw new AssertionError("old Weather Resize did not open once for the existing instance");
+        Accessibility keyboard = new Accessibility();
+        if (!keyboard.getSupportedResizeActions(existing, item).contains(R.string.action_increase_height))
+            throw new AssertionError("unmarked preexisting widget lost its native resize menu");
+        keyboard.performResizeAction(R.string.action_increase_height, existing, item);
+        if (item.spanY != 2 || keyboard.mLauncher.writes != 1 || w.page.occupancyChanges != 2)
+            throw new AssertionError("normal unmarked widget no longer resizes through accessibility");
+    }
+    static void verifyFixedResize(Context context, LauncherAppWidgetProviderInfo provider, int columns) {
+        int fixedFlag = LauncherAppWidgetInfo.OPTION_FIXED_WEATHER_FOOTPRINT;
+        int unknown = 0x800;
+        var accepted = new LauncherAppWidgetInfo(17, provider.provider, columns, 1);
+        accepted.setPlacementOptions(context, fixedFlag | unknown);
+        ContentWriter row = new ContentWriter();
+        accepted.onAddToDatabase(row);
+        int saved = (Integer) row.get(LauncherSettings.Favorites.OPTIONS);
+        if (saved != (fixedFlag | unknown) || !accepted.hasFixedWeatherFootprint())
+            throw new AssertionError("native writer omitted fixed placement or unknown option bits");
+
+        for (String invalid : new String[] {"foreign", "tall", "profile", "id"}) {
+            ComponentName identity = provider.provider;
+            if (invalid.equals("foreign")) identity = new ComponentName("foreign", WeatherClock.class);
+            if (invalid.equals("tall")) identity = new ComponentName(context, TallWeatherClock.class);
+            var item = new LauncherAppWidgetInfo(invalid.equals("id") ? 0 : 17, identity, columns, 1);
+            if (invalid.equals("profile")) item.user = 5;
+            loadOptions(context, item, saved);
+            ContentWriter updated = new ContentWriter();
+            item.onAddToDatabase(updated);
+            if (item.hasFixedWeatherFootprint()
+                    || !Integer.valueOf(unknown).equals(updated.get(LauncherSettings.Favorites.OPTIONS)))
+                throw new AssertionError("adopted invalid fixed-clock origin: " + invalid);
+        }
+
+        var rows = new LauncherAppWidgetInfo(17, provider.provider, columns, 1);
+        loadOptions(context, rows, saved);
+        nativeMinimums(rows, provider);
+        if (!rows.hasFixedWeatherFootprint() || rows.minSpanX != columns || rows.minSpanY != 1)
+            throw new AssertionError("the loaded exact footprint can shrink on a native drag");
+
+        Workspace workspace = new Workspace(new CellLayout(columns, 4));
+        var fixed = new LauncherAppWidgetHostView(provider, workspace.page.cells, rows);
+        workspace.moved(fixed, false);
+        if (workspace.mDelayedResizeRunnable != null)
+            throw new AssertionError("new full-row Weather exposed Resize after native move");
+        workspace.widgetResizeAfterDrop(fixed, workspace.page, 42, provider).run();
+        if (workspace.mLauncher.opened != 0)
+            throw new AssertionError("direct or delayed Resize opened on the fixed instance");
+
+        Accessibility keyboard = new Accessibility();
+        if (!keyboard.getSupportedResizeActions(fixed, rows).isEmpty())
+            throw new AssertionError("fixed clock advertised an accessibility resize action");
+        keyboard.performResizeAction(R.string.action_increase_height, fixed, rows);
+        var stale = new LauncherAppWidgetInfo(99, provider.provider, columns, 1);
+        keyboard.performResizeAction(R.string.action_increase_height, fixed, stale);
+        if (rows.spanY != 1 || stale.spanY != 1 || keyboard.mLauncher.writes != 0
+                || workspace.page.occupancyChanges != 0)
+            throw new AssertionError("stale or fixed accessibility Resize mutated a native row");
     }
     static void horizontalRow(int columns) {
         var grid = new InvariantDeviceProfile(new DeviceProfile(900, 380),
@@ -239,6 +372,7 @@ $BOUND_RESIZE
         if (showsInPicker(picker, grid) != (columns >= 4))
             throw new AssertionError("wrong horizontal availability on " + columns + " columns");
         if (columns < 4) return;
+        verifyFixedResize(ctx, horizontal, columns);
         var drag = tagFromWidgetCell(picker);
         horizontal.verify(foreign.spanX, foreign.spanY, foreign.minSpanX, foreign.minSpanY);
         if (horizontal.resizeMode != foreign.resizeMode)
@@ -309,6 +443,6 @@ $BOUND_RESIZE
             other.verify(ordinaryX, ordinaryY, ordinaryX, 1);
         }
         for (int columns = 3; columns <= 7; columns++) horizontalRow(columns);
-        System.out.println("P8 actual native picker and allocator: unsupported 3-column exclusion, exact 4–7-column row, existing bound Resize, fixed tall/Bottles and foreign controls");
+        System.out.println("P8 actual native picker and allocator: unsupported 3-column exclusion, exact 4–7-column row, fixed cold-reopen/Resize and legacy, tall/Bottles and foreign controls");
     }
 }

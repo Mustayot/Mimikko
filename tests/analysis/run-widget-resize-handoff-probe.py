@@ -26,6 +26,8 @@ def run(workspace):
     ))
     if not helpers.strip():
         helpers = "    private void retireWidgetResizeHandoff() {}"
+    widget = (workspace.parent / "LauncherAppWidgetInfo.java").read_text()
+    permit_resize = method(widget, "public static boolean permitsResize(", optional=True)
     cases = Path(__file__).with_name("WidgetResizeHandoffProbe.java.in").read_text()
     launcher = (workspace.parent / "Launcher.java").read_text()
     drag_controller = (workspace.parent / "dragndrop/DragController.java").read_text()
@@ -34,6 +36,7 @@ def run(workspace):
     listener = source[source.index("private class StateTransitionListener"):]
     callbacks = {
         "DROP": source[start:end],
+        "PERMITS_RESIZE": permit_resize,
         "HELPERS": helpers + "\n" + method(source, "private void drainWidgetResizeHandoff()", optional=True),
         "FOCUS": method(source, "public void onWindowFocusChanged(boolean hasWindowFocus)"),
         "SAME_CELL": source[same:source.index("\n                }", same) + len("\n                }")],

@@ -27,7 +27,8 @@ class ClassicHomeSwipeFrameTest(unittest.TestCase):
             "boolean canDispatchClassic(", "private boolean canPresentCharacter(",
             "private boolean canPresent(", "private boolean ownsHomePresentation(",
             "private boolean retainAcceptedSwipeFrame(", "private void stop(",
-            "public void onWindowFocusChanged(", "public boolean onPreDraw(")))
+            # Match the outer Home callback, not VoiceHandoff's nested observer.
+            "\n    public void onWindowFocusChanged(", "public boolean onPreDraw(")))
         with tempfile.TemporaryDirectory(prefix="p1-swipe-frame-") as tmp:
             source = Path(tmp) / "ClassicHomeSwipeFrameProbe.java"
             source.write_text(src, encoding="utf-8")

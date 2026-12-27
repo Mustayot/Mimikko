@@ -3,6 +3,7 @@
     <string name="desktop_sizing_title">图标布局</string>
     <string name="desktop_sizing_icon">应用图标大小</string>
     <string name="desktop_sizing_labels">应用名称大小</string>
+    <string name="desktop_sizing_save_failed">无法保存图标和名称大小。</string>
     <string name="desktop_sizing_summary">%1$s：%2$d%%</string>
     <string name="desktop_sizing_grid">当前桌面网格：%1$d × %2$d（行 × 列）</string>
     <string name="desktop_grid_title">桌面网格</string>

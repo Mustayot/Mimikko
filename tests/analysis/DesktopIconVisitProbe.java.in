@@ -1,0 +1,195 @@
+import java.util.*;
+import java.util.function.IntConsumer;
+
+class DesktopIconVisitProbe {
+    public static void main(String[] args) throws Exception {
+        Activity activity = new Activity();
+        LinearLayout body = new LinearLayout();
+        DesktopSizingSettings pane = new DesktopSizingSettings(activity, body);
+        resume(pane);
+        SeekBar icon = body.children.get(1).findViewById(R.id.desktop_sizing_seekbar);
+        SeekBar name = body.children.get(2).findViewById(R.id.desktop_sizing_seekbar);
+        icon.deliver(125, true);
+        name.deliver(75, true);
+        require(DesktopStore.attempts == 0, "dragging stages both rows, not an eager write");
+        DesktopStore.reject = true;
+        try {
+            pane.saveChanges();
+        } catch (IllegalStateException escaped) {
+            throw new AssertionError("a failed M163 write escaped the native Settings pause/Back path", escaped);
+        }
+        require(DesktopStore.attempts == 1 && DesktopStore.writes == 0 && Toast.count == 1,
+                "failure is surfaced once, without publishing either sizing axis");
+        pane.saveChanges();
+        require(DesktopStore.attempts == 1, "a repeated pause never retries a retired draft");
+        DesktopStore.reject = false;
+        DesktopStore.external(Options.LABEL, 115);
+        resume(pane);
+        require(icon.progress == 100 && name.progress == 115,
+                "same panel resumes from the current persisted pair after failure or an outside edit");
+        icon.deliver(110, false);
+        name.focused = false;
+        name.deliver(120, true);
+        name.focused = true;
+        icon.deliver(101, true);
+        icon.deliver(120, true);
+        require(DesktopStore.attempts == 1, "programmatic and real movement are not writes while on the page");
+        pane.saveChanges();
+        require(DesktopStore.writes == 1 && DesktopStore.mask == Options.ICON
+                && DesktopStore.visual(activity, 0).value(Options.ICON, 0) == 120
+                && DesktopStore.visual(activity, 0).value(Options.LABEL, 0) == 115,
+                "Back writes only the touched axis and keeps external label sizing");
+        icon.deliver(76, true);
+        pane.saveChanges();
+        require(DesktopStore.writes == 1, "retired slider callback cannot publish a second batch");
+
+        resume(pane);
+        name.deliver(80, true);
+        icon.deliver(82, true);
+        pane.saveChanges();
+        require(DesktopStore.writes == 2 && DesktopStore.mask == (Options.ICON | Options.LABEL),
+                "two changed axes publish once together");
+        resume(pane);
+        icon.deliver(110, true);
+        icon.deliver(82, true);
+        name.deliver(95, false);
+        pane.saveChanges();
+        require(DesktopStore.attempts == 3 && Grid.closed >= 3,
+                "backtracking and programmatic state cause no write, and grid prompt still retires");
+
+        LinearLayout reopened = new LinearLayout();
+        DesktopSizingSettings fresh = new DesktopSizingSettings(activity, reopened);
+        resume(fresh);
+        SeekBar reopenedIcon = reopened.children.get(1).findViewById(R.id.desktop_sizing_seekbar);
+        SeekBar reopenedName = reopened.children.get(2).findViewById(R.id.desktop_sizing_seekbar);
+        require(reopenedIcon.progress == 82 && reopenedName.progress == 80,
+                "new owner shows exactly the last successful pair");
+        System.out.println("M163 pause-based native controls: rollback seam, one write, reentry and exact axes PASS");
+    }
+
+    private static void resume(DesktopSizingSettings controller) throws Exception {
+        try {
+            DesktopSizingSettings.class.getDeclaredMethod("resume").invoke(controller);
+        } catch (NoSuchMethodException olderSource) {
+            // The predecessor only initializes in its constructor.
+        }
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    $OWNERS
+    static final class R { $RESOURCES }
+    static class Context {}
+    static class Activity extends Context {
+        LayoutInflater getLayoutInflater(){return new LayoutInflater();}
+        String getString(int text,Object... values){return text + Arrays.toString(values);}
+        boolean isFinishing(){return false;}
+        boolean isDestroyed(){return false;}
+    }
+    static class View {
+        Map<Integer, View> slots=new HashMap<>();
+        boolean attached=true, focused=true;
+        boolean isAttachedToWindow(){return attached;}
+        boolean hasWindowFocus(){return focused;}
+        boolean isShown(){return true;}
+        boolean isEnabled(){return true;}
+        void setEnabled(boolean enabled){}
+        void setOnClickListener(Click l){}
+        interface Click {void click(View v);}
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View v);
+            void onViewDetachedFromWindow(View v);
+        }
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener l){}
+        @SuppressWarnings("unchecked")
+        <T extends View> T findViewById(int id){return (T)slots.get(id);}
+    }
+    static final class TextView extends View {
+        void setText(int id){}
+        void setText(String label){}
+    }
+    static final class LinearLayout extends View {
+        final List<View> children = new ArrayList<>();
+        void addView(View v){children.add(v);}
+    }
+    static final class SeekBar extends View {
+        int progress;
+        OnSeekBarChangeListener listener;
+        interface OnSeekBarChangeListener {
+            void onProgressChanged(SeekBar view,int progress,boolean fromUser);
+            void onStartTrackingTouch(SeekBar view);
+            void onStopTrackingTouch(SeekBar view);
+        }
+        void setSaveEnabled(boolean enable){}
+        void setMin(int min){}
+        void setMax(int max){}
+        void setProgress(int current){deliver(current,false);}
+        void setContentDescription(String d){}
+        void setOnSeekBarChangeListener(OnSeekBarChangeListener l){listener=l;}
+        void deliver(int current,boolean user){
+            progress=current;
+            if (listener != null) listener.onProgressChanged(this,current,user);
+        }
+    }
+    static final class LayoutInflater {
+        View inflate(int res,LinearLayout parent,boolean attach){
+            View row = new View();
+            if (res==R.layout.desktop_grid_row) row.slots.put(R.id.desktop_grid_value,new TextView());
+            else {
+                row.slots.put(R.id.desktop_sizing_label,new TextView());
+                row.slots.put(R.id.desktop_sizing_value,new TextView());
+                row.slots.put(R.id.desktop_sizing_seekbar,new SeekBar());
+            }
+            return row;
+        }
+    }
+    static final class LauncherAppState {
+        static LauncherAppState getInstance(Context context){return new LauncherAppState();}
+        Grid desktopGridChange(){return new Grid();}
+        InvariantDeviceProfile getInvariantDeviceProfile(){return new InvariantDeviceProfile();}
+    }
+    static final class Grid {
+        static int closed;
+        boolean canChoose(){return true;}
+        void observe(Runnable r){}
+        void unobserve(Runnable r){}
+    }
+    static final class InvariantDeviceProfile {int numRows=5, numColumns=4;}
+    static final class DesktopGridPrompt {
+        DesktopGridPrompt(Activity a,View v,LauncherAppState app,Runnable r){}
+        void open(){}
+        void close(){Grid.closed++;}
+        void invalidateIfChanged(){}
+    }
+    static final class LayoutPreference {
+        static void markAction(View v){}
+        static void describe(View v,String... s){}
+    }
+    static final class DesktopStore {
+        static int attempts,writes,mask;
+        static boolean reject;
+        static Options committed=Options.EMPTY;
+        static Options visual(Context c,int mask){return committed;}
+        static void external(int bit,int n){committed=committed.with(bit,n);}
+        static void setOptions(Context c,Options change){
+            attempts++;
+            if(reject)throw new IllegalStateException("injected store fault");
+            mask=change.mask;
+            for(int bit : new int[]{Options.ICON,Options.LABEL}) {
+                if((mask & bit)!=0) committed=committed.with(bit,change.value(bit,-1));
+            }
+            writes++;
+        }
+    }
+    static final class Toast {
+        static final int LENGTH_LONG=1;
+        static int count;
+        static Toast makeText(Context owner,int res,int length){
+            require(res == R.string.desktop_sizing_save_failed, "M163 names the failed action");
+            return new Toast();
+        }
+        void show(){count++;}
+    }
+}

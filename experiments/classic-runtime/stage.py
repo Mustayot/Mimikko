@@ -268,9 +268,9 @@ def repair(name, source):
                 raise ValueError("Unexpected Cubism model ID source")
             source = source.replace(signature, signature.replace("static ", "static synchronized ", 1))
     if name == "def/bvl":
-        # Each prepared Home or Assistant surface owns a separate GL looper. The
-        # donor's implicit time override is safe for one loop only. Preserve its
-        # free-running clock and -1 sentinel; do not box a timestamp every frame.
+        # Home and M128 share one ClassicSurface Graphics worker. Isolate the
+        # staged clock defensively for independent callers such as the host probes.
+        # Keep the free-running clock and -1 sentinel without boxing each frame.
         for before, after in (
                 ("static long b = -1;", "private static final ThreadLocal<long[]> frameTime = "
                  "ThreadLocal.withInitial(() -> new long[]{-1L});"),

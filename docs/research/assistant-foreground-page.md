@@ -292,10 +292,13 @@ controller observation. The donor dispatches [appearance/color reloads
 through the same controller](../../archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali#L1968);
 neither reload branch rewrites the observation. The maintained selection
 still uses independent qualified packs, but a successful wardrobe or
-voice-profile reload no longer restarts the 20-second sleep interval.
-This includes returning to the previously selected look. New processes
-and non-L3 fixtures start separately. No value is persisted or restored
-from a historical account.
+voice-profile reload within the live local controller no longer restarts
+the 20-second sleep interval. This includes returning to the previously
+selected look. The donor evidence covers reload within the same service
+instance only; it does not establish behavior when Android destroys and
+recreates that service within the same process. This port's observation
+lives for the app process. New processes and non-L3 fixtures start
+separately; no value is persisted or restored from a historical account.
 
 The shared state contains only elapsed timing. It retains no media, frames,
 pose, scheduled work or window references. The existing held-frame,

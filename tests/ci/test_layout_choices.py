@@ -78,6 +78,17 @@ class LayoutChoicesTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_actual_layout_owners(self):
+        self.verify_actual_layout_owners()
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_covered_native_layout_picker_cannot_save(self):
+        self.verify_actual_layout_owners("covered")
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_native_scroll_store_error_stays_on_the_saved_setting(self):
+        self.verify_actual_layout_owners("write-failure")
+
+    def verify_actual_layout_owners(self, *cases):
         def nested(path):
             source = (JAVA / (path + ".java")).read_text(encoding="utf-8")
             return "static " + source[source.index("final class "):]
@@ -104,4 +115,4 @@ class LayoutChoicesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "LayoutChoicesProbe.java"
             path.write_text(probe.replace("$RESOURCES", "\n".join(resources)), encoding="utf-8")
-            subprocess.run(["java", str(path)], check=True, timeout=30)
+            subprocess.run(["java", str(path), *cases], check=True, timeout=30)

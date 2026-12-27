@@ -28,14 +28,16 @@ final class FolderDialogs {
     // Legacy untyped files cannot be moved until saved through their editor.
     void fileOptions(Reminder item, boolean typed, BooleanSupplier current, Runnable move,
             Runnable protection, boolean locked, boolean canChangeStructure) {
+        if (!actions.canShowNotebookQuestion() || !current.getAsBoolean()) return;
         String delete = activity.getString(R.string.plan_delete);
         String lock = activity.getString(locked ? R.string.book_unlock_action : R.string.book_lock_action);
         String[] items = locked || !canChangeStructure ? new String[]{lock}
                 : typed ? new String[]{delete, activity.getString(R.string.book_folder_move), lock}
                 : new String[]{delete, lock};
-        actions.privateDialog(new AlertDialog.Builder(activity).setTitle(R.string.book_more_actions)
+        actions.showNotebookQuestion(new AlertDialog.Builder(activity).setTitle(R.string.book_more_actions)
                 .setItems(items, (dialog, which) -> actions.guard(() -> {
-                    if (!current.getAsBoolean()) return;
+                    if (which < 0 || which >= items.length || !actions.takeNotebookMenu(dialog)
+                            || !current.getAsBoolean()) return;
                     if (which == items.length - 1) protection.run();
                     else if (which == 0) actions.confirmFileDelete(item, current);
                     else if (typed && which == 1) move.run();
@@ -44,15 +46,17 @@ final class FolderDialogs {
 
     void options(FolderIndex.Folder source, BooleanSupplier current, Runnable move,
             Runnable protection, boolean locked, boolean canChangeStructure) {
+        if (!actions.canShowNotebookQuestion() || !current.getAsBoolean()) return;
         FolderIndex opened = planner.folderIndex();
         if (!opened.current(source)) throw new Planner.StaleEdit();
         String lock = activity.getString(locked ? R.string.book_unlock_action : R.string.book_lock_action);
         String[] items = locked || !canChangeStructure ? new String[]{lock}
                 : new String[]{activity.getString(R.string.plan_delete), activity.getString(R.string.book_folder_move),
                     activity.getString(R.string.book_folder_rename), lock};
-        actions.privateDialog(new AlertDialog.Builder(activity).setTitle(R.string.book_more_actions)
+        actions.showNotebookQuestion(new AlertDialog.Builder(activity).setTitle(R.string.book_more_actions)
                 .setItems(items, (dialog, which) -> actions.guard(() -> {
-                    if (!current.getAsBoolean()) return;
+                    if (which < 0 || which >= items.length || !actions.takeNotebookMenu(dialog)
+                            || !current.getAsBoolean()) return;
                     if (which == items.length - 1) protection.run();
                     else if (which == 0) confirmDelete(opened, source, current);
                     else if (which == 1) move.run();
@@ -62,14 +66,10 @@ final class FolderDialogs {
 
     private void confirmDelete(FolderIndex opened, FolderIndex.Folder source, BooleanSupplier current) {
         FolderStore.Deletion deletion = planner.prepareFolderDeletion(opened, source);
-        actions.privateDialog(new AlertDialog.Builder(activity).setTitle(source.title)
+        actions.confirmNotebookDelete(new AlertDialog.Builder(activity).setTitle(source.title)
                 .setMessage(deletion.hasContents()
-                        ? R.string.book_folder_confirm_contents : R.string.book_folder_confirm)
-                .setPositiveButton(R.string.plan_delete,
-                        (d, i) -> actions.guard(() -> {
-                            if (current.getAsBoolean()) planner.deleteFolder(deletion);
-                        }))
-                .setNegativeButton(android.R.string.cancel, null).create());
+                        ? R.string.book_folder_confirm_contents : R.string.book_folder_confirm),
+                current, () -> planner.deleteFolder(deletion));
     }
 
     void name(int parent, FolderIndex.Folder source, BooleanSupplier current) {

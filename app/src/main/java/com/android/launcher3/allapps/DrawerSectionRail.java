@@ -92,7 +92,6 @@ public final class DrawerSectionRail extends LinearLayout {
     void bind(Consumer<String> callback) {
         select = callback;
         if (overlay != null || getId() != R.id.drawer_section_rail
-                || !getResources().getBoolean(R.bool.classic_drawer_placement)
                 || !(getParent() instanceof RelativeLayout)) return;
         RelativeLayout parent = (RelativeLayout) getParent();
         View list = parent.findViewById(R.id.apps_list_view);
@@ -102,8 +101,8 @@ public final class DrawerSectionRail extends LinearLayout {
         RelativeLayout.LayoutParams listParams = (RelativeLayout.LayoutParams) list.getLayoutParams();
         if (listParams.getRule(RelativeLayout.START_OF) != getId()) return;
 
-        // The pinned Launcher3 fallback reserves 32dp beside the recycler. j6 instead
-        // overlays a short, right-aligned SlideBar on the full-width list beneath j9.
+        // j6 overlays the short rail on the full-width list in ordinary P4 too.
+        // Leave the wrapper noninteractive outside the real rail's measured bounds.
         RelativeLayout.LayoutParams hostParams = (RelativeLayout.LayoutParams) getLayoutParams();
         int position = parent.indexOfChild(this);
         parent.removeView(this);
@@ -121,8 +120,11 @@ public final class DrawerSectionRail extends LinearLayout {
                 Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         overlay.addView(this, inside);
         parent.addView(overlay, position, hostParams);
-        colors = new ColorStateList(new int[][] {{android.R.attr.state_selected}, {}},
-                new int[]{Color.WHITE, 0xffc1c1c1});
+        // Keep the comparison build's ink; the ordinary drawer still uses its own theme.
+        if (getResources().getBoolean(R.bool.classic_drawer_placement)) {
+            colors = new ColorStateList(new int[][] {{android.R.attr.state_selected}, {}},
+                    new int[]{Color.WHITE, 0xffc1c1c1});
+        }
     }
 
     void setBottomInset(int bottom) {

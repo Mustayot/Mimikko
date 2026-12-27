@@ -204,16 +204,21 @@ consumes the pending order before its
 [dispatch](../../archived/decoded/smali/com/mimikko/live2d/view/a.smali#L481)
 forwards the duration. The
 [controller's cM](../../archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali#L2559)
-then schedules idle after that duration plus 10 ms. Enqueuing an order
-on a control thread is not the same as consuming it on a frame.
+then sets the priority cutoff after that duration and schedules idle
+10 ms later. The [category lookup](../../archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali#L747)
+uses the same cutoff. Enqueuing an order on a control thread is not the
+same as consuming it on a frame.
 
 The maintained qualified Home/M128 draw path now starts the ordinary
 automatic idle timer from the order's first successful unmasked swap.
 Previously a delayed graphics worker could let the enqueue-based timer
-replace a tap with idle before the tap's first frame. The elapsed
-admission cutoff, body/lip/audio timestamps, same-window voice policy
-and independently voiced app-launch timing are unchanged. A later
-qualifying order still wins before draw. A failed swap supplies no
+replace a tap with idle before the tap's first frame. Once the controller
+accepts that exact consumption receipt, priority also follows its swap
+clock, with the original inclusive cutoff and higher-priority exception.
+Until acknowledgement the local bounded submission cutoff still applies.
+The body/lip/audio timestamps, same-window voice policy and independently
+voiced app-launch timing are unchanged. A later qualifying order still
+wins before draw. A failed swap supplies no
 receipt, and a retired visit or an older action cannot schedule for its
 successor. A successful receipt delivered after EGL replacement on the
 same presentation still proves consumption, but grants no older audio
@@ -224,7 +229,10 @@ The [staged regression](../../experiments/classic-runtime/test_motion_enqueue.py
 runs the production owner/session, draw and repaired Cubism queues with
 synthetic tracks. In the same delayed-frame scenario, the first coat
 parameter is now the tap's 0.9 instead of idle's 0.4, with body 0.22
-and mouth 0.30. Two-thread controls verify the exact idle deadline,
+and mouth 0.30. A late tap's shown coat now remains 0.9 instead of
+switching to 0.4 on a lower-priority touch before the acknowledged window
+ends; that touch draws at the exact cutoff, and higher priority still
+interrupts. Two-thread controls verify the exact idle deadline,
 delayed UI delivery, valid EGL replacement, failed swap and retry,
 newer equal-priority taps, pause and retirement. No original media,
 installed behavior or paired official 2.7.6 was run.

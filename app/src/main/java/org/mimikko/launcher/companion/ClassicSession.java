@@ -67,7 +67,7 @@ final class ClassicSession {
         final Object owner;
         final int client, priority;
         final boolean audible;
-        final long end;
+        long end; // UI only: provisional until this exact ordinary order is acknowledged.
 
         Accepted(Object owner, int client, int priority, boolean audible, long end) {
             this.owner = owner;
@@ -161,7 +161,7 @@ final class ClassicSession {
         try {
             backend.dispatch(order, audible, timer.now());
 
-            // Keep the existing admission cutoff separate from the display's next idle.
+            // Until a draw is acknowledged, retain the existing bounded admission cutoff.
             Accepted accepted = new Accepted(owner, client, order.priority, audible,
                     timer.now() + order.duration);
             if (backend.awaitsOrderFrame() || scheduleIdle(accepted, order.duration + 10L)) {
@@ -179,10 +179,11 @@ final class ClassicSession {
     void orderPresented(long swappedAt, int duration) {
         Accepted accepted = admission.accepted;
         if (closed || !active || pending != null || accepted == null || accepted.owner != owner) return;
-        // L3 starts cM from consumption. A successful swap is the local proof
-        // that the queued order actually entered its live renderer.
+        // L3 cM sets both the priority cutoff and automatic idle from consumption.
+        // This callback certifies the exact admitted order; delivery time is not draw time.
+        accepted.end = swappedAt + duration;
         try {
-            if (scheduleIdle(accepted, Math.max(0L, swappedAt + duration + 10L - timer.now()))) return;
+            if (scheduleIdle(accepted, Math.max(0L, accepted.end + 10L - timer.now()))) return;
         } catch (RuntimeException failure) {
             // Treat scheduler failure like a refused dispatch timer.
         }

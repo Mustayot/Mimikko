@@ -1,4 +1,6 @@
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -23,17 +25,25 @@ final class HomeTintPanelProbe {
         }
     }
     static class Activity extends Context {
-        boolean art, failed;
+        boolean art, failed, finishing, focused = true;
         int helpCount, errors;
-        View info = new View(this);
+        final Window window = new Window(this);
+        final View info = new View(this);
+        Window getWindow() { return window; }
         float density = 2;
         Activity getResources() { return this; }
         Activity getDisplayMetrics() { return this; }
         boolean getBoolean(int key) { return art; }
         View findViewById(int id) { check(id == R.id.launcher_tint_help); return info; }
-        boolean isFinishing() { return false; }
+        boolean isFinishing() { return finishing; }
         boolean isDestroyed() { return false; }
         String getString(int key, Object... args) { return Integer.toString(key); }
+    }
+    static class Window {
+        final View decor;
+        Window(Activity owner) { decor = new View(owner); }
+        View getDecorView() { return decor; }
+        View peekDecorView() { return decor; }
     }
     static class AlertDialog {
         boolean shown = true;
@@ -53,7 +63,7 @@ final class HomeTintPanelProbe {
         static Toast makeText(Activity a, int key, int length) { a.errors++; return new Toast(); }
         void show() {}
     }
-    static class DesktopSnapshot { static int WARM = 4; }
+    static class DesktopSnapshot { static final int WARM = $WARM; }
     static class DesktopStore {
         static int flags;
         static int flags(Context context) { return flags; }
@@ -61,30 +71,80 @@ final class HomeTintPanelProbe {
         DesktopStore(Activity a) { owner = a; }
         void setHomeTint(boolean enabled) {
             if (owner.failed) throw new IllegalStateException();
-            flags = enabled ? flags | 4 : flags & ~4;
+            flags = enabled ? flags | DesktopSnapshot.WARM : flags & ~DesktopSnapshot.WARM;
         }
     }
     static class Gravity { static int START = 1, CENTER_VERTICAL = 2; }
     static class Drawable {
-        int tint;
+        int tint, width, height;
+        void setBounds(int l, int t, int r, int b) { width = r - l; height = b - t; }
         Drawable mutate() { return this; }
         void setTint(int value) { tint = value; }
     }
-    static class ColorDrawable extends Drawable { ColorDrawable(int value) { tint = value; } }
+    static class ColorDrawable extends Drawable {
+        ColorDrawable() {}
+        ColorDrawable(int value) { tint = value; }
+        void setColor(int value) { tint = value; }
+    }
     static class LayerDrawable extends Drawable {
         final Drawable[] layers;
         LayerDrawable(Drawable[] source) { layers = source; }
     }
-    interface Layout { void resize(View v, int l, int t, int r, int b, int x, int y, int w, int h); }
+    static class Overlay {
+        final List<Drawable> layers = new ArrayList<>();
+        void add(Drawable layer) { layers.add(layer); }
+        void remove(Drawable layer) { layers.remove(layer); }
+    }
     static class View {
         static int VISIBLE;
+        interface OnLayoutChangeListener {
+            void resize(View view, int l, int t, int r, int b, int x, int y, int w, int h);
+        }
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View view);
+            void onViewDetachedFromWindow(View view);
+        }
+        final Activity owner;
+        final Overlay overlay = new Overlay();
+        final List<OnAttachStateChangeListener> attachListeners = new ArrayList<>();
+        View rootOverride;
+        boolean attached = true, shown = true, enabled = true;
+        int measuredWidth = 360, measuredHeight = 640;
         final Drawable background = new Drawable();
         Drawable foreground;
         int resource, height;
         boolean checked;
         Consumer<View> action;
-        Layout layout;
-        View(Activity ignored) {}
+        OnLayoutChangeListener layout;
+        View(Activity owner) { this.owner = owner; }
+        View getRootView() { return rootOverride == null ? owner.window.decor : rootOverride; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return owner.focused; }
+        boolean isShown() { return shown; }
+        boolean isEnabled() { return enabled; }
+        int getWidth() { return measuredWidth; }
+        int getHeight() { return measuredHeight; }
+        Overlay getOverlay() { return overlay; }
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener listener) { attachListeners.add(listener); }
+        void removeOnAttachStateChangeListener(OnAttachStateChangeListener listener) { attachListeners.remove(listener); }
+        void detach() {
+            for (OnAttachStateChangeListener listener : new ArrayList<>(attachListeners)) {
+                listener.onViewDetachedFromWindow(this);
+            }
+            attached = false;
+        }
+        void attach() {
+            attached = true;
+            for (OnAttachStateChangeListener listener : new ArrayList<>(attachListeners)) {
+                listener.onViewAttachedToWindow(this);
+            }
+        }
+        void resize(int width, int height) {
+            int oldW = measuredWidth, oldH = measuredHeight;
+            measuredWidth = width;
+            measuredHeight = height;
+            if (layout != null) layout.resize(this, 0, 0, width, height, 0, 0, oldW, oldH);
+        }
         void setVisibility(int v) {}
         void setOnClickListener(Consumer<View> listener) { action = listener; }
         void setBackgroundColor(int c) {}
@@ -96,7 +156,8 @@ final class HomeTintPanelProbe {
         void setContentDescription(String description) {}
         void setSelected(boolean value) {}
         Drawable getBackground() { return background; }
-        void addOnLayoutChangeListener(Layout listener) { layout = listener; }
+        void addOnLayoutChangeListener(OnLayoutChangeListener listener) { layout = listener; }
+        void removeOnLayoutChangeListener(OnLayoutChangeListener listener) { if (layout == listener) layout = null; }
         void tap() { action.accept(this); }
     }
     static class TextView extends View {
@@ -143,9 +204,87 @@ final class HomeTintPanelProbe {
     static $TINT
     static $PANEL
 
-    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+    static void check(boolean ok, String message) { if (!ok) throw new AssertionError(message); }
+    static void check(boolean ok) { check(ok, "M268 callback mismatch"); }
+
+    private static void windowLifetime() {
+        Activity owner = new Activity();
+        owner.focused = false;
+        DesktopStore.flags = DesktopSnapshot.WARM;
+        LinearLayout body = new LinearLayout(owner);
+        View decor = owner.window.decor;
+        Drawable unrelated = new Drawable();
+        decor.overlay.add(unrelated);
+        HomeTintSettings panel = new HomeTintSettings(owner, body);
+        panel.resume();
+        check(decor.overlay.layers.equals(List.of(unrelated)) && panel.sample.foreground != null,
+                "resuming behind a covering window painted an overlay");
+        owner.focused = true;
+        panel.windowFocusChanged(true);
+        check(decor.overlay.layers.size() == 2, "a focused resume did not paint exactly once");
+        Drawable layer = decor.overlay.layers.get(1);
+        decor.resize(196, 330);
+        panel.strength.bar.drag(90);
+        check(decor.overlay.layers.equals(List.of(unrelated, layer))
+                && layer.width == 196 && layer.height == 330, "resize/slider replaced or duplicated the window layer");
+        owner.failed = true;
+        panel.enabled.toggle();
+        check(panel.enabled.checked && decor.overlay.layers.equals(List.of(unrelated, layer)),
+                "a failed OFF write removed the committed window tint");
+        owner.failed = false;
+
+        owner.focused = false;
+        panel.windowFocusChanged(false);
+        int writes = owner.file.writes;
+        panel.strength.bar.drag(10);
+        panel.choices[2].tap();
+        panel.enabled.toggle();
+        owner.info.tap();
+        check(decor.overlay.layers.equals(List.of(unrelated)) && panel.sample.foreground instanceof LayerDrawable
+                && owner.file.writes == writes && panel.enabled.checked && owner.helpCount == 0,
+                "cover retained an overlay or accepted a queued settings action");
+        owner.focused = true;
+        panel.windowFocusChanged(true);
+        check(decor.overlay.layers.equals(List.of(unrelated, layer)), "focus return lost the exact preview");
+        owner.focused = false;
+        panel.windowFocusChanged(false);
+        DesktopStore.flags &= ~DesktopSnapshot.WARM; // Another mounted local Settings visit turned it off.
+        owner.focused = true;
+        panel.windowFocusChanged(true);
+        check(!panel.enabled.checked && decor.overlay.layers.equals(List.of(unrelated)),
+                "a focus-only return painted a setting that another visit turned off");
+        panel.enabled.toggle();
+        check(decor.overlay.layers.equals(List.of(unrelated, layer)), "a fresh explicit ON did not paint");
+
+        panel.pause();
+        panel.windowFocusChanged(true);
+        check(decor.overlay.layers.equals(List.of(unrelated)), "focus before resume painted a paused window");
+        panel.resume();
+        check(decor.overlay.layers.equals(List.of(unrelated, layer)), "resume after focus did not restore");
+        body.detach(); // Android can report detach before clearing attach information.
+        decor.resize(200, 340);
+        check(decor.overlay.layers.equals(List.of(unrelated)), "detachment retained or revived the paint");
+        Activity foreign = new Activity();
+        body.rootOverride = foreign.window.decor;
+        body.attach();
+        check(decor.overlay.layers.equals(List.of(unrelated)) && foreign.window.decor.overlay.layers.isEmpty(),
+                "the old panel tinted a different root");
+        body.detach();
+        body.rootOverride = null;
+        body.attach();
+        check(decor.overlay.layers.equals(List.of(unrelated, layer)), "the original attached owner failed to resume");
+
+        owner.finishing = true;
+        panel.pause();
+        check(decor.overlay.layers.equals(List.of(unrelated)), "a finishing pause left its overlay behind");
+        panel.close();
+        decor.resize(210, 400);
+        check(decor.overlay.layers.equals(List.of(unrelated)) && decor.layout == null
+                && body.attachListeners.isEmpty(), "close retained the paint owner or retired unrelated paint");
+    }
 
     public static void main(String[] args) {
+        windowLifetime();
         for (boolean original : new boolean[]{false, true}) {
             Activity owner = new Activity();
             owner.art = original;
@@ -162,9 +301,10 @@ final class HomeTintPanelProbe {
             check(!panel.enabled.checked && owner.errors == 1 && DesktopStore.flags == 16);
             owner.failed = false;
             panel.enabled.toggle();
-            check(panel.enabled.checked && DesktopStore.flags == 20);
+            check(panel.enabled.checked && DesktopStore.flags == (16 | DesktopSnapshot.WARM));
             int[] cards = {R.drawable.tint_card_u2, R.drawable.tint_card_u3,
                     R.drawable.tint_card_u4, R.drawable.tint_card_u5};
+            LayerDrawable first = (LayerDrawable) owner.window.decor.overlay.layers.get(0);
             for (int i = 0; i < 4; i++) {
                 RadioButton choice = panel.choices[i];
                 check(choice.resource == (original ? cards[i] : 0));
@@ -173,6 +313,9 @@ final class HomeTintPanelProbe {
                     check(choice.height == 152);
                 }
                 choice.tap();
+                check(first == owner.window.decor.overlay.layers.get(0)
+                        && first.layers[0].tint == HomeTint.from(i, .5f, 0f).color(),
+                        "a mode selection did not update the existing window tint");
                 for (int j = 0; j < 4; j++) {
                     check(panel.choices[j].checked == (i == j));
                     check(panel.frames[j].background.tint == (original && i == j ? HomeTint.accent(j) : 0));
@@ -180,9 +323,17 @@ final class HomeTintPanelProbe {
             }
             panel.strength.bar.drag(53);
             panel.dim.bar.drag(100);
-            Drawable[] layers = ((LayerDrawable) panel.sample.foreground).layers;
+            Overlay overlay = owner.window.decor.overlay;
+            check(overlay.layers.size() == 1,
+                    "enabled native settings only tinted the small sample, not its own window");
+            LayerDrawable active = (LayerDrawable) overlay.layers.get(0);
+            check(active.width == 360 && active.height == 640, "full preview did not fit its owned window");
+            Drawable[] layers = active.layers;
             check(layers[0].tint == 0x36abdbff && layers[1].tint == 0xcc000000);
+            check(panel.sample.foreground == null, "full preview applied the tint twice to the sample");
             panel.enabled.toggle();
+            check(owner.window.decor.overlay.layers.isEmpty() && panel.sample.foreground instanceof LayerDrawable,
+                    "turning the filter off did not leave the local white-sample preview only");
             panel.close();
             panel.choices[0].tap();
             panel.dim.bar.drag(0);

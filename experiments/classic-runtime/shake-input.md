@@ -59,6 +59,40 @@ comparison. On a qualified device, compare gentle opposite tilts before and
 after returning Home, a shake while muted and a window replacement. Check
 neutral re-entry, independent motion, hair response and no duplicate action.
 
+### Keep the painted roll through a resize
+
+[Live2dManager.onSurfaceChanged](../../archived/decoded/smali/com/mimikko/live2d/view/a.smali#L1116)
+calls the existing view's [setupView](../../archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali#L1335),
+which only updates the viewport and transforms. The same view continues to
+advance its AccelHelper and use the filtered X for the model's roll.
+
+On a qualified Home or M128 TextureView size change, the replacement scene
+uses the draw filter from the predecessor's last successful visible swap. Its
+first shown frame keeps that paint. The old sensor registration and shake
+score are still retired. Only a fresh eligible pair from the replacement
+window can steer the continued filter. Without that input it approaches
+neutral using the existing per-frame filter. Masked, covered, failed or
+unqualified predecessors, a different surface, and a new presentation
+confer no continuity. Consecutive native size callbacks can carry that
+same proven paint before an intermediate scene draws or publishes its own
+window; they still require the exact live activity/presentation and native
+texture. The final viewport still has to provide its own unmasked frame.
+This does not change admission, sensor registration, role selection, action
+scheduling or sound.
+
+The [staged renderer host probe](test_motion_enqueue.py) runs the actual
+resize callback, scene and render-loop swap path with synthetic sensors and
+a parameter sink. The old first replacement draw was 0.0° after 39.52489°;
+the corrected draw preserves 39.52489°. It also verifies fresh opposite
+tilt, neutral recovery, and refusal of failed, retired and covered paint.
+It also reproduces the two 0.0° coalescing cases (before a swap and before
+its UI receipt) and verifies 39.52489° in each and across repeated native
+sizes. Cover, failure, retirement, ordinary open or a newer neutral swap
+cannot revive previously displayed roll.
+The affected Android visual-source compile uses the public API 35 signatures.
+Installed callback timing, sensor readings, displayed pixels and paired
+official 2.7.6 remain **NOT_RUN**.
+
 ## Blank-space Workspace gate before enabling a real catalog
 
 The [optional Home registration](../../docs/research/classic-playback.md#workspace-input)

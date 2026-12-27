@@ -150,6 +150,11 @@ final class ClassicPerformer implements ClassicSession.Backend {
         return presentation != null && presentation.visible() && canPresent.getAsBoolean();
     }
 
+    /** UI-only owner check for paint continuity, not proof that a new window drew. */
+    boolean ownsResize(Presentation expected) {
+        return expected != null && presentation == expected && canPresent.getAsBoolean();
+    }
+
     boolean hit(Presentation source, int gesture, float x, float y) {
         if (source == null || source != presentation || !canDispatch()) return false;
         return request(source.actionAt(gesture, x, y));

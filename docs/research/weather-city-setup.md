@@ -71,8 +71,12 @@ still add the clock without an initial city; tap its panel to configure it.
 
 The owned Home host uses the saved item's actual width and height as both
 drag minima, so a later native move to a vacant row keeps its rectangle.
-A partial gap never authorizes shrinking it. A later layout change does
-not silently rewrite the old recorded footprint or add a migration.
+A partial gap never authorizes shrinking it. This minimum is set when the
+exact model option is decoded, before the native host decides between a
+live binding and a still-draggable placeholder (including safe mode or a
+failed inflation). Pending and live forms use the same saved rectangle.
+A later layout change does not silently rewrite that recorded footprint
+or add a migration.
 The native touch resize-frame handoff and accessibility Resize both
 exclude the marked instance; Move, city reconfiguration and removal
 remain independent. No Android permissions or new weather calls.
@@ -129,11 +133,17 @@ accessibility entry points. The previous attached move incorrectly
 offered a resize frame for the fixed instance. The candidate keeps its
 4–7-cell saved width after recreation, declines both touch and
 accessibility resize, rejects invalid provider/profile/ID origin bits,
-and retains the editable legacy clock on the same provider. The
-pending-drop probe confirms only the accepted horizontal case writes
-the option, with no placement on Back, stale geometry or invalid
-results. These are synthetic host inputs, not an Android widget
-binding/device or official L1 pair.
+and retains the editable legacy clock on the same provider. The native placeholder,
+no-shuffle allocation and placement-writer probe reproduced one 5×1 → 4×1
+write with unavailable binding before the repair. On the repaired path it
+checks missing/uninflatable binding and safe mode, then a valid full-row
+move and later live bind; unmarked and foreign pending rows retain native
+behavior. The exact synthetic write values reopen a disposable SQLite
+favorite at 5×1 on its new row, while the previous refused drop produces
+no write. The pending-drop probe confirms only the accepted horizontal
+case creates the option, with no placement on Back, stale geometry or
+invalid results. This is not a run of the Android content provider,
+device widget binding or official L1 pair.
 [unverified] Exercise the actual Widgets picker, grant and refusal, city
 choice, locale and timezone changes, rebind after restart and removal on
 Android. Neither host controls nor static L3 evidence establishes L1 parity.

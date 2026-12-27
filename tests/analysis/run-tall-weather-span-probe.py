@@ -3,6 +3,7 @@
 import argparse
 from pathlib import Path
 import re
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -12,13 +13,41 @@ PIN = "51722a312d590cd591ae53a87dcf13c113e8407d"
 SOURCES = ("LauncherAppWidgetProviderInfo.java", "widget/PendingAddWidgetInfo.java",
            "CellLayout.java", "model/WidgetsModel.java", "model/WidgetItem.java",
            "widget/WidgetCell.java", "Workspace.java", "LauncherAppWidgetInfo.java",
-           "model/LoaderTask.java", "accessibility/LauncherAccessibilityDelegate.java")
+           "model/LoaderTask.java", "model/ModelWriter.java", "accessibility/LauncherAccessibilityDelegate.java")
 WEATHER = ROOT / "app/src/main/java/org/mimikko/launcher/assistant/WeatherClock.java"
 
 
 def method(source, signature):
     start = source.index("    " + signature)
     return source[start:source.index("\n    }", start) + 6]
+
+
+def verify_persisted_pending_move(stdout, database):
+    # Disposable storage seam: values come from the actual active native ModelWriter branch.
+    # A rejected move produced no operation, so do not issue an UPDATE for that attempt.
+    rows = {}
+    for line in stdout.splitlines():
+        key, _, values = line.partition(" ")
+        if key in ("PENDING-SEED", "PENDING-REFUSED", "PENDING-WRITE"):
+            assert key not in rows
+            rows[key] = tuple(map(int, values.split()))
+    assert rows["PENDING-REFUSED"] == (0,)
+    with sqlite3.connect(database) as sql:
+        sql.execute("CREATE TABLE favorite (id INTEGER PRIMARY KEY, screen, x, y, width, height)")
+        sql.execute("INSERT INTO favorite VALUES (67, ?, ?, ?, ?, ?)", rows["PENDING-SEED"])
+    sql.close()
+    with sqlite3.connect(database) as sql:
+        before = sql.execute("SELECT screen,x,y,width,height FROM favorite WHERE id=67").fetchone()
+        assert before == (41, 0, 0, 5, 1), before
+        sql.execute("UPDATE favorite SET screen=?, x=?, y=?, width=?, height=? WHERE id=67",
+                    rows["PENDING-WRITE"])
+    sql.close()
+    with sqlite3.connect(database) as sql:
+        after = sql.execute("SELECT screen,x,y,width,height FROM favorite WHERE id=67").fetchone()
+        assert after == (42, 0, 2, 5, 1), after
+    sql.close()
+    print("Disposable SQLite: refused partial row retains 41/(0,0)/5x1;"
+          " valid native write reopens 42/(0,2)/5x1")
 
 
 def main():
@@ -97,13 +126,27 @@ def main():
             "@Thunk void performResizeAction(",
         )).replace("@Thunk ", ""))
         hosted = (ROOT / "app/src/main/java/com/android/launcher3/HostedWidgets.java").read_text()
-        host_sizes, = re.findall(r"(?m)(^        item.minSpanX = [^\n]+;\n        item.minSpanY = [^\n]+;)$",
-                                 method(hosted, "private AppWidgetHostView create("))
-        controls = controls.replace("$MIN_BOUNDS", host_sizes)
+        controls = controls.replace("$NATIVE_HOST", "\n".join(method(hosted, signature) for signature in (
+            "private AppWidgetHostView create(", "AppWidgetHostView inflate(",
+        )))
+        drop = method(workspace, "private void placeDrop(")
+        a = drop.index("                ItemInfo item = d.dragInfo;")
+        z = drop.index("                droppedOnOriginalCell =", a)
+        controls = controls.replace("$SAVED_MINIMA", drop[a:z])
+        a = drop.index("                boolean foundCell = mTargetCell[0] >= 0")
+        z = drop.index("                if (foundCell) {", a)
+        controls = controls.replace("$APPLY_DROP_SPANS", drop[a:z])
+        a = drop.index("                    mLauncher.getModelWriter().modifyItemInDatabase")
+        z = drop.index(";", a) + 1
+        controls = controls.replace("$WRITE_DROP", drop[a:z])
+        writer = patched["model/ModelWriter.java"]
+        controls = controls.replace("$NATIVE_MOVE_WRITE", "\n".join(method(writer, signature)
+                    for signature in ("public void modifyItemInDatabase(", "private void submitUpdate(")))
         allocator = patched["CellLayout.java"]
         controls = controls.replace("$ALLOCATOR", "\n".join(method(allocator, signature) for signature in (
             "int[] findNearestVacantArea(", "private void lazyInitTempRectStack(",
-            "private void recycleTempRects(", "private int[] findNearestArea(int pixelX")))
+            "private void recycleTempRects(", "private int[] findNearestArea(int pixelX",
+            "private ItemConfiguration findConfigurationNoShuffle(")))
         source = patched["model/WidgetsModel.java"]
         controls = controls.replace("$PICKER_FACTORY", method(source, "private static WidgetItem forWidgetPicker("))
         start = source.index("                int minSpanX = item.fullWidthWeather")
@@ -112,7 +155,10 @@ def main():
         controls = controls.replace("$PICKER", gate)
         candidate = root / "TallWeatherSpanProbe.java"
         candidate.write_text(controls)
-        subprocess.run(["java", candidate], cwd=root, check=True)
+        run = subprocess.run(["java", candidate], cwd=root, stdout=subprocess.PIPE, text=True)
+        print(run.stdout, end="")
+        run.check_returncode()
+        verify_persisted_pending_move(run.stdout, root / "pending-weather.sqlite")
 
 
 if __name__ == "__main__":

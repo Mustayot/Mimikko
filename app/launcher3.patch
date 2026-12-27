@@ -2947,7 +2947,7 @@ index 5573c5c..6736f5e 100644
 +            android.util.Log.w("Widgets", "Will retry ID cleanup on the next load");
 +        }
 diff --git a/src/com/android/launcher3/LauncherAppWidgetInfo.java b/src/com/android/launcher3/LauncherAppWidgetInfo.java
-index 6f23e56..ed6dd83 100644
+index 6f23e56..ac1d418 100644
 --- a/src/com/android/launcher3/LauncherAppWidgetInfo.java
 +++ b/src/com/android/launcher3/LauncherAppWidgetInfo.java
 @@ -19,0 +20 @@ import android.appwidget.AppWidgetHostView;
@@ -2960,7 +2960,7 @@ index 6f23e56..ed6dd83 100644
 @@ -32,0 +37,2 @@ public class LauncherAppWidgetInfo extends ItemInfo {
 +    public static final int OPTION_FIXED_WEATHER_FOOTPRINT = 1 << 8;
 +    private int mPlacementOptions;
-@@ -133,0 +140,20 @@ public class LauncherAppWidgetInfo extends ItemInfo {
+@@ -133,0 +140,26 @@ public class LauncherAppWidgetInfo extends ItemInfo {
 +    /** Only an exact owned horizontal Weather placement may carry this local option. */
 +    public void setPlacementOptions(Context context, int options) {
 +        if (itemType != LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET || appWidgetId <= 0
@@ -2969,6 +2969,12 @@ index 6f23e56..ed6dd83 100644
 +            options &= ~OPTION_FIXED_WEATHER_FOOTPRINT;
 +        }
 +        mPlacementOptions = options;
++        // Qualify the saved rectangle before either a live host or a draggable placeholder
++        // binds; without a provider's size hints ItemInfo would permit a 1x1 minimum.
++        if (hasFixedWeatherFootprint()) {
++            minSpanX = spanX;
++            minSpanY = spanY;
++        }
 +    }
 +
 +    public boolean hasFixedWeatherFootprint() {
@@ -2981,7 +2987,7 @@ index 6f23e56..ed6dd83 100644
 +                || !((LauncherAppWidgetInfo) tag).hasFixedWeatherFootprint());
 +    }
 +
-@@ -139,0 +166 @@ public class LauncherAppWidgetInfo extends ItemInfo {
+@@ -139,0 +172 @@ public class LauncherAppWidgetInfo extends ItemInfo {
 +                .put(LauncherSettings.Favorites.OPTIONS, mPlacementOptions)
 diff --git a/src/com/android/launcher3/LauncherAppWidgetProviderInfo.java b/src/com/android/launcher3/LauncherAppWidgetProviderInfo.java
 index 6cb703b43a..1495536e0b 100644

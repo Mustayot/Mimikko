@@ -4582,7 +4582,7 @@ index 4eba5c6df6..241ea89ce6 100644
 -        mAppsRecyclerView.setPadding(
 -                mAppsRecyclerView.getPaddingLeft(), mAppsRecyclerView.getPaddingTop(),
 -                mAppsRecyclerView.getPaddingRight(), insets.bottom);
-+        mSectionRail.setPadding(0, 0, 0, insets.bottom);
++        mSectionRail.setBottomInset(insets.bottom);
 +        if (!mAppsRecyclerView.applyClassicSectionPadding(insets.bottom)) {
 +            mAppsRecyclerView.setPadding(
 +                    mAppsRecyclerView.getPaddingLeft(), mAppsRecyclerView.getPaddingTop(),

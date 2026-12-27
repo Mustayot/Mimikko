@@ -10,29 +10,57 @@ class GuideImageExitProbe {
             guide_nav_confirm_next=4,guide_nav_left=5,guide_nav_right=6,guide_nav_next=7;}
         static class string {static int guide_back=11,guide_next=12,guide_terms_disagree_action=13,
             guide_terms_agree_action=14,guide_review_choices=15,guide_finish_setup=16,
-            guide_offline=17,guide_home_without_agreeing=18;}
+            guide_offline=17,guide_home_without_agreeing=18,guide_button_role=19;}
         static class layout {static int guide_button_images=99;}
+        static class id {static int first_run_welcome_next=30;}
     }
     static class android {static class R {static class id {static int icon=21,icon2=22,title=23;}}
         static class support {static class v4 {static class view {static class ViewPager {}}}}}
     static class Bundle {}
     static class AccessibilityNodeInfo {
         static int ACTION_SCROLL_FORWARD=1,ACTION_SCROLL_BACKWARD=2;
-        static class AccessibilityAction {static int ACTION_SCROLL_FORWARD=1,ACTION_SCROLL_BACKWARD=2;}
-        String type; Set<Integer> actions=new HashSet<>();
-        void setClassName(String s){type=s;} void setScrollable(boolean b){} void addAction(int a){actions.add(a);}
+        static int ACTION_CLICK=16;
+        static class AccessibilityAction {
+            static int ACTION_SCROLL_FORWARD=1,ACTION_SCROLL_BACKWARD=2;
+            final int id; final CharSequence label;
+            AccessibilityAction(int id,CharSequence label){this.id=id;this.label=label;}
+        }
+        String type; CharSequence description, role; boolean clickable;
+        Set<Integer> actions=new HashSet<>(); Map<Integer,CharSequence> labels=new HashMap<>();
+        void setClassName(String s){type=s;} void setScrollable(boolean b){}
+        void setContentDescription(CharSequence text){description=text;}
+        boolean isClickable(){return clickable;}
+        void addAction(int a){actions.add(a);} void addAction(AccessibilityAction a){actions.add(a.id);labels.put(a.id,a.label);}
     }
     static class Resources {String getText(int id){return Integer.toString(id);}}
-    static class Context {}
+    static class AccessibilityNodeInfoCompat {
+        final AccessibilityNodeInfo node;
+        AccessibilityNodeInfoCompat(AccessibilityNodeInfo n){node=n;}
+        static AccessibilityNodeInfoCompat wrap(AccessibilityNodeInfo n){return new AccessibilityNodeInfoCompat(n);}
+        void setRoleDescription(CharSequence role){node.role=role;}
+    }
+    static class AccessibilityManager {
+        static boolean touchExploration;
+        boolean isTouchExplorationEnabled(){return touchExploration;}
+    }
+    static class Context {
+        <T> T getSystemService(Class<T> type){return type.cast(new AccessibilityManager());}
+    }
     static class View {
         static int VISIBLE=0,GONE=8, IMPORTANT_FOR_ACCESSIBILITY_YES=1,IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS=4;
-        static class AccessibilityDelegate {public void onInitializeAccessibilityNodeInfo(View v,AccessibilityNodeInfo i){}}
-        int visible=VISIBLE,important,text; boolean enabled=true,focused=true;String desc;AccessibilityDelegate delegate;
+        static class AccessibilityDelegate {
+            public void onInitializeAccessibilityNodeInfo(View v,AccessibilityNodeInfo i){
+                i.type=v.getClass().getName();i.description=v.desc;i.clickable=v.click!=null;
+                if(i.clickable)i.addAction(AccessibilityNodeInfo.ACTION_CLICK);
+            }
+        }
+        int visible=VISIBLE,important,text,id; boolean enabled=true,focused=true;String desc;AccessibilityDelegate delegate;
         Consumer<View> click; void setOnClickListener(Consumer<View> c){click=c;}
         boolean performClick(){if(click==null)return false;click.accept(this);return true;}
         boolean isShown(){return visible==VISIBLE;} boolean isEnabled(){return enabled;}
         void setContentDescription(CharSequence s){desc=s.toString();} void setImportantForAccessibility(int i){important=i;}
         void setAccessibilityDelegate(AccessibilityDelegate d){delegate=d;} void setText(int id){text=id;}
+        int getId(){return id;} void setId(int id){this.id=id;}
         void setVisibility(int v){visible=v;} void setFocusable(boolean b){} void setPressed(boolean b){}
         void cancelPendingInputEvents(){} Context getContext(){return new Context();} Resources getResources(){return new Resources();}
     }
@@ -78,9 +106,35 @@ class GuideImageExitProbe {
         if(!back)next=control;
         return control;
     }
+    void welcomeAccessibility(){
+        FrameLayout frame=new FrameLayout();frame.setId(R.id.first_run_welcome_next);
+        bindImageControl(frame,false,R.drawable.guide_nav_next,binding);
+        check(frame.getChildCount()==3 && frame.children.stream().allMatch(
+            child->child.important==0&&child.desc==null&&child.click==null),"original, inert artwork subtree");
+        check(frame.desc==null&&frame.important==0,"underlying Welcome frame unchanged");
+        for(boolean exploring:new boolean[]{false,true,false}) {
+            AccessibilityManager.touchExploration=exploring;
+            AccessibilityNodeInfo node=new AccessibilityNodeInfo();
+            frame.delegate.onInitializeAccessibilityNodeInfo(frame,node);
+            check(node.clickable&&node.actions.contains(16)&&"12".equals(node.labels.get(16)),
+                "localized standard click available in touch and non-touch use");
+            if(exploring) {
+                check(Button.class.getName().equals(node.type)&&"12".equals(node.description),
+                    "named Button while exploring by touch");
+            } else {
+                check(FrameLayout.class.getName().equals(node.type)&&node.description==null
+                    &&"19".equals(node.role),"ordinary FrameLayout projection plus custom role");
+            }
+        }
+        frame.performClick();check(guide.page()==GuidePresenter.Page.AGREEMENT,
+            "same native click goes only to the terms reader");
+        previous();check(guide.page()==GuidePresenter.Page.WELCOME&&!offline.isShown(),
+            "Back still is not a decline");
+    }
     void run(){
         enter();GuidePager pager=new GuidePager(new Context());
         check(!offline.isShown(),"cold Welcome unchanged");
+        welcomeAccessibility();
         action(R.drawable.guide_nav_next,false,R.string.guide_next);
         check(pager.performAccessibilityAction(1,null) && guide.page()==GuidePresenter.Page.AGREEMENT,"ordinary forward");
         FrameLayout decline=action(1,true,13),agree=action(2,false,14);

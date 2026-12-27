@@ -214,6 +214,7 @@
     <string name="photo_empty">Choose a photo first.</string>
     <string name="guide_back">Back</string>
     <string name="guide_next">Next</string>
+    <string name="guide_button_role">Button</string>
     <string name="guide_offline">Use Home without the assistant</string>
     <string name="guide_home_without_agreeing">Use Home without agreeing</string>
     <string name="guide_terms_disagree_action">Disagree</string>

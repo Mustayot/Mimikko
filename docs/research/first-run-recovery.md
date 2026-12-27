@@ -664,14 +664,26 @@ only this launcher instance's gate. No consent, selected role, initialized
 profile or package receipt is written. Leaving that visit invalidates its
 exit listener. The no-WebView native fallback retains its existing exit.
 
-Original image composites now expose one named Button (including distinct
-Agree, Disagree, Review choices and Confirm actions). The child images are
-decorative. Generic pager scroll cannot accept terms, request a Home role
-or confirm a profile. Explicit labeled actions and the WebView's independent
-scroll remain available. When a changed composite is sampled, the ordered UI
-comparison may intentionally differ in class, content description and child
-nodes. This is not a new L1 baseline. The exact RGB/UI comparator and all
-expected data are unchanged; device and TalkBack results are **NOT_RUN**.
+Agreement and form image composites expose one named Button (including
+distinct Agree, Disagree, Review choices and Confirm actions). The child
+images are decorative. Welcome's original Next FrameLayout keeps the
+same inert image subtree and input owner. It names its standard click
+**Next** for accessibility clients in every input mode and describes its
+custom button role. Android touch exploration exposes the same focus target
+as a named Button so a screen reader can announce and activate it without
+reading the artwork. This changes no layout, hit target, or action.
+Generic pager scroll cannot accept terms, request a Home role or confirm a
+profile. Explicit labeled actions and the WebView's independent scroll remain
+available.
+
+The four-checkpoint run of `42da051` recovered all four Welcome RGB samples
+but reported four new ordered UI differences. The accessible focus target in
+ordinary Welcome no longer replaces the original projected widget class,
+description or child order; action labels and custom role metadata remain
+available separately. The exact RGB/UI comparator, plan and expected data are
+unchanged. A new isolated paired run is needed to verify the ordinary tree;
+touch exploration, TalkBack speech and non-touch assistive technology remain
+**NOT_RUN** on Android.
 
 M144 clears inherited wallpaper flags. Only API 34+ with a confirmed
 disabled wallpaper touch path can show the wallpaper. Older APIs, exceptions,

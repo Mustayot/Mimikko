@@ -214,6 +214,7 @@
     <string name="photo_empty">请先选择照片。</string>
     <string name="guide_back">上一步</string>
     <string name="guide_next">下一步</string>
+    <string name="guide_button_role">按钮</string>
     <string name="guide_offline">暂不使用助手，进入桌面</string>
     <string name="guide_home_without_agreeing">不同意协议，进入桌面</string>
     <string name="guide_terms_disagree_action">不同意</string>

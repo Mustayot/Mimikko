@@ -1,5 +1,6 @@
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.IntUnaryOperator;
 
 /** Executes the production overlay binding, measurement and inset methods with synthetic views. */
 class DrawerRailOverlayProbe {
@@ -11,7 +12,20 @@ class DrawerRailOverlayProbe {
     static class Gravity { static int RIGHT=5,CENTER_VERTICAL=16; }
     static class Resource { boolean classic; boolean getBoolean(int id){return classic;} }
     static class Rect { int width(){return 11;} int height(){return 17;} }
-    static class Paint { void getTextBounds(String s,int a,int b,Rect glyph){check(s.equals("#"));} }
+    static class Paint {
+        boolean bold;
+        void getTextBounds(String s,int a,int b,Rect glyph){check(s.equals("#"));}
+        void setFakeBoldText(boolean value){bold=value;}
+    }
+    record MotionEvent(int action, float y) {
+        static final int ACTION_DOWN=0, ACTION_MOVE=1, ACTION_POINTER_UP=2,
+                ACTION_UP=3, ACTION_CANCEL=4;
+        int getActionMasked(){return action;}
+        int getActionIndex(){return 0;}
+        int getPointerId(int index){return 0;}
+        int findPointerIndex(int pointer){return pointer==0?0:-1;}
+        float getY(int index){return y;}
+    }
     static class MeasureSpec {
         static int UNSPECIFIED=0, EXACTLY=1, AT_MOST=2;
         static int getMode(int s){return s%4;} static int getSize(int s){return s/4;}
@@ -19,7 +33,11 @@ class DrawerRailOverlayProbe {
     }
     static class View {
         static int IMPORTANT_FOR_ACCESSIBILITY_NO=2;
-        int id, width,height,pad,important; ViewGroup parent; ViewGroup.LayoutParams lp;
+        int id, width,height,pad,important,top,bottom; ViewGroup parent; ViewGroup.LayoutParams lp;
+        int getTop(){return top;} int getBottom(){return bottom;}
+        boolean onTouchEvent(MotionEvent event){return false;}
+        boolean performClick(){return false;}
+        void invalidate(){}
         Resource res=new Resource(); Object getContext(){return this;}
         void setImportantForAccessibility(int v){important=v;}
         int getId(){return id;} Resource getResources(){return res;}
@@ -36,6 +54,8 @@ class DrawerRailOverlayProbe {
     static class ViewGroup extends View {
         static class LayoutParams {static int WRAP_CONTENT=-2; int width,height;}
         List<View> children=new ArrayList<>(); View getChildAt(int n){return children.get(n);}
+        int getChildCount(){return children.size();}
+        void requestDisallowInterceptTouchEvent(boolean disallow){}
         void addView(View v,int i,LayoutParams p){children.add(i,v);v.lp=p;v.parent=this;}
         void addView(View v,LayoutParams p){addView(v,children.size(),p);}
         int indexOfChild(View v){return children.indexOf(v);} void removeView(View v){children.remove(v);v.parent=null;}
@@ -54,15 +74,20 @@ class DrawerRailOverlayProbe {
             int gravity;LayoutParams(int w,int h,int g){width=w;height=h;gravity=g;}
         }
     }
-    static class TextView extends View { Paint getPaint(){return new Paint();} }
+    static class TextView extends View {
+        final Paint paint=new Paint();
+        Paint getPaint(){return paint;}
+    }
     static class Rail extends ViewGroup {
         Rect glyph=new Rect();int interval=13;List<String> labels=List.of("A","B","S");
         FrameLayout overlay;ColorStateList colors;Consumer<String> select;
+        IntUnaryOperator labelTop=i->getChildAt(i).getTop(),labelBottom=i->getChildAt(i).getBottom();
+        int pointer=-1,band=-1;
         $METHODS
     }
-    static class DrawerSections {static int height(int count,int glyph,int interval,int cap){
-        return Math.min(count*(glyph+interval),Math.max(0,cap));}}
-    static void check(boolean value){if(!value)throw new AssertionError("Classic rail ownership or geometry");}
+    $SECTIONS
+    static void check(boolean value){check(value,"P4 rail ownership or geometry");}
+    static void check(boolean value,String failure){if(!value)throw new AssertionError(failure);}
     public static void main(String[] a){
         for(int mode=0;mode<4;mode++){
             Rail rail=new Rail();rail.id=mode==3?0:R.id.drawer_section_rail;rail.res.classic=mode!=1;
@@ -70,23 +95,53 @@ class DrawerRailOverlayProbe {
             var grid=new RelativeLayout.LayoutParams();grid.rules.put(RelativeLayout.START_OF,mode==2?49:rail.id);
             host.addView(list,grid);var old=new RelativeLayout.LayoutParams();old.width=52;old.height=-1;
             old.rules.put(RelativeLayout.ALIGN_PARENT_END,-1);old.rules.put(3,88);
-            host.addView(rail,old);rail.addView(new TextView(),new ViewGroup.LayoutParams());
+            host.addView(rail,old);
+            for(int i=0;i<3;i++){
+                var text=new TextView();
+                text.top=i*30;text.bottom=(i+1)*30;
+                rail.addView(text,new ViewGroup.LayoutParams());
+            }
             rail.setBottomInset(9);
-            rail.bind(s->{});rail.bind(s->{});
-            if(mode!=0){check(rail.overlay==null && host.getChildAt(1)==rail
+            var nativeColors = new ColorStateList(new int[][] {{}}, new int[]{0xff192531});
+            rail.colors=nativeColors;
+            var selected=new ArrayList<String>();
+            rail.bind(s->{throw new AssertionError("using the replaced callback");});
+            rail.bind(selected::add);
+            if(mode>=2){check(rail.overlay==null && host.getChildAt(1)==rail
                         && grid.getRule(16)==(mode==2?49:rail.id));
                 rail.setBottomInset(15);check(rail.pad==15);continue;}
-            check(host.children.size()==2 && host.getChildAt(1)==rail.overlay && rail.getParent()==rail.overlay);
+            check(host.children.size()==2 && host.getChildAt(0)==list
+                    && host.getChildAt(1)==rail.overlay && rail.getParent()==rail.overlay,
+                    mode==1 ? "ordinary Drawer keeps the stock 32dp list reservation"
+                            : "Classic Drawer did not mount short overlaid rail");
             check(rail.overlay.important==View.IMPORTANT_FOR_ACCESSIBILITY_NO && grid.getRule(16)==0);
+            if(mode==1) check(rail.colors==nativeColors,"ordinary Drawer must keep its readable native ink");
+            else check(rail.colors.colors()[0]==Color.WHITE && rail.colors.colors()[1]==0xffc1c1c1,
+                    "qualified Classic Drawer must keep white/gray rail ink");
             check(old.width==-2 && old.getRule(3)==88 && old.getRule(21)==0 && old.getRule(11)==-1);
             check(((FrameLayout.LayoutParams)rail.lp).gravity==(Gravity.RIGHT|Gravity.CENTER_VERTICAL));
             check(rail.overlay.pad==9 && rail.pad==0);
             rail.setBottomInset(15);check(rail.overlay.pad==15 && rail.pad==0);
             rail.onMeasure(MeasureSpec.makeMeasureSpec(360,2),MeasureSpec.makeMeasureSpec(500,2));
             check(rail.width==37 && rail.height==90);
+            check(!rail.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,-1)));
+            check(!rail.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,90)));
+            check(selected.isEmpty(),"blank rail area changed the native section");
+            check(rail.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,0)));
+            check(((TextView)rail.getChildAt(0)).paint.bold);
+            rail.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE,30));
+            rail.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE,59));
+            rail.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE,90));
+            rail.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,60));
+            check(selected.equals(List.of("A","B")),"release caused a second jump");
+            check(!((TextView)rail.getChildAt(0)).paint.bold);
+            check(rail.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,89)));
+            rail.onTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL,89));
+            check(selected.equals(List.of("A","B","S")),"new scrub failed after release");
+            check(!((TextView)rail.getChildAt(2)).paint.bold);
             rail.onMeasure(MeasureSpec.makeMeasureSpec(28,2),MeasureSpec.makeMeasureSpec(44,2));
             check(rail.width==28 && rail.height==44);
         }
-        System.out.println("Classic overlay ownership, width, height, insets and fallback PASS");
+        System.out.println("P4 ordinary and Classic overlay ownership, width, height, insets and fallback PASS");
     }
 }

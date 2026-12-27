@@ -59,6 +59,17 @@ class MotionEnqueueTest(unittest.TestCase):
         model = (java / "def/Live2dModel.java").read_text()
         self.assertIn("this.bMK.a(this.bME);", model)
 
+    def test_original_draw_deadline_controls_admission_as_well_as_idle(self):
+        source = ROOT / "archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali"
+        smali = source.read_text()
+        deadline = smali.split(".method public cM(J)V", 1)[1].split(".end method", 1)[0]
+        eligibility = smali.split(".method private synthetic ak(", 1)[1].split(".end method", 1)[0]
+        self.assertIn("->elapsedRealtime()J", deadline)
+        self.assertIn("iput-wide v0, p0, Lcom/mimikko/servant/service/ServantControllerService;->diL:J", deadline)
+        self.assertIn("iget-wide v4, p0, Lcom/mimikko/servant/service/ServantControllerService;->diL:J", eligibility)
+        manager = ROOT / "archived/decoded/smali/com/mimikko/live2d/view/a.smali"
+        self.assertIn("->d(Landroid/content/Context;J)V", manager.read_text())
+
     def test_body_lip_and_restored_fades_only_sample_on_draw(self):
         source = HERE / "android/org/mimikko/launcher/companion/ClassicGles.java"
         java = source.read_text(encoding="utf-8")
@@ -512,6 +523,40 @@ public final class Probe {
         assertIdleAt(run, 1230);
     }
 
+    private static void aProvenTapOwnsItsConsumedPriorityWindow() {
+        TextureRun run = wholeOrderTexture();
+        run.delayUi = true;
+        beginTimedTap(run);
+        run.orderClock.through(1120);
+        run.draw(1120);
+        near(run.engine.model.get("VISIBLE:coat"), .9f, "overdue native tap never drew");
+        run.orderClock.through(1140);
+        run.drainUi(); // The controller now knows precisely which tap consumed a frame.
+        run.orderClock.through(1150);
+        boolean admitted = run.performer.request("tap_body");
+        run.draw(1150);
+        float coat = run.engine.model.get("VISIBLE:coat");
+        System.out.println("DRAWN_TAP_PRIORITY earlyLower=" + admitted + " coat=" + coat);
+        check(!admitted, "unfinished acknowledged tap yielded to a lower priority reaction during its drawn window");
+        near(coat, .9f, "lower-priority touch replaced the still-owned original appearance");
+        run.orderClock.through(1219);
+        check(!run.performer.request("tap_body"), "drawn priority lost the final pre-deadline millisecond");
+        run.orderClock.through(1220);
+        check(run.performer.request("tap_body"), "inclusive draw-based cutoff did not let a fresh lower-priority touch in");
+        run.draw(1230);
+        run.drainUi();
+        near(run.engine.model.get("VISIBLE:coat"), .4f, "the admitted boundary touch did not draw its real body");
+
+        TextureRun high = wholeOrderTexture();
+        beginTimedTap(high);
+        high.orderClock.through(1120);
+        high.draw(1120);
+        high.orderClock.through(1150);
+        check(high.performer.request("tap_high"), "consumed cutoff wrongly blocked the higher-priority original touch");
+        high.draw(1150);
+        near(high.engine.model.get("VISIBLE:coat"), .4f, "higher-priority reaction never drew");
+    }
+
     private static void onlyTheConsumedVisitOwnsTheNextIdle() {
         java.util.concurrent.ExecutorService graphics = java.util.concurrent.Executors.newSingleThreadExecutor();
         try {
@@ -802,7 +847,8 @@ public final class Probe {
         Thread uiOwner = Thread.currentThread();
         ClassicActions actions = timedDraws
                 ? new ClassicActions(Arrays.asList(motionRow("idle_night", 1, "idle"),
-                        motionRow("tap_face", 3, "tap")),
+                        motionRow("tap_face", 3, "tap"), motionRow("tap_body", 2, "idle"),
+                        motionRow("tap_high", 4, "idle")),
                         "role", "ja", 1, "default", new Random(0))
                 : new ClassicActions(Arrays.asList(
                         appRow("com.example.fixture", 4, "speech", "line", null),
@@ -1746,6 +1792,7 @@ public final class Probe {
         rollSurvivesCoalescedNativeSizes();
         coalescedSizesDiscardRetiredPaint();
         idleCannotEraseTheFirstTapFrame();
+        aProvenTapOwnsItsConsumedPriorityWindow();
         onlyTheConsumedVisitOwnsTheNextIdle();
         undrawnVoiceAndLipCannotEnterTheNextOrder();
         sampledVoiceCanContinueThroughASilentSuccessor();

@@ -86,7 +86,8 @@ final class ClassicHomePlayback {
             ClassicPerformer performer = new ClassicPerformer(pack.actions, timing, clock,
                     LocalTime::now, canPresent,
                     voice::canSpeak, surface, voice);
-            ClassicSession session = new ClassicSession(performer, clock, released);
+            ClassicSession session = new ClassicSession(performer, clock, released,
+                    l3Activities ? pack.admission : null);
             ClassicHomePlayback playback = new ClassicHomePlayback(home, performer, surface, view, session, settings, l3Activities, canTouch);
             performer.bind(session);
             performer.onWindowPresented(presented);

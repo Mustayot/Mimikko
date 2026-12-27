@@ -1,6 +1,7 @@
 """Exercise exact Home-update policy and real companion scheduling with a manual frame queue."""
 from pathlib import Path
 import shutil
+import re
 import subprocess
 import tempfile
 import unittest
@@ -58,7 +59,12 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
         pack = (COMPANION / "ClassicPack.java").read_text(encoding="utf-8")
         night = next(line for line in pack.splitlines() if ".NightHistory night" in line)
         timing = night + "\n" + method(pack, "ClassicActionTiming actionTiming(")
+        session = re.search(r"ClassicSession session = (new ClassicSession\([^;]+\));", playback)
+        self.assertIsNotNone(session)
+        admission = next((line for line in pack.splitlines() if "Admission admission =" in line), "")
         probe = (PROBE.read_text(encoding="utf-8").replace("// PLAYBACK_FIELD", field)
+                 .replace("// CLASSIC_PACK_ADMISSION", admission)
+                 .replace("null /* PRODUCTION_SESSION */", session[1])
                  .replace("// PLAYBACK_INPUT_INIT", input_init)
                  .replace("// CLASSIC_PACK_TIMING", timing)
                  .replace("// PLAYBACK_METHODS", "\n".join(method(playback, name) for name in
@@ -77,6 +83,7 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
                 ["java", "-cp", temp, "org.mimikko.launcher.companion.ClassicHomeReturnOrderProbe"],
                 capture_output=True, text=True, timeout=30)
             self.assertEqual(probe_run.returncode, 0, probe_run.stderr)
+            self.assertIn("Classic client handoff:", probe_run.stdout)
             self.assertIn("M128 night actions:", probe_run.stdout)
             self.assertIn("M128 device reactions:", probe_run.stdout)
             print(probe_run.stdout.strip())

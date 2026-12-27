@@ -13,15 +13,19 @@ final class IconPackVisitProbe {
         boolean finishing, destroyed;
         boolean isFinishing() { return finishing; }
         boolean isDestroyed() { return destroyed; }
-        Resources getResources() { return new Resources(); }
+        Resources getResources() { return resources; }
+        final Resources resources = new Resources();
+        LayoutInflater getLayoutInflater() { return new LayoutInflater(this); }
         String getString(int key) {
             if (key == R.string.launcher_icon_pack_default) return "Default";
             if (key == R.string.launcher_icon_pack_missing) return "Missing";
+            if (key == R.string.launcher_icon_pack_choose) return "Choose an icon pack";
             return "Label " + key;
         }
     }
     static final class Resources {
         float density = 1;
+        int widthPixels = 360;
         Resources getDisplayMetrics() { return this; }
     }
     static class View {
@@ -43,6 +47,9 @@ final class IconPackVisitProbe {
         void setContentDescription(CharSequence value) { description = value; }
         void setVisibility(int value) { visibility = value; }
         void setImportantForAccessibility(int ignored) { }
+        void setAccessibilityHeading(boolean heading) { }
+        <T extends View> T findViewById(int id) { throw new AssertionError(id); }
+        void setOnClickListener(Consumer<View> ignored) { throw new AssertionError(); }
         void addOnAttachStateChangeListener(OnAttachStateChangeListener listener) { listeners.add(listener); }
         void removeOnAttachStateChangeListener(OnAttachStateChangeListener listener) { listeners.remove(listener); }
         void attach(boolean mounted) {
@@ -63,7 +70,9 @@ final class IconPackVisitProbe {
     }
     static final class TextView extends View {
         CharSequence text;
-        TextView(Activity owner) {}
+        final Activity owner;
+        TextView(Activity owner) { this.owner = owner; }
+        void setText(int text) { setText(owner.getString(text)); }
         void setText(CharSequence text) { this.text = text; }
         void setTextColor(int color) {}
         void setTextSize(int size) {}
@@ -73,6 +82,7 @@ final class IconPackVisitProbe {
     }
     static final class TextUtils { enum TruncateAt { END } }
     interface DialogInterface {
+        interface OnDismissListener { void onDismiss(DialogInterface dialog); }
         interface OnClickListener { void onClick(DialogInterface dialog, int index); }
         void dismiss();
     }
@@ -86,6 +96,62 @@ final class IconPackVisitProbe {
         Button() { attached = true; }
         void setOnClickListener(Consumer<View> handler) { click = handler; }
     }
+    static final class LayoutInflater {
+        final Activity owner;
+        LayoutInflater(Activity owner) { this.owner = owner; }
+        View inflate(int layout, Object root) {
+            check(layout == R.layout.launcher_choice_panel && root == null, "incorrect native chooser root");
+            return new ChoicePanel(owner);
+        }
+    }
+    static final class Window {
+        int width, height, background;
+        void setBackgroundDrawableResource(int resid) { background = resid; }
+        void setLayout(int width, int height) { this.width = width; this.height = height; }
+    }
+    static final class ViewGroup {
+        static final class LayoutParams { static final int WRAP_CONTENT = -2; }
+    }
+    static final class ArrayAdapter<T> {
+        final T[] rows;
+        ArrayAdapter(Activity owner, int layout, T[] rows) {
+            check(layout == R.layout.launcher_choice_item, "incorrect native checked row");
+            this.rows = rows;
+        }
+    }
+    static final class ListView extends View {
+        static final int CHOICE_MODE_SINGLE = 1;
+        interface OnItemClickListener { void onItemClick(ListView parent, View item, int position, long id); }
+        OnItemClickListener click;
+        ArrayAdapter<CharSequence> adapter;
+        int checked = -1, selected = -1, mode;
+        void setOnItemClickListener(OnItemClickListener listener) { click = listener; }
+        void setChoiceMode(int mode) { this.mode = mode; }
+        void setAdapter(ArrayAdapter<CharSequence> value) { adapter = value; }
+        void setItemChecked(int index, boolean set) { checked = set ? index : -1; }
+        void setSelection(int index) { selected = index; }
+        void clearChoices() { checked = -1; }
+        void invalidateViews() {}
+        void receiveClick(int index) {
+            if (0 <= index && index < adapter.rows.length) checked = index;
+            click.onItemClick(this, new View(), index, index);
+        }
+    }
+    static final class ChoicePanel extends View {
+        final TextView title;
+        final ListView list = new ListView();
+        final Button cancel = new Button();
+        ChoicePanel(Activity owner) { title = new TextView(owner); }
+        @SuppressWarnings("unchecked") @Override <T extends View> T findViewById(int id) {
+            if (id == R.id.launcher_choice_title) return (T) title;
+            if (id == R.id.launcher_choice_items) return (T) list;
+            if (id == R.id.launcher_choice_cancel) return (T) cancel;
+            throw new AssertionError(id);
+        }
+    }
+
+$FOCUS
+
     static final class AlertDialog implements DialogInterface {
         static final int BUTTON_POSITIVE = -1, BUTTON_NEGATIVE = -2;
         static final List<Runnable> posted = new ArrayList<>();
@@ -94,19 +160,57 @@ final class IconPackVisitProbe {
         final Button yes = new Button(), no = new Button();
         CharSequence[] choices;
         int checked, message;
-        boolean showing, cancelable = true;
+        boolean showing, focused = true, cancelable = true;
         View body;
-        public void dismiss() { showing = false; yes.attached = no.attached = false; }
+        OnDismissListener onDismiss;
+        boolean outside = true, delayDismiss;
+        final Window window = new Window();
+        public void dismiss() {
+            if (delayDismiss) posted.add(this::completeDismiss);
+            else completeDismiss();
+        }
+        void completeDismiss() {
+            showing = false;
+            yes.attached = no.attached = false;
+            if (body instanceof ChoicePanel) {
+                ChoicePanel panel = (ChoicePanel) body;
+                panel.list.attached = panel.cancel.attached = false;
+            }
+            if (onDismiss != null) onDismiss.onDismiss(this);
+        }
+        void setOnDismissListener(OnDismissListener listener) { onDismiss = listener; }
+        void setCanceledOnTouchOutside(boolean allowed) { outside = allowed; }
+        Window getWindow() { return window; }
         boolean isShowing() { return showing; }
-        void pick(int index) { changed.onClick(this, index); }
+        void pick(int index) {
+            if (body instanceof ChoicePanel) {
+                ListView list = ((ChoicePanel) body).list;
+                list.focused = focused;
+                list.receiveClick(index);
+                checked = list.checked;
+            } else changed.onClick(this, index);
+        }
         void confirm() {
             if (yes.click != null) yes.click.accept(yes);
             else positive.onClick(this, -1);
         }
-        void cancel() { if (no.click != null) no.click.accept(no); else posted.add(this::dismiss); }
+        void cancel() {
+            if (body instanceof ChoicePanel) ((ChoicePanel) body).cancel.click.accept(((ChoicePanel) body).cancel);
+            else if (no.click != null) no.click.accept(no);
+            else posted.add(this::dismiss);
+        }
         void back() { if (cancelable) dismiss(); }
         Button getButton(int id) { return id == BUTTON_NEGATIVE ? no : yes; }
-        void show() { showing = true; last = this; }
+        void show() {
+            showing = true;
+            last = this;
+            if (body instanceof ChoicePanel) {
+                ChoicePanel panel = (ChoicePanel) body;
+                panel.list.attached = panel.cancel.attached = true;
+                choices = panel.list.adapter.rows;
+                checked = panel.list.checked;
+            }
+        }
         static final class Builder {
             final AlertDialog dialog = new AlertDialog();
             Builder(Activity ignored) { }
@@ -127,16 +231,27 @@ final class IconPackVisitProbe {
         }
     }
     static final class R {
+        static final class layout { static final int launcher_choice_panel = 1, launcher_choice_item = 2; }
+        static final class id {
+            static final int launcher_choice_title = 1, launcher_choice_items = 2, launcher_choice_cancel = 3;
+        }
         static final class string {
             static final int launcher_icon_pack_default = 1, launcher_icon_pack_missing = 2,
                     launcher_icon_pack = 3, launcher_icon_pack_unavailable = 4,
                     launcher_icon_pack_applied = 5, launcher_icon_cache_clear = 6,
                     launcher_icon_cache_confirm = 7, launcher_icon_cache_cleared = 8,
-                    launcher_icon_cache_failed = 9, launcher_icon_cache_clearing = 10;
+                    launcher_icon_cache_failed = 9, launcher_icon_cache_clearing = 10,
+                    launcher_icon_pack_choose = 11;
         }
     }
     static final class android {
-        static final class R { static final class string { static final int cancel = 1, ok = 2; } }
+        static final class R {
+            static final class string { static final int cancel = 1, ok = 2; }
+            static final class color { static final int transparent = 1; }
+        }
+        static final class os {
+            static final class Build { static final class VERSION { static int SDK_INT = 35; } }
+        }
     }
     static final class Toast {
         static final int LENGTH_SHORT = 1;
@@ -234,6 +349,10 @@ $NATIVE
         owner.icons.discover(A, B);
         AlertDialog same = AlertDialog.last;
         check(same.choices.length == 3 && same.checked == 0, "default/installed-only chooser");
+        ChoicePanel panel = (ChoicePanel) same.body;
+        check("Choose an icon pack".equals(panel.title.text)
+                && panel.list.mode == ListView.CHOICE_MODE_SINGLE && panel.list.selected == 0
+                && same.window.width == 293 && !same.outside, "original native choice geometry and mark missing");
         same.pick(0);
         check(same.showing && owner.icons.writes == 0, "same selection dismissed or wrote");
         same.dismiss();
@@ -292,6 +411,10 @@ $NATIVE
         owner.icons.discover(A); // B is no longer offered.
         AlertDialog retry = AlertDialog.last;
         check(retry.checked == -1 && "Missing".equals(rebound.value.text), "missing selection guessed Default");
+        retry.focused = false;
+        retry.pick(1);
+        check(retry.checked == -1 && owner.icons.writes == 1, "covered missing selection invented a check");
+        retry.focused = true;
         retry.pick(1);
         owner.icons.applied.get(1).accept(IconPackSession.Result.REJECTED);
         owner.icons.discover(A);
@@ -528,7 +651,62 @@ $NATIVE
                 "a foreign Settings owner acquired Home navigation");
     }
 
+    private static void coveredDiscovery() {
+        ReturnOwner owner = new ReturnOwner();
+        IconPackSettings settings = new IconPackSettings(owner, owner::returnFromIconPack);
+        LinearLayout row = row();
+        row.attach(true);
+        settings.bind(row);
+        settings.resume();
+        settings.choose();
+        row.focused = false; // Android covers an attached, still-resumed Settings visit.
+        AlertDialog before = AlertDialog.last;
+        owner.icons.discover(A, B);
+        check(AlertDialog.last == before && owner.icons.writes == 0,
+                "covered Settings opened the chooser from a queued catalog result");
+        row.focused = true;
+        settings.choose();
+        owner.icons.discover(A, B);
+        check(AlertDialog.last != before && AlertDialog.last.showing,
+                "fresh focused visit did not open the native icon picker");
+    }
+
+    private static void coveredChoice() {
+        ReturnOwner owner = new ReturnOwner();
+        owner.intent.fromHome = true;
+        IconPackSettings settings = new IconPackSettings(owner, owner::returnFromIconPack);
+        LinearLayout row = row();
+        row.attach(true);
+        settings.bind(row);
+        settings.resume();
+        settings.choose();
+        owner.icons.discover(A, B);
+        AlertDialog dialog = AlertDialog.last;
+        dialog.focused = false;
+        dialog.pick(2); // Queued from the visible list, delivered while a covering window owns focus.
+        check(owner.icons.writes == 0 && dialog.showing && dialog.checked == 0,
+                "covered icon chooser committed the checked package or left a false checked mark");
+        dialog.focused = true;
+        dialog.delayDismiss = true;
+        dialog.cancel();
+        dialog.pick(2); // Queued after the exact Cancel handler, before dismissal.
+        check(owner.icons.writes == 0 && dialog.showing, "queued Cancel failed to retire the exact chooser");
+        AlertDialog.posted.remove(0).run();
+        settings.choose();
+        owner.getResources().widthPixels = 220;
+        owner.icons.discover(A, B);
+        dialog = AlertDialog.last;
+        check(dialog.window.width == 188 && dialog.showing, "native chooser cannot fit a smaller window");
+        dialog.pick(2);
+        check(owner.icons.writes == 1 && B.packageName.equals(owner.icons.picked),
+                "fresh focused native selection did not use its exact package");
+    }
+
     public static void main(String[] args) {
+        if (args.length != 0 && args[0].equals("covered-discovery")) { coveredDiscovery(); return; }
+        if (args.length != 0 && args[0].equals("covered-choice")) { coveredChoice(); return; }
+        coveredDiscovery();
+        coveredChoice();
         clearRoundTrip();
         clearCancelFailureAndRetirement();
         chooseAndReturn();

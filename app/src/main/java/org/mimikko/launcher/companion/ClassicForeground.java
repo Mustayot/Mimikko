@@ -282,7 +282,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         return ClassicVoiceChooser.openPreparing(activity, binding, row, dialog -> showChoice(dialog, origin),
                 shown -> ownsChoice(shown, origin, base),
                 (pending, target) -> beginSelection(base, origin, R.string.classic_voice_changed,
-                        new WaitingChoice(pending.dialog, pending::canLeaveForApply, pending::retry),
+                        new WaitingChoice(pending.dialog, pending::canLeaveForApply, pending::retry), row,
                         (ready, aborted) -> ClassicReadiness.switchVoice(base, target, ready, aborted)));
     }
 
@@ -700,14 +700,16 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         candidate.playback.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         unavailable.setVisibility(View.GONE);
         if (change != null) mount.announceForAccessibility(activity.getString(change.announcement));
-        if (change != null && change.appliedRow == ClassicWardrobeEntry.Row.COLOR) {
+        if (change != null && (change.appliedRow == ClassicWardrobeEntry.Row.COLOR || voiceRow(change.appliedRow))) {
             ClassicReadiness.Snapshot applied = source.snapshot;
             // The exact held frame must finish the transaction before a dialog can
             // cover the actual M128 window again. This grants no second trial.
             mount.post(() -> {
                 if (owns(candidate) && selection == null && source.snapshot == applied
                         && candidate.frame == proof && proof.getAsBoolean()) {
-                    change.origin.colorApplied(positionResetAction());
+                    BooleanSupplier reset = positionResetAction();
+                    if (change.appliedRow == ClassicWardrobeEntry.Row.COLOR) change.origin.colorApplied(reset);
+                    else change.origin.voiceApplied(reset);
                 }
             });
         }

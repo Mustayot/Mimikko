@@ -31,6 +31,9 @@ public interface ClassicWardrobeEntry {
 
         /** The exact Color trial committed and its closed profile may return. Home supplies no reset. */
         default void colorApplied(BooleanSupplier reset) {}
+
+        /** The dedicated page's exact voice trial committed; only its closed profile may return. */
+        default void voiceApplied(BooleanSupplier reset) {}
     }
 
     /** Display a committed value even when no alternative can be selected. Never an ID or a trial. */

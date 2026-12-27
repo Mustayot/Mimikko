@@ -9,6 +9,7 @@ import java.util.function.BooleanSupplier;
 final class ClassicPositionInput implements SharedPreferences.OnSharedPreferenceChangeListener {
     private final String scaleKey, xKey, yKey, placedKey;
     private final SharedPreferences prefs;
+    private final boolean foreground;
     private final ClassicGaze.View original, originalReset;
     private ClassicGaze.View saved;
 
@@ -44,19 +45,20 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     static ClassicPositionInput home(SharedPreferences prefs, ClassicGaze.View original,
             String role, ClassicGaze.View originalReset) {
         String prefix = ClassicAppearance.homePositionPrefix(role);
-        return new ClassicPositionInput(prefs, original, prefix, originalReset);
+        return new ClassicPositionInput(prefs, original, prefix, originalReset, false);
     }
 
     static ClassicPositionInput foreground(SharedPreferences prefs, ClassicGaze.View original, String role) {
         // ServantProvider stores ViewMatrix1 on the selected ServantEntity, not on a skin
         // or on the Home view. This separate local prefix preserves that ownership.
         String prefix = "classic_foreground:" + ClassicAppearance.checkedId(role) + ":";
-        return new ClassicPositionInput(prefs, original, prefix, null);
+        return new ClassicPositionInput(prefs, original, prefix, null, true);
     }
 
     private ClassicPositionInput(SharedPreferences prefs, ClassicGaze.View original,
-            String prefix, ClassicGaze.View originalReset) {
+            String prefix, ClassicGaze.View originalReset, boolean foreground) {
         this.prefs = prefs;
+        this.foreground = foreground;
         this.original = original;
         this.originalReset = ClassicPosition.movable(originalReset) ? originalReset : null;
         placedKey = prefix + "placed";
@@ -187,6 +189,33 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
                 && event.getToolType(1) == MotionEvent.TOOL_TYPE_FINGER;
     }
 
+    // L3 ignores placement MOVE and save while more than two contacts are down.
+    // Keep the last valid pose only while neither of our two fingers is replaced.
+    private boolean keepsPairWithExtraContacts(MotionEvent event, int action) {
+        int count = event.getPointerCount();
+        if (count <= 2) return false;
+        int changed = -1;
+        if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
+            changed = event.getActionIndex();
+            if (changed < 0 || changed >= count) return false;
+        } else if (action != MotionEvent.ACTION_MOVE) {
+            return false;
+        }
+        boolean first = false, second = false;
+        for (int i = 0; i < count; i++) {
+            if (event.getToolType(i) != MotionEvent.TOOL_TYPE_FINGER) return false;
+            int id = event.getPointerId(i);
+            if (id == a) {
+                if (first || i == changed) return false;
+                first = true;
+            } else if (id == b) {
+                if (second || i == changed) return false;
+                second = true;
+            }
+        }
+        return first && second;
+    }
+
     void sample(MotionEvent event) {
         if (window == null) return;
         int action = event.getActionMasked();
@@ -210,7 +239,7 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
             return;
         }
         if (!pair(event)) {
-            cancel();
+            if (!foreground || !keepsPairWithExtraContacts(event, action)) cancel();
             return;
         }
         int i = event.getPointerId(0) == a ? 0 : 1;

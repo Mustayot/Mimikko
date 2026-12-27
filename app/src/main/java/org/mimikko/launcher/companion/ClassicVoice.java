@@ -124,11 +124,13 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
     private void open(Request request, String key, long start, int duration) {
         dispose();
         if (!allowed(request) || SystemClock.elapsedRealtime() - start >= duration) return;
+        MediaPlayer opening = null;
         try {
             AudioAttributes attributes = new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
             MediaPlayer candidate = new MediaPlayer();
+            opening = candidate;
             player = candidate;
             candidate.setAudioAttributes(attributes);
             candidate.setOnCompletionListener(done -> retire(done, request));
@@ -156,7 +158,7 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
                     else if (elapsed > 0) seek(ready, request, attributes, end, elapsed, true);
                     else start(ready, request, attributes, end, true);
                 } catch (RuntimeException unavailable) {
-                    finish(ready);
+                    retire(ready, request);
                 }
             });
             int size = pack.size(key);
@@ -169,8 +171,9 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
             });
             candidate.prepareAsync();
         } catch (RuntimeException unavailable) {
-            // An unavailable voice must not interrupt the independently scheduled body or lip.
-            dispose();
+            // Construction, binding and prepare failure end only this utterance. Retire
+            // it even when a renderer replacement follows, without touching body or lip.
+            retire(opening, request);
         }
     }
 
@@ -228,7 +231,7 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
         try {
             result = manager.requestAudioFocus(lease.platform);
         } catch (RuntimeException unavailable) {
-            finish(ready);
+            retire(ready, request);
             return false;
         }
         if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
@@ -256,8 +259,7 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
         try {
             position = ready.getCurrentPosition();
         } catch (RuntimeException unavailable) {
-            if (mayCorrect) finish(ready);
-            else retire(ready, request);
+            retire(ready, request);
             return;
         }
         try {
@@ -283,8 +285,10 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
                 }
             }
         } catch (RuntimeException unavailable) {
-            // Denial, media loss and a rejected start are silent playback outcomes.
+            retire(ready, request);
+            return;
         }
+        // Loss of the current lease without a player error need not retire the order.
         finish(ready);
     }
 
@@ -326,6 +330,7 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
 
     // A terminal platform event ends this utterance across window replacement. Window loss alone
     // remains recoverable; a stale callback cannot retire another order or a newer player.
+    // A null player denotes a synchronous setup failure before any player could be installed.
     private void retire(MediaPlayer source, Request request) {
         if (player != source) return;
         if (current == request) request.line.retire();

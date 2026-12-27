@@ -79,6 +79,8 @@ public class MediaPlayer {
     public interface Prepared { void accept(MediaPlayer source); }
     public interface Error { boolean error(MediaPlayer source, int what, int extra); }
     public static MediaPlayer last;
+    public static String failNext;
+    public final String broken;
     public Prepared prepared, seeked, finished;
     public Error error;
     public boolean released;
@@ -86,28 +88,39 @@ public class MediaPlayer {
     public boolean brokenPosition, brokenSeek;
     public long position;
     public int length = 70;
-    public MediaPlayer() { last = this; }
+    public MediaPlayer() {
+        broken = failNext;
+        failNext = null;
+        fail("constructor");
+        last = this;
+    }
+    private void fail(String point) {
+        if (point.equals(broken)) throw new IllegalStateException(point);
+    }
     public void setAudioAttributes(AudioAttributes attr) {}
     public void setOnPreparedListener(Prepared callback) { prepared = callback; }
     public void setOnSeekCompleteListener(Prepared callback) { seeked = callback; }
     public void setOnCompletionListener(Prepared callback) { finished = callback; }
     public void setOnErrorListener(Error callback) { error = callback; }
-    public void setDataSource(MediaDataSource source) {}
-    public void prepareAsync() {}
+    public void setDataSource(MediaDataSource source) { fail("source"); }
+    public void prepareAsync() { fail("prepare"); }
     public boolean isPlaying() { return starts > 0 && !released; }
     public int getCurrentPosition() {
+        fail("position");
         if (brokenPosition) throw new IllegalStateException("position unavailable");
         return (int) position;
     }
-    public int getDuration() { return length; }
+    public int getDuration() { fail("duration"); return length; }
     public void seekTo(long position, int mode) {
         if (released || starts != 0 || mode != SEEK_CLOSEST) throw new AssertionError("bad seek");
+        fail("initial seek");
         if (brokenSeek) throw new IllegalStateException("seek unavailable");
         this.position = position;
         seeks++;
     }
     public void start() {
         if (released) throw new AssertionError("released");
+        fail("start");
         starts++;
     }
     public void release() {
@@ -359,6 +372,50 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
                 "failed correction affected the next order");
     }
 
+    void checkFatalStartFailures() {
+        for (String reason : new String[] {"constructor", "source", "prepare", "duration",
+                "initial seek", "position", "focus", "start"}) {
+            MediaPlayer.failNext = reason;
+            MediaPlayer failed = tap(0);
+            int drops = audio.drops;
+            if ("focus".equals(reason)) audio.during = () -> { throw new IllegalStateException("focus"); };
+            if ("initial seek".equals(reason)) SystemClock.now += 11;
+            if (failed != null && !failed.released) failed.prepared.accept(failed);
+            audio.during = () -> {};
+            check(audio.held == null && audio.drops - drops == ("start".equals(reason) ? 1 : 0),
+                    reason + " leaked a focus lease");
+            if (failed == null) {
+                int requests = audio.requests, motions = bodies;
+                replaceWindow();
+                check(MediaPlayer.last == null && audio.requests == requests
+                        && bodies == motions && lips == motions, reason + " reopened a failed voice");
+            } else {
+                check(failed.released && failed.starts == 0, reason + " unexpectedly kept a player");
+                silentOnReturn(failed, reason);
+            }
+            MediaPlayer next = tap(0);
+            next.prepared.accept(next);
+            check(next.starts == 1 && audio.held != null, reason + " poisoned a new order of same file");
+        }
+
+        MediaPlayer old = tap(0);
+        audio.during = () -> {
+            audio.during = () -> {};
+            SystemClock.now += 12;
+            replaceWindow();
+            throw new IllegalStateException("obsolete focus request");
+        };
+        old.prepared.accept(old);
+        MediaPlayer current = MediaPlayer.last;
+        check(old.released && current != old && !current.released,
+                "obsolete exception released the replacement");
+        current.prepared.accept(current);
+        check(current.position == 12, "obsolete exception rewound the resumed voice");
+        current.seeked.accept(current);
+        check(current.starts == 1 && audio.held != null,
+                "obsolete exception retired the still-valid order");
+    }
+
     void run() {
         performer.bind(session);
         session.resume();
@@ -468,6 +525,7 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
         if ("all".equals(regression) || "focus".equals(regression)) checkFocusDuringAcquisition();
         if ("all".equals(regression) || "seek".equals(regression)) checkCorrectionErrors(true);
         if ("all".equals(regression) || "position".equals(regression)) checkCorrectionErrors(false);
+        checkFatalStartFailures();
         muted = true;
         check(tap(0) == null, "mute");
         session.release();

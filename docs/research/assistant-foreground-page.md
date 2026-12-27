@@ -61,9 +61,20 @@ adaptation; the OS retains navigation and its contrast protections
 (including the [Android 15 three-button scrim](https://developer.android.com/about/versions/15/behavior-changes-15#edge-to-edge)). No backdrop, wallpaper
 input permission, renderer admission, or other Activity changes.
 
+On [Android 8.1](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-8.1.0_r1/core/java/com/android/internal/policy/DecorView.java#1176),
+[9](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-9.0.0_r1/core/java/com/android/internal/policy/DecorView.java#1166)
+and [10](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-10.0.0_r1/core/java/com/android/internal/policy/DecorView.java#1246),
+DecorView consumes stable insets before dispatch to content. Active system
+window insets can still describe visible bars when the Activity lays out
+behind them. The legacy path takes the greater of the two values on each
+edge before applying the existing cutout, gesture, and 24 dp bounds.
+The modern typed-insets path is unchanged.
+
 The [actual Activity host](../../tests/ci/test_floating_assistant_entry.py)
 checks both API branches and repeated small, zero, side and tall inset
-changes without applying margins to the role view. It includes the
+changes without applying margins to the role view. The separate legacy
+channels reproduce an overlaid Exit in the old path and keep all four
+tabs clear when the stable channel has been consumed. It includes the
 existing wallpaper refusal and all four native tab controls. Installed
 system bar/pixel behavior, model hit geometry and the paired official
 2.7.6 result are **NOT_RUN**.

@@ -142,10 +142,12 @@ public final class ServantProxyActivity extends Activity {
                 right = safe.right;
                 bottom = safe.bottom;
             } else {
-                left = windowInsets.getStableInsetLeft();
-                top = windowInsets.getStableInsetTop();
-                right = windowInsets.getStableInsetRight();
-                bottom = windowInsets.getStableInsetBottom();
+                // Legacy DecorView can consume the stable channel while its
+                // active system-window insets still describe the visible bars.
+                left = Math.max(windowInsets.getStableInsetLeft(), windowInsets.getSystemWindowInsetLeft());
+                top = Math.max(windowInsets.getStableInsetTop(), windowInsets.getSystemWindowInsetTop());
+                right = Math.max(windowInsets.getStableInsetRight(), windowInsets.getSystemWindowInsetRight());
+                bottom = Math.max(windowInsets.getStableInsetBottom(), windowInsets.getSystemWindowInsetBottom());
                 if (Build.VERSION.SDK_INT >= 28) {
                     DisplayCutout cutout = windowInsets.getDisplayCutout();
                     if (cutout != null) {

@@ -147,6 +147,25 @@ public final class FloatingAssistantPageProbe {
             int writes = tabs.layoutWrites;
             surface.dispatchInsets(portrait);
             check(tabs.layoutWrites == writes, "identical insets caused another layout");
+            if (api < 30) {
+                // The legacy DecorView can consume the stable channel before the
+                // content sees it, but a layout-under-bars window still gets the active values.
+                Insets visible = new Insets(13, 22, 36, 48);
+                WindowInsets consumedStable = new WindowInsets(none, visible, none, none);
+                check(surface.dispatchInsets(consumedStable) == consumedStable, "content consumed insets");
+                android.widget.FrameLayout.LayoutParams margins = tabs.getLayoutParams();
+                System.out.println("M128_VISIBLE_INSETS API" + api + " margins="
+                        + margins.leftMargin + "/" + margins.topMargin + "/"
+                        + margins.rightMargin + "/" + margins.bottomMargin);
+                check(margins.leftMargin == 13 && margins.topMargin == 22
+                        && margins.rightMargin == 36 && margins.bottomMargin == 48,
+                        "the tabs ignored active system bars when the stable channel was consumed");
+                surface.dispatchInsets(new WindowInsets(new Insets(28, 10, 14, 55),
+                        new Insets(6, 26, 20, 40), none, none));
+                check(margins.leftMargin == 28 && margins.topMargin == 26
+                        && margins.rightMargin == 20 && margins.bottomMargin == 55,
+                        "legacy insets failed to take the more protective source separately for each edge");
+            }
             WindowInsets sideNavigation = new WindowInsets(new Insets(0, 22, 36, 48),
                     new Insets(7, 0, 0, 50), new Insets(31, 28, 0, 0));
             surface.dispatchInsets(sideNavigation);

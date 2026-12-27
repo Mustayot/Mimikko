@@ -119,9 +119,12 @@ DOUBLES = {
         import android.graphics.Insets;
         import android.os.Build;
         public final class WindowInsets {
-            private final Insets bars, gestures, cutout;
+            private final Insets stable, shown, gestures, cutout;
             public WindowInsets(Insets bars, Insets gestures, Insets cutout) {
-                this.bars=bars; this.gestures=gestures; this.cutout=cutout;
+                this(bars, bars, gestures, cutout);
+            }
+            public WindowInsets(Insets stable, Insets shown, Insets gestures, Insets cutout) {
+                this.stable=stable; this.shown=shown; this.gestures=gestures; this.cutout=cutout;
             }
             public static class Type {
                 public static int systemBars() { return 1; }
@@ -130,10 +133,10 @@ DOUBLES = {
             }
             public Insets getInsetsIgnoringVisibility(int types) {
                 if (Build.VERSION.SDK_INT < 30 || types != 7) throw new AssertionError("wrong insets types/API");
-                return new Insets(Math.max(bars.left, Math.max(gestures.left, cutout.left)),
-                        Math.max(bars.top, Math.max(gestures.top, cutout.top)),
-                        Math.max(bars.right, Math.max(gestures.right, cutout.right)),
-                        Math.max(bars.bottom, Math.max(gestures.bottom, cutout.bottom)));
+                return new Insets(Math.max(stable.left, Math.max(gestures.left, cutout.left)),
+                        Math.max(stable.top, Math.max(gestures.top, cutout.top)),
+                        Math.max(stable.right, Math.max(gestures.right, cutout.right)),
+                        Math.max(stable.bottom, Math.max(gestures.bottom, cutout.bottom)));
             }
             public DisplayCutout getDisplayCutout() {
                 if (Build.VERSION.SDK_INT < 28) throw new AssertionError("no cutout API");
@@ -143,10 +146,18 @@ DOUBLES = {
                 if (Build.VERSION.SDK_INT < 29) throw new AssertionError("no gesture insets API");
                 return gestures;
             }
-            public int getStableInsetLeft() { return bars.left; }
-            public int getStableInsetTop() { return bars.top; }
-            public int getStableInsetRight() { return bars.right; }
-            public int getStableInsetBottom() { return bars.bottom; }
+            private Insets legacy(Insets channel) {
+                if (Build.VERSION.SDK_INT >= 30) throw new AssertionError("used legacy insets on modern Android");
+                return channel;
+            }
+            public int getStableInsetLeft() { return legacy(stable).left; }
+            public int getStableInsetTop() { return legacy(stable).top; }
+            public int getStableInsetRight() { return legacy(stable).right; }
+            public int getStableInsetBottom() { return legacy(stable).bottom; }
+            public int getSystemWindowInsetLeft() { return legacy(shown).left; }
+            public int getSystemWindowInsetTop() { return legacy(shown).top; }
+            public int getSystemWindowInsetRight() { return legacy(shown).right; }
+            public int getSystemWindowInsetBottom() { return legacy(shown).bottom; }
         }""",
     "Build.java": """package android.os; public class Build {
         public static class VERSION { public static int SDK_INT = 35; }
@@ -512,11 +523,14 @@ class FloatingAssistantEntryTest(unittest.TestCase):
             mode = activities[0].attrib.get(A + "launchMode", "standard")
             result = subprocess.run([java, "-cp", ".", "org.mimikko.launcher.proxy.FloatingAssistantPageProbe",
                                      mode], cwd=classes, capture_output=True, timeout=15)
-            self.assertEqual(result.returncode, 0, result.stderr.decode())
+            self.assertEqual(result.returncode, 0, result.stdout.decode() + result.stderr.decode())
             self.assertIn("page, lifecycle, return and offline controls passed", result.stdout.decode())
             self.assertIn("M128 same-task configuration return controls passed", result.stdout.decode())
             for api in (27, 28, 29, 30, 33, 34, 35):
                 self.assertIn(f"M128_VIEWPORT API{api} full=true status=0 navigation=0",
+                              result.stdout.decode())
+            for api in (27, 28, 29):
+                self.assertIn(f"M128_VISIBLE_INSETS API{api} margins=13/22/36/48",
                               result.stdout.decode())
 
     @staticmethod

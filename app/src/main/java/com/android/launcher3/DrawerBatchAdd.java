@@ -33,6 +33,7 @@ final class DrawerBatchAdd {
     private final Drawable originalUnchecked;
     private DrawerBatchEntry header;
     private DrawerBatchSelection selection;
+    private DrawerBatchCarry<AppInfo, CellLayout> carry;
     private long screen;
     private CellLayout page;
 
@@ -58,6 +59,8 @@ final class DrawerBatchAdd {
 
     private void open(boolean folder) {
         if (header == null || selection != null) return;
+        DrawerBatchCarry<AppInfo, CellLayout> previous = carry;
+        carry = null;  // One entry attempt; a rejected destination cannot revive it later.
         long target = home.drawerBatchScreen();
         CellLayout current = target >= 0 ? home.getWorkspace().getScreenWithId(target) : null;
         int capacity = current == null ? 0 : cells(current).size();
@@ -84,6 +87,9 @@ final class DrawerBatchAdd {
         selection = folder ? DrawerBatchSelection.folder(capacity, entryKeys.size())
                 : new DrawerBatchSelection(capacity);
         header.enter(capacity, folder);
+        if (previous != null && previous.restore(target, current, visible, entryKeys, selection)) {
+            header.showRemaining(selection.remaining(), selection.hasSelection());
+        }
         refreshRows();
     }
 
@@ -157,12 +163,22 @@ final class DrawerBatchAdd {
 
     boolean cancelFromUser() {
         if (!active()) return false;
+        long target = screen;
+        CellLayout current = page;
+        DrawerBatchCarry<AppInfo, CellLayout> previous = classicPlacement
+                ? DrawerBatchCarry.capture(target, current, selection, entryKeys) : null;
         header.cancelFromUser();
-        if (classicPlacement) closeDrawer.run();
+        if (classicPlacement) {
+            if (home.drawerBatchScreen() == target && home.getWorkspace().getScreenWithId(target) == current) {
+                carry = previous;
+            }
+            closeDrawer.run();
+        }
         return true;
     }
 
     void dismiss() {
+        carry = null;
         if (!active()) return;
         selection = null;
         screen = 0;

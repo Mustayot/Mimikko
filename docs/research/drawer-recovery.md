@@ -135,6 +135,30 @@ mode's check. The first cell was [36,84][288,387] versus L1 [8,84][274,397].
 The first open folder item was [255,603][445,823] versus L1 [249,608][443,828].
 Widget classes, geometry and pixels therefore remain open.
 
+[provisional, P4 selection handoff] In the donor
+[adapter](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/d.smali),
+`lh` changes presentation without clearing the ordered checked apps; `ajn` copies
+and consumes them for confirmation. The [presenter](../../archived/decoded/smali/def/ayf.smali)
+separately handles mode changes and confirmation. On Classic, an explicit
+Back out of either placement mode now carries marks to the next placement
+entry on the same bound page. It never places an app by itself, carries a
+folder name, relaunches an app, or saves a draft to disk. It admits the
+whole selection only when all previous app objects are still eligible with
+the same component/profile keys and fit the new capacity. Catalog updates,
+focus loss, page rebind, or a consumed submission retire the carry.
+Standalone stays clear-on-Back. The L1 observation above identifies a
+retained mark, not all routes, counters or invalidation rules.
+
+[verified, host] `python3 -B tests/analysis/run-drawer-batch-modes-probe.py`
+failed on the old Folder → Back → Add path and passed after this change.
+A two-profile fixture checks the surviving mark, remaining count, exact
+confirmed identity and consume-on-confirm. Controls cover whole-selection
+capacity, owner replacement and standalone Back. Updated Android/paired L1
+**NOT_RUN**: on the same qualified offline profile with an operator-entered
+ordinary Home, open Folder, check one app, press Back, reopen the drawer,
+open Add, inspect the mark/count, confirm once, then reopen Add and verify
+the mark has cleared. Do not infer this from the four Welcome checkpoints.
+
 [verified, host] The exact entry, toggle and owned cancel policies run with
 synthetic apps, vacancy, page and header doubles, including a same-component
 different-profile control. The original logical button placement is projected

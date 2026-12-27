@@ -6,6 +6,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Preserve eligible Classic drawer checks across a user-initiated return from a placement picker without placing anything until confirmation.
+
 - Preserve the current name draft when Back dismisses the keyboard during onboarding or in Personal info.
 
 - Recover the [Notebook list and read-only introduction](app/README.md#notebook-list-and-introduction) across Home and Planner. Original artwork and preset content stay in the isolated Classic build.

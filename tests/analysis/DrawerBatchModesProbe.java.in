@@ -102,6 +102,7 @@ $NATIVE
     }
     static final class Header {
         final Button action = new Button(), folder = new Button();
+        int lastRemaining; boolean canConfirm;
         final Runnable cancelSelection;
         boolean selecting, folderSelecting, visible = true, touchMode;
         String title = "";
@@ -112,7 +113,7 @@ $NATIVE
             folderSelecting = makeFolder;
         }
         void leave() { selecting = false; }
-        void showRemaining(int count, boolean ready) {}
+        void showRemaining(int count, boolean ready) { lastRemaining = count; canConfirm = ready; }
         boolean canReturnFocus() { return visible && !touchMode; }
         $CANCEL
     }
@@ -152,10 +153,12 @@ $NATIVE
 
     final Home home = new Home();
     boolean classicPlacement;
+    final Runnable closeDrawer = () -> {};
     final Map<String, AppInfo> visible = new LinkedHashMap<>();
     final Map<AppInfo, String> entryKeys = new IdentityHashMap<>();
     final Supplier<Map<String, AppInfo>> liveApps = () -> visible;
     final Header header = new Header(this::dismiss);
+    DrawerBatchCarry<AppInfo, CellLayout> carry;
     DrawerBatchSelection selection;
     long screen;
     CellLayout page;
@@ -356,6 +359,43 @@ $BATCH
         app.toggle(other);
         check(!app.active() && app.submissions == 4, "Same-ID replacement retires the original picker");
         app.home.workspace.rebound = null;
+
+        var route = new DrawerBatchModesProbe();
+        route.classicPlacement = true;
+        route.visible.put("a", personal);
+        route.visible.put("b", work);
+        route.open(true); route.toggle(work);
+        check(route.cancelFromUser() && route.submissions == 0, "Back does not place a folder");
+        route.open(false);
+        check(route.selection.ordered().equals(List.of("b")) && route.header.lastRemaining == 0
+                && route.header.canConfirm, "Folder Back to Add preserves exact work-profile mark and count");
+        route.confirm();
+        check(route.submissions == 1 && route.submittedEntries.equals(List.of("b"))
+                && route.submittedTitle == null, "Confirm consumes the carried selection once");
+        route.open(true);
+        check(!route.selection.hasSelection(), "Confirmed selection cannot reappear");
+        route.toggle(work); route.cancelFromUser(); route.dismiss(); route.open(true);
+        check(!route.selection.hasSelection(), "Asynchronous owner invalidation retires inactive carry");
+        route.toggle(work); route.cancelFromUser();
+        route.visible.put("b", new AppInfo(work.key())); route.open(false);
+        check(!route.selection.hasSelection(), "Same-key replacement does not inherit a check");
+        route.toggle(personal); route.cancelFromUser();
+        route.home.current = HomePages.COMPANION; route.open(false);
+        check(!route.selection.hasSelection(), "A different destination cannot inherit the mark");
+        route.toggle(personal); route.cancelFromUser();
+        route.home.workspace.rebound = new CellLayout();
+        route.home.workspace.rebound.parent = route.home.workspace;
+        route.home.mHomeCompanion.parent = route.home.workspace.rebound;
+        route.open(true);
+        check(route.active() && !route.selection.hasSelection(), "Same screen ID, new page cannot inherit");
+        route.dismiss(); route.home.current = 7;
+        route.open(true); route.toggle(personal); route.toggle(route.visible.get("b")); route.cancelFromUser();
+        route.open(false);
+        check(!route.selection.hasSelection(), "Overcapacity cannot silently preselect a prefix");
+        route.dismiss(); route.classicPlacement = false;
+        route.open(true); route.toggle(work); route.toggle(personal); route.cancelFromUser(); route.open(false);
+        check(!route.selection.hasSelection(), "Standalone Back still clears all checks");
+        System.out.println("Classic drawer: exact-owner mode handoff, consume and invalidation passed");
 
         layout(true, 40, 75);
         layout(false, 56, 104);

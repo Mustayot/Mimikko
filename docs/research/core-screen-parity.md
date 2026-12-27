@@ -658,6 +658,45 @@ target and the live top-owner guard. On a disposable Android target compare both
 swipe cancellation, drag interruption, large text, task reentry, draft
 retention and the two Back steps. Installed and paired 2.7.6: NOT_RUN.
 
+#### Carry the committed Settings skin into Help (M203 → P6 → M154/M156)
+
+[Verified, L3 static] [HelpActivity](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/HelpActivity.java),
+[HelpListActivity](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/HelpListActivity.java)
+and [QuestionActivity](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/QuestionActivity.java)
+use [BaseSkinActivity.aeq](../../reference/source/com/mimikko/mimikkoui/ui_toolkit_library/view/base/activities/BaseSkinActivity.java#L65-L106).
+The base chooses Default or applies the current local Custom bitmap before
+the screen's color hook. The original question body is transparent with
+skin-dependent text ([QuestionActivity.abY](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/QuestionActivity.java#L31-L53)).
+That inheritance does not restore the original Help catalog.
+
+[Provisional] Apply a private Custom theme in Settings, return to ordinary
+Home, and open Help from Overview or the Bottom panel. The native index and
+both existing offline topics now share the same committed photo, opacity,
+blur and accent used in the maintained Settings shell. Opening a topic,
+returning from a child Settings or Feedback window, and Back to the index
+do not change the theme record or reload a topic. A separately reopened Help
+window reads the saved theme again. Fresh Default keeps the unchanged
+plain shell, controls and Back. Labels still use the maintained high-contrast
+paint, not the donor's WebView CSS or an original pixel claim.
+
+Only the current attached, resumed and focused Help window can publish.
+Leaving or covering it synchronously withdraws the private drawable;
+retired decode results cannot paint. Once a window has displayed a private
+photo, it stays capture-protected until that window closes, including while
+Android replaces its previously submitted frame. A new Default window
+does not acquire protection. No expanded photo access, persisted grant,
+attachment read, automatic system action, Help web content or write.
+
+[Host only] With the same source-derived Settings theme/Help fixtures, the
+baseline failed the exact focused index receipt after a real synthetic
+local commit. The fixed branch tests that index, shared article, Settings
+return in either focus/resume order, independent Feedback, read-only
+reopen, Default change and retired worker. Scoped native Java compiles
+against Android API 35 and normal resources link with AAPT2. Neither the
+existing Welcome fixture nor the installed two-app folder fixture exercises
+this route. Installed capture, actual window/pixel/Back behavior, M155
+catalog and paired 2.7.6 are **NOT_RUN**.
+
 ### P6 trigger and M167 version
 
 [verified] Further L3 inspection against [the P6 base](https://github.com/Mustayot/Mimikko/commit/18979fe12d745b2a8c6d0bb7998f43da778b4994) distinguishes three surfaces. This supplements the earlier candidate snapshot. None of these joins proves the official default or actual pixels.

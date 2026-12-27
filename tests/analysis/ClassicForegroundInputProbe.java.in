@@ -176,6 +176,7 @@ class ClassicForegroundInputProbe {
                 "retired window confirmed trial");
         placementFollowThrough();
         lockedPlacementFollowThrough();
+        extraContactsKeepOriginalPair();
         managedHomePlacement();
         accessibleFace();
         System.out.println("foreground/Home gesture controls passed");
@@ -278,6 +279,151 @@ class ClassicForegroundInputProbe {
                 "placement move refused");
         check(surface.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_UP, 150, 2,
                 canceled ? MotionEvent.FLAG_CANCELED : 0)), "placement lift refused");
+    }
+
+    private static MotionEvent contacts(int action, int index, int flags, int[] ids, float... coordinates) {
+        return new MotionEvent(action, coordinates[0], ids.length, flags) {
+            @Override int getActionIndex() { return index; }
+            @Override int getPointerId(int which) { return ids[which]; }
+            @Override float getX(int which) { return coordinates[which]; }
+        };
+    }
+
+    private static final int[] pairIds = {4, 9}, tripleIds = {4, 20, 9};
+
+    private static void beginPair(Surface page, LegacyDirect donor) {
+        MotionEvent[] samples = {
+                new MotionEvent(MotionEvent.ACTION_DOWN, 120),
+                contacts(MotionEvent.ACTION_POINTER_DOWN, 1, 0, pairIds, 120, 240),
+                contacts(MotionEvent.ACTION_MOVE, 0, 0, pairIds, 120, 240),
+                contacts(MotionEvent.ACTION_MOVE, 0, 0, pairIds, 125, 255)
+        };
+        for (MotionEvent sample : samples) {
+            check(page.onTouchEvent(sample), "initial exact pair did not reach model placement");
+            donor.onTouchEvent(sample);
+        }
+    }
+
+    private static void extraContactsKeepOriginalPair() {
+        int[] fourIds = {4, 20, 9, 22};
+        for (boolean fourth : new boolean[]{false, true}) {
+            Surface page = open(true, true);
+            page.position = new Position(true);
+            page.target.frame = orderedAt(120, ClassicHitAreas.FLICK, "flick_test");
+            LegacyDirect donor = new LegacyDirect();
+            beginPair(page, donor);
+            ClassicGaze.View before = page.position.actual.frame();
+            float donorScale = donor.scale, donorX = donor.offsetX;
+            check(Math.abs(before.scaleX - donorScale) < 1e-5f && Math.abs(before.offsetX - donorX) < 1e-5f
+                    && before.scaleX > 1f && page.position.prefs.writes == 0, "initial donor placement mismatch");
+            MotionEvent[] crowded = fourth ? new MotionEvent[]{
+                    contacts(MotionEvent.ACTION_POINTER_DOWN, 1, 0, tripleIds, 125, 140, 255),
+                    contacts(MotionEvent.ACTION_POINTER_DOWN, 3, 0, fourIds, 125, 141, 256, 333),
+                    contacts(MotionEvent.ACTION_MOVE, 0, 0, fourIds, 160, 179, 289, 366),
+                    contacts(MotionEvent.ACTION_POINTER_UP, 3, 0, fourIds, 160, 179, 289, 366),
+                    contacts(MotionEvent.ACTION_POINTER_UP, 1, 0, tripleIds, 160, 179, 289),
+            } : new MotionEvent[]{
+                    contacts(MotionEvent.ACTION_POINTER_DOWN, 1, 0, tripleIds, 125, 140, 255),
+                    contacts(MotionEvent.ACTION_MOVE, 0, 0, tripleIds, 176, 179, 289),
+                    contacts(MotionEvent.ACTION_POINTER_UP, 1, 0, tripleIds, 176, 179, 289),
+            };
+            for (MotionEvent sample : crowded) {
+                donor.onTouchEvent(sample);
+                page.onTouchEvent(sample);
+                check(donor.scale == donorScale && donor.offsetX == donorX && donor.bQB.saves == 0,
+                        "donor moved or saved with extra contacts");
+                check(page.position.ownsStream() && page.position.actual.frame() == before
+                        && page.position.prefs.writes == 0 && page.playback.count == 0,
+                        "extra contact discarded the original pair preview or applied input; candidate scale="
+                                + page.position.actual.frame().scaleX + ", donor=" + donor.scale);
+            }
+            int[] survivingPair = fourth ? new int[]{9, 4} : pairIds;
+            float[] resumedSamples = fourth ? new float[]{270, 130} : new float[]{130, 270};
+            MotionEvent continuePair = contacts(MotionEvent.ACTION_MOVE, 0, 0, survivingPair, resumedSamples);
+            donor.onTouchEvent(continuePair);
+            page.onTouchEvent(continuePair);
+            ClassicGaze.View after = page.position.actual.frame();
+            check(after.scaleX > before.scaleX && Math.abs(after.scaleX - donor.scale) < 1e-5f
+                    && Math.abs(after.offsetX - donor.offsetX) < 1e-5f && page.position.prefs.writes == 0,
+                    "the same two pointers did not resume from their last authored samples");
+            MotionEvent lift = contacts(MotionEvent.ACTION_POINTER_UP, fourth ? 0 : 1,
+                    0, survivingPair, resumedSamples);
+            donor.onTouchEvent(lift);
+            page.onTouchEvent(lift);
+            check(donor.bQB.saves == 1 && page.position.prefs.writes == 1
+                    && page.position.actual.frame() == after && page.playback.count == 0,
+                    "only the genuine two-pointer lift saves, and it cannot react");
+            stroke(page, MotionEvent.ACTION_MOVE, 221);
+            stroke(page, MotionEvent.ACTION_UP, 221);
+            check(page.playback.count == 1 && page.playback.x == 120 && page.position.prefs.writes == 1,
+                    "valid surviving-pointer flick did not retain its original DOWN");
+        }
+
+        Surface liftOnly = open(true, false);
+        liftOnly.position = new Position(true);
+        LegacyDirect donor = new LegacyDirect();
+        beginPair(liftOnly, donor);
+        ClassicGaze.View held = liftOnly.position.actual.frame();
+        for (MotionEvent sample : new MotionEvent[]{
+                contacts(MotionEvent.ACTION_POINTER_DOWN, 1, 0, tripleIds, 125, 140, 255),
+                contacts(MotionEvent.ACTION_POINTER_UP, 1, 0, tripleIds, 125, 140, 255),
+                contacts(MotionEvent.ACTION_POINTER_UP, 1, 0, pairIds, 125, 255)
+        }) {
+            donor.onTouchEvent(sample);
+            check(liftOnly.onTouchEvent(sample), "owned no-MOVE lift not delivered");
+        }
+        check(liftOnly.position.actual.frame() == held && liftOnly.position.prefs.writes == 1
+                && donor.bQB.saves == 1 && liftOnly.playback.count == 0,
+                "leaving extra contact and then lifting without MOVE did not save only the previous pose");
+
+        Surface locked = lockedPage(true, true);
+        check(locked.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 300, 2)),
+                "locked direct pair refused");
+        locked.onTouchEvent(contacts(MotionEvent.ACTION_POINTER_DOWN, 1, 0, tripleIds, 300, 140, 385));
+        locked.onTouchEvent(contacts(MotionEvent.ACTION_POINTER_UP, 1, 0, tripleIds, 280, 140, 380));
+        locked.onTouchEvent(contacts(MotionEvent.ACTION_POINTER_UP, 1, 0, pairIds, 280, 380));
+        check(locked.position.prefs.writes == 0 && locked.playback.count == 0,
+                "extra contacts armed placement or action under the position lock");
+        stroke(locked, MotionEvent.ACTION_MOVE, 199);
+        check(locked.playback.count == 1 && locked.playback.x == 300
+                && locked.position.prefs.writes == 0 && locked.position.actual.frame().scaleX == 1f,
+                "waiting out extra contact lost the locked role's existing solo follow-through");
+
+        for (String interruption : new String[] {"palm", "pair-lift", "cancel", "foreign", "tool",
+                "cover", "recreated", "lock", "home"}) {
+            boolean direct = !interruption.equals("home");
+            Surface page = open(direct, true);
+            page.position = new Position(direct);
+            beginPair(page, new LegacyDirect());
+            page.onTouchEvent(contacts(MotionEvent.ACTION_POINTER_DOWN, 1, 0, tripleIds, 125, 140, 255));
+            MotionEvent trip = contacts(MotionEvent.ACTION_MOVE, 0, 0, tripleIds, 130, 145, 265);
+            switch (interruption) {
+                case "palm": trip = contacts(MotionEvent.ACTION_POINTER_UP, 1, MotionEvent.FLAG_CANCELED,
+                        tripleIds, 130, 145, 265); break;
+                case "pair-lift": trip = contacts(MotionEvent.ACTION_POINTER_UP, 0, 0,
+                        tripleIds, 130, 145, 265); break;
+                case "cancel": trip = contacts(MotionEvent.ACTION_CANCEL, 0, 0, tripleIds, 130, 145, 265); break;
+                case "foreign": trip = contacts(MotionEvent.ACTION_MOVE, 0, 0,
+                        new int[]{17, 20, 9}, 130, 145, 265); break;
+                case "tool": trip = new MotionEvent(MotionEvent.ACTION_MOVE, 130, 3) {
+                    @Override int getPointerId(int which) { return tripleIds[which]; }
+                    @Override int getToolType(int which) { return which == 1 ? 2 : MotionEvent.TOOL_TYPE_FINGER; }
+                }; break;
+                case "cover": page.playback.performer.active = false; break;
+                case "recreated": page.target.windowTag = new Object(); break;
+                case "lock": page.position.prefs.edit().putBoolean(CompanionDisplayControls.LOCK, true).apply(); break;
+                default: break;
+            }
+            int writes = page.position.prefs.writes;
+            page.onTouchEvent(trip);
+            page.playback.performer.active = true;
+            page.onTouchEvent(contacts(MotionEvent.ACTION_MOVE, 0, 0, pairIds, 140, 290));
+            page.onTouchEvent(contacts(MotionEvent.ACTION_POINTER_UP, 1, 0, pairIds, 140, 290));
+            check(!page.position.ownsStream() && page.position.actual.frame().scaleX == 1f
+                    && page.position.prefs.writes == writes && page.playback.count == 0,
+                    "a retired pair survived " + interruption);
+        }
+        System.out.println("M128 original pair survives extra contacts");
     }
 
     private static void lockedPlacementFollowThrough() {
@@ -523,6 +669,33 @@ class Surface extends AccessibleView {
     // ACCESSIBILITY_METHODS
 }
 
+class LegacyDirect {
+    static final String TAG = "donor-input";
+    static final class bgl { static void d(String tag, String msg) {} }
+    static final class Manager {
+        boolean bQt = true;
+        int saves;
+        boolean isLocked() { return false; }
+        void Zq() { saves++; }
+    }
+    final Manager bQB = new Manager();
+    final Detector aPt = new Detector(event -> {}, event -> {});
+    final TouchManager touch = new TouchManager();
+    float scale = 1f, offsetX;
+    void C(float x, float y) { touch.z(x, y); }
+    void A(float x, float y) { touch.A(x, y); }
+    void i(float x, float y, float x2, float y2) { touch.g(x, y, x2, y2); }
+    void h(float x, float y, float x2, float y2) {
+        touch.h(x, y, x2, y2);
+        // The probe stays inside the donor's scale/translation bounds.
+        scale *= touch.getScale();
+        offsetX *= touch.getScale();
+        offsetX += touch.YT() * 2f / 400f;
+    }
+    void Zw() {}
+    // EXACT_DONOR_VIEW_TOUCH
+}
+
 class ClassicHomePlayback {
     Object home;
     BooleanSupplier canTouch;
@@ -612,11 +785,16 @@ class MotionEvent {
 class SystemClock { static long uptimeMillis() { return 1; } }
 class Position {
     final SharedPreferences prefs = new SharedPreferences();
-    final ClassicPositionInput actual = ClassicPositionInput.foreground(prefs,
-            new ClassicGaze.View(1, 1, 0, 0), "test-role");
+    final ClassicPositionInput actual;
     int begins, samples;
     boolean available = true;
-    Position() { actual.start(); }
+    Position() { this(true); }
+    Position(boolean foreground) {
+        ClassicGaze.View original = new ClassicGaze.View(1, 1, 0, 0);
+        actual = foreground ? ClassicPositionInput.foreground(prefs, original, "test-role")
+                : ClassicPositionInput.home(prefs, original, "test-role");
+        actual.start();
+    }
     boolean available() { return available && actual.available(); }
     boolean ownsStream() { return actual.ownsStream(); }
     boolean moving() { return actual.moving(); }

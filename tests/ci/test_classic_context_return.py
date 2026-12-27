@@ -111,6 +111,8 @@ final class ClassicSurfaceContextProbe {
     final List<Scene> scenes = new ArrayList<>();
     boolean released, holdPresentation, attached=true, missingPose;
     boolean contextRetried;
+    Object faceAccessibilityOffer;
+    BooleanSupplier faceAccessibilityWindow;
     int width=128,height=256;
     SurfaceTexture texture=new SurfaceTexture(), nativeTexture=texture;
     Scene trackingScene;
@@ -121,6 +123,7 @@ final class ClassicSurfaceContextProbe {
     ViewPosition position;
     final ClassicHomePlayback playback=new ClassicHomePlayback();
     static class ViewPosition { void start(){} void stop(){} }
+    ClassicGaze.Drawn gazeHistory;
     final class ClassicHomePlayback { void stopActivities(){cueStops++;} }
     final class Graphics { static ClassicRenderLoop LOOP; }
     boolean isAttachedToWindow(){return attached;}
@@ -132,6 +135,7 @@ final class ClassicSurfaceContextProbe {
 
     final class Scene implements ClassicRenderLoop.Scene {
         final SurfaceTexture surface;
+        final ClassicGaze.Drawn gaze = gazeHistory;
         final ClassicGlWindow egl=new ClassicGlWindow();
         final List<String> motion=new ArrayList<>();
         Scene(SurfaceTexture surface,int width,int height){this.surface=surface;scenes.add(this);}
@@ -188,6 +192,8 @@ final class ClassicSurfaceContextProbe {
         check(opens==2 && target.lease().getAsBoolean() && !old.getAsBoolean()
                 && loop.inputWindow(target)!=null && windows.equals(Arrays.asList(true,false,true)),
                 "new context did not get a distinct live window");
+        check(scenes.get(0).gaze != null && scenes.get(1).gaze == scenes.get(0).gaze,
+                "same-presentation EGL recovery abandoned the displayed-look holder");
         check(scenes.get(1).motion.equals(Arrays.asList("lip:speech:1000","body:tap:1000")),
                 "same owned action lost original body or lip start");
         next(EGL11.EGL_CONTEXT_LOST);
@@ -230,6 +236,20 @@ final class ClassicSurfaceContextProbe {
         check(target!=retired && target.lease().getAsBoolean() && errors==0 && opens==2
                 && windows.equals(Arrays.asList(true,false,true)),
                 "failed lease's callback affected a newly attached owner");
+        check(scenes.get(1).gaze != null && scenes.get(1).gaze != scenes.get(0).gaze,
+                "the synchronized replacement acquired an earlier presentation's gaze");
+    }
+
+    void pauseDoesNotCarryTheGazeIntoANewPresentation() {
+        start(ignored -> {});
+        ClassicGaze.Drawn before = gazeHistory;
+        pause();
+        check(before != null && gazeHistory == null && target == null,
+                "actual pause kept a stale displayed-look holder or presentation");
+        deliver(gl);
+        start(ignored -> {});
+        check(gazeHistory != null && gazeHistory != before && trackingScene.gaze == gazeHistory,
+                "newly resumed view borrowed a paused role's displayed look");
     }
 
     void proveReplacementPose(int end) {
@@ -321,6 +341,7 @@ final class ClassicSurfaceContextProbe {
         new ClassicSurfaceContextProbe().refusal(EGL11.EGL_CONTEXT_LOST,true,false);
         new ClassicSurfaceContextProbe().replayDoesNotReachRetiredSurface();
         new ClassicSurfaceContextProbe().reentrantAttachmentSurvives();
+        new ClassicSurfaceContextProbe().pauseDoesNotCarryTheGazeIntoANewPresentation();
         System.out.println("M128/Home EGL context return: "+checks+" controls");
     }
 }
@@ -348,7 +369,8 @@ class ClassicContextReturnTest(unittest.TestCase):
         base = (SRC / "ClassicSurface.java").read_text()
         performer = (SRC / "ClassicPerformer.java").read_text()
         signatures = ("private void open()", "private void open(boolean replacement)", "public void resume(", "public void body(",
-                      "public void lip(", "private boolean recoverContext(", "private boolean ownsFailedScene(")
+                      "public void lip(", "private boolean recoverContext(", "private boolean ownsFailedScene(",
+                      "private void stop()", "public void pause()")
         adapter = "\n".join(block(base, signature) for signature in signatures if signature in base)
         callbacks = "\n".join(block(performer, signature) for signature in
                               ("static final class Speech", "private void windowChanged(",

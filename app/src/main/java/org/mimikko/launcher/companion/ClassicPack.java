@@ -22,8 +22,9 @@ final class ClassicPack {
     final ClassicVoiceProfile profile;
     final ClassicGaze.View foregroundResetView;
     private final ClassicVerifiedFiles files;
-    // Only a live, admitted client can observe/update this elapsed clock through its performer.
-    private final ClassicActionTiming.NightHistory night = new ClassicActionTiming.NightHistory();
+    // L3 keeps this observation on its one live controller, including after a wardrobe reload.
+    // Only an admitted L3 client can observe or update it; never retain a pack or surface here.
+    private static final ClassicActionTiming.NightHistory night = new ClassicActionTiming.NightHistory();
 
     // Verified immutable inputs only. Budget every JSON document before native or GL decoding.
     ClassicPack(ClassicVerifiedFiles approved, String skin, String color, String language, int level,

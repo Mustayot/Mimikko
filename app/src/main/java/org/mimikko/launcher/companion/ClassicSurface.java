@@ -90,6 +90,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private final ClassicMotionState motion = new ClassicMotionState();
     private ClassicGesture stroke;
     private ClassicGesture.Hit singleTap;
+    // Only visible during the detector's synchronous processing of this direct-page lift.
+    private ClassicGesture.Hit directTapSample;
     private ClassicGesture.Hit faceAccessibilityOffer;
     private BooleanSupplier faceAccessibilityWindow;
     private long tapDownTime;
@@ -140,6 +142,11 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
                 singleTap = null;
                 doubleTap = true;
                 return true;
+            }
+
+            @Override public boolean onSingleTapUp(MotionEvent event) {
+                offerDirectTap(event);
+                return false;
             }
 
             @Override public boolean onSingleTapConfirmed(MotionEvent event) {
@@ -196,6 +203,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     private boolean acceptsInputReaction() {
         return playback == null ? rehearsalCanTrack() : playback.touchable();
+    }
+
+    private void offerDirectTap(MotionEvent event) {
+        if (directTapSample != null && event.getDownTime() == tapDownTime) singleTap = directTapSample;
     }
 
     private boolean confirmTap(MotionEvent event) {
@@ -368,6 +379,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         removeCallbacks(hold);
         if (stroke != null) stroke.cancel();
         stroke = null;
+        directTapSample = null;
         singleTap = null;
         doubleTap = false;
         long now = SystemClock.uptimeMillis();
@@ -504,7 +516,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
                 if (flick != null) dispatch(flick);
             }
         } else if (action == MotionEvent.ACTION_UP) {
-            ClassicGesture.Hit hit = stroke.up(target);
+            boolean directPage = playback != null && playback.isForegroundPage();
+            ClassicGesture.Hit hit = stroke.up(target, directPage);
             stroke = null;
             clearLook();
             removeCallbacks(hold);
@@ -513,8 +526,19 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
                 dispatch(hit);
                 return true;
             }
-            singleTap = doubleTap ? null : hit;
             tapDownTime = event.getDownTime();
+            if (directPage) {
+                // A drag or hold may have a valid coordinate but no native single-tap UP.
+                // Do not leave a pending ticket that would also suppress accessibility.
+                directTapSample = doubleTap ? null : hit;
+                try {
+                    taps.onTouchEvent(event);
+                } finally {
+                    directTapSample = null;
+                }
+                return true;
+            }
+            singleTap = doubleTap ? null : hit;
         } else {
             cancelGesture();
             return true;

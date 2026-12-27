@@ -68,6 +68,57 @@ class ClassicForegroundInputProbe {
         check(home.playback.count == 0, "intercepted Home stream played");
         stroke(home, 0, 300); stroke(home, 2, 170); stroke(home, 1, 170);
         check(home.playback.count == 1, "uninterrupted Home flick missing");
+        // Android 9 GestureDetector truncates a MOVE delta before squaring it.
+        // 8.75 px can still confirm at 8 px slop; the donor tests the last MOVE,
+        // not the UP coordinate or an independent floating-point distance check.
+        Surface precise = open(true, true);
+        stroke(precise, MotionEvent.ACTION_DOWN, 200);
+        stroke(precise, MotionEvent.ACTION_MOVE, 208.75f);
+        stroke(precise, MotionEvent.ACTION_UP, 250);
+        check(precise.playback.count == 0, "native confirmation was bypassed");
+        check(precise.confirmed(new MotionEvent(MotionEvent.ACTION_DOWN, 200))
+                && precise.playback.count == 1 && precise.playback.x == 208.75f,
+                "native-confirmed foreground tap lost its last fractional MOVE");
+        check(!precise.confirmed(new MotionEvent(MotionEvent.ACTION_DOWN, 200)),
+                "tap confirmation replayed the foreground reaction");
+
+        Surface deferred = open(true, true);
+        deferred.taps.confirmsOnLift = true;
+        stroke(deferred, MotionEvent.ACTION_DOWN, 200);
+        stroke(deferred, MotionEvent.ACTION_MOVE, 208.75f);
+        stroke(deferred, MotionEvent.ACTION_UP, 250);
+        check(deferred.playback.count == 1 && deferred.playback.x == 208.75f
+                && deferred.singleTap == null,
+                "deferred native confirmation in the lift callback lost or retained the tap");
+
+        Surface drag = open(true, true);
+        drag.target.frame = faceAt(240);
+        drag.taps.reportsSingleTapUp = false;
+        stroke(drag, MotionEvent.ACTION_DOWN, 200);
+        stroke(drag, MotionEvent.ACTION_MOVE, 240);
+        stroke(drag, MotionEvent.ACTION_UP, 250);
+        check(drag.singleTap == null && !drag.confirmed(new MotionEvent(MotionEvent.ACTION_DOWN, 200)),
+                "native-rejected scroll left a pending tap");
+        AccessibilityNodeInfo afterDrag = new AccessibilityNodeInfo();
+        drag.onInitializeAccessibilityNodeInfo(afterDrag);
+        check(afterDrag.action == R.id.classic_foreground_face_action,
+                "native-rejected scroll hid the face accessibility action");
+
+        Surface preciseHome = open(false, true);
+        stroke(preciseHome, MotionEvent.ACTION_DOWN, 200);
+        stroke(preciseHome, MotionEvent.ACTION_MOVE, 208.75f);
+        stroke(preciseHome, MotionEvent.ACTION_UP, 250);
+        check(!preciseHome.confirmed(new MotionEvent(MotionEvent.ACTION_DOWN, 200))
+                && preciseHome.playback.count == 0, "foreground policy leaked to Launcher Home");
+
+        Surface unconfirmed = open(true, true);
+        stroke(unconfirmed, MotionEvent.ACTION_DOWN, 200);
+        stroke(unconfirmed, MotionEvent.ACTION_MOVE, 208.75f);
+        stroke(unconfirmed, MotionEvent.ACTION_UP, 250);
+        unconfirmed.target.windowTag = new Object();
+        check(!unconfirmed.confirmed(new MotionEvent(MotionEvent.ACTION_DOWN, 200))
+                && unconfirmed.playback.count == 0, "retired foreground confirmed a queued tap");
+
         Surface palm = open(true, true);
         stroke(palm, MotionEvent.ACTION_DOWN, 220);
         check(palm.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 220, 1, MotionEvent.FLAG_CANCELED))
@@ -241,7 +292,7 @@ class ClassicForegroundInputProbe {
 class Surface extends AccessibleView {
     // The Android listener calls this same method after the detector's confirmation.
     boolean confirmed(MotionEvent event) { return confirmTap(event); }
-    final Detector taps = new Detector();
+    final Detector taps = new Detector(this::offerDirectTap, this::confirmed);
     ClassicPerformer.Presentation target = new ClassicPerformer.Presentation();
     final int slop = 8, width = 400, height = 400;
     final Runnable hold = () -> {};
@@ -260,7 +311,7 @@ class Surface extends AccessibleView {
     int pointer;
     long strokeDownTime, tapDownTime;
     ClassicGesture stroke;
-    ClassicGesture.Hit singleTap;
+    ClassicGesture.Hit singleTap, directTapSample;
     void removeCallbacks(Runnable run) { holdPosted = false; }
     void postDelayed(Runnable run, long delay) { holdPosted = true; }
     void trackStroke() {}
@@ -318,9 +369,21 @@ class ClassicPerformer {
 }
 class ViewConfiguration { static int getLongPressTimeout() { return 500; } }
 class Detector {
-    boolean longPress;
+    boolean longPress, reportsSingleTapUp = true, confirmsOnLift;
+    final java.util.function.Consumer<MotionEvent> singleTapUp, confirmation;
+    Detector(java.util.function.Consumer<MotionEvent> singleTapUp,
+            java.util.function.Consumer<MotionEvent> confirmation) {
+        this.singleTapUp = singleTapUp;
+        this.confirmation = confirmation;
+    }
     void setIsLongpressEnabled(boolean enabled) { longPress = enabled; }
-    boolean onTouchEvent(MotionEvent event) { return false; }
+    boolean onTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_UP && reportsSingleTapUp) {
+            singleTapUp.accept(event);
+            if (confirmsOnLift) confirmation.accept(event);
+        }
+        return false;
+    }
 }
 class MotionEvent {
     static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3, ACTION_POINTER_DOWN=5,

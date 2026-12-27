@@ -869,9 +869,11 @@ final class ClassicForegroundPageProbe {
         replacement.open(true);
         replacement.present();
         ClassicHomePlayback different = ClassicHomePlayback.last;
+        check(different != fresh && different.timing != fresh.timing && different.nightIdle(46_000) == null,
+                "different binding reused the old renderer or skipped its own proof");
         different.presented.accept(() -> true);
-        check("sleeping".equals(different.nightIdle(46_000)),
-                "a different qualified pack inherited nighttime state");
+        check("sleep_idle".equals(different.nightIdle(46_000)),
+                "the newly presented pack reset the running controller's nighttime state");
         replacement.done();
     }
 

@@ -287,17 +287,18 @@ rather than restarting sleeping. A nighttime tap redirected to awake
 updates the observation before looking up an order, even if the role has
 no matching order. Daytime idle clears it.
 
-The admitted Home and M128 renderers now consult the same observation for
-the same exact, in-memory L3 package. The
-[qualified adapter](../../experiments/classic-runtime/android/org/mimikko/launcher/companion/ClassicGles.java)
-builds their two independent surfaces with that one package. The
-[Home/Assistant performer](../../app/src/main/java/org/mimikko/launcher/companion/ClassicPerformer.java)
-still checks the current, presented view before it can update the clock.
-Opening a child, returning to Home or explicitly reopening M128 can retire
-the old renderer without replaying sleeping for the same original package.
-A wake on either admitted surface starts the 20-second window for both.
-A replacement package, a non-L3 fixture, or a new process starts separately.
-This is a narrower scope than the historical service across all its clients.
+The admitted Home and M128 renderers consult the one process-local L3
+controller observation. The donor dispatches [appearance/color reloads
+through the same controller](../../archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali#L1968);
+neither reload branch rewrites the observation. The maintained selection
+still uses independent qualified packs, but a successful wardrobe or
+voice-profile reload within the live local controller no longer restarts
+the 20-second sleep interval. This includes returning to the previously
+selected look. The donor evidence covers reload within the same service
+instance only; it does not establish behavior when Android destroys and
+recreates that service within the same process. This port's observation
+lives for the app process. New processes and non-L3 fixtures start
+separately; no value is persisted or restored from a historical account.
 
 The shared state contains only elapsed timing. It retains no media, frames,
 pose, scheduled work or window references. The existing held-frame,
@@ -310,10 +311,13 @@ The [M128 foreground probe](../../tests/ci/test_classic_foreground_page.py)
 runs the exact owner, and requires a fresh frame on child return and on a
 new M128 offer. The [scheduler probe](../../tests/ci/test_classic_home_return_order.py)
 runs the actual hit, action selection and session with a manual clock: Home
-→ M128 → Home across wake and the 19,999/20,000 ms boundary, stale callbacks,
-muted touch speech with body/lip intact, a different or non-L3 package,
-and a daytime reset. Original motion/audio, installed Android paging and
-paired 2.7.6 are **NOT_RUN**.
+→ M128 → Home across wake and the 19,999/20,000 ms boundary, then a
+different admitted pack and a return to the old look. It also verifies
+a held day-time replacement cannot clear the live history, a non-L3
+fixture's wake remains isolated, stale callbacks cannot overwrite the
+observation, muted touch speech keeps the body/lip commands, and a live
+daytime idle clears the observation. Original motion/audio, installed
+Android paging and paired 2.7.6 are **NOT_RUN**.
 
 ## Verification and limits
 
@@ -340,6 +344,25 @@ The [foreground input probe](../../tests/ci/test_classic_foreground_input.py) dr
 production sample and dispatch methods with synthetic Android events, drawn hit results and a
 recording action sink. It checks the detector configuration, not Android's recognition timing.
 No actual character, emitted sound, EGL frame or official 2.7.6 result was measured.
+
+### Use Android's own tap threshold on the direct page
+
+The donor's confirmation reads the last ordinary touch position; it does
+not apply another distance threshold. For example, Android 9's
+[GestureDetector](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-9.0.0_r1/core/java/android/view/GestureDetector.java#609)
+truncates each displacement before testing squared distance. A motion of
+8.75 pixels with an 8-pixel slop can still be confirmed. A second test using
+floating-point distance suppressed that valid tap on the maintained page.
+
+The qualified M128 page now retains that last sample when Android reports a
+single-tap lift, and submits no action until Android confirms. A rejected
+drag or hold leaves no pending tap to hide the accessibility action. A consumed
+flick, cancellation, a disabled touch or a retired window cannot enter via
+confirmation. Home's Workspace filter and the separately reviewed playback
+probe retain their existing gesture criteria. The [production-method host
+replay](../../tests/ci/test_classic_foreground_input.py) passed on synthetic
+Android events; recognition and visible/audible response on an installed
+role, and paired 2.7.6 comparison, are **NOT_RUN**.
 
 ## Activate the existing face reaction without a touch coordinate
 

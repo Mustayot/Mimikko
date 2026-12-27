@@ -224,7 +224,7 @@ final class ClassicHomeReturnOrderProbe {
         // CLASSIC_PACK_TIMING
     }
 
-    private static void nighttimeAcrossTheSameExactPack() {
+    private static void nighttimeAcrossLiveBindings() {
         LocalTime late = LocalTime.of(23, 30);
         List<ClassicActionTiming.Band> bands = Collections.emptyList();
         Pack pack = new Pack();
@@ -246,6 +246,13 @@ final class ClassicHomeReturnOrderProbe {
         require(!assistant.performer.hit(retiredHit), "retired M128 view mutated shared history");
         retiredTimer.run();
 
+        NightPage held = new NightPage(new Pack().actionTiming(bands, true), LocalTime.of(6, 0), 46_000, true);
+        held.session.resume(); // No presented role; this would clear the history if allowed through.
+        held.clock.advance();
+        require(!held.performer.request("tap_face") && held.body.isEmpty(),
+                "unpresented wardrobe trial touched the controller");
+        held.retire();
+
         NightPage homeBeforeBoundary = new NightPage(pack.actionTiming(bands, true), late, 49_999, true);
         homeBeforeBoundary.show();
         require(homeBeforeBoundary.body.equals(Collections.singletonList("sleeping")),
@@ -261,24 +268,42 @@ final class ClassicHomeReturnOrderProbe {
         unqualified.show();
         require(unqualified.body.equals(Collections.singletonList("sleeping")),
                 "non-L3 fixture reused the exact original pack clock");
+        unqualified.clock.now = 56_000;
+        require(unqualified.tapFace(), "isolated fixture wake was not exercised");
         unqualified.retire();
-        NightPage replaced = new NightPage(new Pack().actionTiming(bands, true), late, 55_000, true);
+
+        NightPage replaced = new NightPage(new Pack().actionTiming(bands, true), late, 56_001, true);
         replaced.show();
-        require(replaced.body.equals(Collections.singletonList("sleeping")), "another pack inherited the clock");
+        require(replaced.body.equals(Collections.singletonList("sleep_idle")),
+                "live appearance reload restarted sleeping or reused the fixture wake");
+        replaced.clock.now = 60_000;
+        require(replaced.tapFace(), "replacement could not update the live controller");
         replaced.retire();
-        NightPage day = new NightPage(pack.actionTiming(bands, true), LocalTime.of(6, 0), 56_000, true);
+
+        NightPage previousLook = new NightPage(pack.actionTiming(bands, true), late, 79_999, true);
+        previousLook.show();
+        require(previousLook.body.equals(Collections.singletonList("sleeping")),
+                "the restored look did not honor the new look's wake");
+        previousLook.retire();
+        NightPage laterLook = new NightPage(new Pack().actionTiming(bands, true), late, 80_000, true);
+        laterLook.show();
+        require(laterLook.body.equals(Collections.singletonList("sleep_idle")),
+                "replacement moved the exact latest wake deadline");
+        laterLook.retire();
+
+        NightPage day = new NightPage(pack.actionTiming(bands, true), LocalTime.of(6, 0), 82_000, true);
         day.show();
         require(day.body.equals(Collections.singletonList("idle")), "daytime reset did not select ordinary idle");
         day.retire();
-        NightPage later = new NightPage(pack.actionTiming(bands, true), late, 80_000, true);
+        NightPage later = new NightPage(new Pack().actionTiming(bands, true), late, 120_000, true);
         later.show();
-        require(later.body.equals(Collections.singletonList("sleeping")), "daytime did not clear the same pack clock");
+        require(later.body.equals(Collections.singletonList("sleeping")), "daytime did not clear the shared controller");
         later.retire();
     }
 
     public static void main(String[] args) {
         nighttimeWakeAndReturn();
-        nighttimeAcrossTheSameExactPack();
+        nighttimeAcrossLiveBindings();
         ClassicHomeReturnOrderProbe returning = new ClassicHomeReturnOrderProbe(true, "morning_resume");
         returning.show();
         returning.clock.advance(); // Idle can be dequeued before the first actual texture update.

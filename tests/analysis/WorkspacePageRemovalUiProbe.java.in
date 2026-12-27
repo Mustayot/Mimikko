@@ -22,6 +22,8 @@ public final class WorkspacePageRemovalUiProbe {
         launcher.uiResult = null;
         launcher.workspace.overview = true;
         launcher.workspace.switching = false;
+        launcher.workspace.paging = false;
+        launcher.workspace.reordering = false;
         launcher.workspace.current = launcher.workspace.page;
         launcher.workspace.page.parent = launcher.workspace;
         Handler.queue = null;
@@ -36,6 +38,8 @@ public final class WorkspacePageRemovalUiProbe {
         LauncherModel.sBgDataModel.workspaceScreens.addAll(Arrays.asList(0L, 2L, 3L));
         launcher.screen = 2;
         launcher.selectedByStore = -1;
+        launcher.workspace.revealTravel = false;
+        launcher.workspace.revealOwner = null;
         launcher.mCompanionBindOwner = null;
         launcher.authorizedTopology = null;
         launcher.storeResult = new WorkspacePageRemovalStore.Outcome(3, Collections.singletonList(701));
@@ -79,6 +83,34 @@ public final class WorkspacePageRemovalUiProbe {
         Handler.drain();
         require(home.events.equals(Arrays.asList("store","reveal","widget701"))
                 && !WorkspacePageRemoval.pending(), "new visit did not publish normally");
+    }
+
+    private static void checkNeighborTravel(Launcher home, WorkspacePageRemoval action) {
+        for (String interruption : Arrays.asList("none", "disabled", "focus", "visit", "paging", "reorder")) {
+            reset(home);
+            ValueAnimator.enabled = true;
+            action.request(2);
+            Handler.drain();
+            ObjectAnimator.last.end();
+            if (interruption.equals("disabled")) ValueAnimator.enabled = false;
+            if (interruption.equals("focus")) home.focused = false;
+            if (interruption.equals("visit")) action.cancel();
+            if (interruption.equals("paging")) home.workspace.paging = true;
+            if (interruption.equals("reorder")) home.workspace.reordering = true;
+            Handler.drain();
+            require(home.workspace.revealTravel == interruption.equals("none"),
+                    "neighbor travel must belong to the completed, unchanged Overview visit: " + interruption);
+            require(home.events.equals(Arrays.asList("store","reveal","widget701"))
+                    && !WorkspacePageRemoval.pending(), "exact durable outcome still publishes once");
+            if (interruption.equals("none")) {
+                require(home.workspace.revealOwner.getAsBoolean(), "posted reveal lost its own active visit");
+                home.focused = false;
+                require(!home.workspace.revealOwner.getAsBoolean(), "posted reveal ignored focus loss");
+                home.focused = true;
+                action.cancel();
+                require(!home.workspace.revealOwner.getAsBoolean(), "posted reveal inherited a later visit");
+            }
+        }
     }
 
     private static void checkRetainedWorkspace(Launcher home, WorkspacePageRemoval action) {
@@ -332,6 +364,7 @@ public final class WorkspacePageRemovalUiProbe {
         Handler.drain();
         require(ObjectAnimator.last == null && home.events.equals(Arrays.asList("store"))
                 && !WorkspacePageRemoval.pending(), "failed atomic removal started fade");
+        checkNeighborTravel(home, action);
         checkQueuedPrune(home, action);
         checkRetainedWorkspace(home, action);
         checkFallback(home, action, false);

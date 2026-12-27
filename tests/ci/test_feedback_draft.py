@@ -45,10 +45,40 @@ class FeedbackDraftRoute(unittest.TestCase):
         self.assertIn("PhotoActivity.decode(input)", source)
         self.assertIn("FeedbackDraft.allowance(source, start, end,", source)
         self.assertIn("FeedbackDraft.LIMIT - text.length()", source)
-        saved = method(source, "@Override protected void onSaveInstanceState(Bundle out)")
+        self.assertNotIn("protected void onSaveInstanceState", source)
+        self.assertIn("shell.setSaveFromParentEnabled(false)", source)
+        self.assertIn("text.setSaveEnabled(false)", source)
+        checkpoint = method(source, "private void checkpointDraft()")
         for attachment_state in ("Uri", "pendingPhotos", "pickRequest", "pickCapacity"):
-            self.assertNotIn(attachment_state, saved)
+            self.assertNotIn(attachment_state, checkpoint)
         self.assertIn("resumed = false;\n        releaseEditorGesture();\n        stopRead();", method(source, "@Override protected void onPause()"))
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_background_stop_and_fresh_private_draft(self):
+        activity = (JAVA / "FeedbackDraftActivity.java").read_text(encoding="utf-8")
+        self.assertIn("@Override protected void onStop()", activity,
+                      "M207 has no lifecycle checkpoint before a fresh private draft is opened")
+        create = method(activity, "@Override protected void onCreate(Bundle saved)")
+        self.assertNotIn("saved.get", create)
+        self.assertIn("initial = opened.draft()", create)
+        self.assertNotIn("protected void onSaveInstanceState", activity)
+        signatures = (
+            "@Override protected void onStop()",
+            "@Override protected void onResume()",
+            "private void checkpointDraft()",
+            "private void finishDraft(boolean discard)",
+            "private void reportDraftError(FeedbackDraftStore.Result result)",
+        )
+        code = (ROOT / "tests/analysis/FeedbackDraftRecoveryProbe.java.in").read_text(encoding="utf-8")
+        for name in ("FeedbackDraft", "FeedbackDraftStore"):
+            source = (JAVA / f"{name}.java").read_text(encoding="utf-8")
+            declaration = source.index(f"final class {name}")
+            code = code.replace("$" + name.upper() + "$", "static " + source[declaration:])
+        code = code.replace("$ROUTES", "\n".join(method(activity, s) for s in signatures))
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "FeedbackDraftRecoveryProbe.java"
+            path.write_text(code, encoding="utf-8")
+            subprocess.run(["java", str(path)], check=True, timeout=30)
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_actual_selected_source_and_lifecycle_boundaries(self):

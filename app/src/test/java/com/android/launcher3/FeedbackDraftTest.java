@@ -18,22 +18,24 @@ public final class FeedbackDraftTest {
                 new Class<?>[]{SharedPreferences.class}, (prefs, method, args) -> {
                     if (method.getName().equals("getAll")) return new HashMap<>(memory);
                     if (!method.getName().equals("edit")) throw new AssertionError(method);
-                    String[] data = new String[1];
+                    Map<String, Object> changes = new HashMap<>();
                     return Proxy.newProxyInstance(getClass().getClassLoader(),
                             new Class<?>[]{SharedPreferences.Editor.class}, (ed, op, values) -> {
                                 switch (op.getName()) {
                                     case "putString":
+                                    case "putLong":
                                     case "remove":
-                                        assertEquals(FeedbackDraftStore.KEY, values[0]);
-                                        data[0] = values.length == 1 ? null : (String) values[1];
+                                        changes.put((String) values[0], values.length == 1 ? null : values[1]);
                                         return ed;
                                     case "commit":
                                         writes++;
-                                        if (data[0] == null) memory.remove(FeedbackDraftStore.KEY);
-                                        else memory.put(FeedbackDraftStore.KEY, data[0]);
+                                        changes.forEach((key, value) -> {
+                                            if (value == null) memory.remove(key);
+                                            else memory.put(key, value);
+                                        });
                                         if (failures > 0) { failures--; return false; }
+                                        disk.clear();
                                         disk.putAll(memory);
-                                        if (data[0] == null) disk.remove(FeedbackDraftStore.KEY);
                                         return true;
                                     default: throw new AssertionError(op);
                                 }
@@ -67,40 +69,60 @@ public final class FeedbackDraftTest {
 
     @Test public void freshReadNeverWritesAndOnlyLocalDraftSurvivesColdReopen() {
         SharedPreferences prefs = prefs();
-        assertNull(FeedbackDraftStore.read(prefs));
+        FeedbackDraftStore.Visit opened = FeedbackDraftStore.read(prefs);
+        assertNull(memory.get(FeedbackDraftStore.KEY));
         assertEquals(FeedbackDraftStore.Result.UNCHANGED, FeedbackDraftStore.commit(
-                prefs, null, FeedbackDraft.from(null)));
+                prefs, opened, FeedbackDraft.from(null)));
         assertEquals(0, writes);
         FeedbackDraft local = new FeedbackDraft(1, 7, "fixture");
-        assertEquals(FeedbackDraftStore.Result.SAVED, FeedbackDraftStore.commit(prefs, null, local));
+        assertEquals(FeedbackDraftStore.Result.SAVED, FeedbackDraftStore.commit(prefs, opened, local));
         memory.clear();
         memory.putAll(disk);
-        assertEquals(local.encode(), FeedbackDraftStore.read(prefs()));
+        assertEquals(local.encode(), FeedbackDraftStore.read(prefs()).draft().encode());
         assertEquals(1, writes);
     }
 
     @Test public void discardAndStaleOwnerKeepExactOwnership() {
         SharedPreferences prefs = prefs();
+        FeedbackDraftStore.Visit stale = FeedbackDraftStore.read(prefs);
+        FeedbackDraftStore.Visit opened = FeedbackDraftStore.read(prefs);
         FeedbackDraft local = new FeedbackDraft(1, 7, "fixture");
-        assertEquals(FeedbackDraftStore.Result.SAVED, FeedbackDraftStore.commit(prefs, null, local));
-        assertEquals(FeedbackDraftStore.Result.STALE, FeedbackDraftStore.commit(prefs, null, null));
-        assertEquals(FeedbackDraftStore.Result.STALE, FeedbackDraftStore.commit(prefs, null, FeedbackDraft.from(null)));
+        assertEquals(FeedbackDraftStore.Result.SAVED, FeedbackDraftStore.commit(prefs, opened, local));
+        assertEquals(FeedbackDraftStore.Result.STALE, FeedbackDraftStore.commit(prefs, stale, null));
+        assertEquals(FeedbackDraftStore.Result.STALE, FeedbackDraftStore.commit(
+                prefs, stale, FeedbackDraft.from(null)));
         assertEquals(local.encode(), disk.get(FeedbackDraftStore.KEY));
         assertEquals(1, writes);
-        assertEquals(FeedbackDraftStore.Result.SAVED, FeedbackDraftStore.commit(prefs, local.encode(), null));
-        assertTrue(disk.isEmpty());
+        assertEquals(FeedbackDraftStore.Result.SAVED, FeedbackDraftStore.commit(prefs, opened, null));
+        assertFalse(disk.containsKey(FeedbackDraftStore.KEY));
+        assertEquals(FeedbackDraftStore.Result.STALE, FeedbackDraftStore.commit(prefs, stale, local));
+    }
+
+    @Test public void sameTextAfterAnInterveningChangeDoesNotReauthorizeAnOldOwner() {
+        SharedPreferences prefs = prefs();
+        FeedbackDraftStore.Visit writer = FeedbackDraftStore.read(prefs);
+        FeedbackDraft original = new FeedbackDraft(0, -1, "original");
+        assertEquals(FeedbackDraftStore.Result.SAVED, FeedbackDraftStore.commit(prefs, writer, original));
+        FeedbackDraftStore.Visit retired = FeedbackDraftStore.read(prefs);
+        assertEquals(FeedbackDraftStore.Result.SAVED, FeedbackDraftStore.commit(
+                prefs, writer, new FeedbackDraft(0, -1, "changed")));
+        assertEquals(FeedbackDraftStore.Result.SAVED, FeedbackDraftStore.commit(prefs, writer, original));
+        assertEquals(FeedbackDraftStore.Result.STALE, FeedbackDraftStore.commit(prefs, retired, null));
+        assertEquals("original", FeedbackDraftStore.read(prefs).draft().text);
+        assertEquals(3, writes);
     }
 
     @Test public void failedSaveRollsBackWithoutReportingSuccess() {
         SharedPreferences prefs = prefs();
+        FeedbackDraftStore.Visit opened = FeedbackDraftStore.read(prefs);
         FeedbackDraft local = new FeedbackDraft(1, 7, "fixture");
         failures = 1;
-        assertEquals(FeedbackDraftStore.Result.FAILED, FeedbackDraftStore.commit(prefs, null, local));
-        assertNull(FeedbackDraftStore.read(prefs));
+        assertEquals(FeedbackDraftStore.Result.FAILED, FeedbackDraftStore.commit(prefs, opened, local));
+        assertTrue(memory.isEmpty());
         assertTrue(disk.isEmpty());
         failures = 2;
-        assertEquals(FeedbackDraftStore.Result.UNCERTAIN, FeedbackDraftStore.commit(prefs, null, local));
-        assertNull(FeedbackDraftStore.read(prefs));
+        assertEquals(FeedbackDraftStore.Result.UNCERTAIN, FeedbackDraftStore.commit(prefs, opened, local));
+        assertTrue(memory.isEmpty());
         assertTrue(disk.isEmpty());
     }
 }

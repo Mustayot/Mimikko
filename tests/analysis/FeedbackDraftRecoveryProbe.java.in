@@ -1,0 +1,182 @@
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+
+class FeedbackDraftRecoveryProbe {
+    public static void main(String[] ignored) {
+        Device device = new Device();
+        Owner active = new Owner(device);
+        active.onStop();
+        check(device.writes == 0, "an initial blank visit must not materialize a draft");
+        active.edit = new FeedbackDraft(1, 6, "one\n | 草稿");
+        active.onStop();
+        check(active.error == 0 && device.writes == 1, "background saves without UI");
+        Owner fresh = new Owner(device.cold());
+        check(fresh.edit.type == 1 && fresh.edit.module == 6 && fresh.edit.text.equals("one\n | 草稿"),
+                "process reload must restore text and fields without instance state");
+        active.onStop();
+        check(device.writes == 1, "unchanged stop must not repeat the write");
+        active.edit = new FeedbackDraft(2, 17, "two");
+        active.finishDraft(false);
+        check(active.finishing && device.writes == 2
+                && new Owner(device.cold()).edit.text.equals("two"),
+                "the first checkpoint must not stale the same visit's explicit Keep");
+        active.onStop();
+        check(device.writes == 2, "finished visit has no implicit second save");
+
+        Device reuse = new Device();
+        Owner stale = new Owner(reuse);
+        stale.edit = new FeedbackDraft(0, 4, "must not return");
+        Owner newer = new Owner(reuse);
+        newer.edit = new FeedbackDraft(1, 7, "temporary");
+        newer.onStop();
+        newer.finishDraft(true);
+        newer.onStop();
+        check(new Owner(reuse.cold()).edit.text.isEmpty() && reuse.writes == 2,
+                "explicit discard persists and lifecycle cannot recreate it");
+        stale.onStop();
+        check(stale.error == 0 && reuse.writes == 2, "older blank-owner checkpoint must fail closed");
+        stale.onResume();
+        check(stale.error == R.string.feedback_stale, "stale result is shown on return");
+
+        Device failed = new Device();
+        Owner retry = new Owner(failed);
+        retry.edit = new FeedbackDraft(0, -1, "retry me");
+        failed.failures = 1;
+        retry.onStop();
+        check(retry.error == 0 && new Owner(failed.cold()).edit.text.isEmpty(),
+                "failed background write must leave the previous snapshot and not post background UI");
+        retry.onResume();
+        check(retry.error == R.string.feedback_save_failed && retry.leave.visible,
+                "same owner can retry or leave after failed checkpoint");
+        retry.onStop();
+        check(new Owner(failed.cold()).edit.text.equals("retry me"), "the same live draft can recover");
+
+        Owner discard = new Owner(failed);
+        discard.edit = new FeedbackDraft(0, -1, "discard this edit even if disk is unavailable");
+        failed.failures = 1;
+        discard.finishDraft(true);
+        discard.onStop();
+        check(!discard.finishing && discard.error == R.string.feedback_save_failed
+                && new Owner(failed.cold()).edit.text.equals("retry me"),
+                "failed explicit discard must not be followed by an implicit save of that edit");
+
+        Device uncertain = new Device();
+        Owner uncertainOwner = new Owner(uncertain);
+        uncertainOwner.edit = new FeedbackDraft(0, -1, "unconfirmed");
+        uncertain.failures = 2;
+        uncertainOwner.onStop();
+        uncertainOwner.onStop();
+        uncertainOwner.onResume();
+        check(uncertain.writes == 2 && uncertainOwner.error == R.string.feedback_save_uncertain,
+                "an unconfirmed rollback cannot trigger repeated background writes");
+
+        Device oldFormat = new Device();
+        oldFormat.memory.put("draft", "1|4|legacy text");
+        Owner old = new Owner(oldFormat);
+        check(old.edit.text.equals("legacy text") && oldFormat.writes == 0,
+                "existing private drafts load without migration on read");
+        old.edit = new FeedbackDraft(1, 4, "edited legacy text");
+        old.onStop();
+        check(new Owner(oldFormat.cold()).edit.text.equals("edited legacy text"),
+                "the first real edit upgrades storage without losing the legacy record");
+        System.out.println("PASS M207: stop/reopen, owned retry, discard, stale ABA, legacy and rollback");
+    }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+
+    static class Activity {
+        protected void onStop() {}
+        protected void onResume() {}
+    }
+
+    static final class View {
+        static final int VISIBLE = 0;
+        boolean visible;
+        void setVisibility(int mode) { visible = mode == VISIBLE; }
+    }
+
+    static final class R {
+        static final class string {
+            static final int feedback_stale = 1, feedback_save_failed = 2, feedback_save_uncertain = 3;
+        }
+    }
+
+    static final class Owner extends Activity {
+        final SharedPreferences prefs;
+        final FeedbackDraftStore.Visit opened;
+        final View leave = new View();
+        FeedbackDraft edit;
+        FeedbackDraftStore.Result checkpointResult;
+        boolean checkpointSuppressed, finishing, resumed;
+        int error;
+
+        Owner(SharedPreferences prefs) {
+            this.prefs = prefs;
+            opened = FeedbackDraftStore.read(prefs);
+            edit = opened.draft();
+        }
+
+        private boolean isFinishing() { return finishing; }
+        private boolean isDestroyed() { return false; }
+        private boolean alive() { return !finishing; }
+        private FeedbackDraft draft() { return edit; }
+        private void returnToMine() { finishing = true; }
+        private void message(int label) { error = label; }
+        private void preparePhotos() {}
+        private void displayPhotos() {}
+$ROUTES
+    }
+
+    interface SharedPreferences {
+        Map<String, Object> getAll();
+        Editor edit();
+        interface Editor {
+            Editor remove(String key);
+            Editor putString(String key, String value);
+            Editor putLong(String key, long value);
+            boolean commit();
+        }
+    }
+
+    static final class Device implements SharedPreferences {
+        Map<String, Object> memory = new HashMap<>(), disk = new HashMap<>();
+        int writes, failures;
+
+        Device cold() {
+            Device cold = new Device();
+            cold.disk.putAll(disk);
+            cold.memory.putAll(disk);
+            return cold;
+        }
+
+        @Override public Map<String, Object> getAll() { return new HashMap<>(memory); }
+        @Override public Editor edit() {
+            return new Editor() {
+                final Map<String, Object> changes = new HashMap<>();
+                @Override public Editor remove(String key) { changes.put(key, null); return this; }
+                @Override public Editor putString(String key, String value) {
+                    changes.put(key, value); return this;
+                }
+                @Override public Editor putLong(String key, long value) {
+                    changes.put(key, value); return this;
+                }
+                @Override public boolean commit() {
+                    writes++;
+                    changes.forEach((key, value) -> {
+                        if (value == null) memory.remove(key);
+                        else memory.put(key, value);
+                    });
+                    if (failures > 0) { failures--; return false; }
+                    disk = new HashMap<>(memory);
+                    return true;
+                }
+            };
+        }
+    }
+
+$FEEDBACKDRAFT$
+$FEEDBACKDRAFTSTORE$
+}

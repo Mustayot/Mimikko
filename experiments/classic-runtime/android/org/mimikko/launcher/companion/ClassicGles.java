@@ -35,7 +35,7 @@ import javax.microedition.khronos.opengles.GL11;
  * validated view/model transforms; no catalog lookup or directory scanning here.
  */
 final class ClassicGles implements ClassicSurface.Model {
-    private final d body = new d();
+    private final BodyChannel body = new BodyChannel();
     private final d lip = new d();
     private ClassicPose pose;
     private final List<PhysicsHair> hair = new ArrayList<>();
@@ -318,11 +318,13 @@ final class ClassicGles implements ClassicSurface.Model {
     }
 
     @Override public void body(String key, int fadeIn, int fadeOut, long start) {
-        queue(body, key, fadeIn, fadeOut, start);
+        body.stage(loadMotion(key, fadeIn, fadeOut), start);
     }
 
     @Override public void fadingBody(String key, int in, int out, long start, long interrupted) {
-        body(key, in, out, start);
+        // An already-running restoration tail belongs to the native blend queue,
+        // not to the one next body command for this frame.
+        queue(body, key, in, out, start);
         fadeAt(body, interrupted);
     }
 
@@ -343,13 +345,51 @@ final class ClassicGles implements ClassicSurface.Model {
     }
 
     private void queue(d channel, String key, int fadeIn, int fadeOut, long start) {
+        ClassicMotionStart.enqueue(channel, loadMotion(key, fadeIn, fadeOut), start);
+    }
+
+    private b loadMotion(String key, int fadeIn, int fadeOut) {
         try (InputStream input = pack.open(key)) {
             b motion = b.H(input);
             motion.rh(fadeIn);
             motion.ri(fadeOut);
-            ClassicMotionStart.enqueue(channel, motion, start);
+            return motion;
         } catch (IOException invalid) {
             throw new IllegalArgumentException("Unavailable motion", invalid);
+        }
+    }
+
+    // Live2dManager's single next-order slot is consumed on the next draw.
+    // Do not arm a fade for a body command which another body superseded.
+    private static final class BodyChannel extends d {
+        private b pending;
+        private long start;
+
+        void stage(b motion, long elapsed) {
+            pending = motion;
+            start = elapsed;
+        }
+
+        @Override public boolean b(jp.live2d.ALive2DModel model) {
+            b incoming = pending;
+            pending = null;
+            if (incoming != null) {
+                // The caller owns the frame override. Enqueue anchors the entry at
+                // the order epoch; restore the current draw's elapsed clock before
+                // the body, lip and any older fading bodies sample their curves.
+                long frame = bvl.aMp();
+                try {
+                    ClassicMotionStart.enqueue(this, incoming, start);
+                } finally {
+                    bvl.di(frame);
+                }
+            }
+            return super.b(model);
+        }
+
+        @Override public void aLZ() {
+            pending = null;
+            super.aLZ();
         }
     }
 

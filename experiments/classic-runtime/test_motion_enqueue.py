@@ -11,6 +11,13 @@ ROOT = HERE.parents[1]
 
 
 class MotionEnqueueTest(unittest.TestCase):
+    def test_donor_overwrites_the_next_order_until_its_draw_consumes_it(self):
+        source = (ROOT / "reference/source/com/mimikko/live2d/view/a.java").read_text(encoding="utf-8")
+        sender = source.split("void a(ServantOrder servantOrder)", 1)[1].split("\n    }", 1)[0]
+        frame = source.split("void f(GL10 gl10)", 1)[1].split("\n    }", 1)[0]
+        self.assertIn("this.bQz = servantOrder;", sender)
+        self.assertLess(frame.index("a(this.bQz, true);"), frame.index("this.bQz = null;"))
+
     def test_body_lip_and_restored_fades_only_sample_on_draw(self):
         source = HERE / "android/org/mimikko/launcher/companion/ClassicGles.java"
         java = source.read_text(encoding="utf-8")
@@ -105,7 +112,8 @@ import java.util.function.BooleanSupplier;
 import jp.live2d.ALive2DModel;
 
 public final class Probe {
-    private final d body = new d(), lip = new d();
+    private final BodyChannel body = new BodyChannel();
+    private final d lip = new d();
     private final ALive2DModel model = new ALive2DModel();
     private final Pack pack = new Pack();
 
@@ -117,6 +125,7 @@ public final class Probe {
                         + "\\nbody=.1,.2,.3,.4,.5,.6,.7,.8"; break;
                 case "tap": data = "VISIBLE:coat=.9,.9,.9,.9,.9,.9,.9,.9\\nbody=.1,.2,.3,.4,.5,.6,.7,.8"; break;
                 case "line": data = "mouth=0,.25,.5,.75,.5,.25,0,0"; break;
+                case "unshown": data = "unshown=.9,.9,.9,.9,.9,.9,.9,.9"; break;
                 case "indented":
                     return bytes("  \\t# hidden=1\\r\\n\\t$fps=10\\r\\n"
                             + " \\t$fadein:PARAM_EXACT=0\\r\\n"
@@ -383,7 +392,43 @@ public final class Probe {
         }
     }
 
+    private static void stagedBodyConsumesOnlyTheLastBeforeFrame() {
+        Probe represented = new Probe();
+        Probe superseded = new Probe();
+        for (Probe rig : new Probe[]{represented, superseded}) {
+            rig.body("idle", 0, 400, 1000);
+            rig.draw(1100); // This older animation did have a frame and may keep fading.
+        }
+        superseded.body("unshown", 0, 400, 1120);
+        for (Probe rig : new Probe[]{represented, superseded}) {
+            rig.body("tap", 0, 400, 1130);
+            rig.draw(1230);
+        }
+        near(superseded.model.get("unshown"), 0f,
+                "a superseded body wrote a parameter without owning any displayed frame");
+        near(superseded.model.get("body"), .2f, "latest body kept its original elapsed start");
+        check(superseded.model.writes == represented.model.writes,
+                "latest and previously displayed fading body must match a queue without the superseded one");
+        near(superseded.model.get("VISIBLE:coat"), represented.model.get("VISIBLE:coat"),
+                "a superseded body changed the displayed transition");
+
+        Probe first = new Probe();
+        first.body("unshown", 0, 400, 1400);
+        first.body("tap", 0, 400, 1405);
+        first.draw(1505);
+        near(first.model.get("unshown"), 0f, "initial frame kept a superseded body");
+        near(first.model.get("body"), .2f, "first published body did not sample its authored second frame");
+
+        Probe retired = new Probe();
+        retired.body("unshown", 0, 400, 1700);
+        retired.idle();
+        retired.draw(1800);
+        check(retired.model.writes == 0, "explicit rest retained an unrendered body");
+        System.out.println("PASS: one received body per frame, actual staged queue and existing fades");
+    }
+
     public static void main(String[] arguments) throws Exception {
+        stagedBodyConsumesOnlyTheLastBeforeFrame();
         timedIdle(false, false);
         timedIdle(true, true);
         timedIdle(true, false);

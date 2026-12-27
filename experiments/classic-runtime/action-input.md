@@ -175,6 +175,34 @@ body queue samples match the uninterrupted donor in layer order and weights.
 Original curves, Android rendered pixels and aurally checked playback, and paired
 official 2.7.6 are **NOT_RUN**.
 
+### Keep only the next body before a frame
+
+**PROVISIONAL #11 / C1–C9.** The donor
+[Live2dManager](../../reference/source/com/mimikko/live2d/view/a.java)
+writes one next-order slot in its update callback. Its graphics frame
+consumes that slot once before updating the model. When two eligible
+body commands arrive between draws, the superseded body never enters
+the donor's motion blend queue.
+
+The maintained GLES owner now retains one next body until its next
+ordinary pose update. It still validates each supplied track, anchors
+the next body at its original order elapsed time and preserves the
+original fade of already-running bodies. A superseded, never-drawn
+body does not create a blend layer or start that fade early within
+this renderer lifetime. Explicit idle/release clears the pending body.
+This is only a body-bearing-command rule for one live renderer, not a
+new audio, lip, or admission rule. It does not change which historical
+fade entries the higher-level surface owner chooses to restore after a
+surface replacement.
+
+The staged [motion test](test_motion_enqueue.py) found a nonzero 0.7681981
+write from a superseded synthetic body before the fix. It now observes
+no write from that body, the exact next body timestamp, prior sampled
+fades and no retained command after rest. The 851 existing uninterrupted
+and recreated fade samples still agree. These are host motion samples;
+installed Android drawing, original motion/audio and paired 2.7.6 remain
+**NOT_RUN**.
+
 ## Original MTN text rows
 
 **PROVISIONAL #11, body and lip.** The original Cubism 2

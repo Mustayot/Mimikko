@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
@@ -17,16 +18,31 @@ import android.widget.ScrollView;
 import java.util.EnumMap;
 import java.util.function.BiConsumer;
 
-/** M266 mode selection in a normal Home-owned dialog, not a system overlay. */
+/** M266 mode presentation shared by the Home dialog and its inert M164 preview. */
 final class FloatingModeMenu extends FrameLayout {
     private final EnumMap<FloatingProxyMode, Button> tiles = new EnumMap<>(FloatingProxyMode.class);
     private final int side;
     private final FloatingProxyMode current;
+    private final boolean interactive;
+    private final GradientDrawable edge = new GradientDrawable();
+    private final GradientDrawable surface = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{Color.TRANSPARENT, Color.TRANSPARENT});
     private BiConsumer<View, FloatingProxyMode> choice;
 
     FloatingModeMenu(Context context, int width, int height, int tint, FloatingProxyMode current) {
+        this(context, width, height, tint, current, true);
+    }
+
+    static FloatingModeMenu preview(Context context, int tint) {
+        DisplayMetrics bounds = context.getResources().getDisplayMetrics();
+        return new FloatingModeMenu(context, bounds.widthPixels, bounds.heightPixels, tint, null, false);
+    }
+
+    private FloatingModeMenu(Context context, int width, int height, int tint,
+            FloatingProxyMode current, boolean interactive) {
         super(context);
         this.current = current;
+        this.interactive = interactive;
         float density = getResources().getDisplayMetrics().density;
         side = outerSide(width, height);
         int rim = Math.min(dp(10), Math.max(0, (side - dp(48)) / 2));
@@ -34,27 +50,28 @@ final class FloatingModeMenu extends FrameLayout {
         int columns = inner >= dp(96) ? 2 : 1;
         int cell = inner / columns;
 
-        GradientDrawable edge = new GradientDrawable();
         edge.setColor(Color.TRANSPARENT);
         edge.setCornerRadius(17 * density);
-        edge.setStroke(dp(4), 0x33000000 | (tint & 0xffffff));
+        surface.setCornerRadius(12 * density);
+        setTint(tint);
         setBackground(edge);
         setPadding(rim, rim, rim, rim);
 
-        ScrollView scroll = new ScrollView(context);
-        scroll.setFillViewport(true);
-        scroll.setVerticalScrollBarEnabled(false);
-        scroll.setOverScrollMode(OVER_SCROLL_NEVER);
-        // Keep the tint recognizable without letting a light local tint obscure white captions.
-        int rgb = (tint & 0xfefefe) >>> 1;
-        GradientDrawable surface = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xcc000000 | rgb, 0x7f000000 | rgb});
-        surface.setCornerRadius(12 * density);
-        scroll.setBackground(surface);
-        addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-
         LinearLayout grid = column(context);
-        scroll.addView(grid, new ScrollView.LayoutParams(-1, -2));
+        if (interactive) {
+            ScrollView scroll = new ScrollView(context);
+            scroll.setFillViewport(true);
+            scroll.setVerticalScrollBarEnabled(false);
+            scroll.setOverScrollMode(OVER_SCROLL_NEVER);
+            scroll.setBackground(surface);
+            scroll.addView(grid, new ScrollView.LayoutParams(-1, -2));
+            addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        } else {
+            // The Settings scroll container handles large captions; this sample has no hit targets.
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            grid.setBackground(surface);
+            addView(grid, new FrameLayout.LayoutParams(-1, -2));
+        }
         LinearLayout row = null;
         FloatingProxyMode[] modes = FloatingProxyMode.values();
         for (int i = 0; i < modes.length; i++) {
@@ -80,9 +97,15 @@ final class FloatingModeMenu extends FrameLayout {
                 tile.setCompoundDrawablesRelative(null, mark, null, null);
                 tile.setCompoundDrawablePadding(dp(6));
             }
-            tile.setOnClickListener(view -> {
-                if (choice != null && owns(view, mode)) choice.accept(view, mode);
-            });
+            if (interactive) {
+                tile.setOnClickListener(view -> {
+                    if (choice != null && owns(view, mode)) choice.accept(view, mode);
+                });
+            } else {
+                tile.setClickable(false);
+                tile.setLongClickable(false);
+                tile.setFocusable(false);
+            }
             tiles.put(mode, tile);
             row.addView(tile, new LinearLayout.LayoutParams(0, -2, 1));
         }
@@ -102,17 +125,34 @@ final class FloatingModeMenu extends FrameLayout {
         return Math.max(1, (int) (Math.min(width, height) * .7f));
     }
 
+    void setTint(int tint) {
+        edge.setStroke(dp(4), 0x33000000 | (tint & 0xffffff));
+        // Keep the tint recognizable without letting a light local tint obscure white captions.
+        int rgb = (tint & 0xfefefe) >>> 1;
+        surface.setColors(new int[]{0xcc000000 | rgb, 0x7f000000 | rgb});
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        if (!interactive && MeasureSpec.getMode(widthSpec) != MeasureSpec.EXACTLY) {
+            int width = MeasureSpec.getMode(widthSpec) == MeasureSpec.AT_MOST
+                    ? Math.min(side, MeasureSpec.getSize(widthSpec)) : side;
+            widthSpec = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
+        }
+        super.onMeasure(widthSpec, heightSpec);
+    }
+
     void setOnChoice(BiConsumer<View, FloatingProxyMode> selected) {
-        choice = selected;
+        if (interactive) choice = selected;
     }
 
     boolean owns(View tile, FloatingProxyMode mode) {
-        return tile != null && tile == tiles.get(mode) && isAttachedToWindow() && isShown()
+        return interactive && tile != null && tile == tiles.get(mode) && isAttachedToWindow() && isShown()
                 && hasWindowFocus() && tile.isAttachedToWindow() && tile.isShown()
                 && tile.hasWindowFocus();
     }
 
     void fit(Dialog dialog) {
+        if (!interactive) return;
         Window window = dialog.getWindow();
         if (window == null) return;
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));

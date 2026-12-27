@@ -5,10 +5,8 @@ import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.Button;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
@@ -22,7 +20,7 @@ import java.util.Locale;
 final class FloatingControlSettings {
     private final Context context;
     private final SharedPreferences prefs;
-    private final Button preview;
+    private final FloatingModeMenu preview;
     private final Swatch[] swatches = new Swatch[FloatingControlColors.count()];
     private boolean rebinding;
     private int color;
@@ -34,13 +32,7 @@ final class FloatingControlSettings {
     private FloatingControlSettings(Context context) {
         this.context = context;
         prefs = FloatingControlAppearance.prefs(context);
-        preview = new Button(context);
-        preview.setText(R.string.floating_tools_short);
-        preview.setAllCaps(false);
-        preview.setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_SP);
-        preview.setClickable(false);
-        preview.setFocusable(false);
-        preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        preview = FloatingModeMenu.preview(context, FloatingControlAppearance.read(prefs));
     }
 
     private View controls() {
@@ -76,17 +68,15 @@ final class FloatingControlSettings {
         assistant.setText(R.string.floating_assistant_actions);
         assistant.setMinimumHeight(dp(48));
         assistant.setChecked(FloatingControlAppearance.assistantActions(prefs));
-        assistant.setOnCheckedChangeListener((button, checked) -> {
-            FloatingControlAppearance.selectActions(prefs, checked);
-            refreshPreviewLabel();
-        });
+        assistant.setOnCheckedChangeListener((button, checked) ->
+                FloatingControlAppearance.selectActions(prefs, checked));
         body.addView(assistant);
         TextView assistantHint = new TextView(context);
         assistantHint.setText(R.string.floating_assistant_actions_hint);
         body.addView(assistantHint);
-        refreshPreviewLabel();
 
-        LinearLayout.LayoutParams sample = new LinearLayout.LayoutParams(dp(56), dp(56));
+        LinearLayout.LayoutParams sample = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         sample.gravity = Gravity.CENTER_HORIZONTAL;
         sample.topMargin = dp(20);
         sample.bottomMargin = dp(20);
@@ -119,16 +109,11 @@ final class FloatingControlSettings {
         return body;
     }
 
-    private void refreshPreviewLabel() {
-        preview.setText(FloatingControlAppearance.assistantActions(prefs)
-                ? R.string.floating_actions_sample : R.string.floating_tools_short);
-    }
-
     private void refresh() {
         int selected = FloatingControlAppearance.read(prefs);
         if (color == selected) return;
         color = selected;
-        FloatingControlAppearance.paint(preview, color);
+        preview.setTint(color);
         for (int i = 0; i < swatches.length; i++) {
             swatches[i].setChecked(FloatingControlColors.at(i) == color);
             swatches[i].invalidate();

@@ -163,8 +163,10 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
             });
     final ClassicVoice voice = new ClassicVoice(new ClassicPack(), audio, prefs);
     final ClassicSession.Order order = new ClassicSession.Order(1, 1000, "voice", "lip", "body", 0, 0);
-    final ClassicActions actions = new ClassicActions(Collections.singletonList(
-            new ClassicActions.Row("tap_face", "s", "zh", 1, "", order)), "s", "zh", 1, "", new Random(1));
+    final ClassicSession.Order successor = new ClassicSession.Order(2, 1000, "voice", "lip", "body", 0, 0);
+    final ClassicActions actions = new ClassicActions(Arrays.asList(
+            new ClassicActions.Row("tap_face", "s", "zh", 1, "", order),
+            new ClassicActions.Row("tap_successor", "s", "zh", 1, "", successor)), "s", "zh", 1, "", new Random(1));
     final ClassicPerformer performer = new ClassicPerformer(actions,
             new ClassicActionTiming(Collections.emptyList()), this, () -> LocalTime.NOON,
             () -> true, voice::canSpeak, this, voice);
@@ -416,6 +418,74 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
                 "obsolete exception retired the still-valid order");
     }
 
+    void checkPerformerWindowSuppression() {
+        MediaPlayer first = tap(0);
+        first.prepared.accept(first);
+        check(first.starts == 1 && audio.held != null, "initial speech did not play");
+        int motions = bodies, requests = audio.requests;
+        SystemClock.now += 10;
+        audio.mode = 1;
+        replaceWindow();
+        check(MediaPlayer.last == first && first.released && audio.held == null,
+                "ringing replacement did not dispose the original player");
+        SystemClock.now += 10;
+        audio.mode = 0;
+        replaceWindow();
+        MediaPlayer revived = MediaPlayer.last;
+        if (revived != first) {
+            revived.prepared.accept(revived);
+            if (revived.seeked != null) revived.seeked.accept(revived);
+        }
+        check(revived == first && audio.requests == requests && bodies == motions && lips == motions,
+                "UI-suppressed line reopened after ringing cleared (starts="
+                        + (revived == first ? 0 : revived.starts) + ")");
+
+        MediaPlayer valid = tap(0);
+        valid.prepared.accept(valid);
+        check(valid.starts == 1, "fresh order was suppressed with previous same-key line");
+        SystemClock.now += 10;
+        motions = bodies;
+        audio.reading = () -> {
+            audio.reading = () -> {};
+            SystemClock.now += 10;
+            replaceWindow();
+            audio.mode = 1; // Returns a denial for the retired older window, not the replacement.
+        };
+        replaceWindow();
+        audio.mode = 0;
+        MediaPlayer moved = MediaPlayer.last;
+        check(moved != valid && valid.released && !moved.released,
+                "obsolete UI mode query stopped the live same-line window");
+        moved.prepared.accept(moved);
+        check(moved.position == 20 && moved.seeks == 1, "same line did not seek on the live window");
+        moved.seeked.accept(moved);
+        check(moved.starts == 1 && bodies == motions && lips == motions,
+                "stale UI denial retired the still-valid line or replayed its pose");
+
+        SystemClock.now += 10;
+        audio.reading = () -> {
+            audio.reading = () -> {};
+            check(performer.request("tap_successor"), "exact successor did not preempt within the old duration");
+            audio.mode = 1; // The now-obsolete old order's mode query is about to return false.
+        };
+        replaceWindow();
+        audio.mode = 0;
+        MediaPlayer next = MediaPlayer.last;
+        check(next != moved && moved.released && !next.released && bodies == motions + 1 && lips == bodies,
+                "stale UI denial affected the admitted successor");
+        next.prepared.accept(next);
+        check(next.starts == 1 && audio.held != null, "successor could not start its own speech");
+        SystemClock.now += 12;
+        replaceWindow();
+        MediaPlayer nextReplacement = MediaPlayer.last;
+        check(nextReplacement != next && next.released, "stale retirement followed successor across windows");
+        nextReplacement.prepared.accept(nextReplacement);
+        nextReplacement.seeked.accept(nextReplacement);
+        check(nextReplacement.starts == 1 && nextReplacement.position == 12
+                && bodies == motions + 1 && lips == bodies,
+                "valid successor did not keep its audio-only reseek");
+    }
+
     void checkStartupRetirementOwnership() {
         MediaPlayer expired = tap(0);
         int opens = audio.requests;
@@ -566,6 +636,7 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
         if ("all".equals(regression) || "position".equals(regression)) checkCorrectionErrors(false);
         checkFatalStartFailures();
         checkStartupRetirementOwnership();
+        checkPerformerWindowSuppression();
         muted = true;
         check(tap(0) == null, "mute");
         session.release();
@@ -582,7 +653,7 @@ def main():
     args = parser.parse_args()
     here = Path(__file__).resolve()
     lifecycle = runpy.run_path(str(here.with_name("voice-construction-host.py")))
-    source = here.parents[3] / "app/src/main/java/org/mimikko/launcher/companion/ClassicVoice.java"
+    source = here.parents[3] / "app/src/main/java/org/mimikko/launcher/companion"
     with tempfile.TemporaryDirectory(prefix="classic-call-host-") as out:
         root = Path(out)
         files = dict(MEDIA, CallHost=TEST, Handler=lifecycle["HANDLER"],
@@ -591,8 +662,8 @@ def main():
             (root / (name + ".java")).write_text(data, encoding="utf-8")
         cp = os.pathsep.join(map(str, (args.classes.resolve(), args.api.resolve())))
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-proc:none",
-                        "-cp", cp, "-d", out, str(source),
-                        *(str(file) for file in sorted(root.glob("*.java")))], check=True)
+                        "-cp", cp, "-d", out, str(source / "ClassicVoice.java"),
+                        str(source / "ClassicPerformer.java"), *(str(file) for file in sorted(root.glob("*.java")))], check=True)
         subprocess.run(["java", "-cp", out + os.pathsep + cp,
                         "org.mimikko.launcher.companion.CallHost"], check=True)
 

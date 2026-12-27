@@ -238,21 +238,23 @@ ringing/in-call check; [the sound helper](../../reference/source/com/mimikko/ser
 does not pass a silent order to the player. This establishes that
 suppression is not deferred speech, not exact device call/focus timing.
 
-[Provisional] If an exact live utterance reaches an asynchronous startup
-check while its existing local sound policy denies playback, that
-utterance ends. Clearing the policy and recreating the texture does not
-retry it. The same applies when the observed clip has already reached
-its own end, even if its body order has time left. A reply after its window
-has already retired is not a decision for the replacement. Ordinary
-window loss without a terminal decision can still re-seek a valid line.
+[Provisional] If the existing local sound policy denies an exact live
+utterance, that utterance ends whether the decision is made by the
+performer as it hands off to a replacement texture or by the media worker
+during asynchronous startup. Clearing the policy and recreating the
+texture does not retry it. The same applies when the observed clip has
+already reached its own end, even if its body order has time left.
+A reply for an older window or an older order is not a decision for its
+replacement. Window loss alone can still re-seek a valid line.
 The body, lip and idle clocks are unchanged; a fresh order can speak the
 same recording. No telephony access, new media, or policy mapping changed.
 
 The [callback replay](../../experiments/classic-runtime/playback-trial/voice-call-host.py)
 covers ringing/call policy while preparing, seeking and acquiring focus,
-short-clip end at prepare/seek/focus, a stale reply, and successful
-window-only resume and fresh orders. This uses platform doubles and no
-media. Installed audio/calls and paired official 2.7.6 are **NOT_RUN**.
+short-clip end at prepare/seek/focus, and two replacements during and
+after ringing. Stale policy decisions cannot retire the same line on a
+new lease or a new same-recording order. These are platform doubles,
+not real media. Installed audio/calls and paired official 2.7.6 are **NOT_RUN**.
 
 ## Ordinary Home return before initial idle
 

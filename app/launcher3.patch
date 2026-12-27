@@ -3145,12 +3145,52 @@ index 87f62eb..871d33d 100644
 @@ -312 +312,0 @@ public class LauncherSettings {
 -        public static final String METHOD_REMOVE_GHOST_WIDGETS = "remove_ghost_widgets";
 diff --git a/src/com/android/launcher3/PagedView.java b/src/com/android/launcher3/PagedView.java
-index 87f3dda..3639296 100644
+index 87f3dda..2837bbc 100644
 --- a/src/com/android/launcher3/PagedView.java
 +++ b/src/com/android/launcher3/PagedView.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -869,0 +871,7 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -55,0 +57 @@ import java.util.ArrayList;
++import java.util.function.BooleanSupplier;
+@@ -108,0 +111 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
++    private BooleanSupplier mCommittedRemovalScrollOwner;
+@@ -364,0 +368 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
++        mCommittedRemovalScrollOwner = null;
+@@ -373,0 +378 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
++        mCommittedRemovalScrollOwner = null;
+@@ -567,0 +573,19 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
++    private boolean retainCommittedRemovalScroll() {
++        if (mCommittedRemovalScrollOwner == null || mCommittedRemovalScrollOwner.getAsBoolean()) return true;
++        stopCommittedRemovalScroll();
++        return false;
++    }
++
++    protected final void stopCommittedRemovalScroll() {
++        if (mCommittedRemovalScrollOwner == null) return;
++        forceFinishScroller(true);
++        if (mTouchState == TOUCH_STATE_REST) {
++            updateCurrentPageScroll();
++            pageEndTransition();
++        }
++    }
++
++    private static int viewportScrollX(int scrollerX, float scale, boolean logicalRemoval) {
++        return logicalRemoval ? scrollerX : (int) (scrollerX * (1 / scale));
++    }
++
+@@ -568,0 +593 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
++        if (!retainCommittedRemovalScroll()) return false;
+@@ -573,0 +599 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
++                // Direct post-removal snap uses logical pager X, not a scaled touch fling.
+@@ -575 +601 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+-                int scrollX = (int) (mScroller.getCurrX() * (1 / scaleX));
++                int scrollX = viewportScrollX(mScroller.getCurrX(), scaleX, mCommittedRemovalScrollOwner != null);
+@@ -582 +608,3 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+-        } else if (mNextPage != INVALID_PAGE && shouldInvalidate) {
++        }
++        mCommittedRemovalScrollOwner = null;
++        if (mNextPage != INVALID_PAGE && shouldInvalidate) {
+@@ -869,0 +898,7 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +        // Hierarchy callbacks can only see the previous layout's page offsets.
 +        // Refresh the Overview clamp before restoring selection from the new offsets.
 +        if (mFreeScroll && right > left && bottom > top
@@ -3158,50 +3198,89 @@ index 87f3dda..3639296 100644
 +            updateFreescrollBounds();
 +        }
 +
-@@ -1343,0 +1352,4 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1343,0 +1379,4 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +    protected final boolean isFreeScrollEnabled() {
 +        return mFreeScroll;
 +    }
 +
-@@ -1488 +1500,5 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1488 +1527,5 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 -                final int pageUnderPointIndex = getNearestHoverOverPageIndex();
 +                final int pageUnderPointIndex = handleReorderingDrop(mDragView, ev, false)
 +                        ? -1 : getNearestHoverOverPageIndex();
 +                if (pageUnderPointIndex != mSidePageHoverIndex) {
 +                    cancelPendingReorderingHover();
 +                }
-@@ -1493 +1509 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1493 +1536 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 -                    getFreeScrollPageRange(mTempVisiblePagesRange);
 +                    getReorderingPageRange(mTempVisiblePagesRange);
-@@ -1496,0 +1513 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1496,0 +1540 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +                        cancelPendingReorderingHover();
-@@ -1500,0 +1518,3 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1500,0 +1545,3 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +                                if (mSidePageHoverRunnable != this) return;
 +                                mSidePageHoverRunnable = null;
 +
-@@ -1545,2 +1565 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1545,2 +1592 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 -                    removeCallbacks(mSidePageHoverRunnable);
 -                    mSidePageHoverIndex = -1;
 +                    cancelPendingReorderingHover();
-@@ -1645,0 +1665 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1608,0 +1655 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
++                    mCommittedRemovalScrollOwner = null;
+@@ -1645,0 +1693 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +                handleReorderingDrop(mDragView, ev, true);
-@@ -1652,2 +1672 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1652,2 +1700 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 -            // Remove the callback to wait for the side page hover timeout
 -            removeCallbacks(mSidePageHoverRunnable);
 +            cancelPendingReorderingHover();
-@@ -1662,0 +1682,4 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1662,0 +1710,4 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +            if (mTouchState == TOUCH_STATE_REORDERING) {
 +                cancelPendingReorderingHover();
 +                cancelReorderingDrop();
 +            }
-@@ -1665,0 +1689,4 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1665,0 +1717,4 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +        case MotionEvent.ACTION_POINTER_DOWN:
 +            if (mTouchState == TOUCH_STATE_REORDERING) cancelReorderingDrop();
 +            break;
 +
-@@ -1900,0 +1928 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1894,0 +1950,28 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
++    /** Publish the logical selection now; the next layout will position it with fresh offsets. */
++    protected final void selectRemovalNeighborForLayout(int page) {
++        int previous = mCurrentPage;
++        forceFinishScroller(true);
++        mCurrentPage = validateNewPage(page);
++        notifyPageSwitchListener(previous);
++        requestLayout();
++    }
++
++    protected final void snapToRemovalNeighborAfterLayout(int page, int origin, int duration,
++            BooleanSupplier owns) {
++        if (page < 0 || page >= getChildCount() || page != validateNewPage(page)
++                || mTouchState != TOUCH_STATE_REST || !mScroller.isFinished()
++                || isPageInTransition() || !owns.getAsBoolean()) return;
++        int target = getScrollForPage(page);
++        int min = mFreeScroll ? mFreeScrollMinScrollX : 0;
++        int max = mFreeScroll ? mFreeScrollMaxScrollX : mMaxScrollX;
++        if (origin == target || origin < min || origin > max || target < min || target > max) return;
++        float scale = getScaleX();
++        if (!Float.isFinite(scale) || scale <= 0f) return;
++        // Layout has already settled the intended page. Restore an in-bounds origin, then
++        // let the same native scroller/indicator/completion path travel to the valid new X.
++        scrollTo(origin, getScrollY());
++        snapToPageInternal(page, target - origin, duration, false, null,
++                () -> owns.getAsBoolean() && page == getNextPage()
++                        && getScrollForPage(page) == target && getScaleX() == scale);
++    }
++
+@@ -1896,0 +1980,5 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
++        snapToPageInternal(whichPage, delta, duration, immediate, interpolator, null);
++    }
++
++    private void snapToPageInternal(int whichPage, int delta, int duration, boolean immediate,
++            TimeInterpolator interpolator, BooleanSupplier removalOwner) {
+@@ -1900,0 +1989 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +        if (this instanceof Workspace && DesktopStore.fast() && !immediate) duration = 100;
-@@ -2022,0 +2051,17 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1921,0 +2011 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
++        mCommittedRemovalScrollOwner = removalOwner;
+@@ -2022,0 +2113,17 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +    protected void getReorderingPageRange(int[] range) {
 +        getFreeScrollPageRange(range);
 +    }
@@ -3219,14 +3298,14 @@ index 87f3dda..3639296 100644
 +        if (hover != null) removeCallbacks(hover);
 +    }
 +
-@@ -2031,2 +2076 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -2031,2 +2138 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 -        getFreeScrollPageRange(mTempVisiblePagesRange);
 -        mReorderingStarted = true;
 +        getReorderingPageRange(mTempVisiblePagesRange);
-@@ -2034 +2078 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -2034 +2140 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 -        // Check if we are within the reordering range
 +        // A rejected start must not run endReordering() with no owned page.
-@@ -2036,0 +2081,2 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -2036,0 +2143,2 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +            cancelPendingReorderingHover();
 +            mReorderingStarted = true;
 diff --git a/src/com/android/launcher3/PendingAppWidgetHostView.java b/src/com/android/launcher3/PendingAppWidgetHostView.java
@@ -3303,7 +3382,7 @@ index b6876f6..7000ddd 100644
 -        return true;
 +        return context.getSystemService(WallpaperManager.class).isSetWallpaperAllowed();
 diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher3/Workspace.java
-index 37ee6d7..1e8631d 100644
+index 37ee6d7..3b45770 100644
 --- a/src/com/android/launcher3/Workspace.java
 +++ b/src/com/android/launcher3/Workspace.java
 @@ -16,0 +17 @@
@@ -3318,32 +3397,35 @@ index 37ee6d7..1e8631d 100644
 +import com.android.launcher3.allapps.AllAppsContainerView;
 @@ -92,0 +99 @@ import java.util.ArrayList;
 +import java.util.Collections;
-@@ -128 +135 @@ public class Workspace extends PagedView
+@@ -94,0 +102 @@ import java.util.Set;
++import java.util.function.BooleanSupplier;
+@@ -128 +136 @@ public class Workspace extends PagedView
 -    public static final long FIRST_SCREEN_ID = 0;
 +    public static final long FIRST_SCREEN_ID = HomePages.COMPANION;
-@@ -130 +137 @@ public class Workspace extends PagedView
+@@ -130 +138 @@ public class Workspace extends PagedView
 -    private final static long CUSTOM_CONTENT_SCREEN_ID = -301;
 +    private final static long CUSTOM_CONTENT_SCREEN_ID = HomePages.SERVICE;
-@@ -176,0 +184 @@ public class Workspace extends PagedView
+@@ -176,0 +185 @@ public class Workspace extends PagedView
 +    private Runnable mPendingExternalDrop;
-@@ -230,0 +239 @@ public class Workspace extends PagedView
+@@ -230,0 +240 @@ public class Workspace extends PagedView
 +    private final float[] mPageTranslation = new float[2];
-@@ -239,0 +249,3 @@ public class Workspace extends PagedView
+@@ -239,0 +250,4 @@ public class Workspace extends PagedView
 +    private final WorkspacePageEffects mPageEffects = new WorkspacePageEffects();
++    private Runnable mCommittedRemovalReveal;
 +    private final WorkspaceOverviewPinch mOverviewPinch = new WorkspaceOverviewPinch();
 +    private final ClassicWorkspaceDock mClassicDock = new ClassicWorkspaceDock();
-@@ -253,0 +266,2 @@ public class Workspace extends PagedView
+@@ -253,0 +268,2 @@ public class Workspace extends PagedView
 +    private long mWidgetResizeHandoffGeneration;
 +    private Runnable mSettlingWidgetResize;
-@@ -355 +369 @@ public class Workspace extends PagedView
+@@ -355 +371 @@ public class Workspace extends PagedView
 -        setMotionEventSplittingEnabled(true);
 +        setMotionEventSplittingEnabled(false);
-@@ -420,0 +435,2 @@ public class Workspace extends PagedView
+@@ -420,0 +437,2 @@ public class Workspace extends PagedView
 +        mPendingExternalDrop = null;
 +        retireWidgetResizeHandoff();
-@@ -499,0 +516 @@ public class Workspace extends PagedView
+@@ -499,0 +518 @@ public class Workspace extends PagedView
 +        drainWidgetResizeHandoff();
-@@ -527,2 +544,5 @@ public class Workspace extends PagedView
+@@ -527,2 +546,5 @@ public class Workspace extends PagedView
 -    private int getDefaultPage() {
 -        return numCustomPages();
 +    int getDefaultPage() {
@@ -3351,7 +3433,7 @@ index 37ee6d7..1e8631d 100644
 +        if (typedHome >= 0) return typedHome;
 +        return new HomePageChoice(mLauncher.getSharedPrefs()).defaultIndex(
 +                this::getPageIndexForScreenId, numCustomPages());
-@@ -615,0 +636,96 @@ public class Workspace extends PagedView
+@@ -615,0 +638,96 @@ public class Workspace extends PagedView
 +    // L3 workspace_screen_edit uses -200, separate from the normal drag extra screen.
 +    static final long OVERVIEW_ADD_SCREEN_ID = -200;
 +
@@ -3448,91 +3530,111 @@ index 37ee6d7..1e8631d 100644
 +        }
 +    }
 +
-@@ -616,0 +733,3 @@ public class Workspace extends PagedView
+@@ -616,0 +735,3 @@ public class Workspace extends PagedView
 +        // Clearing children also retires an untyped drop whose numeric screen ID may reappear.
 +        mPendingExternalDrop = null;
 +        retireWidgetResizeHandoff();
-@@ -650,3 +769,2 @@ public class Workspace extends PagedView
+@@ -650,3 +771,2 @@ public class Workspace extends PagedView
 -        if (insertIndex < 0) {
 -            insertIndex = mScreenOrder.size();
 -        }
 +        if (insertIndex < 0) insertIndex = mScreenOrder.indexOf(OVERVIEW_ADD_SCREEN_ID);
 +        if (insertIndex < 0) insertIndex = mScreenOrder.size();
-@@ -657 +775,2 @@ public class Workspace extends PagedView
+@@ -657 +777,2 @@ public class Workspace extends PagedView
 -        insertNewWorkspaceScreen(screenId, getChildCount());
 +        int index = mScreenOrder.indexOf(OVERVIEW_ADD_SCREEN_ID);
 +        insertNewWorkspaceScreen(screenId, index < 0 ? getChildCount() : index);
-@@ -759,0 +879,4 @@ public class Workspace extends PagedView
+@@ -759,0 +881,4 @@ public class Workspace extends PagedView
 +    private long preferredHomeForPrune() {
 +        return new HomePageChoice(mLauncher.getSharedPrefs()).preferred();
 +    }
 +
-@@ -772 +895,2 @@ public class Workspace extends PagedView
+@@ -772 +897,2 @@ public class Workspace extends PagedView
 -            if (indexOfChild(cl) == getChildCount() - 1) {
 +            if (indexOfChild(cl) == getChildCount() - 1
 +                    && !HomePages.keepWhenEmpty(getIdForScreen(cl), preferredHomeForPrune())) {
-@@ -777 +901 @@ public class Workspace extends PagedView
+@@ -777 +903 @@ public class Workspace extends PagedView
 -        // If this is the last item on the final screen
 +        // A protected final page cannot be recycled when its last item moves.
-@@ -803 +927,3 @@ public class Workspace extends PagedView
+@@ -803 +929,3 @@ public class Workspace extends PagedView
 -        if (finalScreenId == CUSTOM_CONTENT_SCREEN_ID) return;
 +        if (finalScreenId == OVERVIEW_ADD_SCREEN_ID
 +                || WorkspacePageRemoval.ownsPendingScreen(finalScreenId)
 +                || HomePages.keepWhenEmpty(finalScreenId, preferredHomeForPrune())) return;
-@@ -816,2 +942 @@ public class Workspace extends PagedView
+@@ -816,2 +944 @@ public class Workspace extends PagedView
 -            // Update the model if we have changed any screens
 -            LauncherModel.updateWorkspaceScreenOrder(mLauncher, mScreenOrder);
 +            LauncherModel.pruneWorkspaceScreens(mLauncher, Collections.singleton(finalScreenId));
-@@ -919,0 +1045,2 @@ public class Workspace extends PagedView
+@@ -919,0 +1047,2 @@ public class Workspace extends PagedView
 +        int previousIndex = mScreenOrder.indexOf(EXTRA_EMPTY_SCREEN_ID);
 +        if (cl == null || previousIndex < 0) return -1;
-@@ -927 +1054 @@ public class Workspace extends PagedView
+@@ -927 +1056 @@ public class Workspace extends PagedView
 -        mScreenOrder.add(newId);
 +        mScreenOrder.add(previousIndex, newId);
-@@ -930 +1057,2 @@ public class Workspace extends PagedView
+@@ -930 +1059,2 @@ public class Workspace extends PagedView
 -        LauncherModel.updateWorkspaceScreenOrder(mLauncher, mScreenOrder);
 +        LauncherModel.updateWorkspaceScreenOrderWithNewScreens(
 +                mLauncher, mScreenOrder, Collections.singleton(newId));
-@@ -961,0 +1090,24 @@ public class Workspace extends PagedView
+@@ -961,0 +1092,44 @@ public class Workspace extends PagedView
 +    /** The worker has already removed this exact screen and its entries from the store. */
-+    void applyCommittedPageRemoval(long screen, long reveal, boolean travel) {
++    void applyCommittedPageRemoval(long screen, long reveal, BooleanSupplier visit) {
 +        CellLayout page = mWorkspaceScreens.get(screen);
 +        if (page == null) return;
 +        long current = getScreenIdForPageIndex(getNextPage());
++        int origin = getUnboundedScrollX();
++        mCommittedRemovalReveal = null;
 +        mWorkspaceScreens.remove(screen);
 +        mScreenOrder.remove(Long.valueOf(screen));
 +        removeView(page);
 +        int next = getPageIndexForScreenId(current == screen ? reveal : current);
 +        CellLayout neighbor = mWorkspaceScreens.get(reveal);
-+        if (travel && current == screen && isInOverviewMode() && !mIsSwitchingState
-+                && !isTouchActive() && next >= 0 && neighbor != null && getChildAt(next) == neighbor
-+                && neighbor.isAttachedToWindow() && neighbor.isLaidOut()
-+                && getScrollForPage(next) != getUnboundedScrollX()) {
-+            // L3 Workspace.e -> PagedView.ar: quintic in Overview, with the selected
-+            // effect's duration cap even though its ordinary Home transform is ineligible.
-+            WorkspaceMotion.Effect effect = WorkspaceScrollSettings.read(getContext()).effect;
-+            snapToPage(next, WorkspaceMotion.duration(effect, 750));
++        if (visit != null && current == screen && next >= 0 && neighbor != null
++                && getChildAt(next) == neighbor && ownsRemovalNeighbor(neighbor, reveal, visit)) {
++            mCommittedRemovalReveal = () -> {
++                int fresh = getPageIndexForScreenId(reveal);
++                BooleanSupplier owns = () -> fresh >= 0 && getCurrentPage() == fresh && getNextPage() == fresh
++                        && getChildAt(fresh) == neighbor && neighbor.isLaidOut()
++                        && ownsRemovalNeighbor(neighbor, reveal, visit);
++                if (!owns.getAsBoolean()) return;
++                // L3 Workspace.e -> PagedView.ar. Use the original duration and effect cap
++                // without applying ordinary Home transforms in Overview.
++                WorkspaceMotion.Effect effect = WorkspaceScrollSettings.read(getContext()).effect;
++                snapToRemovalNeighborAfterLayout(fresh, origin, WorkspaceMotion.duration(effect, 750), owns);
++            };
++            selectRemovalNeighborForLayout(next);
 +        } else {
 +            setCurrentPage(next < 0 ? getDefaultPage() : next);
 +        }
 +        mLauncher.updateOverviewHomePage();
 +    }
 +
-@@ -974,0 +1127 @@ public class Workspace extends PagedView
++    private boolean ownsRemovalNeighbor(CellLayout neighbor, long reveal, BooleanSupplier visit) {
++        return visit.getAsBoolean() && isInOverviewMode() && !mIsSwitchingState && !isTouchActive()
++                && mWorkspaceScreens.get(reveal) == neighbor && neighbor.getParent() == this
++                && neighbor.isAttachedToWindow();
++    }
++
++    private void finishCommittedRemovalLayout(boolean visible) {
++        Runnable continuation = mCommittedRemovalReveal;
++        mCommittedRemovalReveal = null;
++        if (visible && continuation != null) continuation.run();
++    }
++
+@@ -974,0 +1149 @@ public class Workspace extends PagedView
 +        long preferredHome = preferredHomeForPrune();
-@@ -980,2 +1133,2 @@ public class Workspace extends PagedView
+@@ -980,2 +1155,2 @@ public class Workspace extends PagedView
 -            // FIRST_SCREEN_ID can never be removed.
 -            if ((!FeatureFlags.QSB_ON_FIRST_SCREEN || id > FIRST_SCREEN_ID)
 +            if (id != OVERVIEW_ADD_SCREEN_ID && !WorkspacePageRemoval.ownsPendingScreen(id)
 +                    && !HomePages.keepWhenEmpty(id, preferredHome)
-@@ -1018,2 +1171 @@ public class Workspace extends PagedView
+@@ -1018,2 +1193 @@ public class Workspace extends PagedView
 -            // Update the model if we have changed any screens
 -            LauncherModel.updateWorkspaceScreenOrder(mLauncher, mScreenOrder);
 +            LauncherModel.pruneWorkspaceScreens(mLauncher, removeScreens);
-@@ -1139,0 +1292,2 @@ public class Workspace extends PagedView
+@@ -1139,0 +1314,2 @@ public class Workspace extends PagedView
 +        // This overview page is not an icon grid: its only click is the Add action.
 +        if (v == getOverviewAddPage()) return false;
-@@ -1147,0 +1302,23 @@ public class Workspace extends PagedView
+@@ -1147,0 +1324,23 @@ public class Workspace extends PagedView
 +    /** Exact bound underlay in the physical viewport during normal horizontal paging. */
 +    public boolean isCompanionPageInHorizontalTravel(View underlay) {
 +        if (mState != State.NORMAL || mIsSwitchingState || !isPageInTransition()
@@ -3556,9 +3658,9 @@ index 37ee6d7..1e8631d 100644
 +                && getScreenIdForPageIndex(getCurrentPage()) == mLauncher.companionScreenId();
 +    }
 +
-@@ -1159,0 +1337 @@ public class Workspace extends PagedView
+@@ -1159,0 +1359 @@ public class Workspace extends PagedView
 +        if (visibility != VISIBLE) retireWidgetResizeHandoff();
-@@ -1171,0 +1350,133 @@ public class Workspace extends PagedView
+@@ -1171,0 +1372,133 @@ public class Workspace extends PagedView
 +    @Override
 +    public boolean dispatchTouchEvent(MotionEvent event) {
 +        final int action = event.getActionMasked();
@@ -3692,31 +3794,31 @@ index 37ee6d7..1e8631d 100644
 +        return mOverviewPinch.isCaptured();
 +    }
 +
-@@ -1173,0 +1485 @@ public class Workspace extends PagedView
+@@ -1173,0 +1507 @@ public class Workspace extends PagedView
 +        if (updateOverviewPinch(ev, false)) return true;
-@@ -1184 +1496,2 @@ public class Workspace extends PagedView
+@@ -1184 +1518,2 @@ public class Workspace extends PagedView
 -                if (currentPage != null) {
 +                // Do not turn a child action into a second wallpaper command.
 +                if (currentPage != null && currentPage != getOverviewAddPage() && !HomePages.reserved(getIdForScreen(currentPage))) {
-@@ -1280,0 +1594 @@ public class Workspace extends PagedView
+@@ -1280,0 +1616 @@ public class Workspace extends PagedView
 +        mLauncher.cancelCompanionWorkspaceTouch();
-@@ -1285,0 +1600 @@ public class Workspace extends PagedView
+@@ -1285,0 +1622 @@ public class Workspace extends PagedView
 +        mPageEffects.reset();
-@@ -1286,0 +1602 @@ public class Workspace extends PagedView
+@@ -1286,0 +1624 @@ public class Workspace extends PagedView
 +        invalidate(); // Re-evaluate the settled companion even after the final scroll frame.
-@@ -1309,0 +1626 @@ public class Workspace extends PagedView
+@@ -1309,0 +1648 @@ public class Workspace extends PagedView
 +        drainWidgetResizeHandoff();
-@@ -1469,0 +1787,2 @@ public class Workspace extends PagedView
+@@ -1469,0 +1809,2 @@ public class Workspace extends PagedView
 +        // Return the previous page pose before another controller writes its alpha/translation.
 +        mPageEffects.reset();
-@@ -1470,0 +1790 @@ public class Workspace extends PagedView
+@@ -1470,0 +1812 @@ public class Workspace extends PagedView
 +        mPageTranslation[direction.ordinal()] = translation;
-@@ -1543,0 +1864,2 @@ public class Workspace extends PagedView
+@@ -1543,0 +1886,2 @@ public class Workspace extends PagedView
 +        mLauncher.rememberWorkspacePage();
 +        mLauncher.updateOverviewHomePage();
-@@ -1544,0 +1867 @@ public class Workspace extends PagedView
+@@ -1544,0 +1889 @@ public class Workspace extends PagedView
 +            mLauncher.cancelCompanionWorkspaceTouch();
-@@ -1610,0 +1934,58 @@ public class Workspace extends PagedView
+@@ -1610,0 +1956,58 @@ public class Workspace extends PagedView
 +    @Override
 +    protected void snapToPage(int whichPage, int delta, int duration, boolean immediate,
 +            TimeInterpolator interpolator) {
@@ -3775,7 +3877,7 @@ index 37ee6d7..1e8631d 100644
 +        mClassicDock.update(hotseat.getLayout(), hotseat.getHeight(), held);
 +    }
 +
-@@ -1635,0 +2017,18 @@ public class Workspace extends PagedView
+@@ -1635,0 +2039,18 @@ public class Workspace extends PagedView
 +    /** Unclaimed system Back targets physical page one, not the user's chosen Home. */
 +    void snapToClassicBackAnchor() {
 +        if (!mLauncher.canOpenHomeMenu() || mLauncher.isFinishing() || mLauncher.isDestroyed()
@@ -3794,18 +3896,20 @@ index 37ee6d7..1e8631d 100644
 +                && page.getParent() == this;
 +    }
 +
-@@ -1683,0 +2083 @@ public class Workspace extends PagedView
+@@ -1683,0 +2105 @@ public class Workspace extends PagedView
 +            if (scrollRange == 0) return; // The custom page may bind before layout.
-@@ -1731,0 +2132,6 @@ public class Workspace extends PagedView
+@@ -1731,0 +2154,8 @@ public class Workspace extends PagedView
++        mCommittedRemovalReveal = null;
++        stopCommittedRemovalScroll();
 +        mPendingExternalDrop = null;
 +        retireWidgetResizeHandoff();
 +        mLauncher.cancelCompanionWorkspaceTouch();
 +        mOverviewPinch.reset();
 +        mPageEffects.reset();
 +        mClassicDock.reset();
-@@ -1736,0 +2143 @@ public class Workspace extends PagedView
+@@ -1736,0 +2167 @@ public class Workspace extends PagedView
 +        mPageEffects.refresh(this);
-@@ -1737,0 +2145,7 @@ public class Workspace extends PagedView
+@@ -1737,0 +2169,7 @@ public class Workspace extends PagedView
 +        mWallpaperOffset.setScrollEnabled(WallpaperBehaviorSettings.scroll(getContext()));
 +        mWallpaperOffset.syncWithScroll();
 +    }
@@ -3813,9 +3917,11 @@ index 37ee6d7..1e8631d 100644
 +    /** Exact page identity; the wallpaper adapter does not infer edit pages from child count. */
 +    public int getWallpaperOverviewAddPageIndex() {
 +        return getPageIndexForScreenId(OVERVIEW_ADD_SCREEN_ID);
-@@ -1741,0 +2156 @@ public class Workspace extends PagedView
+@@ -1741,0 +2180 @@ public class Workspace extends PagedView
 +        if (changed) mPageEffects.reset();
-@@ -1888,0 +2304,32 @@ public class Workspace extends PagedView
+@@ -1750,0 +2190 @@ public class Workspace extends PagedView
++        finishCommittedRemovalLayout(right > left && bottom > top);
+@@ -1888,0 +2329,32 @@ public class Workspace extends PagedView
 +    @Override protected void getReorderingPageRange(int[] range) {
 +        super.getReorderingPageRange(range);
 +        View companion = getScreenWithId(mLauncher.companionScreenId());
@@ -3848,51 +3954,51 @@ index 37ee6d7..1e8631d 100644
 +        mLauncher.cancelOverviewPageDrop();
 +    }
 +
-@@ -1890,0 +2338 @@ public class Workspace extends PagedView
+@@ -1890,0 +2363 @@ public class Workspace extends PagedView
 +        mLauncher.beginOverviewPageDrop();
-@@ -1899,0 +2348 @@ public class Workspace extends PagedView
+@@ -1899,0 +2373 @@ public class Workspace extends PagedView
 +            mLauncher.cancelOverviewPageDrop();
-@@ -1919 +2368 @@ public class Workspace extends PagedView
+@@ -1919 +2393 @@ public class Workspace extends PagedView
 -        // Re-enable auto layout transitions for page deletion.
 +        // Re-enable auto layout transitions before handling the exact dropped page.
-@@ -1920,0 +2370 @@ public class Workspace extends PagedView
+@@ -1920,0 +2395 @@ public class Workspace extends PagedView
 +        mLauncher.finishOverviewPageDrop();
-@@ -1977,0 +2428 @@ public class Workspace extends PagedView
+@@ -1977,0 +2453 @@ public class Workspace extends PagedView
 +        mPageEffects.reset();
-@@ -1979,0 +2431,4 @@ public class Workspace extends PagedView
+@@ -1979,0 +2456,4 @@ public class Workspace extends PagedView
 +        // Only the existing spring-loaded return can keep a post-drop resize.
 +        if (toState != State.NORMAL && toState != State.SPRING_LOADED) {
 +            retireWidgetResizeHandoff();
 +        }
-@@ -1981,0 +2437,2 @@ public class Workspace extends PagedView
+@@ -1981,0 +2462,2 @@ public class Workspace extends PagedView
 +        if (toState == State.OVERVIEW) ensureOverviewAddPage();
 +        else removeOverviewAddPage();
-@@ -2035 +2492,3 @@ public class Workspace extends PagedView
+@@ -2035 +2517,3 @@ public class Workspace extends PagedView
 -            page.setContentDescription(getPageDescription(pageNo));
 +            boolean add = page == getOverviewAddPage();
 +            page.setContentDescription(add ? getContext().getText(R.string.desktop_overview_add_page)
 +                    : getPageDescription(pageNo));
-@@ -2073,0 +2533 @@ public class Workspace extends PagedView
+@@ -2073,0 +2558 @@ public class Workspace extends PagedView
 +        drainWidgetResizeHandoff();
-@@ -2182,0 +2643,4 @@ public class Workspace extends PagedView
+@@ -2182,0 +2668,4 @@ public class Workspace extends PagedView
 +            PopupContainerWithArrow.DrawerIconOwner drawerOwner =
 +                    source instanceof AllAppsContainerView
 +                        ? ((AllAppsContainerView) source).getDrawerPopupOwner(child, dragOptions)
 +                        : null;
-@@ -2184 +2648 @@ public class Workspace extends PagedView
+@@ -2184 +2673 @@ public class Workspace extends PagedView
 -                    .showForIcon((BubbleTextView) child);
 +                    .showForIcon((BubbleTextView) child, drawerOwner);
-@@ -2194 +2658,4 @@ public class Workspace extends PagedView
+@@ -2194 +2683,4 @@ public class Workspace extends PagedView
 -        dv.setIntrinsicIconScaleFactor(source.getIntrinsicIconScaleFactor());
 +        float intrinsicScale = source == mLauncher.getAppsView() && child instanceof BubbleTextView
 +                ? (float) ((BubbleTextView) child).getIconSize() / grid.iconSizePx
 +                : source.getIntrinsicIconScaleFactor();
 +        dv.setIntrinsicIconScaleFactor(intrinsicScale);
-@@ -2207,0 +2675 @@ public class Workspace extends PagedView
+@@ -2207,0 +2700 @@ public class Workspace extends PagedView
 +        if (alreadyPinned(d.dragInfo)) return false;
-@@ -2209,0 +2678 @@ public class Workspace extends PagedView
+@@ -2209,0 +2703 @@ public class Workspace extends PagedView
 +        if (dropTargetLayout != null && dropTargetLayout == getOverviewAddPage()) return false;
-@@ -2260,3 +2729,9 @@ public class Workspace extends PagedView
+@@ -2260,3 +2754,9 @@ public class Workspace extends PagedView
 -            mTargetCell = dropTargetLayout.performReorder((int) mDragViewVisualCenter[0],
 -                    (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
 -                    null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
@@ -3905,7 +4011,7 @@ index 37ee6d7..1e8631d 100644
 +                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
 +                        null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
 +            }
-@@ -2420,0 +2896,31 @@ public class Workspace extends PagedView
+@@ -2420,0 +2921,31 @@ public class Workspace extends PagedView
 +    /** Snapshot the same copy policy without one toast or grid walk per drawer row. */
 +    Set<com.android.launcher3.util.ComponentKey> pinnedDrawerTargets() {
 +        Set<com.android.launcher3.util.ComponentKey> apps = new HashSet<>();
@@ -3937,12 +4043,12 @@ index 37ee6d7..1e8631d 100644
 +        return found[0];
 +    }
 +
-@@ -2421,0 +2928,4 @@ public class Workspace extends PagedView
+@@ -2421,0 +2953,4 @@ public class Workspace extends PagedView
 +        mLauncher.getModelWriter().editPlacement(() -> placeDrop(d));
 +    }
 +
 +    private void placeDrop(DragObject d) {
-@@ -2555,8 +3065,2 @@ public class Workspace extends PagedView
+@@ -2555,8 +3090,2 @@ public class Workspace extends PagedView
 -                            mDelayedResizeRunnable = new Runnable() {
 -                                public void run() {
 -                                    if (!isPageInTransition()) {
@@ -3953,7 +4059,7 @@ index 37ee6d7..1e8631d 100644
 -                            };
 +                            mDelayedResizeRunnable = widgetResizeAfterDrop(
 +                                    hostView, cellLayout, screenId, pInfo);
-@@ -2628,0 +3133,55 @@ public class Workspace extends PagedView
+@@ -2628,0 +3158,55 @@ public class Workspace extends PagedView
 +    private void retireWidgetResizeHandoff() {
 +        mWidgetResizeHandoffGeneration++;
 +        mDelayedResizeRunnable = null;
@@ -4009,7 +4115,7 @@ index 37ee6d7..1e8631d 100644
 +        };
 +    }
 +
-@@ -3202,3 +3761,11 @@ public class Workspace extends PagedView
+@@ -3202,3 +3786,11 @@ public class Workspace extends PagedView
 -                mTargetCell = cellLayout.performReorder((int) mDragViewVisualCenter[0],
 -                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 -                        null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
@@ -4024,7 +4130,7 @@ index 37ee6d7..1e8631d 100644
 +                            (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 +                            null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
 +                }
-@@ -3213,14 +3780,9 @@ public class Workspace extends PagedView
+@@ -3213,14 +3805,9 @@ public class Workspace extends PagedView
 -            Runnable onAnimationCompleteRunnable = new Runnable() {
 -                @Override
 -                public void run() {
@@ -4048,12 +4154,12 @@ index 37ee6d7..1e8631d 100644
 +            }
 +            Runnable onAnimationCompleteRunnable = armPendingExternalDrop(pendingInfo,
 +                    container, screenId, cellLayout, mTargetCell, item.spanX, item.spanY);
-@@ -3239,4 +3800,0 @@ public class Workspace extends PagedView
+@@ -3239,4 +3825,0 @@ public class Workspace extends PagedView
 -            if (isWidget && ((PendingAddWidgetInfo) pendingInfo).info != null &&
 -                    ((PendingAddWidgetInfo) pendingInfo).getHandler().needsConfigure()) {
 -                animationStyle = ANIMATE_INTO_POSITION_AND_REMAIN;
 -            }
-@@ -3315,0 +3874,40 @@ public class Workspace extends PagedView
+@@ -3315,0 +3899,40 @@ public class Workspace extends PagedView
 +    private Runnable armPendingExternalDrop(PendingAddItemInfo pending, long container,
 +            long screenId, CellLayout layout, int[] target, int spanX, int spanY) {
 +        final int[] cell = target.clone();
@@ -4094,7 +4200,7 @@ index 37ee6d7..1e8631d 100644
 +                        || layout.isRegionVacant(cell[0], cell[1], spanX, spanY));
 +    }
 +
-@@ -4151,0 +4750,6 @@ public class Workspace extends PagedView
+@@ -4151,0 +4775,6 @@ public class Workspace extends PagedView
 +        @Override
 +        public void onAnimationCancel(Animator animation) {
 +            // A canceled return must not mount just before another surface takes over.

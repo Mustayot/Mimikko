@@ -198,22 +198,30 @@ before animation starts: if the worker returns after the same page regains
 focus, it publishes the committed result once without a stale fade.
 [provisional] For a committed removal with the same settled Overview still
 visible, the existing [native pager](../../reference/source/com/android/launcher3/PagedView.java#L1455-L1513)
-now takes the already selected neighbor instead of jumping there immediately.
-L3 `Workspace.e` calls `ar` with the original 750 ms request; the workspace
-uses its selected effect's shorter cap only for nonzero tension and restores
-the quintic curve in Overview. The candidate uses the same timing logic and
-the existing integrated pager. A replacement in the exact same slot has no
-travel; an invalid neighbor, user input, interrupted or retired visitor,
-rebinding, or reduced motion uses the existing immediate publication. This
-does not add a special Companion deletion, force a new page, change any row
-or write a Home selection.
+can travel to the already selected neighbor. L3 `Workspace.e` calls `ar`
+with a 750 ms request and quintic interpolation in Overview. The selected
+effect's shorter cap applies only for nonzero tension. The candidate records
+the neighbor's identity before layout, but does not use the old array of
+screen offsets to start a snap. One post-layout continuation revalidates the
+exact attached page, selection, window and visit. It uses the refreshed
+viewport offsets only while the origin and destination remain inside the
+native pager's bounds. A replacement in the exact same slot (including a
+former RTL offset now belonging to a different page) has no travel.
+
+The removal snap works in logical viewport coordinates. Normal free-scroll
+flings retain scaled coordinates; a 0.7 Overview scale must not divide a
+logical handoff target by 0.7. The already selected page settles directly
+if scale, geometry, touch, lifecycle, another page, or reduced motion prevent
+the handoff. Active removal motion retires on interruption and cannot change
+the selected Home page, special Companion removal, or persisted rows.
 
 [verified, host] The [removal probe](../../tests/ci/test_workspace_page_removal_ui.py)
 checks the exact fading page, both channels and duration, confirm-before-commit,
 failure, Cancel, reduced motion, interchangeable callback order, stale replacement
 and publication after interruption, with animator/Android doubles. A separate
-probe executes the patched Workspace method: seven timing choices, same-slot
-settle, another active page, missing/retired neighbor, and ordinary input guards. Android
+probe executes the patched Workspace and pager methods: the RTL old-offset
+case, seven timing choices in both directions, logical and scaled free-scroll
+X, missing/retired neighbors, viewport bounds, and interrupted motion. Android
 rendering, touch and paired official 2.7.6 remain NOT_RUN. On an isolated install
 compare a crossing on MOVE and on UP, retreat, Cancel, the selected Home, an
 empty page and a page with a folder and widget; verify the fade, neighbor

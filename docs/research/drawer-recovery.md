@@ -75,6 +75,34 @@ placement boundary; no actual app, folder, policy or stored state is used.
 Installed header sizing, keyboard/IME, native touch,
 accessibility and paired 2.7.6 remain **NOT_RUN**.
 
+### P4: keep confirmation with the active selection
+
+**PROVISIONAL #12/#33.** The [L3 header presenter](../../reference/source/def/MimikkoSearchBarPresenter.java#L111-L140)
+routes the normal right-hand action into mode 4, then routes a deliberate
+confirmation from mode 4 or 16 to the corresponding Add or Create consumer.
+The same native drawer grid, current-page qualification, capacity and
+checked order remain in charge of the published placement.
+
+[Android View](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/view/View.java#L17927-L17935)
+can post a click and later [invoke the view's current listener](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/view/View.java#L8018-L8030).
+The maintained header gives each selection visit its own confirmation
+button in the existing slot, with the same ID, geometry, label and icon.
+Normal Add never confirms; a retired Confirm never opens Add or applies
+a newer selection. Hidden, defocused or disabled controls cannot confirm.
+Retiring a visit removes action authority and accessibility immediately,
+and releases the old view after the platform's visibility/detach traversal.
+Neither the editable name nor the Add/Create placement transaction changes.
+
+The [host check](../../tests/ci/test_drawer_ordinary_chrome.py) exercises the
+entire real header with a native-click queue double. The exact earlier
+callbacks allowed queued Add to confirm, retired Confirm to reopen Add,
+and one mode's confirmation to apply a newer folder. Ordinary and Classic
+controls now reject those events and retain current one-click confirmation,
+the native slot, keyboard return and repeated selection. No apps were
+placed on a device. The existing [folder device journey](../../tools/verification/desktop_fixture.py)
+can check the ordinary happy path but not forced queue interleavings.
+Installed touch, keyboard and paired official 2.7.6 remain **NOT_RUN**.
+
 ### P4 batch-add apps to the current page
 
 [verified, L3 static] The right normal-mode control in [MimikkoSearchBarPresenter](../../reference/source/def/MimikkoSearchBarPresenter.java) posts mode 4. The [all-apps presenter](../../reference/source/def/MimikkoAllAppContainerPresenter.java) switches to list mode 12 and a confirmation action, then dispatches selected entries to `aw` in [the launcher delegate](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/c.java). [MimikkoShortcutManager](../../reference/source/def/MimikkoShortcutManager.java) `aE → aF` resolves the current ordinary workspace page and inserts 1×1 shortcuts in vacant cells on that page. It neither creates a new page nor turns that operation into a folder. The original checks vacancy before each insertion, so it can leave a successfully added prefix if later items no longer fit. The candidate deliberately uses a stricter checked batch; this is not parity for that failure case. Add-folder and Hide apps are separate routes.

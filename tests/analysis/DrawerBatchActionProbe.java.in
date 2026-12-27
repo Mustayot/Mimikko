@@ -1,0 +1,359 @@
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+final class DrawerBatchActionProbe {
+    static final class android {
+        static final class R {
+            static final class attr { static final int borderlessButtonStyle = 100; }
+            static final class string { static final int cancel = 101, ok = 102; }
+        }
+    }
+    static final class Gravity {
+        static final int END = 1, BOTTOM = 2, CENTER = 4, CENTER_VERTICAL = 8, FILL = 16;
+    }
+    static final class EditorInfo {
+        static final int IME_ACTION_DONE = 1, IME_FLAG_NO_EXTRACT_UI = 2;
+    }
+    static final class InputType {
+        static final int TYPE_CLASS_TEXT = 1, TYPE_TEXT_FLAG_CAP_WORDS = 2, TYPE_TEXT_FLAG_NO_SUGGESTIONS = 4;
+    }
+    static final class InputMethodManager { void hideSoftInputFromWindow(Object token, int flags) {} }
+    static final class Metrics { final float density = 1; }
+    static final class Resources {
+        boolean art;
+        boolean getBoolean(int key) { return art; }
+        Metrics getDisplayMetrics() { return new Metrics(); }
+        String getQuantityString(int key, int count, Object... args) { return Integer.toString(count); }
+    }
+    static final class Context {
+        final Resources resources = new Resources();
+        final ArrayDeque<Runnable> posted = new ArrayDeque<>();
+        void drain() { while (!posted.isEmpty()) posted.remove().run(); }
+        CharSequence getText(int id) { return Integer.toString(id); }
+        Resources getResources() { return resources; }
+        Drawable getDrawable(int id) { return new Drawable(id); }
+        <T> T getSystemService(Class<T> type) { return null; }
+    }
+    static final class Drawable {
+        final int id;
+        Drawable(int id) { this.id = id; }
+        Drawable mutate() { return this; }
+        Drawable setTintList(Object colors) { return this; }
+    }
+    interface TextWatcher {
+        void beforeTextChanged(CharSequence text, int start, int count, int after);
+        void onTextChanged(CharSequence text, int start, int before, int count);
+        void afterTextChanged(Editable text);
+    }
+    interface Editable extends CharSequence {}
+    interface Click { void call(View view); }
+
+    static class View {
+        static final int VISIBLE = 0, INVISIBLE = 4, GONE = 8, NO_ID = -1;
+        static final int IMPORTANT_FOR_ACCESSIBILITY_NO = 2, ACCESSIBILITY_LIVE_REGION_POLITE = 1;
+        final Context context;
+        int id = NO_ID, visibility = VISIBLE, start, top, end, bottom;
+        View parent;
+        Object params;
+        boolean attached, windowFocused = true, enabled = true, focused;
+        Click listener;
+        CharSequence description, tooltip;
+        Drawable foreground;
+        final List<OnAttachStateChangeListener> attachment = new ArrayList<>();
+        View(Context owner) { context = owner; }
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View view);
+            void onViewDetachedFromWindow(View view);
+        }
+        Context getContext() { return context; }
+        Resources getResources() { return context.getResources(); }
+        Object getWindowToken() { return attached ? this : null; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return windowFocused && (parent == null || parent.hasWindowFocus()); }
+        boolean isInTouchMode() { return false; }
+        boolean isShown() { return visibility == VISIBLE && attached && (parent == null || parent.isShown()); }
+        boolean isEnabled() { return enabled; }
+        void setEnabled(boolean value) { enabled = value; }
+        boolean requestFocus() { focused = true; return true; }
+        void clearFocus() { focused = false; }
+        boolean hasFocus() { return focused; }
+        void setId(int value) { id = value; }
+        View getParent() { return parent; }
+        Object getLayoutParams() { return params; }
+        void setLayoutParams(Object value) { params = value; }
+        int getVisibility() { return visibility; }
+        void setVisibility(int value) {
+            if (visibility == value) return;
+            visibility = value;
+            dispatchVisibility(this, value);
+        }
+        void dispatchVisibility(View changed, int visible) { onVisibilityChanged(changed, visible); }
+        protected void onVisibilityChanged(View changed, int visible) {}
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener value) { attachment.add(value); }
+        void setAttached(boolean value) {
+            attached = value;
+            for (OnAttachStateChangeListener change : List.copyOf(attachment)) {
+                if (attached) change.onViewAttachedToWindow(this);
+                else change.onViewDetachedFromWindow(this);
+            }
+        }
+        void setOnClickListener(Click value) { listener = value; }
+        void performClick() { if (listener != null) listener.call(this); }
+        boolean post(Runnable action) { context.posted.add(action); return true; }
+        void setContentDescription(CharSequence value) { description = value; }
+        CharSequence getContentDescription() { return description; }
+        void setTooltipText(CharSequence value) { tooltip = value; }
+        void setForeground(Drawable value) { foreground = value; }
+        void setForegroundGravity(int gravity) {}
+        void setPadding(int l, int t, int r, int b) { setPaddingRelative(l, t, r, b); }
+        void setPaddingRelative(int l, int t, int r, int b) { start = l; top = t; end = r; bottom = b; }
+        int getPaddingStart() { return start; }
+        int getPaddingTop() { return top; }
+        int getPaddingEnd() { return end; }
+        int getPaddingBottom() { return bottom; }
+        void setImportantForAccessibility(int value) {}
+        void setAccessibilityLiveRegion(int value) {}
+    }
+    static class Group extends View {
+        final List<View> views = new ArrayList<>();
+        boolean dispatchingChildren;
+        Group(Context owner) { super(owner); }
+        void addView(View child, Object location) {
+            views.add(child);
+            child.parent = this;
+            child.params = location;
+            child.setAttached(attached);
+        }
+        void removeView(View child) {
+            check(!dispatchingChildren, "confirmation removed during native child dispatch");
+            if (!views.remove(child)) return;
+            child.setAttached(false);
+            child.parent = null;
+        }
+        View findViewById(int id) {
+            for (View child : views) {
+                if (child.id == id) return child;
+                if (child instanceof Group) {
+                    View match = ((Group) child).findViewById(id);
+                    if (match != null) return match;
+                }
+            }
+            return null;
+        }
+        @Override void dispatchVisibility(View changed, int visible) {
+            super.dispatchVisibility(changed, visible);
+            dispatchingChildren = true;
+            try {
+                for (View view : views) view.dispatchVisibility(changed, visible);
+            } finally {
+                dispatchingChildren = false;
+            }
+        }
+        @Override void setAttached(boolean value) {
+            super.setAttached(value);
+            dispatchingChildren = true;
+            try {
+                for (View view : views) view.setAttached(value);
+            } finally {
+                dispatchingChildren = false;
+            }
+        }
+    }
+    static class FrameLayout extends Group {
+        final Map<Integer, Object> tags = new HashMap<>();
+        FrameLayout(Context owner) { super(owner); }
+        Object getTag(int key) { return tags.get(key); }
+        void setTag(int key, Object value) { tags.put(key, value); }
+        static class LayoutParams {
+            static final int MATCH_PARENT = -1;
+            int width, height, gravity, marginEnd, marginStart, bottomMargin;
+            LayoutParams(int w, int h, int gravity) { width = w; height = h; this.gravity = gravity; }
+            LayoutParams(LayoutParams source) {
+                this(source.width, source.height, source.gravity);
+                marginEnd = source.marginEnd; marginStart = source.marginStart; bottomMargin = source.bottomMargin;
+            }
+            int getMarginEnd() { return marginEnd; }
+            int getMarginStart() { return marginStart; }
+            void setMarginEnd(int value) { marginEnd = value; }
+            void setMarginStart(int value) { marginStart = value; }
+        }
+    }
+    static class LinearLayout extends Group {
+        static final int HORIZONTAL = 0;
+        LinearLayout(Context owner) { super(owner); }
+        void setOrientation(int value) {}
+        void setGravity(int value) {}
+        static class LayoutParams {
+            static final int MATCH_PARENT = -1;
+            LayoutParams(int w, int h) {}
+            LayoutParams(int w, int h, float weight) {}
+            void setMarginEnd(int value) {}
+        }
+    }
+    static class TextView extends View {
+        String text = "";
+        TextView(Context owner) { super(owner); }
+        void setText(int id) { setText(context.getText(id)); }
+        void setText(CharSequence value) { text = value == null ? "" : value.toString(); }
+        int getCurrentTextColor() { return 1; }
+        Object getTextColors() { return 1; }
+        Object getHintTextColors() { return 1; }
+        void setHintTextColor(Object value) {}
+        void setTextColor(Object value) {}
+        void setTextSize(int value) {}
+        void setGravity(int value) {}
+    }
+    static class Button extends TextView {
+        Button(Context owner, Object ignored, int style) { super(owner); }
+        void setAllCaps(boolean value) {}
+        void setMinWidth(int value) {}
+        void setMinimumWidth(int value) {}
+    }
+    static class EditText extends TextView {
+        EditText(Context owner) { super(owner); }
+        String getText() { return text; }
+        int length() { return text.length(); }
+        void addTextChangedListener(TextWatcher watcher) {}
+        void setSaveEnabled(boolean value) {}
+        void setInputType(int value) {}
+        void setSingleLine(boolean value) {}
+        void setImeOptions(int value) {}
+        void setHint(int value) {}
+        void setSelectAllOnFocus(boolean value) {}
+        void setBackgroundResource(int value) {}
+    }
+    static class ImageView extends View {
+        enum ScaleType { FIT_XY }
+        ImageView(Context owner) { super(owner); }
+        void setScaleType(ScaleType mode) {}
+        void setImageDrawable(Drawable image) {}
+    }
+
+$RESOURCES
+$ENTRY
+
+    static final class Owner {
+        final FrameLayout header;
+        final DrawerBatchEntry entry;
+        final ArrayDeque<Runnable> queue = new ArrayDeque<>();
+        int opened, created, confirmed, canceled;
+        Owner(boolean classic) {
+            Context context = new Context();
+            context.resources.art = classic;
+            header = new FrameLayout(context);
+            header.setAttached(true);
+            EditText input = new EditText(context);
+            input.setId(R.id.search_box_input);
+            header.addView(input, new FrameLayout.LayoutParams(108, 48, Gravity.BOTTOM));
+            entry = DrawerBatchEntry.bind(header, () -> { opened++; entry().enter(3, false); },
+                    () -> { created++; entry().enter(3, true); },
+                    () -> { confirmed++; entry().leave(); },
+                    () -> { canceled++; entry().leave(); });
+        }
+        DrawerBatchEntry entry() { return entry; }
+        View action() { return header.findViewById(R.id.drawer_batch_action); }
+        View folder() { return header.findViewById(R.id.desktop_create_folder); }
+        void postClick(View view) { queue.add(view::performClick); }
+        void deliver() { queue.remove().run(); }
+        void chooseOne() { entry.showRemaining(2, true); }
+    }
+    static void check(boolean condition, String reason) {
+        if (!condition) throw new AssertionError(reason);
+    }
+
+    static void normalToConfirm(boolean classic) {
+        Owner o = new Owner(classic);
+        View originalAdd = o.action();
+        if (classic) originalAdd.requestFocus();
+        o.postClick(originalAdd);
+        originalAdd.performClick();
+        o.chooseOne();
+        o.deliver();
+        check(o.confirmed == 0 && o.opened == 1, "queued ordinary Add became a confirmation");
+        View confirm = o.action();
+        check(!classic || confirm.hasFocus(), "Classic keeps focused keyboard action on mode entry");
+        check(("" + android.R.string.ok).contentEquals(confirm.getContentDescription()),
+                "current confirmation retains its explicit label");
+        FrameLayout.LayoutParams a = (FrameLayout.LayoutParams) originalAdd.getLayoutParams();
+        FrameLayout.LayoutParams b = (FrameLayout.LayoutParams) confirm.getLayoutParams();
+        check(a.width == b.width && a.height == b.height && a.gravity == b.gravity
+                && a.marginEnd == b.marginEnd && a.bottomMargin == b.bottomMargin, "native button moved");
+        confirm.performClick();
+        check(o.confirmed == 1 && o.opened == 1, "live explicit confirmation must succeed exactly once");
+    }
+
+    static void retiredConfirm(boolean classic) {
+        Owner o = new Owner(classic);
+        o.action().performClick();
+        o.chooseOne();
+        View old = o.action();
+        o.postClick(old);
+        o.entry.cancelFromUser();
+        o.deliver();
+        check(o.confirmed == 0 && o.opened == 1 && o.canceled == 1,
+                "retired Confirm reopened ordinary Add");
+    }
+
+    static void replacementConfirm(boolean classic) {
+        Owner o = new Owner(classic);
+        o.action().performClick();
+        o.chooseOne();
+        View oldVisit = o.action();
+        o.postClick(oldVisit);
+        o.entry.cancelFromUser();
+        o.folder().performClick();
+        o.chooseOne();
+        o.deliver();
+        check(o.confirmed == 0 && o.created == 1, "retired Add confirmation committed a new folder");
+        View live = o.action();
+        o.header.windowFocused = false;
+        live.performClick();
+        check(o.confirmed == 0, "covered drawer confirmed a selection");
+        o.header.windowFocused = true;
+        o.entry.showRemaining(3, false);
+        live.performClick();
+        check(o.confirmed == 0, "disabled confirmation committed");
+        o.chooseOne();
+        o.header.setVisibility(View.INVISIBLE);
+        live.performClick();
+        check(o.confirmed == 0 && o.canceled == 2 && !live.isShown(),
+                "hidden drawer retained an actionable mode");
+        o.header.context.drain();
+        check(live.getParent() == null, "hidden confirmation was not removed after traversal");
+    }
+
+    static void detachedConfirm(boolean classic) {
+        Owner o = new Owner(classic);
+        o.action().performClick();
+        o.chooseOne();
+        View retired = o.action();
+        o.header.setAttached(false);
+        retired.performClick();
+        check(o.canceled == 1 && o.confirmed == 0, "detached confirmation remained invokable");
+        o.header.setAttached(true);
+        o.action().performClick();
+        o.chooseOne();
+        o.header.context.drain();
+        retired.performClick();
+        check(retired.getParent() == null && o.confirmed == 0 && o.opened == 2,
+                "cleanup or old callback affected the next attached visit");
+        o.action().performClick();
+        check(o.confirmed == 1, "the newly attached confirmation still commits normally");
+    }
+
+    public static void main(String[] args) {
+        for (boolean classic : new boolean[] {false, true}) {
+            for (String mode : args.length == 0 ? new String[]{"normal", "retired", "replacement", "detached"} : args) {
+                if (mode.equals("normal")) normalToConfirm(classic);
+                else if (mode.equals("retired")) retiredConfirm(classic);
+                else if (mode.equals("replacement")) replacementConfirm(classic);
+                else if (mode.equals("detached")) detachedConfirm(classic);
+                else throw new AssertionError(mode);
+            }
+        }
+        System.out.println("Drawer header keeps queued clicks on their original action");
+    }
+}

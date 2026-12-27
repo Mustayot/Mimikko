@@ -244,6 +244,20 @@ def repair(name, source):
     if name in ("jp/live2d/motion/a", "jp/live2d/motion/b"):
         source = re.sub(r"(\) / )((?:this|aVar2)\.[abno])\)", r"\1(float) \2)", source)
     if name == "def/bvl":
+        # Each prepared Home or Assistant surface owns a separate GL looper. The
+        # donor's implicit time override is safe for one loop only. Preserve its
+        # free-running clock and -1 sentinel; do not box a timestamp every frame.
+        for before, after in (
+                ("static long b = -1;", "private static final ThreadLocal<long[]> frameTime = "
+                 "ThreadLocal.withInitial(() -> new long[]{-1L});"),
+                ("return b == -1 ? aMt() : b;",
+                 "long t = frameTime.get()[0];\n        return t == -1 ? aMt() : t;"),
+                ("b = aMt;", "frameTime.get()[0] = aMt;"),
+                ("b = -1L;", "frameTime.get()[0] = -1L;"),
+                ("b = j;", "frameTime.get()[0] = j;")):
+            if source.count(before) != 1:
+                raise ValueError("Unexpected Cubism clock source")
+            source = source.replace(before, after)
         source = source.replace("System.exit(i);", 'throw new IllegalStateException("Runtime exit");')
     if name == "def/buu":
         # rf(I): restore both packed switches. The decompiler left the model

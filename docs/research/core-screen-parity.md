@@ -74,7 +74,7 @@ TextureView retention and paired official 2.7.6 NOT_RUN.
 
 ### P3.home default workspace page
 
-[verified, L3 static] `TopMenuBar.bq(View)` (189–249) writes the current screen ID when the button is not already selected and the ID is nonnegative. `setHomeButtonState` (564–596) and `ko()` (886–924) change the selected label when the visible page changes. `com.android.launcher3.bf.ak(Context)` (1727–1755) reads `sp_key_home_id` with a default of 1000; `bf.c(Context,long)` (2416–2441) stores it. `Workspace.getDefaultPage` (2640–2707) and `az(boolean)` (7983–8030) resolve that ID in the bound pages for Home navigation. The first-set tutorial call (`def.azo.K`, 345–430) uses the original task and guide overlay; it is not part of the candidate.
+[verified, L3 static] `TopMenuBar.bq(View)` (189–249) writes the current screen ID when the button is not already selected and the ID is nonnegative. `setHomeButtonState` (564–596) and `ko()` (886–924) change the selected label when the visible page changes. `com.android.launcher3.bf.ak(Context)` (1727–1755) reads `sp_key_home_id` with a default of 1000; `bf.c(Context,long)` (2416–2441) stores it. `Workspace.getDefaultPage` (2640–2707) and `az(boolean)` (7983–8030) resolve that ID in the bound pages for Home navigation. The tutorial call (`def.azo.K`, 345–430) is step 7 of an explicitly started Overview task, not an automatic first-set prompt. The [task manager](../../reference/source/com/mimikko/mimikkoui/task/b.java) requires an existing event at progress 6 with no showing guide; the [Overview task](../../reference/source/com/mimikko/mimikkoui/task/TaskType.java) does not auto-start. The full task and overlay are not part of the candidate.
 
 [inferred, candidate] On a settled overview page, **Set as Home** writes a stable ID to private launcher preferences and changes to **Home screen** without leaving the page. This button uses the single centered Home control in the maintained Overview top bar. Service and temporary pages cannot write; the candidate disables the action rather than showing the L3 negative-page toast. Warm saved or rebound page state remains separate; a valid saved service page can still be restored. Each load uses one reveal ID and resolves matching desktop-item priority in the same screen order. An existing warm page wins by ID even after reordering; a vanished warm page uses the chosen Home or companion. The target icons and widgets bind before the first-page reveal, while other pages keep the normal next-draw queue. Warm service restore is separate: that synthetic page has no desktop-item priority. An in-flight snap publishes its target by ID before the next load; changing pages while a scheduled bind waits cannot split the reveal from its queued items. Explicit Home navigation uses the same selected ID under the existing active-touch and return guards. A missing choice falls back to the companion (candidate ID 0); a full bind drops a stale choice before that numerical ID can be reused. This writes no workspace rows and does not change page deletion, layout, or the reserved companion.
 
@@ -196,12 +196,24 @@ binding, lost foreground/Overview, detachment or disabled animations proceeds
 without or ends the visual delay. A pause also retires the submitted visit
 before animation starts: if the worker returns after the same page regains
 focus, it publishes the committed result once without a stale fade.
-Legacy snap interpolation and the companion-specific deletion are not implemented.
+[provisional] For a committed removal with the same settled Overview still
+visible, the existing [native pager](../../reference/source/com/android/launcher3/PagedView.java#L1455-L1513)
+now takes the already selected neighbor instead of jumping there immediately.
+L3 `Workspace.e` calls `ar` with the original 750 ms request; the workspace
+uses its selected effect's shorter cap only for nonzero tension and restores
+the quintic curve in Overview. The candidate uses the same timing logic and
+the existing integrated pager. A replacement in the exact same slot has no
+travel; an invalid neighbor, user input, interrupted or retired visitor,
+rebinding, or reduced motion uses the existing immediate publication. This
+does not add a special Companion deletion, force a new page, change any row
+or write a Home selection.
 
 [verified, host] The [removal probe](../../tests/ci/test_workspace_page_removal_ui.py)
 checks the exact fading page, both channels and duration, confirm-before-commit,
 failure, Cancel, reduced motion, interchangeable callback order, stale replacement
-and publication after interruption, with animator/Android doubles. Android
+and publication after interruption, with animator/Android doubles. A separate
+probe executes the patched Workspace method: seven timing choices, same-slot
+settle, another active page, missing/retired neighbor, and ordinary input guards. Android
 rendering, touch and paired official 2.7.6 remain NOT_RUN. On an isolated install
 compare a crossing on MOVE and on UP, retreat, Cancel, the selected Home, an
 empty page and a page with a folder and widget; verify the fade, neighbor

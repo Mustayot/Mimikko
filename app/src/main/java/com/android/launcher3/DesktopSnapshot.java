@@ -16,7 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-/** Full v1 or category-limited v2. Never deserialize intents, profile serials, host IDs or provider content. */
+/** Selective local copies. Never deserialize intents, profile serials, host IDs or provider content. */
 final class DesktopSnapshot {
     static final int CLASSIC = 1;
     static final int DOCK_TINT = 2;
@@ -35,18 +35,22 @@ final class DesktopSnapshot {
     private static final int MANAGED_MIXED = 0x4d4d4404;
     private static final int PRESENT_SETTINGS = 0x4d4d4405;
     private static final int MIXED_WITH_OPTIONS = 0x4d4d4406;
+    private static final int LAB_SETTINGS = 0x4d4d4407;
+    private static final int MIXED_WITH_LAB = 0x4d4d4408;
     private static final int IMAGE_FILE = 0x4d4d4403;
     private static final int MAX_IMAGE = 2 * 1024 * 1024;
     private static final int FULL = 0x4d4d4401;
     private static final int PARTIAL = 0x4d4d4402;
     private static final int DIGEST = 32;
-    private static final int MAX_BYTES = 15 + LIMIT * (DIGEST + 3) + DIGEST;
+    private static final int MAX_BYTES = 17 + LIMIT * (DIGEST + 3) + DIGEST;
 
     /** Fixed wire bits; absent means leave the destination alone, not reset to a default. */
     static final class Options {
         static final int ICON = 1, LABEL = 2, COLUMNS = 4, EFFECT = 8, COMPANION_SCROLL = 16;
-        static final int ALL = 31;
-        static final Options EMPTY = new Options(0, new int[5]);
+        static final int WALLPAPER_SCROLL = 32, LIGHT_WALLPAPER = 64;
+        private static final int LAB = WALLPAPER_SCROLL | LIGHT_WALLPAPER;
+        static final int ALL = 31 | LAB, LAST = LIGHT_WALLPAPER;
+        static final Options EMPTY = new Options(0, new int[7]);
         final int mask;
         private final int[] values;
 
@@ -65,7 +69,9 @@ final class DesktopSnapshot {
                 case ICON: case LABEL: valid = value >= 75 && value <= 125; break;
                 case COLUMNS: valid = value >= 3 && value <= 5; break;
                 case EFFECT: valid = (value >= 0 && value <= 4) || value == 7 || value == 8; break;
-                case COMPANION_SCROLL: valid = value == 0 || value == 1; break;
+                case COMPANION_SCROLL: case WALLPAPER_SCROLL: case LIGHT_WALLPAPER:
+                    valid = value == 0 || value == 1;
+                    break;
                 default: valid = false;
             }
             if (!valid) throw new IllegalArgumentException("Invalid desktop option");
@@ -178,7 +184,9 @@ final class DesktopSnapshot {
         if (includes(WALLPAPER) && sections != WALLPAPER) {
             byte[] desktop = select(sections & BOTH).encode();
             byte[] image = select(WALLPAPER).encode();
-            byte[] body = mixedBody(options.mask == 0 ? MANAGED_MIXED : MIXED_WITH_OPTIONS, desktop, image);
+            int envelope = (options.mask & Options.LAB) != 0 ? MIXED_WITH_LAB
+                    : options.mask != 0 ? MIXED_WITH_OPTIONS : MANAGED_MIXED;
+            byte[] body = mixedBody(envelope, desktop, image);
             return ByteBuffer.allocate(body.length + DIGEST).put(body).put(hash(body)).array();
         }
         if (sections == WALLPAPER) {
@@ -190,11 +198,13 @@ final class DesktopSnapshot {
         if (flags < 0 || flags > 255 || spots.size() > LIMIT || (!includes(HOME) && !spots.isEmpty())) {
             throw new IOException("Invalid snapshot");
         }
-        out.writeInt(options.mask != 0 ? PRESENT_SETTINGS : sections == BOTH ? FULL : PARTIAL);
+        int signature = (options.mask & Options.LAB) != 0 ? LAB_SETTINGS
+                : options.mask != 0 ? PRESENT_SETTINGS : sections == BOTH ? FULL : PARTIAL;
+        out.writeInt(signature);
         if (options.mask != 0 || sections != BOTH) out.writeByte(sections);
         if (options.mask != 0) {
             out.writeByte(options.mask);
-            for (int bit = 1; bit <= Options.COMPANION_SCROLL; bit <<= 1) {
+            for (int bit = 1; bit <= Options.LAST; bit <<= 1) {
                 if ((options.mask & bit) != 0) out.writeByte(options.value(bit, 0));
             }
         }
@@ -216,19 +226,19 @@ final class DesktopSnapshot {
         DataInputStream in = new DataInputStream(source);
         int signature = in.readInt(), extra = 0;
         if (signature == IMAGE_FILE) return size >= 12 + DIGEST && size <= 8 + MAX_IMAGE + DIGEST ? WALLPAPER : 0;
-        if (signature == MANAGED_MIXED || signature == MIXED_WITH_OPTIONS) {
-            boolean extended = signature == MIXED_WITH_OPTIONS;
+        if (isMixed(signature)) {
+            int envelope = signature;
             int desktopSize = in.readInt(), imageSize = in.readInt();
             if (desktopSize < 8 + DIGEST || desktopSize > MAX_BYTES || imageSize < 12 + DIGEST
                     || imageSize > 8 + MAX_IMAGE + DIGEST || size != 12L + desktopSize + imageSize + DIGEST) return 0;
             extra = WALLPAPER;
             size = desktopSize;
             signature = in.readInt();
-            if (extended != (signature == PRESENT_SETTINGS)) return 0;
+            if (!matchesEnvelope(envelope, signature)) return 0;
         }
         if (size < 8 + DIGEST || size > MAX_BYTES) return 0;
         if (signature == FULL) return BOTH | extra;
-        if (signature == PRESENT_SETTINGS) {
+        if (signature == PRESENT_SETTINGS || signature == LAB_SETTINGS) {
             int desktop = in.readUnsignedByte();
             return (desktop == BOTH || desktop == SETTINGS) && size >= 11 + DIGEST ? desktop | extra : 0;
         }
@@ -240,7 +250,7 @@ final class DesktopSnapshot {
     static DesktopSnapshot read(InputStream source) throws IOException {
         DataInputStream wire = new DataInputStream(source);
         int signature = wire.readInt();
-        if (signature == MANAGED_MIXED || signature == MIXED_WITH_OPTIONS) return readMixed(wire, signature);
+        if (isMixed(signature)) return readMixed(wire, signature);
         if (signature == IMAGE_FILE) return readImage(wire);
         byte[] data = new byte[MAX_BYTES + 1];
         ByteBuffer.wrap(data).putInt(signature);
@@ -260,14 +270,16 @@ final class DesktopSnapshot {
         int version = in.readInt();
         int sections = BOTH;
         Options options = Options.EMPTY;
-        if (version == PRESENT_SETTINGS) {
+        if (version == PRESENT_SETTINGS || version == LAB_SETTINGS) {
             sections = in.readUnsignedByte();
             int mask = in.readUnsignedByte();
-            if ((sections != BOTH && sections != SETTINGS) || mask == 0 || (mask & ~Options.ALL) != 0) {
+            if ((sections != BOTH && sections != SETTINGS) || mask == 0
+                    || (mask & ~Options.ALL) != 0
+                    || (version == LAB_SETTINGS) != ((mask & Options.LAB) != 0)) {
                 throw new IOException("Invalid extended settings scope");
             }
             try {
-                for (int bit = 1; bit <= Options.COMPANION_SCROLL; bit <<= 1) {
+                for (int bit = 1; bit <= Options.LAST; bit <<= 1) {
                     if ((mask & bit) != 0) options = options.with(bit, in.readUnsignedByte());
                 }
             } catch (IllegalArgumentException malformed) {
@@ -297,6 +309,16 @@ final class DesktopSnapshot {
         return result;
     }
 
+    private static boolean isMixed(int version) {
+        return version == MANAGED_MIXED || version == MIXED_WITH_OPTIONS || version == MIXED_WITH_LAB;
+    }
+
+    private static boolean matchesEnvelope(int envelope, int desktop) {
+        if (envelope == MIXED_WITH_LAB) return desktop == LAB_SETTINGS;
+        if (envelope == MIXED_WITH_OPTIONS) return desktop == PRESENT_SETTINGS;
+        return envelope == MANAGED_MIXED && (desktop == FULL || desktop == PARTIAL);
+    }
+
     private static byte[] mixedBody(int version, byte[] desktop, byte[] image) {
         return ByteBuffer.allocate(12 + desktop.length + image.length).putInt(version)
                 .putInt(desktop.length).putInt(image.length).put(desktop).put(image).array();
@@ -312,7 +334,7 @@ final class DesktopSnapshot {
         readExact(source, image);
         readExact(source, checksum);
         int version = ByteBuffer.wrap(desktop).getInt();
-        if ((envelope == MANAGED_MIXED ? version != FULL && version != PARTIAL : version != PRESENT_SETTINGS)
+        if (!matchesEnvelope(envelope, version)
                 || ByteBuffer.wrap(image).getInt() != IMAGE_FILE
                 || source.read() != -1 || !Arrays.equals(checksum, hash(mixedBody(envelope, desktop, image)))) {
             throw new IOException("Invalid mixed backup");

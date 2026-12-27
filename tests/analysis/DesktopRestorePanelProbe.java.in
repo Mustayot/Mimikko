@@ -42,7 +42,8 @@ public final class DesktopRestorePanelProbe {
                 && button(panel, R.string.snapshot_device_restore) == null,
                 "unread bytes offered restore");
         DesktopSnapshot source = new DesktopSnapshot(DesktopSnapshot.WARM, true, DesktopSnapshot.Options.EMPTY
-                .with(DesktopSnapshot.Options.COLUMNS, 5).with(DesktopSnapshot.Options.EFFECT, 7));
+                .with(DesktopSnapshot.Options.COLUMNS, 5).with(DesktopSnapshot.Options.EFFECT, 7)
+                .with(DesktopSnapshot.Options.WALLPAPER_SCROLL, 0));
         DesktopSnapshot.Spot pin = new DesktopSnapshot.Spot("synthetic/.Local", 0, 0, 0);
         source.add(pin);
         require(panel.state.loaded(source), "validated source could not be installed");
@@ -73,7 +74,9 @@ public final class DesktopRestorePanelProbe {
                 "valid no-match preview lost");
         panel.render();
         require(button(panel, R.string.snapshot_device_restore) == null
-                && missing.sections() == 0 && !missing.needsWidgets(),
+                && missing.sections() == 0 && !missing.needsWidgets()
+                && panel.content.children.stream().noneMatch(v -> v instanceof android.widget.TextView
+                        && ("○ " + R.string.desktop_wallpaper_scroll).equals(((android.widget.TextView)v).text)),
                 "unmatched Home or widget hint authorized restore");
         click(panel, R.string.snapshot_restore_back);
         click(panel, R.string.snapshot_settings);
@@ -88,6 +91,9 @@ public final class DesktopRestorePanelProbe {
             if (v instanceof android.widget.TextView) lines.add(((android.widget.TextView)v).text);
         require(lines.contains(String.valueOf(R.string.snapshot_drawer_columns))
                 && lines.contains(String.valueOf(R.string.snapshot_scroll_effect))
+                && lines.contains("○ " + R.string.desktop_wallpaper_scroll)
+                && !lines.contains("○ " + R.string.desktop_wallpaper_adapt)
+                && !lines.contains("● " + R.string.desktop_wallpaper_adapt)
                 && !lines.contains(String.valueOf(R.string.desktop_sizing_summary)),
                 "restore review omitted a present setting or promised to replace an absent size");
         Button apply = button(panel, R.string.snapshot_device_restore);

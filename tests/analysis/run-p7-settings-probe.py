@@ -72,12 +72,25 @@ STUBS = {
             public boolean hasWindowFocus(){ return focused; }
         }
     """,
-    "com/android/launcher3/Utilities.java": """
+    "com/android/launcher3/DesktopStore.java": """
         package com.android.launcher3;
         import android.content.Context;
-        import android.content.SharedPreferences;
-        public class Utilities {
-            public static SharedPreferences getPrefs(Context context){ return context.prefs; }
+        import com.android.launcher3.DesktopSnapshot.Options;
+        final class DesktopStore {
+            private static String key(int field) {
+                if (field == Options.WALLPAPER_SCROLL) return "settings_key_enable_scroll_wallpaper";
+                if (field == Options.LIGHT_WALLPAPER) return "settings_key_enable_adaptation_light_wallpaper";
+                throw new AssertionError("unexpected Lab field");
+            }
+            static int option(Context context, int field, int fallback) {
+                try { return context.prefs.getBoolean(key(field), fallback != 0) ? 1 : 0; }
+                catch (ClassCastException invalid) { return fallback; }
+            }
+            static void setOptions(Context context, Options options) {
+                if (options.mask != Options.WALLPAPER_SCROLL && options.mask != Options.LIGHT_WALLPAPER)
+                    throw new AssertionError("Lab edited more than one field");
+                context.prefs.edit().putBoolean(key(options.mask), options.value(options.mask, -1) == 1).apply();
+            }
         }
     """,
     "com/android/launcher3/R.java": """
@@ -110,10 +123,14 @@ final class P7SettingsProbe {
         String key;
         boolean value;
         int writes;
+        boolean failed;
         public boolean getBoolean(String k, boolean d){ return (Boolean) contents.getOrDefault(k,d); }
         public Editor edit(){ return this; }
         public Editor putBoolean(String k, boolean v){ key=k; value=v; return this; }
-        public void apply(){ contents.put(key,value); writes++; }
+        public void apply(){
+            if (failed) throw new IllegalStateException("write refused");
+            contents.put(key,value); writes++;
+        }
     }
 
     static void assertThat(boolean value,String label){
@@ -137,18 +154,22 @@ final class P7SettingsProbe {
                 && !WallpaperBehaviorSettings.adapt(new Context(store)), "K31 independent");
         adapt.attached=false;
         adapt.setChecked(true);
-        assertThat(store.writes==1, "detached control cannot write");
+        assertThat(!adapt.checked && store.writes==1, "detached control cannot write");
         LinearLayout returned=bind(store);
         assertThat(row(returned,0).checked && !row(returned,1).checked && store.writes==1,
                 "recreated UI loaded private persisted choices");
         adapt=row(returned,1);
         adapt.focused=false;
         adapt.setChecked(true);
-        assertThat(store.writes==1, "background control cannot write");
+        assertThat(!adapt.checked && store.writes==1, "background control cannot write");
         adapt=row(bind(store),1);
         adapt.setChecked(true);
         assertThat(store.writes==2 && WallpaperBehaviorSettings.adapt(new Context(store)),
                 "K35 writes independently");
+        store.failed = true;
+        adapt.setChecked(false);
+        assertThat(adapt.checked && store.writes==2, "failed Lab write restores the prior value without retry");
+        store.failed = false;
         for (int mask=0;mask<8;mask++){
             assertThat(WallpaperBehaviorSettings.useDarkMarks((mask&1)!=0,(mask&2)!=0,(mask&4)!=0)
                     == (mask==7), "dark mark hint test " + mask);
@@ -158,7 +179,7 @@ final class P7SettingsProbe {
         assertThat(row(old,0).enabled && !row(old,1).enabled && row(old,1).checked, "old API honest");
         row(old,1).setChecked(false);
         assertThat(store.writes==2, "unsupported K35 does not write");
-        store.contents.put(WallpaperBehaviorSettings.SCROLL,"not boolean");
+        store.contents.put("settings_key_enable_scroll_wallpaper","not boolean");
         assertThat(!row(bind(store),0).checked && store.writes==2, "malformed pref fallback");
         System.out.println("Wallpaper Lab: defaults, order, owned writes, reopen and hint controls passed");
     }
@@ -176,6 +197,8 @@ def main():
         package = root / "com/android/launcher3"
         shutil.copyfile("app/src/main/java/com/android/launcher3/WallpaperBehaviorSettings.java",
                         package / "WallpaperBehaviorSettings.java")
+        shutil.copyfile("app/src/main/java/com/android/launcher3/DesktopSnapshot.java",
+                        package / "DesktopSnapshot.java")
         (package / "P7SettingsProbe.java").write_text(PROBE)
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main",
                         *map(str, root.rglob("*.java"))], check=True)

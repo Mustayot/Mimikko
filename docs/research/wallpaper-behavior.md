@@ -36,6 +36,12 @@ mark by digest.
   No raw wallpaper pixels, hidden APIs, media permission, or fallback image
   are used. Independently classifying the two strips is not reproduced.
 
+The two distinct Lab keys also participate in the [selective Settings
+copy](selective-snapshot.md#launcher-lab-switches-in-a-selective-copy).
+The Lab and existing Home readers share the committed local settings owner;
+selecting or restoring the **Wallpaper** category still does not affect either
+switch. The direct Gallery and system wallpaper chooser are unchanged.
+
 ## Evidence
 
 Run `python3 -B tests/analysis/run-p7-settings-probe.py` and

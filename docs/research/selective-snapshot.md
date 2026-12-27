@@ -76,6 +76,45 @@ width on remeasure, and transitions after ordinary pause/resume and cold
 restart. Actual installation, device rendering, Android power-loss durability
 and paired official M159–M165 comparison are **NOT_RUN**.
 
+### Launcher Lab switches in a selective copy
+
+**M166/K31/K35 → M159–M161, PROVISIONAL.** The [L3 Lab branch](../../archived/decoded/smali_classes3/def/axg.smali#L180)
+writes both wallpaper-scrolling and light-wallpaper adaptation to the same
+[mimikko_sp owner](../../reference/source/def/PreferenceUtils.java#L28-L32).
+The [original list](../../reference/source/def/MimikkoBackupManager.java#L47-L51)
+registers that file, and [BackupImpl](../../reference/source/def/BackupImpl.java#L229-L243)
+selects its Settings group on bit 2. This is a source trace of both individual
+keys and their selected group, not a transfer of the old shared preferences.
+
+The private Settings copy now carries either explicitly stored Lab switch,
+including explicit OFF. M160 names only present values before confirmation.
+Home-only or Wallpaper-only copies do not read or change these choices. This
+does not transfer the wallpaper, color hints, raw preferences or Home-key lock.
+Older copies leave both Lab switches unchanged. The existing same-transaction
+review/commit rechecks the selected values. Direct Lab controls and the existing
+Home readers now use the current committed native option row. Until an exact
+field has a row, the previously saved private boolean remains its fallback;
+an abort leaves both prior values intact. The old API behavior of light
+adaptation is unchanged; its stored value does not imply support below API 31.
+
+Local desktop v7 (0x4d4d4407) has the same layout as v5, with native option
+bits 32 (wallpaper scrolling) and 64 (light wallpaper), each one byte 0/1.
+At least one of those two bits must be present for v7; v5 still rejects both.
+A private mixed v8 envelope (0x4d4d4408) accepts exactly one v7 desktop child
+and the existing v3 still-image child. Earlier v1–v6 bytes and envelope
+boundaries remain unchanged. No legacy .shed reader, wallpaper permission,
+or external wallpaper sharing is introduced.
+
+[Verified, host] Disposable SQLite exercises read-only review, Settings-only
+restore, cold reopen, stale review, legacy copy/old-key preservation and
+rollback when the second Lab write fails. The existing shelf probe checks
+127 option masks × seven projections, explicit OFF, malformed bits/values and
+cross-version envelopes. Native M166 and M160 callback probes check independent
+UI choices, failed write recovery, not displaying unselected or absent rows,
+and no write from a retired control. Existing Home on-start/resume readers and
+actual Android wallpaper/contrast behavior, wiring in a retained multi-window
+visit, and paired 2.7.6 are **NOT_RUN**. Welcome replay cannot qualify this path.
+
 ### Combined managed copies
 
 Home, Settings and Wallpaper can be saved together with one name in the private

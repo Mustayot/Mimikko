@@ -45,7 +45,10 @@ file until the same attached, visible Notes page is resumed and focused.
 An ordinary cover, focus loss or owner detach retires active export before it
 can hand off any further chunks or show a late success. A later provider
 return cannot reuse that authority. Bytes from an already-issued write
-cannot be recalled. Provider I/O holds no Notebook monitor; the existing
+cannot be recalled. The exact Notes page receives the platform
+[window-visibility callback present on API 27](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-8.1.0_r1/core/java/android/view/View.java#L12132-L12152);
+the same fence does not depend on the API 34 view-tree listener.
+Provider I/O holds no Notebook monitor; the existing
 lock revision and output owner are rechecked before open, after a blocked
 return and at write boundaries. A file failure does not delete or retry the
 user-selected destination. Android may leave an empty or unfinished document;

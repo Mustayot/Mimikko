@@ -7,7 +7,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.CancellationSignal;
 import android.view.View;
-import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -76,7 +75,7 @@ final class NotebookBackupFlow {
     private interface OwnedAction<T> { T run(Work ticket) throws Exception; }
 
     private final Activity activity;
-    private final LinearLayout page;
+    private final Page page;
     private final Planner planner;
     private final TextView status;
     private final LinearLayout saved;
@@ -89,22 +88,25 @@ final class NotebookBackupFlow {
     private OutputReceipt outputReceipt;
     private boolean resumed, outputInterrupted, closed;
 
-    private ViewTreeObserver outputWindow;
-    private final ViewTreeObserver.OnWindowVisibilityChangeListener outputVisibility =
-            this::outputVisibilityChanged;
+    static final class Page extends LinearLayout {
+        private NotebookBackupFlow owner;
+
+        Page(Activity activity) { super(activity); }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            // Use the View callback on every supported API, not the API 34 tree listener.
+            if (owner != null) owner.outputVisibilityChanged(visibility);
+        }
+    }
+
     private final View.OnAttachStateChangeListener outputAttachment =
             new View.OnAttachStateChangeListener() {
-                @Override public void onViewAttachedToWindow(View view) {
-                    watchOutputWindow();
-                    drainOutput();
-                }
-                @Override public void onViewDetachedFromWindow(View view) {
-                    unwatchOutputWindow();
-                    outputDetached();
-                }
+                @Override public void onViewAttachedToWindow(View view) { drainOutput(); }
+                @Override public void onViewDetachedFromWindow(View view) { outputDetached(); }
             };
 
-    NotebookBackupFlow(Activity activity, LinearLayout view, Planner planner, boolean interrupted) {
+    NotebookBackupFlow(Activity activity, Page view, Planner planner, boolean interrupted) {
         this.activity = activity;
         page = view;
         this.planner = planner;
@@ -128,8 +130,8 @@ final class NotebookBackupFlow {
         saved = new LinearLayout(activity);
         saved.setOrientation(LinearLayout.VERTICAL);
         view.addView(saved);
+        page.owner = this;
         page.addOnAttachStateChangeListener(outputAttachment);
-        if (page.isAttachedToWindow()) watchOutputWindow();
         refresh(interrupted ? R.string.notes_backup_interrupted : 0);
     }
 
@@ -173,19 +175,6 @@ final class NotebookBackupFlow {
     private void outputVisibilityChanged(int visibility) {
         if (visibility == View.VISIBLE) drainOutput();
         else retireOutput(false);
-    }
-
-    private void watchOutputWindow() {
-        unwatchOutputWindow();
-        outputWindow = page.getViewTreeObserver();
-        outputWindow.addOnWindowVisibilityChangeListener(outputVisibility);
-    }
-
-    private void unwatchOutputWindow() {
-        if (outputWindow != null && outputWindow.isAlive()) {
-            outputWindow.removeOnWindowVisibilityChangeListener(outputVisibility);
-        }
-        outputWindow = null;
     }
 
     private void outputDetached() {
@@ -549,8 +538,8 @@ final class NotebookBackupFlow {
         pending = 0;
         outputOffer = null;
         outputReceipt = null;
+        if (page.owner == this) page.owner = null;
         page.removeOnAttachStateChangeListener(outputAttachment);
-        unwatchOutputWindow();
         if (dialog != null) dialog.dismiss();
         Work retired = work;
         work = null;

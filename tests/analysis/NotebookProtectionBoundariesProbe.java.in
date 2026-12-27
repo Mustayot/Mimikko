@@ -24,6 +24,9 @@ final class NotebookProtectionBoundariesProbe {
             return new Cursor(new long[][]{{1,-100},{2,-101},{3,11},{4,12},{5,-101}});
         }
     }
+    static final class NotebookBackupOutput {
+        $OUTPUT_ADMISSION
+    }
     static final class NotebookBackupStore {
         final SQLiteDatabase db;
         NotebookBackupStore(SQLiteDatabase db) { this.db = db; }
@@ -86,11 +89,26 @@ final class NotebookProtectionBoundariesProbe {
         probe.lock(locks);
         blocked(probe::notesBackupSnapshot);
         blocked(() -> probe.commitNotesBackup(stale, files, mutation -> { throw new AssertionError(); }));
+        blocked(() -> probe.admitNotesDocument(stale, () -> { throw new AssertionError(); }));
         probe.unlock();
         blocked(() -> probe.commitNotesBackup(stale, files, mutation -> { throw new AssertionError(); }));
+        blocked(() -> probe.admitNotesDocument(stale, () -> { throw new AssertionError(); }));
         check(files.list().size() == 1 && Arrays.equals(reviewed, files.read(prior).encode()));
 
         NotesExport fresh = probe.notesBackupSnapshot();
+        int[] admitted = {0};
+        probe.admitNotesDocument(fresh, () -> {
+            check(Thread.holdsLock(probe));
+            admitted[0]++;
+        });
+        IOException retired = new IOException("synthetic retired output owner");
+        try {
+            probe.admitNotesDocument(fresh, () -> { throw retired; });
+            throw new AssertionError("An output owner rejection must propagate");
+        } catch (IOException rejected) {
+            check(rejected == retired);
+        }
+        check(admitted[0] == 1 && files.list().size() == 1);
         NotebookBackupFiles.Saved newest = probe.commitNotesBackup(fresh, files, mutation -> {
             check(Thread.holdsLock(probe)); // Planner's actual commit holds its journal monitor at the rename.
             mutation.run();

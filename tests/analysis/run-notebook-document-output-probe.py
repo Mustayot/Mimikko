@@ -19,6 +19,8 @@ def main():
     activity = (PLANNER / "PlannerActivity.java").read_text()
     assert "notesBackup.outputResult(request, result, data)" in activity, \
         "M161 Notes backup has no native CREATE_DOCUMENT result owner"
+    assert "new NotebookBackupFlow.Page(this)" in activity and "new NotebookBackupFlow(this, backupPage," in activity
+    assert "OnWindowVisibilityChangeListener" not in flow  # API 34; this route supports API 27.
     source = (PLANNER / "NotebookBackupOutput.java").read_text()
     assert "Intent.ACTION_CREATE_DOCUMENT" in source
     assert "takePersistableUriPermission" not in source and "deleteDocument" not in source
@@ -38,6 +40,7 @@ def main():
         ))
         work = method(flow, "private static final class Work {").replace("private static", "static", 1)
         receipt = method(flow, "private static final class OutputReceipt {").replace("private static", "static", 1)
+        page = method(flow, "static final class Page extends LinearLayout {").replace("NotebookBackupFlow", "Screen")
         hooks = (
             ("notesBackup.resume();", "resume();"),
             ("notesBackup.pause();", "pause();"),
@@ -49,7 +52,8 @@ def main():
         probe.write_text(template.replace("$OUTPUT", "static " + output).replace("$FLOW", methods)
                          .replace("$LOCK_OWNER", lock).replace("$WORK", work)
                          .replace("$RESUME_HOOK", resume).replace("$PAUSE_HOOK", pause)
-                         .replace("$FOCUS_HOOK", focus).replace("$RECEIPT", receipt))
+                         .replace("$FOCUS_HOOK", focus).replace("$RECEIPT", receipt)
+                         .replace("$PAGE", page))
         names = ("NotebookArchive", "Notebook", "NoteDocument", "TodoDocument", "Reminder",
                  "FolderIndex", "Roster", "Recurrence")
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", folder,

@@ -99,13 +99,15 @@ public final class PlannerActivity extends Activity {
         roster = getIntent().getBooleanExtra(DUTY_ROSTER, false);
         ScrollView scroll = new ScrollView(this);
         scroll.setFitsSystemWindows(true);
-        list = new LinearLayout(this);
+        boolean alert = AlarmTarget.ACTION.equals(getIntent().getAction());
+        NotebookBackupFlow.Page backupPage = !alert && getIntent().getBooleanExtra(NOTES_BACKUP, false)
+                ? new NotebookBackupFlow.Page(this) : null;
+        list = backupPage != null ? backupPage : new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         int gap = Math.round(20 * getResources().getDisplayMetrics().density);
-        boolean alert = AlarmTarget.ACTION.equals(getIntent().getAction());
         if (!roster && !alert) list.setPadding(gap, gap * 2, gap, gap * 2);
-        if (!alert && getIntent().getBooleanExtra(NOTES_BACKUP, false)) {
-            notesBackup = new NotebookBackupFlow(this, list, planner,
+        if (backupPage != null) {
+            notesBackup = new NotebookBackupFlow(this, backupPage, planner,
                     saved != null && saved.getBoolean(BACKUP_PENDING, false));
         } else if (alert) {
             scroll.setBackgroundColor(0xff181619);

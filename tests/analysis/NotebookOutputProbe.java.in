@@ -195,6 +195,11 @@ $RECEIPT
         int getWindowVisibility() { return visibility; }
         View getRootView() { return root; }
     }
+    static class LinearLayout extends View {
+        LinearLayout(Activity activity) { root = activity.window.decor; }
+        protected void onWindowVisibilityChanged(int visibility) { this.visibility = visibility; }
+    }
+$PAGE
     static class Window {
         final View decor = new View();
         View getDecorView() { return decor; }
@@ -216,21 +221,20 @@ $RECEIPT
         boolean queueWorker;
         final Executor IO = action -> { if (queueWorker) queuedWorkers.add(action); else action.run(); };
         final Executor ABORT = Runnable::run;
-        final View page = new View();
+        final Page page = new Page(activity);
         AlertDialog dialog;
         Planner.NotesExport outputOffer;
         OutputReceipt outputReceipt;
         int pending;
         boolean alive = true, resumed, outputInterrupted;
-        Screen() { page.root = activity.window.decor; }
+        Screen() { page.owner = this; }
         boolean owns() { return alive; }
         void controls() {}
         void resumeHost() { $RESUME_HOOK }
         void pauseHost() { activity.focused = false; $PAUSE_HOOK }
         void focusHost(boolean focused) { activity.focused = focused; $FOCUS_HOOK }
         void visibilityHost(int visibility) {
-            page.visibility = visibility;
-            outputVisibilityChanged(visibility);
+            page.onWindowVisibilityChanged(visibility);
         }
         void detachHost() {
             page.attached = false;

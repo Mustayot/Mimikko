@@ -100,10 +100,21 @@ class NotebookProtectionTest(unittest.TestCase):
                            check=True, timeout=30)
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_notes_document_export_keeps_window_and_picker_ownership(self):
+        route = ROOT / "tests/analysis/run-notebook-document-output-probe.py"
+        result = subprocess.run(["python3", "-B", route], cwd=ROOT,
+                                capture_output=True, text=True, timeout=40)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertRegex(result.stdout, r"M161 native Notes document output: [1-9][0-9]+ controls")
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_search_never_matches_protected_text_and_export_revalidates_exact_review(self):
         planner = (PLANNER / "Planner.java").read_text()
         extract = lambda first, last: planner[planner.index(first):planner.index(last)]
         probe_source = (ROOT / "tests/analysis/NotebookProtectionBoundariesProbe.java.in").read_text()
+        output = (PLANNER / "NotebookBackupOutput.java").read_text()
+        admission, = re.findall(r"(?m)^    (interface Admission \{[^\n]+\})$", output)
+        probe_source = probe_source.replace("$OUTPUT_ADMISSION", admission)
         probe_source = probe_source.replace("$EXPORT", extract("    static final class NotesExportBlocked",
                                                                 "    synchronized NotebookBackupStore.Offer"))
         probe_source = probe_source.replace("$FILTER", extract("    private static String notebookSearchFilter",

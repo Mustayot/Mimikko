@@ -2946,6 +2946,49 @@ index 5573c5c..6736f5e 100644
 +        } catch (RuntimeException unavailable) {
 +            android.util.Log.w("Widgets", "Will retry ID cleanup on the next load");
 +        }
+diff --git a/src/com/android/launcher3/LauncherAppWidgetInfo.java b/src/com/android/launcher3/LauncherAppWidgetInfo.java
+index 6f23e56..ac1d418 100644
+--- a/src/com/android/launcher3/LauncherAppWidgetInfo.java
++++ b/src/com/android/launcher3/LauncherAppWidgetInfo.java
+@@ -19,0 +20 @@ import android.appwidget.AppWidgetHostView;
++import android.appwidget.AppWidgetProviderInfo;
+@@ -20,0 +22 @@ import android.content.ComponentName;
++import android.content.Context;
+@@ -26,0 +29,2 @@ import com.android.launcher3.util.ContentWriter;
++import org.mimikko.launcher.assistant.WeatherClock;
++
+@@ -32,0 +37,2 @@ public class LauncherAppWidgetInfo extends ItemInfo {
++    public static final int OPTION_FIXED_WEATHER_FOOTPRINT = 1 << 8;
++    private int mPlacementOptions;
+@@ -133,0 +140,26 @@ public class LauncherAppWidgetInfo extends ItemInfo {
++    /** Only an exact owned horizontal Weather placement may carry this local option. */
++    public void setPlacementOptions(Context context, int options) {
++        if (itemType != LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET || appWidgetId <= 0
++                || !Process.myUserHandle().equals(user)
++                || !WeatherClock.isHorizontalProvider(context, providerName)) {
++            options &= ~OPTION_FIXED_WEATHER_FOOTPRINT;
++        }
++        mPlacementOptions = options;
++        // Qualify the saved rectangle before either a live host or a draggable placeholder
++        // binds; without a provider's size hints ItemInfo would permit a 1x1 minimum.
++        if (hasFixedWeatherFootprint()) {
++            minSpanX = spanX;
++            minSpanY = spanY;
++        }
++    }
++
++    public boolean hasFixedWeatherFootprint() {
++        return (mPlacementOptions & OPTION_FIXED_WEATHER_FOOTPRINT) != 0;
++    }
++
++    public static boolean permitsResize(Object tag, AppWidgetProviderInfo provider) {
++        return provider != null && provider.resizeMode != AppWidgetProviderInfo.RESIZE_NONE
++                && (!(tag instanceof LauncherAppWidgetInfo)
++                || !((LauncherAppWidgetInfo) tag).hasFixedWeatherFootprint());
++    }
++
+@@ -139,0 +172 @@ public class LauncherAppWidgetInfo extends ItemInfo {
++                .put(LauncherSettings.Favorites.OPTIONS, mPlacementOptions)
 diff --git a/src/com/android/launcher3/LauncherAppWidgetProviderInfo.java b/src/com/android/launcher3/LauncherAppWidgetProviderInfo.java
 index 6cb703b43a..1495536e0b 100644
 --- a/src/com/android/launcher3/LauncherAppWidgetProviderInfo.java
@@ -3704,7 +3747,7 @@ index b6876f6..7000ddd 100644
 -        return true;
 +        return context.getSystemService(WallpaperManager.class).isSetWallpaperAllowed();
 diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher3/Workspace.java
-index 37ee6d7..563e43e 100644
+index 37ee6d7..fa6684a 100644
 --- a/src/com/android/launcher3/Workspace.java
 +++ b/src/com/android/launcher3/Workspace.java
 @@ -16,0 +17 @@
@@ -4391,6 +4434,9 @@ index 37ee6d7..563e43e 100644
 +    }
 +
 +    private void placeDrop(DragObject d) {
+@@ -2553 +3107 @@ public class Workspace extends PagedView
+-                        if (pInfo != null && pInfo.resizeMode != AppWidgetProviderInfo.RESIZE_NONE
++                        if (LauncherAppWidgetInfo.permitsResize(info, pInfo)
 @@ -2555,8 +3109,2 @@ public class Workspace extends PagedView
 -                            mDelayedResizeRunnable = new Runnable() {
 -                                public void run() {
@@ -4435,7 +4481,7 @@ index 37ee6d7..563e43e 100644
 +                        || !widget.isAttachedToWindow() || boundItem == null
 +                        || widget.getTag() != boundItem || widget.getAppWidgetId() != widgetId
 +                        || widget.getAppWidgetInfo() != provider
-+                        || provider.resizeMode == AppWidgetProviderInfo.RESIZE_NONE) return;
++                        || !LauncherAppWidgetInfo.permitsResize(boundItem, provider)) return;
 +
 +                // Same-cell return can finish the DragView before Workspace finishes its own
 +                // animation. onDropCompleted has already cleared mDelayedResizeRunnable.
@@ -4643,7 +4689,7 @@ index 9c23c19..dc93b82 100644
 -        return mContext.getString(R.string.move_to_position, id + mStartPosition + 1);
 +        return mContext.getString(R.string.move_to_position, String.valueOf(id + mStartPosition + 1));
 diff --git a/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java b/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
-index a0ad07a..05b1884 100644
+index a0ad07a..50573a1 100644
 --- a/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
 +++ b/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
 @@ -0,0 +1 @@
@@ -4708,7 +4754,9 @@ index a0ad07a..05b1884 100644
 -                }
 -            });
 +            return moveFolderChildToWorkspace(host, item);
-@@ -237,0 +242,59 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -214,0 +219 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
++            if (actions.isEmpty()) return false;
+@@ -237,0 +243,59 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 +    private boolean moveFolderChildToWorkspace(View host, ItemInfo item) {
 +        if (!(item instanceof ShortcutInfo) || mLauncher.isWorkspaceLocked()
 +                || mLauncher.isFinishing() || mLauncher.isDestroyed()
@@ -4768,14 +4816,19 @@ index a0ad07a..05b1884 100644
 +        return false;
 +    }
 +
-@@ -307 +370,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -242 +306 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+-        if (providerInfo == null) {
++        if (!LauncherAppWidgetInfo.permitsResize(info, providerInfo)) {
+@@ -271,0 +336 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
++        if (info.hasFixedWeatherFootprint() || !host.isAttachedToWindow() || host.getTag() != info) return;
+@@ -307 +372,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        announceConfirmation(mLauncher.getString(R.string.widget_resized, info.spanX, info.spanY));
 +        announceConfirmation(mLauncher.getString(R.string.widget_resized,
 +                String.valueOf(info.spanX), String.valueOf(info.spanY)));
-@@ -413 +477 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -413 +479 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        boolean found = layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 +        boolean found = screenId > 0 && layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
-@@ -418 +482 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -418 +484 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -            found = layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 +            found = screenId > 0 && layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 diff --git a/src/com/android/launcher3/accessibility/OverviewAccessibilityDelegate.java b/src/com/android/launcher3/accessibility/OverviewAccessibilityDelegate.java
@@ -7086,7 +7139,7 @@ index b7a6b68..dae97a7 100644
 +                    if (callbacks != null && (topology == null || topology.active())) {
 +                        callbacks.bindItems(Collections.singletonList(widget), false, topology);
 diff --git a/src/com/android/launcher3/model/LoaderTask.java b/src/com/android/launcher3/model/LoaderTask.java
-index 4756edc..53192fb 100644
+index 4756edc..95a30ce 100644
 --- a/src/com/android/launcher3/model/LoaderTask.java
 +++ b/src/com/android/launcher3/model/LoaderTask.java
 @@ -16,0 +17 @@
@@ -7329,7 +7382,7 @@ index 4756edc..53192fb 100644
 +                                    : ComponentName.unflattenFromString(saved);
 +                            if (provider == null || c.container != LauncherSettings.Favorites.CONTAINER_DESKTOP) {
 +                                c.markDeleted("Invalid hosted widget row");
-@@ -559,116 +468,8 @@ public class LoaderTask implements Runnable {
+@@ -559,116 +468,9 @@ public class LoaderTask implements Runnable {
 -                            // Follow through
 -                        case LauncherSettings.Favorites.ITEM_TYPE_CUSTOM_APPWIDGET:
 -                            // Read all Launcher-specific widget details
@@ -7453,14 +7506,15 @@ index 4756edc..53192fb 100644
 +                            appWidgetInfo.spanX = c.getInt(spanXIndex);
 +                            appWidgetInfo.spanY = c.getInt(spanYIndex);
 +                            appWidgetInfo.restoreStatus = c.restoreFlag;
++                            appWidgetInfo.setPlacementOptions(context, c.getInt(optionsIndex));
 +                            c.checkAndAddItem(appWidgetInfo, mBgDataModel);
-@@ -704,3 +504,0 @@ public class LoaderTask implements Runnable {
+@@ -704,3 +505,0 @@ public class LoaderTask implements Runnable {
 -                // Remove any ghost widgets
 -                LauncherSettings.Settings.call(contentResolver,
 -                        LauncherSettings.Settings.METHOD_REMOVE_GHOST_WIDGETS);
-@@ -711,0 +510 @@ public class LoaderTask implements Runnable {
+@@ -711,0 +511 @@ public class LoaderTask implements Runnable {
 +            if (!rows.complete()) shortcutKeyToPinnedShortcuts.clear();
-@@ -744,8 +542,0 @@ public class LoaderTask implements Runnable {
+@@ -744,8 +543,0 @@ public class LoaderTask implements Runnable {
 -            if (!isSdCardReady && !pendingPackages.isEmpty()) {
 -                context.registerReceiver(
 -                        new SdCardAvailableReceiver(mApp, pendingPackages),
@@ -7469,7 +7523,7 @@ index 4756edc..53192fb 100644
 -                        new Handler(LauncherModel.getWorkerLooper()));
 -            }
 -
-@@ -762,4 +553,12 @@ public class LoaderTask implements Runnable {
+@@ -762,4 +554,12 @@ public class LoaderTask implements Runnable {
 -            // If there are any empty screens remove them, and update.
 -            if (unusedScreens.size() != 0) {
 -                mBgDataModel.workspaceScreens.removeAll(unusedScreens);
@@ -7486,7 +7540,7 @@ index 4756edc..53192fb 100644
 +                    prepared, preferredHome)) {
 +                LauncherModel.updateWorkspaceScreenOrderFromLoader(context,
 +                        mBgDataModel.workspaceScreens, Collections.singleton(HomePages.COMPANION));
-@@ -772,0 +572,14 @@ public class LoaderTask implements Runnable {
+@@ -772,0 +573,14 @@ public class LoaderTask implements Runnable {
 +    private void bindUnavailable(LoaderCursor c, Intent intent, int rankIndex) {
 +        ShortcutInfo info = new ShortcutInfo();
 +        info.itemType = c.itemType;
@@ -7501,16 +7555,16 @@ index 4756edc..53192fb 100644
 +        c.checkAndAddItem(info, mBgDataModel);
 +    }
 +
-@@ -801,0 +615 @@ public class LoaderTask implements Runnable {
+@@ -801,0 +616 @@ public class LoaderTask implements Runnable {
 +            if (mUserManager.isQuietModeEnabled(user) || !mUserManager.isUserUnlocked(user)) continue;
-@@ -810,2 +624 @@ public class LoaderTask implements Runnable {
+@@ -810,2 +625 @@ public class LoaderTask implements Runnable {
 -            // Fail if we don't have any apps
 -            // TODO: Fix this. Only fail for the current user.
 +            // Another profile may be empty, locked, or removed during loading.
-@@ -813 +626 @@ public class LoaderTask implements Runnable {
+@@ -813 +627 @@ public class LoaderTask implements Runnable {
 -                return;
 +                continue;
-@@ -822,2 +634,0 @@ public class LoaderTask implements Runnable {
+@@ -822,2 +635,0 @@ public class LoaderTask implements Runnable {
 -
 -            ManagedProfileHeuristic.onAllAppsLoaded(mApp.getContext(), apps, user);
 diff --git a/src/com/android/launcher3/model/ModelWriter.java b/src/com/android/launcher3/model/ModelWriter.java

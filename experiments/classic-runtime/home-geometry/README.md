@@ -16,7 +16,23 @@ clock-based breath, posture and hair physics. The 33 ms minimum delay per comple
 bounds the preview cadence; it does not claim the original frame rate. The first
 footprint remains a single sealed frame until its normal readback succeeds. This does not
 load an authored idle motion or connect lips, speech or an action catalog.
-The label never claims official 2.7.6 or an admitted original role.
+
+The 400 × 560 check still runs before presentation. On Home the passive layer
+then occupies the content window behind Launcher, including the dock. The GL
+worker draws at the current EGL size. The page owns retirement and maps its
+touches into window coordinates. An embedded fallback retains the diagnostic
+caption. The portrait view scale and top inset are provisional estimates from
+the [MuMu comparison](../../../docs/research/recovery-status.md#welcome-on-offline-mumu).
+The private local exit can open this view without writing a playback receipt.
+
+If the attached TextureView loses its native texture, it immediately drops
+the displayed-frame and input lease and returns to the 400 × 560 layout.
+The replacement qualifies only once it reaches that exact size. Whether
+its availability or its size callback arrives first, the replacement needs
+its own completed render, update timestamp, and successful readback before
+it expands again. Pause/detach prevents reopening; the retired worker only
+closes and returns its own texture. An invalid footprint remains a terminal
+preview failure. No original role, persisted state or readiness is affected.
 
 Use only the existing isolated local Classic runtime profile:
 ```
@@ -77,3 +93,11 @@ queued redraw and retirement methods with a synthetic surface. They distinguish 
 stationary preview, changing and released gaze, a failed footprint and an in-flight render
 retired before it runs. Android display of breathing/hair on this revision and paired
 official comparison are **NOT_RUN**; the earlier installed result is still geometry-only.
+
+
+The same focused host check also drives actual availability, resize,
+update, destroy and detach methods against the real surface lease. It
+distinguishes old and new updates, rejects a replacement with an invalid
+footprint, and checks release both before and after worker return. Real
+Android same-view texture recreation and paired 2.7.6 remain **NOT_RUN**;
+the ordinary CI application does not package this private diagnostic.

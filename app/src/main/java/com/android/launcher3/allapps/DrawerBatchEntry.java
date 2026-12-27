@@ -20,6 +20,7 @@ import com.android.launcher3.R;
 /** The original inline mode uses the same drawer header and does not create another app list. */
 public final class DrawerBatchEntry {
     private final EditText field;
+    private final View leading;
     private final Button clearSearch;
     private final int searchEndPadding;
     private final int clearWidth;
@@ -56,6 +57,7 @@ public final class DrawerBatchEntry {
     private DrawerBatchEntry(FrameLayout header, EditText input, Runnable open, Runnable create,
             Runnable confirm, Runnable cancel) {
         field = input;
+        leading = header.findViewById(R.id.drawer_search_leading);
         originalArt = field.getResources().getBoolean(R.bool.desktop_drawer_art);
         folder = new Button(header.getContext(), null, android.R.attr.borderlessButtonStyle);
         style(folder);
@@ -85,21 +87,21 @@ public final class DrawerBatchEntry {
                 if (selecting) cancel.run();
             }
         });
-        int width = dp(header, 48);
-        int buttonHeight = dp(header, 48);
+        int width = dp(header, originalArt ? 30 : 48);
+        int buttonHeight = width;
+        int gap = originalArt ? dp(header, 2) : 0;
         FrameLayout.LayoutParams fieldParams = (FrameLayout.LayoutParams) field.getLayoutParams();
         FrameLayout.LayoutParams actionParams = new FrameLayout.LayoutParams(
                 width, buttonHeight, Gravity.END | Gravity.BOTTOM);
-        // L3 j9: the adjacent slot (right_icon) starts Add apps, while the
-        // outer slot (batch_add_icon) starts Create folder, despite its ID.
-        actionParams.setMarginEnd(fieldParams.getMarginEnd() + width);
+        // j9 ends in bu (batch_add_icon, mode 16) then a20 (right_icon, mode 4).
+        actionParams.setMarginEnd(originalArt ? dp(header, 8) : fieldParams.getMarginEnd());
         actionParams.bottomMargin = Math.max(0,
                 fieldParams.bottomMargin + (fieldParams.height - buttonHeight) / 2);
         FrameLayout.LayoutParams folderParams = new FrameLayout.LayoutParams(
                 width, buttonHeight, Gravity.END | Gravity.BOTTOM);
-        folderParams.setMarginEnd(fieldParams.getMarginEnd());
+        folderParams.setMarginEnd(actionParams.getMarginEnd() + width + gap);
         folderParams.bottomMargin = actionParams.bottomMargin;
-        fieldParams.setMarginEnd(fieldParams.getMarginEnd() + 2 * width);
+        fieldParams.setMarginEnd(fieldParams.getMarginEnd() + 2 * width + gap);
         field.setLayoutParams(fieldParams);
         // Ordinary-search only. Leave one real query in the existing controller and use
         // its TextWatcher to clear results. Mode 4/16 cannot receive this action.
@@ -133,16 +135,22 @@ public final class DrawerBatchEntry {
         style(cancelAction);
         cancelAction.setText(android.R.string.cancel);
         cancelAction.setOnClickListener(view -> cancelFromUser());
+        if (originalArt) cancelAction.setVisibility(View.GONE);
         cancelSelection = cancel;
         selectionBar.addView(cancelAction,
                 new LinearLayout.LayoutParams(dp(header, 68), buttonHeight));
         selectionMark = new ImageView(header.getContext());
+        if (originalArt) selectionMark.setScaleType(ImageView.ScaleType.FIT_XY);
         selectionMark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams markParams = new LinearLayout.LayoutParams(dp(header, 20), dp(header, 20));
         markParams.setMarginEnd(dp(header, 8));
         selectionBar.addView(selectionMark, markParams);
         remaining = new TextView(header.getContext());
         remaining.setTextColor(field.getCurrentTextColor());
+        if (originalArt) {
+            remaining.setTextColor(field.getHintTextColors());
+            remaining.setPaddingRelative(dp(header, 8), 0, 0, 0);
+        }
         remaining.setTextSize(14);
         remaining.setGravity(Gravity.CENTER_VERTICAL);
         remaining.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -168,13 +176,13 @@ public final class DrawerBatchEntry {
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
         FrameLayout.LayoutParams strip = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, buttonHeight, Gravity.BOTTOM);
-        strip.setMarginStart(fieldParams.getMarginStart());
-        strip.setMarginEnd(actionParams.getMarginEnd() + width);
+        strip.setMarginStart(originalArt ? dp(header, 8) : fieldParams.getMarginStart());
+        strip.setMarginEnd(originalArt ? fieldParams.getMarginEnd() : actionParams.getMarginEnd() + width);
         strip.bottomMargin = actionParams.bottomMargin;
         header.addView(selectionBar, strip);
         header.addView(clearSearch, clearParams);
-        header.addView(action, actionParams);
         header.addView(folder, folderParams);
+        header.addView(action, actionParams);
         updateClearSearch();
     }
 
@@ -210,6 +218,7 @@ public final class DrawerBatchEntry {
         field.setText("");
         field.setEnabled(false);
         field.setVisibility(View.INVISIBLE);
+        if (leading != null) leading.setVisibility(View.INVISIBLE);
         updateClearSearch();
         folder.setVisibility(View.INVISIBLE);
         selectionMark.setImageDrawable(createFolder
@@ -222,7 +231,7 @@ public final class DrawerBatchEntry {
                 R.drawable.drawer_batch_confirm_mark);
         selectionBar.setVisibility(View.VISIBLE);
         showRemaining(capacity, false);
-        cancelAction.requestFocus();
+        if (!originalArt) cancelAction.requestFocus();
     }
 
     public String folderTitle() {
@@ -263,6 +272,7 @@ public final class DrawerBatchEntry {
         folder.setVisibility(View.VISIBLE);
         field.setEnabled(fieldEnabled);
         field.setVisibility(fieldVisibility);
+        if (leading != null) leading.setVisibility(fieldVisibility);
         updateClearSearch();
         label(action, R.string.drawer_batch_add, R.drawable.desktop_batch_apps,
                 R.drawable.drawer_add_apps_mark);
@@ -277,7 +287,7 @@ public final class DrawerBatchEntry {
         button.setContentDescription(label);
         button.setTooltipText(label);
         button.setForeground(mark);
-        button.setForegroundGravity(Gravity.CENTER);
+        button.setForegroundGravity(originalArt ? Gravity.FILL : Gravity.CENTER);
     }
 
     private Drawable icon(int original, int ordinary) {

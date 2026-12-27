@@ -1,0 +1,92 @@
+// M143 debug inputs shared by the standalone and integrated Classic builds.
+import java.security.MessageDigest
+
+def parent = file('.launcher3/first-run')
+def read = { String path, String digest ->
+    File input = rootProject.file('archived/decoded/' + path)
+    if (!input.isFile() || input.canonicalFile != input.absoluteFile || input.length() > 1300000) {
+        throw new GradleException('Missing or redirected classic input: ' + path)
+    }
+    byte[] bytes = input.bytes
+    if (path.endsWith('.xml') || path.endsWith('.html')) {
+        bytes = new String(bytes, 'UTF-8').replace('\r\n', '\n').getBytes('UTF-8')
+    }
+    if (MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() != digest) {
+        throw new GradleException('Unexpected classic input: ' + path)
+    }
+    return bytes
+}
+
+// layout/is uses a13 twice, not a14. Retain that pairing and the original pixel geometry.
+def images = [
+        tq: 'b8775eef26ee5d6f7837a28767e3077186243158cc17b3035402ced4ee38d087',
+        a10: 'c73f77289c7be35c0d1d9fbeeddfc681ad61d3bd8d20a2396c0457b39703d597',
+        a11: '7d7aff24f9e3fa068f0c25655fe9a5d3f25a5f69e4773c22e98f844eca622a2e',
+        a12: '2b82ab97017a4dcb86909be671f30ea73bee32b7776b116d22cf5a70253df0a4',
+        a13: 'a8b29a54f9892bc9b24b7ea3d7c3882420996084325494eb65b3262f1be5846e',
+        a15: '201c3e3a659090072ace8bcefe7cc4c15502f10aa42f286dd4f90f8e8317509a',
+        a16: '72984708a34ab649c086425b199c4c65c425dda08b34063dcea865d8edbeac3d',
+        a17: 'd3e66c811c7820aacdbede4fe976a727461e4a0c714f082a7d648bfdb7478c2a',
+        a18: '0f43a521de4114a9cb4c9b560c7f06d0451360424cbbd44bfd20ea34b4a16c0d',
+        a19: 'a00a39264b1a18db4b12edb6b7fc85307ac0e5618100fe52d22ae08c9e92a12b',
+        a1_: 'd594f83caefe5d4657066074bd15ba2dde2abdd927cfc3280afdf7514567e279',
+        a1a: 'cce9f899ccf4e139f6a6c53616f6d22528b57f78cbbc6b0d6815192c08bf6cbc',
+        a1b: '2d88dc7d4be7f194bb9bfd6c507ba60e6d87e10948d79e12efc6b34c0c7f46fd'
+]
+def res = new File(parent, 'guide-scene')
+res.mkdirs()
+def png = new File(res, 'drawable-xxhdpi')
+def layouts = new File(res, 'layout')
+def values = new File(res, 'values')
+[png, layouts, values].each { it.mkdir() }
+images.each { name, digest ->
+    new File(png, 'shell_star_' + name + '.png').bytes =
+            read('res/drawable-xxhdpi/' + name + '.png', digest)
+}
+def stars = new String(read('res/layout/is.xml',
+        '287ade6eaec57277c5b9a387480ca966caf34388d9cc963584188c48e5f89202'), 'UTF-8')
+        .replaceAll(' android:id="@id/[a-z0-9_]+"', '')
+        .replace('@drawable/', '@drawable/shell_star_')
+        .replace('android:visibility="gone"', 'android:visibility="invisible"')
+new File(layouts, 'shell_stars.xml').setText(stars, 'UTF-8')
+
+// Keep the inert native paragraph reader for devices without an installed WebView provider.
+def agreement = new String(read('assets/agreement.html',
+        '03ba9836ddbd1e0be7ec00925eb7ecf09f7433ef34d87fbdca64eecea9615d4d'), 'UTF-8')
+def body = agreement.substring(agreement.indexOf('<body>') + 6, agreement.indexOf('</body>'))
+// Only these two inert paragraph forms occur in the hash-pinned input.
+def paragraphs = body.trim().split('</p>')
+def headings = []
+int written = 0
+def xml = new StringBuilder('<resources><bool name="shell_original_scene">true</bool>')
+xml.append('<string-array name="shell_original_terms">')
+paragraphs.each { line ->
+    def p = line.trim()
+    if (!p.startsWith('<p>')) throw new GradleException('Expected agreement paragraph.')
+    def value = p.substring(3)
+    boolean strong = value.startsWith('<strong>') && value.endsWith('</strong>')
+    if (strong) {
+        value = value.substring(8, value.length() - 9)
+    }
+    if (value.contains('<') || value.contains('>')) {
+        throw new GradleException('Unexpected agreement markup.')
+    }
+    // HTML collapses ASCII whitespace, but not ideographic spaces.
+    value = value.replaceAll('[ \\t\\n\\r\\f]+', ' ').trim()
+    // Seven whitespace-only p elements collapse between sections; they have no spoken row.
+    if (!value) return
+    if (strong) headings << written
+    written++
+    xml.append('<item>"').append(value.replace('&', '&amp;').replace('"', '\\"')).append('"</item>')
+}
+xml.append('</string-array><integer-array name="shell_terms_sections">')
+headings.each { xml.append('<item>').append(it).append('</item>') }
+new File(values, 'shell_scene.xml').setText(xml.append('</integer-array></resources>').toString(), 'UTF-8')
+
+android.sourceSets.debug.res.srcDir(res)
+
+// Only the validated, self-contained HTML document is exposed to the offline reader.
+def assets = new File(parent, 'guide-assets')
+assets.mkdirs()
+new File(assets, 'agreement.html').setText(agreement, 'UTF-8')
+android.sourceSets.debug.assets.srcDir(assets)

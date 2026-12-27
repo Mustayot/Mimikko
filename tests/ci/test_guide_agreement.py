@@ -16,6 +16,20 @@ A = "{http://schemas.android.com/apk/res/android}"
 
 
 class AgreementTest(unittest.TestCase):
+    def test_original_reader_stays_local_and_reuses_the_page(self):
+        route = (JAVA / "FirstRun.java").read_text()
+        reader = route[route.index("    private boolean showAgreement("):route.index("    private Button navigation(")]
+        self.assertIn("if (agreementPage == null)", reader)
+        self.assertIn("R.layout.guide_agreement_page", reader)
+        self.assertIn("R.drawable.guide_disagree", reader)
+        self.assertIn("R.drawable.guide_agree", reader)
+        load = reader.index('reader.loadUrl("file:///android_asset/agreement.html")')
+        for setting in ("setAllowFileAccess(false)", "setAllowContentAccess(false)", "setBlockNetworkLoads(true)"):
+            self.assertIn(setting, reader[:load])
+        self.assertNotIn("setJavaScriptEnabled(true)", reader)
+        self.assertNotIn("addJavascriptInterface", reader)
+        self.assertIn("reader.destroy()", reader)
+
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_actual_binding_on_plain_and_private_first_run(self):
         html = (DONOR / "assets/agreement.html").read_text(encoding="utf-8")
@@ -41,8 +55,8 @@ class AgreementTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("groovy") or os.environ.get("MIMIKKO_TEST_GROOVY_JAR"),
                          "optional local Gradle Groovy runtime required for private generation")
     def test_private_generation_preserves_every_paragraph_and_strong_boundary(self):
-        source = (ROOT / "app/local-classic.gradle").read_text()
-        stage = source[source.index("def agreement ="):source.index("// L3 u.xml")]
+        source = (ROOT / "app/guide-scene.gradle").read_text()
+        stage = source[source.index("def agreement ="):source.index("android.sourceSets.debug.res")]
         # Execute the production conversion, providing only the same hash-verified private input.
         harness = """
 class GradleException extends RuntimeException { GradleException(String message) { super(message) } }

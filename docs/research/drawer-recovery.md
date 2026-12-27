@@ -89,34 +89,82 @@ accessibility and paired 2.7.6 remain **NOT_RUN**.
 
 ### P4 drawer selection and return (modes 1, 4 and 16)
 
-[verified, L3 static] In j9, `right_icon` is immediately after search (logical end)
-and `batch_add_icon` is the outer control. Their names are misleading:
+[verified, L3 static] In j9, `bu` (0x7f0a005d, `batch_add_icon`) follows search.
+The outer control is `a20` (0x7f0a0422, `right_icon`). The presenter binds
+the former to `bm` and the latter to `bl`.
 `MimikkoSearchBarPresenter.bl` posts mode 4 (Add apps); `bm` checks vacancy
 and posts 16 (Create folder). Both use the original confirm icon go. Mode 4
 shows the remaining-cell hint with gn; mode 16 offers the editable folder name
 with gp. The j8 RadioContainer switches between unchecked wk and checked wj,
 separate from the app icon. The mode 8 hide picker retains its own secure owner.
 
+[verified, L1 and private debug on offline MuMu] At 1080 × 1920, 420 dpi,
+the normal row ended at y=184. The magnifier, input, folder and add controls
+occupied [21,97][74,150], [95,84][883,163], [896,84][975,163] and
+[980,84][1059,163] respectively in both runs. This supersedes the earlier
+48 dp adaptation for local Classic. The L1 resource table maps 0x7f0801e0
+to both gr.xml and xxhdpi gr.png. Staging both restored the full 53 px
+magnifier footprint. The candidate excludes its own setup component and
+showed the same eight visible app titles in order. The backdrop, row height,
+icon size, section rail and full hierarchy differ. The normal row observations
+do not establish picker, drag, search or transition parity.
+
 [provisional] The maintained drawer mounts these two normal actions in that
 logical order and enters mode-specific controls on the same recycler. In the
 local art variant, the original marks are digest-bound; ordinary builds use the maintained native action marks and keep the existing circle indicator. Cancel and ordinary Back return
 keyboard focus to the exact originating control without opening the search IME.
 Asynchronous withdrawal (pause, model update or detach) does not restore focus.
-The picker never offers an existing exact component/profile pin as selectable:
-the ordinary app remains in the drawer, but cannot unexpectedly invalidate the
-whole selection at confirmation. Confirm still rechecks the exact live catalog,
-existing pins, original page and free cells, and uses the same placement and
-drawer-to-Home route. Other profiles and distinct activities remain separate.
-The separate local search-clear control and native focus/touch targets are
-unchanged. This is not a port of L3's partial-prefix writes or duplicate policy.
+The standalone profile retains its existing pin exclusion. Local Classic
+admits already pinned apps in both modes. Confirm still rechecks the exact
+live catalog, original page and free cells. Other profiles and distinct
+activities remain separate. Drag and accessibility copies are unchanged.
+
+[verified, L1] On the same offline guest, tapping Create Folder allowed
+selection of Browser despite its dock pin. Back returned to Home. Add Apps
+offered 20 spaces. Selecting Browser showed 19 and confirming placed it
+in the first cell while the dock copy remained. Creating 默认文件夹 with
+Browser and Settings occupied the adjacent cell. Opening the folder showed
+both apps in that order. The original retained a check across one mode
+change. Selection lifetime and partial-prefix writes remain open.
+
+[verified, private debug] APK `559d6595966605e63624ade153f2dc54e0a28a65c7af6f5bb0438a8a38e138b3`
+repeated this route. The counter changed from 20 to 19 with the same Chinese
+text and bounds. The new shortcut and folder occupied the first two cells.
+The two folder labels and order matched. The candidate cleared the previous
+mode's check. The first cell was [36,84][288,387] versus L1 [8,84][274,397].
+The first open folder item was [255,603][445,823] versus L1 [249,608][443,828].
+Widget classes, geometry and pixels therefore remain open.
+
+[provisional, P4 selection handoff] In the donor
+[adapter](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/d.smali),
+`lh` changes presentation without clearing the ordered checked apps; `ajn` copies
+and consumes them for confirmation. The [presenter](../../archived/decoded/smali/def/ayf.smali)
+separately handles mode changes and confirmation. On Classic, an explicit
+Back out of either placement mode now carries marks to the next placement
+entry on the same bound page. It never places an app by itself, carries a
+folder name, relaunches an app, or saves a draft to disk. It admits the
+whole selection only when all previous app objects are still eligible with
+the same component/profile keys and fit the new capacity. Catalog updates,
+focus loss, page rebind, or a consumed submission retire the carry.
+Standalone stays clear-on-Back. The L1 observation above identifies a
+retained mark, not all routes, counters or invalidation rules.
+
+[verified, host] `python3 -B tests/analysis/run-drawer-batch-modes-probe.py`
+failed on the old Folder → Back → Add path and passed after this change.
+A two-profile fixture checks the surviving mark, remaining count, exact
+confirmed identity and consume-on-confirm. Controls cover whole-selection
+capacity, owner replacement and standalone Back. Updated Android/paired L1
+**NOT_RUN**: on the same qualified offline profile with an operator-entered
+ordinary Home, open Folder, check one app, press Back, reopen the drawer,
+open Add, inspect the mark/count, confirm once, then reopen Add and verify
+the mark has cleared. Do not infer this from the four Welcome checkpoints.
 
 [verified, host] The exact entry, toggle and owned cancel policies run with
 synthetic apps, vacancy, page and header doubles, including a same-component
 different-profile control. The original logical button placement is projected
 from the maintained layout math in original-art and ordinary modes. Existing
 clear and hardware-key probes cover search interruption boundaries. Android
-IME, focus traversal, actual mark drawing, visual parity and paired official
-2.7.6 remain NOT_RUN.
+IME and hardware focus traversal remain NOT_RUN on the paired device.
 
 ### P4 placement on the bound companion desktop
 
@@ -186,6 +234,27 @@ short-step landing, first/last section, rapid reversal, stale item,
 rival scrolling/drag, drawer reset and reduced motion using view
 doubles. Installed recycling, actual frame timing, TalkBack and paired
 official 2.7.6 remain **NOT_RUN**.
+
+### P4 Classic rail footprint
+
+[verified, L3 static] In [j6](../../archived/decoded/res/layout/j6.xml)
+the list occupies the section frame width. The right rail is a sibling
+over it, wrapped to its content and centered vertically below the header.
+[SlideBar.onMeasure](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/SlideBar.smali)
+uses the 13sp `#` glyph bounds, an 8dp interval and 8dp right padding.
+The measured width includes the right padding; the draw code centers ink
+in that whole width. Default and visible-section ink are #ffc1c1c1 and white.
+
+[provisional] Only the qualified Classic P4 now releases the stock 32dp
+list reservation. Its measured, accessible index lies over the actual grid;
+bottom system insets apply to the host before centering, not to the letters.
+Existing labels, per-app input, search and fast-scroll control still own
+their state. The distinct hidden-app picker and standalone keep their
+previous layouts. The installed geometry, font baselines, individual icon
+bounds, RTL, gestures and full RGB still need a new L1 comparison.
+`python3 -B -m unittest discover -s tests/ci -p test_classic_drawer_overlay.py`
+exercises the production binding, dimensions, ordering and insets with host
+view doubles, including profile, unrelated-anchor and repeated-bind controls.
 
 ### P4 localized Han sections
 

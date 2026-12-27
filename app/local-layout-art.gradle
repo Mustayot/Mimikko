@@ -106,6 +106,11 @@ if (classic || rootProject.file('archived/decoded/res/drawable/gr.xml').exists()
     }
     def images = new File(res, 'drawable-xxhdpi')
     images.mkdir()
+    // L1 drawable/gr also has a full-bleed density alternative to the inset vector.
+    if (classic) {
+        new File(images, 'classic_drawer_search_mark.png').bytes = frozen('drawable-xxhdpi/gr.png',
+                'f6d06c7c8c264f1c38f1c994696d3d178dbc87213fab1c94f4f069e826d25e5c')
+    }
     new File(images, 'desktop_service_avatar.png').bytes = frozen('drawable-xxhdpi/to.png',
             'f031730f106534201335a8ddd4fc3193f1af3ac1ee641392aae84791a31c2580')
     // j8: the actual selected and unselected marks of the drawer's RadioContainer.
@@ -117,6 +122,7 @@ if (classic || rootProject.file('archived/decoded/res/drawable/gr.xml').exists()
     values.mkdir()
     new File(values, 'drawer-search.xml').text =
             '<resources><bool name="local_drawer_search_art">true</bool>' +
+            '<bool name="classic_drawer_placement">' + classic + '</bool>' +
             '<bool name="desktop_drawer_art">true</bool><bool name="desktop_service_art">true</bool><bool name="desktop_overview_art">true</bool></resources>'
 }
 // Only the original P8 static bottle shell and its two picker previews.

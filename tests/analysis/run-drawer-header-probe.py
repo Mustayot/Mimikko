@@ -14,7 +14,7 @@ def method(text, signature):
 def run(native):
     code = (native / "allapps/search/AppsSearchContainerLayout.java").read_text()
     batch = Path("app/src/main/java/com/android/launcher3/allapps/DrawerBatchEntry.java").read_text()
-    start = batch.index("        int width = dp(header, 48);")
+    start = batch.index("        int width = dp(header, originalArt ? 30 : 48);")
     end = batch.index("        field.setLayoutParams(fieldParams);", start)
     # Run the same geometry controls on the pre-recovery header.
     configure = "public void useClassicSearchRow(int fieldHeight, int inset, int buttonHeight)"
@@ -35,6 +35,7 @@ def run(native):
     assert "IME_ACTION_SEARCH" in chrome and "setTextColor(Color.WHITE)" in chrome
     assert chrome.index("field.setLayoutParams(params)") < chrome.index(".useClassicSearchRow(")
     assert "params.height, dp(field, 8), dp(field, 48)" in chrome
+    assert "params.height, dp(field, 8), dp(field, 30)" in chrome
     assert "field.setVisibility(View.INVISIBLE)" in batch
     assert "ClassicDrawerSearchChrome.bind(" in (native / "allapps/AllAppsContainerView.java").read_text()
     print("DrawerHeaderProbe: local binding and invisible selection anchor PASS")
@@ -103,14 +104,15 @@ class DrawerHeaderProbe extends HeaderBase {
         if (!ok) throw new AssertionError(message);
     }
 
-    void exercise(int height, boolean wrapping, int status, boolean landscape) {
+    void exercise(int height, boolean wrapping, int status, boolean landscape, boolean originalArt) {
         Object header = this;
         View field = mSearchInput;
         params.height = 60;
         params.bottomMargin = -8;
         field.params.height = height;
         field.params.bottomMargin = 8;
-        if (wrapping) useClassicSearchRow(height, 8, 48);
+        int target = originalArt ? 30 : 48;
+        if (wrapping) useClassicSearchRow(height, 8, target);
 @BUTTONS@
         mLauncher.vertical = landscape;
         mLauncher.insets.top = status;
@@ -127,10 +129,11 @@ class DrawerHeaderProbe extends HeaderBase {
         check(paddingTop == (landscape ? 0 : status) && left == 0 && right == 0,
                 "only one top inset; do not double the leading 8dp");
         int row = fieldParams.topMargin + fieldParams.height + fieldParams.bottomMargin;
-        check(row == Math.max(height + 16, 48), "fit text while keeping full tap targets");
-        check(actionParams.bottomMargin >= 0 && actionParams.bottomMargin + 48 <= row
+        check(row == Math.max(height + 16, target), "fit text while keeping full tap targets");
+        check(actionParams.height == target && folderParams.height == target, "profile button height");
+        check(actionParams.bottomMargin >= 0 && actionParams.bottomMargin + target <= row
                 && actionParams.bottomMargin == folderParams.bottomMargin, "both buttons inside");
-        check(Math.abs(2 * actionParams.bottomMargin + 48 - 2 * fieldParams.bottomMargin - height) <= 1,
+        check(Math.abs(2 * actionParams.bottomMargin + target - 2 * fieldParams.bottomMargin - height) <= 1,
                 "centers must agree to rounding");
         if (!landscape) check(top() == status + fieldParams.topMargin, "drag travel follows field");
         mLauncher.insets.top = 0;
@@ -140,13 +143,15 @@ class DrawerHeaderProbe extends HeaderBase {
     public static void main(String[] args) {
         for (boolean vertical : new boolean[]{false, true}) {
             for (int status : new int[]{0, 24, 39}) {
-                new DrawerHeaderProbe().exercise(48, false, status, vertical);
+                new DrawerHeaderProbe().exercise(48, false, status, vertical, false);
                 for (int h : new int[]{30, 31, 32, 38, 47, 52, 75}) {
-                    new DrawerHeaderProbe().exercise(h, true, status, vertical);
+                    new DrawerHeaderProbe().exercise(h, true, status, vertical, false);
+                    new DrawerHeaderProbe().exercise(h, true, status, vertical, true);
                 }
             }
         }
         System.out.println("DrawerHeaderProbe: 42 shared wrapping and 6 stock fallback inset, row and travel cases PASS");
+        System.out.println("DrawerHeaderProbe: 42 additional j9 inset, row and travel cases PASS");
     }
 }
 """

@@ -25,8 +25,11 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.DatePicker;
 import android.widget.EditText;
@@ -36,10 +39,12 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.widget.RelativeLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.android.launcher3.BuildConfig;
 import com.android.launcher3.R;
 
 import java.util.Calendar;
@@ -65,7 +70,10 @@ public final class FirstRun {
     private Dialog dialog;
     private AlertDialog homeRecovery;
     private FrameLayout pager;
-    private Button next;
+    private View next;
+    private Button offline;
+    private View agreementPage;
+    private View hiddenDesktop;
     private EditText name;
     private Toast emptyNameToast;
     private final GuidePageTravel travel = new GuidePageTravel();
@@ -172,20 +180,18 @@ public final class FirstRun {
         boolean original = theme.getResources().getBoolean(R.bool.shell_original_scene);
         LinearLayout root = column(theme);
         root.setFitsSystemWindows(true);
-        pager = new FrameLayout(theme);
+        pager = original && entry == GuidePresenter.Entry.GUIDE
+                ? new GuidePager(theme) : new FrameLayout(theme);
         pager.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View view) { }
 
             @Override public void onViewDetachedFromWindow(View view) { pagerDetached(view); }
         });
-        root.addView(pager, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
+        root.addView(dialogSurface(pager, original, entry), new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
         // A missing agreement or model must never lock a user out of their default launcher.
-        Button offline = new Button(theme);
+        offline = new Button(theme);
         offline.setId(R.id.first_run_offline_exit);
-        offline.setText(R.string.guide_offline);
-        offline.setOnClickListener(view -> {
-            if (ownsGuideControl(view)) dispose();
-        });
+        bindOfflineExit();
         if (original) {
             offline.setBackgroundColor(Color.TRANSPARENT);
             offline.setTextColor(Color.WHITE);
@@ -193,9 +199,11 @@ public final class FirstRun {
             focusFeedback(offline);
         }
         root.addView(offline);
-        dialog.setContentView(dialogSurface(root, original, entry));
+        dialog.setContentView(root);
         Window window = dialog.getWindow();
-        // The ordinary Welcome has no original scene behind its system bars.
+        // This one window changes from g4 to g5. Allocate an alpha surface before
+        // the first draw so the later wallpaper can show through the card panel.
+        window.setFormat(android.graphics.PixelFormat.TRANSLUCENT);
         if (original && entry == GuidePresenter.Entry.GUIDE) {
             FirstRunWindow.bind(window, true);
         }
@@ -213,6 +221,57 @@ public final class FirstRun {
         } else beginColdPreparation();
     }
 
+    private View dialogSurface(View navigation, boolean original, GuidePresenter.Entry entry) {
+        if (!original) return navigation;
+        FrameLayout content = new FrameLayout(navigation.getContext());
+        FrameLayout scene = new FrameLayout(navigation.getContext());
+        if (entry == GuidePresenter.Entry.GUIDE) {
+            // GuideActivity theme g4 shows through the translucent edges of tq.
+            scene.setBackgroundColor(Color.BLACK);
+            sky = new GuideSky(scene);
+        }
+        scene.addView(navigation, MATCH_PARENT, MATCH_PARENT);
+        content.addView(scene, MATCH_PARENT, MATCH_PARENT);
+        return content;
+    }
+
+    /** The non-swipe pager exposes the same page actions as the visible guide controls. */
+    private final class GuidePager extends FrameLayout {
+        GuidePager(Context context) {
+            super(context);
+            setFocusable(true);
+        }
+
+        @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            if (attempt != null) return;
+            info.setClassName(android.support.v4.view.ViewPager.class.getName());
+            info.setScrollable(true);
+            if (guide.page() != GuidePresenter.Page.WELCOME) {
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);
+            }
+            if (GuideImageAction.canScrollForward(guide.page()) && next != null && next.isShown()) {
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
+            }
+        }
+
+        @Override public boolean performAccessibilityAction(int action, Bundle args) {
+            // A generic scrolling gesture is never consent, a role request or setup confirmation.
+            if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                    && !GuideImageAction.canScrollForward(guide.page())) return false;
+            if (attempt == null && !busy() && ownsGuideControl(this)) {
+                if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                        && next != null && next.isShown() && next.isEnabled()) return next.performClick();
+                if (action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                        && guide.page() != GuidePresenter.Page.WELCOME) {
+                    previous();
+                    return true;
+                }
+            }
+            return super.performAccessibilityAction(action, args);
+        }
+    }
+
     private void beginColdPreparation() {
         // The saved receipt identifies a returning installation, not a currently usable pack.
         if (source != Preparation.MISSING && profile.hasCurrentPackageReceipt()) {
@@ -220,15 +279,6 @@ public final class FirstRun {
             coldPreparationFocused = pager.hasWindowFocus();
         }
         prepare();
-    }
-
-    private View dialogSurface(LinearLayout root, boolean original, GuidePresenter.Entry entry) {
-        // Do not add a layer to the ordinary window just because Classic can draw a sky.
-        if (!original) return root;
-        FrameLayout layered = new FrameLayout(root.getContext());
-        if (entry == GuidePresenter.Entry.GUIDE) sky = new GuideSky(layered);
-        layered.addView(root, MATCH_PARENT, MATCH_PARENT);
-        return layered;
     }
 
     /** Consume only our own result before Launcher3 changes any pending widget/shortcut state. */
@@ -262,15 +312,21 @@ public final class FirstRun {
         Preparation previous = attempt;
         attempt = null;
         if (previous != null) previous.detach();
+        if (hiddenDesktop != null) {
+            hiddenDesktop.setVisibility(View.VISIBLE);
+            hiddenDesktop = null;
+        }
         if (dialog != null) dialog.dismiss();
         dialog = null;
         pager = null;
+        offline = null;
         preparationPanel = null;
         next = null;
         name = null;
     }
 
     private void closeSky() {
+        releaseAgreement();
         if (sky != null) sky.close();
         sky = null;
     }
@@ -325,10 +381,16 @@ public final class FirstRun {
 
     private void showPage(int direction) {
         enterViewport();
+        bindOfflineExit();
         GuideClickGate.Pager.Binding binding = navigationTiming.show(guide.page());
         long now = SystemClock.uptimeMillis();
         intro.onPage(guide.page(), now);
-        if (sky != null) sky.page(guide.page());
+        if (sky != null) {
+            sky.page(guide.page());
+            if (guide.page().ordinal() > GuidePresenter.Page.CAREER.ordinal()) releaseAgreement();
+            // The separate offline exit belongs to preparation or the native fallback.
+            offline.setVisibility(guide.page() == GuidePresenter.Page.AGREEMENT ? View.VISIBLE : View.GONE);
+        }
         Context theme = dialog.getContext();
         LinearLayout body = column(theme);
         if (name != null) {
@@ -339,7 +401,17 @@ public final class FirstRun {
         }
         name = null;
         birthdayPicker = null;
-        next = guide.page() == GuidePresenter.Page.LAST ? null : navigation(theme, false, binding);
+        if (sky != null && guide.page() == GuidePresenter.Page.WELCOME) {
+            FrameLayout control = new FrameLayout(theme);
+            control.setId(R.id.first_run_welcome_next);
+            bindImageControl(control, false, R.drawable.guide_nav_next, binding);
+            next = control;
+        } else if (sky != null && guide.page() == GuidePresenter.Page.AGREEMENT
+                && showAgreement(theme, binding, direction)) {
+            return;
+        } else {
+            next = guide.page() == GuidePresenter.Page.LAST ? null : pageButton(theme, false, binding);
+        }
         switch (guide.page()) {
             case WELCOME:
                 welcome(body, now);
@@ -372,11 +444,13 @@ public final class FirstRun {
                     name.setTextCursorDrawable(cursor);
                 }
                 name.setContentDescription(home.getString(R.string.guide_name));
-                styleField(name, new GuideSurface(GuideSurface.Kind.FIELD));
+                styleField(name, sky == null ? new GuideSurface(GuideSurface.Kind.FIELD)
+                        : theme.getDrawable(R.drawable.guide_field_surface));
                 name.setPaddingRelative(dp(8), 0, 0, 0);
                 name.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                int fieldInset = hitPadding(25);
-                padTarget(name, dp(25), fieldInset, fieldInset);
+                int fieldInset = sky == null ? hitPadding(25) : 0;
+                if (sky == null) padTarget(name, dp(25), fieldInset, fieldInset);
+                else name.setHeight(dp(25));
                 form(body, R.string.guide_name, 0, name, fieldInset);
                 break;
             case DEFAULT:
@@ -396,7 +470,20 @@ public final class FirstRun {
                 callbacks.postDelayed(this::finish, GuidePresenter.FINISH_MS);
                 break;
         }
-        if (next == null) {
+        if (sky != null && guide.page() == GuidePresenter.Page.WELCOME) {
+            RelativeLayout page = new RelativeLayout(theme);
+            View logo = body.getChildAt(0);
+            body.removeView(logo);
+            RelativeLayout.LayoutParams center = new RelativeLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
+            center.addRule(RelativeLayout.CENTER_IN_PARENT);
+            page.addView(logo, center);
+            RelativeLayout.LayoutParams reveal = new RelativeLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
+            reveal.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+            reveal.addRule(RelativeLayout.CENTER_HORIZONTAL);
+            reveal.bottomMargin = dp(GuideWelcome.NEXT_BOTTOM_DP);
+            page.addView(next, reveal);
+            swap(page, direction);
+        } else if (next == null) {
             display(body, direction);
         } else if (guide.page() == GuidePresenter.Page.WELCOME) {
             FrameLayout page = new FrameLayout(theme);
@@ -422,20 +509,119 @@ public final class FirstRun {
             page.addView(body, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
             LinearLayout nav = new LinearLayout(theme);
             nav.setGravity(Gravity.CENTER_VERTICAL);
-            addEdge(nav, navigation(theme, true, binding), Gravity.START);
+            addEdge(nav, pageButton(theme, true, binding), Gravity.START);
             addEdge(nav, next, Gravity.END);
             LinearLayout.LayoutParams edges = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
-            edges.setMargins(dp(20), 0, dp(20), dp(30) - hitPadding(36));
+            edges.setMargins(dp(20), 0, dp(20), dp(30) - (next instanceof Button ? hitPadding(36) : 0));
             page.addView(nav, edges);
             display(page, direction);
         }
     }
 
-    private static void addEdge(LinearLayout nav, Button button, int edge) {
+    private static void addEdge(LinearLayout nav, View button, int edge) {
         // Constrain each to its own half so a wide translation cannot displace the other.
         FrameLayout slot = new FrameLayout(nav.getContext());
         slot.addView(button, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, edge | Gravity.CENTER_VERTICAL));
         nav.addView(slot, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+    }
+
+    private View pageButton(Context context, boolean back, GuideClickGate.Pager.Binding binding) {
+        GuideNavArtwork.Label art = GuideNavArtwork.label(guide.page(), back);
+        if (sky == null || art == null) return navigation(context, back, binding);
+        FrameLayout control = new FrameLayout(context);
+        bindImageControl(control, back, GuideNavButton.labelId(art), binding);
+        return control;
+    }
+
+    private void bindImageControl(FrameLayout control, boolean back, int label,
+                                  GuideClickGate.Pager.Binding binding) {
+        if (control.getChildCount() == 0) {
+            LayoutInflater.from(control.getContext()).inflate(R.layout.guide_button_images, control);
+            ImageView left = control.findViewById(android.R.id.icon);
+            ImageView right = control.findViewById(android.R.id.icon2);
+            left.setImageResource(R.drawable.guide_nav_left);
+            right.setImageResource(R.drawable.guide_nav_right);
+            left.setVisibility(back ? View.VISIBLE : View.GONE);
+            right.setVisibility(back ? View.GONE : View.VISIBLE);
+            ((ImageView) control.findViewById(android.R.id.title)).setImageResource(label);
+        }
+        control.cancelPendingInputEvents();
+        control.setPressed(false);
+        GuideImageAction.describe(control, label, back);
+        control.setOnClickListener(view -> {
+            if (ownsGuideControl(view) && !busy() && attempt == null && !guide.pickerPending()
+                    && binding.accept(back, SystemClock.uptimeMillis())) {
+                if (back && label == R.drawable.guide_disagree) declineAgreement();
+                else if (back) previous();
+                else advance();
+            }
+        });
+        control.setFocusable(true);
+    }
+
+    private void bindOfflineExit() {
+        offline.cancelPendingInputEvents();
+        offline.setText(R.string.guide_offline);
+        offline.setOnClickListener(view -> {
+            if (view == offline && ownsGuideControl(view)) dispose();
+        });
+    }
+
+    private void declineAgreement() {
+        if (guide.page() != GuidePresenter.Page.AGREEMENT) return;
+        previous(); // The original Disagree returns to Welcome. Back alone is not a refusal.
+        if (guide.page() != GuidePresenter.Page.WELCOME || offline == null) return;
+        GuideViewport.Visit owner = viewportVisit;
+        offline.setText(R.string.guide_home_without_agreeing);
+        offline.setOnClickListener(view -> {
+            if (view == offline && attempt == null && viewport.owns(owner)
+                    && guide.page() == GuidePresenter.Page.WELCOME && ownsGuideControl(view)) dispose();
+        });
+        offline.setVisibility(View.VISIBLE);
+    }
+
+    // AgreementFragment keeps the same reader while either adjacent page is active.
+    // No consent, profile or role receipt is written by either reader action.
+    private boolean showAgreement(Context theme, GuideClickGate.Pager.Binding binding, int direction) {
+        if (agreementPage == null) {
+            try {
+                if (WebView.getCurrentWebViewPackage() == null) return false;
+                agreementPage = LayoutInflater.from(theme).inflate(R.layout.guide_agreement_page, pager, false);
+                if (Build.VERSION.SDK_INT >= 28) {
+                    LinearLayout heading = agreementPage.findViewById(R.id.guide_terms_heading);
+                    ((TextView) heading.getChildAt(1)).setFallbackLineSpacing(false);
+                }
+                WebView reader = agreementPage.findViewById(R.id.guide_terms_browser);
+                reader.setBackgroundColor(Color.TRANSPARENT);
+                reader.getBackground().setAlpha(51);
+                reader.getSettings().setAllowFileAccess(false);
+                reader.getSettings().setAllowContentAccess(false);
+                reader.getSettings().setBlockNetworkLoads(true);
+                reader.setWebViewClient(new WebViewClient());
+                reader.loadUrl("file:///android_asset/agreement.html");
+            } catch (RuntimeException unavailable) {
+                releaseAgreement();
+                return false;
+            }
+        }
+        offline.setVisibility(View.GONE);
+        FrameLayout back = agreementPage.findViewById(R.id.guide_disagree);
+        FrameLayout forward = agreementPage.findViewById(R.id.guide_agree);
+        bindImageControl(back, true, R.drawable.guide_disagree, binding);
+        bindImageControl(forward, false, R.drawable.guide_agree, binding);
+        next = forward;
+        setPageEnabled(agreementPage, true);
+        agreementPage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        swap(agreementPage, direction);
+        return true;
+    }
+
+    private void releaseAgreement() {
+        if (agreementPage == null) return;
+        WebView reader = agreementPage.findViewById(R.id.guide_terms_browser);
+        ((ViewGroup) reader.getParent()).removeView(reader);
+        reader.destroy();
+        agreementPage = null;
     }
 
     private Button navigation(Context context, boolean back, GuideClickGate.Pager.Binding binding) {
@@ -612,13 +798,28 @@ public final class FirstRun {
         final Button retry;
         final Button enter;
         final PreparationCarousel carousel;
+        final boolean localGeometry = BuildConfig.LOCAL_HOME_GEOMETRY && source == Preparation.MISSING;
         private Preparation retryOwner;
         private Preparation enterOwner;
 
         PreparationPanel(Context context) {
             // This constructor is also reached from Guide without recreating the dialog.
-            FirstRunWindow.bind(dialog.getWindow(), false);
+            offline.setVisibility(View.VISIBLE);
+            bindOfflineExit();
+            boolean safeWallpaper = FirstRunWindow.bind(dialog.getWindow(), false);
+            // g5 owns the wallpaper without Launcher icons behind az. Retire the
+            // guide's opaque g4 backing and dim through the status inset as well.
+            ((View) pager.getParent()).setBackgroundColor(Color.TRANSPARENT);
+            dialog.getWindow().getDecorView().setBackgroundColor(safeWallpaper ? 0x99000000 : Color.BLACK);
+            // Launcher.findViewById searches inside mLauncherView, below the content root.
+            View dragLayer = home.findViewById(R.id.drag_layer);
+            View desktop = dragLayer == null ? null : dragLayer.getRootView().findViewById(android.R.id.content);
+            if (desktop != null && desktop.getVisibility() == View.VISIBLE) {
+                hiddenDesktop = desktop;
+                desktop.setVisibility(View.INVISIBLE);
+            }
             page = LayoutInflater.from(context).inflate(R.layout.preparation_panel, pager, false);
+            page.setBackgroundColor(Color.TRANSPARENT);
             carousel = context.getResources().getBoolean(R.bool.guide_original_features)
                     ? new PreparationCarousel(context, restoredPreparationCard) : null;
             if (carousel != null) {
@@ -632,9 +833,19 @@ public final class FirstRun {
             notice = page.findViewById(R.id.preparation_notice);
             retry = action(R.id.preparation_retry);
             enter = action(R.id.preparation_enter);
+            if (localGeometry) {
+                // Keep the local exit separate from Enter. Geometry alone supplies no
+                // playback receipt and must never satisfy the cold preparation gate.
+                ((ViewGroup) offline.getParent()).removeView(offline);
+                offline.setText(R.string.guide_enter);
+                styleAction(offline);
+                GuideForm.textMetrics(offline);
+                ((LinearLayout) enter.getParent()).addView(offline, WRAP_CONTENT, dp(36));
+            }
         }
 
         void checking() {
+            if (localGeometry) offline.setVisibility(View.GONE);
             checking.setVisibility(View.VISIBLE);
             progress.setVisibility(View.GONE);
             notice.setVisibility(View.GONE);
@@ -644,6 +855,14 @@ public final class FirstRun {
         void bind(Preparation owner) {
             checking.setVisibility(View.GONE);
             Preparation.State state = owner.state();
+            if (localGeometry && state == Preparation.State.UNAVAILABLE) {
+                progress.setVisibility(View.GONE);
+                notice.setVisibility(View.GONE);
+                bindActions(null, null);
+                offline.setVisibility(View.VISIBLE);
+                return;
+            }
+            if (localGeometry) offline.setVisibility(View.GONE);
             boolean loading = state == Preparation.State.PREPARING || state == Preparation.State.PROGRESS;
             if (loading) {
                 bar.setIndeterminate(state == Preparation.State.PREPARING);
@@ -676,6 +895,13 @@ public final class FirstRun {
 
         private Button action(int id) {
             Button button = page.findViewById(id);
+            styleAction(button);
+            int inset = hitPadding(36);
+            padTarget(button, dp(36), inset, inset);
+            return button;
+        }
+
+        private void styleAction(Button button) {
             StateListDrawable states = new StateListDrawable();
             states.addState(new int[]{android.R.attr.state_pressed}, preparationButton(0x66ffffff));
             states.addState(new int[0], preparationButton(Color.TRANSPARENT));
@@ -684,9 +910,6 @@ public final class FirstRun {
             button.setBackgroundTintList(null);
             button.setBackground(states);
             button.setPadding(dp(16), 0, dp(16), 0);
-            int inset = hitPadding(36);
-            padTarget(button, dp(36), inset, inset);
-            return button;
         }
     }
 
@@ -702,8 +925,10 @@ public final class FirstRun {
         ImageView logo = group.findViewById(android.R.id.icon);
         ImageView version = group.findViewById(android.R.id.icon2);
         AnimationDrawable frames = (AnimationDrawable) logo.getDrawable();
-        // Seek against the same uptime as the lift, including after a quick Back.
-        logo.post(new Runnable() {
+        // awq.adm starts the one-shot qk drawable. Seek only on a retained visit.
+        if (intro.untilLift(now) == GuidePresenter.LOGO_MS) {
+            frames.start();
+        } else logo.post(new Runnable() {
             @Override public void run() {
                 if (dialog == null || !logo.isAttachedToWindow()) return;
                 long time = SystemClock.uptimeMillis();
@@ -732,6 +957,7 @@ public final class FirstRun {
         if (body.getResources().getBoolean(R.bool.guide_original_welcome)) {
             View title = LayoutInflater.from(body.getContext()).inflate(R.layout.guide_welcome, body, false);
             body.addView(title);
+            title.setId(R.id.first_run_welcome_title);
             welcomeArt(title, now);
         } else {
             TextView title = new TextView(body.getContext());
@@ -742,6 +968,12 @@ public final class FirstRun {
             title.setHeight(dp(GuideWelcome.LOGO_DP));
             title.setTextSize(22);
         }
+        if (sky != null) liftWelcome(body.getChildAt(0), now);
+        else liftWelcome(body, now);
+        revealNext(now);
+    }
+
+    private void liftWelcome(View body, long now) {
         long lift = intro.untilLift(now);
         if (lift > -GuideWelcome.LIFT_MS) {
             // A retained Back can seek the lift before the new attached body has laid out.
@@ -773,11 +1005,17 @@ public final class FirstRun {
                 move.setCurrentPlayTime(Math.max(0L, -intro.untilLift(SystemClock.uptimeMillis())));
                 move.start();
             }, Math.max(0L, lift));
+        } else if (sky != null) {
+            body.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
+                    v.setTranslationY(GuideWelcome.TOP_PX - t));
         }
+    }
+
+    private void revealNext(long now) {
         long reveal = intro.untilNext(now);
         revealing = reveal > 0;
         if (reveal <= -GuideWelcome.FADE_MS) return;
-        Button control = next;
+        View control = next;
         control.setVisibility(View.INVISIBLE);
         callbacks.postDelayed(() -> {
             revealing = false;
@@ -851,7 +1089,7 @@ public final class FirstRun {
     private void styleField(TextView view, Drawable surface) {
         view.setBackgroundTintList(null);
         view.setBackground(surface);
-        view.setTextSize(14);
+        GuideForm.textMetrics(view);
         view.setTextColor(Color.WHITE);
         if (view instanceof EditText) view.setWidth(dp(GuideSurfaceGeometry.CONTROL_DP));
         else view.setMinWidth(dp(GuideSurfaceGeometry.CONTROL_DP));
@@ -864,7 +1102,7 @@ public final class FirstRun {
         RadioGroup group = new RadioGroup(context);
         int gap = dp(spacing);
         int visible = dp(29);
-        int outside = GuideTouchGeometry.selectorOutsidePadding(dp(48), visible, gap, dp(15));
+        int outside = sky == null ? GuideTouchGeometry.selectorOutsidePadding(dp(48), visible, gap, dp(15)) : 0;
         group.setOrientation(RadioGroup.VERTICAL);
         group.setGravity(Gravity.CENTER_HORIZONTAL);
         for (int i = 0; i < labels.length; i++) {
@@ -872,12 +1110,19 @@ public final class FirstRun {
             item.setId(View.generateViewId());
             item.setText(labels[i]);
             item.setButtonDrawable(null);
-            focusFeedback(item);
             item.setGravity(Gravity.CENTER);
+            int referenceWidth = dp(GuideSurfaceGeometry.CONTROL_DP);
+            if (sky != null) {
+                styleField(item, context.getDrawable(R.drawable.guide_option));
+                RadioGroup.LayoutParams params = new RadioGroup.LayoutParams(referenceWidth, visible);
+                if (i > 0) params.topMargin = gap;
+                group.addView(item, params);
+                continue;
+            }
+            focusFeedback(item);
             styleField(item, GuideSurface.choice());
             padTarget(item, visible, GuideTouchGeometry.selectorTop(i, gap, outside),
                     GuideTouchGeometry.selectorBottom(i, labels.length, gap, outside));
-            int referenceWidth = dp(GuideSurfaceGeometry.CONTROL_DP);
             boolean fixed = GuideSurfaceGeometry.fixedSelectorWidth(
                     context.getResources().getConfiguration().fontScale,
                     android.text.Layout.getDesiredWidth(item.getText(), item.getPaint()), referenceWidth);
@@ -990,7 +1235,7 @@ public final class FirstRun {
 
         View outgoing = pageLayers[pageOwner];
         outgoing.clearFocus();
-        blockTouches(outgoing);
+        setPageEnabled(outgoing, false);
         outgoing.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         GuidePageTravel.Trip trip = travel.retarget(target);
         cancelTransition();
@@ -1066,11 +1311,11 @@ public final class FirstRun {
         java.util.Arrays.fill(pageLayers, null);
     }
 
-    private static void blockTouches(View view) {
-        view.setEnabled(false);
+    private static void setPageEnabled(View view, boolean enabled) {
+        view.setEnabled(enabled);
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) blockTouches(group.getChildAt(i));
+            for (int i = 0; i < group.getChildCount(); i++) setPageEnabled(group.getChildAt(i), enabled);
         }
     }
 

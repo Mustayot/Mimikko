@@ -26,7 +26,7 @@ a character, infer success or write the package version.
 | Replay | Source and expected effect | Outstanding |
 | --- | --- | --- |
 | Fresh icon/Home, Next, Back, Next, wait 5 s, finish | [L3 StarLayout](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/view/StarLayout.java), [wave constants](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_init/view/StarLayout$1.smali), [is](../../archived/decoded/res/layout/is.xml), awq.aw, awn. [GuideSky](../../app/src/main/java/org/mimikko/launcher/GuideSky.java) fades in the backdrop; leaving Welcome zooms and starts seven trails then six more. Back to Welcome or Last reverses the zoom and cancels any delayed wave. | Compare first visible frame, cropping, sound, timing and the extra offline escape. |
-| M143.1 scroll to end, Back, return and advance | [awh.aV](../../archived/decoded/smali_classes3/def/awh.smali), [er](../../archived/decoded/res/layout/er.xml). [Local staging](../../app/local-classic.gradle) stages inert paragraphs and their section indices; see the [native historical reader](#historical-agreement-reader). No WebView, external navigation, acceptance action or consent write. | Typography, non-consent labels and scrolling differ. Compare L1 privately. |
+| M143.1 scroll to end, Back, return and advance | [awh.aV](../../archived/decoded/smali_classes3/def/awh.smali), [er](../../archived/decoded/res/layout/er.xml). [Local staging](../../app/guide-scene.gradle) supplies the pinned document and [native fallback](#historical-agreement-reader). | See the [MuMu comparison](recovery-status.md#welcome-on-offline-mumu) for measured bounds, scroll and animation gaps. |
 | Interrupt role request or edit, recreate owner, decline, press Next | [Draft](../../app/src/main/java/org/mimikko/launcher/GuidePresenter.java) carries incomplete fields in Android saved instance state only. No replay of the final timer or saved grant. Recheck the actual role at Next, not callback delivery. [Editor](../../app/src/main/java/org/mimikko/launcher/LauncherInfoEditor.java) can reopen a completed profile from another owner; concurrent editors share a compare/write lock. | Launcher saved-state and P9 wiring integrated from 62703572. Force-stop is not a recreation. |
 | M144 missing, failure, retry, offline exit, late result, cold return | [Adapter](../../app/src/main/java/org/mimikko/launcher/ClassicSource.java) binds one cancellable request to Home's process-local generation. Only the same current loaded binding may write version 6. Retry and destruction invalidate old ownership. Enter checks again. | No qualified original runtime in this checkpoint. No original playback or success inferred. |
 
@@ -42,11 +42,11 @@ comparison, L1 parity and independent combined review NOT_RUN.
 opens one packaged local HTML document. Its actions select Welcome or Career; this is not
 a login form. [er](../../archived/decoded/res/layout/er.xml) keeps the title and page
 actions outside the scrolling panel. The pinned HTML contains 81 paragraph elements: 74 readable rows, including seven bold section titles,
-and seven whitespace-only separators. Blank separators do not become spoken paragraphs. The isolated classic build keeps the ordered
-text and section indices, never HTML or links. The ordinary build still displays just
-the unavailable notice. Back and Next do not record consent.
+and seven whitespace-only separators. Standalone and private debug builds use the local
+document in an offline WebView with JavaScript disabled. The buttons move the local pager
+without recording consent. The external smoke variant omits the document.
 
-The private [native reader](../../app/src/main/java/org/mimikko/launcher/GuideAgreement.java)
+If WebView is unavailable, the [native reader](../../app/src/main/java/org/mimikko/launcher/GuideAgreement.java)
 puts the historical-use notice before the document, preserves distinct paragraphs and
 bold titles, exposes those titles as headings on API 28+, and uses the 8 dp vertical
 thumb/track from er (p5/p6). Font scaling, native text metrics, historical notice,
@@ -524,7 +524,7 @@ Android pointer focus, IME, taps between adjacent choices, Back vs Next and Retr
 
 **PROVISIONAL #40, M144.** In L3, [NewFeaturesActivity.ZQ and its pager adapter](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/activity/NewFeaturesActivity.java) set up the carousel before binding the original service. Features 1–7 map via `awf$h` and `public.xml` to `u6,u7,u8,u9,u_,ua,ub` under `drawable-xxhdpi`. All seven checked-in images are 945 × 1482 px. The `pw` panel uses a 4 dp radius and `ak` (#44ffffff). [az](../../archived/decoded/res/layout-v21/az.xml) supplies 6 dp pager padding via `dj`, a 6 dp page gap via `setPageMargin`, and the separate 16 dp indicator band and 8 dp gaps. The maintained support ViewPager now implements the horizontal gesture; see [presentation continuity](#preparation-presentation-continuity) for selection timing and controls.
 
-Under the existing `-PlocalSettingsArt=true` offline debug command, the [adapter](../../app/local-preparation-art.gradle) checks the existing source hashes and provides the seven cards. It replaces the unqualified transparent aliases with references to distinct private xxhdpi images, so the stock transparent values cannot still win a lower-density lookup in the comparison build. The [binding](../../app/src/main/java/org/mimikko/launcher/PreparationCarousel.java) presents them above the normal unavailable message, Retry and offline exit. A retry retains the selected card; its restoration during Activity recreation is described under [presentation continuity](#preparation-presentation-continuity). A fresh launch without saved state starts at the first card. In the standard build the flag remains false; the same action band runs without the preview. Cards are explanatory artwork, not progress, profile state, or evidence that an assistant can load. No change to the reserved original comparison, terms, package readiness, default Home or character integration.
+The [adapter](../../app/local-preparation-art.gradle) stages the seven checked images for standalone and private debug builds, excluding the fixture and external smoke paths. The [carousel](../../app/src/main/java/org/mimikko/launcher/PreparationCarousel.java) assigns all remaining height to the pager and fixes the indicator band at 16 dp. Ordinary unavailable builds keep Retry and the offline exit. The geometry-only profile offers the local exit in the original entry slot without writing a package receipt. See [paired runs](recovery-status.md#welcome-on-offline-mumu).
 
 Local replay: reach M144 through the candidate's ordinary guide; confirm the unavailable message and Retry remain. Swipe across all seven distinct cards; check the indicator at both ends and no wrap. At card 4 press Retry and verify it remains unavailable on card 4. Choose the explicit offline exit, then check warm Home and cold re-entry. On cold re-entry check card 1. Also test TalkBack horizontal navigation and portrait/large text; no L1 paired or installed opt-in verdict yet.
 
@@ -653,3 +653,41 @@ it is not a compositor test. M144 still uses an opaque fallback: turning an over
 that the system wallpaper alone, rather than the underlying workspace, was visible. Android status bar ownership,
 keyboard/inset geometry, actual wallpaper composition and direct L1 comparisons remain unverified. The four
 existing icon/Back/icon/cold checkpoints do not establish which step reached Guide or preparation.
+
+### Declining the historical reader and guide accessibility
+
+On M143.1, the original visible Disagree returns to Welcome. In the staged
+WebView build, only that deliberate refusal now reveals **Use Home without
+agreeing** there. Android Back alone returns to the original Welcome; fresh
+Welcome and the reader keep their visual layout. The new action dismisses
+only this launcher instance's gate. No consent, selected role, initialized
+profile or package receipt is written. Leaving that visit invalidates its
+exit listener. The no-WebView native fallback retains its existing exit.
+
+Agreement and form image composites expose one named Button (including
+distinct Agree, Disagree, Review choices and Confirm actions). The child
+images are decorative. Welcome's original Next FrameLayout keeps the
+same inert image subtree and input owner. It names its standard click
+**Next** for accessibility clients in every input mode and describes its
+custom button role. Android touch exploration exposes the same focus target
+as a named Button so a screen reader can announce and activate it without
+reading the artwork. This changes no layout, hit target, or action.
+Generic pager scroll cannot accept terms, request a Home role or confirm a
+profile. Explicit labeled actions and the WebView's independent scroll remain
+available.
+
+The four-checkpoint run of `42da051` recovered all four Welcome RGB samples
+but reported four new ordered UI differences. The accessible focus target in
+ordinary Welcome no longer replaces the original projected widget class,
+description or child order; action labels and custom role metadata remain
+available separately. The exact RGB/UI comparator, plan and expected data are
+unchanged. A new isolated paired run is needed to verify the ordinary tree;
+touch exploration, TalkBack speech and non-touch assistive technology remain
+**NOT_RUN** on Android.
+
+M144 clears inherited wallpaper flags. Only API 34+ with a confirmed
+disabled wallpaper touch path can show the wallpaper. Older APIs, exceptions,
+or ignored opt-out requests get an opaque black window **and** decor. This
+is a privacy accommodation, not proof of identical M144 pixels on API 28.
+See the [guide actions](../../tests/ci/test_guide_image_actions.py) and
+[window ownership](../../tests/ci/test_first_run_chrome.py) host controls.

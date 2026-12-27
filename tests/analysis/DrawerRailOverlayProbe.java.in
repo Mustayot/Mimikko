@@ -1,0 +1,92 @@
+import java.util.*;
+import java.util.function.Consumer;
+
+/** Executes the production overlay binding, measurement and inset methods with synthetic views. */
+class DrawerRailOverlayProbe {
+    static class R { static class id { static int drawer_section_rail=31, apps_list_view=32; }
+        static class bool { static int classic_drawer_placement=1; } }
+    static class android { static class R { static class attr { static int state_selected=1; } } }
+    static class Color { static int WHITE=-1; }
+    record ColorStateList(int[][] states, int[] colors) {}
+    static class Gravity { static int RIGHT=5,CENTER_VERTICAL=16; }
+    static class Resource { boolean classic; boolean getBoolean(int id){return classic;} }
+    static class Rect { int width(){return 11;} int height(){return 17;} }
+    static class Paint { void getTextBounds(String s,int a,int b,Rect glyph){check(s.equals("#"));} }
+    static class MeasureSpec {
+        static int UNSPECIFIED=0, EXACTLY=1, AT_MOST=2;
+        static int getMode(int s){return s%4;} static int getSize(int s){return s/4;}
+        static int makeMeasureSpec(int size,int mode){return size*4+mode;}
+    }
+    static class View {
+        static int IMPORTANT_FOR_ACCESSIBILITY_NO=2;
+        int id, width,height,pad,important; ViewGroup parent; ViewGroup.LayoutParams lp;
+        Resource res=new Resource(); Object getContext(){return this;}
+        void setImportantForAccessibility(int v){important=v;}
+        int getId(){return id;} Resource getResources(){return res;}
+        ViewGroup getParent(){return parent;} ViewGroup.LayoutParams getLayoutParams(){return lp;}
+        void setLayoutParams(ViewGroup.LayoutParams p){lp=p;}
+        void setPadding(int l,int t,int r,int b){pad=b;}
+        int getPaddingTop(){return 0;} int getPaddingBottom(){return pad;}
+        int getMeasuredWidthAndState(){return width;}
+        int resolveSize(int wanted,int spec){return MeasureSpec.getMode(spec)==1?MeasureSpec.getSize(spec):
+            Math.min(wanted,MeasureSpec.getSize(spec));}
+        void setMeasuredDimension(int w,int h){width=w;height=h;}
+        protected void onMeasure(int w,int h){setMeasuredDimension(MeasureSpec.getSize(w),MeasureSpec.getSize(h));}
+    }
+    static class ViewGroup extends View {
+        static class LayoutParams {static int WRAP_CONTENT=-2; int width,height;}
+        List<View> children=new ArrayList<>(); View getChildAt(int n){return children.get(n);}
+        void addView(View v,int i,LayoutParams p){children.add(i,v);v.lp=p;v.parent=this;}
+        void addView(View v,LayoutParams p){addView(v,children.size(),p);}
+        int indexOfChild(View v){return children.indexOf(v);} void removeView(View v){children.remove(v);v.parent=null;}
+        View findViewById(int id){for(var v:children)if(v.id==id)return v;return null;}
+    }
+    static class RelativeLayout extends ViewGroup {
+        static int START_OF=16,ALIGN_PARENT_END=21,ALIGN_PARENT_RIGHT=11;
+        static class LayoutParams extends ViewGroup.LayoutParams {
+            Map<Integer,Integer> rules=new HashMap<>(); int getRule(int key){return rules.getOrDefault(key,0);}
+            void removeRule(int key){rules.remove(key);} void addRule(int key){rules.put(key,-1);}
+        }
+    }
+    static class FrameLayout extends ViewGroup {
+        FrameLayout(Object c){}
+        static class LayoutParams extends ViewGroup.LayoutParams {
+            int gravity;LayoutParams(int w,int h,int g){width=w;height=h;gravity=g;}
+        }
+    }
+    static class TextView extends View { Paint getPaint(){return new Paint();} }
+    static class Rail extends ViewGroup {
+        Rect glyph=new Rect();int interval=13;List<String> labels=List.of("A","B","S");
+        FrameLayout overlay;ColorStateList colors;Consumer<String> select;
+        $METHODS
+    }
+    static class DrawerSections {static int height(int count,int glyph,int interval,int cap){
+        return Math.min(count*(glyph+interval),Math.max(0,cap));}}
+    static void check(boolean value){if(!value)throw new AssertionError("Classic rail ownership or geometry");}
+    public static void main(String[] a){
+        for(int mode=0;mode<4;mode++){
+            Rail rail=new Rail();rail.id=mode==3?0:R.id.drawer_section_rail;rail.res.classic=mode!=1;
+            var host=new RelativeLayout();var list=new View();list.id=R.id.apps_list_view;
+            var grid=new RelativeLayout.LayoutParams();grid.rules.put(RelativeLayout.START_OF,mode==2?49:rail.id);
+            host.addView(list,grid);var old=new RelativeLayout.LayoutParams();old.width=52;old.height=-1;
+            old.rules.put(RelativeLayout.ALIGN_PARENT_END,-1);old.rules.put(3,88);
+            host.addView(rail,old);rail.addView(new TextView(),new ViewGroup.LayoutParams());
+            rail.setBottomInset(9);
+            rail.bind(s->{});rail.bind(s->{});
+            if(mode!=0){check(rail.overlay==null && host.getChildAt(1)==rail
+                        && grid.getRule(16)==(mode==2?49:rail.id));
+                rail.setBottomInset(15);check(rail.pad==15);continue;}
+            check(host.children.size()==2 && host.getChildAt(1)==rail.overlay && rail.getParent()==rail.overlay);
+            check(rail.overlay.important==View.IMPORTANT_FOR_ACCESSIBILITY_NO && grid.getRule(16)==0);
+            check(old.width==-2 && old.getRule(3)==88 && old.getRule(21)==0 && old.getRule(11)==-1);
+            check(((FrameLayout.LayoutParams)rail.lp).gravity==(Gravity.RIGHT|Gravity.CENTER_VERTICAL));
+            check(rail.overlay.pad==9 && rail.pad==0);
+            rail.setBottomInset(15);check(rail.overlay.pad==15 && rail.pad==0);
+            rail.onMeasure(MeasureSpec.makeMeasureSpec(360,2),MeasureSpec.makeMeasureSpec(500,2));
+            check(rail.width==37 && rail.height==90);
+            rail.onMeasure(MeasureSpec.makeMeasureSpec(28,2),MeasureSpec.makeMeasureSpec(44,2));
+            check(rail.width==28 && rail.height==44);
+        }
+        System.out.println("Classic overlay ownership, width, height, insets and fallback PASS");
+    }
+}

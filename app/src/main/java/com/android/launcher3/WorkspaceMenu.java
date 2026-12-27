@@ -4,6 +4,7 @@ import static com.android.launcher3.DesktopSnapshot.*;
 
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -226,9 +227,11 @@ public final class WorkspaceMenu {
             bound = true;
         }
         Map<UserHandle, Boolean> available = new HashMap<>();
+        // The icon handoff belongs to other launchers. L1 omits it in its own drawer.
+        ComponentName entry = new ComponentName(home, org.mimikko.launcher.SetupActivity.class);
         for (AppInfo app : apps) {
             String key = key(app);
-            if (key == null) continue;
+            if (key == null || entry.equals(app.componentName)) continue;
             boolean enabled = !removed && available.computeIfAbsent(app.user,
                     user -> !users.isQuietModeEnabled(user) && users.isUserUnlocked(user));
             catalog.update(key, enabled ? app : null);

@@ -34,8 +34,9 @@ final class GuideSky {
         FrameLayout sky = (FrameLayout) LayoutInflater.from(parent.getContext())
                 .inflate(R.layout.shell_stars, parent, false);
         scene = sky;
-        scene.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        parent.addView(scene);
+        FrameLayout layer = new FrameLayout(parent.getContext());
+        layer.addView(scene);
+        parent.addView(layer);
         background = sky.getChildAt(0);
         trails = (FrameLayout) sky.getChildAt(1);
         clear();

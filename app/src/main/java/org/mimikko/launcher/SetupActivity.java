@@ -22,11 +22,12 @@ public final class SetupActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle state) {
+        // M46 is transparent during the icon handoff. Only the setup screen paints a light window.
+        boolean icon = Intent.ACTION_MAIN.equals(getIntent().getAction())
+                && getIntent().hasCategory(Intent.CATEGORY_LAUNCHER);
+        if (!icon) setTheme(android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(state);
-        // M46: only the launcher icon hands off. Keep the explicit settings route recoverable.
-        if (Intent.ACTION_MAIN.equals(getIntent().getAction())
-                && getIntent().hasCategory(Intent.CATEGORY_LAUNCHER)
-                && HomeEntry.open(this)) {
+        if (icon && HomeEntry.open(this)) {
             finish();
             return;
         }

@@ -42,10 +42,15 @@ public class PreparationPagerProbe {
         static class LayoutParams {
             static final int MATCH_PARENT = -1;
             int bottomMargin;
-            LayoutParams(int w, int h, float weight) { }
+            final float weight;
+            LayoutParams(int w, int h) { this(w, h, 0); }
+            LayoutParams(int w, int h, float weight) { this.weight = weight; }
             void setMargins(int a,int b,int c,int d) { }
         }
-        void addView(View v, LayoutParams p) { addView(v); }
+        void addView(View v, LayoutParams p) {
+            check(p.weight == (v instanceof ViewPager ? 1f : 0f));
+            addView(v);
+        }
     }
     static class Gravity { static final int CENTER = 17; }
     static class ImageView extends View {

@@ -15,7 +15,7 @@ class WelcomeAnchorTest(unittest.TestCase):
         source = (JAVA / "FirstRun.java").read_text(encoding="utf-8")
         method = source.index("    private void welcome(LinearLayout body, long now)")
         start = source.index("        long lift = intro.untilLift(now);", method)
-        end = source.index("        long reveal = intro.untilNext(now);", start)
+        end = source.index(" else if (sky != null)", start)
         fixture = (ROOT / "tests/analysis/WelcomeAnchorProbe.java.in").read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory() as work:
             probe = Path(work) / "WelcomeAnchorProbe.java"

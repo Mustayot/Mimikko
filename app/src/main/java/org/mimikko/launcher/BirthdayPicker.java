@@ -1,5 +1,6 @@
 package org.mimikko.launcher;
 
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Camera;
@@ -79,7 +80,11 @@ final class BirthdayPicker extends HorizontalScrollView {
     private boolean needsEditor() {
         Configuration config = getResources().getConfiguration();
         int width = getWidth() > 0 ? getWidth() : dp(config.screenWidthDp);
-        return BirthdayWheel.useEditor(desiredWidth, width, services != null && services.isEnabled(),
+        // An accessibility event observer alone does not require replacing the date wheels.
+        boolean assisted = services != null && services.isEnabled()
+                && (services.isTouchExplorationEnabled()
+                || !services.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).isEmpty());
+        return BirthdayWheel.useEditor(desiredWidth, width, assisted,
                 config.keyboard == Configuration.KEYBOARD_QWERTY, config.fontScale > 1f);
     }
 
@@ -125,6 +130,7 @@ final class BirthdayPicker extends HorizontalScrollView {
         Drum drum = new Drum(getContext(), field);
         row.addView(drum);
         TextView unit = new TextView(getContext());
+        if (!wheel.modal) GuideForm.textMetrics(unit);
         unit.setText(label);
         unit.setTextColor(wheel.modal ? UNIT : Color.WHITE);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(

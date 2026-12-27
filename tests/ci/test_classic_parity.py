@@ -153,6 +153,7 @@ class StageEvidence(unittest.TestCase):
     BUTTON = "android.widget.Button"
     TEXT = "android.widget.TextView"
     IMAGE = "android.widget.ImageView"
+    FRAME = "android.widget.FrameLayout"
     COLUMN = "android.widget.LinearLayout"
 
     @patch.object(parity, "SIZE", (4, 4))
@@ -161,6 +162,11 @@ class StageEvidence(unittest.TestCase):
             ("l1", [("aej", self.PAGER, ("sm", self.IMAGE))], "WELCOME"),
             ("l1", [("aej", self.PAGER)], "GUIDE"),
             ("l1", [("ne", self.PAGER), ("vj", self.COLUMN)], "PREPARATION"),
+            ("candidate", [("first_run_welcome_title", self.FRAME),
+                           ("first_run_welcome_next", self.FRAME)], "WELCOME"),
+            ("candidate", [("first_run_welcome_title", self.TEXT),
+                           ("first_run_welcome_next", self.FRAME)], "UNKNOWN"),
+            ("candidate", [("first_run_welcome_title", self.FRAME)], "UNKNOWN"),
             ("candidate", [("first_run_offline_exit", self.BUTTON),
                            ("first_run_welcome_title", self.TEXT)], "WELCOME"),
             ("candidate", [("first_run_offline_exit", self.BUTTON),

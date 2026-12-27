@@ -7,6 +7,7 @@ import java.util.function.*;
 // Exact view handoff and owner methods with a synthetic row, settings, dialog and post queue.
 // The drum's drawing/touch internals and Android focus/IME behavior are not simulated.
 final class BirthdayHandoffProbe {
+    static final class AccessibilityServiceInfo { static final int FEEDBACK_ALL_MASK = -1; }
     static final class Preparation { static final int VERSION = 0; }
     static final class Configuration {
         static final int KEYBOARD_QWERTY = 2;
@@ -17,8 +18,12 @@ final class BirthdayHandoffProbe {
     static final class AccessibilityManager {
         interface AccessibilityStateChangeListener { void onAccessibilityStateChanged(boolean on); }
         final List<AccessibilityStateChangeListener> listeners = new ArrayList<>();
-        boolean enabled;
+        boolean enabled, observingOnly;
         boolean isEnabled() { return enabled; }
+        boolean isTouchExplorationEnabled() { return false; }
+        List<Object> getEnabledAccessibilityServiceList(int mask) {
+            return enabled && !observingOnly ? Collections.singletonList(this) : Collections.emptyList();
+        }
         boolean addAccessibilityStateChangeListener(AccessibilityStateChangeListener l) {
             return listeners.add(l);
         }
@@ -45,7 +50,10 @@ final class BirthdayHandoffProbe {
         String getString(int id) { return "date"; }
         String getString(int id, Object... args) { return String.valueOf(args[0]); }
     }
-    static final class GuideForm { static int dp(Context c, int n) { return n; } }
+    static final class GuideForm {
+        static int dp(Context c, int n) { return n; }
+        static void textMetrics(TextView view) {}
+    }
     static final class Gravity { static final int CENTER = 1; }
     static final class Color { static final int WHITE = -1; }
     static final class R {
@@ -815,6 +823,12 @@ final class BirthdayHandoffProbe {
         LauncherInfoEditor stale = owner();
         p = inline(stale);
         services = stale.context.services;
+        services.observingOnly = true;
+        services.set(true);
+        p.drain();
+        check(p.child instanceof LinearLayout, "passive event observation changed the birthday controls");
+        services.set(false);
+        services.observingOnly = false;
         services.set(true);
         services.set(false);
         p.drain();

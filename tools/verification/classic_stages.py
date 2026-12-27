@@ -4,6 +4,7 @@ import re
 
 BUTTON = "android.widget.Button"
 TEXT = "android.widget.TextView"
+FRAME = "android.widget.FrameLayout"
 COLUMN = "android.widget.LinearLayout"
 PAGER = "android.support.v4.view.ViewPager"
 
@@ -28,7 +29,8 @@ PREPARATION = {
 }
 CANDIDATE = {
     **SETUP, **WORKSPACE, **PREPARATION,
-    "first_run_offline_exit": (BUTTON,), "first_run_welcome_title": (TEXT,),
+    "first_run_offline_exit": (BUTTON,), "first_run_welcome_title": (TEXT, FRAME),
+    "first_run_welcome_next": (FRAME,),
 }
 BOUNDS = re.compile(r"\[([0-9]{1,5}),([0-9]{1,5})\]\[([0-9]{1,5}),([0-9]{1,5})\]")
 
@@ -94,8 +96,13 @@ def classify(window, track, package, size):
         return "SETUP"
     if not offline and "launcher" in seen.get("workspace", ()):
         return "WORKSPACE"
-    if offline and welcome:
-        return "WELCOME"
+    if welcome:
+        title = next(node for node in window.iter("node")
+                     if node.get("resource-id") == package + ":id/first_run_welcome_title")
+        image_next = "first_run_welcome_next" in names
+        if (offline and not image_next and title.get("class") == TEXT
+                or not offline and image_next and title.get("class") == FRAME):
+            return "WELCOME"
     if offline and preparation:
         active = preparation - {"preparation_notice"}
         if len(active) <= 1 and ("preparation_notice" not in preparation

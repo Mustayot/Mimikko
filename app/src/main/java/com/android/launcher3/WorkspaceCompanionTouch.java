@@ -28,7 +28,7 @@ public final class WorkspaceCompanionTouch {
     private long downTime, sampleTime;
     private int finger;
     private int secondFinger = -1;
-    private boolean placement;
+    private boolean placement, placementMoved;
     private boolean needsCancel;
 
     boolean hasObserver() {
@@ -46,6 +46,17 @@ public final class WorkspaceCompanionTouch {
         if (observer == null) return;
         dispatching = event;
         handledCell = null;
+    }
+
+    /** The native pager keeps its first opportunity; only an already delivered role MOVE owns this tail. */
+    boolean keepsPlacement(MotionEvent event, CellLayout settledCell) {
+        if (!placementMoved || activeCell == null || activeCell != settledCell || owner == null
+                || !activeCell.ownsUnderlay(owner) || dispatching == null
+                || event.getActionMasked() != MotionEvent.ACTION_MOVE
+                || event.getDownTime() != downTime || event.getEventTime() < sampleTime
+                || (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0
+                || !sameFingerSample(dispatching, event) || !finiteMove(event)) return false;
+        return continues(event, MotionEvent.ACTION_MOVE);
     }
 
     void recordCellTouch(CellLayout cell, MotionEvent event) {
@@ -89,7 +100,7 @@ public final class WorkspaceCompanionTouch {
             downTime = event.getDownTime();
             finger = event.getPointerId(0);
             secondFinger = -1;
-            placement = false;
+            placement = placementMoved = false;
         } else if (activeCell != cell || downTime != event.getDownTime()
                 || !continues(event, action)) {
             cancel();
@@ -102,6 +113,10 @@ public final class WorkspaceCompanionTouch {
                 event.getRawY() - event.getY() - location[1]);
         needsCancel = true;
         try {
+            if (placement && action == MotionEvent.ACTION_MOVE && !finiteMove(local)) {
+                cancel();
+                return;
+            }
             if (firstPair) {
                 Observer exact = observer;
                 View exactOwner = owner;
@@ -117,7 +132,16 @@ public final class WorkspaceCompanionTouch {
                     cancel();
                 }
             } else {
-                observer.observe(local);
+                Observer exact = observer;
+                View exactOwner = owner;
+                exact.observe(local);
+                if (placement && !placementMoved && secondFinger != -1 && action == MotionEvent.ACTION_MOVE
+                        && observer == exact && owner == exactOwner && activeCell == cell
+                        && downTime == event.getDownTime() && sampleTime == event.getEventTime()
+                        && cell.ownsUnderlay(exactOwner) && exact.permitsPlacement()) {
+                    // The original locks the overlay on its first paired MOVE, not POINTER_DOWN.
+                    placementMoved = true;
+                }
             }
         } finally {
             local.recycle();
@@ -153,7 +177,7 @@ public final class WorkspaceCompanionTouch {
         if (action == MotionEvent.ACTION_MOVE) return true;
         if (action != MotionEvent.ACTION_UP) return false;
         activeCell = null;
-        placement = false;
+        placement = placementMoved = false;
         return true;
     }
 
@@ -162,11 +186,20 @@ public final class WorkspaceCompanionTouch {
         handledCell = null;
         activeCell = null;
         secondFinger = -1;
-        placement = false;
+        placement = placementMoved = false;
         if (needsCancel) {
             needsCancel = false;
             observer.cancel();
         }
+    }
+
+    private static boolean finiteMove(MotionEvent event) {
+        int count = event.getPointerCount();
+        for (int i = 0; i < count; i++) {
+            if (!Float.isFinite(event.getX(i)) || !Float.isFinite(event.getY(i))) return false;
+        }
+        return count == 1 || count == 2 && Float.isFinite((float) Math.hypot(
+                event.getX(0) - event.getX(1), event.getY(0) - event.getY(1)));
     }
 
     private static boolean sameFingerSample(MotionEvent original, MotionEvent cell) {

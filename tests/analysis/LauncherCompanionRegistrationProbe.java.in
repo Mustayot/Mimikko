@@ -9,6 +9,22 @@ class FrameworkLauncherPeer {
     public boolean dispatchTouchEvent(MotionEvent event) { return nativeDispatch.test(event); }
 }
 
+class NativePagingPeer {
+    protected static final int TOUCH_STATE_SCROLLING = 1;
+    protected int mActivePointerId, mTouchSlop = 8, mTouchState;
+    protected float mLastMotionX, mTotalMotionX, mLastMotionXRemainder;
+    protected boolean isTouchPointInViewportWithBuffer(int x, int y) { return x >= 0 && x < 100; }
+    protected void onScrollInteractionBegin() {}
+    protected void pageBeginTransition() {}
+    protected void requestDisallowInterceptTouchEvent(boolean disallow) {}
+    void beginNative(MotionEvent event) {
+        mTouchState = 0;
+        mActivePointerId = event.getPointerId(0);
+        mLastMotionX = event.getX();
+    }
+$PAGER_START
+}
+
 final class LauncherCompanionRegistrationProbe extends FrameworkLauncherPeer {
     static class HomePages { static final long COMPANION = 0; }
     static class CompanionPageTopology {
@@ -117,7 +133,29 @@ final class LauncherCompanionRegistrationProbe extends FrameworkLauncherPeer {
     static class Callbacks {
         void populateCustomContentContainer() { throw new AssertionError("unexpected extension"); }
     }
-    final class Workspace {
+    final class Workspace extends NativePagingPeer {
+        final LauncherCompanionRegistrationProbe mLauncher = LauncherCompanionRegistrationProbe.this;
+        static final float MAX_SWIPE_ANGLE = (float) Math.toRadians(60);
+        static final float START_DAMPING_TOUCH_SLOP_ANGLE = (float) Math.toRadians(30);
+        static final float TOUCH_SLOP_DAMPING_FACTOR = 4;
+        static final long CUSTOM_CONTENT_SCREEN_ID = -301;
+        float mXDown, mYDown;
+        boolean mIsRtl;
+        long mTouchDownTime, mCustomContentShowTime, CUSTOM_CONTENT_GESTURE_DELAY;
+        final CustomCallbacks mCustomContentCallbacks = null;
+        class CustomCallbacks { boolean isScrollingAllowed() { return true; } }
+        boolean isFinishedSwitchingState() { return true; }
+        void cancelCurrentPageLongPress() {}
+        @Override void beginNative(MotionEvent event) {
+            super.beginNative(event);
+            mXDown = event.getX();
+            mYDown = event.getY();
+        }
+        @Override protected void pageBeginTransition() {
+            scrolling = true;
+            cancelCompanionWorkspaceTouch();
+        }
+$SCROLL_START
         boolean scrolling;
         int pageIndex;
         boolean isCompanionPageSettled() { return pageIndex == 0 && !scrolling; }
@@ -159,15 +197,22 @@ $REGISTER
 $DISPATCH
 $SETTLED
 $RECORD
+$HOLD_PLACEMENT
+$CANCEL_COMPANION
 
     float mLastDispatchTouchEventX;
-    boolean panelOpen;
+    boolean panelOpen, replayNativePager;
     boolean canOpenHomeMenu() { return !panelOpen; }
 
     void input(MotionEvent ev, boolean nativeHandled) { input(ev, nativeHandled, nativeHandled); }
     void input(MotionEvent ev, boolean nativeHandled, boolean reachedCell) {
         float x = ev.getX(), y = ev.getY();
         nativeDispatch = sample -> {
+            if (replayNativePager) {
+                if (sample.getActionMasked() == MotionEvent.ACTION_DOWN) mWorkspace.beginNative(sample);
+                if (sample.getActionMasked() == MotionEvent.ACTION_MOVE) mWorkspace.determineScrollingStart(sample);
+                if (mWorkspace.scrolling) return nativeHandled;
+            }
             if (!reachedCell) return nativeHandled;
             page.mLauncher = new CellLayout.LauncherBridge(this);
             page.handled = nativeHandled;
@@ -321,7 +366,85 @@ $RECORD
         System.out.println("Launcher native timer: qualified stationary-first pair saves once; ordinary and refused holds unchanged");
     }
 
+    private static MotionEvent rolePair(int action, long down, long at, float x, float x2, int second) {
+        return new MotionEvent(action, action == 5 || action == 6 ? 1 : 0, 0, down, at,
+                new int[]{8, second}, new int[]{1, 1}, new float[]{x, x2}, new float[]{30, 45});
+    }
+
+    private static MotionEvent roleFinger(int action, long down, long at, float x) {
+        return new MotionEvent(action, down, at, 8, 1, 1, x, 30);
+    }
+
+    private static void aMovingRoleKeepsExactNativePagerOwnership() {
+        for (String mode : java.util.List.of("pair", "unowned", "first-move", "foreign", "cancel",
+                "focus", "third", "new-finger", "locked", "panel", "not-dispatched", "nonfinite")) {
+            OptionalCompanionStore.current = new OptionalCompanionStore.State(0, true);
+            var launcher = new LauncherCompanionRegistrationProbe();
+            launcher.populateCustomContentContainer();
+            var input = new HomeCompanion.WorkspaceInput();
+            input.actualPosition = new NativePlacementPeer();
+            input.placement = true;
+            launcher.replayNativePager = true;
+            if (!mode.equals("unowned")
+                    && !launcher.mHomeCompanion.registration.set(launcher.mHomeCompanion, input)) {
+                throw new AssertionError("no native role placement owner");
+            }
+            long t = 2000;
+            launcher.input(roleFinger(0, t, t, 15), true);
+            launcher.input(rolePair(5, t, t + 1, 15, 46, 14), true);
+            if (!mode.equals("first-move")) {
+                launcher.input(rolePair(2, t, t + 2, 16, 48, 14), true);
+                if (launcher.mWorkspace.scrolling) throw new AssertionError("seed MOVE was not below native slop");
+            }
+            if (mode.equals("cancel")) launcher.input(roleFinger(3, t, t + 3, 16), true);
+            if (mode.equals("focus")) launcher.cancelCompanionWorkspaceTouch();
+            if (mode.equals("locked")) input.actualPosition.lock();
+            if (mode.equals("panel")) launcher.panelOpen = true;
+            if (mode.equals("third")) launcher.input(new MotionEvent(5, 2, 0, t, t + 3,
+                    new int[]{8, 14, 30}, new int[]{1, 1, 1}, new float[]{16, 48, 65}, new float[]{30, 45, 60}), true);
+            if (mode.equals("nonfinite")) launcher.input(rolePair(2, t, t + 3, 16, Float.NaN, 14), true);
+            if (mode.equals("new-finger")) launcher.input(roleFinger(0, t + 10, t + 10, 15), true);
+            if (mode.equals("new-finger")) {
+                launcher.input(roleFinger(2, t + 10, t + 11, 42), true);
+            } else {
+                launcher.input(rolePair(2, t, t + 4, 41, 75, mode.equals("foreign") ? 99 : 14),
+                        true, !mode.equals("not-dispatched"));
+            }
+            if (mode.equals("pair")) {
+                System.out.println("NATIVE_PAGER_AFTER_ROLE_MOVE scroll=" + launcher.mWorkspace.scrolling
+                        + " scale=" + input.actualPosition.scale());
+                if (launcher.mWorkspace.scrolling || Math.abs(input.actualPosition.scale() - 1.0383929f) > .00001f
+                        || Math.abs(input.actualPosition.offsetX() - .5f) > .00001f) {
+                    throw new AssertionError("native paging canceled a moving role before its actual zoom/pan");
+                }
+                launcher.input(rolePair(6, t, t + 5, 41, 75, 14), true);
+                launcher.input(roleFinger(2, t, t + 6, 70), true);
+                if (launcher.mWorkspace.scrolling || input.actualPosition.writes() != 1) {
+                    throw new AssertionError("the surviving tail stole the saved exact role placement");
+                }
+                launcher.input(roleFinger(1, t, t + 7, 70), true);
+                launcher.input(roleFinger(0, t + 8, t + 8, 15), true);
+                launcher.input(roleFinger(2, t + 8, t + 9, 50), true);
+                if (!launcher.mWorkspace.scrolling || input.actualPosition.writes() != 1) {
+                    throw new AssertionError("ordinary paging was not restored after the exact final UP");
+                }
+            } else if (mode.equals("not-dispatched")) {
+                // A parent capture does not reach the cell in this MOVE. On the next MOVE
+                // the old role stream must no longer suppress native scrolling.
+                launcher.input(rolePair(2, t, t + 5, 44, 78, 14), true);
+                if (!launcher.mWorkspace.scrolling || input.actualPosition.writes() != 0) {
+                    throw new AssertionError("an undelivered child MOVE retained pager ownership");
+                }
+            } else if (!launcher.mWorkspace.scrolling || input.actualPosition.writes() != 0) {
+                throw new AssertionError(mode + " stole the pager or wrote role position");
+            }
+            input.actualPosition.stop();
+        }
+        System.out.println("Launcher/PagedView: exact placement zoom/pan/release; eleven ordinary or revoked paths");
+    }
+
     public static void main(String[] ignored) {
+        aMovingRoleKeepsExactNativePagerOwnership();
         nativeLongPressVersusPlacement();
         passiveNativePlacement();
         revisionAndNavigationGuards();

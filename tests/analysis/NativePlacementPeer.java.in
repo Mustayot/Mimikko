@@ -35,6 +35,7 @@ public final class NativePlacementPeer {
     public void cancel() { down = -1; position.cancel(); }
     public void stop() { position.stop(); }
     public float scale() { return position.frame().scaleX; }
+    public float offsetX() { return position.frame().offsetX; }
     public int writes() { return preferences.placements; }
 
     public void lock() { preferences.edit().putBoolean(CompanionDisplayControls.LOCK, true).apply(); }

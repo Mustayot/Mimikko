@@ -80,6 +80,21 @@ def run():
         start = animator.index("        final int finalColor =")
         stop = animator.index("        mFolderBackground.setColor", start)
         colors = animator[start:stop]
+        radius_start = animator.find("        final boolean classic =")
+        if radius_start < 0:  # Also run the regression against the unchanged baseline.
+            radius_start = animator.index("        float initialRadius =")
+        radius_end = animator.index("\n", animator.index(";", animator.index("float finalRadius", radius_start)))
+        radii = animator[radius_start:radius_end]
+        reset_start = animator.index("        PropertyResetListener colorResetListener =")
+        reset_stop = animator.index("        for (BubbleTextView icon", reset_start)
+        reset = animator[reset_start:reset_stop]
+        # The real native provider interpolates those two exact endpoints, in reverse on close.
+        driver = method(animator, "public AnimatorSet getAnimator()")
+        assert "outlineProvider.createRevealAnimator(mFolder, !mIsOpening)" in driver
+        native_outline = native.parent / "anim/RoundedRectRevealOutlineProvider.java"
+        outline = method(native_outline.read_text(encoding="utf-8"), "public void setProgress(float progress)")
+        corner_accessor = ("float getScaledClassicCornerRadius()",) if (
+            "float getScaledClassicCornerRadius()" in background) else ()
         interface = method(icon, "interface PreviewLayoutRule")
         cap = re.search(r"public static final int NUM_ITEMS_IN_PREVIEW =.+?;", icon, re.S).group()
         fixture = Path(__file__).with_name("ClosedFolderPreviewProbe.java.in").read_text(encoding="utf-8")
@@ -108,6 +123,9 @@ def run():
                    .replace("$FOLDER_CLICK", nested_click).replace("$ICON_CAP", cap)
                    .replace("$SIZE_HELPER", method(sizing, "public static int preview("))
                    .replace("$ANIMATOR_COLORS", colors)
+                   .replace("$ANIMATOR_RADII", radii)
+                   .replace("$ANIMATOR_LABEL_RESET", reset)
+                   .replace("$NATIVE_OUTLINE_PROGRESS", outline)
                    .replace("$RULE_INTERFACE", interface)
                    .replace("$ICON_METHODS", methods(icon, (
                        "private void init()", "protected void onMeasure(", "int classicPreviewSize(",
@@ -125,7 +143,8 @@ def run():
                         "int getRadius()", "int getScaledRadius()",
                         "int getOffsetX()", "int getOffsetY()", "public int getBgColor()", "public int getBackgroundAlpha()",
                         "public void drawBackground(Canvas", "public void drawBackgroundStroke", "public void drawLeaveBehind",
-                        "private void drawPreviewShape", "private float classicCorner", "public Path getClipPath()"
+                        "private void drawPreviewShape", *corner_accessor,
+                        "private float classicCorner", "public Path getClipPath()"
                    )))
                    .replace("$MANAGER_METHODS", methods(manager, (
                         "public void hidePreviewItem", "PreviewItemDrawingParams computePreviewItemDrawingParams",

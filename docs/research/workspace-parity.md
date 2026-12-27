@@ -177,10 +177,39 @@ The [original background painter](../../reference/source/com/android/launcher3/f
 
 [verified, L3 static] [Folder](../../reference/source/com/android/launcher3/folder/Folder.java) inflates `user_folder`, joined through [the original resource table](../../archived/decoded/res/values/public.xml) to [ln](../../archived/decoded/res/layout/ln.xml). The background [as](../../archived/decoded/res/drawable/as.xml) is 13 dp rounded with `f7` (#33ffffff), rather than stock opaque 2 dp. The content is padded 12 dp horizontally and 16 dp at the top; the footer has a 14 sp condensed white name and hint with 4 dp top and 12 dp bottom padding. The separate [ek](../../archived/decoded/res/layout/ek.xml) row specifies white app titles without extra font padding. In [PageIndicatorDots](../../reference/source/com/android/launcher3/pageindicators/PageIndicatorDots.java), `white` is #ffffffff and `contentBackgroundCustom` joins to `d_` (#34ffffff). These are marker colors, not a different paging algorithm.
 
-[provisional] [ClassicFolderAppearance](../../app/src/main/java/com/android/launcher3/folder/ClassicFolderAppearance.java) applies the original geometry, [surface](../../app/src/main/res/drawable/classic_open_folder_background.xml), title, bound app labels and folder-only marker palette after the [real Folder](../../app/launcher3.patch) inflates either of its existing layouts. Icon normalization still selects the same default layout. Both animation implementations keep their stock movement and reveal phases. The native gradient path uses L3’s `f7` open-surface color and the closed-preview alpha at the small endpoint; the [original animator](../../reference/source/com/android/launcher3/folder/b.java#L63-L75) references the same `folder_background_color` and samples qM. The intermediate interpolation is still the maintained one, not a paired result. On completion or cancellation without an active successor, the parent animator restores the stable folder-only color, corner and label endpoints on the same drawable instance. An older animation's listener cannot repaint a newer one. It preserves the normal Launcher3 content/view IDs, system selection highlight, existing name field and IME, 3×3 cap, color and paging behavior outside the folder, and model/placement transactions. Workspace and closed-folder appearance, widget touch ownership and the rename persistence implementation are unchanged. No independent folder database or recreated overlay.
+[provisional] [ClassicFolderAppearance](../../app/src/main/java/com/android/launcher3/folder/ClassicFolderAppearance.java) applies the original geometry, [surface](../../app/src/main/res/drawable/classic_open_folder_background.xml), title, bound app labels and folder-only marker palette after the [real Folder](../../app/launcher3.patch) inflates either of its existing layouts. Icon normalization still selects the same default layout. Both animation implementations keep their existing movement and timing. The native rounded-reveal path uses the [Classic contours described below](#contour-continuity-on-open-and-close). The native gradient path uses L3’s `f7` open-surface color and the closed-preview alpha at the small endpoint; the [original animator](../../reference/source/com/android/launcher3/folder/b.java#L63-L75) references the same `folder_background_color` and samples qM. The intermediate interpolation is still the maintained one, not a paired result. On completion or cancellation without an active successor, the parent animator restores the stable folder-only color, corner and label endpoints on the same drawable instance. An older animation's listener cannot repaint a newer one. It preserves the normal Launcher3 content/view IDs, system selection highlight, existing name field and IME, 3×3 cap, color and paging behavior outside the folder, and model/placement transactions. Workspace and closed-folder appearance, widget touch ownership and the rename persistence implementation are unchanged. No independent folder database or recreated overlay.
 
-[unverified] Compare a short and a 10-item folder on matched Android profiles, including swipe and indicator progression, labels over bright and dark wallpapers, blank title, rename via Done and focus loss, return and cold reopen. L1 pairing, exact intermediate open/close frames and the complete isolated Android Launcher route are NOT_RUN. The intermediate stock gradient/reveal and label fades are not claimed to reproduce the original.
+[unverified] Compare a short and a 10-item folder on matched Android profiles, including swipe and indicator progression, labels over bright and dark wallpapers, blank title, rename via Done and focus loss, return and cold reopen. L1 pairing, exact intermediate open/close frames and the complete isolated Android Launcher route are NOT_RUN. Intermediate opacity and label timing are not claimed to reproduce the original.
 
+
+#### Contour continuity on open and close
+
+[Verified, L3 static] The live [Folder open](../../archived/decoded/smali/com/android/launcher3/folder/Folder.smali#L2835-L2932)
+and [close](../../archived/decoded/smali/com/android/launcher3/folder/Folder.smali#L567-L635)
+both use the same [native material animator](../../archived/decoded/smali/com/android/launcher3/folder/b.smali#L1084-L1132).
+It projects the scaled closed corner into the folder's initial coordinate scale and
+reveals to the panel's 13 dp corner; closing plays the same outline in reverse.
+Its current-page caption reset comes from white, not the launcher-wide secondary text alpha.
+
+[Provisional] The same in-place Folder animation now starts the outline from the
+actual rounded preview corner, including the preview's measured small-frame clamp
+and live background scale, and ends at the already-bound panel drawable's radius.
+Previously it used a circular start and a 2 dp end clip on top of those two
+rounded surfaces. Its caption animator also uses the source white reset. The
+explicit legacy stack keeps the circle, 2 dp end and theme caption alpha.
+No change to motion interpolators or timing, launch/accessibility, model ranks,
+drag/drop, the Home draw mask, or the window and focus lifecycle.
+
+[Verified, host] The [native source probe](../../tests/analysis/run-closed-folder-preview-probe.py)
+runs the real radius calculations, native outline progress and caption reset
+with synthetic bounds and animation values. The prior source failed the first
+narrow-shape sample; the corrected source passes 361 controls per path for
+opening and closing, several measured frames, background and panel scales
+and inherited legacy behavior. This is not a compositor sample. The existing
+[candidate desktop replay](../../tests/device/README.md) covers opening and
+closing through rename and repeat child launch, but does not sample moving
+pixels. This replay, installed rapid Back/reopen, matched Android frames and
+paired official 2.7.6 remain **NOT_RUN**.
 
 ### Fixed open-folder pages (P3.folder.page)
 

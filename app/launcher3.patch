@@ -6561,7 +6561,7 @@ index 85792d4..e345c86 100644
              }
          }
 diff --git a/src/com/android/launcher3/folder/FolderAnimationManager.java b/src/com/android/launcher3/folder/FolderAnimationManager.java
-index 69705d5..2a491b4 100644
+index 69705d5..01f9890 100644
 --- a/src/com/android/launcher3/folder/FolderAnimationManager.java
 +++ b/src/com/android/launcher3/folder/FolderAnimationManager.java
 @@ -16,0 +17 @@
@@ -6571,6 +6571,20 @@ index 69705d5..2a491b4 100644
 +        final int finalColor = ClassicFolderPreviewLayoutRule.usesGrid()
 +                ? mContext.getColor(R.color.classic_open_folder_surface)
 +                : Themes.getAttrColor(mContext, android.R.attr.colorPrimary);
+@@ -176,2 +179,7 @@ public class FolderAnimationManager {
+-        float initialRadius = initialSize / initialScale / 2f;
+-        float finalRadius = Utilities.pxFromDp(2, mContext.getResources().getDisplayMetrics());
++        // Match the contours already drawn by the closed preview and the open panel.
++        final boolean classic = ClassicFolderPreviewLayoutRule.usesGrid();
++        float initialRadius = classic
++                ? mPreviewBackground.getScaledClassicCornerRadius() / initialScale
++                : initialSize / initialScale / 2f;
++        float finalRadius = classic ? mFolderBackground.getCornerRadius()
++                : Utilities.pxFromDp(2, mContext.getResources().getDisplayMetrics());
+@@ -185 +193,2 @@ public class FolderAnimationManager {
+-                Color.alpha(Themes.getAttrColor(mContext, android.R.attr.textColorSecondary)));
++                classic ? Color.alpha(Color.WHITE)
++                        : Color.alpha(Themes.getAttrColor(mContext, android.R.attr.textColorSecondary)));
 diff --git a/src/com/android/launcher3/folder/FolderIcon.java b/src/com/android/launcher3/folder/FolderIcon.java
 index 8339bc5..5b08abe 100644
 --- a/src/com/android/launcher3/folder/FolderIcon.java
@@ -6720,7 +6734,7 @@ index f4ac0a1..189acb8 100644
 +        ClassicFolderAppearance.restoreLabel(textView);
 +        textView.setIncludeFontPadding(false);
 diff --git a/src/com/android/launcher3/folder/PreviewBackground.java b/src/com/android/launcher3/folder/PreviewBackground.java
-index eba5d98..259b17e 100644
+index eba5d98..f86197a 100644
 --- a/src/com/android/launcher3/folder/PreviewBackground.java
 +++ b/src/com/android/launcher3/folder/PreviewBackground.java
 @@ -16,0 +17 @@
@@ -6789,7 +6803,7 @@ index eba5d98..259b17e 100644
 @@ -301 +323 @@ public class PreviewBackground {
 -    private void drawCircle(Canvas canvas,float deltaRadius) {
 +    private void drawPreviewShape(Canvas canvas, float deltaRadius) {
-@@ -303,2 +325,13 @@ public class PreviewBackground {
+@@ -303,2 +325,17 @@ public class PreviewBackground {
 -        canvas.drawCircle(radius + getOffsetX(), radius + getOffsetY(),
 -                radius - deltaRadius, mPaint);
 +        if (ClassicFolderPreviewLayoutRule.usesGrid()) {
@@ -6803,9 +6817,13 @@ index eba5d98..259b17e 100644
 +        }
 +    }
 +
++    float getScaledClassicCornerRadius() {
++        return classicCorner(getScaledRadius());
++    }
++
 +    private float classicCorner(float radius) {
 +        return Math.min(radius, (int) (mScale * mClassicCornerRadius));
-@@ -310 +343,8 @@ public class PreviewBackground {
+@@ -310 +347,8 @@ public class PreviewBackground {
 -        mPath.addCircle(r + getOffsetX(), r + getOffsetY(), r, Path.Direction.CW);
 +        if (ClassicFolderPreviewLayoutRule.usesGrid()) {
 +            float left = getOffsetX(), top = getOffsetY();
@@ -6815,7 +6833,7 @@ index eba5d98..259b17e 100644
 +        } else {
 +            mPath.addCircle(r + getOffsetX(), r + getOffsetY(), r, Path.Direction.CW);
 +        }
-@@ -434 +474,2 @@ public class PreviewBackground {
+@@ -434 +478,2 @@ public class PreviewBackground {
 -        return (int) Math.min(MAX_BG_OPACITY, BG_OPACITY * mColorMultiplier);
 +        int base = ClassicFolderPreviewLayoutRule.usesGrid() ? CLASSIC_BG_OPACITY : BG_OPACITY;
 +        return (int) Math.min(MAX_BG_OPACITY, base * mColorMultiplier);

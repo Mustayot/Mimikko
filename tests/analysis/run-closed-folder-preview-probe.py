@@ -8,7 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 PREFIX = "src/com/android/launcher3/folder/"
-OVERLAY_FILES = ("FolderIcon", "FolderIconPreviewVerifier", "PreviewBackground", "PreviewItemManager")
+OVERLAY_FILES = ("FolderIcon", "FolderIconPreviewVerifier", "PreviewBackground", "PreviewItemManager", "FolderAnimationManager")
 
 
 def method(text, signature):
@@ -69,11 +69,16 @@ def run():
         icon = sources["FolderIcon"]
         background = sources["PreviewBackground"]
         manager = sources["PreviewItemManager"]
+        animator = sources["FolderAnimationManager"]
+        start = animator.index("        final int finalColor =")
+        stop = animator.index("        mFolderBackground.setColor", start)
+        colors = animator[start:stop]
         interface = method(icon, "interface PreviewLayoutRule")
         cap = re.search(r"public static final int NUM_ITEMS_IN_PREVIEW =.+?;", icon, re.S).group()
         fixture = Path(__file__).with_name("ClosedFolderPreviewProbe.java.in").read_text(encoding="utf-8")
         nested_click = method((native / "Folder.java").read_text(encoding="utf-8"), "public void onClick(View v)")
         fixture = (fixture.replace("$FOLDER_CLICK", nested_click).replace("$ICON_CAP", cap)
+                   .replace("$ANIMATOR_COLORS", colors)
                    .replace("$RULE_INTERFACE", interface)
                    .replace("$ICON_METHODS", methods(icon, (
                        "private void init()", "protected void dispatchDraw(Canvas canvas)",
@@ -83,8 +88,8 @@ def run():
                    )))
                    .replace("$BACKGROUND_METHODS", methods(background, (
                         "public void setup(Launcher", "int getRadius()", "int getScaledRadius()",
-                        "int getOffsetX()", "int getOffsetY()", "public int getBgColor()",
-                        "public void drawBackgroundStroke", "public void drawLeaveBehind",
+                        "int getOffsetX()", "int getOffsetY()", "public int getBgColor()", "public int getBackgroundAlpha()",
+                        "public void drawBackground(Canvas", "public void drawBackgroundStroke", "public void drawLeaveBehind",
                         "private void drawPreviewShape", "private float classicCorner", "public Path getClipPath()"
                    )))
                    .replace("$MANAGER_METHODS", methods(manager, (
@@ -123,6 +128,10 @@ def run():
         res = (ROOT / "app/src/main/res/values/classic_closed_folder_preview.xml").read_text(encoding="utf-8")
         dims = dict(re.findall(r'<dimen name="classic_closed_folder_(\w+)">(\d+)dp</dimen>', res))
         assert dims == {"inset": "5", "gap": "1", "corner": "13"}
+        assert '<color name="classic_open_folder_surface">#33ffffff</color>' in res
+        open_background = (ROOT / "app/src/main/res/drawable/classic_open_folder_background.xml").read_text(
+            encoding="utf-8")
+        assert 'android:color="@color/classic_open_folder_surface"' in open_background
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-source", "8",
                         "-target", "8", "-Xlint:-options", "-d", str(compiled),
                         *(str(work / name) for name in files)], check=True)

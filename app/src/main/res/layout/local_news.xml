@@ -35,6 +35,15 @@
             android:text="@string/news_local_search"
             android:textAllCaps="false"
             android:visibility="gone" />
+
+        <Button
+            android:id="@+id/news_local_share"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/news_local_share"
+            android:textAllCaps="false"
+            android:visibility="gone" />
     </LinearLayout>
 
     <LinearLayout

@@ -6,4 +6,6 @@
     <string name="news_local_source">Offline edition only. The original feeds, articles and web reader are unavailable.</string>
     <string name="news_local_no_results">No matching articles in the offline edition.</string>
     <string name="news_local_unavailable">Could not open this local News page.</string>
+    <string name="news_local_share">Share text</string>
+    <string name="news_local_offline_edition">Offline edition</string>
 </resources>

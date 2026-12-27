@@ -5949,6 +5949,17 @@ index 85792d4..2b94f6b 100644
                  mFolderName.dispatchBackKey();
              }
          }
+diff --git a/src/com/android/launcher3/folder/FolderAnimationManager.java b/src/com/android/launcher3/folder/FolderAnimationManager.java
+index 69705d5..2a491b4 100644
+--- a/src/com/android/launcher3/folder/FolderAnimationManager.java
++++ b/src/com/android/launcher3/folder/FolderAnimationManager.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -163 +164,3 @@ public class FolderAnimationManager {
+-        final int finalColor = Themes.getAttrColor(mContext, android.R.attr.colorPrimary);
++        final int finalColor = ClassicFolderPreviewLayoutRule.usesGrid()
++                ? mContext.getColor(R.color.classic_open_folder_surface)
++                : Themes.getAttrColor(mContext, android.R.attr.colorPrimary);
 diff --git a/src/com/android/launcher3/folder/FolderIcon.java b/src/com/android/launcher3/folder/FolderIcon.java
 index 8339bc5..0f07640 100644
 --- a/src/com/android/launcher3/folder/FolderIcon.java
@@ -6024,7 +6035,7 @@ index f4ac0a1..189acb8 100644
 +        ClassicFolderAppearance.restoreLabel(textView);
 +        textView.setIncludeFontPadding(false);
 diff --git a/src/com/android/launcher3/folder/PreviewBackground.java b/src/com/android/launcher3/folder/PreviewBackground.java
-index eba5d98..5cf412c 100644
+index eba5d98..fd2231f 100644
 --- a/src/com/android/launcher3/folder/PreviewBackground.java
 +++ b/src/com/android/launcher3/folder/PreviewBackground.java
 @@ -16,0 +17 @@
@@ -6033,10 +6044,16 @@ index eba5d98..5cf412c 100644
 +import com.android.launcher3.R;
 @@ -73,0 +76 @@ public class PreviewBackground {
 +    private int mClassicCornerRadius;
-@@ -137,2 +140,3 @@ public class PreviewBackground {
+@@ -95,0 +99 @@ public class PreviewBackground {
++    private static final int CLASSIC_BG_OPACITY = 77;
+@@ -134,2 +137,0 @@ public class PreviewBackground {
+-        mBgColor = Themes.getAttrColor(launcher, android.R.attr.colorPrimary);
+-
+@@ -137,2 +139,4 @@ public class PreviewBackground {
 -        final int previewSize = grid.folderIconSizePx;
 -        final int previewPadding = grid.folderIconPreviewPadding;
 +        final boolean classic = ClassicFolderPreviewLayoutRule.usesGrid();
++        mBgColor = classic ? Color.WHITE : Themes.getAttrColor(launcher, android.R.attr.colorPrimary);
 +        final int previewSize = classic ? grid.iconSizePx : grid.folderIconSizePx;
 +        final int previewPadding = classic ? 0 : grid.folderIconPreviewPadding;
 @@ -143 +147 @@ public class PreviewBackground {
@@ -6051,27 +6068,31 @@ index eba5d98..5cf412c 100644
 +            return;
 +        }
 +
-@@ -207 +219 @@ public class PreviewBackground {
+@@ -199,2 +211 @@ public class PreviewBackground {
+-        int alpha = (int) Math.min(MAX_BG_OPACITY, BG_OPACITY * mColorMultiplier);
+-        return ColorUtils.setAlphaComponent(mBgColor, alpha);
++        return ColorUtils.setAlphaComponent(mBgColor, getBackgroundAlpha());
+@@ -207 +218 @@ public class PreviewBackground {
 -        drawCircle(canvas, 0 /* deltaRadius */);
 +        drawPreviewShape(canvas, 0 /* deltaRadius */);
-@@ -227 +239 @@ public class PreviewBackground {
+@@ -227 +238 @@ public class PreviewBackground {
 -                    null, Canvas.CLIP_TO_LAYER_SAVE_FLAG | Canvas.HAS_ALPHA_LAYER_SAVE_FLAG);
 +                    null);
-@@ -230 +242 @@ public class PreviewBackground {
+@@ -230 +241 @@ public class PreviewBackground {
 -            saveCount = canvas.save(Canvas.CLIP_SAVE_FLAG);
 +            saveCount = canvas.save();
-@@ -283,0 +296 @@ public class PreviewBackground {
+@@ -283,0 +295 @@ public class PreviewBackground {
 +        if (ClassicFolderPreviewLayoutRule.usesGrid()) return;
-@@ -287 +300 @@ public class PreviewBackground {
+@@ -287 +299 @@ public class PreviewBackground {
 -        drawCircle(canvas, 1 /* deltaRadius */);
 +        drawPreviewShape(canvas, 1 /* deltaRadius */);
-@@ -296 +309 @@ public class PreviewBackground {
+@@ -296 +308 @@ public class PreviewBackground {
 -        drawCircle(canvas, 0 /* deltaRadius */);
 +        drawPreviewShape(canvas, 0 /* deltaRadius */);
-@@ -301 +314 @@ public class PreviewBackground {
+@@ -301 +313 @@ public class PreviewBackground {
 -    private void drawCircle(Canvas canvas,float deltaRadius) {
 +    private void drawPreviewShape(Canvas canvas, float deltaRadius) {
-@@ -303,2 +316,13 @@ public class PreviewBackground {
+@@ -303,2 +315,13 @@ public class PreviewBackground {
 -        canvas.drawCircle(radius + getOffsetX(), radius + getOffsetY(),
 -                radius - deltaRadius, mPaint);
 +        if (ClassicFolderPreviewLayoutRule.usesGrid()) {
@@ -6087,7 +6108,7 @@ index eba5d98..5cf412c 100644
 +
 +    private float classicCorner(float radius) {
 +        return Math.min(radius, (int) (mScale * mClassicCornerRadius));
-@@ -310 +334,8 @@ public class PreviewBackground {
+@@ -310 +333,8 @@ public class PreviewBackground {
 -        mPath.addCircle(r + getOffsetX(), r + getOffsetY(), r, Path.Direction.CW);
 +        if (ClassicFolderPreviewLayoutRule.usesGrid()) {
 +            float left = getOffsetX(), top = getOffsetY();
@@ -6097,6 +6118,10 @@ index eba5d98..5cf412c 100644
 +        } else {
 +            mPath.addCircle(r + getOffsetX(), r + getOffsetY(), r, Path.Direction.CW);
 +        }
+@@ -434 +464,2 @@ public class PreviewBackground {
+-        return (int) Math.min(MAX_BG_OPACITY, BG_OPACITY * mColorMultiplier);
++        int base = ClassicFolderPreviewLayoutRule.usesGrid() ? CLASSIC_BG_OPACITY : BG_OPACITY;
++        return (int) Math.min(MAX_BG_OPACITY, base * mColorMultiplier);
 diff --git a/src/com/android/launcher3/folder/PreviewItemManager.java b/src/com/android/launcher3/folder/PreviewItemManager.java
 index 2d979a6..1c2d94e 100644
 --- a/src/com/android/launcher3/folder/PreviewItemManager.java

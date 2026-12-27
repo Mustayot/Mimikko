@@ -84,7 +84,7 @@ class HomeManifestTest(unittest.TestCase):
 
     def test_exact_permissions(self):
         self.check_manifest()
-        for name in ("ACCESS_NETWORK_STATE", "SET_WALLPAPER", "VIBRATE"):
+        for name in ("ACCESS_NETWORK_STATE", "REQUEST_DELETE_PACKAGES", "SET_WALLPAPER", "VIBRATE"):
             permission = self.root.find("uses-permission[@" + A + "name='android.permission." + name + "']")
             self.assertIsNotNone(permission)
             with self.subTest(permission=name):
@@ -98,6 +98,24 @@ class HomeManifestTest(unittest.TestCase):
                         self.check_manifest()
         for tag in ("uses-permission", "uses-permission-sdk-23"):
             self.reject_extra(self.root, ET.Element(tag, {A + "name": "android.permission.INTERNET"}))
+            self.reject_extra(self.root, ET.Element(tag, {A + "name": "android.permission.DELETE_PACKAGES"}))
+
+        self.check_manifest()
+
+    def test_platform_uninstall_query_is_narrow(self):
+        intents = self.root.find("queries")
+        target = next(query for query in intents.findall("intent")
+                      if query.find("action").get(A + "name") == "android.intent.action.DELETE")
+        self.assertEqual(target.find("data").attrib, {A + "scheme": "package"})
+        for scheme in ("content", "https"):
+            with self.subTest(scheme=scheme), patch.dict(target.find("data").attrib, {A + "scheme": scheme}):
+                with self.assertRaisesRegex(SystemExit, "exact package uninstall query"):
+                    self.check_manifest()
+        self.reject_extra(intents, copy.deepcopy(target))
+        intents.remove(target)
+        with self.assertRaisesRegex(SystemExit, "exact package uninstall query"):
+            self.check_manifest()
+        intents.append(target)
         self.check_manifest()
 
     def test_private_receivers_and_unchanged_exports(self):

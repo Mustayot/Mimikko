@@ -323,7 +323,9 @@ final class ClassicPerformer implements ClassicSession.Backend {
         pendingDrawOrder = immediate ? 0 : number;
         cancelIdle();
         idleDue = false;
-        if (immediate) heard(number, owner, owner.lease(), speech, policy, allowed);
+        // L3's forced path requests audio only when the order needs sound. A silent
+        // launch must not invalidate an earlier draw whose audio receipt is still queued.
+        if (immediate && speech != null) heard(number, owner, owner.lease(), speech, policy, allowed);
     }
 
     private void heard(long number, Presentation owner, BooleanSupplier window,

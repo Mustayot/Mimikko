@@ -476,6 +476,7 @@ public final class Probe {
         final ArrayDeque<Runnable> frames = new ArrayDeque<>();
         final ArrayDeque<Runnable> ui = new ArrayDeque<>();
         boolean delayUi;
+        Consumer<Runnable> onNative = Runnable::run;
         final ClassicRenderLoop loop = new ClassicRenderLoop(new ClassicRenderLoop.Queue() {
             @Override public void post(Runnable task) { work.add(task); }
             @Override public long nowMillis() { return SystemClock.time; }
@@ -488,7 +489,8 @@ public final class Probe {
         boolean loseSwap;
         Runnable beforePose, beforeSwap;
         int errors, speech, stops;
-        boolean permitsVoice = true;
+        boolean permitsVoice = true, permitsAppVoice = true;
+        final List<String> audible = new java.util.ArrayList<>();
         ClassicPerformer performer;
         Clock orderClock;
         final SurfaceTexture surface = new SurfaceTexture();
@@ -554,10 +556,13 @@ public final class Probe {
         void body(String key, long at) { loop.command(target, motion.body(key, 0, 400, at, 800)); }
         void lip(String key, long at) { loop.command(target, motion.lip(key, at, 800)); }
         void draw(long at) {
-            SystemClock.time = at;
-            flush();
-            for (int left = frames.size(); left > 0; left--) frames.remove().run();
+            onNative.accept(() -> {
+                SystemClock.time = at;
+                flush();
+                for (int left = frames.size(); left > 0; left--) frames.remove().run();
+            });
         }
+        void drainUi() { while (!ui.isEmpty()) ui.remove().run(); }
         EXACT_SURFACE_OMISSION
         EXACT_SURFACE_ORDER
         EXACT_MODEL
@@ -566,17 +571,22 @@ public final class Probe {
 
     private static ClassicSession orders(TextureRun run) {
         Clock clock = new Clock();
+        Thread uiOwner = Thread.currentThread();
         ClassicPerformer performer = new ClassicPerformer(
-                new ClassicActions(Collections.singletonList(new ClassicActions.Row(
-                        "com.example.fixture", "exact", "zh", 1, "默认称呼",
-                        new ClassicSession.Order(4, 800, "speech", "line", null, 1, 400))),
+                new ClassicActions(Arrays.asList(
+                        appRow("com.example.fixture", 4, "speech", "line", null),
+                        appRow("com.example.quiet", 4, null, null, "tap"),
+                        appRow("com.example.voiced", 4, "forced", "line", "tap"),
+                        appRow("com.example.denied", 2, null, null, "tap")),
                         "exact", "zh", 1, "默认称呼", new Random(1)),
                 new ClassicActionTiming(Collections.emptyList()), clock, () -> LocalTime.NOON,
-                () -> true, source -> run.permitsVoice, new ClassicPerformer.Surface() {
+                () -> true, source -> run.permitsVoice
+                        && (source != ClassicPerformer.VoiceSource.APP_LAUNCH || run.permitsAppVoice),
+                new ClassicPerformer.Surface() {
                     @Override public void resume(ClassicPerformer.Presentation current) {
                         run.target = current;
                         run.open(1000, false);
-                        run.flush();
+                        run.onNative.accept(run::flush);
                     }
                     @Override public void pause() {}
                     @Override public void release() {}
@@ -595,9 +605,14 @@ public final class Probe {
                 }, new ClassicPerformer.Speaker() {
                     @Override public void play(String key, long at, int duration,
                             ClassicPerformer.VoiceSource source, BooleanSupplier window) {
-                        check("speech".equals(key) && at == 1130 && duration == 800 && window.getAsBoolean(),
-                                "voice-only order lost its own action time/window");
+                        boolean expected = "speech".equals(key) && at == 1130
+                                || "forced".equals(key) && at == 1240
+                                    && source == ClassicPerformer.VoiceSource.APP_LAUNCH;
+                        check(expected && duration == 800 && window.getAsBoolean()
+                                && Thread.currentThread() == uiOwner,
+                                "voice order lost its action time, current window or UI owner");
                         run.speech++;
+                        run.audible.add(key);
                     }
                     @Override public void stop() { run.stops++; }
                     @Override public void release() {}
@@ -609,6 +624,11 @@ public final class Probe {
         run.orderClock = clock;
         run.performer = performer;
         return session;
+    }
+
+    private static ClassicActions.Row appRow(String name, int priority, String voice, String mouth, String body) {
+        return new ClassicActions.Row(name, "exact", "zh", 1, "默认称呼",
+                new ClassicSession.Order(priority, 800, voice, mouth, body, 1, 400));
     }
 
     private static void firstTwoOrders(TextureRun run, ClassicSession session) {
@@ -749,6 +769,79 @@ public final class Probe {
         check(run.speech == 1 && run.stops == stops, "silent drawn C restarted or stopped live B speech");
         near(run.engine.model.get("mouth"), .525f, "silent C cleared B's actually drawn mouth");
         near(run.engine.model.get("body"), .2f, "silent C lost its original body epoch");
+    }
+
+    private static void appLaunchBetweenActualSwapAndUiAudio() {
+        java.util.concurrent.ExecutorService graphics = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            for (String mode : Arrays.asList("silent", "voiced", "expired", "retired",
+                    "denied", "muted-app", "muted-line", "before-draw")) {
+                TextureRun run = wholeOrderTexture();
+                run.delayUi = true;
+                Thread uiOwner = Thread.currentThread();
+                run.onNative = task -> {
+                    try {
+                        graphics.submit(() -> {
+                            check(Thread.currentThread() != uiOwner, "GL ran on the UI thread");
+                            task.run();
+                        }).get(5, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (Exception failure) {
+                        throw new AssertionError("separate native draw failed", failure);
+                    }
+                };
+                ClassicSession session = orders(run);
+                run.drainUi();
+                firstTwoOrders(run, session);
+                run.drainUi();
+                check(voiceOnly(run, session, 3), "the pending B voice did not enter the actual session");
+                boolean drawn = !mode.equals("before-draw");
+                if (drawn) {
+                    run.draw(1230);
+                    near(run.engine.model.get("mouth"), .25f, "B mouth was not consumed by the separate native frame");
+                    check(run.target.lease().getAsBoolean() && run.ui.size() >= 2 && run.audible.isEmpty(),
+                            "a posted successful B swap did not leave a live undelivered UI receipt");
+                }
+                run.orderClock.time = 1240;
+                run.permitsAppVoice = !mode.equals("muted-app");
+                String category = mode.equals("voiced") || mode.equals("muted-app") ? "com.example.voiced"
+                        : mode.equals("denied") ? "com.example.denied" : "com.example.quiet";
+                check(run.performer.appLaunch(category) != mode.equals("denied"),
+                        "the actual successful app-start cue did not obey admission");
+                if (mode.equals("voiced")) {
+                    check(run.audible.equals(Collections.singletonList("forced")),
+                            "real voiced forced launch lost immediate speech");
+                } else {
+                    check(run.audible.isEmpty(), "silent or denied forced launch touched the speaker");
+                }
+                if (mode.equals("expired")) run.orderClock.time = 1930; // B started at 1130, duration 800.
+                if (mode.equals("retired")) run.loop.stop(run.target);
+                if (mode.equals("muted-line")) {
+                    run.permitsVoice = false;
+                    run.performer.voicePolicyChanged();
+                    run.permitsVoice = true;
+                    run.performer.voicePolicyChanged();
+                }
+                run.drainUi();
+                String expected = mode.equals("voiced") ? "forced"
+                        : mode.equals("silent") || mode.equals("denied") || mode.equals("muted-app") ? "speech" : null;
+                if (mode.equals("silent")) System.out.println("SWAPPED_B_THEN_SILENT_APP auditions="
+                        + run.audible.size() + " mouth=" + run.engine.model.get("mouth"));
+                check(run.audible.equals(expected == null ? Collections.emptyList() : Collections.singletonList(expected)),
+                        mode + " app launch changed the already-swapped ordinary voice receipt: " + run.audible);
+                if (mode.equals("silent") || mode.equals("voiced") || mode.equals("before-draw")) {
+                    run.draw(1340);
+                    run.drainUi();
+                    near(run.engine.model.get("body"), .2f, "forced body missed its original epoch");
+                    near(run.engine.model.get("mouth"), mode.equals("silent") ? .525f : mode.equals("voiced") ? .25f : 0f,
+                            "forced launch replaced or revived the wrong mouth");
+                    check(run.audible.size() == (expected == null ? 0 : 1),
+                            "a later forced draw played the wrong audio or replayed its own speech");
+                }
+            }
+        } finally {
+            graphics.shutdownNow();
+        }
+        System.out.println("PASS: separate GL/UI forced-launch continuity, voice, mute, denial, expiry and retirement");
     }
 
     private static void wholeOrderSubmissionKeepsPermissionAndDeadline() {
@@ -1042,6 +1135,7 @@ public final class Probe {
     public static void main(String[] arguments) throws Exception {
         undrawnVoiceAndLipCannotEnterTheNextOrder();
         sampledVoiceCanContinueThroughASilentSuccessor();
+        appLaunchBetweenActualSwapAndUiAudio();
         wholeOrderSubmissionKeepsPermissionAndDeadline();
         wholeOrdersRetireFailuresAndWindows();
         restoredSceneDoesNotResurrectAnUnshownBody();

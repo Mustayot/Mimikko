@@ -35,7 +35,7 @@ final class WorkspaceScrollSettings {
                 values.value(Options.COMPANION_SCROLL, 0) == 1);
     }
 
-    static void bind(Activity owner, LinearLayout body) {
+    static void bind(Activity owner, LinearLayout body, LayoutPreference.PanelVisit visit) {
         View effect = row(owner, body, R.string.scroll_effect_title,
                 R.string.scroll_effect_description, R.drawable.scroll_effect_icon);
         TextView value = effect.findViewById(R.id.scroll_value);
@@ -51,13 +51,15 @@ final class WorkspaceScrollSettings {
                     value.setText(choices[read(owner).effect.ordinal()]);
                     LayoutPreference.describe(effect, owner.getString(R.string.scroll_effect_title),
                             owner.getString(R.string.scroll_effect_description), value.getText());
-                });
+                }, visit);
 
         View companion = row(owner, body, R.string.scroll_companion,
                 R.string.scroll_companion_description, R.drawable.scroll_companion_icon);
         Switch mark = companion.findViewById(R.id.scroll_switch);
         mark.setVisibility(View.VISIBLE);
-        mark.setChecked(read(owner).companion);
+        Runnable refreshCompanion = () -> mark.setChecked(read(owner).companion);
+        refreshCompanion.run();
+        visit.onReturn(refreshCompanion);
         LayoutPreference.describe(companion, owner.getString(R.string.scroll_companion),
                 owner.getString(R.string.scroll_companion_description));
         companion.setAccessibilityDelegate(new View.AccessibilityDelegate() {
@@ -70,13 +72,15 @@ final class WorkspaceScrollSettings {
         });
         // L3 axk toggles the row. The trailing widget is a read-only reflection, not a second writer.
         companion.setOnClickListener(view -> {
-            if (owner.isFinishing() || owner.isDestroyed() || !view.isAttachedToWindow()
-                    || !view.isShown() || !view.hasWindowFocus()) return;
-            boolean requested = !mark.isChecked();
-            if (read(owner).companion != requested) {
-                DesktopStore.setOptions(owner, Options.EMPTY.with(Options.COMPANION_SCROLL, requested ? 1 : 0));
+            if (!visit.isResumed() || owner.isFinishing() || owner.isDestroyed()
+                    || view != companion || !LayoutPreference.ownsFocus(companion)) return;
+            boolean stored = read(owner).companion;
+            if (stored != mark.isChecked()) {
+                mark.setChecked(stored);
+                return; // The click was on a stale displayed value, not the current setting.
             }
-            mark.setChecked(requested);
+            LayoutPreference.saveAndRefresh(owner, () -> DesktopStore.setOptions(owner,
+                    Options.EMPTY.with(Options.COMPANION_SCROLL, stored ? 0 : 1)), refreshCompanion);
         });
     }
 

@@ -73,6 +73,7 @@ public final class DesktopTools extends Activity {
     private HomeTintSettings tintPanel;
     private SettingsThemePanel themePanel;
     private DesktopSizingSettings desktopSizing;
+    private LayoutPreference.PanelVisit layoutChoices;
     private NewBackupForm newBackup;
     private boolean working;
     private HomeMenuSettings quickMenu;
@@ -195,6 +196,7 @@ public final class DesktopTools extends Activity {
         if (themeSurface != null) themeSurface.resume();
         if (homeNotice != null) homeNotice.refresh();
         if (desktopSizing != null) desktopSizing.resume();
+        if (layoutChoices != null) layoutChoices.resume();
         if (tintPanel != null) tintPanel.resume();
         if (themePanel != null) themePanel.setForeground(true);
     }
@@ -207,6 +209,7 @@ public final class DesktopTools extends Activity {
         if (backupShelf != null) backupShelf.pause();
         if (themePanel != null) themePanel.setForeground(false);
         if (desktopSizing != null) desktopSizing.saveChanges();
+        if (layoutChoices != null) layoutChoices.pause();
         super.onPause();
     }
 
@@ -259,7 +262,8 @@ public final class DesktopTools extends Activity {
         }
         if (quick) return; // Rebind the live preview on each start.
         if (drawer) {
-            DrawerLayoutSettings.addRow(this, body);
+            layoutChoices = new LayoutPreference.PanelVisit();
+            DrawerLayoutSettings.addRow(this, body, layoutChoices);
             return;
         }
 
@@ -269,7 +273,8 @@ public final class DesktopTools extends Activity {
         }
 
         if (effects) {
-            WorkspaceScrollSettings.bind(this, body);
+            layoutChoices = new LayoutPreference.PanelVisit();
+            WorkspaceScrollSettings.bind(this, body, layoutChoices);
             return;
         }
 

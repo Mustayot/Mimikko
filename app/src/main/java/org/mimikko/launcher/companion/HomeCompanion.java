@@ -1495,7 +1495,13 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private void stop() {
         stopGeometryPreview();
         suspendStartup();
-        if (candidate != null) candidate.pause(true);
+        if (candidate != null) {
+            // The initial profile dismissal and role-page snap precede resume.
+            // Once its held window starts, leaving that visit retires only the
+            // automatic profile return. The still-current color trial can retry.
+            if (candidate.resumed) wardrobeColorReturn = null;
+            candidate.pause(true);
+        }
         if (classic != null) {
             active = false;
             classic.pause(true);

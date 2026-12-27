@@ -102,7 +102,8 @@ class ClassicRoleChooserTest(unittest.TestCase):
                 "private boolean openColors(", "private boolean selectClassic(", "private void presented(",
                 "private boolean startSelection(", "private void cancelWardrobe(", "public void closeAppearance(",
                 "private boolean owns(ClassicAttachment", "private void failAttachment(",
-                "private void stop()", "public boolean onPreDraw("))
+                "private void stop()", "public boolean onPreDraw(",
+                "\n    public void onWindowFocusChanged("))
             marker = "private boolean startSelection(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option,"
             first = home.index(marker)
             later = home.find(marker, first + len(marker))

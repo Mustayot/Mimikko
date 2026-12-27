@@ -369,10 +369,17 @@ final class ClassicRoleChooserProbe {
         ClassicAttachment(ClassicReadiness.Snapshot snapshot) { this.snapshot = snapshot; }
         void release() { released = true; afterRelease.run(); }
         void pause(boolean hidden) { resumed=false; pauses++; }
-        void resume() { resumed=true; resumes++; }
+        void resume() { if (!resumed) { resumed=true; resumes++; } }
+        BooleanSupplier heldWindow() {
+            int current = resumes;
+            return () -> resumed && resumes==current;
+        }
         void resetTravel() {}
     }
-    static final class HomeSwitch {
+    static class HomeWindow {
+        public void onWindowFocusChanged(boolean focused) {}
+    }
+    static final class HomeSwitch extends HomeWindow {
         final Context context = new Context();
         ClassicAttachment classic;
         final PlaybackControls voiceControls = new PlaybackControls();
@@ -470,6 +477,10 @@ final class ClassicRoleChooserProbe {
             navigations++;
         }
         void invalidate() {}
+        void focusHome(boolean focused) {
+            homeFocused=focused;
+            onWindowFocusChanged(focused);
+        }
         void wardrobeFailed() { errors++; }
         ClassicAttachment attachClassic(ClassicReadiness.Prepared prepared,
                 ClassicReadiness.Snapshot ignored, ClassicReadiness.Trial trial) {
@@ -536,12 +547,53 @@ final class ClassicRoleChooserProbe {
                 "palette navigated or wrote before its exact held swap");
         ClassicAttachment staged=home.candidate;
         check(staged!=null && home.navigations==1 && !sheet.isShowing(), "qualified palette did not hand off");
+        boolean pageInterrupt=mode.equals("leave-live-page");
+        boolean focusInterrupt=mode.equals("cover-live-window");
+        boolean initialTransit=mode.equals("initial-handoff");
+        if (initialTransit) {
+            // Plausible Android ordering while the accepted color chooser/profile
+            // dismisses and Launcher is still intentionally snapping to the role.
+            home.settled=false;
+            home.workspace.next=1;
+            home.focusHome(false);
+            home.onPreDraw();
+            home.focusHome(true);
+            check(!staged.resumed && home.candidate==staged && disk.writes==0,
+                    "the initial modal/settle handoff was not tentative");
+        }
         home.workspace.current=home.workspace.next=1;
-        staged.resumed=true;
+        home.settled=true;
+        home.onPreDraw();
+        check(staged.resumed && staged.resumes==1 && disk.writes==0,
+                "candidate did not start its original held test at the exact role page");
+        BooleanSupplier firstWindow=staged.heldWindow();
+        if (pageInterrupt || focusInterrupt) {
+            if (pageInterrupt) {
+                home.workspace.current=home.workspace.next=0;
+                home.settled=false;
+                home.onPreDraw();
+            } else {
+                home.focusHome(false); // Focus-only cover, not Launcher Activity onPause.
+            }
+            check(home.resumed && home.candidate==staged && !staged.resumed
+                    && !firstWindow.getAsBoolean() && !request.cancelled && disk.writes==0,
+                    "interrupt did not retire only the live window and leave its authorized trial");
+            if (pageInterrupt) {
+                home.workspace.current=home.workspace.next=1;
+                home.settled=true;
+            } else {
+                home.focusHome(true);
+            }
+            home.onPreDraw();
+            check(staged.resumed && staged.resumes==2 && !firstWindow.getAsBoolean()
+                    && disk.writes==0 && returns[0]==0,
+                    "reopened Home must still await its own exact replacement frame");
+        }
+        BooleanSupplier currentWindow=staged.heldWindow();
         home.deferPosts=true;
         if (mode.equals("write-refused")) disk.deny=true;
         if (mode.equals("proof-lost")) live[0]=false;
-        home.presented(staged, () -> live[0]);
+        home.presented(staged, () -> live[0] && currentWindow.getAsBoolean());
         if (mode.equals("newer-profile")) bookmark[0]=false;
         if (mode.equals("covered")) home.homeFocused=false;
         if (mode.equals("stale-window")) live[0]=false;
@@ -554,11 +606,18 @@ final class ClassicRoleChooserProbe {
         home.deliverPosts();
         home.presented(staged, () -> live[0]); // A duplicate held callback is not a second return.
         home.deliverPosts();
-        int expectReturn=mode.equals("picked") || mode.equals("checked") ? 1 : 0;
+        int expectReturn=mode.equals("picked") || mode.equals("checked") || initialTransit ? 1 : 0;
         int expectWrite=mode.equals("write-refused") || mode.equals("proof-lost") ? 0 : 1;
         check(disk.writes==expectWrite && returns[0]==expectReturn && home.workspace.returns==expectReturn,
                 mode+" Home palette writes="+disk.writes+" profileReturns="+returns[0]
                 +" ServicesReturns="+home.workspace.returns);
+        if (pageInterrupt || focusInterrupt) {
+            ClassicWardrobe.Binding persisted=binding.roster.loadSelected(disk);
+            check(persisted.appearance().equals(colors.get(index).look)
+                    && persisted.voiceProfile().equals(voice) && home.classic == staged,
+                    "interrupted palette committed anything other than its exact staged color");
+            System.out.println("M122 Home palette " + mode + ": one write, zero automatic returns");
+        }
     }
 
     static void ownedHomeVoiceHandoff() throws IOException {
@@ -1017,10 +1076,15 @@ final class ClassicRoleChooserProbe {
     }
 
     public static void main(String[] args) throws IOException {
-        for (String mode : Arrays.asList("picked","checked","standalone","write-refused","proof-lost",
+        if (args.length==1) {
+            ownedHomeColorReturn(args[0]);
+            return;
+        }
+        for (String mode : Arrays.asList("picked","checked","initial-handoff","leave-live-page",
+                "cover-live-window","standalone","write-refused","proof-lost",
                 "newer-profile","covered","stale-window","replaced-services","detached-services",
                 "moved-away","successor-selection","newer-ready","retired")) ownedHomeColorReturn(mode);
-        System.out.println("M122 Home palette: 14 exact continuation controls passed");
+        System.out.println("M122 Home palette: 17 exact continuation controls passed");
         unavailableInactiveRecord();
         roleFailureFeedbackOwnership();
         ownedHomeVoiceHandoff();

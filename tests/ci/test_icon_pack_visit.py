@@ -67,7 +67,7 @@ class IconPackVisitTest(unittest.TestCase):
             fixture.write_text(code.replace("$RETURN", tools[start:stop]), encoding="utf-8")
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", temp,
                             str(fixture)], check=True)
-            for mode in ("covered-discovery", "covered-choice", "full"):
+            for mode in ("covered-discovery", "covered-choice", "outside-cancel", "full"):
                 with self.subTest(mode=mode):
                     run = subprocess.run(["java", "-cp", temp, "com.android.launcher3.IconPackVisitProbe", mode],
                                          text=True, capture_output=True, timeout=35)

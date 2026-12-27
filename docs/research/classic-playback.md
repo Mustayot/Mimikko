@@ -13,54 +13,51 @@
 ## From a qualified export to Home
 
 1. Off-thread, pass [ClassicPack](../../app/src/main/java/org/mimikko/launcher/companion/ClassicPack.java) a complete, trusted, read-only mapping of canonical keys to separately authorized local files. The upstream owner must verify provenance, integrity, hit definitions, profile, and model compatibility first. Android JsonReader reads only the four metadata documents above. No archive handling, loose-file discovery, content grant or automatic fallback. Discard the entire new selection on binding, decoding or resource-load failure.
-2. A separately qualified renderer must use that same pack to prepare the model, ordered textures, physics and hit geometry, implement [PreparedSurface](../../app/src/main/java/org/mimikko/launcher/companion/ClassicHomePlayback.java), and queue graphics operations on its own thread. Attach on the UI thread. On refusal, release the proposed surface; on success Home owns it. For every resume, publish [one immutable frame](../../app/src/main/java/org/mimikko/launcher/companion/ClassicFrame.java) at a time on that presentation, including ordered model-space regions and the exact [column-major GLES matrix](https://developer.android.com/reference/android/opengl/Matrix) for the displayed view. This adapter assumes a full-view viewport and model plane z=0. Publish null on resize, loss or non-touchable state. Pass view-local coordinates and the originating presentation on recognized taps or flicks. The inverse projection rejects singular, behind-camera and depth-clipped points. Delayed gestures and late frames cannot enter a later resume interval. A null lip key clears the prior mouth queue. No current provider, graphics load, transformation, gesture recognition or live swap is claimed.
+2. A separately qualified renderer must use that same pack to prepare the model, ordered textures, physics and hit geometry, implement [PreparedSurface](../../app/src/main/java/org/mimikko/launcher/companion/ClassicHomePlayback.java), and queue graphics operations on the owning GL worker. Attach on the UI thread. On refusal, release the proposed surface; on success Home owns it. For every resume, publish [one immutable frame](../../app/src/main/java/org/mimikko/launcher/companion/ClassicFrame.java) at a time on that presentation, including ordered model-space regions and the exact [column-major GLES matrix](https://developer.android.com/reference/android/opengl/Matrix) for the displayed view. This adapter assumes a full-view viewport and model plane z=0. Publish null on resize, loss or non-touchable state. Pass view-local coordinates and the originating presentation on recognized taps or flicks. The inverse projection rejects singular, behind-camera and depth-clipped points. Delayed gestures and late frames cannot enter a later resume interval. A null lip key clears the prior mouth queue. No current provider, graphics load, transformation, gesture recognition or live swap is claimed.
 3. [ClassicPerformer](../../app/src/main/java/org/mimikko/launcher/companion/ClassicPerformer.java) drives one Home client. The [timing source](../../app/src/main/java/org/mimikko/launcher/companion/ClassicActionTiming.java) and its unit test are unchanged from [#124 at 2f87eda](https://github.com/Mustayot/Mimikko/pull/124/commits/2f87edab6ae070dd77a2bec05c73677b6c87b63b). Supply actual time bands, not inferred defaults. After resume or completion post one idle choice outside session dispatch. A new order or pause invalidates it. At night a wake request resets the 20-second sleep-idle delay. Apply master mute to all orders and the touch preference to tap requests.
 4. [ClassicVoice](../../app/src/main/java/org/mimikko/launcher/companion/ClassicVoice.java) prepares a local Ogg descriptor on one media looper. Pass the same elapsed start to motion and mouth, seek past preparation lag and drop expired starts. Stop on audible replacement, mute, focus loss or pause. Release each focus request on completion or interruption. Motion remains independent of speaker availability. These are provisional host choices, not measured device synchronization. See [MediaPlayer](https://developer.android.com/reference/android/media/MediaPlayer), [supported formats](https://developer.android.com/media/platform/supported-formats) and [audio focus](https://developer.android.com/media/optimize/audio-focus).
 
 [Host tests](../../app/src/test/java/org/mimikko/launcher/companion/ClassicPerformerTest.java) use synthetic schedules, frame, output and clock: accepted-hit preemption, muted lip/body continuity, night wake, stale callbacks and release. [Projection cases](../../app/src/test/java/org/mimikko/launcher/companion/ClassicFrameTest.java) exercise a rotated non-square view, perspective division, clipped planes and geometry retained after the source matrix changes. Android loader, decoder, focus, visual presentation and official paired timing remain NOT_RUN locally. Check off-thread failure before attachment, slow prepare and seek, denial, stale completion during replacement, Home transitions and surface reconstruction on a qualified target.
 
-## Overlapping Home and Assistant motion clocks
+## Motion clocks in independent worker tests
 
-Each prepared [surface](../../app/src/main/java/org/mimikko/launcher/companion/ClassicSurface.java)
-owns a GL worker. Starting or restoring body and lip queues and rendering a frame
-temporarily override the Cubism clock; source L3's single static override is not
-an ownership boundary between two workers. In the maintained [runtime staging
-adapter](../../experiments/classic-runtime/stage.py), the override is per thread.
-Reset restores that worker's original free-running clock. This does not
-serialize rendering or change order start, fade duration, or the separate voice
-and physics clocks.
+The maintained Home and M128 [surfaces](../../app/src/main/java/org/mimikko/launcher/companion/ClassicSurface.java)
+share one Graphics worker. The [render loop](../../app/src/main/java/org/mimikko/launcher/companion/ClassicRenderLoop.java)
+retires the prior scene on handoff. This is not a concurrent two-window
+render path. The [runtime stage](../../experiments/classic-runtime/stage.py)
+still isolates the temporary Cubism clock override by thread, so callers
+using independent workers cannot replace or clear one another's body/lip
+clock. Reset restores that thread's free-running clock; order start,
+fade length, voice and physics clocks are unchanged.
 
-[Host regression](../../experiments/classic-runtime/test_motion_enqueue.py):
-with Home rendering 250 ms into a synthetic motion, a foreground enqueue/draw
-formerly advanced Home to the last body sample (0.8). The test interrupts that
-same frame again immediately before the mouth queue. With the repair, both
-windows' body and mouth equal their individually rendered controls, including
-after a foreground clock reset. The [source-pinned pose/hair
-replay](../../experiments/classic-runtime/scene_clock_host.py) still compares
-the no-optional-pose path. This is a candidate runtime correction, not an
-observation of an official 2.7.6 overlapping-window session. Android, original
-character pixels, and original audible/lip timing on this revision: **NOT_RUN**.
+The [host regression](../../experiments/classic-runtime/test_motion_enqueue.py)
+uses intentionally independent synthetic workers. One worker enqueues and
+samples a different order while the other is 250 ms into its body/lip
+frame. The predecessor advanced the second worker's body to its final
+sample (0.8). After the repair both workers match their independently
+rendered controls, including when one clears its override before its peer
+samples the mouth. The [source-pinned pose/hair replay](../../experiments/classic-runtime/scene_clock_host.py)
+still compares the no-optional-pose path. Neither test exercises an actual
+Home/M128 overlap, original character pixels, or audible 2.7.6 timing.
 
 ## Model identity and errors across renderer workers
 
 The staged Java Cubism engine preserves one canonical object for each
 deformer, drawable, parameter and part ID. The original model context
-[uses reference equality](../../reference/source/jp/live2d/b.java),
-so lookup and insertion must form one operation if Home and the Assistant
-page open models on different workers. Synchronize lookup and removal on
-each of the four intern tables, including the default root deformer.
-Do not synchronize a model load or a frame. Also keep Cubism's
-last-error/read-and-clear flag on the renderer thread which recorded the
-error, rather than letting another window consume it.
+[uses reference equality](../../reference/source/jp/live2d/b.java).
+Lookup and insertion form one operation when independent threads use the
+stage. The four intern tables and their resets are synchronized, including
+the default root deformer; entire loads and frames are not synchronized.
+The last-error/read-and-clear flag belongs to the thread which recorded it.
 
 The [host control](../../tests/ci/test_classic_render_runtime_ownership.py)
-blocks the first lookup immediately after a miss and lets another worker
-try the same ID. The predecessor returned two identities for one string
-in each of the four tables, and a healthy Home read consumed the
-Assistant's error. The repaired stage returns one identity per table
-without aliasing distinct IDs; each worker reads and clears only its own
-errors. The full staged source and visual probe compile against Android
-API 35. Multi-window Android execution and paired original 2.7.6 remain
+forces an interleaving between two synthetic workers immediately after a
+miss. Previously the same ID could return two objects in each of the four
+tables, and a healthy worker could drain its peer's error. After repair
+there is one identity per ID and independent read-and-clear behavior. The
+full staged source and visual probe compile against Android API 35. This
+is defensive ownership, not proof of a concurrent Home/M128 failure or
+fix on a device. Installed runtime and paired original 2.7.6 remain
 **NOT_RUN**.
 
 ## Declared initial role state on the first draw

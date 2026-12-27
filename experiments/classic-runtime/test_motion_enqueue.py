@@ -221,8 +221,8 @@ public final class Probe {
         System.out.println("PASS: signed L3 global/parameter fades, body and lip");
     }
 
-    // A foreground renderer may still be retiring/priming a queue while Home renders
-    // its first frame. Force both interleavings on different real threads, without sleeps.
+    // Synthetic independent workers, not the shared Home/M128 Graphics queue.
+    // Force both interleavings on different JVM threads without sleeps.
     private static void overlappingWindows() throws Exception {
         Probe expected = new Probe(), home = new Probe(), page = new Probe();
         for (Probe rig : new Probe[]{expected, home}) {
@@ -270,7 +270,7 @@ public final class Probe {
             other.shutdownNow();
         }
         check(bvl.aMp() == bvl.aMt(), "Home release did not restore the free clock");
-        System.out.println("PASS: overlapping foreground/Home body and lip match isolated timelines");
+        System.out.println("PASS: independent synthetic worker body and lip match isolated timelines");
     }
 
     public static void main(String[] arguments) throws Exception {

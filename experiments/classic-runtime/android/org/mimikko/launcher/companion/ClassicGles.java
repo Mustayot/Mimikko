@@ -12,6 +12,7 @@ import jp.live2d.Live2D;
 import jp.live2d.motion.ClassicMotionStart;
 import jp.live2d.motion.b;
 import jp.live2d.motion.d;
+import jp.live2d.physics.ClassicHairState;
 import jp.live2d.physics.PhysicsHair;
 
 import org.json.JSONArray;
@@ -423,6 +424,33 @@ final class ClassicGles implements ClassicSurface.Model {
 
     @Override public void rememberGaze(ClassicGaze.Drawn shown) { gaze.remember(shown); }
     @Override public void restoreGaze(ClassicGaze.Drawn shown) { gaze.restore(shown); }
+
+    private static final class HairFrame implements ClassicSurface.Model.HairState {
+        private final ClassicHairState[] strands;
+        private long epoch;
+
+        HairFrame(int count) {
+            strands = new ClassicHairState[count];
+            for (int i = 0; i < count; i++) strands[i] = new ClassicHairState();
+        }
+    }
+
+    @Override public ClassicSurface.Model.HairState sampleHair(ClassicSurface.Model.HairState reusable) {
+        if (hair.isEmpty()) return null;
+        HairFrame frame = reusable instanceof HairFrame ? (HairFrame) reusable : null;
+        if (frame == null || frame.strands.length != hair.size()) frame = new HairFrame(hair.size());
+        frame.epoch = physicsStarted;
+        for (int i = 0; i < hair.size(); i++) frame.strands[i].capture(hair.get(i));
+        return frame;
+    }
+
+    @Override public void restoreHair(ClassicSurface.Model.HairState shown) {
+        if (!(shown instanceof HairFrame)) return;
+        HairFrame frame = (HairFrame) shown;
+        if (frame.strands.length != hair.size()) return;
+        physicsStarted = frame.epoch;
+        for (int i = 0; i < hair.size(); i++) frame.strands[i].restore(hair.get(i));
+    }
 
     @Override public ClassicFrame draw(int width, int height) {
         // L3 Live2dModel never sets the inherited pose epoch. Keep its free-running

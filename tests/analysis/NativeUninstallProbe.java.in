@@ -1,0 +1,277 @@
+import java.net.URISyntaxException;
+import java.util.*;
+
+final class NativeUninstallProbe {
+    static void check(boolean ok, String detail) { if (!ok) throw new AssertionError(detail); }
+    record UserHandle(int id) { }
+    record ComponentName(String getPackageName, String getClassName) { }
+    static final UserHandle PERSONAL = new UserHandle(0), WORK = new UserHandle(10);
+    static final ComponentName APP = new ComponentName("fixture.target","fixture.Main");
+    static final ComponentName SIBLING = new ComponentName("fixture.target","fixture.Other");
+    static final class Bundle extends HashMap<String,Boolean> {
+        boolean getBoolean(String key, boolean fallback) { return getOrDefault(key, fallback); }
+    }
+    static final class UserManager {
+        static final String DISALLOW_APPS_CONTROL = "apps", DISALLOW_UNINSTALL_APPS = "removal";
+        final Set<UserHandle> profiles = new HashSet<>(Set.of(PERSONAL, WORK));
+        final Set<UserHandle> quiet = new HashSet<>(), locked = new HashSet<>();
+        final Map<UserHandle,Bundle> restrictions = new HashMap<>();
+        List<UserHandle> getUserProfiles() { return new ArrayList<>(profiles); }
+        boolean isQuietModeEnabled(UserHandle u) { return quiet.contains(u); }
+        boolean isUserUnlocked(UserHandle u) { return !locked.contains(u); }
+        Bundle getUserRestrictions() { return getUserRestrictions(PERSONAL); }
+        Bundle getUserRestrictions(UserHandle u) { return restrictions.computeIfAbsent(u,k->new Bundle()); }
+    }
+    static final class ApplicationInfo {
+        static final int FLAG_SYSTEM = 1;
+        final int flags;
+        ApplicationInfo(int f) { flags = f; }
+    }
+    static final class LauncherActivityInfo {
+        final ComponentName component;
+        final UserHandle user;
+        final ApplicationInfo info;
+        LauncherActivityInfo(ComponentName c, UserHandle u, int flags) {
+            component=c; user=u; info=new ApplicationInfo(flags);
+        }
+        ComponentName getComponentName() { return component; }
+        UserHandle getUser() { return user; }
+        ApplicationInfo getApplicationInfo() { return info; }
+    }
+    static final class LauncherApps {
+        final Map<UserHandle,List<LauncherActivityInfo>> byUser = new HashMap<>();
+        boolean denied;
+        List<LauncherActivityInfo> getActivityList(String pkg, UserHandle u) {
+            if(denied)throw new SecurityException();
+            return byUser.getOrDefault(u,List.of());
+        }
+    }
+    static class Context {
+        static final String USER_SERVICE = "user";
+        final UserManager profiles = new UserManager();
+        final LauncherApps launcherApps = new LauncherApps();
+        final PackageManager packages = new PackageManager();
+        PackageManager getPackageManager() { return packages; }
+        Object getSystemService(String key) { return profiles; }
+        <T> T getSystemService(Class<T> type) {
+            return type.cast(type == UserManager.class ? profiles : launcherApps);
+        }
+    }
+    static final class LauncherAppsCompat {
+        final Context context;
+        LauncherAppsCompat(Context c) { context=c; }
+        static LauncherAppsCompat getInstance(Context c) { return new LauncherAppsCompat(c); }
+        LauncherActivityInfo resolveActivity(Intent i, UserHandle u) {
+            List<LauncherActivityInfo> items=context.launcherApps.byUser.getOrDefault(u,List.of());
+            return items.isEmpty()?null:items.getFirst();
+        }
+        ApplicationInfo getApplicationInfo(String p, int flags, UserHandle u) {
+            return null; // Platform refused the lookup; absence is not an uninstall result.
+        }
+    }
+    static final class ActivityInfo {
+        boolean enabled=true, exported=true;
+        final String packageName, name;
+        final ApplicationInfo applicationInfo;
+        ActivityInfo(String pkg, String name, int flags) {
+            packageName=pkg;this.name=name;applicationInfo=new ApplicationInfo(flags);
+        }
+    }
+    static final class ResolveInfo {
+        final ActivityInfo activityInfo;
+        ResolveInfo(ActivityInfo i) { activityInfo=i; }
+    }
+    static final class PackageManager {
+        static final int MATCH_UNINSTALLED_PACKAGES=1, MATCH_DEFAULT_ONLY=2, MATCH_SYSTEM_ONLY=4;
+        static final ComponentName INSTALLER = new ComponentName("os.installer", "Uninstaller");
+        ResolveInfo resolved = new ResolveInfo(new ActivityInfo(INSTALLER.getPackageName(),
+                INSTALLER.getClassName(), ApplicationInfo.FLAG_SYSTEM));
+        List<ResolveInfo> published = new ArrayList<>(List.of(resolved));
+        ResolveInfo resolveActivity(Intent i,int flags) {
+            check(flags == (MATCH_DEFAULT_ONLY | MATCH_SYSTEM_ONLY), "resolver must be system-only");
+            return resolved;
+        }
+        List<ResolveInfo> queryIntentActivities(Intent i,int flags) {
+            check(flags == (MATCH_DEFAULT_ONLY | MATCH_SYSTEM_ONLY), "resolver list must be system-only");
+            return published;
+        }
+    }
+    record Uri(String scheme, String name, String fragment) {
+        static Uri fromParts(String s, String n, String f) { return new Uri(s,n,f); }
+    }
+    static final class Intent {
+        static final String ACTION_DELETE = "android.intent.action.DELETE";
+        static final String EXTRA_USER = "android.intent.extra.USER";
+        static final String EXTRA_RETURN_RESULT = "android.intent.extra.RETURN_RESULT";
+        final String action;
+        Uri data;
+        ComponentName component;
+        final Map<String,Object> extras=new HashMap<>();
+        Intent(String action) { this.action=action; }
+        static Intent parseUri(String uri,int flags) throws java.net.URISyntaxException { return new Intent(ACTION_DELETE); }
+        Intent setData(Uri d) { data=d; return this; }
+        ComponentName getComponent() { return component; }
+        Intent setComponent(ComponentName value) { component=value;return this; }
+        Intent putExtra(String key,Object value) { extras.put(key,value); return this; }
+    }
+    static final class ActivityNotFoundException extends RuntimeException {}
+    static final class Log {
+        static void e(String tag,String message) { }
+        static void w(String tag,String message) { }
+    }
+    static final class R {
+        static final class string {
+            static final int uninstall_system_app_text=1, delete_package_intent=2, activity_not_found=3;
+        }
+    }
+    static final class Toast {
+        static final int LENGTH_SHORT=0;
+        static Toast makeText(Launcher l,int id,int duration) { l.toasts.add(id); return new Toast(); }
+        void show() {}
+    }
+    static final class LauncherSettings {
+        static final class BaseLauncherColumns { static final int ITEM_TYPE_APPLICATION=0; }
+    }
+    static class ItemInfo {
+        int itemType;
+        UserHandle user=WORK;
+        Intent intent;
+        Intent getIntent() { return intent; }
+        ItemInfo(ComponentName c) {
+            intent=new Intent("main");
+            intent.component=c;
+        }
+    }
+    static final class AppInfo extends ItemInfo {
+        static final int FLAG_SYSTEM_UNKNOWN=0, FLAG_SYSTEM_NO=1;
+        int isSystemApp=FLAG_SYSTEM_NO;
+        AppInfo(ComponentName c) {super(c);}
+    }
+    static final class Launcher extends Context {
+        final List<Intent> opened=new ArrayList<>();
+        final List<Integer> toasts=new ArrayList<>();
+        final List<Runnable> resumptions=new ArrayList<>();
+        final List<Integer> codes=new ArrayList<>();
+        boolean mHomeResumed=true,mHasFocus=true,finishing,destroyed;
+        boolean deny,missingHandler;
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+        String getString(int id) { return "delete"; }
+        void startActivity(Intent intent) { opened.add(intent); }
+        void startActivityForResult(Intent intent,int requestCode) {
+            if(deny)throw new SecurityException();
+            if(missingHandler)throw new ActivityNotFoundException();
+            opened.add(intent); codes.add(requestCode);
+        }
+        void addOnResumeCallback(Runnable c) { resumptions.add(c); }
+        void warmResume() { for(Runnable c:List.copyOf(resumptions))c.run();resumptions.clear(); }
+        $LAUNCHER
+    }
+
+    private static Boolean sUninstallDisabled;
+    private static final String TAG="probe";
+    interface DropTargetResultCallback { void onDragObjectRemoved(boolean removed); }
+    $TARGET
+
+    static Launcher sample() {
+        Launcher l=new Launcher();
+        l.launcherApps.byUser.put(WORK,List.of(new LauncherActivityInfo(APP,WORK,0)));
+        l.launcherApps.byUser.put(PERSONAL,List.of(new LauncherActivityInfo(APP,PERSONAL,0)));
+        return l;
+    }
+    public static void main(String[] args) {
+        Launcher l=sample();
+        AppInfo app=new AppInfo(APP);
+        check(supportsDrop(l,app),"valid ordinary work-profile app can open a prompt");
+        check(startUninstallActivity(l,app),"explicit uninstall opens the Android prompt");
+        check(l.opened.size()==1 && l.codes.size()==1,
+                "require an owned Android confirmation request");
+        Intent sent=l.opened.getFirst();
+        check(sent.action.equals(Intent.ACTION_DELETE)
+                && sent.getComponent().equals(PackageManager.INSTALLER)
+                && sent.data.equals(Uri.fromParts("package",APP.getPackageName(),APP.getClassName()))
+                && sent.extras.equals(Map.of(Intent.EXTRA_USER,WORK,Intent.EXTRA_RETURN_RESULT,true)),
+                "exact target and profile; no all-users or silent-delete options");
+        int first=l.codes.getFirst();
+        l.mHomeResumed=false;
+        l.deliver(first,true);
+        check(l.launcherApps.byUser.get(WORK).getFirst().getComponentName().equals(APP)
+                && l.resumptions.isEmpty(),
+                "system RESULT_OK with work app still installed cannot schedule a removed drag");
+        l.profiles.quiet.add(WORK); l.warmResume();
+        l.deliver(first,true);
+        check(l.resumptions.isEmpty(),"quiet profile and duplicate result do not infer success");
+        check(!startUninstallActivity(l,app),"paused owner cannot open another prompt");
+        l.mHomeResumed=true;
+        l.profiles.quiet.clear();
+
+        l.profiles.getUserRestrictions(WORK).put(UserManager.DISALLOW_UNINSTALL_APPS,true);
+        check(!supportsDrop(l,app)&&!startUninstallActivity(l,app),
+                "new work policy invalidates an already-offered source");
+        l.profiles.getUserRestrictions(WORK).clear();
+        l.launcherApps.byUser.put(WORK,List.of(new LauncherActivityInfo(SIBLING,WORK,0)));
+        check(!supportsDrop(l,app)&&!startUninstallActivity(l,app),
+                "same package and existing personal copy cannot replace the exact work activity");
+        l.launcherApps.byUser.put(WORK,List.of(new LauncherActivityInfo(APP,PERSONAL,0)));
+        check(!supportsDrop(l,app),"foreign profile from a stale listing rejected");
+        l.launcherApps.byUser.put(WORK,List.of(new LauncherActivityInfo(APP,WORK,ApplicationInfo.FLAG_SYSTEM)));
+        check(!supportsDrop(l,app),"system app rejected");
+        l.launcherApps.byUser.put(WORK,List.of(new LauncherActivityInfo(APP,WORK,0)));
+        l.profiles.locked.add(WORK);
+        check(!supportsDrop(l,app),"locked profile rejected");
+        l.profiles.locked.clear();
+        l.profiles.quiet.add(WORK);
+        check(!supportsDrop(l,app),"quiet profile rejected");
+        l.profiles.quiet.clear();
+        l.launcherApps.denied=true;
+        check(!supportsDrop(l,app),"framework denied authority");
+        l.launcherApps.denied=false;
+
+        ResolveInfo savedHandler=l.packages.resolved;
+        l.packages.resolved=new ResolveInfo(new ActivityInfo("third.party","Handler",0));
+        l.packages.published=List.of(l.packages.resolved);
+        check(!startUninstallActivity(l,app)&&l.opened.size()==1,
+                "third-party delete handler cannot donate an uninstall result");
+        l.packages.resolved=new ResolveInfo(new ActivityInfo("android","Resolver",ApplicationInfo.FLAG_SYSTEM));
+        l.packages.published=List.of(savedHandler);
+        check(!startUninstallActivity(l,app)&&l.opened.size()==1,
+                "platform resolver placeholder is not the system uninstall activity");
+        l.packages.resolved=savedHandler;
+        l.packages.published=List.of(savedHandler);
+        savedHandler.activityInfo.exported=false;
+        check(!startUninstallActivity(l,app)&&l.opened.size()==1,
+                "nonexported system activity is not an uninstall destination");
+        savedHandler.activityInfo.exported=true;
+        l.deny=true;
+        check(!startUninstallActivity(l,app)&&l.opened.size()==1,
+                "blocked system prompt unwinds without a removal");
+        l.deny=false;
+        l.missingHandler=true;
+        check(!startUninstallActivity(l,app)&&l.opened.size()==1,
+                "missing package installer unwinds without a removal");
+        l.missingHandler=false;
+        l.mHasFocus=false;
+        check(!startUninstallActivity(l,app)&&l.opened.size()==1,
+                "background callback cannot open a destructive confirmation");
+        l.mHasFocus=true;
+        check(startUninstallActivity(l,app),"owner can retry after platform failure");
+        int second=l.codes.getLast();
+        check(first!=second && !l.deliver(46,true),"uninstall does not consume unrelated results");
+        check(!startUninstallActivity(l,app),"one native uninstall at a time");
+        l.deliver(first,true);
+        check(!startUninstallActivity(l,app),"previous request cannot clear current single flight");
+        l.deliver(second,false);
+        check(startUninstallActivity(l,app),"the matching cancel releases the pending prompt");
+        int third=l.codes.getLast();
+        l.retire();
+        l.deliver(third,true);
+        check(!startUninstallActivity(l,app),"retired activity cannot open a stale prompt");
+        Launcher renewed=sample();
+        check(startUninstallActivity(renewed,app),"new visit can request");
+        renewed.deliver(third,true);
+        check(!startUninstallActivity(renewed,app),"retired visit cannot clear new owner");
+        renewed.deliver(renewed.codes.getLast(),false);
+        check(startUninstallActivity(renewed,app),"replacement owns only its own cancel");
+        System.out.println("Native Uninstall: exact system prompt, false/duplicate OK and request ownership PASS");
+    }
+}

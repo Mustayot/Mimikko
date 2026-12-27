@@ -230,6 +230,32 @@ uninterrupted line resumed at its nonzero offset. This is candidate
 playback lifecycle recovery; installed Android, original speech and
 paired 2.7.6 timing are **NOT_RUN**.
 
+### Suppressed or ended audio does not return on a new texture
+
+[Verified, L3 static] [ServantControllerService](../../reference/source/com/mimikko/servant/service/ServantControllerService.java)
+sets an order's speech flag only when its policy allows it, including the
+ringing/in-call check; [the sound helper](../../reference/source/com/mimikko/servant/utils/g.java#L718-L731)
+does not pass a silent order to the player. This establishes that
+suppression is not deferred speech, not exact device call/focus timing.
+
+[Provisional] If the existing local sound policy denies an exact live
+utterance, that utterance ends whether the decision is made by the
+performer as it hands off to a replacement texture or by the media worker
+during asynchronous startup. Clearing the policy and recreating the
+texture does not retry it. The same applies when the observed clip has
+already reached its own end, even if its body order has time left.
+A reply for an older window or an older order is not a decision for its
+replacement. Window loss alone can still re-seek a valid line.
+The body, lip and idle clocks are unchanged; a fresh order can speak the
+same recording. No telephony access, new media, or policy mapping changed.
+
+The [callback replay](../../experiments/classic-runtime/playback-trial/voice-call-host.py)
+covers ringing/call policy while preparing, seeking and acquiring focus,
+short-clip end at prepare/seek/focus, and two replacements during and
+after ringing. Stale policy decisions cannot retire the same line on a
+new lease or a new same-recording order. These are platform doubles,
+not real media. Installed audio/calls and paired official 2.7.6 are **NOT_RUN**.
+
 ## Ordinary Home return before initial idle
 
 **PROVISIONAL #11/#40, M143/M188 → P1.** The original

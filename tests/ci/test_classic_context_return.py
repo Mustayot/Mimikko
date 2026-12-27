@@ -351,7 +351,8 @@ class ClassicContextReturnTest(unittest.TestCase):
         adapter = "\n".join(block(base, signature) for signature in signatures if signature in base)
         callbacks = "\n".join(block(performer, signature) for signature in
                               ("static final class Speech", "private void windowChanged(",
-                               "private void clearContinuingVoice(", "private void speak("))
+                               "private void clearContinuingVoice(", "private void speak(",
+                               "private boolean ownsSpeech("))
         probe = (PROBE.replace("// PRESENTATION", block(performer, "static final class Presentation"))
                  .replace("// WINDOW_CALLBACKS", callbacks).replace("// LIFECYCLE", adapter))
         with tempfile.TemporaryDirectory() as out:

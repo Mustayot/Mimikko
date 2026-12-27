@@ -1,0 +1,251 @@
+import java.util.*;
+
+final class NativeUninstallDropProbe {
+    static void check(boolean pass,String why) { if(!pass) throw new AssertionError(why); }
+    static final int VISIBLE=0;
+    static final String TAG="probe";
+    record UserHandle(int id) {}
+    record Key(String name,UserHandle user) {}
+    static final UserHandle WORK=new UserHandle(10), PERSONAL=new UserHandle(0);
+    static final Key TARGET=new Key("fixture.app",WORK);
+    static final Key OTHER_PROFILE=new Key("fixture.app",PERSONAL);
+    static final Key OTHER_APP=new Key("fixture.other",WORK);
+    static class View {
+        Object tag;
+        int visibility=4;
+        Object getTag(){return tag;}
+        void setVisibility(int set){visibility=set;}
+    }
+    static final class FeatureFlags { static boolean IS_DOGFOOD_BUILD=true; }
+    static final class Log { static void d(String tag,String message){} }
+    static class ItemInfo { Key key=TARGET; }
+    static final class ShortcutInfo extends ItemInfo { int rank; }
+    static final class DragView {
+        boolean removed;
+        void remove(){check(!removed,"drag view removed twice");removed=true;}
+    }
+    interface DragSource {
+        void onDropCompleted(View target,DropTarget.DragObject drag,boolean fling,boolean success);
+        void deferCompleteDropAfterUninstallActivity();
+    }
+    interface DropTargetSource extends DragSource {}
+    interface DropTarget {
+        final class DragObject {
+            int x,y;
+            boolean dragComplete,cancelled,deferDragViewCleanupPostAnimation=true;
+            DragView dragView=new DragView();
+            DragSource dragSource;
+            ItemInfo dragInfo;
+            DragObject(DragSource source,ItemInfo item){dragSource=source;dragInfo=item;}
+        }
+        default void onDragEnter(DragObject d){}
+        default void onDragExit(DragObject d){}
+        default boolean acceptDrop(DragObject d){return true;}
+        default void onDrop(DragObject d){}
+    }
+    static class ButtonDropTarget extends View implements DropTarget {
+        int animated;
+        public void onDrop(DropTarget.DragObject d){animated++;}
+        public void completeDrop(DropTarget.DragObject d){}
+    }
+    static class UninstallDropTarget extends ButtonDropTarget {
+        $TARGET
+        static boolean startUninstallActivity(Launcher owner,ItemInfo item) {
+            if (!owner.installed.contains(item.key)) return false; // Actual target guard is tested separately.
+            check(owner.appUninstall.open(code->{owner.prompts++;owner.requestCode=code;}),"scope owns a single prompt");
+            owner.order.add("prompt");
+            return true;
+        }
+    }
+    static final class InfoDropTarget extends UninstallDropTarget {}
+
+    static final class CellLayout {
+        static final class CellInfo { long container,screenId; View cell=new View(); }
+        final Launcher owner;
+        CellLayout(Launcher owner){this.owner=owner;}
+        void onDropChild(View cell){owner.restored("Workspace");}
+    }
+    static final class Workspace extends View implements DropTargetSource, DropTarget {
+        final Launcher mLauncher;
+        CellLayout.CellInfo mDragInfo=new CellLayout.CellInfo();
+        Runnable mDeferredAction,mDelayedResizeRunnable;
+        boolean mDeferDropAfterUninstall,mUninstallSuccessful;
+        Workspace(Launcher launcher){mLauncher=launcher;}
+        void removeWorkspaceItem(View view){mLauncher.optimisticRemovals++;}
+        $WORKSPACE
+    }
+    static final class FolderInfo {
+        static final int FLAG_MULTI_PAGE_ANIMATION=1;
+        void setOption(int key,boolean value,Object writer){}
+    }
+    static final class Content {
+        View createNewView(ShortcutInfo item){View v=new View();v.tag=item;return v;}
+        void arrangeChildren(ArrayList<View> views,int size){}
+        int itemsPerPage(){return 9;}
+    }
+    static final class Alarm {
+        boolean pending=true;
+        boolean alarmPending(){return pending;}
+        void cancelAlarm(){pending=false;}
+    }
+    static final class Folder extends View implements DropTargetSource, DropTarget {
+        final Launcher mLauncher;
+        final Content mContent=new Content();
+        final FolderInfo mInfo=new FolderInfo();
+        final Alarm mOnExitAlarm=new Alarm(),mScrollPauseAlarm=new Alarm();
+        final ButtonDropTarget mFolderIcon;
+        View mCurrentDragView=new View();
+        Runnable mDeferredAction;
+        boolean mDeferDropAfterUninstall,mUninstallSuccessful,mItemAddedBackToSelfViaIcon,
+                mItemsInvalidated,mSuppressFolderDeletion;
+        boolean mDeleteFolderOnDropCompleted=true,mDragInProgress=true;
+        final class SuppressInfoChanges implements AutoCloseable { public void close(){} }
+        Folder(Launcher launcher){
+            mLauncher=launcher;
+            mFolderIcon=new ButtonDropTarget(){
+                public void onDrop(DropTarget.DragObject drag){
+                    check(drag.dragView==null,"FolderIcon receives no animatable preview");
+                    mLauncher.restored("Folder");
+                }
+            };
+        }
+        ArrayList<View> getItemsInReadingOrder(){return new ArrayList<>();}
+        int getItemCount(){return 2;}
+        void replaceFolderWithFinalItem(){mLauncher.optimisticRemovals++;}
+        void completeDragExit(){}
+        void updateItemLocationsInDatabaseBatch(){mLauncher.folderWrites++;}
+        $FOLDER
+    }
+    static final class Layer {
+        final Queue<Runnable> frames=new ArrayDeque<>();
+        boolean post(Runnable action){frames.add(action);return true;}
+        void drain(){while(!frames.isEmpty())frames.remove().run();}
+    }
+    static final class UserEvents {
+        void logDragNDrop(DropTarget.DragObject d,View v){}
+    }
+    static final class Launcher {
+        static final int EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT=100;
+        final Layer layer=new Layer();
+        final CellLayout workspaceCell=new CellLayout(this);
+        final UserEvents dispatcher=new UserEvents();
+        final AppUninstallRequest appUninstall=new AppUninstallRequest();
+        final Set<Key> installed=new HashSet<>(Set.of(TARGET,OTHER_PROFILE,OTHER_APP));
+        final Set<Key> layout=new HashSet<>(Set.of(TARGET,OTHER_PROFILE,OTHER_APP));
+        final List<String> order=new ArrayList<>();
+        int optimisticRemovals,modelRemovals,restorations,prompts,folderWrites,requestCode;
+        void restored(String source){restorations++;order.add(source);}
+        CellLayout getCellLayout(long container,long screen){return workspaceCell;}
+        Layer getDragLayer(){return layer;}
+        UserEvents getUserEventDispatcher(){return dispatcher;}
+        Object getModelWriter(){return null;}
+        void exitSpringLoadedDragModeDelayed(boolean success,int delay,Runnable end){}
+    }
+    static final class Velocity { void releaseVelocityTracker(){} }
+    interface DragListener {void onDragEnd();}
+    interface PreDragCondition {void onPreDragEnd(DropTarget.DragObject d,boolean started);}
+    static final class Options { boolean isAccessibleDrag; PreDragCondition preDragCondition; }
+    static final class Controller {
+        final Launcher mLauncher;
+        final int[] mCoordinatesTemp={1,2};
+        final ArrayList<DragListener> mListeners=new ArrayList<>();
+        final Velocity mFlingToDeleteHelper=new Velocity();
+        Object mDragDriver=new Object();
+        Options mOptions=new Options();
+        boolean mIsInPreDrag;
+        DropTarget.DragObject mDragObject;
+        DropTarget mLastDropTarget;
+        Controller(Launcher launcher,DragSource source){
+            mLauncher=launcher;
+            mDragObject=new DropTarget.DragObject(source,new ShortcutInfo());
+            mListeners.add(()->launcher.order.add("end"));
+        }
+        void complete(DropTarget target){drop(target,null);endDrag();}
+        void animateDragViewToOriginalPosition(Runnable action,View view,int ms){throw new AssertionError("not in pre-drag");}
+        $DRAG
+    }
+    record PackageUpdatedTask(int op,UserHandle user,String... packages) {
+        static final int OP_REMOVE=2,OP_UNAVAILABLE=3;
+    }
+    static final class LauncherModel {
+        static final class LauncherAppState {
+            LauncherAppState getIconCache(){return this;}
+            void onLocalIconPackPackagesChanged(UserHandle user,String... packages){}
+        }
+        final LauncherAppState mApp=new LauncherAppState();
+        final Launcher owner;
+        LauncherModel(Launcher launcher){owner=launcher;}
+        void enqueueModelUpdateTask(PackageUpdatedTask task) {
+            // This boundary deliberately stands in for the existing worker; it is not a device uninstall.
+            if(task.op()!=PackageUpdatedTask.OP_REMOVE)return;
+            for(String name:task.packages()){
+                Key key=new Key(name,task.user());
+                owner.installed.remove(key);
+                if(owner.layout.remove(key))owner.modelRemovals++;
+            }
+        }
+        $MODEL
+    }
+    static void existingModelOwnsRemoval(boolean fromFolder,boolean resultFirst) {
+        Launcher l=new Launcher();
+        DragSource source=fromFolder?new Folder(l):new Workspace(l);
+        Controller drag=new Controller(l,source);
+        LauncherModel model=new LauncherModel(l);
+        UninstallDropTarget target=new UninstallDropTarget();
+        DragView preview=drag.mDragObject.dragView;
+        drag.complete(target);
+        check(preview.removed && drag.mDragObject.cancelled && target.animated==0,
+                "finish real drag cleanup without an uninstall button animation");
+        check(l.order.equals(List.of(fromFolder?"Folder":"Workspace","end"))
+                && l.restorations==1 && l.prompts==0,
+                "exact origin is restored once and the drag ended before any prompt");
+        check(l.folderWrites==(fromFolder?1:0) && l.layout.contains(TARGET)
+                && l.optimisticRemovals==0,"no source delete or premature folder dissolution");
+
+        l.layer.drain();
+        check(l.prompts==1 && l.order.getLast().equals("prompt"),"original owner opens one system prompt");
+        model.onPackagesUnavailable(new String[]{TARGET.name()},WORK,false);
+        model.onPackageRemoved(OTHER_PROFILE.name(),PERSONAL);
+        model.onPackageRemoved(OTHER_APP.name(),WORK);
+        check(l.layout.contains(TARGET) && l.modelRemovals==2 && l.restorations==1,
+                "unavailability and wrong package/profile cannot remove the selected row");
+        int request=l.requestCode;
+        if(resultFirst){
+            check(l.appUninstall.accept(request),"system result consumed");
+            check(l.layout.contains(TARGET),"matching system result alone never removes it");
+        }
+        model.onPackageRemoved(TARGET.name(),WORK);
+        if(!resultFirst) l.appUninstall.accept(request);
+        model.onPackageRemoved(TARGET.name(),WORK);
+        l.appUninstall.accept(request);
+        target.completeDrop(drag.mDragObject);
+        l.layer.drain();
+        check(!l.layout.contains(TARGET) && l.modelRemovals==3 && l.optimisticRemovals==0
+                && l.restorations==1 && l.folderWrites==(fromFolder?1:0) && l.prompts==1,
+                "exact event only; duplicate and delayed animation cannot write or resurrect");
+    }
+    static void staleDragAndAppInfo() {
+        Launcher l=new Launcher();
+        Workspace source=new Workspace(l);
+        Controller drag=new Controller(l,source);
+        drag.complete(new UninstallDropTarget());
+        drag.mDragObject=new DropTarget.DragObject(source,new ShortcutInfo()); // New drag retires posted prompt.
+        l.layer.drain();
+        check(l.restorations==1 && l.prompts==0,"stale posted drop cannot open any package prompt");
+
+        Launcher other=new Launcher();
+        Workspace infoSource=new Workspace(other);
+        Controller infoDrag=new Controller(other,infoSource);
+        InfoDropTarget appInfo=new InfoDropTarget();
+        infoDrag.complete(appInfo);
+        check(infoSource.mDeferDropAfterUninstall && infoSource.mDeferredAction!=null
+                && appInfo.animated==1 && other.prompts==0,
+                "Info keeps its original deferred/animated route");
+    }
+    public static void main(String[] args) {
+        for(boolean folder:new boolean[]{false,true})
+            for(boolean resultFirst:new boolean[]{false,true})existingModelOwnsRemoval(folder,resultFirst);
+        staleDragAndAppInfo();
+        System.out.println("Native Workspace/Folder restore and one package-model owner PASS in both result orderings");
+    }
+}

@@ -84,7 +84,12 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         TextView settingsTitle = settingsRow.findViewById(R.id.my_assistant_data_title);
         settingsTitle.setText(R.string.my_assistant_settings);
         settingsRow.setContentDescription(settingsTitle.getText());
-        settingsRow.setOnClickListener(v -> openSettings(prompt));
+        settingsRow.setOnClickListener(v -> {
+            // A queued native click must not replace a chooser that now owns the window.
+            if (v.isAttachedToWindow() && v.isShown() && v.isEnabled() && v.hasWindowFocus()) {
+                openSettings(prompt);
+            }
+        });
         prompt.setOnDismissListener(v -> {
             if (menu == prompt) close();
         });

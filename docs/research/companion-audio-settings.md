@@ -91,6 +91,27 @@ The focused [host regression](../../tests/ci/test_my_assistant_entry.py) exercis
 
 The Assistant settings panel exposes those source-backed controls in the original relative order, with [app-launch voice](#native-home-app-launch-voice) before Unscheduled Reminders. A single mounted binding can save wardrobe, shake and battery preferences before a character is loaded; their defaults and master-mute behavior use the existing preferences read by the guarded playback paths. Targeted host controls verify each write, no eager writes, the mute race, Back, reopen and disposal. This is settings access, not confirmation that these reminders can play with an original character: playback and installed cold reopen are NOT_RUN. The [foreground network cue](#foreground-network-cue) now has its own input and switch; actual audible playback is NOT_RUN. Other app-launch origins, the shake sensitivity editor, and exact original visual styling remain outside the supported scope.
 
+
+#### Settings from the visible profile
+
+**PROVISIONAL #11/#33, P9 or M128 → M122 → M123.** The donor
+[M122 profile](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java)
+binds its Settings row in `acf`; `bh` opens the separate M123 Activity. In the
+maintained dialog route an old click callback on the covered profile could
+instead open Settings and retire the pending outfit/voice chooser. Settings
+now requires its own attached, shown, enabled row in the focused profile
+window. A click that arrives while the picker covers M122 leaves that exact
+chooser in place. A fresh click from the visible profile opens the original
+local Settings route; Back returns to the profile and neither step writes a
+choice. The separate foreground bookmark still waits for the replacement
+profile window to gain focus before restoring Settings.
+
+[Host verification](../../tests/ci/test_my_assistant_entry.py) delivers a
+queued click to the production route with window and chooser doubles. It
+checks the covering picker, detached and hidden rows, a retired profile,
+a fresh Settings click and Back. This protects the local dialog handoff;
+actual Android dispatch, original playback and paired 2.7.6 are **NOT_RUN**.
+
 ### Native installed-assistant chooser (M124)
 
 [Verified, L3 static] [ServantChooseActivity](../../reference/source/com/mimikko/servant/function/choose/ServantChooseActivity.java)

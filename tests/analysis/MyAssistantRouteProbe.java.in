@@ -862,6 +862,74 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 Current assistant entry passed");
     }
 
+    private static void foregroundSettingsEntryOwnsClick() {
+        Context context = new Context();
+        View source = new View();
+        ClassicReadiness.configured = true;
+        ClassicWardrobeEntry.Owner[] pending = {null};
+        int[] canceled = {0};
+        ClassicWardrobeEntry wardrobe = new ClassicWardrobeEntry() {
+            @Override public String currentLabel(Row row) { return row == Row.OUTFIT ? "Synthetic outfit" : null; }
+            @Override public boolean offersAppearanceActions(Row row) { return row == Row.OUTFIT; }
+            @Override public boolean openAppearance(Row row, Owner owner) {
+                if (row != Row.OUTFIT || !owner.current() || pending[0] != null) return false;
+                pending[0] = owner;
+                return true;
+            }
+            @Override public void closeAppearance(Owner owner) {
+                check(owner == pending[0], "settings tried to retire another outfit owner");
+                pending[0] = null;
+                canceled[0]++;
+            }
+        };
+        MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
+        check(entry.openForeground(source, wardrobe, null), "M128 could not open M122");
+        AlertDialog profile = AlertDialog.latest;
+        View settings = settingsRow(profile);
+        profile.content.<View>findViewById(R.id.my_assistant_outfit).performClick();
+        ClassicWardrobeEntry.Owner selected = pending[0];
+        check(selected != null, "focused profile did not start its outfit choice");
+        AlertDialog picker = new AlertDialog.Builder(context).setView(new View()).create();
+        picker.show();
+        profile.content.getViewTreeObserver().focus(false);
+        settings.focused = false;
+        settings.performClick(); // A queued View.PerformClick reaches the now-covered M122 row.
+        check(AlertDialog.latest == picker && picker.isShowing() && profile.isShowing()
+                && pending[0] == selected && canceled[0] == 0,
+                "covered M122 entered Settings: opened=" + (AlertDialog.latest != picker)
+                        + ", canceled outfit=" + canceled[0]);
+
+        picker.dismiss();
+        profile.content.getViewTreeObserver().focus(true);
+        settings.focused = true;
+        settings.attach(false);
+        settings.performClick();
+        check(AlertDialog.latest == picker && pending[0] == selected && canceled[0] == 0,
+                "detached M122 Settings row launched a child");
+        settings.attach(true);
+        settings.setVisibility(View.INVISIBLE);
+        settings.performClick();
+        check(AlertDialog.latest == picker && pending[0] == selected && canceled[0] == 0,
+                "hidden M122 Settings row launched a child");
+        settings.setVisibility(View.VISIBLE);
+        settings.performClick();
+        AlertDialog opened = AlertDialog.latest;
+        check(opened != picker && opened.isShowing() && pending[0] == null && canceled[0] == 1,
+                "a fresh focused Settings click did not take over the exact profile");
+        opened.content.<View>findViewById(R.id.my_assistant_screen_back).performClick();
+        check(profile.isShowing() && !opened.isShowing() && context.prefs.writes == 0,
+                "going to Settings and Back changed preferences or exited M122");
+        profile.dismiss();
+        check(entry.openForeground(source, wardrobe, null), "M128 could not reopen M122");
+        AlertDialog successor = AlertDialog.latest;
+        settings.performClick();
+        check(AlertDialog.latest == successor && successor.isShowing() && canceled[0] == 1,
+                "retired M122 Settings click affected a successor");
+        entry.dispose();
+        ClassicReadiness.configured = false;
+        System.out.println("Assistant M122 Settings row preserves the covered outfit owner");
+    }
+
     private static void foregroundVoiceEntry() {
         Context context = new Context();
         View source = new View();
@@ -1390,6 +1458,7 @@ public final class MyAssistantRouteProbe {
         childInflationThemes();
         foregroundReadOnlyProfile();
         foregroundCurrentAssistantEntry();
+        foregroundSettingsEntryOwnsClick();
         foregroundVoiceEntry();
         foregroundOutfitEntry();
         foregroundColorEntry();

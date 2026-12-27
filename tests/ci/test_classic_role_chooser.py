@@ -89,7 +89,7 @@ class ClassicRoleChooserTest(unittest.TestCase):
                 return text[text.index("public interface ClassicWardrobeEntry"):]
             text = text[text.index("final class "):]
             if name == "ClassicWardrobe":
-                text = re.sub(r"\bRow\b", "ClassicWardrobeEntry.Row", text)
+                text = re.sub(r"(?<!\.)\bRow\b", "ClassicWardrobeEntry.Row", text)
             return "static " + text
 
         actors = ["ClassicRoleChooser", "ClassicVoiceChooser", "ClassicWardrobe", "ClassicWardrobeEntry",
@@ -99,6 +99,7 @@ class ClassicRoleChooserTest(unittest.TestCase):
             home = (SOURCE / "HomeCompanion.java").read_text(encoding="utf-8")
             switch = "\n".join(method(home, f) for f in (
                 "private void openAssistants(", "private boolean openVoices(", "private void showWardrobeDialog(",
+                "private boolean openColors(", "private boolean selectClassic(", "private void presented(",
                 "private boolean startSelection(", "private void cancelWardrobe(", "public void closeAppearance(",
                 "private boolean owns(ClassicAttachment", "private void failAttachment(",
                 "private void stop()", "public boolean onPreDraw("))
@@ -114,7 +115,9 @@ class ClassicRoleChooserTest(unittest.TestCase):
                 switch += "\n" + method(home, "private void clearVoiceHandoff(")
             if "private void rolePreparationFailed(" in home:
                 switch += "\n" + method(home, "private void rolePreparationFailed(")
-            switch = re.sub(r"\bRow\b", "ClassicWardrobeEntry.Row", switch)
+            if "private void returnToHomeColor(" in home:
+                switch += "\n" + method(home, "private void returnToHomeColor(")
+            switch = re.sub(r"(?<!\.)\bRow\b", "ClassicWardrobeEntry.Row", switch)
             program = probe.replace("$OWNERS", "\n".join(map(nested, actors))).replace("$HOME_SWITCH", switch)
             source.write_text(program, encoding="utf-8")
             subprocess.run(["java", str(source)], check=True, timeout=30)

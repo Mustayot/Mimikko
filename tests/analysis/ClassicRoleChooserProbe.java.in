@@ -8,7 +8,7 @@ import java.util.function.*;
 import java.util.regex.Pattern;
 
 // Compile the actual M124 presentation and its roster/binding against narrow UI peers.
-// The callback peer does not execute Home's surface/first-frame transaction or Android input.
+// Home callback peers supply native focus/page state and the held-frame receipt. This is not Android input.
 final class ClassicRoleChooserProbe {
     interface Owner extends ClassicWardrobeEntry.Owner {}
     static final class android {
@@ -22,7 +22,8 @@ final class ClassicRoleChooserProbe {
                 classic_role_name=5, classic_role_choice=6; }
         static class string { static final int classic_role_current=7, classic_role_active=8,
                 classic_role_use=9, classic_role_status=10, classic_role_preparing=11,
-                classic_voice_language=12, classic_voice_level=13, classic_voice_salutation=14; }
+                classic_voice_language=12, classic_voice_level=13, classic_voice_salutation=14,
+                classic_role_changed=15, classic_voice_changed=16, classic_wardrobe_applied=17; }
     }
     static final class Resources {
         static final class Display { float density=2; }
@@ -36,6 +37,8 @@ final class ClassicRoleChooserProbe {
                 case R.string.classic_role_active: return "In use";
                 case R.string.classic_role_use: return "Select";
                 case R.string.classic_role_preparing: return "Preparing…";
+                case R.string.classic_role_changed: case R.string.classic_voice_changed:
+                case R.string.classic_wardrobe_applied: return "Applied";
                 case android.R.string.ok: return "OK";
                 case android.R.string.cancel: return "Cancel";
                 case R.string.classic_role_status: return args[0] + ", " + args[1];
@@ -114,7 +117,12 @@ final class ClassicRoleChooserProbe {
         }
         void systemBack() { dismiss(); }
     }
-    static class View {
+    interface ViewParent { ViewParent getParent(); }
+    static class View implements ViewParent {
+        static final int IMPORTANT_FOR_ACCESSIBILITY_AUTO=0;
+        void setImportantForAccessibility(int importance) {}
+        ViewParent parent;
+        public ViewParent getParent() { return parent; }
         static final int ACCESSIBILITY_LIVE_REGION_NONE=0, ACCESSIBILITY_LIVE_REGION_POLITE=1;
         void setAccessibilityLiveRegion(int mode) {}
         boolean attached=true, focused=true;
@@ -136,6 +144,23 @@ final class ClassicRoleChooserProbe {
         boolean hasWindowFocus() { return focused; }
         void setOnClickListener(Consumer<View> callback) { saved = () -> callback.accept(this); }
         void tap() { if (saved != null) saved.run(); }
+    }
+    static class CellLayout extends View {}
+    static final class HomePages { static final long SERVICE=-301; }
+    static class ClassicWardrobeColorSheet {
+        static class Row<T> {
+            final T choice;
+            Row(T choice, String label, Integer color) { this.choice=choice; }
+        }
+        static <T> AlertDialog create(Context context, List<Row<T>> rows, int checked,
+                BiPredicate<AlertDialog,T> apply) {
+            AlertDialog dialog = new AlertDialog(context);
+            dialog.list.checked = checked;
+            dialog.choose = (ignored, index) -> {
+                if (apply.test(dialog, rows.get(index).choice)) dialog.dismiss();
+            };
+            return dialog;
+        }
     }
     static final class ListView extends View {
         int checked = -1;
@@ -243,7 +268,18 @@ final class ClassicRoleChooserProbe {
             return request;
         }
         static Request selectFromColorSheet(Snapshot base, ClassicWardrobe.Choice choice, Consumer<Trial> callback,
-                Runnable abort) { throw new AssertionError("role used color switch"); }
+                Runnable abort) {
+            check(choice != null && base.wardrobe().catalog.option(choice.look)==choice, "foreign color");
+            return last=new Request(base, callback, abort);
+        }
+        static Snapshot commit(Trial request, BooleanSupplier live) {
+            if (request.expired() || request.base!=ready || !live.getAsBoolean()) return null;
+            try {
+                ClassicWardrobe.Binding staged=(ClassicWardrobe.Binding) request.prepared();
+                if (!ready.wardrobe().persist(staged)) return null;
+                return ready=new Snapshot(staged);
+            } catch (IOException e) { throw new AssertionError(e); }
+        }
         interface Loader { Prepared load() throws IOException; }
         interface Prepared {
             ClassicAppearance appearance();
@@ -307,12 +343,15 @@ final class ClassicRoleChooserProbe {
         static final class Session { boolean closed() { return false; } }
         final Session session=new Session();
         void refreshPresentation() {}
+        void acceptPresentation(BooleanSupplier receipt) { check(receipt.getAsBoolean(), "unproved frame"); }
+        void outfitApplied(ClassicReadiness.Snapshot previous, ClassicReadiness.Snapshot next,
+                BooleanSupplier live) {}
     }
     static final class Figure {
         void setVisibility(int value) {}
         void setActive(boolean value) {}
     }
-    static final int VISIBLE=0;
+    static final int VISIBLE=0, IMPORTANT_FOR_ACCESSIBILITY_AUTO=0;
     static final class Launcher {
         final long roleScreen;
         Launcher(long roleScreen) { this.roleScreen = roleScreen; }
@@ -322,6 +361,8 @@ final class ClassicRoleChooserProbe {
         ClassicReadiness.Snapshot snapshot;
         ClassicReadiness.Trial trial;
         final Playback playback=new Playback();
+        final View surface=new View();
+        View view() { return surface; }
         boolean released, resumed, voiceReplacement;
         Runnable afterRelease=() -> {};
         int pauses, resumes;
@@ -333,7 +374,11 @@ final class ClassicRoleChooserProbe {
     }
     static final class HomeSwitch {
         final Context context = new Context();
-        final ClassicAttachment classic;
+        ClassicAttachment classic;
+        final PlaybackControls voiceControls = new PlaybackControls();
+        final ArrayList<Runnable> posts=new ArrayList<>();
+        boolean deferPosts;
+        static class PlaybackControls { void refresh() {} }
         final ClassicReadiness.Snapshot base;
         AlertDialog wardrobeDialog, wardrobeStatusDialog;
         ClassicWardrobeStatus.Attempt manualPreparation;
@@ -345,15 +390,25 @@ final class ClassicRoleChooserProbe {
         final ClassicWardrobeStatus wardrobeStatus=new ClassicWardrobeStatus();
         VoiceHandoff voiceHandoff;
         long wardrobeDialogRevision;
-        Owner wardrobeOrigin, wardrobeApplyOrigin;
+        Owner wardrobeOrigin, wardrobeApplyOrigin, wardrobeColorReturn;
         int wardrobeOriginPage = 2;
         boolean disposed, resumed = true;
         int errors, navigations, attached;
         Runnable duringAttach = () -> {}, duringLeave = () -> {};
         final Workspace workspace = new Workspace();
         final Launcher launcher;
-        static final class Workspace { int current = 2; int getCurrentPage() { return current; } }
-        final class Origin implements Owner {
+        static final class Workspace extends View {
+            int current=2, next=2, returns;
+            int getCurrentPage() { return current; }
+            int getNextPage() { return next; }
+            CellLayout service=new CellLayout();
+            { service.parent=this; }
+            long getScreenIdForPageIndex(int index) { return index==2 ? HomePages.SERVICE : 0; }
+            int getPageIndexForScreenId(long id) { return id==HomePages.SERVICE ? 2 : 1; }
+            CellLayout getScreenWithId(long id) { return id==HomePages.SERVICE ? service : null; }
+            void setCurrentPage(int index) { current=next=index; returns++; }
+        }
+        class Origin implements Owner {
             final View source = new View();
             boolean current = true;
             public View source() { return source; }
@@ -388,7 +443,20 @@ final class ClassicRoleChooserProbe {
         void refreshWardrobeStatus() {}
         void detachClassic() { throw new AssertionError("candidate retired the admitted figure"); }
         void prepareClassic() {}
-        void post(Runnable action) { action.run(); }
+        void post(Runnable action) { if (deferPosts) posts.add(action); else action.run(); }
+        void deliverPosts() {
+            for (Runnable post : new ArrayList<>(posts)) post.run();
+            posts.clear();
+        }
+        boolean canDispatchClassic(View view) {
+            return classic.view()==view && active && candidate==null && canPresentCharacter()
+                    && classic.snapshot==ClassicReadiness.current();
+        }
+        boolean ownsHomePresentation() { return !disposed && resumed && homeFocused; }
+        void presentStartup(ClassicAttachment owner, BooleanSupplier live) {
+            throw new AssertionError("wardrobe reached startup");
+        }
+        void announceForAccessibility(CharSequence text) {}
         boolean travel(ClassicAttachment owner) { return false; }
         boolean retainAcceptedSwipeFrame(ClassicAttachment owner) { return false; }
         boolean canPresentFixture() { return false; }
@@ -423,6 +491,74 @@ final class ClassicRoleChooserProbe {
             return owner;
         }
         $HOME_SWITCH
+    }
+
+    static void ownedHomeColorReturn(String mode) throws IOException {
+        ClassicVoiceProfile voice=new ClassicVoiceProfile("local",1,"local");
+        List<ClassicWardrobe.Choice> colors=new ArrayList<>();
+        for (String tint : Arrays.asList("pale","dark")) {
+            ClassicAppearance look=new ClassicAppearance("role","skin",tint);
+            colors.add(new ClassicWardrobe.Choice(look,"Outfit",tint,() -> new ClassicReadiness.Prepared() {
+                public ClassicAppearance appearance() { return look; }
+                public ClassicVoiceProfile voiceProfile() { return voice; }
+            }));
+        }
+        Disk disk=new Disk();
+        ClassicWardrobe catalog=new ClassicWardrobe("local",colors,colors.get(0).look);
+        ClassicWardrobe.Role role=new ClassicWardrobe.Role("Selected",catalog);
+        ClassicWardrobe.Binding binding=new ClassicWardrobe.Roster(Collections.singletonList(role)).loadSelected(disk);
+        HomeSwitch home=new HomeSwitch(binding);
+        View profilePage=new View();
+        profilePage.parent=home.workspace.service;
+        boolean[] bookmark={true}, live={true};
+        int[] returns={0};
+        Owner origin=home.new Origin() {
+            @Override public View colorReturnSource() {
+                return !current && bookmark[0] && profilePage.isAttachedToWindow()
+                        && profilePage.hasWindowFocus() ? profilePage : null;
+            }
+            @Override public void colorApplied(BooleanSupplier reset) {
+                check(reset==null && home.workspace.current==2 && home.workspace.next==2
+                        && home.classic.snapshot==ClassicReadiness.current()
+                        && disk.writes==1, "profile reopened before its exact committed look or bound Services");
+                returns[0]++;
+            }
+        };
+        home.wardrobeOrigin=origin;
+        if (mode.equals("standalone")) home.wardrobeOrigin=null;
+        home.openColors(home.base,binding,colors);
+        AlertDialog sheet=home.wardrobeDialog;
+        int index=mode.equals("checked") ? 0 : 1;
+        sheet.checkRow(index);
+        ClassicReadiness.Request request=ClassicReadiness.last;
+        request.succeed(binding.stage(colors.get(index)));
+        check(disk.writes==0 && returns[0]==0 && home.workspace.returns==0,
+                "palette navigated or wrote before its exact held swap");
+        ClassicAttachment staged=home.candidate;
+        check(staged!=null && home.navigations==1 && !sheet.isShowing(), "qualified palette did not hand off");
+        home.workspace.current=home.workspace.next=1;
+        staged.resumed=true;
+        home.deferPosts=true;
+        if (mode.equals("write-refused")) disk.deny=true;
+        if (mode.equals("proof-lost")) live[0]=false;
+        home.presented(staged, () -> live[0]);
+        if (mode.equals("newer-profile")) bookmark[0]=false;
+        if (mode.equals("covered")) home.homeFocused=false;
+        if (mode.equals("stale-window")) live[0]=false;
+        if (mode.equals("replaced-services")) home.workspace.service=new CellLayout();
+        if (mode.equals("detached-services")) profilePage.attached=false;
+        if (mode.equals("moved-away")) home.settled=false;
+        if (mode.equals("successor-selection")) home.wardrobeOwner=new Object();
+        if (mode.equals("newer-ready")) ClassicReadiness.ready=new ClassicReadiness.Snapshot(binding);
+        if (mode.equals("retired")) home.resumed=false;
+        home.deliverPosts();
+        home.presented(staged, () -> live[0]); // A duplicate held callback is not a second return.
+        home.deliverPosts();
+        int expectReturn=mode.equals("picked") || mode.equals("checked") ? 1 : 0;
+        int expectWrite=mode.equals("write-refused") || mode.equals("proof-lost") ? 0 : 1;
+        check(disk.writes==expectWrite && returns[0]==expectReturn && home.workspace.returns==expectReturn,
+                mode+" Home palette writes="+disk.writes+" profileReturns="+returns[0]
+                +" ServicesReturns="+home.workspace.returns);
     }
 
     static void ownedHomeVoiceHandoff() throws IOException {
@@ -881,6 +1017,10 @@ final class ClassicRoleChooserProbe {
     }
 
     public static void main(String[] args) throws IOException {
+        for (String mode : Arrays.asList("picked","checked","standalone","write-refused","proof-lost",
+                "newer-profile","covered","stale-window","replaced-services","detached-services",
+                "moved-away","successor-selection","newer-ready","retired")) ownedHomeColorReturn(mode);
+        System.out.println("M122 Home palette: 14 exact continuation controls passed");
         unavailableInactiveRecord();
         roleFailureFeedbackOwnership();
         ownedHomeVoiceHandoff();

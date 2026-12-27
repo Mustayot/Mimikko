@@ -212,6 +212,36 @@ labels, recycled rows, denied and stale actions, and contrast fallbacks.
 Installed touch, layout, accessibility, first-frame appearance and official
 2.7.6 are NOT_RUN.
 
+### Return to My Assistant after an ordinary Home color change
+
+**PROVISIONAL #11/#33.** The original Services
+[UserCardPresenter](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.java#L192)
+reaches the same `/servant/my` profile. The indexed
+[Color callback](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L463)
+dismisses only the color prompt. The
+[presenter](../../archived/decoded/smali/com/mimikko/servant/function/myservant/b.smali#L2913)
+updates the same M122 row only after the chosen color applies.
+
+Ordinary Home must still briefly close its profile and settle the role page
+for the existing held-frame and durable-write checks. Once that exact trial
+commits, the same live Home visit returns to its bound Services page and
+reopens My Assistant at the prior reading position, clamped after layout, with
+the newly committed label. Back goes to Services. Losing the owning page,
+window, visit, or committed selection cannot reopen an old profile. No
+second trial or preference write is made by returning. This does not change
+failure handling, the direct wardrobe, M128 placement reset, or original
+provider qualification. The visible Home handoff is a maintained adaptation,
+not donor transition timing.
+
+The [Home trial and commit host](../../tests/ci/test_classic_role_chooser.py)
+observed one write and zero profile returns before the change, and one write
+and one return after it. Its existing store and staged trial probes are joined
+by checked-color, refused write, stale proof, covered/retired Home and
+replaced Services controls. The
+[native profile host](../../tests/ci/test_my_assistant_entry.py) exercises the
+new label, viewport and preserved ordinary Settings reset. Installed focus,
+pixels, and paired official 2.7.6 are **NOT_RUN**.
+
 ## Native Home app-launch voice
 
 **PROVISIONAL M123 → P1, #11.** The original

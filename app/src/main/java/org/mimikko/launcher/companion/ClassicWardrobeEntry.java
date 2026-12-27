@@ -26,7 +26,10 @@ public interface ClassicWardrobeEntry {
         boolean current();
         boolean leaveForApply();
 
-        /** A dedicated-page color trial committed; this exact closed profile may return. */
+        /** The ordinary Home profile's still-owned Services view, after leaving for its Color trial. */
+        default View colorReturnSource() { return null; }
+
+        /** The exact Color trial committed and its closed profile may return. Home supplies no reset. */
         default void colorApplied(BooleanSupplier reset) {}
     }
 

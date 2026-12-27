@@ -7,8 +7,9 @@ import android.content.SharedPreferences;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewTreeObserver;
 import android.view.ViewGroup;
+import android.view.ViewParent;
+import android.view.ViewTreeObserver;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.FrameLayout;
@@ -54,6 +55,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private Row statusRow;
     private Owner wardrobeOrigin;
     private Owner wardrobeApplyOrigin;
+    private Owner wardrobeColorReturn;
     private VoiceHandoff voiceHandoff;
     private int wardrobeOriginPage;
     private long foregroundOriginEpoch;
@@ -701,7 +703,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe() || base != classic.snapshot
                     || wardrobeOrigin == null || workspace.getCurrentPage() != wardrobeOriginPage
                     || !binding.canSwitch(target)) return false;
-            return startSelection(base, null, target, null, shown);
+            return startSelection(base, null, target, null, shown, false);
         }));
     }
 
@@ -733,7 +735,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                     return ownsWardrobeDialog(shown) && hasClassicWardrobe()
                             && base == classic.snapshot && base.wardrobe() == binding
                             && (wardrobeOrigin == null || workspace.getCurrentPage() == wardrobeOriginPage)
-                            && selectClassic(base, choice);
+                            && startSelection(base, choice, null, null, null, true);
                 }));
         return true;
     }
@@ -858,11 +860,12 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     private boolean startSelection(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option,
             ClassicWardrobe.Role target, ClassicWardrobe.Voice voice) {
-        return startSelection(base, option, target, voice, null);
+        return startSelection(base, option, target, voice, null, false);
     }
 
     private boolean startSelection(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option,
-            ClassicWardrobe.Role target, ClassicWardrobe.Voice voice, ClassicRoleChooser.Preparation waiting) {
+            ClassicWardrobe.Role target, ClassicWardrobe.Voice voice, ClassicRoleChooser.Preparation waiting,
+            boolean returnColor) {
         if (!hasClassicWardrobe() || base != classic.snapshot || wardrobeRequest != null) return false;
         Owner origin = wardrobeOrigin;
         AlertDialog picker = wardrobeDialog;
@@ -925,6 +928,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                     cancelWardrobe();
                     return;
                 }
+                wardrobeColorReturn = returnColor ? origin : null;
                 handedOff[0] = true;
                 showPage(launcher.companionScreenId());
                 invalidate();
@@ -1118,6 +1122,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             return;
         }
         ClassicAttachment previous = classic;
+        Owner colorReturn = wardrobeColorReturn;
+        wardrobeColorReturn = null;
         candidate = null;
         wardrobeRequest = null;
         wardrobeOwner = null;
@@ -1139,7 +1145,32 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 && !previous.snapshot.wardrobe().voiceProfile().equals(accepted.wardrobe().voiceProfile());
         announceForAccessibility(getContext().getString(switched ? R.string.classic_role_changed
                 : changedVoice ? R.string.classic_voice_changed : R.string.classic_wardrobe_applied));
+        if (colorReturn != null) post(() -> returnToHomeColor(owner, colorReturn, accepted, live));
         invalidate();
+    }
+
+    private void returnToHomeColor(ClassicAttachment owner, Owner origin, ClassicReadiness.Snapshot accepted,
+            BooleanSupplier live) {
+        if (classic != owner || owner.snapshot != accepted || !owner.resumed || wardrobeOwner != null
+                || wardrobeDialog != null || !canDispatchClassic(owner.view()) || !live.getAsBoolean()) return;
+        View source = origin.colorReturnSource();
+        int index = workspace.getPageIndexForScreenId(HomePages.SERVICE);
+        CellLayout service = workspace.getScreenWithId(HomePages.SERVICE);
+        if (index < 0 || service == null || service.getParent() != workspace) return;
+        ViewParent parent = source == null ? null : source.getParent();
+        while (parent instanceof View && parent != service) parent = parent.getParent();
+        if (parent != service) return;
+
+        // The original only dismisses the child prompt. Our visible Home held-frame trip
+        // has already committed, so restore the same Services page before reopening M122.
+        workspace.setCurrentPage(index);
+        if (workspace.getCurrentPage() == index && workspace.getNextPage() == index
+                && workspace.getScreenWithId(HomePages.SERVICE) == service
+                && ownsHomePresentation() && classic == owner && owner.snapshot == accepted
+                && accepted == ClassicReadiness.current() && wardrobeOwner == null && wardrobeDialog == null
+                && origin.colorReturnSource() == source) {
+            origin.colorApplied(null);
+        }
     }
 
     private boolean canReportHomeVoiceFailure(ClassicReadiness.Snapshot base) {
@@ -1181,6 +1212,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private void cancelWardrobe() {
         wardrobeOwner = null;
         wardrobeApplyOrigin = null;
+        wardrobeColorReturn = null;
         clearVoiceHandoff();
         if (wardrobeRequest != null) wardrobeRequest.cancel();
         wardrobeRequest = null;

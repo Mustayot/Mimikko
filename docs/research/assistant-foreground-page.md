@@ -419,6 +419,33 @@ lift, role isolation, Home isolation and three separate cold fixture processes.
 Installed Android gesture/GL behavior, original media and the paired official
 2.7.6 comparison are **NOT_RUN**. No provider or asset was added.
 
+### Flick after lifting one finger from a placement gesture
+
+[Verified, L3 static] [Live2dView.onTouchEvent](../../archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali#L1014)
+routes an unlocked pair's MOVE to placement, the two-pointer lift to the
+matrix save, and a later one-pointer MOVE to [A](../../archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali#L219).
+[TouchManager.h/A and Zb–Ze](../../archived/decoded/smali_classes3/def/aul.smali)
+retain the original DOWN point and unconsumed crossing across these
+moves. The first surviving-pointer MOVE strictly beyond 100 physical
+pixels tests that original point against the current drawn geometry.
+A first miss still consumes the crossing; neither lift runs this test.
+
+[Provisional] A qualified direct M128 view keeps the follow-through only
+when its placement owner accepts the pair. The valid surviving pointer
+can reach the existing flick once. Bad or canceled pointers, touch-off
+DOWN, a spent crossing, a retired window and stale events grant no new
+reaction. A pair cannot arm a tap or hold. Home keeps its Workspace
+arbitration. No placement persistence, settings, action table, media
+or readiness changes.
+
+The [host replay](../../tests/ci/test_classic_foreground_input.py)
+compares the donor TouchManager state and runs the maintained input,
+placement, position write and hit path against synthetic events and
+poses. It covers the strict boundary, prior hits and misses, old raw
+cancellation, palm rejection, touch-off and window replacement. Installed
+Android gestures, rendered reactions, sound and paired official 2.7.6
+are **NOT_RUN**.
+
 ## Reset from the foreground's My Assistant
 
 The [M123 control](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java)

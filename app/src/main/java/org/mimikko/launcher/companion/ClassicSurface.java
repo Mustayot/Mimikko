@@ -89,6 +89,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private volatile boolean holdPresentation;
     private final ClassicMotionState motion = new ClassicMotionState();
     private ClassicGesture stroke;
+    private ClassicGesture placementFlick;
     private ClassicGesture.Hit singleTap;
     // Only visible during the detector's synchronous processing of this direct-page lift.
     private ClassicGesture.Hit directTapSample;
@@ -379,6 +380,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         removeCallbacks(hold);
         if (stroke != null) stroke.cancel();
         stroke = null;
+        placementFlick = null;
         directTapSample = null;
         singleTap = null;
         doubleTap = false;
@@ -469,15 +471,29 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         if (newStroke && position != null && position.ownsStream()) cancelGesture();
         if (placing && !newStroke) {
             position.sample(event);
+            if (!position.ownsStream()) {
+                placementFlick = null;
+            } else if (placementFlick != null && !position.moving()
+                    && action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
+                // Only the surviving finger's owned MOVE can resume the original
+                // crossing. Neither paired motion nor either lift tests a hit.
+                placementFlick.move(event.getX(), event.getY());
+                ClassicGesture.Hit flick = placementFlick.takeFlick(target);
+                if (flick != null) dispatch(flick);
+            }
             return true;
         }
         if (activeStroke && position != null && action == MotionEvent.ACTION_POINTER_DOWN
                 && stroke.canTrackPose(target) && !holdPresentation) {
-            // Retire tap, hold and flick. L3 leaves the previous target in place
-            // until the first two-finger MOVE. A declined pair retains nothing.
+            // L3 retains the original flick origin through a direct-page pair.
+            // Retire tap and hold, and leave Home under Workspace arbitration.
+            ClassicGesture followThrough = playback != null && playback.isForegroundPage() ? stroke : null;
+            if (followThrough != null) stroke = null;
             LookPoint previous = trackingScene == null ? null : trackingScene.point;
             cancelGesture();
-            position.begin(event, pointer, width, height, target.lease(), previous);
+            if (position.begin(event, pointer, width, height, target.lease(), previous)) {
+                placementFlick = followThrough;
+            }
             return true;
         }
         if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1) {
@@ -485,6 +501,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             return true;
         }
         if (newStroke) {
+            placementFlick = null;
             removeCallbacks(hold);
             if (stroke != null) stroke.cancel();
             singleTap = null;

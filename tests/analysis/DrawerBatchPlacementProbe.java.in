@@ -1,4 +1,5 @@
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
@@ -118,9 +119,19 @@ $ITEM
     static final class CellLayout {
         final View occupied = new View();
         boolean full;
-        int getCountX() { return 2; }
-        int getCountY() { return 2; }
-        View getChildAt(int x, int y) { return full || x == 0 && y == 0 ? occupied : null; }
+        final int mCountX = 2, mCountY = 2;
+        static final class GridOccupancy { final boolean[][] cells = new boolean[2][2]; }
+        final GridOccupancy mOccupied = new GridOccupancy();
+        Set<Integer> mounted = Set.of();
+        int getCountX() { return mCountX; }
+        int getCountY() { return mCountY; }
+        void reserve(int... ranks) {
+            for (int rank : ranks) mOccupied.cells[rank % 2][rank / 2] = true;
+        }
+        View getChildAt(int x, int y) {
+            return full || x == 0 && y == 0 || mounted.contains(y * 2 + x) ? occupied : null;
+        }
+$OCCUPANCY
     }
     static final class InvariantDeviceProfile {
         int numFolderColumns = 4, numFolderRows = 4, numHotseatIcons = 5;
@@ -153,11 +164,17 @@ $ITEM
         final Workspace workspace = new Workspace();
         final ModelWriter writer = new ModelWriter(this);
         long eligible = 0;
+        Runnable duringInflation;
         long drawerBatchScreen() { return eligible; }
         Workspace getWorkspace() { return workspace; }
         ModelWriter getModelWriter() { return writer; }
         View createDrawerBatchShortcut(CellLayout page, ShortcutInfo item) {
             check(page == workspace.page, "exact shortcut layout");
+            if (duringInflation != null) {
+                Runnable callback = duringInflation;
+                duringInflation = null;
+                callback.run();
+            }
             return new View();
         }
     }
@@ -166,8 +183,9 @@ $ITEM
             "a", new AppInfo("a", "personal"), "a/work", new AppInfo("a/work", "work")));
     final Supplier<Map<String, AppInfo>> liveApps = () -> catalog;
     boolean launchable = true;
+    Set<String> unavailableApps = Set.of();
     boolean classicPlacement;
-    final Predicate<AppInfo> exactLaunchable = ignored -> launchable;
+    final Predicate<AppInfo> exactLaunchable = app -> launchable && !unavailableApps.contains(app.key());
     int closed;
     final Runnable closeDrawer = () -> closed++;
 
@@ -230,5 +248,93 @@ $DRAWER
         check(rows.size() == 3 && rows.get(2).size() == 1, "One additional shortcut");
         row(rows.get(2).getFirst(), Favorites.CONTAINER_DESKTOP, 0, 1, 0, 0, "personal");
         System.out.println("Drawer companion placement: native queued inserts and owner/capacity negatives PASS");
+        lateCapacityAndExactOwner();
+    }
+
+    static void lateCapacityAndExactOwner() {
+        var f = new DrawerBatchPlacementProbe();
+        var page = f.home.workspace.page;
+        var writer = f.home.writer;
+        var rows = f.home.resolver.transactions;
+        var selected = List.of("a/work", "a");
+
+        // The checkmarks were offered when the page had room for both.
+        page.mounted = Set.of(1, 2);
+        check(f.submit(0, page, selected, null), "Add must commit the ordered prefix that still fits");
+        check(f.closed == 1 && rows.isEmpty() && writer.tasks.size() == 1,
+                "one accepted prefix and one queued write; no unbatched insert");
+        check(f.home.workspace.bound.size() == 1
+                && ((ShortcutInfo) f.home.workspace.bound.getFirst()).key.equals("a/work"),
+                "first checked exact-profile activity owns the only native view");
+        writer.drain();
+        check(rows.size() == 1 && rows.getFirst().size() == 1 && writer.mBgDataModel.items.size() == 1,
+                "no suffix, folder or new-page item");
+        row(rows.getFirst().getFirst(), Favorites.CONTAINER_DESKTOP, 0, 1, 1, 0, "work");
+
+        var negatives = new DrawerBatchPlacementProbe();
+        var owned = negatives.home.workspace.page;
+        owned.reserve(1, 2);
+        negatives.unavailableApps = Set.of("a");
+        check(!negatives.submit(0, owned, selected, null), "unlaunchable suffix fails the whole selection");
+        negatives.unavailableApps = Set.of();
+        check(!negatives.submit(0, owned, List.of("a/work", "missing"), null),
+                "missing suffix cannot be skipped to keep part of a stale selection");
+        check(!negatives.submit(0, owned, List.of("a/work", "a/work"), null),
+                "duplicate exact profile fails the entire submission");
+        negatives.home.workspace.pinned = Set.of("a");
+        check(!negatives.submit(0, owned, selected, null), "ordinary single-copy policy covers the suffix");
+        negatives.home.workspace.pinned = Set.of();
+        owned.reserve(3);
+        check(!negatives.submit(0, owned, selected, null)
+                && !negatives.submit(0, owned, selected, "Folder"),
+                "no real vacancy creates no Home item, even without bound placeholder views");
+        check(negatives.closed == 0 && negatives.home.writer.tasks.isEmpty()
+                && negatives.home.workspace.bound.isEmpty(), "negative selection left placement and UI unchanged");
+
+        var classic = new DrawerBatchPlacementProbe();
+        classic.classicPlacement = true;
+        classic.home.workspace.pinned = Set.of("a/work");
+        classic.home.workspace.page.reserve(1, 2);
+        check(classic.submit(0, classic.home.workspace.page, selected, null),
+                "local Classic still accepts a selected dock copy in the surviving prefix");
+        classic.home.writer.drain();
+        var copied = classic.home.resolver.transactions.getFirst();
+        check(copied.size() == 1, "Classic commits only the available prefix");
+        row(copied.getFirst(), Favorites.CONTAINER_DESKTOP, 0, 1, 1, 0, "work");
+
+        var folderCreation = new DrawerBatchPlacementProbe();
+        folderCreation.home.workspace.page.reserve(1, 2);
+        check(folderCreation.submit(0, folderCreation.home.workspace.page, selected, "Whole folder"),
+                "Create Folder needs one real native cell, not one per child");
+        folderCreation.home.writer.drain();
+        var folder = folderCreation.home.resolver.transactions.getFirst();
+        check(folder.size() == 3 && folder.getFirst().values().get("title").equals("Whole folder"),
+                "Create Folder never applies Add's prefix to its children");
+        row(folder.getFirst(), Favorites.CONTAINER_DESKTOP, 0, 1, 1, 0, "personal");
+        long folderId = (long) folder.getFirst().values().get(Favorites._ID);
+        row(folder.get(1), folderId, 0, 0, 0, 0, "work");
+        row(folder.get(2), folderId, 0, 1, 0, 1, "personal");
+
+        var inflation = new DrawerBatchPlacementProbe();
+        var early = inflation.home.workspace.page;
+        inflation.home.duringInflation = () -> early.reserve(1, 2);
+        check(inflation.submit(0, early, selected, null), "mid-inflation reservation uses latest free cells");
+        inflation.home.writer.drain();
+        var after = inflation.home.resolver.transactions.getFirst();
+        check(after.size() == 1, "mid-inflation reduction selects only one insert");
+        row(after.getFirst(), Favorites.CONTAINER_DESKTOP, 0, 1, 1, 0, "work");
+
+        var rebinding = new DrawerBatchPlacementProbe();
+        var replaced = rebinding.home.workspace.page;
+        rebinding.home.duringInflation = () -> rebinding.home.workspace.page = new CellLayout();
+        check(!rebinding.submit(0, replaced, List.of("a"), null) && rebinding.closed == 0
+                && rebinding.home.writer.tasks.isEmpty() && rebinding.home.workspace.bound.isEmpty(),
+                "mid-inflation page rebind cannot take over placement");
+
+        var moved = new DrawerBatchPlacementProbe();
+        moved.home.duringInflation = () -> moved.catalog.put("a", new AppInfo("a", "personal"));
+        check(!moved.submit(0, moved.home.workspace.page, List.of("a"), null)
+                && moved.home.writer.tasks.isEmpty(), "changed live catalog owner cannot accept old preview");
+        System.out.println("Drawer Add: exact ordered prefix, native vacancy and stale-owner controls PASS");
     }
 }

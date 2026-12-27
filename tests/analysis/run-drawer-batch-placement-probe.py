@@ -19,12 +19,16 @@ def main():
     drawer = (owner / "DrawerBatchAdd.java").read_text()
     writer = (args.launcher3 / "model/ModelWriter.java").read_text()
     item = (args.launcher3 / "ItemInfo.java").read_text()
+    cell = (args.launcher3 / "CellLayout.java").read_text()
     batch = (owner / "model/PlacementBatch.java").read_text().split("final class PlacementBatch", 1)[1]
     probe = Path(__file__).with_name("DrawerBatchPlacementProbe.java.in").read_text()
     substitutions = {
         "DRAWER": "\n".join(method(drawer, signature) for signature in (
-            "private boolean submit(", "private void placeFolder(", "private static List<DrawerBatchPlan.Cell> cells("
+            "private boolean submit(", "private boolean ownsPage(", "private boolean canPlace(",
+            "private List<DrawerBatchPlan.Cell> checkedCells(", "private void placeFolder(",
+            "private static List<DrawerBatchPlan.Cell> cells("
         )),
+        "OCCUPANCY": method(cell, "public boolean isOccupied("),
         "WRITER": "\n".join(method(writer, signature) for signature in (
             "public void editPlacement(", "private void updateItemInfoProps(", "public void addItemToDatabase("
         )),

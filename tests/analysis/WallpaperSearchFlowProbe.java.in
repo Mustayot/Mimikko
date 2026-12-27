@@ -238,6 +238,7 @@ $R
         void gallery() { wallpaperTouches++; }
         void deck(WallpaperSlots state, WallpaperSlots.Mode mode, int name) { wallpaperTouches++; }
         void retireThumbnails() { } // Display-only seam; covered by the thumbnail probe.
+        void retainDeckPosition() { } // No live M234 viewport in this Search fixture.
         void retire() { closed = true; closeSearch(); }
         void finish() { finishes++; }
         int dp(int px) { return px; }

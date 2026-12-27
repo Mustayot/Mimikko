@@ -30,6 +30,8 @@ DOUBLES = {
         public final class ValueAnimator {
             public interface Update { void onAnimationUpdate(ValueAnimator a); }
             public static boolean manual;
+            public static boolean enabled = true;
+            public static boolean areAnimatorsEnabled() { return enabled; }
             public static ValueAnimator last;
             private Update listener;
             private float fraction;
@@ -90,6 +92,12 @@ DOUBLES = {
             }
         }
     """,
+    "com/android/launcher3/R.java": """
+        package com.android.launcher3;
+        public final class R {
+            public static final class id { public static final int classic_folder_underlay_owner = 1; }
+        }
+    """,
     "android/view/View.java": """
         package android.view;
         import android.view.animation.Animation;
@@ -99,6 +107,22 @@ DOUBLES = {
             public float alpha = 1f;
             public Object parent;
             private Animation animation;
+            private final java.util.HashMap<Integer, Object> tags = new java.util.HashMap<>();
+            public interface OnAttachStateChangeListener {
+                void onViewAttachedToWindow(View view);
+                void onViewDetachedFromWindow(View view);
+            }
+            private final java.util.ArrayList<OnAttachStateChangeListener> attachment = new java.util.ArrayList<>();
+            public Object getTag(int key) { return tags.get(key); }
+            public void setTag(int key, Object value) { tags.put(key, value); }
+            public void addOnAttachStateChangeListener(OnAttachStateChangeListener l) { attachment.add(l); }
+            public void removeOnAttachStateChangeListener(OnAttachStateChangeListener l) { attachment.remove(l); }
+            public void detach() {
+                attached = false;
+                for (OnAttachStateChangeListener l : new java.util.ArrayList<>(attachment)) {
+                    l.onViewDetachedFromWindow(this);
+                }
+            }
             private final ViewTreeObserver observer = new ViewTreeObserver();
             public Animation getAnimation() { return animation; }
             public void startAnimation(Animation a) { animation = a; }
@@ -133,8 +157,8 @@ def main():
     opening_listener = ""
     if not args.baseline:
         native += ["classicUnderlayTargets", "canUseClassicFolderUnderlay", "startClassicUnderlay",
-                   "handleClose", "onDetachedFromWindow", "onWindowVisibilityChanged",
-                   "startAnimation", "isDropEnabled"]
+                   "handleClose", "animateClosed", "onDetachedFromWindow", "onWindowVisibilityChanged",
+                   "startAnimation", "isDropEnabled", "revealClassicUnderlay"]
         opening = method(source, "animateOpen")
         assert opening.index("openFolder.close(true)") < opening.index("startClassicUnderlay("), (
             "previous folder must release before a new owner masks the scene")
@@ -154,7 +178,7 @@ def main():
     if args.baseline:
         template = re.sub(r"/\* SCENE_BEGIN \*/.*?/\* SCENE_END \*/", "", template, flags=re.S)
     template = template.replace("/* NATIVE OPEN LISTENER */", opening_listener)
-    template = template.replace("/* NATIVE METHODS */", "\n\n".join(method(source, n) for n in native))
+    template = template.replace("/* NATIVE METHODS */", "\n\n".join(method(source, n).replace("Folder.this", "Scene.this") for n in native))
     with TemporaryDirectory(prefix="classic-folder-scene-") as temporary:
         root = Path(temporary)
         files = dict(DOUBLES)

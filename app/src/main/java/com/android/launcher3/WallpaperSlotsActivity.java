@@ -16,7 +16,6 @@ import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -28,6 +27,7 @@ import org.mimikko.launcher.discover.WallpaperSearchPane;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.EnumMap;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -133,6 +133,9 @@ public class WallpaperSlotsActivity extends Activity {
     private WallpaperSearchPane search;
     private final ThreadPoolExecutor thumbnailWorker = worker();
     private ImageView[] visibleThumbnails;
+    private final EnumMap<WallpaperSlots.Mode, Integer> deckPositions =
+            new EnumMap<>(WallpaperSlots.Mode.class);
+    private WallpaperDeckViewport visibleDeck;
     private final WallpaperDeckThumbnails thumbnails = new WallpaperDeckThumbnails();
 
     private void retireThumbnails() {
@@ -305,6 +308,7 @@ public class WallpaperSlotsActivity extends Activity {
 
     private void render() {
         if (!owns()) return;
+        retainDeckPosition();
         retireThumbnails();
         list.removeAllViews();
         toolbar.removeAllViews();
@@ -431,13 +435,27 @@ public class WallpaperSlotsActivity extends Activity {
         });
     }
 
+    private void retainDeckPosition() {
+        if (!settings) {
+            deckPositions.clear();
+        } else if (visibleDeck != null && visibleDeck.getParent() == list) {
+            deckPositions.put(visibleDeck.mode, visibleDeck.offsetFromStart());
+        }
+        visibleDeck = null;
+    }
+
+    private WallpaperDeckViewport mountDeckViewport(WallpaperSlots.Mode mode) {
+        visibleDeck = new WallpaperDeckViewport(this, mode, deckPositions.getOrDefault(mode, 0));
+        return visibleDeck;
+    }
+
     private void deck(WallpaperSlots snapshot, WallpaperSlots.Mode mode, int name) {
         bindDeckHeader(snapshot, mode, name);
         if (snapshot.mode != mode) return;
         automation(snapshot, mode);
         action(list, mode == WallpaperSlots.Mode.WEEKLY ? R.string.local_wallpaper_today
                 : R.string.local_wallpaper_next, () -> showSaved(snapshot, mode, -1));
-        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        WallpaperDeckViewport scroll = mountDeckViewport(mode);
         scroll.setFillViewport(false);
         LinearLayout row = new LinearLayout(this);
         scroll.addView(row);

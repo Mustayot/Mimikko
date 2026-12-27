@@ -1,4 +1,5 @@
 package com.android.launcher3.folder;
+import android.animation.ValueAnimator;
 
 import android.view.View;
 import android.view.animation.AlphaAnimation;
@@ -38,6 +39,8 @@ public final class ClassicFolderSceneProbe {
         underlayLifecycle(l, folder);
         coveredOpenSettles();
         canceledDetachedAndReplacedOpenCannotSettle();
+        animatedCloseRestoresOwnedHomeAfterFolderDetaches();
+        returningUnderlayRejectsInterruptionsAndStaleFrames();
         /* SCENE_END */
     }
 
@@ -69,6 +72,7 @@ public final class ClassicFolderSceneProbe {
                     "mid-reveal channels must partially fade without enabling drops");
             // A late target shares the same playhead. An overlay/rival must never lose its animation.
             CellLayout added = new CellLayout();
+            added.parent = l.workspace;
             l.workspace.pages.set(0, added);
             folder.getViewTreeObserver().frame();
             require(icons.getAnimation() == null && opacity(added.shortcuts) == center, "target fade restarted");
@@ -157,6 +161,7 @@ public final class ClassicFolderSceneProbe {
         require(masked(ordinary), "same focused folder did not reacquire on return");
 
         CellLayout replacement = new CellLayout();
+        replacement.parent = w;
         w.pages.set(0, replacement);
         folder.getViewTreeObserver().frame();
         require(!masked(ordinary) && masked(replacement.shortcuts), "rebind reused the wrong underlay");
@@ -215,6 +220,147 @@ public final class ClassicFolderSceneProbe {
         original.handleClose(false);
         require(!masked(shortcuts), "ordinary close did not release reacquired mask");
         System.out.println("PASS actual open listener settles covered folder and reacquires on uncover");
+    }
+
+    private static void animatedCloseRestoresOwnedHomeAfterFolderDetaches() {
+        ValueAnimator.manual = true;
+        Launcher l = new Launcher();
+        Scene folder = new Scene(l);
+        l.top = folder;
+        ClassicFolderPreviewLayoutRule.enabled = true;
+        View shortcuts = l.workspace.pages.get(0).shortcuts;
+        View special = l.workspace.pages.get(1).shortcuts;
+        View indicator = l.workspace.indicator;
+        AnimatorSet opening = folder.startNativeOpening();
+        ValueAnimator.last.tick(1f);
+        opening.end();
+        require(masked(shortcuts) && masked(l.dock) && masked(indicator) && !masked(special),
+                "settled opening must own only the ordinary underlay");
+
+        folder.handleClose(true);
+        require(opacity(shortcuts) == 0f && opacity(l.dock) == 0f && opacity(indicator) == 0f,
+                "animated folder close must start with the settled Home underlay still masked");
+        AnimatorSet nativeClose = folder.mCurrentAnimator;
+        ValueAnimator returning = ValueAnimator.last;
+        require(returning.duration == 300, "donor Home return uses its own 300 ms clock");
+        returning.tick(.5f);
+        require(Math.abs(shortcuts.getAnimation().sample() - (1f - Math.pow(27d/34d, 6))) < .00001f
+                && Math.abs(l.dock.getAnimation().sample() - .5f) < .00001f
+                && Math.abs(indicator.getAnimation().sample() - .5f) < .00001f,
+                "ordinary grid and dock/indicator must use their distinct source return curves");
+        nativeClose.end();
+        require(!folder.isAttachedToWindow() && shortcuts.getAnimation() != null,
+                "native folder end must not truncate the longer Home return");
+        require(!masked(special), "special page remains untouched on close");
+        returning.tick(1f);
+        require(shortcuts.getAnimation() == null && l.dock.getAnimation() == null
+                && indicator.getAnimation() == null && shortcuts.alpha == 1f,
+                "one natural return removes only its draw masks");
+        ValueAnimator.manual = false;
+        System.out.println("PASS animated native folder close restores the owned Home underlay");
+    }
+
+    private static void returningUnderlayRejectsInterruptionsAndStaleFrames() {
+        ValueAnimator.manual = true;
+        ClassicFolderPreviewLayoutRule.enabled = true;
+        Launcher l = new Launcher();
+        View icons = l.workspace.pages.get(0).shortcuts;
+        try {
+            Scene old = new Scene(l);
+            l.top = old;
+            old.startNativeOpening();
+            ValueAnimator opening = ValueAnimator.last;
+            opening.tick(.5f);
+            float beforePage = opacity(icons), beforeDock = opacity(l.dock);
+            old.handleClose(true);
+            ValueAnimator interruptedReturn = ValueAnimator.last;
+            require(Math.abs(opacity(icons) - beforePage) < .00001f
+                    && Math.abs(opacity(l.dock) - beforeDock) < .00001f,
+                    "an interrupted opening must not pop the already partially shown underlay");
+            opening.tick(1f);
+            require(Math.abs(opacity(icons) - beforePage) < .00001f,
+                    "canceled native opening reclaimed the close underlay");
+            old.mCurrentAnimator.cancel();
+            interruptedReturn.tick(1f);
+            require(icons.getAnimation() == null && old.getViewTreeObserver().listeners.isEmpty(),
+                    "native close cancel or its stale frame retained masks");
+
+            Scene previous = new Scene(l);
+            l.top = previous;
+            AnimatorSet oldOpen = previous.startNativeOpening();
+            ValueAnimator.last.tick(1f);
+            oldOpen.end();
+            previous.handleClose(true);
+            ValueAnimator oldReturn = ValueAnimator.last;
+            AnimatorSet oldClose = previous.mCurrentAnimator;
+
+            Scene next = new Scene(l);
+            l.top = next;
+            AnimatorSet nextOpen = next.startNativeOpening();
+            ValueAnimator.last.tick(1f);
+            nextOpen.end();
+            Animation newMask = icons.getAnimation();
+            oldReturn.tick(1f);
+            oldClose.end();
+            require(newMask != null && icons.getAnimation() == newMask,
+                    "late old close or return removed its replacement folder's masks");
+
+            next.handleClose(true);
+            ValueAnimator pending = ValueAnimator.last;
+            Animation rival = new Animation();
+            l.dock.startAnimation(rival);
+            CellLayout replacement = new CellLayout();
+            replacement.parent = l.workspace;
+            l.workspace.pages.set(0, replacement);
+            pending.tick(.25f);
+            require(icons.getAnimation() == null && replacement.shortcuts.getAnimation() == null
+                    && l.dock.getAnimation() == rival, "rebound page or competing animation was claimed");
+            next.mCurrentAnimator.end();
+            pending.tick(1f);
+            l.dock.clearAnimation();
+
+            Scene reduced = new Scene(l);
+            l.top = reduced;
+            AnimatorSet reducedOpen = reduced.startNativeOpening();
+            ValueAnimator.last.tick(1f);
+            reducedOpen.end();
+            ValueAnimator previousClock = ValueAnimator.last;
+            ValueAnimator.enabled = false;
+            reduced.handleClose(true);
+            require(ValueAnimator.last == previousClock && l.dock.getAnimation() == null,
+                    "disabled animation did not restore Home immediately");
+            reduced.mCurrentAnimator.end();
+            ValueAnimator.enabled = true;
+
+            Scene spring = new Scene(l);
+            l.top = spring;
+            AnimatorSet springOpen = spring.startNativeOpening();
+            ValueAnimator.last.tick(1f);
+            springOpen.end();
+            previousClock = ValueAnimator.last;
+            l.workspace.state = Workspace.State.SPRING_LOADED;
+            spring.handleClose(true);
+            require(ValueAnimator.last == previousClock && l.dock.getAnimation() == null,
+                    "spring-loaded drag did not keep exclusive ownership on close");
+            spring.mCurrentAnimator.end();
+            l.workspace.state = Workspace.State.NORMAL;
+
+            Scene detached = new Scene(l);
+            l.top = detached;
+            AnimatorSet attachedOpen = detached.startNativeOpening();
+            ValueAnimator.last.tick(1f);
+            attachedOpen.end();
+            detached.handleClose(true);
+            ValueAnimator rootReturn = ValueAnimator.last;
+            l.dragLayer.detach();
+            rootReturn.tick(.5f);
+            require(l.dock.getAnimation() == null && detached.getViewTreeObserver().listeners.isEmpty(),
+                    "unattached Home left a mask or stale watcher");
+        } finally {
+            ValueAnimator.manual = false;
+            ValueAnimator.enabled = true;
+        }
+        System.out.println("PASS close interruption, replacement, rebind, reduced motion, spring-loaded and root loss");
     }
 
     private static void canceledDetachedAndReplacedOpenCannotSettle() {
@@ -291,6 +437,7 @@ public final class ClassicFolderSceneProbe {
         final Content mContent = new Content();
         AnimatorSet mCurrentAnimator;
         int openCompleted;
+        boolean mClassicCompletingClose;
 
         AnimatorSet startNativeOpening() {
             final boolean classicOpen = ClassicFolderPreviewLayoutRule.usesGrid();
@@ -319,9 +466,15 @@ public final class ClassicFolderSceneProbe {
         void setPivotX(float px) { pivotX = px; }
         void setPivotY(float py) { pivotY = py; }
         boolean isEditingName() { return false; }
-        void animateClosed() { wasAnimated = true; }
-        void closeComplete(boolean value) { wasAnimated = value; }
-        static Scene getTopOpenView(Launcher l) { return l.top; }
+        AnimatorSet getClosingAnimator() { wasAnimated = true; return new AnimatorSet(); }
+        Scene getContext() { return this; }
+        String getString(int id) { return "closed"; }
+        void closeComplete(boolean value) {
+            wasAnimated = value;
+            parent = null;
+            onDetachedFromWindow();
+        }
+        static Scene getTopOpenView(Launcher l) { return l.top != null && l.top.mIsOpen ? l.top : null; }
 
         /* NATIVE METHODS */
     }
@@ -357,7 +510,11 @@ public final class ClassicFolderSceneProbe {
         final ArrayList<CellLayout> pages = new ArrayList<>();
         final View indicator = new View();
         Workspace() {
-            pages.add(new CellLayout()); pages.add(new CellLayout()); pages.add(new CellLayout());
+            for (int i = 0; i < 3; i++) {
+                CellLayout page = new CellLayout();
+                page.parent = this;
+                pages.add(page);
+            }
             indicator.parent = this;
         }
         State getState() { return state; }
@@ -404,7 +561,7 @@ public final class ClassicFolderSceneProbe {
         final DeviceProfile profile = new DeviceProfile();
         final View dock = new View();
         Scene top;
-        Launcher() { dock.parent = dragLayer; }
+        Launcher() { dock.parent = dragLayer; dragLayer.parent = new Object(); }
         DeviceProfile getDeviceProfile() { return profile; }
         DragLayer findViewById(int id) { return dragLayer; }
         DragLayer getDragLayer() { return dragLayer; }
@@ -422,6 +579,7 @@ public final class ClassicFolderSceneProbe {
     static final class R {
         static final class integer { static final int config_allAppsTransitionTime = 8; }
         static final class id { static final int drag_layer = 1; }
+        static final class string { static final int folder_closed = 1; }
     }
 
     static final class AccessibilityEvent {
@@ -459,6 +617,11 @@ public final class ClassicFolderSceneProbe {
         void setFocusOnFirstChild() { firstFocus++; }
         String getAccessibilityDescription() { return "fixture folder"; }
         void iterateOverItems(java.util.function.BiPredicate<Object, View> visitor) {}
+    }
+
+    static final class FolderAnimationManager {
+        FolderAnimationManager(Scene folder, boolean opening) { if (!opening) folder.wasAnimated = true; }
+        AnimatorSet getAnimator() { return new AnimatorSet(); }
     }
 
     static final class Utilities {

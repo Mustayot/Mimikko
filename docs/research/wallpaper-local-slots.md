@@ -144,6 +144,31 @@ each without opening Preview, cancel a replacement, switch away during load,
 then reopen. Test actual decode, focus, scrolling and comparison to official
 2.7.6 separately; all are **NOT_RUN**.
 
+## Keep the open deck position when a slot returns
+
+[Verified, L3 static] [M234's layout setup](../../archived/decoded/smali_classes2/com/mimikko/wallpaper/activity/WallpaperSettingActivity.smali#L1322-L1345)
+mounts two independent horizontal lists. A successful picker result
+[replaces the exact adapter row](../../archived/decoded/smali_classes2/com/mimikko/wallpaper/activity/WallpaperSettingActivity.smali#L212-L236);
+clearing a [weekly](../../archived/decoded/smali_classes2/com/mimikko/wallpaper/activity/WallpaperSettingActivity.smali#L1034-L1048)
+or [numbered](../../archived/decoded/smali_classes2/com/mimikko/wallpaper/activity/WallpaperSettingActivity.smali#L1144-L1158)
+card updates its own row without recreating either list.
+
+[Provisional] Scroll to a later day or numbered slot, then cancel the
+document picker, open/close a preview, save a replacement or clear the slot.
+The active deck keeps its horizontal reading position through those rebinds
+instead of jumping to the first card. Weekly and Rotating keep independent
+positions until leaving Wallpaper Settings. Offsets are measured from logical
+start, clamped to the measured viewport, and carried through a replacement
+that has not yet been laid out. They are not saved to disk or carried into
+another Activity instance. No picker, preview, applied image, placement,
+rotation cursor or slot transaction changes.
+
+The [host probe](../../tests/ci/test_wallpaper_deck_position.py) reruns the
+actual viewport and owner callbacks on layout doubles, covering later slots,
+multiple rebinds before layout, RTL, clamping, independent decks and fresh
+entry. Installed gesture/focus behavior, pixels, recreation and paired
+official 2.7.6 remain **NOT_RUN**.
+
 ## Connected path
 
 Open P9 **Wallpaper → Wallpaper Settings**. Pick one still image for a

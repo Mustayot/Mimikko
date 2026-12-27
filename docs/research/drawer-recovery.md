@@ -114,21 +114,33 @@ logical order and enters mode-specific controls on the same recycler. In the
 local art variant, the original marks are digest-bound; ordinary builds use the maintained native action marks and keep the existing circle indicator. Cancel and ordinary Back return
 keyboard focus to the exact originating control without opening the search IME.
 Asynchronous withdrawal (pause, model update or detach) does not restore focus.
-The picker never offers an existing exact component/profile pin as selectable:
-the ordinary app remains in the drawer, but cannot unexpectedly invalidate the
-whole selection at confirmation. Confirm still rechecks the exact live catalog,
-existing pins, original page and free cells, and uses the same placement and
-drawer-to-Home route. Other profiles and distinct activities remain separate.
-The separate local search-clear control and native focus/touch targets are
-unchanged. This is not a port of L3's partial-prefix writes or duplicate policy.
+The standalone profile retains its existing pin exclusion. Local Classic
+admits already pinned apps in both modes. Confirm still rechecks the exact
+live catalog, original page and free cells. Other profiles and distinct
+activities remain separate. Drag and accessibility copies are unchanged.
+
+[verified, L1] On the same offline guest, tapping Create Folder allowed
+selection of Browser despite its dock pin. Back returned to Home. Add Apps
+offered 20 spaces. Selecting Browser showed 19 and confirming placed it
+in the first cell while the dock copy remained. Creating 默认文件夹 with
+Browser and Settings occupied the adjacent cell. Opening the folder showed
+both apps in that order. The original retained a check across one mode
+change. Selection lifetime and partial-prefix writes remain open.
+
+[verified, private debug] APK `559d6595966605e63624ade153f2dc54e0a28a65c7af6f5bb0438a8a38e138b3`
+repeated this route. The counter changed from 20 to 19 with the same Chinese
+text and bounds. The new shortcut and folder occupied the first two cells.
+The two folder labels and order matched. The candidate cleared the previous
+mode's check. The first cell was [36,84][288,387] versus L1 [8,84][274,397].
+The first open folder item was [255,603][445,823] versus L1 [249,608][443,828].
+Widget classes, geometry and pixels therefore remain open.
 
 [verified, host] The exact entry, toggle and owned cancel policies run with
 synthetic apps, vacancy, page and header doubles, including a same-component
 different-profile control. The original logical button placement is projected
 from the maintained layout math in original-art and ordinary modes. Existing
 clear and hardware-key probes cover search interruption boundaries. Android
-IME, focus traversal, actual mark drawing, visual parity and paired official
-2.7.6 remain NOT_RUN.
+IME and hardware focus traversal remain NOT_RUN on the paired device.
 
 ### P4 placement on the bound companion desktop
 

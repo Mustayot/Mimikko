@@ -151,6 +151,7 @@ $NATIVE
     }
 
     final Home home = new Home();
+    boolean classicPlacement;
     final Map<String, AppInfo> visible = new LinkedHashMap<>();
     final Map<AppInfo, String> entryKeys = new IdentityHashMap<>();
     final Supplier<Map<String, AppInfo>> liveApps = () -> visible;
@@ -237,6 +238,16 @@ $BATCH
         app.home.workspace.pins = Set.of(personal.key(), work.key(), other.key());
         app.open(false);
         check(!app.active(), "No eligible apps must not enter selection");
+        app.classicPlacement = true;
+        for (boolean folder : new boolean[]{false, true}) {
+            app.open(folder);
+            check(app.active() && app.selectable(personal) && app.selectable(work),
+                    "Classic pickers admit existing shortcuts without conflating profiles");
+            app.toggle(personal);
+            check(app.selection.hasSelection(), "Existing dock shortcut can be selected");
+            app.dismiss();
+        }
+        app.classicPlacement = false;
         app.home.workspace.pins = Set.of();
         app.vacant = 0;
         app.open(true);

@@ -135,16 +135,22 @@ public final class DrawerBatchEntry {
         style(cancelAction);
         cancelAction.setText(android.R.string.cancel);
         cancelAction.setOnClickListener(view -> cancelFromUser());
+        if (originalArt) cancelAction.setVisibility(View.GONE);
         cancelSelection = cancel;
         selectionBar.addView(cancelAction,
                 new LinearLayout.LayoutParams(dp(header, 68), buttonHeight));
         selectionMark = new ImageView(header.getContext());
+        if (originalArt) selectionMark.setScaleType(ImageView.ScaleType.FIT_XY);
         selectionMark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams markParams = new LinearLayout.LayoutParams(dp(header, 20), dp(header, 20));
         markParams.setMarginEnd(dp(header, 8));
         selectionBar.addView(selectionMark, markParams);
         remaining = new TextView(header.getContext());
         remaining.setTextColor(field.getCurrentTextColor());
+        if (originalArt) {
+            remaining.setTextColor(field.getHintTextColors());
+            remaining.setPaddingRelative(dp(header, 8), 0, 0, 0);
+        }
         remaining.setTextSize(14);
         remaining.setGravity(Gravity.CENTER_VERTICAL);
         remaining.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -171,7 +177,7 @@ public final class DrawerBatchEntry {
         FrameLayout.LayoutParams strip = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, buttonHeight, Gravity.BOTTOM);
         strip.setMarginStart(originalArt ? dp(header, 8) : fieldParams.getMarginStart());
-        strip.setMarginEnd(actionParams.getMarginEnd() + width);
+        strip.setMarginEnd(originalArt ? fieldParams.getMarginEnd() : actionParams.getMarginEnd() + width);
         strip.bottomMargin = actionParams.bottomMargin;
         header.addView(selectionBar, strip);
         header.addView(clearSearch, clearParams);
@@ -225,7 +231,7 @@ public final class DrawerBatchEntry {
                 R.drawable.drawer_batch_confirm_mark);
         selectionBar.setVisibility(View.VISIBLE);
         showRemaining(capacity, false);
-        cancelAction.requestFocus();
+        if (!originalArt) cancelAction.requestFocus();
     }
 
     public String folderTitle() {

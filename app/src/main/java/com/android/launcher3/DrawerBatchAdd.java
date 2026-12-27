@@ -26,6 +26,7 @@ final class DrawerBatchAdd {
     private final Supplier<Map<String, AppInfo>> liveApps;
     private final Predicate<AppInfo> exactLaunchable;
     private final Runnable closeDrawer;
+    private final boolean classicPlacement;
     private final Map<AppInfo, String> entryKeys = new IdentityHashMap<>();
     private final Paint badge = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Drawable originalChecked;
@@ -41,6 +42,7 @@ final class DrawerBatchAdd {
         this.liveApps = liveApps;
         this.exactLaunchable = exactLaunchable;
         this.closeDrawer = closeDrawer;
+        classicPlacement = home.getResources().getBoolean(R.bool.classic_drawer_placement);
         boolean originalArt = home.getResources().getBoolean(R.bool.desktop_drawer_art);
         // j8 / RadioContainer: recover the same mark pair as the secure hide picker.
         originalChecked = originalArt ? home.getDrawable(R.drawable.desktop_hidden_checked) : null;
@@ -65,9 +67,10 @@ final class DrawerBatchAdd {
             return;
         }
 
-        // Keep ordinary drawer rows and their identity. Only make eligible rows selectable:
-        // a copy already in Home, Dock or an existing folder can never pass placement.
-        Set<ComponentKey> pinned = home.getWorkspace().pinnedDrawerTargets();
+        // P4 modes 4 and 16 select from the catalog, including existing dock shortcuts.
+        // The standalone profile retains its single-copy policy.
+        Set<ComponentKey> pinned = classicPlacement ? java.util.Collections.emptySet()
+                : home.getWorkspace().pinnedDrawerTargets();
         visible.forEach((key, app) -> {
             if (!pinned.contains(app.toComponentKey())) entryKeys.put(app, key);
         });
@@ -155,6 +158,7 @@ final class DrawerBatchAdd {
     boolean cancelFromUser() {
         if (!active()) return false;
         header.cancelFromUser();
+        if (classicPlacement) closeDrawer.run();
         return true;
     }
 
@@ -184,7 +188,8 @@ final class DrawerBatchAdd {
                 : DrawerBatchPlan.resolveFolder(selected, visible, cells.size());
         if (apps.isEmpty()) return false;
         for (AppInfo app : apps) {
-            if (!exactLaunchable.test(app) || home.getWorkspace().alreadyPinned(app)) return false;
+            if (!exactLaunchable.test(app)
+                    || (!classicPlacement && home.getWorkspace().alreadyPinned(app))) return false;
         }
 
         if (title != null) {

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <bool name="classic_drawer_placement">false</bool>
     <item type="id" name="drawer_batch_action" />
     <string name="drawer_batch_add">Add apps</string>
     <plurals name="drawer_batch_remaining">

@@ -122,6 +122,7 @@ if (classic || rootProject.file('archived/decoded/res/drawable/gr.xml').exists()
     values.mkdir()
     new File(values, 'drawer-search.xml').text =
             '<resources><bool name="local_drawer_search_art">true</bool>' +
+            '<bool name="classic_drawer_placement">' + classic + '</bool>' +
             '<bool name="desktop_drawer_art">true</bool><bool name="desktop_service_art">true</bool><bool name="desktop_overview_art">true</bool></resources>'
 }
 // Only the original P8 static bottle shell and its two picker previews.

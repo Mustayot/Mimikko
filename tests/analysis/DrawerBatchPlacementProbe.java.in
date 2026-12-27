@@ -166,6 +166,7 @@ $ITEM
             "a", new AppInfo("a", "personal"), "a/work", new AppInfo("a/work", "work")));
     final Supplier<Map<String, AppInfo>> liveApps = () -> catalog;
     boolean launchable = true;
+    boolean classicPlacement;
     final Predicate<AppInfo> exactLaunchable = ignored -> launchable;
     int closed;
     final Runnable closeDrawer = () -> closed++;
@@ -219,6 +220,15 @@ $DRAWER
         check(folder.get(0).values().get("title").equals("Companion folder"), "exact folder title retained");
         row(folder.get(1), id, 0, 0, 0, 0, "work");
         row(folder.get(2), id, 0, 1, 0, 1, "personal");
+        f.classicPlacement = true;
+        f.home.workspace.pinned = Set.of("a");
+        f.launchable = false;
+        check(!f.submit(0, page, List.of("a"), null), "Classic still checks live activity");
+        f.launchable = true;
+        check(f.submit(0, page, List.of("a"), null), "Classic allows a dock copy on Home");
+        writer.drain();
+        check(rows.size() == 3 && rows.get(2).size() == 1, "One additional shortcut");
+        row(rows.get(2).getFirst(), Favorites.CONTAINER_DESKTOP, 0, 1, 0, 0, "personal");
         System.out.println("Drawer companion placement: native queued inserts and owner/capacity negatives PASS");
     }
 }

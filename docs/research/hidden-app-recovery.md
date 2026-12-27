@@ -6,7 +6,7 @@
 
 | L3 method | Recovered branch | Known difference |
 | --- | --- | --- |
-| `Lcom/mimikko/mimikkoui/launcher3/customization/apphider/AppHiderPasswordActivity;->onCreate(Landroid/os/Bundle;)V`, presenter `a;-><init>(Landroid/app/Activity;)V` | First entry sets up a pattern by default. Later entry requires the saved mode. The gate treats pattern and four-digit numeric input separately | The L3 activity uses a full-screen 3:4 input layout. The candidate uses a dialog with locally drawn gesture controls or accessible buttons and count labels. No archived skin or keyboard dependency. Credential is private to this candidate |
+| `Lcom/mimikko/mimikkoui/launcher3/customization/apphider/AppHiderPasswordActivity;->onCreate(Landroid/os/Bundle;)V`, presenter `a;-><init>(Landroid/app/Activity;)V` | First entry sets up a pattern by default. Later entry requires the saved mode. The gate treats pattern and four-digit numeric input separately | The L3 activity uses a full-screen 3:4 input layout. The candidate's secure app-sized window keeps its existing locally drawn gesture controls, accessible buttons and count labels. No archived skin or keyboard dependency. Credential is private to this candidate |
 | Presenter `a;->gv(Ljava/lang/String;)Z`, `gw(Ljava/lang/String;)V`; `UltimatePatternView;->O(FF)Lcom/uchia/patternview/Cell;` | Gesture input fills unused intermediate cells in straight row, column or diagonal moves. Numeric entry submits at four digits. First entry collects and matches a second entry. A mismatch returns to setup; successful enrollment returns to the unlock prompt | No logs or input saved in Activity state. Both modes erase submitted local input. The candidate requires at least three dots as a local safety policy, not a recovered historical minimum. Screen closure revokes the grant |
 | Presenter `a;->ajX()V`, `ajW()V`, `gv(Ljava/lang/String;)Z` | An unchanged password mode can reset only after matching the old value. Switching modes also asks for the prior value. A wrong old input during mode switching goes back to the ordinary unlock prompt without changing the credential; a failed same-mode reset stays on old-password verification. A matched normal entry opens `/apphider/main`; wrong input does not route | Keep the previous verifier until a complete replacement is written. Closing, abandoning, an unreadable record or a stale confirmation must not remove it. No new reset or migration route |
 | `AppHiderActivity;->az(Ljava/util/List;)V`, `bn(Landroid/view/View;)V`, `a(Ljava/util/List;Lcom/yanzhenjie/recyclerview/swipe/SwipeMenuBridge;)V`, `b(Lcom/mimikko/mimikkoui/launcher3/customization/apphider/b;)V` | Bind hidden list, open app selection, restore from the row's delete action, and launch the selected entry | Use the maintained app catalog, Add confirmation and an M76 physical-right row action; the original list skin, icons and exact layout are not restored. The launch adapter resolves an exact component and Android profile; never use the archived package-name fallback |
@@ -61,8 +61,43 @@ list shows the Add mark, retaining a text fallback at high font scales. Its
 picker, physical-right row action, and session ownership are unchanged.
 No code displays entered digits or loads wallpaper. The secure backdrop is
 a solid privacy surface rather than the donor's personal wallpaper blur.
-The original rejection spring and transition animation are NOT_IMPLEMENTED.
+The original blurred wallpaper, rejection spring and transition animation are NOT_IMPLEMENTED.
 Installed appearance and touch, and paired 2.7.6 comparison, are NOT_RUN.
+
+## Full-window M84 → M76 manager
+
+[Verified, L3 static] The [M84 gate layout](../../archived/decoded/res/layout/a5.xml)
+and [authorized M76 list](../../archived/decoded/res/layout/a4.xml) fill their
+activity. [AppHiderActivity.abY](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/apphider/AppHiderActivity.java#L78-L101)
+adds the fixed Back/Add toolbar outside the list, with list overscroll disabled.
+The already recovered [row](../../archived/decoded/res/layout/fm.xml) and
+physical-right Restore remain separate from browsing and launching.
+
+[Provisional] [HiddenAppsUi](../../app/src/main/java/com/android/launcher3/HiddenAppsUi.java)
+now uses one direct, non-floating secure window from the existing gate
+through the manager and Add. Previously its stock AlertDialog custom view
+wrapped the content, giving the actual list a modal-card viewport instead
+of the available screen space. An opaque window is secured before any
+content is mounted. The fixed toolbar reserves its own height, and the
+list or indexed Add pane scrolls in the remaining space. Visible system
+bars and cutouts contribute only the insets delivered to that window,
+including [non-floating Android 15 windows](https://developer.android.com/develop/ui/views/layout/edge-to-edge).
+Back still drops a pending Add selection before returning to the list,
+closes an exposed row action before closing the manager, and dismisses
+the visit otherwise. An old native window cannot intercept a new visit's Back.
+No new activity, asset, permission, credential input rules, private labels
+or saved data are introduced. Existing catalog qualification, lock
+admission, close/pause revocation, and exact-profile confirmation are unchanged.
+
+[Verified, host] The prior stock mount fails the exact window-geometry
+assertion. The [native route probe](../../tests/ci/test_hidden_manager_window.py)
+runs the production show/dismiss, inset and Back callbacks with synthetic
+Android windows. It covers the full-size content slot, weighted remaining
+space, small/landscape viewport, both inset API families, repeat-inset
+delivery, next exact Back owner and dismissal. Existing indexed Add tests
+cover confirmed changes and canceled/retired selection separately.
+Installed touch, large text, insets, screenshots, platform Back and
+paired official 2.7.6 remain **NOT_RUN**.
 
 ## Ordinary M76 Add picker
 

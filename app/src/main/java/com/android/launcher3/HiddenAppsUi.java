@@ -3,11 +3,13 @@ package com.android.launcher3;
 import static com.android.launcher3.HiddenAppCredential.Mode.GESTURE;
 import static com.android.launcher3.HiddenAppSession.State.*;
 
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -17,10 +19,12 @@ import android.text.Layout;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.RelativeSizeSpan;
+import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -63,7 +67,7 @@ final class HiddenAppsUi {
     private final Runnable publish;
     private final HiddenAppCredential.Store store;
 
-    private AlertDialog dialog;
+    private Dialog dialog;
     private LinearLayout panel;
     private ScrollView scroll;
     private LinearLayout body;
@@ -98,38 +102,72 @@ final class HiddenAppsUi {
         session = new HiddenAppSession(store);
         panel = new LinearLayout(home);
         panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setOnApplyWindowInsetsListener(HiddenAppsUi::fitSystemBars);
         scroll = new ScrollView(home);
+        scroll.setFillViewport(true);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         body = new LinearLayout(home);
         body.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(16);
         body.setPadding(pad, pad, pad, pad);
         scroll.addView(body);
+        // The list fills only what remains below the toolbar; the toolbar never scrolls.
         panel.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        AlertDialog opened = new AlertDialog(home) {
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        Dialog opened = new Dialog(home, R.style.HiddenAppsPage) {
             @Override @SuppressWarnings("deprecation")
             public void onBackPressed() {
+                if (dialog != this || !isShowing()) return;
                 if (picker != null) cancelPicker();
                 else if (currentRow != null && currentRow.hasAction()) closeRow();
                 else super.onBackPressed();
             }
         };
-        opened.setView(panel);
         dialog = opened;
         opened.setOnDismissListener(d -> {
             if (dialog == opened) dismiss();
         });
-        if (opened.getWindow() == null) {
+        Window window = opened.getWindow();
+        if (window == null) {
             dismiss();
             return;
         }
-        opened.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        window.setBackgroundDrawable(new ColorDrawable(HiddenGateChrome.BACKDROP));
+        opened.setCanceledOnTouchOutside(false);
+        // A stock AlertDialog custom panel remains wrap-content even in a large Window.
+        int match = ViewGroup.LayoutParams.MATCH_PARENT;
+        opened.setContentView(panel, new ViewGroup.LayoutParams(match, match));
         renderGate(0);
         opened.show();
     }
 
+    @SuppressWarnings("deprecation") // Stable pre-30 insets on the supported legacy API levels.
+    private static WindowInsets fitSystemBars(View page, WindowInsets insets) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            page.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+        } else {
+            int left = insets.getSystemWindowInsetLeft();
+            int top = insets.getSystemWindowInsetTop();
+            int right = insets.getSystemWindowInsetRight();
+            int bottom = insets.getSystemWindowInsetBottom();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                DisplayCutout cutout = insets.getDisplayCutout();
+                if (cutout != null) {
+                    left = Math.max(left, cutout.getSafeInsetLeft());
+                    top = Math.max(top, cutout.getSafeInsetTop());
+                    right = Math.max(right, cutout.getSafeInsetRight());
+                    bottom = Math.max(bottom, cutout.getSafeInsetBottom());
+                }
+            }
+            page.setPadding(left, top, right, bottom);
+        }
+        return insets;
+    }
+
     void dismiss() {
-        AlertDialog closing = dialog;
+        Dialog closing = dialog;
         dialog = null;
         closePickerIndex(false);
         if (picker != null) picker.cancel();

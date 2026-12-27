@@ -167,6 +167,12 @@ final class Planner extends SQLiteOpenHelper {
         return files.save(offer.archive.encode(), owner);
     }
 
+    synchronized void admitNotesDocument(NotesExport offer, NotebookBackupOutput.Admission owner)
+            throws java.io.IOException {
+        if (offer.lockRevision != exportLockRevision()) throw new NotesExportBlocked();
+        owner.verify(); // Check the visit only; never hold the planner monitor during provider I/O.
+    }
+
     synchronized NotebookBackupStore.Offer notesBackupPreview(NotebookArchive archive, String label) {
         return new NotebookBackupStore(getReadableDatabase()).preview(archive, label);
     }

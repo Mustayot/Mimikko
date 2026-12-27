@@ -4,7 +4,7 @@
     <string name="notes_backup_save">保存便签备份</string>
     <string name="notes_backup_load">打开便签备份</string>
     <string name="notes_backup_counts">文件夹：%1$d · 备忘录：%2$d · 待办：%3$d</string>
-    <string name="notes_backup_unencrypted">未加密的副本保存在本机的应用存储中。卸载应用将移除副本；如需保留，请通过可信应用另存一份。</string>
+    <string name="notes_backup_unencrypted">备份不会加密。保存到本机可保留在应用中，卸载应用时会移除；保存到文件可自行选择存放位置。</string>
     <string name="notes_backup_save_here">保存到本机</string>
     <string name="notes_backup_folder">已恢复的便签</string>
     <string name="notes_backup_bad">无法准备便签备份，请检查文件格式、文件夹层级、便签容量或文档访问权限。</string>
@@ -30,4 +30,8 @@
     <string name="notes_backup_delete_confirm">删除已保存的副本 %1$s？不会删除便签或另存的副本。</string>
     <string name="notes_backup_deleted">已删除此副本。</string>
     <string name="notes_backup_list_failed">无法更新已保存的便签副本。</string>
+    <string name="notes_backup_save_file">保存到文件</string>
+    <string name="notes_backup_output_invalid">所选位置未授予创建备忘录备份的权限。</string>
+    <string name="notes_backup_output_saved">备忘录备份已保存到所选文件。</string>
+    <string name="notes_backup_output_failed">无法保存备忘录备份，所选位置可能留有未完成的文件。</string>
 </resources>

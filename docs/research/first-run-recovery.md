@@ -246,17 +246,20 @@ write does not alter Home role, package readiness, consent controls or
 the terminal countdown.
 
 The same owner retains the confirmed data and returns to the existing
-Confirmation while foreground, with a local save error. If paused, defer
-that presentation until resume. Nothing automatically retries a failed
-write. A new explicit confirmation starts the existing five-second timer;
-a cold failed attempt uses the prior disk state.
+Confirmation with a local save error only when the exact Guide dialog and
+pager are still showing, attached, focused, and resumed. The current
+Guide focus and resume callbacks can present it once in either order;
+dismissal, replacement or detachment cannot transfer it to another
+surface. Nothing automatically retries a failed write. A new explicit
+confirmation starts the existing five-second timer; a cold failed attempt
+uses the prior disk state.
 
 The [host control](../../tests/ci/test_guide_durable_completion.py) runs
 the actual terminal callbacks, GuidePresenter, GuideProfile and the
 local reader. It checks the failing-memory observation, failed rollback,
-background/foreground, exact fields, bounded retry and successful cold
-state in a storage double. It does not induce a real Android disk
-failure. The existing candidate-only **first-run** job can verify the
+both focus/resume orderings, covered and retired Guide windows, exact
+fields, bounded retry and successful cold state in a storage double. It
+does not induce a real Android disk failure. The existing candidate-only **first-run** job can verify the
 normal offline profile → M144 entry and cold Preparation return without
 changing the Home role. It does not exercise forced write faults or
 official 2.7.6. Device and paired acceptance remain **NOT_RUN** for this

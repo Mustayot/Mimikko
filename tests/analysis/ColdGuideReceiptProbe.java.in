@@ -38,7 +38,8 @@ final class ColdGuideReceiptProbe {
     View pager = new View();
     PreparationPanel preparationPanel;
     Object next;
-    Dialog coldPreparationOwner;
+    Dialog coldPreparationOwner, guideSaveRetryOwner;
+    View guideSaveRetryPager;
     boolean coldPreparationFocused, resumed = true;
     Object transition;
     int pageOwner = -1;

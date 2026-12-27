@@ -76,12 +76,35 @@ public class GuideDurableCompletionProbe {
         static long tick;
         static long uptimeMillis() { return tick; }
     }
+    static class View {
+        static final int VISIBLE = 0;
+        boolean attached = true, shown = true, focused = true;
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return shown; }
+        boolean hasWindowFocus() { return focused; }
+        void setVisibility(int ignored) {}
+    }
     static class Host {
         boolean destroyed;
         boolean isFinishing() { return false; }
         boolean isDestroyed() { return destroyed; }
+        Host getApplication() { return this; }
+        void unregisterActivityLifecycleCallbacks(Object ignored) {}
     }
-    static class Dialog { boolean isShowing() { return true; } }
+    static class Dialog {
+        final View surface;
+        boolean showing = true;
+        Dialog(View surface) { this.surface = surface; }
+        boolean isShowing() { return showing; }
+        void dismiss() { showing = false; }
+        void onWindowFocusChanged(boolean focused) {}
+        void dispatchFocus(boolean focused) {
+            surface.focused = focused;
+            onWindowFocusChanged(focused);
+        }
+    }
+    static class Callbacks { void removeCallbacksAndMessages(Object ignored) {} }
+    static class Travel { void stop() {} void clear() {} }
     static class R { static class string { static final int guide_profile_save_failed = 1; } }
     static class Toast {
         static final int LENGTH_SHORT = 0;
@@ -97,8 +120,25 @@ public class GuideDurableCompletionProbe {
         final GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2024,1,29),"Mimi");
         final GuideProfile profile;
         Preparation.Source source;
-        Dialog dialog = new Dialog();
-        boolean resumed = true, started = true, guideHandoffPending, guideSaveRetry;
+        View pager = new View(), hiddenDesktop;
+        Dialog dialog = newDialog(pager), coldPreparationOwner;
+        Dialog guideSaveRetryOwner;
+        View guideSaveRetryPager;
+        boolean resumed = true, started = true, guideHandoffPending;
+        boolean observingLifecycle, coldPreparationFocused;
+        final Object ownerLifecycle = new Object();
+        final Callbacks callbacks = new Callbacks();
+        final Travel travel = new Travel();
+        final Travel navigationTiming = new Travel();
+        final Object transition = null;
+        final int pageOwner = -1;
+        Object next, offline, name, birthdayPicker, preparationPanel;
+        Preparation attempt;
+        Dialog newDialog(View page) {
+            return new Dialog(page) {
+$FOCUS
+            };
+        }
         int prepared, showed, verified;
         FirstRun(Store prefs) {
             profile = new GuideProfile(prefs);
@@ -110,7 +150,14 @@ public class GuideDurableCompletionProbe {
         }
         void open() { throw new AssertionError("same owner must not cold-open"); }
         void prepare() { prepared++; }
-        void dispose() { throw new AssertionError("no qualified role; cannot enter Home directly"); }
+        void closeHomeRecovery() {}
+        void clearViewport() {}
+        void cancelEmptyNameToast() {}
+        void closeSky() {}
+        void retireTravel() {}
+        void cancelTransition() { throw new AssertionError("no transition to cancel"); }
+        void settleTravel(int page) { throw new AssertionError("no transition to settle"); }
+        void coldPreparationFocusChanged(Dialog owner, boolean focused) {}
         void showPage(int direction) {
             check(direction < 0 && guide.page() == GuidePresenter.Page.CONFIRM, "exact confirmation restored");
             showed++;
@@ -133,7 +180,7 @@ public class GuideDurableCompletionProbe {
     }
     static void check(boolean ok,String message) { if (!ok) throw new AssertionError(message); }
 
-    static void failure(boolean paused, boolean rollbackThrows) {
+    static void failure(boolean paused, boolean rollbackThrows, String order) {
         Map<String,Object> disk = new LinkedHashMap<>();
         disk.put("local_unrelated", 32);
         disk.put(GuideProfile.NAME, "Typed previous value");
@@ -144,6 +191,13 @@ public class GuideDurableCompletionProbe {
         store.rejected = rollbackThrows ? 1 : 2;
         store.rollbackThrows = rollbackThrows;
         FirstRun owner = begin(store,!paused);
+        Dialog guideDialog = owner.dialog;
+        boolean covered = order != null;
+        if (covered) guideDialog.dispatchFocus(false);
+        if ("hidden".equals(order)) {
+            owner.pager.shown = false;
+            guideDialog.dispatchFocus(true);
+        }
         SystemClock.tick = 4999;
         owner.finish();
         check(store.writes == 0, "original timer remains intact");
@@ -162,9 +216,24 @@ public class GuideDurableCompletionProbe {
         if (!rollbackThrows) check(store.memory.equals(previous), "rollback restores raw fields and absence");
         check(new GuideProfile(new Store(disk)).entry(() -> false) == GuidePresenter.Entry.GUIDE,
                 "cold failure returns to uninitialized onboarding");
-        check(owner.showed == (paused ? 0 : 1) && Toast.seen == (paused ? 0 : 1),
-                "only a foreground owner may show the failure and Summary");
-        owner.resume(); owner.resume();
+        int visible = paused || covered ? 0 : 1;
+        check(owner.showed == visible && Toast.seen == visible,
+                "only the visible focused and resumed owner may show Summary/error, actual "
+                        + owner.showed + "/" + Toast.seen);
+        if ("focus-before-resume".equals(order)) {
+            guideDialog.dispatchFocus(true);
+            check(owner.showed == 0 && Toast.seen == 0, "focus alone does not cross the pause boundary");
+        } else if (covered) {
+            owner.resume();
+            check(owner.showed == 0 && Toast.seen == 0, "resumed before this visible Guide owned focus");
+            owner.pager.shown = true;
+            guideDialog.dispatchFocus(true);
+            check(owner.showed == 1 && Toast.seen == 1, "the exact Guide focus callback did not present the failure");
+        }
+        owner.resume();
+        guideDialog.dispatchFocus(false);
+        guideDialog.dispatchFocus(true);
+        owner.resume();
         check(owner.showed == 1 && Toast.seen == 1 && owner.prepared == 0,
                 "same owner shows failure once, without redoing the guide or presenting preparation");
         SystemClock.tick = 5500;
@@ -184,6 +253,57 @@ public class GuideDurableCompletionProbe {
         check(info != null && info.name.equals("Rin") && info.career == GuidePresenter.Career.SOHO
                 && info.date.getDayOfMonth() == 29 && Objects.equals(disk.get(VERSION), 6)
                 && Objects.equals(disk.get("local_unrelated"), 32), "cold restart retains exact fields only");
+    }
+
+    static void retired(String mode) {
+        Map<String,Object> disk = new LinkedHashMap<>();
+        Store store = new Store(disk);
+        FirstRun owner = begin(store, true);
+        Dialog former = owner.dialog;
+        View formerPager = owner.pager;
+        if (!mode.equals("replaced-during-write")) former.dispatchFocus(false);
+        else store.duringCommit = () -> {
+            owner.pager = new View();
+            owner.dialog = owner.newDialog(owner.pager);
+        };
+        store.rejected = 2;
+        SystemClock.tick = 5000;
+        owner.finish();
+        check(owner.showed == 0 && Toast.seen == 0,
+                "covered or replaced window painted during failed write, actual " + owner.showed + "/" + Toast.seen);
+        switch (mode) {
+            case "dismissed": former.dismiss(); break;
+            case "detached":
+                formerPager.attached = false;
+                owner.pagerDetached(formerPager);
+                formerPager.attached = true;
+                break;
+            case "replaced-dialog":
+                owner.dialog = owner.newDialog(new View());
+                break;
+            case "replaced-pager":
+                owner.pager = new View();
+                break;
+            case "disposed":
+                owner.dispose();
+                break;
+            case "late-focus":
+                owner.pager.focused = true;
+                owner.newDialog(new View()).dispatchFocus(true);
+                check(owner.showed == 0 && Toast.seen == 0, "unrelated focus callback acquired the visible Guide");
+                former.dispatchFocus(true);
+                check(owner.showed == 1 && Toast.seen == 1 && store.writes == 2,
+                        "unrelated focus callback lost the genuine Guide's pending failure");
+                return;
+            case "replaced-during-write": break;
+            default: throw new AssertionError(mode);
+        }
+        former.dispatchFocus(true);
+        if (owner.dialog != null) owner.dialog.dispatchFocus(true);
+        owner.resume();
+        check(owner.showed == 0 && Toast.seen == 0 && owner.prepared == 0
+                && owner.verified == 0 && disk.isEmpty() && store.writes == 2,
+                "retired failure escaped to an unrelated Guide or Preparation");
     }
 
     static void normal() {
@@ -209,9 +329,13 @@ public class GuideDurableCompletionProbe {
     public static void main(String[] args) {
         for (String mode : args) {
             switch (mode) {
-                case "failure": failure(false,false); break;
-                case "paused": failure(true,false); break;
-                case "rollback-error": failure(false,true); break;
+                case "failure": failure(false,false,null); break;
+                case "paused": failure(true,false,null); break;
+                case "rollback-error": failure(false,true,null); break;
+                case "covered": case "hidden": failure(false,false,mode); break;
+                case "resume-before-focus": case "focus-before-resume": failure(true,false,mode); break;
+                case "dismissed": case "detached": case "replaced-dialog": case "replaced-pager":
+                case "disposed": case "late-focus": case "replaced-during-write": retired(mode); break;
                 case "normal": normal(); break;
                 default: throw new AssertionError(mode);
             }

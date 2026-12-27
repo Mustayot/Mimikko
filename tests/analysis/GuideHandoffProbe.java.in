@@ -12,11 +12,16 @@ final class GuideHandoffProbe {
     private final Callbacks callbacks = new Callbacks();
     private final Object ownerLifecycle = new Object();
     private Dialog dialog, homeRecovery;
-    private Object pager, next, offline, birthdayPicker;
+    private Object next, offline, birthdayPicker;
+    private View pager, guideSaveRetryPager;
+    private Dialog guideSaveRetryOwner;
     private View hiddenDesktop;
     static final class View {
         static final int VISIBLE = 0;
         int visibility = 4;
+        boolean isAttachedToWindow() { return true; }
+        boolean isShown() { return true; }
+        boolean hasWindowFocus() { return true; }
         void setVisibility(int value) { visibility = value; }
     }
     private PreparationPanel preparationPanel;
@@ -39,7 +44,7 @@ final class GuideHandoffProbe {
         void putInt(String key, int value) { put(key, value); }
     }
     private Preparation attempt;
-    private boolean observingLifecycle, resumed, started, guideHandoffPending, guideSaveRetry, coldPreparationFocused;
+    private boolean observingLifecycle, resumed, started, guideHandoffPending, coldPreparationFocused;
     private Dialog coldPreparationOwner;
     private int starts, preparations;
 

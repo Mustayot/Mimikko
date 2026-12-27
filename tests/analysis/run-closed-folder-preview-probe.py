@@ -77,11 +77,15 @@ def run():
         cap = re.search(r"public static final int NUM_ITEMS_IN_PREVIEW =.+?;", icon, re.S).group()
         fixture = Path(__file__).with_name("ClosedFolderPreviewProbe.java.in").read_text(encoding="utf-8")
         nested_click = method((native / "Folder.java").read_text(encoding="utf-8"), "public void onClick(View v)")
+        sizing = (ROOT / "app/src/main/java/com/android/launcher3/ClassicFolderIconSizing.java").read_text(encoding="utf-8")
         fixture = (fixture.replace("$FOLDER_CLICK", nested_click).replace("$ICON_CAP", cap)
+                   .replace("$SIZE_HELPER", method(sizing, "public static int preview("))
                    .replace("$ANIMATOR_COLORS", colors)
                    .replace("$RULE_INTERFACE", interface)
                    .replace("$ICON_METHODS", methods(icon, (
-                       "private void init()", "protected void dispatchDraw(Canvas canvas)",
+                       "private void init()", "protected void onMeasure(", "int classicPreviewSize(",
+                       "public void setTextVisible(", "public boolean getTextVisible()",
+                       "protected void dispatchDraw(Canvas canvas)",
                        "public List<BubbleTextView> getPreviewItems()",
                        "public List<BubbleTextView> getPreviewItemsOnPage", "private float getLocalCenterForIndex",
                        "private void onDrop(final ShortcutInfo", "public void onFolderClose(int currentPage)"
@@ -95,7 +99,7 @@ def run():
                    .replace("$MANAGER_METHODS", methods(manager, (
                         "public void hidePreviewItem", "PreviewItemDrawingParams computePreviewItemDrawingParams",
                         "void buildParamsForPage", "void onFolderClose(", "void updateItemDrawingParams",
-                        "private void computePreviewDrawingParams"
+                        "private void computePreviewDrawingParams", "private PreviewItemDrawingParams getFinalIconParams"
                    ))))
         compiled = work / "compiled"
         compiled.mkdir()

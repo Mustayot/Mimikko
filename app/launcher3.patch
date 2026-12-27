@@ -6295,20 +6295,53 @@ index 69705d5..2a491b4 100644
 +                ? mContext.getColor(R.color.classic_open_folder_surface)
 +                : Themes.getAttrColor(mContext, android.R.attr.colorPrimary);
 diff --git a/src/com/android/launcher3/folder/FolderIcon.java b/src/com/android/launcher3/folder/FolderIcon.java
-index 8339bc5..0f07640 100644
+index 8339bc5..7fd9ce7 100644
 --- a/src/com/android/launcher3/folder/FolderIcon.java
 +++ b/src/com/android/launcher3/folder/FolderIcon.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -87 +88 @@ public class FolderIcon extends FrameLayout implements FolderListener {
+@@ -43,0 +45 @@ import com.android.launcher3.BubbleTextView;
++import com.android.launcher3.ClassicFolderIconSizing;
+@@ -87 +89 @@ public class FolderIcon extends FrameLayout implements FolderListener {
 -            ClippedFolderIconLayoutRule.MAX_NUM_ITEMS_IN_PREVIEW;
 +            ClassicFolderPreviewLayoutRule.MAX_ITEMS;
-@@ -151 +152,3 @@ public class FolderIcon extends FrameLayout implements FolderListener {
+@@ -100,0 +103 @@ public class FolderIcon extends FrameLayout implements FolderListener {
++    private int mClassicPreviewHeight = Integer.MAX_VALUE;
+@@ -151 +154,3 @@ public class FolderIcon extends FrameLayout implements FolderListener {
 -                new ClippedFolderIconLayoutRule();
 +                new ClassicFolderPreviewLayoutRule(
 +                        getResources().getDimensionPixelSize(R.dimen.classic_closed_folder_inset),
 +                        getResources().getDimensionPixelSize(R.dimen.classic_closed_folder_gap));
-@@ -471,4 +474,6 @@ public class FolderIcon extends FrameLayout implements FolderListener {
+@@ -175 +180,3 @@ public class FolderIcon extends FrameLayout implements FolderListener {
+-        lp.topMargin = grid.iconSizePx + grid.iconDrawablePaddingPx;
++        int iconSize = ClassicFolderPreviewLayoutRule.usesGrid()
++                ? ClassicFolderIconSizing.preview(launcher, 0, Integer.MAX_VALUE) : grid.iconSizePx;
++        lp.topMargin = iconSize + grid.iconDrawablePaddingPx;
+@@ -454,0 +462,23 @@ public class FolderIcon extends FrameLayout implements FolderListener {
++    @Override
++    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
++        if (ClassicFolderPreviewLayoutRule.usesGrid() && mFolderName != null && mLauncher != null) {
++            DeviceProfile grid = mLauncher.getDeviceProfile();
++            int width = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED ? 0
++                    : MeasureSpec.getSize(widthMeasureSpec);
++            int title = getTextVisible() ? mFolderName.getLineHeight()
++                    + mFolderName.getCompoundPaddingTop() + mFolderName.getCompoundPaddingBottom()
++                    + grid.iconDrawablePaddingPx : 0;
++            mClassicPreviewHeight = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED
++                    ? Integer.MAX_VALUE
++                    : Math.max(1, MeasureSpec.getSize(heightMeasureSpec)
++                            - getPaddingTop() - getPaddingBottom() - title);
++            FrameLayout.LayoutParams caption = (FrameLayout.LayoutParams) mFolderName.getLayoutParams();
++            caption.topMargin = classicPreviewSize(width) + grid.iconDrawablePaddingPx;
++        }
++        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
++    }
++
++    int classicPreviewSize(int width) {
++        return ClassicFolderIconSizing.preview(mLauncher, width, mClassicPreviewHeight);
++    }
++
+@@ -471,4 +501,6 @@ public class FolderIcon extends FrameLayout implements FolderListener {
 -
 -        if (canvas.isHardwareAccelerated()) {
 -            saveCount = canvas.saveLayer(0, 0, getWidth(), getHeight(), null,
@@ -6319,12 +6352,16 @@ index 8339bc5..0f07640 100644
 +                && !ClassicFolderPreviewLayoutRule.usesGrid();
 +        if (useNativeMask) {
 +            saveCount = canvas.saveLayer(0, 0, getWidth(), getHeight(), null);
-@@ -476 +481 @@ public class FolderIcon extends FrameLayout implements FolderListener {
+@@ -476 +508 @@ public class FolderIcon extends FrameLayout implements FolderListener {
 -            saveCount = canvas.save(Canvas.CLIP_SAVE_FLAG);
 +            saveCount = canvas.save();
-@@ -484 +489 @@ public class FolderIcon extends FrameLayout implements FolderListener {
+@@ -484 +516 @@ public class FolderIcon extends FrameLayout implements FolderListener {
 -        if (mPreviewLayoutRule.clipToBackground() && canvas.isHardwareAccelerated()) {
 +        if (mPreviewLayoutRule.clipToBackground() && useNativeMask) {
+@@ -512,0 +545 @@ public class FolderIcon extends FrameLayout implements FolderListener {
++        boolean measure = ClassicFolderPreviewLayoutRule.usesGrid() && getTextVisible() != visible;
+@@ -517,0 +551 @@ public class FolderIcon extends FrameLayout implements FolderListener {
++        if (measure) requestLayout();
 diff --git a/src/com/android/launcher3/folder/FolderIconPreviewVerifier.java b/src/com/android/launcher3/folder/FolderIconPreviewVerifier.java
 index d054a5d..b333ae3 100644
 --- a/src/com/android/launcher3/folder/FolderIconPreviewVerifier.java
@@ -6369,31 +6406,36 @@ index f4ac0a1..189acb8 100644
 +        ClassicFolderAppearance.restoreLabel(textView);
 +        textView.setIncludeFontPadding(false);
 diff --git a/src/com/android/launcher3/folder/PreviewBackground.java b/src/com/android/launcher3/folder/PreviewBackground.java
-index eba5d98..fd2231f 100644
+index eba5d98..8278b87 100644
 --- a/src/com/android/launcher3/folder/PreviewBackground.java
 +++ b/src/com/android/launcher3/folder/PreviewBackground.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -40,0 +42 @@ import com.android.launcher3.LauncherAnimUtils;
+@@ -37,0 +39 @@ import com.android.launcher3.CellLayout;
++import com.android.launcher3.ClassicFolderIconSizing;
+@@ -40,0 +43 @@ import com.android.launcher3.LauncherAnimUtils;
 +import com.android.launcher3.R;
-@@ -73,0 +76 @@ public class PreviewBackground {
+@@ -73,0 +77 @@ public class PreviewBackground {
 +    private int mClassicCornerRadius;
-@@ -95,0 +99 @@ public class PreviewBackground {
+@@ -95,0 +100 @@ public class PreviewBackground {
 +    private static final int CLASSIC_BG_OPACITY = 77;
-@@ -134,2 +137,0 @@ public class PreviewBackground {
+@@ -134,2 +138,0 @@ public class PreviewBackground {
 -        mBgColor = Themes.getAttrColor(launcher, android.R.attr.colorPrimary);
 -
-@@ -137,2 +139,4 @@ public class PreviewBackground {
+@@ -137,2 +140,7 @@ public class PreviewBackground {
 -        final int previewSize = grid.folderIconSizePx;
 -        final int previewPadding = grid.folderIconPreviewPadding;
 +        final boolean classic = ClassicFolderPreviewLayoutRule.usesGrid();
 +        mBgColor = classic ? Color.WHITE : Themes.getAttrColor(launcher, android.R.attr.colorPrimary);
-+        final int previewSize = classic ? grid.iconSizePx : grid.folderIconSizePx;
++        final int previewSize = !classic ? grid.folderIconSizePx
++                : invalidateDelegate instanceof FolderIcon
++                        ? ((FolderIcon) invalidateDelegate).classicPreviewSize(availableSpace)
++                        : ClassicFolderIconSizing.preview(launcher, availableSpace, Integer.MAX_VALUE);
 +        final int previewPadding = classic ? 0 : grid.folderIconPreviewPadding;
-@@ -143 +147 @@ public class PreviewBackground {
+@@ -143 +151 @@ public class PreviewBackground {
 -        basePreviewOffsetY = previewPadding + grid.folderBackgroundOffset + topPadding;
 +        basePreviewOffsetY = previewPadding + (classic ? 0 : grid.folderBackgroundOffset) + topPadding;
-@@ -147,0 +152,8 @@ public class PreviewBackground {
+@@ -147,0 +156,8 @@ public class PreviewBackground {
 +        if (classic) {
 +            mClassicCornerRadius = launcher.getResources().getDimensionPixelOffset(
 +                    R.dimen.classic_closed_folder_corner);
@@ -6402,31 +6444,31 @@ index eba5d98..fd2231f 100644
 +            return;
 +        }
 +
-@@ -199,2 +211 @@ public class PreviewBackground {
+@@ -199,2 +215 @@ public class PreviewBackground {
 -        int alpha = (int) Math.min(MAX_BG_OPACITY, BG_OPACITY * mColorMultiplier);
 -        return ColorUtils.setAlphaComponent(mBgColor, alpha);
 +        return ColorUtils.setAlphaComponent(mBgColor, getBackgroundAlpha());
-@@ -207 +218 @@ public class PreviewBackground {
+@@ -207 +222 @@ public class PreviewBackground {
 -        drawCircle(canvas, 0 /* deltaRadius */);
 +        drawPreviewShape(canvas, 0 /* deltaRadius */);
-@@ -227 +238 @@ public class PreviewBackground {
+@@ -227 +242 @@ public class PreviewBackground {
 -                    null, Canvas.CLIP_TO_LAYER_SAVE_FLAG | Canvas.HAS_ALPHA_LAYER_SAVE_FLAG);
 +                    null);
-@@ -230 +241 @@ public class PreviewBackground {
+@@ -230 +245 @@ public class PreviewBackground {
 -            saveCount = canvas.save(Canvas.CLIP_SAVE_FLAG);
 +            saveCount = canvas.save();
-@@ -283,0 +295 @@ public class PreviewBackground {
+@@ -283,0 +299 @@ public class PreviewBackground {
 +        if (ClassicFolderPreviewLayoutRule.usesGrid()) return;
-@@ -287 +299 @@ public class PreviewBackground {
+@@ -287 +303 @@ public class PreviewBackground {
 -        drawCircle(canvas, 1 /* deltaRadius */);
 +        drawPreviewShape(canvas, 1 /* deltaRadius */);
-@@ -296 +308 @@ public class PreviewBackground {
+@@ -296 +312 @@ public class PreviewBackground {
 -        drawCircle(canvas, 0 /* deltaRadius */);
 +        drawPreviewShape(canvas, 0 /* deltaRadius */);
-@@ -301 +313 @@ public class PreviewBackground {
+@@ -301 +317 @@ public class PreviewBackground {
 -    private void drawCircle(Canvas canvas,float deltaRadius) {
 +    private void drawPreviewShape(Canvas canvas, float deltaRadius) {
-@@ -303,2 +315,13 @@ public class PreviewBackground {
+@@ -303,2 +319,13 @@ public class PreviewBackground {
 -        canvas.drawCircle(radius + getOffsetX(), radius + getOffsetY(),
 -                radius - deltaRadius, mPaint);
 +        if (ClassicFolderPreviewLayoutRule.usesGrid()) {
@@ -6442,7 +6484,7 @@ index eba5d98..fd2231f 100644
 +
 +    private float classicCorner(float radius) {
 +        return Math.min(radius, (int) (mScale * mClassicCornerRadius));
-@@ -310 +333,8 @@ public class PreviewBackground {
+@@ -310 +337,8 @@ public class PreviewBackground {
 -        mPath.addCircle(r + getOffsetX(), r + getOffsetY(), r, Path.Direction.CW);
 +        if (ClassicFolderPreviewLayoutRule.usesGrid()) {
 +            float left = getOffsetX(), top = getOffsetY();
@@ -6452,17 +6494,34 @@ index eba5d98..fd2231f 100644
 +        } else {
 +            mPath.addCircle(r + getOffsetX(), r + getOffsetY(), r, Path.Direction.CW);
 +        }
-@@ -434 +464,2 @@ public class PreviewBackground {
+@@ -434 +468,2 @@ public class PreviewBackground {
 -        return (int) Math.min(MAX_BG_OPACITY, BG_OPACITY * mColorMultiplier);
 +        int base = ClassicFolderPreviewLayoutRule.usesGrid() ? CLASSIC_BG_OPACITY : BG_OPACITY;
 +        return (int) Math.min(MAX_BG_OPACITY, base * mColorMultiplier);
 diff --git a/src/com/android/launcher3/folder/PreviewItemManager.java b/src/com/android/launcher3/folder/PreviewItemManager.java
-index 2d979a6..1c2d94e 100644
+index 2d979a6..2fc55c7 100644
 --- a/src/com/android/launcher3/folder/PreviewItemManager.java
 +++ b/src/com/android/launcher3/folder/PreviewItemManager.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -169 +170 @@ public class PreviewItemManager {
+@@ -50,0 +52 @@ public class PreviewItemManager {
++    private int mPrevClassicPreviewSize = -1;
+@@ -101,2 +103,4 @@ public class PreviewItemManager {
+-        if (mIntrinsicIconSize != drawableSize || mTotalWidth != totalSize ||
+-                mPrevTopPadding != mIcon.getPaddingTop()) {
++        int classicSize = ClassicFolderPreviewLayoutRule.usesGrid()
++                ? mIcon.classicPreviewSize(totalSize) : -1;
++        if (mIntrinsicIconSize != drawableSize || mTotalWidth != totalSize
++                || mPrevTopPadding != mIcon.getPaddingTop() || mPrevClassicPreviewSize != classicSize) {
+@@ -105,0 +110 @@ public class PreviewItemManager {
++            mPrevClassicPreviewSize = classicSize;
+@@ -126,0 +132,5 @@ public class PreviewItemManager {
++        if (ClassicFolderPreviewLayoutRule.usesGrid()) {
++            // Resolve from the geometry used to prepare the current preview item parameters.
++            iconSize = mPrevClassicPreviewSize > 0 ? mPrevClassicPreviewSize
++                    : mIcon.classicPreviewSize(mTotalWidth);
++        }
+@@ -169 +179 @@ public class PreviewItemManager {
 -        canvas.save(Canvas.MATRIX_SAVE_FLAG);
 +        canvas.save();
 diff --git a/src/com/android/launcher3/graphics/FixedScaleDrawable.java b/src/com/android/launcher3/graphics/FixedScaleDrawable.java

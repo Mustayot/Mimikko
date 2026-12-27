@@ -34,6 +34,7 @@ final class ClassicHomeReturnOrderProbe {
 
     final Clock clock = new Clock();
     final List<String> voices = new ArrayList<>();
+    final List<ClassicPerformer.VoiceSource> sources = new ArrayList<>();
     final ClassicSession session;
     final ClassicHomePlayback playback;
     ClassicPerformer.Presentation window;
@@ -60,6 +61,7 @@ final class ClassicHomeReturnOrderProbe {
                             BooleanSupplier live) {
                         require(live.getAsBoolean(), "played on retired window");
                         voices.add(key);
+                        sources.add(source);
                     }
                     public void stop() {}
                     public void release() {}
@@ -422,8 +424,8 @@ final class ClassicHomeReturnOrderProbe {
         page.frame();
         page.clock.advance();
         require(page.voices.equals(Collections.singletonList("idle")), "M128 idle or cue changed");
-        require(page.playback.shake.owned != null && page.playback.power == null,
-                "M128 missing its own motion subscription or acquired a Home battery stream");
+        require(page.playback.shake.owned != null && !page.playback.usesL3Activities(),
+                "M128 lost motion input or acquired Home lifecycle cues");
         page.playback.shake.sample();
         page.frame();
         require(page.voices.equals(Arrays.asList("idle", "shake")),
@@ -453,7 +455,8 @@ final class ClassicHomeReturnOrderProbe {
         connected.frame();
         connected.playback.network.order.accept(ClassicConnectivity.Action.WIFI_ON);
         require(connected.voices.contains("wifi_yes"), "qualified network change did not reach real scheduler");
-        require(page.playback.network == null, "M128 observed connectivity");
+        require(page.playback.network == null || page.playback.network.order == null,
+                "retired M128 still owned connectivity");
         connected.playback.stopActivities();
         require(connected.playback.network.order == null, "retired Home kept network source");
 
@@ -476,6 +479,8 @@ final class ClassicHomeReturnOrderProbe {
         settings.playback.power.connect();
         require(settings.voices.equals(Collections.singletonList("charging")), "fresh notice lost");
 
+        m128SystemNotices();
+
         for (boolean home : new boolean[]{true, false}) {
             ClassicHomeReturnOrderProbe unsupported = new ClassicHomeReturnOrderProbe(home, null, false);
             unsupported.show();
@@ -483,6 +488,68 @@ final class ClassicHomeReturnOrderProbe {
             require(unsupported.playback.shake == null && unsupported.playback.power == null && unsupported.playback.network == null,
                     "unqualified binding acquired inputs");
         }
+    }
+
+    private static void m128SystemNotices() {
+        ClassicHomeReturnOrderProbe page = new ClassicHomeReturnOrderProbe(false, "morning_resume");
+        page.show();
+        page.playback.activityFrame(page.window.lease(), false);
+        require(page.playback.power == null || !page.playback.power.subscribed(),
+                "transparent M128 subscribed to battery");
+        require(page.playback.network == null || page.playback.network.order == null,
+                "transparent M128 subscribed to connectivity");
+        page.clock.advance();
+        require(page.voices.isEmpty(), "transparent M128 accepted an action");
+
+        page.frame();
+        page.clock.advance();
+        require(page.voices.equals(Collections.singletonList("idle")), "M128 entry invented a system or Home cue");
+        if (page.playback.power != null) page.playback.power.connect();
+        require(page.voices.equals(Arrays.asList("idle", "charging")),
+                "visible qualified M128 did not route the actual charging category: " + page.voices);
+        page.clock.advance();
+        page.clock.advance(); // The scheduled charging deadline then automatic idle.
+        page.playback.power.connect();
+        require(page.voices.equals(Arrays.asList("idle", "charging", "idle")),
+                "duplicate power connection reopened the same episode");
+        page.playback.network.emit(ClassicConnectivity.Action.WIFI_ON);
+        require(page.voices.equals(Arrays.asList("idle", "charging", "idle", "wifi_yes")),
+                "visible qualified M128 did not route the actual Wi-Fi category");
+        require(page.sources.get(1) == ClassicPerformer.VoiceSource.BATTERY
+                && page.sources.get(3) == ClassicPerformer.VoiceSource.NETWORK,
+                "system cues bypassed the existing per-source voice policies");
+
+        page.presentable = false;
+        require(!page.playback.power.subscribed() && !page.playback.network.subscribed(),
+                "covered M128 retained a live system lease before another frame");
+        page.frame();
+        require(page.playback.power.lease == null && page.playback.network.order == null,
+                "covered M128 did not retire its observers");
+        page.playback.stopActivities();
+        page.session.pause();
+        page.presentable = true;
+        page.show();
+        page.playback.activityFrame(page.window.lease(), false);
+        require(!page.playback.power.subscribed() && !page.playback.network.subscribed(),
+                "new M128 window borrowed system input before an unmasked frame");
+        page.playback.settings.notices = false;
+        page.frame();
+        require(!page.playback.power.subscribed() && !page.playback.network.subscribed()
+                && page.playback.shake.owned != null, "disabled system notices affected motion or admitted a cue");
+        page.playback.settings.notices = null;
+        page.frame();
+        require(!page.playback.power.subscribed() && !page.playback.network.subscribed(),
+                "malformed settings admitted dedicated system inputs");
+        page.playback.settings.notices = true;
+        page.frame();
+        require(page.voices.size() == 4, "registering a fresh M128 window replayed a device event");
+        page.playback.power.connect();
+        require(page.voices.size() == 5 && "charging".equals(page.voices.get(4)),
+                "a new presentable M128 lease ignored a genuinely new event");
+        page.playback.stopActivities();
+        require(page.playback.power.lease == null && page.playback.network.order == null,
+                "M128 stop left device observers");
+        System.out.println("M128 device reactions: battery and network dispatch with lease and settings controls passed");
     }
 
     void frame() { playback.activityFrame(window.lease(), true); }
@@ -535,10 +602,14 @@ final class ClassicHomePlayback {
     static final class ClassicNetworkInput {
         ClassicNetworkInput(Object context) {}
         java.util.function.Consumer<ClassicConnectivity.Action> order;
+        BooleanSupplier lease;
         void frame(BooleanSupplier live, java.util.function.Consumer<ClassicConnectivity.Action> next) {
-            order = live.getAsBoolean() ? next : null;
+            if (!live.getAsBoolean()) { stop(); return; }
+            if (lease == null || !lease.getAsBoolean()) { lease = live; order = next; }
         }
-        void stop() { order = null; }
+        boolean subscribed() { return lease != null && lease.getAsBoolean(); }
+        void emit(ClassicConnectivity.Action action) { if (subscribed()) order.accept(action); }
+        void stop() { order = null; lease = null; }
     }
     static final class ClassicPowerInput {
         ClassicPowerInput(Object context) {}

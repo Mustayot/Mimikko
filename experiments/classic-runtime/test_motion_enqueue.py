@@ -16,7 +16,7 @@ class MotionEnqueueTest(unittest.TestCase):
         java = source.read_text(encoding="utf-8")
         imports = [line for line in java.splitlines()
                    if line.startswith(("import def.bvl;", "import jp.live2d.motion."))]
-        begin = java.index("    @Override public void body")
+        begin = java.index("    @Override public void idle()")
         end = java.index("    @Override public void position", begin)
         commands = java[begin:end].replace("@Override public", "public")
         with tempfile.TemporaryDirectory() as out:
@@ -94,6 +94,14 @@ package org.mimikko.launcher.companion;
 IMPORTS
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalTime;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.function.BooleanSupplier;
 import jp.live2d.ALive2DModel;
 
 public final class Probe {
@@ -273,7 +281,113 @@ public final class Probe {
         System.out.println("PASS: independent synthetic worker body and lip match isolated timelines");
     }
 
+    private static final class Clock implements ClassicSession.Timer {
+        final Map<Runnable, Long> tasks = new LinkedHashMap<>();
+        long time = 1000L;
+
+        @Override public long now() { return time; }
+        @Override public boolean schedule(Runnable task, long delay) {
+            return tasks.put(task, time + delay) == null;
+        }
+        @Override public void cancel(Runnable task) { tasks.remove(task); }
+        void through(long end) {
+            for (int count = 0; count < 20; count++) {
+                Runnable first = null;
+                long when = Long.MAX_VALUE;
+                for (Map.Entry<Runnable, Long> task : tasks.entrySet()) {
+                    if (task.getValue() <= end && task.getValue() < when) {
+                        first = task.getKey();
+                        when = task.getValue();
+                    }
+                }
+                if (first == null) {
+                    time = end;
+                    return;
+                }
+                time = when;
+                tasks.remove(first);
+                first.run();
+            }
+            throw new AssertionError("unexpected idle retry loop");
+        }
+    }
+
+    private static ClassicActions.Row motionRow(String action, int priority, String body) {
+        // Catalogue ordering duration is not the eight 10fps samples in the MTN.
+        return new ClassicActions.Row(action, "role", "ja", 1, "default",
+                new ClassicSession.Order(priority, 100, "voice", "line", body, 1, 1));
+    }
+
+    private static void timedIdle(boolean hasSleepingRow, boolean rejectSleepingRow) {
+        Clock clock = new Clock();
+        LocalTime[] wall = {LocalTime.of(22, 59, 59)};
+        Probe engine = new Probe();
+        ClassicPerformer.Presentation[] window = {null};
+        List<ClassicActions.Row> rows = hasSleepingRow ? Arrays.asList(
+                motionRow("idle", 1, "idle"), motionRow("tap_face", 3, "tap"),
+                motionRow("sleeping", 1, "idle")) : Arrays.asList(
+                motionRow("idle", 1, "idle"), motionRow("tap_face", 3, "tap"));
+        ClassicActions actions = new ClassicActions(rows, "role", "ja", 1, "default", new Random(0));
+        if (rejectSleepingRow) actions = actions.guardSelection((request, category, order) ->
+                !"sleeping".equals(category));
+        ClassicPerformer.Surface surface = new ClassicPerformer.Surface() {
+            @Override public void resume(ClassicPerformer.Presentation visible) { window[0] = visible; }
+            @Override public void pause() { engine.idle(); }
+            @Override public void release() { engine.idle(); }
+            @Override public void idle() { engine.idle(); }
+            @Override public void lip(String key, long start, int duration) { engine.lip(key, start); }
+            @Override public void body(String key, int in, int out, long start, int duration) {
+                engine.body(key, in, out, start);
+            }
+        };
+        ClassicPerformer.Speaker silent = new ClassicPerformer.Speaker() {
+            @Override public void play(String key, long at, int length,
+                    ClassicPerformer.VoiceSource source, BooleanSupplier owner) {
+                throw new AssertionError("muted ownership attempted speech");
+            }
+            @Override public void stop() {}
+            @Override public void release() {}
+        };
+        ClassicPerformer performer = new ClassicPerformer(actions,
+                new ClassicActionTiming(Collections.emptyList()), clock, () -> wall[0],
+                () -> true, ignored -> false, surface, silent);
+        ClassicSession session = new ClassicSession(performer, clock,
+                () -> { throw new AssertionError("empty idle closed the qualified owner"); });
+        performer.bind(session);
+        session.resume();
+        window[0].present(null, () -> true);
+        clock.through(1000);
+        check(performer.request("tap_face"), "real performer refused the original tap submission path");
+
+        clock.through(1100);
+        engine.draw(1100);
+        near(engine.model.get("body"), .2f, "tap before the idle deadline");
+        near(engine.model.get("mouth"), .25f, "muted tap retains its authored lip curve");
+        near(engine.model.get("VISIBLE:coat"), .9f, "tap's exact part visibility");
+
+        wall[0] = LocalTime.of(23, 0);
+        clock.through(1110);
+        engine.draw(1200);
+        if (hasSleepingRow && !rejectSleepingRow) {
+            near(engine.model.get("VISIBLE:coat"), .4f, "available sleeping order replaces the tap pose");
+            check(clock.tasks.size() == 1, "genuine idle did not arm its own completion");
+        } else {
+            near(engine.model.get("body"), .3f, "unadmitted idle froze the already-running tap body");
+            near(engine.model.get("mouth"), .5f, "unadmitted idle froze the already-running tap lip");
+            near(engine.model.get("VISIBLE:coat"), .9f, "empty idle substituted a pose");
+            check(clock.tasks.isEmpty(), "empty idle manufactured a retry");
+            wall[0] = LocalTime.NOON;
+            clock.through(1200);
+            check(performer.request("tap_face"), "a new authentic tap could not enter after the empty idle");
+            check(clock.tasks.size() == 1, "the new tap did not arm its own completion");
+        }
+    }
+
     public static void main(String[] arguments) throws Exception {
+        timedIdle(false, false);
+        timedIdle(true, true);
+        timedIdle(true, false);
+        System.out.println("PASS: missing or refused idle preserves native body/lip; a real idle replaces them");
         overlappingWindows();
         originalSignedFades();
         originalTextRows("indented", false);

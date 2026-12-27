@@ -1,0 +1,328 @@
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+class HomeMenuAppIconTouchProbe {
+    static void check(boolean value, String message) { if (!value) throw new AssertionError(message); }
+    static class Context {
+        Resources getResources() { return new Resources(); }
+    }
+    static class Resources {
+        Resources getDisplayMetrics() { return this; }
+        float density = 1f;
+    }
+    static class ViewConfiguration {
+        static ViewConfiguration get(Context c) { return new ViewConfiguration(); }
+        int getScaledTouchSlop() { return 8; }
+    }
+    static class MotionEvent {
+        static final int ACTION_DOWN = 0, ACTION_UP = 1, ACTION_MOVE = 2, ACTION_CANCEL = 3;
+        static final int TOOL_TYPE_FINGER = 1;
+        final int action, count, tool;
+        final float x, y, velocity;
+        MotionEvent(int action, float x, float y, float v, int n, int tool) {
+            this.action = action; this.x = x; this.y = y; velocity = v; count = n; this.tool = tool;
+        }
+        int getAction() { return action; }
+        int getActionMasked() { return action; }
+        int getPointerCount() { return count; }
+        int getPointerId(int index) { return 3; }
+        int getToolType(int index) { return tool; }
+        float getX() { return x; }
+        float getY() { return y; }
+    }
+    static class VelocityTracker {
+        float velocity;
+        static VelocityTracker obtain() { return new VelocityTracker(); }
+        void addMovement(MotionEvent e) { velocity = e.velocity; }
+        void computeCurrentVelocity(int units) {}
+        float getYVelocity(int pointer) { return velocity; }
+        void recycle() {}
+    }
+    interface TouchController {
+        boolean onControllerInterceptTouchEvent(MotionEvent event);
+        boolean onControllerTouchEvent(MotionEvent event);
+    }
+
+@OWNERS@
+
+    static class View {
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View v);
+            void onViewDetachedFromWindow(View v);
+        }
+        boolean attached = true, shown = true, focused = true, enabled = true;
+        Object parent, tag;
+        final List<OnAttachStateChangeListener> listeners = new ArrayList<>();
+        Object getParent() { return parent; }
+        Object getTag() { return tag; }
+        boolean isShown() { return shown; }
+        boolean isEnabled() { return enabled; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return focused; }
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener l) { listeners.add(l); }
+        void removeOnAttachStateChangeListener(OnAttachStateChangeListener l) { listeners.remove(l); }
+        void attach(boolean a) {
+            attached = a;
+            for (OnAttachStateChangeListener l : new ArrayList<>(listeners)) {
+                if (a) l.onViewAttachedToWindow(this); else l.onViewDetachedFromWindow(this);
+            }
+        }
+    }
+    static class LauncherSettings {
+        static class Favorites {
+            static final int ITEM_TYPE_APPLICATION = 0, CONTAINER_DESKTOP = -100;
+        }
+    }
+    static class ShortcutInfo {
+        int itemType, cellX, cellY;
+        long container = LauncherSettings.Favorites.CONTAINER_DESKTOP, screenId = 8;
+        boolean disabled, promise;
+        boolean isDisabled() { return disabled; }
+        boolean isPromise() { return promise; }
+    }
+    static class ShortcutAndWidgetContainer {
+        boolean invertLayoutHorizontally() { return false; }
+    }
+    static class CellLayout extends View {
+        final ShortcutAndWidgetContainer rows = new ShortcutAndWidgetContainer();
+        View cell;
+        int cellColumn;
+        ShortcutAndWidgetContainer getShortcutsAndWidgets() { return rows; }
+        View getChildAt(int x, int y) { return x == cellColumn && y == 0 ? cell : null; }
+        int getCountX() { return 4; }
+        void pointToCellExact(int x, int y, int[] cell) { cell[0] = x < 32 ? 0 : 1; cell[1] = 0; }
+    }
+    static class Workspace {
+        CellLayout page;
+        long id = 8;
+        boolean transit, touching;
+        int getCurrentPage() { return 0; }
+        int getNextPage() { return transit ? 1 : 0; }
+        long getScreenIdForPageIndex(int index) { return id; }
+        CellLayout getScreenWithId(long key) { return key == id ? page : null; }
+        CellLayout getChildAt(int index) { return index == 0 ? page : null; }
+        long getIdForScreen(CellLayout target) { return target == page ? id : -1; }
+        boolean isTouchActive() { return touching; }
+    }
+    static class Launcher extends Context {
+        final Workspace workspace = new Workspace();
+        final List<HomeMenuGesture.Decision> shown = new ArrayList<>();
+        final HomeMenuTouch menu = new HomeMenuTouch(this, shown::add);
+        boolean ready = true, services, role;
+        Controller notes;
+        Launcher() {
+            workspace.page = new CellLayout();
+            workspace.page.parent = workspace;
+        }
+        Workspace getWorkspace() { return workspace; }
+        boolean canOpenHomeMenu() { return ready; }
+        boolean isOnCustomContent() { return services; }
+        boolean ownsCompanionDesktopCell(CellLayout page) { return role && page == workspace.page; }
+        HomeMenuTouch getHomeMenuTouch() { return menu; }
+        TouchController getNotesDrawerTouch() { return notes; }
+        void cancelNotesDrawerTouch() {}
+    }
+    static class TextPeer extends View {
+        int clicks, cancels;
+        boolean handles = true;
+        public boolean onTouchEvent(MotionEvent event) {
+            if (!handles) return false;
+            if (event.action == MotionEvent.ACTION_UP) clicks++;
+            if (event.action == MotionEvent.ACTION_CANCEL) cancels++;
+            return true;
+        }
+        boolean isPressed() { return false; }
+    }
+    static class BubbleTextView extends TextPeer {
+        final Launcher mLauncher;
+        final boolean mDeferShadowGenerationOnTouch = true, mDrawerDisplay = false;
+        final Outline mOutlineHelper = new Outline();
+        final Stylus mStylusEventHelper = new Stylus();
+        final LongPress mLongPressHelper = new LongPress();
+        final int mSlop = 8;
+        Object mPressedBackground;
+        BubbleTextView(Launcher home) { mLauncher = home; }
+@BUBBLE@
+    }
+    static class Outline { Object createMediumDropShadow(BubbleTextView v) { return null; } }
+    static class Stylus {
+        boolean onMotionEvent(MotionEvent e) { return false; }
+        boolean inStylusButtonPressed() { return false; }
+    }
+    static class LongPress {
+        void postCheckForLongPress() {}
+        void cancelLongPress() {}
+    }
+    static class Utilities { static boolean pointInView(View v, float x, float y, float slop) { return true; } }
+    static class Controller implements TouchController {
+        boolean active;
+        void cancelDiscoveryAnimation() {}
+        public boolean onControllerInterceptTouchEvent(MotionEvent e) { return active && e.action == MotionEvent.ACTION_MOVE; }
+        public boolean onControllerTouchEvent(MotionEvent e) { return true; }
+    }
+    static class WidgetsBottomSheet extends Controller {
+        static WidgetsBottomSheet getOpen(Launcher home) { return null; }
+    }
+    interface Complete { void onTouchComplete(); }
+    static class DragLayer {
+        final Launcher mLauncher;
+        final Controller mDragController = new Controller(), mAllAppsController = new Controller();
+        Controller mCurrentResizeFrame, mPinchListener;
+        TouchController mActiveController;
+        Complete mTouchCompleteListener;
+        DragLayer(Launcher l) { mLauncher = l; }
+        boolean handleTouchDown(MotionEvent e, boolean direct) { return false; }
+        void clearResizeFrame() {}
+@DRAG@
+    }
+    static class Stream {
+        final Launcher home = new Launcher();
+        final DragLayer layer = new DragLayer(home);
+        final BubbleTextView icon = new BubbleTextView(home);
+        final ShortcutInfo info = new ShortcutInfo();
+        final CellLayout page = home.workspace.page;
+        Stream() {
+            icon.parent = page.rows; icon.tag = info; page.cell = icon;
+        }
+        MotionEvent frame(int action, float x, float y, float velocity) {
+            return new MotionEvent(action, x, y, velocity, 1, MotionEvent.TOOL_TYPE_FINGER);
+        }
+        void down() { down(frame(MotionEvent.ACTION_DOWN, 16, 64, 0)); }
+        void down(MotionEvent event) {
+            check(!layer.onInterceptTouchEvent(event), "DOWN stole app tap");
+            icon.onTouchEvent(event);
+        }
+        boolean move(float x, float y, float v) {
+            boolean owned = layer.onInterceptTouchEvent(frame(MotionEvent.ACTION_MOVE, x, y, v));
+            if (owned && layer.mActiveController == home.menu)
+                icon.onTouchEvent(frame(MotionEvent.ACTION_CANCEL, x, y, v)); // ViewGroup handoff.
+            return owned;
+        }
+        void finish(int action, float x, float y) {
+            MotionEvent e = frame(action, x, y, 0);
+            if (layer.mActiveController == null) {
+                layer.onInterceptTouchEvent(e);
+                icon.onTouchEvent(e);
+            } else layer.mActiveController.onControllerTouchEvent(e);
+        }
+        void acquire() {
+            check(move(16, 31, -530) && layer.mActiveController == home.menu,
+                    "bound ordinary app icon did not lend its actual DOWN to the native menu controller");
+        }
+        void rejected(String reason) {
+            move(16, 31, -530);
+            check(layer.mActiveController != home.menu, reason);
+            check(home.shown.isEmpty(), "rejected source opened menu");
+        }
+    }
+    static void ordinary() {
+        Stream up = new Stream();
+        up.layer.mAllAppsController.active = true;
+        up.down();
+        check(!up.move(16, 52, -500), "early app stream was stolen by All Apps");
+        up.acquire();
+        up.finish(MotionEvent.ACTION_UP, 16, 23);
+        check(up.home.shown.equals(List.of(HomeMenuGesture.Decision.UP))
+                && up.icon.clicks == 0 && up.icon.cancels == 1 && up.icon.listeners.isEmpty(),
+                "UP did not open once or retained the native touch owner");
+        Stream down = new Stream();
+        down.page.cellColumn = down.info.cellX = 3; // Physical start is a high logical cell in RTL.
+        down.down();
+        check(down.move(16, 97, 530) && down.layer.mActiveController == down.home.menu, "down did not acquire");
+        down.finish(MotionEvent.ACTION_UP, 16, 108);
+        check(down.home.shown.equals(List.of(HomeMenuGesture.Decision.DOWN)) && down.icon.clicks == 0,
+                "DOWN did not open the menu once");
+        Stream tap = new Stream();
+        tap.down();
+        tap.finish(MotionEvent.ACTION_UP, 16, 64);
+        check(tap.icon.clicks == 1 && tap.home.shown.isEmpty() && tap.icon.listeners.isEmpty(),
+                "normal app tap or retirement changed");
+        Stream slow = new Stream();
+        slow.layer.mAllAppsController.active = true;
+        slow.down();
+        check(slow.move(16, 31, -220) && slow.layer.mActiveController == slow.layer.mAllAppsController,
+                "nonqualifying native drawer gesture was blocked");
+        Stream diagonal = new Stream();
+        diagonal.down();
+        diagonal.move(55, 29, -600);
+        check(diagonal.layer.mActiveController == null, "diagonal ordinary navigation was blocked");
+        Stream blank = new Stream();
+        MotionEvent start = blank.frame(MotionEvent.ACTION_DOWN, 42, 64, 0);
+        blank.layer.onInterceptTouchEvent(start);
+        blank.home.menu.backgroundDown(blank.page, start);
+        check(blank.move(42, 31, -530) && blank.layer.mActiveController == blank.home.menu,
+                "current blank-cell gesture was lost");
+    }
+    static void competingAndStale() {
+        Stream drag = new Stream();
+        drag.down();
+        drag.layer.mDragController.active = true;
+        check(drag.move(16, 31, -530) && drag.layer.mActiveController == drag.layer.mDragController,
+                "native drag lost its priority");
+        Stream notes = new Stream();
+        notes.down();
+        notes.home.notes = new Controller();
+        notes.home.notes.active = true;
+        check(notes.move(16, 31, -530) && notes.layer.mActiveController == notes.home.notes,
+                "Notes edge lost its priority");
+        Stream resize = new Stream();
+        resize.down();
+        resize.layer.mCurrentResizeFrame = new Controller();
+        resize.layer.mCurrentResizeFrame.active = true;
+        check(resize.move(16, 31, -530) && resize.layer.mActiveController == resize.layer.mCurrentResizeFrame,
+                "resize lost its priority");
+        for (int i = 0; i < 7; i++) {
+            Stream p = new Stream();
+            p.down();
+            p.acquire();
+            switch (i) {
+                case 0: p.icon.tag = new ShortcutInfo(); break;
+                case 1: p.icon.attach(false); p.icon.attach(true); break;
+                case 2: p.info.cellX++; break;
+                case 3: p.home.workspace.transit = true; break;
+                case 4: p.home.ready = false; break;
+                case 5: p.home.role = true; break;
+                case 6: p.home.workspace.page = new CellLayout(); break;
+            }
+            p.finish(MotionEvent.ACTION_UP, 16, 21);
+            check(p.home.shown.isEmpty(), "retired icon/page owner opened from a late release: " + i);
+        }
+        Stream cancel = new Stream();
+        cancel.down();
+        cancel.acquire();
+        cancel.finish(MotionEvent.ACTION_CANCEL, 16, 21);
+        check(cancel.home.shown.isEmpty(), "CANCEL opened a native menu");
+    }
+    static void wrongSources() {
+        for (int i = 0; i < 10; i++) {
+            Stream s = new Stream();
+            switch (i) {
+                case 0: s.home.role = true; break;
+                case 1: s.home.services = true; s.home.workspace.id = -1001; break;
+                case 2: s.info.container = -101; break; // dock or another non-workspace owner
+                case 3: s.icon.parent = new Object(); break; // drawer/folder
+                case 4: s.icon.tag = new Object(); break; // not an app entry
+                case 5: s.info.disabled = true; break;
+                case 6: s.info.promise = true; break;
+                case 7: s.info.screenId = 9; break;
+                case 8: s.icon.handles = false; break;
+                case 9: s.page.cell = new View(); break;
+            }
+            s.down();
+            s.rejected("an unavailable/non-Home source became eligible: " + i);
+        }
+        Stream multi = new Stream();
+        multi.down(new MotionEvent(MotionEvent.ACTION_DOWN, 16, 64, 0, 2, MotionEvent.TOOL_TYPE_FINGER));
+        multi.rejected("wrong pointer count captured");
+        Stream stylus = new Stream();
+        stylus.down(new MotionEvent(MotionEvent.ACTION_DOWN, 16, 64, 0, 1, 2));
+        stylus.rejected("stylus captured");
+    }
+    public static void main(String[] args) {
+        ordinary();
+        competingAndStale();
+        wrongSources();
+        System.out.println("Home app icon gestures PASS");
+    }
+}

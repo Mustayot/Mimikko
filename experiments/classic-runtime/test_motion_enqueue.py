@@ -42,6 +42,18 @@ class MotionEnqueueTest(unittest.TestCase):
         self.assertNotIn("this.bQB", creation)
         self.assertIn("this.bQB.s(this.bQK.getX(), this.bQK.getY());", view)
 
+    def test_original_resizes_without_replacing_its_physically_moving_model(self):
+        java = ROOT / "reference/source"
+        manager = (java / "com/mimikko/live2d/view/a.java").read_text()
+        resize = manager.split("void onSurfaceChanged(GL10 gl10, int i, int i2)", 1)[1].split("\n    }", 1)[0]
+        self.assertIn("this.bQv.setupView(i, i2);", resize)
+        self.assertNotIn("this.bQu", resize)
+        renderer = (java / "com/mimikko/live2d/view/b.java").read_text()
+        self.assertIn("aud Zm = this.bQB.Zm();", renderer)
+        self.assertIn("Zm.update();", renderer)
+        model = (java / "def/Live2dModel.java").read_text()
+        self.assertIn("this.bMK.a(this.bME);", model)
+
     def test_body_lip_and_restored_fades_only_sample_on_draw(self):
         source = HERE / "android/org/mimikko/launcher/companion/ClassicGles.java"
         java = source.read_text(encoding="utf-8")
@@ -52,7 +64,13 @@ class MotionEnqueueTest(unittest.TestCase):
         commands = java[begin:end].replace("@Override public", "public")
         begin_look = java.index("    @Override public void look(")
         end_look = java.index("    @Override public ClassicFrame draw(", begin_look)
-        look = java[begin_look:end_look]
+        physics_start = java.index("    private static final class HairFrame")
+        look = java[begin_look:physics_start]
+        physics_draw = next(line for line in java.splitlines() if "strand.a(model, poseMillis" in line)
+        physics_frame = java[physics_start:java.index(
+            "    @Override public ClassicSurface.Model.HairState sampleHair")].replace("ClassicSurface.Model", "Model")
+        physics_transfer = java[java.index("    @Override public ClassicSurface.Model.HairState sampleHair"):
+                                end_look].replace("ClassicSurface.Model", "Model")
         surface = (ROOT / "app/src/main/java/org/mimikko/launcher/companion/ClassicSurface.java").read_text()
         model = surface[surface.index("    interface Model {"):surface.index("    interface Factory ")]
         scene = surface[surface.index("    private final class Scene implements "):surface.rindex("\n}")]
@@ -66,7 +84,8 @@ class MotionEnqueueTest(unittest.TestCase):
             tmp = Path(out)
             paths = []
             for name in ("def/bvj", "def/bvk", "def/bvl", "def/bvo", "def/bvp",
-                         "jp/live2d/motion/a", "jp/live2d/motion/b", "jp/live2d/motion/d"):
+                         "jp/live2d/motion/a", "jp/live2d/motion/b", "jp/live2d/motion/d",
+                         "jp/live2d/physics/PhysicsHair"):
                 donor = (ROOT / "reference/source" / (name + ".java")).read_text(encoding="utf-8")
                 path = tmp / (name.split("/")[-1] + ".java")
                 source = repair(name, donor)
@@ -87,6 +106,9 @@ public final class bvi { public static void n(String format, Object... args) {} 
                 "Probe.java": (PROBE.replace("IMPORTS", "\n".join(imports)).replace("COMMANDS", commands)
                                .replace("EXACT_MODEL", model).replace("EXACT_SCENE", scene)
                                .replace("EXACT_LOOK", look)
+                               .replace("EXACT_PHYSICS_DRAW", physics_draw)
+                               .replace("EXACT_PHYSICS_FRAME", physics_frame)
+                               .replace("EXACT_PHYSICS_TRANSFER", physics_transfer)
                                .replace("EXACT_SURFACE_OMISSION", surface_omission)
                                .replace("EXACT_SURFACE_ORDER", surface_order)),
                 "ClassicGles.java": """package org.mimikko.launcher.companion;
@@ -102,6 +124,7 @@ class ClassicGles {
                 paths.append(path)
             paths.extend([
                 HERE / "android/jp/live2d/motion/ClassicMotionStart.java",
+                HERE / "android/jp/live2d/physics/ClassicHairState.java",
                 HERE / "android-visual/BodyBlendHost.java",
                 *[ROOT / "app/src/main/java/org/mimikko/launcher/companion" / (name + ".java")
                   for name in ("ClassicFrame", "ClassicHitAreas", "ClassicMotionState", "ClassicRenderLoop")],
@@ -130,6 +153,10 @@ public final class ALive2DModel {
     public static b aLj() { return new b(); }
     static float last() { return target.get(target.last); }
     public float get(String key) { return live.getOrDefault(key, 0f); }
+    public float mG(String key) { return get(key); }
+    public void c(String key, float value, float weight) {
+        live.put(key, get(key) * (1f - weight) + value * weight);
+    }
     public void d(String key, float value) { writes++; live.put(key, value); }
     public void aLe() { live.clear(); live.putAll(saved); }
     public void aLf() { saved.clear(); saved.putAll(live); }
@@ -153,6 +180,8 @@ import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import jp.live2d.ALive2DModel;
+import jp.live2d.physics.ClassicHairState;
+import jp.live2d.physics.PhysicsHair;
 
 public final class Probe {
     private final BodyChannel body = new BodyChannel();
@@ -597,6 +626,7 @@ public final class Probe {
         static final class HeldBuffer { HeldBuffer(GL10 gl) {} }
         boolean drawOrders;
         ClassicGaze.Drawn gazeHistory = new ClassicGaze.Drawn();
+        Model.HairHistory hairHistory = new Model.HairHistory();
         ClassicPositionInput position;
         final ClassicPack pack = new ClassicPack();
         final ClassicMotionState motion = new ClassicMotionState();
@@ -614,6 +644,8 @@ public final class Probe {
                 new ClassicPerformer.Presentation((owner, available) -> {});
         Probe engine;
         Scene latest;
+        boolean simulateHair;
+        float hairInput;
         boolean holdPresentation;
         boolean loseSwap;
         Runnable beforePose, beforeSwap;
@@ -625,11 +657,23 @@ public final class Probe {
         Clock orderClock;
         final SurfaceTexture surface = new SurfaceTexture();
         interface Factory { Model create(); }
+        EXACT_PHYSICS_FRAME
         final Factory factory = () -> {
             Probe renderer = new Probe();
             engine = renderer;
             return new Model() {
-                @Override public void load(GL10 gl, ClassicPack pack) {}
+                final List<PhysicsHair> hair = new java.util.ArrayList<>();
+                final ALive2DModel model = renderer.model;
+                long physicsStarted;
+                @Override public void load(GL10 gl, ClassicPack pack) {
+                    physicsStarted = SystemClock.time;
+                    if (!simulateHair) return;
+                    PhysicsHair strand = new PhysicsHair(.3f, .5f, .1f);
+                    strand.a(PhysicsHair.Src.SRC_TO_X, "angle_in", .1f, .7f);
+                    strand.a(PhysicsHair.Target.TARGET_FROM_ANGLE, "hair_angle", .02f, 1f);
+                    strand.a(PhysicsHair.Target.TARGET_FROM_ANGLE_V, "hair_velocity", .001f, 1f);
+                    hair.add(strand);
+                }
                 @Override public void idle() { renderer.idle(); }
                 @Override public void lip(String key, long at) { renderer.lip(key, at); }
                 @Override public void body(String key, int in, int out, long at) {
@@ -646,6 +690,7 @@ public final class Probe {
                 }
                 final ClassicGaze gaze = renderer.gaze;
                 EXACT_LOOK
+                EXACT_PHYSICS_TRANSFER
                 @Override public ClassicFrame draw(int w, int h) {
                     if (beforePose != null) {
                         Runnable transition = beforePose;
@@ -654,6 +699,11 @@ public final class Probe {
                     }
                     gaze.update(SystemClock.time);
                     renderer.draw(SystemClock.time);
+                    if (simulateHair) {
+                        model.d("angle_in", hairInput);
+                        long poseMillis = SystemClock.time;
+                        EXACT_PHYSICS_DRAW
+                    }
                     return new ClassicFrame(new ClassicHitAreas(Collections.emptyList()), new float[16], w, h);
                 }
                 @Override public void release() { renderer.idle(); }
@@ -1397,8 +1447,83 @@ public final class Probe {
         System.out.println("PASS: gaze continuity, velocity, failed and retired swaps, and fresh presentation");
     }
 
+    private static TextureRun displayedHair() {
+        TextureRun run = new TextureRun();
+        run.simulateHair = true;
+        run.open(1000, false);
+        run.flush();
+        run.hairInput = 1.25f;
+        for (long now = 1016; now <= 1192; now += 16) run.draw(now);
+        run.hairInput = 0f;
+        run.draw(1208);
+        check(Math.abs(run.engine.model.get("hair_angle")) > .01f
+                && Math.abs(run.engine.model.get("hair_velocity")) > .01f,
+                "staged physics had no live deformation or velocity");
+        return run;
+    }
+
+    private static void sameHair(TextureRun actual, TextureRun expected, String state) {
+        for (String channel : Arrays.asList("hair_angle", "hair_velocity")) {
+            float continued = expected.engine.model.get(channel);
+            float rebuilt = actual.engine.model.get(channel);
+            if (!state.equals("after resize")) {
+                System.out.println("PHYSICS " + state + " " + channel + " continued=" + continued
+                        + " rebuilt=" + rebuilt);
+            }
+            near(rebuilt, continued, state + ": role strand state snapped instead of continuing");
+        }
+    }
+
+    private static void hairSurvivesNativeSceneReplacement() {
+        TextureRun live = displayedHair(), replaced = displayedHair();
+        live.draw(1224);
+        replaced.open(1224, false, 140, 200);
+        replaced.flush();
+        sameHair(replaced, live, "same owner resize");
+        for (long time = 1240; time <= 1352; time += 16) {
+            live.draw(time);
+            replaced.draw(time);
+            sameHair(replaced, live, "after resize");
+        }
+
+        for (boolean swapFails : new boolean[]{true, false}) {
+            TextureRun control = displayedHair(), raced = displayedHair();
+            raced.hairInput = -1f;
+            raced.loseSwap = swapFails;
+            if (!swapFails) raced.beforeSwap = () -> raced.open(1240, false, 140, 200);
+            raced.draw(1224);
+            if (swapFails) {
+                check(raced.errors == 1, "failed swap did not retire the scene");
+                raced.open(1240, false, 140, 200);
+            }
+            raced.hairInput = 0f;
+            raced.flush();
+            control.draw(1240);
+            sameHair(raced, control, swapFails ? "failed swap" : "retired before swap");
+        }
+
+        TextureRun control = displayedHair(), masked = displayedHair();
+        masked.hairInput = -1f;
+        masked.open(1224, true, 140, 200);
+        masked.flush();
+        masked.hairInput = 0f;
+        masked.open(1240, false, 140, 200);
+        masked.flush();
+        control.draw(1240);
+        sameHair(masked, control, "masked swap");
+
+        TextureRun newOwner = displayedHair();
+        newOwner.target = new ClassicPerformer.Presentation((owner, available) -> {});
+        newOwner.hairHistory = new TextureRun.Model.HairHistory(); // Real lifecycle checked separately.
+        newOwner.open(1240, false);
+        newOwner.flush();
+        near(newOwner.engine.model.get("hair_angle"), 0f, "new presentation borrowed the previous deformation");
+        near(newOwner.engine.model.get("hair_velocity"), 0f, "new presentation borrowed the previous velocity");
+    }
+
     public static void main(String[] arguments) throws Exception {
         gazeSurvivesNativeSceneReplacement();
+        hairSurvivesNativeSceneReplacement();
         idleCannotEraseTheFirstTapFrame();
         onlyTheConsumedVisitOwnsTheNextIdle();
         undrawnVoiceAndLipCannotEnterTheNextOrder();

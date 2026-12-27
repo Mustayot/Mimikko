@@ -10,56 +10,112 @@ public final class WallpaperPageTurnProbe {
         WallpaperPageTurn turn = new WallpaperPageTurn(() -> revocations[0]++);
         Object first = new Object(), second = new Object(), other = new Object();
         check(!turn.take(first, first, false, true), "initial draw caused a change");
-        turn.expect(first, second);
+        turn.expect(first, second, false);
         check(!turn.take(second, second, false, true), "programmatic page change caused rotation");
         turn.begin(first);
         turn.beginRelease();
-        turn.expect(first, first);
+        turn.expect(first, first, false);
         turn.finishRelease();
         check(!turn.take(first, first, false, true), "uncommitted swipe advanced rotation");
         turn.begin(first);
         turn.beginRelease();
-        turn.expect(first, second);
+        turn.expect(first, second, false);
         turn.finishRelease();
         check(!turn.take(first, second, true, true), "rotated during the scroll");
         check(turn.take(second, second, false, true), "committed adjacent page not reported");
         check(!turn.take(second, second, false, true), "one swipe reported twice");
         turn.begin(first);
         turn.beginRelease();
-        turn.expect(first, second);
+        turn.expect(first, second, false);
         turn.finishRelease();
         check(!turn.take(other, other, false, true)
                 && !turn.take(second, second, false, true), "replaced page revived a ticket");
         turn.begin(first);
         turn.beginRelease();
-        turn.expect(first, second);
+        turn.expect(first, second, false);
         turn.finishRelease();
         check(!turn.take(second, second, false, false)
                 && !turn.take(second, second, false, true), "locked page retained a ticket");
         turn.begin(first);
         turn.cancel();
         turn.beginRelease();
-        turn.expect(first, second);
+        turn.expect(first, second, false);
         turn.finishRelease();
         check(!turn.take(second, second, false, true), "canceled touch advanced rotation");
         turn.begin(first);
         turn.beginRelease();
-        turn.expect(first, second);
+        turn.expect(first, second, false);
         turn.finishRelease();
         turn.cancel(); // Focus, owner, or competing surface invalidates the committed release.
         check(!turn.take(second, second, false, true), "retired focus revived a queued snap");
         turn.begin(first);
         turn.beginRelease();
-        turn.expect(first, second);
+        turn.expect(first, second, false);
         turn.finishRelease();
-        turn.expect(first, second);
+        turn.expect(first, second, false);
         check(!turn.take(second, second, false, true), "programmatic snap replaced a release");
         turn.begin(first);
         turn.beginRelease();
-        turn.expect(other, second);
+        turn.expect(other, second, false);
         turn.finishRelease();
         check(!turn.take(second, second, false, true), "changed origin produced a stale ticket");
         check(revocations[0] == 18, "touch-down/snap failed to retire competing rotation");
+        WallpaperPageTurn.Navigation keyboard = turn.beginNavigation(first, second);
+        check(keyboard != null, "explicit adjacent keyboard page unavailable");
+        turn.expect(first, second, false);
+        check(!turn.take(second, second, false, true), "nested native draw consumed unaccepted command");
+        turn.finishNavigation(keyboard, true);
+        check(turn.take(second, second, false, true), "accepted keyboard page didn't settle");
+
+        WallpaperPageTurn.Navigation handledElsewhere = turn.beginNavigation(first, second);
+        turn.finishNavigation(handledElsewhere, true);
+        check(!turn.take(second, second, false, true), "handler without a snap advanced the deck");
+
+        WallpaperPageTurn.Navigation rejected = turn.beginNavigation(first, second);
+        turn.expect(first, second, false);
+        turn.finishNavigation(rejected, false);
+        check(!turn.take(second, second, false, true), "unhandled native reply advanced the deck");
+
+        WallpaperPageTurn.Navigation foreignTarget = turn.beginNavigation(first, second);
+        turn.expect(first, second, false);
+        turn.expect(first, other, false);
+        turn.finishNavigation(foreignTarget, true);
+        check(!turn.take(other, other, false, true), "competing snap became the accepted page");
+
+        WallpaperPageTurn.Navigation immediate = turn.beginNavigation(first, second);
+        turn.expect(first, second, true);
+        turn.finishNavigation(immediate, true);
+        check(!turn.take(second, second, false, true), "immediate non-touch navigation advanced the deck");
+
+        WallpaperPageTurn.Navigation detach = turn.beginNavigation(first, second);
+        turn.expect(first, second, false);
+        turn.cancel();
+        WallpaperPageTurn.Navigation successor = turn.beginNavigation(other, second);
+        turn.expect(other, second, false);
+        turn.finishNavigation(detach, true);
+        check(!turn.take(second, second, false, true), "retired receipt published into a successor action");
+        turn.finishNavigation(successor, true);
+        check(turn.take(second, second, false, true), "successor lost its own action");
+
+        WallpaperPageTurn.Navigation nativeKeys = turn.beginNavigation(first, second, other);
+        turn.expect(first, other, false);
+        turn.expect(first, other, false); // A real focus command can also cause a duplicate native snap.
+        turn.finishNavigation(nativeKeys, other);
+        check(turn.take(other, other, false, true) && !turn.take(other, other, false, true),
+                "accepted alternate neighbor was missing or queued twice");
+
+        WallpaperPageTurn.Navigation mismatched = turn.beginNavigation(first, second, other);
+        turn.expect(first, other, false);
+        turn.finishNavigation(mismatched, second);
+        check(!turn.take(other, other, false, true),
+                "focused key could redeem a different settled target from the matched snap");
+
+        turn.begin(first);
+        check(turn.beginNavigation(first, second) == null, "keyboard stole the current finger stream");
+        turn.beginRelease();
+        turn.expect(first, second, true);
+        turn.finishRelease();
+        check(turn.take(second, second, false, true), "existing finger release changed");
         System.out.println("committed native snap, focus revocation and exact stable page guards passed");
     }
 }

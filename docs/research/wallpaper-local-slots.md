@@ -262,15 +262,16 @@ An empty deck never selects another source.
 
 [provisional] In **Wallpaper Settings → Rotating**, separately enable **Rotate
 wallpaper on Home page changes** and save the desired numbered slots. The
-switch applies only to a genuine one-finger Home release that makes Launcher3
+finger route applies only to a genuine one-finger Home release that makes Launcher3
 snap to a different attached page. The same exact page must finish settling.
 Opening Home, a canceled or same-page swipe, restoral, a programmatic page
 change, a replaced page, an ineligible window, and repeating the draw do not
 advance the deck. A new Workspace touch retires queued rotation from the
 previous page before movement or another snap. Both a tap and a native thumb
 drag update the saved opt-in; the switch displays only the confirmed choice
-until the write succeeds. This restores the foreground finger route; keyboard, accessibility and
-programmatic parity with the official notify path are not claimed.
+until the write succeeds. This is the maintained foreground finger route.
+The explicit non-touch routes below share its same destination and store;
+automatic or programmatic page movement stays outside the maintained opt-in.
 
 The existing six-slot order, private copies and system HOME-only write remain.
 Each accepted turn tries the next readable saved image, once, using the same
@@ -290,6 +291,59 @@ Focused host tests exercise the real slot owner with a simulated Android
 acknowledgement and the real turn owner against lifecycle and lock doubles.
 They check the production Workspace hook but are not Android dispatch, image
 rendering or paired official 2.7.6 evidence. These remain NOT_RUN.
+
+### Rotate after a deliberate non-touch Home page change
+
+[Verified, L3 static] [PagedView.dispatchUnhandledMove](../../reference/source/com/android/launcher3/PagedView.java#L832-L855)
+maps physical left/right (including RTL) to an animated snap.
+[The forward/back accessibility actions](../../reference/source/com/android/launcher3/PagedView.java#L1699-L1715)
+use that same native path. In spite of the log text “preFlingSnapPage”,
+[the common method](../../reference/source/com/android/launcher3/PagedView.java#L1480-L1509)
+passes the earlier pending page to [MimikkoWorkspace.at](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/workspace/MimikkoWorkspace.java#L153-L160)
+for any non-immediate snap. A changed destination can notify the same
+rotating wallpaper controller, not a second picker or setting. The installed
+donor [hotseat listener](../../reference/source/com/android/launcher3/s.java)
+and [workspace icon listener](../../reference/source/com/android/launcher3/u.java)
+also route actual directional keys through [FocusHelper p](../../reference/source/com/android/launcher3/p.java).
+The hotseat path can snap directly; a focus request to an occupied page reaches
+the [pager's child-focus snap](../../reference/source/com/android/launcher3/PagedView.java#L1380-L1386)
+inside the explicit key dispatch.
+
+[Provisional] When M234 already has the rotating opt-in, the Workspace’s
+native page-boundary keyboard moves and explicit accessibility page scrolls
+now count on both sides of the current page. Directional or Page Up/Down
+key-down from a live focused hotseat or workspace shortcut is also eligible
+when the actual native focus handler turns to one of the prior attached neighbors.
+FocusHelper still decides navigation, focus, orientation and sound; bare
+focus callbacks and the fullscreen and folder listeners do not gain authority.
+The native handlers still decide
+whether to move and which direction to use. The exact attached starting page
+and adjacent target must own the synchronous command and its non-immediate
+snap; only that destination may consume the single receipt after settlement.
+An unhandled action, focus-only movement, edge, active finger, modal or
+retired window, replacement page, or unrelated programmatic snap does not
+advance the deck. The ordinary finger route, 500 ms admission window, current
+HOME-only write, saved slots, mode and write acknowledgement are unchanged.
+No private image is opened except through the existing, separately opted-in
+local slot owner. The switch description now names both supported ways to turn the page.
+
+[Host evidence] On the pinned native source, a genuine D-pad action settled
+the next page without delivering a candidate rotation before the change.
+[The applied-native probe](../../tests/analysis/run-wallpaper-native-navigation-probe.py)
+runs the actual Workspace/PagedView callback chain, LTR/RTL and both
+accessibility directions, repeat draw, replacement/covered owners, immediate
+snap and unrelated input with synthetic views and a recording deck callback.
+[The focused-key probe](../../tests/analysis/run-wallpaper-focused-key-probe.py)
+likewise runs the actual installed key listeners, FocusHelper, FocusLogic and
+native pager focus callback: both hotseat directions and both occupied
+workspace directions settled on the earlier candidate without a deck turn.
+The corrected probe covers the native focus path, RTL, duplicate native
+snaps, no-op, locked or covered Home, exact replacements during and after
+the key, canceled/late input, and direct programmatic focus.
+Run both with the applied `app/.launcher3/src/com/android/launcher3` directory.
+The existing private cursor/lifecycle tests use disposable state and fake
+Android write receipts. The first-run and two-app folder emulator fixtures
+do not enable M234; installed Android and paired 2.7.6 are **NOT_RUN**.
 
 ## Evidence
 

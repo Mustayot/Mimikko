@@ -1,5 +1,4 @@
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 
 final class OverviewInputOwnerProbe {
     static final class HapticFeedbackConstants {
@@ -46,6 +45,8 @@ final class OverviewInputOwnerProbe {
     static class View {
         View parent;
         boolean attached = true, shown = true;
+        int left = 30;
+        float x;
         Object tag;
         Object getWindowToken() { return attached ? this : null; }
         boolean isAttachedToWindow() { return attached; }
@@ -53,7 +54,12 @@ final class OverviewInputOwnerProbe {
         View getParent() { return parent; }
         Object getTag() { return tag; }
         Animation animate() { return new Animation(); }
-        int getLeft() { return 30; }
+        int getLeft() { return left; }
+        int getMeasuredWidth() { return 400; }
+        float getTranslationX() { return x; }
+        protected void getFreeScrollPageRange(int[] range) {}
+        public void onEndReordering() {}
+        $RANGE
     }
     static class CellLayout extends View {
         final long id;
@@ -86,19 +92,31 @@ final class OverviewInputOwnerProbe {
         enum State { NORMAL, OVERVIEW }
         static final int TOUCH_STATE_REST = 0;
         final List<CellLayout> views = new ArrayList<>();
+        final ArrayList<Long> mScreenOrder = new ArrayList<>();
+        final Launcher mLauncher;
         final int[] mTempVisiblePagesRange = new int[2];
         int mTouchState, index = 1, next = 1, snap = -1, haptics, items, nativeStarts;
         int mDragViewBaselineLeft;
         boolean ordering, moving, switching, mReorderingStarted;
         View mDragView;
         State state = State.NORMAL;
-        Workspace() {
-            for (long id : new long[] {-301, 0, 8, 24, -202}) {
+        Workspace(Launcher launcher) {
+            mLauncher = launcher;
+            bind(-301, 0, 8, 24, -202);
+        }
+        void bind(long... screenIds) {
+            for (CellLayout view : views) view.parent = null;
+            views.clear();
+            mScreenOrder.clear();
+            for (long id : screenIds) {
                 CellLayout page = new CellLayout(id);
                 page.parent = this;
+                page.left = views.size() * 400;
                 views.add(page);
+                mScreenOrder.add(id);
             }
         }
+        int numCustomPages() { return !views.isEmpty() && views.get(0).id == -301 ? 1 : 0; }
         State getState() { return state; }
         boolean isInOverviewMode() { return state == State.OVERVIEW; }
         boolean isSwitchingState() { return switching; }
@@ -114,11 +132,16 @@ final class OverviewInputOwnerProbe {
             for (CellLayout view : views) if (view.id == id) return view;
             return null;
         }
-        long getScreenIdForPageIndex(int i) { return getChildAt(i) == null ? -1 : getChildAt(i).id; }
+        long getScreenIdForPageIndex(int i) {
+            return i >= 0 && i < mScreenOrder.size() ? mScreenOrder.get(i) : -1;
+        }
+        long getIdForScreen(CellLayout page) { return views.contains(page) ? page.id : -1; }
+        View getPageAt(int i) { return getChildAt(i); }
+        int getChildCount() { return views.size(); }
+        void enableLayoutTransitions() {}
         void snapToPageFromOverView(int page) { snap = page; }
         void performHapticFeedback(int code, int flags) { haptics++; }
         void startDrag(CellLayout.CellInfo item, DragOptions options) { items++; }
-        void getReorderingPageRange(int[] range) { range[0] = 2; range[1] = 3; }
         int getPageCount() { return views.size(); }
         int getPageNearestToCenterOfScreen() { return index; }
         void snapToPage(int page) {}
@@ -126,10 +149,24 @@ final class OverviewInputOwnerProbe {
         void disableFreeScroll() {}
         void onStartReordering() { nativeStarts++; ordering = true; }
         $REORDER
+        $WORKSPACE
+        int allowedHover() {
+            int target = getNearestHoverOverPageIndex();
+            if (target <= 0 || target == indexOfChild(mDragView)) return -1;
+            $READ_RANGE
+            return target >= mTempVisiblePagesRange[0] && target <= mTempVisiblePagesRange[1] ? target : -1;
+        }
     }
     static final class Launcher {
         enum State { WORKSPACE, APPS }
-        final Workspace mWorkspace = new Workspace();
+        final Workspace mWorkspace = new Workspace(this);
+        CompanionPageTopology.Snapshot mBoundCompanionTopology;
+        CompanionPageTopology.Snapshot stored;
+        final List<Long> ordinaryWrites = new ArrayList<>();
+        int orderWrites;
+        boolean isWorkspaceLoading() { return false; }
+        void finishOverviewPageDrop() {}
+        void cancelOverviewPageDrop() {}
         final Hotseat mHotseat = new Hotseat();
         final DragController mDragController = new DragController();
         final Accessibility mAccessibilityDelegate = new Accessibility();
@@ -161,7 +198,21 @@ final class OverviewInputOwnerProbe {
     static final class EventLog {
         int seen;
         void logActionOnContainer(Object... detail) { seen++; }
+        void logOverviewReorder() {}
     }
+    static final class HomePages { static final long COMPANION = 0; }
+    static final class LauncherModel {
+        static void updateWorkspaceScreenOrder(Launcher owner, List<Long> screens) {
+            owner.orderWrites++;
+            if (owner.mBoundCompanionTopology == null) {
+                owner.ordinaryWrites.addAll(screens);
+                return;
+            }
+            owner.stored = CompanionPageTopology.ordinaryOrder(owner.mBoundCompanionTopology,
+                    screens, Collections.emptyList());
+        }
+    }
+    $TOPOLOGY
 
     static void check(boolean yes, String why) { if (!yes) throw new AssertionError(why); }
 
@@ -265,13 +316,88 @@ final class OverviewInputOwnerProbe {
         check(l.exits == 0 && w.snap == -1, "native reorder lost its background");
     }
 
+    static Launcher typed(boolean present, List<Long> durable, long... visible) {
+        Launcher l = new Launcher();
+        l.mBoundCompanionTopology = CompanionPageTopology.Snapshot.fromRecord(5, present, 0, 8, durable);
+        check(l.mBoundCompanionTopology != null, "valid topology test setup");
+        l.mWorkspace.bind(visible);
+        l.mWorkspace.state = Workspace.State.OVERVIEW;
+        return l;
+    }
+
+    static void reorderWhenParked(boolean rtl) {
+        Launcher l = typed(false, List.of(0L, 8L, 24L, 1000L), -301, 0, 8, 24, -202);
+        Workspace w = l.mWorkspace;
+        check(l.onLongClick(w.getChildAt(2)) && w.nativeStarts == 1,
+                "with the companion parked an ordinary two-page Overview cannot start reorder");
+        check(w.canMoveOverviewPage(2, 3) && w.canMoveOverviewPage(3, 2), "parked accessibility targets");
+        check(!w.canMoveOverviewPage(2, 1) && !w.canMoveOverviewPage(3, 4),
+                "structural first/add tile exposed as an ordinary move");
+        if (rtl) {
+            for (int i = 0; i < w.views.size(); i++) w.views.get(i).left = (4 - i) * 400;
+        }
+        w.mDragView.x = rtl ? -400 : 400;
+        int target = w.allowedHover();
+        check(target == 3, "nearest ordinary page should accept the live drag");
+        // Advance the native reordering view order, then execute its real final writer callback.
+        Collections.swap(w.views, 2, target);
+        w.onEndReordering();
+        check(l.orderWrites == 1 && l.stored != null
+                && l.stored.durableOrder.equals(List.of(0L, 24L, 8L, 1000L))
+                && !l.stored.present && l.stored.defaultHome == 0 && l.stored.reveal == 8
+                && l.stored.revision == 6, "ordinary writer projection lost a parked owner or order");
+    }
+
+    static void roleBoundaries() {
+        Launcher trailing = typed(true, List.of(0L, 8L, 24L, 1000L),
+                -301, 0, 8, 24, 1000, -202, -201);
+        Workspace w = trailing.mWorkspace;
+        check(trailing.onLongClick(w.getChildAt(2)), "trailing companion blocks valid ordinary reorder");
+        w.mDragView.x = 2000;
+        check(w.allowedHover() == -1, "a role or temporary page captured hover");
+        w.mDragView.x = 400;
+        check(w.allowedHover() == 3, "a valid ordinary hover was rejected below a trailing role");
+        check(!w.canMoveOverviewPage(3, 4) && !w.canMoveOverviewPage(4, 3), "accessibility moved role");
+        Collections.swap(w.views, 2, 3);
+        w.onEndReordering();
+        check(trailing.stored != null && trailing.stored.present && trailing.stored.durableOrder
+                .equals(List.of(0L, 24L, 8L, 1000L)), "trailing role lost its position");
+        Launcher leading = typed(true, List.of(1000L, 0L, 8L, 24L),
+                -301, 1000, 0, 8, 24, -202);
+        rejectedHold(leading, leading.mWorkspace.getChildAt(1), "leading role cannot reorder");
+        check(leading.onLongClick(leading.mWorkspace.getChildAt(3)), "leading role regressed ordinary reorder");
+
+        List<Long> order = List.of(0L, 8L, 24L, 1000L, 30L, 32L);
+        for (int index : new int[]{2, 6}) {
+            Launcher interior = typed(true, order, -301, 0, 8, 24, 1000, 30, 32, -202);
+            w = interior.mWorkspace;
+            check(interior.onLongClick(w.getChildAt(index)), "ordinary side of interior role not movable");
+            w.mDragView.x = index == 2 ? 2000 : -2000;
+            check(w.allowedHover() == -1, "hover crossed the fixed role");
+            w.mDragView.x = index == 2 ? 400 : -400;
+            check(w.allowedHover() == (index == 2 ? 3 : 5), "local side of fixed role was lost");
+            check(!w.canMoveOverviewPage(3, 4) && !w.canMoveOverviewPage(5, 4),
+                    "accessibility crossed the fixed role");
+        }
+        Launcher single = typed(false, List.of(0L, 8L, 1000L), -301, 0, 8, -202);
+        check(single.onLongClick(single.mWorkspace.getChildAt(2)),
+                "single ordinary page lost its native hold and removal affordance");
+        Launcher unclaimed = new Launcher();
+        unclaimed.mWorkspace.bind(-301, 0, 8, 1000, -202);
+        unclaimed.mWorkspace.state = Workspace.State.OVERVIEW;
+        check(unclaimed.onLongClick(unclaimed.mWorkspace.getChildAt(3)),
+                "ordinary ID 1000 was never claimed by a role");
+    }
+
     public static void main(String[] args) {
-        for (String mode : args.length == 0 ? new String[]{"entry", "reorder", "tap", "accepted"} : args) {
+        for (String mode : args.length == 0 ? new String[]{"entry", "reorder", "tap", "accepted", "parked", "role-boundaries"} : args) {
             switch (mode) {
                 case "entry": invalidHolds(); break;
                 case "reorder": invalidReorder(); break;
                 case "tap": invalidTaps(); break;
                 case "accepted": accepted(); break;
+                case "parked": reorderWhenParked(false); reorderWhenParked(true); break;
+                case "role-boundaries": roleBoundaries(); break;
                 default: throw new AssertionError(mode);
             }
             System.out.println("Native Overview input: " + mode + " PASS");

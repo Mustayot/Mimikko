@@ -570,6 +570,12 @@ Android and paired official 2.7.6 remain **NOT_RUN**.
 
 [unverified] Android and paired official 2.7.6 NOT_RUN. Compare the strict boundaries, sub-slop direct touches, companion/blank cells, open floating surfaces, drag, Notes edge/peek, rotation, RTL, interrupted gestures and the transition frames on matched isolated profiles. Exact L1 defaults UNKNOWN. Classic replay M46 covers icon entry, Back, second launch and cold reopen; it does not send a two-finger Home gesture.
 
+### Reorder ordinary Home pages with the companion parked or trailing
+
+**PROVISIONAL #12/#33.** The archived [Workspace.a/b reorder range](../../reference/source/com/android/launcher3/Workspace.java#L1538-L1548) accommodates special leading pages; ordinary Overview holds use the [launcher reorder dispatch](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher.java#L513-L527) and publish the existing page order on completion. In the current dual topology, the exact held ordinary screen owns a contiguous range on its side of any reserved page. A parked companion is not a prerequisite, and a trailing companion does not disable ordinary editing. Both pointer hover and an accessible adjacent move refuse the companion, structural Home, Services, Add and temporary pages as destinations. The final hover callback rechecks its range before moving a page. The native single ordinary-page hold remains available to the existing removal owner.
+
+The [native host check](../../tests/analysis/run-overview-input-owner-probe.py) reproduced two failed long-press starts before this fix and covers ordinary reorder on both physical directions, a bound role in three positions, parked and legacy layouts, the actual final writer callback, and its existing typed order projection. No screen is removed, selected, created, or written through a new path. The [queued hover check](../../tests/analysis/run-overview-reorder-probe.py) rejects a target retired while waiting. Android long-press/drag, TalkBack, a real disk reopen and paired official 2.7.6 remain **NOT_RUN**.
+
 ### Separate bottom panel
 
 [verified] P6.panel is a different surface. The bottom pager is centered at the bottom, 200 dp high with bottom inset margin; translation resource 24 dp. Child entrance uses 150 ms with index × 30 ms delay; exit uses 60 ms with (count − index) × 15 ms delay. The presenter configures three columns and six items per page. [unverified] Exact opening gesture and visible ordering remain to be captured; neither vertical direction above proves entry to this panel.

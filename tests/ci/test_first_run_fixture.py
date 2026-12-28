@@ -3,13 +3,16 @@
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "verification"))
 import first_run_fixture as f
+import companion_fixture as companion
 
 
 ORDER = (f.WELCOME, f.AGREEMENT, f.CAREER, f.DATE, f.NAME, f.HOME_CHOICE, f.CONFIRM, f.UNAVAILABLE)
@@ -71,7 +74,7 @@ class Fixture:
     def pause(self):
         pass
 
-    def ui(self):
+    def ui(self, *, watch_null_root=False, recovery_read=False):
         root = ET.Element("hierarchy")
         self.targets = {}
 
@@ -492,6 +495,149 @@ class FirstRunFixtureTest(unittest.TestCase):
                     f.FirstRun(device).native_tap(lambda root: f.action(root, "my_assistant_settings"),
                                                   f.ASSISTANT_ACTIVITY)
                 self.assertEqual([], device.actions)
+
+    def test_initial_name_transition_reacquires_only_one_qualified_null_root(self):
+        marker = b"ERROR: null root node returned by UiTestAutomationBridge."
+        for mode, ready, expected_reads, taps in (
+            ("normal", True, 0, 5),
+            ("normal-without-focus-proof", True, 0, 5),
+            ("before-next", True, 1, 5),
+            ("before-next-covered", False, 0, 4),
+            ("after-next", True, 1, 5),
+            ("wrong-owner", False, 0, 5),
+            ("covered", False, 0, 5),
+            ("different-task", False, 0, 5),
+            ("changed-window", False, 0, 5),
+            ("changed-token", False, 0, 5),
+            ("changed-record", False, 0, 5),
+            ("changed-after", False, 1, 5),
+            ("foreign-dom", False, 1, 5),
+            ("old-page", False, 1, 5),
+            ("nonzero", False, 0, 5),
+            ("idle", False, 0, 5),
+            ("unknown-warning", False, 0, 5),
+            ("dirty", False, 0, 5),
+            ("interrupted", False, 1, 5),
+            ("second-null", False, 1, 5),
+            ("another-null-after-recovery", False, 1, 5),
+        ):
+            with self.subTest(mode=mode):
+                scene = Fixture()
+                device = companion.FixtureAVD("emulator-5554")
+                state = {"failed": False, "recovery": 0, "failed_path": None,
+                         "paths": [], "cleaned": [], "launches": 0, "inputs": 0,
+                         "date_seen": 0, "name_seen": 0}
+                payloads = {}
+
+                def executed(args, **kwargs):
+                    self.assertEqual(["adb", "-s", "emulator-5554"], args[:3])
+                    tail = args[3:]
+                    verb = tuple(tail[1:3])
+                    out = err = b""
+                    if tail[:4] == ["shell", "am", "start", "-W"]:
+                        state["launches"] += 1
+                        scene.act(f.PACKAGE, ["icon"])
+                        out = b"Status: ok"
+                    elif tail[:3] == ["shell", "input", "tap"]:
+                        state["inputs"] += 1
+                        self.assertFalse(state["failed"] and not mode.startswith("before-next"))
+                        scene.shell(*tail[1:])
+                    elif tail[:3] == ["shell", "uiautomator", "dump"]:
+                        remote = tail[-1]
+                        self.assertNotIn(remote, state["paths"])
+                        state["paths"].append(remote)
+                        if scene.page == f.DATE:
+                            state["date_seen"] += 1
+                        elif scene.page == f.NAME:
+                            state["name_seen"] += 1
+                        target = ((scene.page == f.NAME and state["name_seen"] == 1 and not mode.startswith("before-next"))
+                                  or (scene.page == f.DATE and state["date_seen"] == 2 and mode.startswith("before-next")))
+                        if not mode.startswith("normal") and not state["failed"] and target:
+                            state["failed"] = True
+                            state["failed_path"] = remote
+                            if mode == "nonzero":
+                                raise subprocess.CalledProcessError(1, args, stderr=marker)
+                            err = {
+                                "idle": b"ERROR: could not get idle state.",
+                                "unknown-warning": b"unrecognized " + marker,
+                            }.get(mode, marker)
+                            if mode == "unknown-warning":
+                                # Unknown output remains an ordinary missing-XML failure.
+                                return subprocess.CompletedProcess(args, 0, out, err)
+                        elif (state["failed"] and state["recovery"] == 0):
+                            # An actual extra snapshot of the same substage, not an input resend.
+                            state["recovery"] += 1
+                            if mode == "interrupted":
+                                raise subprocess.TimeoutExpired(args, 60)
+                            if mode == "second-null":
+                                err = marker
+                            elif mode == "another-null-after-recovery":
+                                pass
+                        elif mode == "another-null-after-recovery" and scene.page == f.NAME:
+                            err = marker
+
+                        if not err:
+                            xml = scene.ui()
+                            package = ("other.application" if mode == "foreign-dom" and state["failed"]
+                                       else f.PACKAGE)
+                            if mode == "old-page" and state["failed"]:
+                                xml[0].set("text", f.DATE)
+                            wrapper = ET.Element("hierarchy", rotation="0")
+                            ET.SubElement(wrapper, "node", package=package).extend(xml)
+                            payloads[remote] = ET.tostring(wrapper)
+                    elif tail[:2] == ["exec-out", "cat"]:
+                        if tail[-1] not in payloads:
+                            raise subprocess.CalledProcessError(1, args, stderr=b"private shell output")
+                        out = payloads[tail[-1]]
+                    elif tail[:3] == ["shell", "rm", "-f"]:
+                        state["cleaned"].append(tail[-1])
+                        if mode == "dirty" and tail[-1] == state["failed_path"]:
+                            raise subprocess.CalledProcessError(1, args, stderr=b"private cleanup output")
+                    elif verb in (("dumpsys", "-t"), ("dumpsys", "activity")):
+                        text = scene.shell(*tail[1:])
+                        if verb == ("dumpsys", "-t"):
+                            if mode == "normal-without-focus-proof":
+                                text = "DUMP TIMEOUT"
+                            elif mode == "wrong-owner" or (
+                                    mode in ("covered", "before-next-covered") and state["failed"]):
+                                text = text.replace(f.PACKAGE, "other.application", 1)
+                            elif (mode == "changed-window" and state["failed"]) or (
+                                    mode == "changed-after" and state["recovery"] > 0):
+                                text = text.replace("Window{aaa1", "Window{bbb1")
+                            elif mode == "changed-token" and state["failed"]:
+                                text = text.replace("AppWindowToken{aaa1", "AppWindowToken{bbb1")
+                        elif state["failed"]:
+                            if mode == "different-task":
+                                text = text.replace(" t9", " t10")
+                            elif mode == "changed-record":
+                                text = text.replace("ActivityRecord{aaa1", "ActivityRecord{bbb1")
+                        out = text.encode()
+                    else:
+                        self.fail("Unexpected launch/observation command")
+                    return subprocess.CompletedProcess(args, 0, out, err)
+
+                journey = f.FirstRun(device)
+                with patch.object(subprocess, "run", side_effect=executed), patch.object(
+                    device, "pause"
+                ), redirect_stdout(StringIO()) as trace:
+                    if ready:
+                        try:
+                            journey.open_name(cold=False)
+                        except f.FixtureObservationBlocked as error:
+                            self.fail(f"Qualified APK observation did not recover: {error}")
+                        self.assertEqual(f.NAME, scene.page)
+                    else:
+                        with self.assertRaises(f.FixtureObservationBlocked) as failure:
+                            journey.open_name(cold=False)
+                        self.assertNotIn("private", str(failure.exception))
+                self.assertEqual(1, state["launches"])
+                self.assertEqual(taps, state["inputs"])
+                self.assertEqual(state["paths"], state["cleaned"])
+                self.assertEqual(expected_reads, state["recovery"])
+                self.assertEqual(
+                    1 if mode in ("before-next", "after-next", "another-null-after-recovery") else 0,
+                    trace.getvalue().count("one guarded Name-transition read recovered"))
+                self.assertNotIn("UiTestAutomationBridge", trace.getvalue())
 
     def test_evidence_failures_are_bounded_and_not_functional_failures(self):
         device = Fixture("invalid-home")

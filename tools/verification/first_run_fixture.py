@@ -8,8 +8,8 @@ import sys
 from xml.etree import ElementTree as ET
 
 from companion_fixture import (
-    Evidence, FixtureAssertion, FixtureBoundaryError, FixtureEvidenceError,
-    FixtureObservationBlocked, Journey, PACKAGE,
+    ADB_ERRORS, CleanNullRoot, Evidence, FixtureAssertion, FixtureBoundaryError,
+    FixtureEvidenceError, FixtureObservationBlocked, Journey, PACKAGE,
     bounds, clickable, owned, require,
     require_state, resource, verified_device,
 )
@@ -169,11 +169,11 @@ class FirstRun:
         self.ui = Journey(device)
         self.stage = "initial-icon"
 
-    def wait_title(self, title):
-        return self.ui.wait_for(lambda root: appears(root, title))
+    def wait_title(self, title, *, read=None):
+        return self.ui.wait_for(lambda root: appears(root, title), read=read)
 
-    def next(self):
-        self.ui.tap(self.ui.wait_for(lambda root: control(root, "Next")))
+    def next(self, *, read=None):
+        self.ui.tap(self.ui.wait_for(lambda root: control(root, "Next"), read=read))
         # The incoming page is visible before its 800 ms transition releases input.
         self.device.pause()
         self.device.pause()
@@ -187,6 +187,43 @@ class FirstRun:
             candidate = control(root, label, "RadioButton")
             return candidate if candidate is not None and candidate.get("checked") == "true" else None
         self.ui.wait_for(checked)
+
+    def guide_owner(self):
+        try:
+            owner = focused_window(self.device)
+            if owner[0] == HOME_ACTIVITY and owner[:3] == activity_owner(self.device):
+                return owner
+        except ADB_ERRORS + (FixtureObservationBlocked,):
+            pass
+        return None
+
+    def name_observer(self):
+        # One shared allowance for the initial Date-to-Name transition (the
+        # failed output did not distinguish before and after its single Next).
+        spent = False
+
+        def observe(title, control_on_page):
+            nonlocal spent
+            owner = None if spent else self.guide_owner()
+            if owner is None:
+                return self.device.ui()
+            try:
+                return self.device.ui(watch_null_root=True)
+            except CleanNullRoot:
+                if self.guide_owner() != owner:
+                    raise
+                spent = True
+                root = self.device.ui(recovery_read=True)
+                if self.guide_owner() != owner or appears(root, title) is None:
+                    raise FixtureObservationBlocked("target-foreground")
+                node = control_on_page(root)
+                if node is None:
+                    raise FixtureObservationBlocked("target-foreground")
+                bounds(node)
+                print("Candidate first-run observation: one guarded Name-transition read recovered", flush=True)
+                return root
+
+        return observe
 
     def open_name(self, cold):
         entry = self.stage
@@ -203,10 +240,17 @@ class FirstRun:
         self.stage = entry + "-birthday"
         self.next()
         self.wait_title(DATE)
+        name_editor = lambda root: editor(root, INITIAL)
+        before_next = after_next = None
+        if not cold:
+            observe_name = self.name_observer()
+            before_next = lambda: observe_name(DATE, lambda root: control(root, "Next"))
+            after_next = lambda: observe_name(NAME, name_editor)
+        self.stage = entry + "-name-next"
+        self.next(read=before_next)
         self.stage = entry + "-name"
-        self.next()
-        self.wait_title(NAME)
-        self.ui.wait_for(lambda root: editor(root, INITIAL))
+        self.wait_title(NAME, read=after_next)
+        self.ui.wait_for(name_editor, read=after_next)
         self.stage = entry
 
     def replace_name(self, prior, value):

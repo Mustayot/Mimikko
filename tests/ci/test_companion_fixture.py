@@ -329,8 +329,8 @@ class FixtureControls(unittest.TestCase):
                      mock.patch.object(dev, "run", side_effect=OSError), \
                      mock.patch.object(dev, "shell", side_effect=None if cleanup else OSError) as clean:
                     with self.assertRaises(fixture.FixtureEvidenceError) as err:
-                        dev.ui(confirming_teal=True)
-                    self.assertEqual(isinstance(err.exception, fixture.TealNullRoot), recoverable)
+                        dev.ui(watch_null_root=True)
+                    self.assertEqual(isinstance(err.exception, fixture.CleanNullRoot), recoverable)
                     clean.assert_called_once()
 
     def test_normal_fresh_xml_keeps_baseline_stderr_policy_but_recovery_is_strict(self):
@@ -342,19 +342,19 @@ class FixtureControls(unittest.TestCase):
         with mock.patch.object(fixture.subprocess, "run", return_value=result), \
              mock.patch.object(dev, "shell", return_value=b""):
             with mock.patch.object(dev, "run", return_value=valid) as pull:
-                self.assertEqual(dev.ui(confirming_teal=True).tag, "hierarchy")
+                self.assertEqual(dev.ui(watch_null_root=True).tag, "hierarchy")
                 pull.assert_called_once()
                 pull.reset_mock()
                 with self.assertRaises(fixture.FixtureEvidenceError) as err:
                     dev.ui(recovery_read=True)
                 self.assertEqual(err.exception.evidence, fixture.Evidence.DUMP)
-                self.assertNotIsInstance(err.exception, fixture.TealNullRoot)
+                self.assertNotIsInstance(err.exception, fixture.CleanNullRoot)
                 pull.assert_not_called()
             for invalid in (b"", b"not XML", foreign):
                 with self.subTest(invalid=invalid), mock.patch.object(dev, "run", return_value=invalid):
                     with self.assertRaises(fixture.FixtureEvidenceError) as err:
-                        dev.ui(confirming_teal=True)
-                    self.assertNotIsInstance(err.exception, fixture.TealNullRoot)
+                        dev.ui(watch_null_root=True)
+                    self.assertNotIsInstance(err.exception, fixture.CleanNullRoot)
 
     def test_missing_or_changed_focus_proof_never_overrules_ordinary_xml_or_allows_retry(self):
         class Probe(AVD):
@@ -370,7 +370,7 @@ class FixtureControls(unittest.TestCase):
                 self.probes += 1
                 return self.sample if self.probes == self.unavailable_at else ("a", "b", "c", "1")
 
-            def ui(self, *, confirming_teal=False, recovery_read=False):
+            def ui(self, *, watch_null_root=False, recovery_read=False):
                 root = super().ui()
                 if self.screen != "options":
                     return root
@@ -382,12 +382,12 @@ class FixtureControls(unittest.TestCase):
                     slot.append(node)
                 fixture.resource(root, "bird_teal").set("class", "android.widget.CheckBox")
                 if self.checked and not self.confirmations:
-                    self.confirmations.append((confirming_teal, recovery_read))
+                    self.confirmations.append((watch_null_root, recovery_read))
                     if self.null_root:
-                        marker = fixture.TealNullRoot if confirming_teal else fixture.FixtureEvidenceError
+                        marker = fixture.CleanNullRoot if watch_null_root else fixture.FixtureEvidenceError
                         raise marker(fixture.Evidence.NULL_ROOT)
-                elif self.checked and (confirming_teal or recovery_read):
-                    self.confirmations.append((confirming_teal, recovery_read))
+                elif self.checked and (watch_null_root or recovery_read):
+                    self.confirmations.append((watch_null_root, recovery_read))
                 return root
 
         # Proof absent before locating, immediately before tapping, or before
@@ -418,7 +418,7 @@ class FixtureControls(unittest.TestCase):
             def focus(self):
                 return self.owner
 
-            def ui(self, *, confirming_teal=False, recovery_read=False):
+            def ui(self, *, watch_null_root=False, recovery_read=False):
                 root = super().ui()
                 if self.screen != "options":
                     return root
@@ -430,7 +430,7 @@ class FixtureControls(unittest.TestCase):
                     slot.append(node)
                 node = fixture.resource(root, "bird_teal")
                 node.set("class", "android.widget.CheckBox")
-                if confirming_teal or recovery_read:
+                if watch_null_root or recovery_read:
                     self.reads += 1
                     if self.mode in ("saving", "save-stuck"):
                         assert node.get("checked") == "true"
@@ -445,9 +445,9 @@ class FixtureControls(unittest.TestCase):
                         if self.mode in ("cleanup", "nonzero"):
                             raise fixture.FixtureEvidenceError(fixture.Evidence.CLEANUP
                                 if self.mode == "cleanup" else fixture.Evidence.NULL_ROOT)
-                        raise fixture.TealNullRoot(fixture.Evidence.NULL_ROOT)
+                        raise fixture.CleanNullRoot(fixture.Evidence.NULL_ROOT)
                     if self.mode == "second-null":
-                        raise fixture.TealNullRoot(fixture.Evidence.NULL_ROOT)
+                        raise fixture.CleanNullRoot(fixture.Evidence.NULL_ROOT)
                     if self.mode == "wrong-page":
                         root.remove(slot)
                     if self.mode == "unchecked":

@@ -170,7 +170,7 @@ def focused_activity(raw):
     return (window[0], *focus.groups()) if focus else None
 
 
-class TealNullRoot(FixtureEvidenceError):
+class CleanNullRoot(FixtureEvidenceError):
     """Only an exact zero-exit NULL_ROOT and successful fresh-file cleanup."""
 
 
@@ -209,12 +209,12 @@ class FixtureAVD(Emulator):
             pass
         return None
 
-    def ui(self, *, confirming_teal=False, recovery_read=False):
+    def ui(self, *, watch_null_root=False, recovery_read=False):
         remote = "/data/local/tmp/mimikko-fixture-" + str(time.time_ns()) + ".xml"
         try:
             dump_issue = self.dump(remote, recovery_read=True) if recovery_read else self.dump(remote)
-            if (confirming_teal or recovery_read) and dump_issue is Evidence.NULL_ROOT:
-                raise TealNullRoot(Evidence.NULL_ROOT)
+            if (watch_null_root or recovery_read) and dump_issue is Evidence.NULL_ROOT:
+                raise CleanNullRoot(Evidence.NULL_ROOT)
             xml = observe(dump_issue or Evidence.PULL, self.run, "exec-out", "cat", remote)
             try:
                 root = ET.fromstring(xml)
@@ -225,7 +225,7 @@ class FixtureAVD(Emulator):
             try:
                 observe(Evidence.CLEANUP, self.shell, "rm", "-f", remote)
             except FixtureEvidenceError:
-                if isinstance(primary, TealNullRoot):
+                if isinstance(primary, CleanNullRoot):
                     raise
                 pass
             raise
@@ -244,9 +244,10 @@ class Journey:
         self.device = device
         self.stage = "launch"
 
-    def wait_for(self, query, attempts=5, blocked=False):
+    def wait_for(self, query, attempts=5, blocked=False, *, read=None):
+        observation = self.device.ui if read is None else read
         for _ in range(attempts):
-            result = query(self.device.ui())
+            result = query(observation())
             if result is not None:
                 return result
             self.device.pause()
@@ -297,8 +298,8 @@ class Journey:
             if owner is not None and self.device.focus() != owner:
                 owner = None
             try:
-                root = self.device.ui(confirming_teal=True) if owner is not None else self.device.ui()
-            except TealNullRoot:
+                root = self.device.ui(watch_null_root=True) if owner is not None else self.device.ui()
+            except CleanNullRoot:
                 # The previously proven Services control was tapped exactly once.
                 # Take one further observation; never repeat input or infer state.
                 if owner is None or self.device.focus() != owner:

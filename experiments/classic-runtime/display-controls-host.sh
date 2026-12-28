@@ -222,6 +222,12 @@ public final class Probe {
         for (int flags = 0; flags < 16; flags++) immediateRegrip(flags);
         ordinaryPair(false);
         ordinaryPair(true);
+        foregroundFirstPairBounds(240, 3.2f, true);
+        foregroundFirstPairBounds(240, -3.2f, true);
+        foregroundFirstPairBounds(240, 3.2f, false);
+        foregroundFirstPairBounds(240, .5f, false);
+        foregroundFirstPairBounds(550, 0, false);
+        System.out.println("M128 first paired MOVE: original matrix bounds, preview and retained writes passed");
         System.out.println("M123 placement: 9 follow-through + 16 regrip + 2 ordinary original TouchManager streams passed");
         System.out.println("M123 display/input: 6 focused host control groups passed");
     }
@@ -371,6 +377,54 @@ public final class Probe {
                 : two(MotionEvent.ACTION_MOVE, 0, 8, 44, 12, 66);
         compareMove(input, donor, move, "ordinary pair " + reverse);
         finishCompared(input, store, two(MotionEvent.ACTION_POINTER_UP, 1, 8, 44, 12, 66), 8, 1);
+    }
+
+    private static void foregroundFirstPairBounds(int height, float priorY, boolean save) {
+        Store store = new Store();
+        ClassicGaze.View before = new ClassicGaze.View(.6f, .6f, 0, priorY);
+        ClassicPositionInput position = ClassicPositionInput.foreground(store, before, "role_A");
+        position.start();
+
+        def.TouchManager donor = new def.TouchManager();
+        com.mimikko.live2d.framework.n matrix = new com.mimikko.live2d.framework.n();
+        matrix.setMinScale(.6f);
+        matrix.aR(2.2f);
+        float ratio = height / 100f;
+        matrix.e(-1, 1, -ratio, ratio);
+        matrix.f(-8, 8, -8, 8);
+        matrix.scale(before.scaleX, before.scaleY);
+        matrix.translate(before.offsetX, before.offsetY);
+        donor.z(40, 35);
+
+        check(position.begin(two(MotionEvent.ACTION_POINTER_DOWN, 1, 8, 40, 12, 60),
+                8, 100, height, () -> true, null), "foreground pair not admitted");
+        check(position.frame() == before && store.writes == 0, "pointer down moved or wrote the role");
+
+        // Live2dView.h always applies adjustScale then adjustTranslate. On the
+        // first sampled pair TouchManager supplies exactly 1 and zero deltas.
+        donor.h(40, 35, 60, 35);
+        check(donor.getScale() == 1 && donor.YT() == 0 && donor.YU() == 0, "not a neutral first sample");
+        matrix.j(0, 0, donor.getScale());
+        matrix.x(donor.YT() * .02f, donor.YU() * .02f);
+        position.sample(two(MotionEvent.ACTION_MOVE, 0, 8, 40, 12, 60));
+        ClassicGaze.View shown = position.frame();
+        float expected = matrix.getArray()[13];
+        System.out.println("M128 first paired MOVE h=" + height + " y=" + priorY
+                + " donor=" + expected + " maintained=" + shown.offsetY);
+        check(Math.abs(shown.offsetY - expected) < .00001f && shown.offsetX == matrix.getArray()[12]
+                && shown.scaleX == matrix.getScaleX() && store.writes == 0
+                && position.pose().point.x == donor.getX() && position.pose().point.y == donor.getY(),
+                "foreground first paired MOVE deferred the original edge bound");
+
+        MotionEvent exit = two(save ? MotionEvent.ACTION_POINTER_UP : MotionEvent.ACTION_CANCEL,
+                1, 8, 40, 12, 60);
+        position.sample(exit);
+        check(store.writes == (save ? 1 : 0), "preview wrote outside the accepted pointer lift");
+        position.stop();
+        position.start();
+        check(position.frame().offsetY == (save ? shown.offsetY : before.offsetY),
+                "saved or canceled foreground position did not reopen correctly");
+        position.stop();
     }
 
     private static void placement(String phase, Store store) {
@@ -667,7 +721,9 @@ java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -Xlint:-option
     "$out/SharedPreferences.java" "$out/CompoundButton.java" "$out/CheckBox.java" "$out/Probe.java" \
     "$prod/CompanionDisplayControls.java" "$out/MotionEvent.java" \
     "$prod/ClassicGaze.java" "$prod/ClassicPosition.java" "$prod/ClassicPositionInput.java" \
-    "$prod/ClassicPagePlacement.java" "$prod/ClassicAppearance.java" "$root/reference/source/def/TouchManager.java"
+    "$prod/ClassicPagePlacement.java" "$prod/ClassicAppearance.java" "$root/reference/source/def/TouchManager.java" \
+    "$root/reference/source/com/mimikko/live2d/framework/f.java" \
+    "$root/reference/source/com/mimikko/live2d/framework/n.java"
 java -cp "$out" org.mimikko.launcher.companion.Probe
 for phase in toggle-leave cold-reopen cold-readback cold-reset home-reset home-reset-cold; do
     java -cp "$out" org.mimikko.launcher.companion.Probe "$phase" "$out/display.properties"

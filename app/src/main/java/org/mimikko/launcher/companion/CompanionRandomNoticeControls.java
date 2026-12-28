@@ -6,8 +6,10 @@ import android.content.SharedPreferences;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.widget.CompoundButton;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.android.launcher3.R;
@@ -26,12 +28,27 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
         final AlertDialog dialog;
         final CompoundButton[] switches = new CompoundButton[IDS.length];
         final View unreadable;
+        final ScrollView viewport;
+        ViewTreeObserver scrollTree;
+        ViewTreeObserver.OnPreDrawListener restoreScroll;
+        int pendingScroll;
         boolean rendering;
 
         Visit(AlertDialog dialog, View content) {
             this.dialog = dialog;
             unreadable = content.findViewById(R.id.random_notice_unreadable);
+            viewport = content.findViewById(R.id.my_assistant_reminder_body);
             for (int i = 0; i < IDS.length; i++) switches[i] = content.findViewById(IDS[i]);
+        }
+
+        void clearScroll() {
+            if (scrollTree != null) {
+                ViewTreeObserver current = scrollTree.isAlive() ? scrollTree : viewport.getViewTreeObserver();
+                if (current.isAlive()) current.removeOnPreDrawListener(restoreScroll);
+            }
+            scrollTree = null;
+            restoreScroll = null;
+            pendingScroll = 0;
         }
     }
 
@@ -64,7 +81,13 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
     public boolean hasOpenDialog() { return visit != null && visit.dialog.isShowing(); }
 
     /** Reopen the same local child after its fresh Settings owner gains focus. */
-    public boolean reopenForReturn() { return open(entry); }
+    public boolean reopenForReturn(int offset) { return open(entry, offset); }
+
+    public int scrollForReturn() {
+        Visit active = visit;
+        if (active == null || !owns(active) || active.viewport == null) return 0;
+        return active.pendingScroll > 0 ? active.pendingScroll : active.viewport.getScrollY();
+    }
 
     public void close() {
         if (!attached) return;
@@ -74,14 +97,19 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
         settings.unregisterOnSharedPreferenceChangeListener(this);
         entry.setOnClickListener(null);
         entry.setEnabled(false);
-        if (previous != null) previous.dialog.dismiss();
+        if (previous != null) {
+            previous.clearScroll();
+            previous.dialog.dismiss();
+        }
     }
 
     private boolean current() {
         return attached && owner.getAsBoolean() && entry.isAttachedToWindow();
     }
 
-    private boolean open(View source) {
+    private boolean open(View source) { return open(source, 0); }
+
+    private boolean open(View source, int offset) {
         if (!current() || visit != null || source != entry || !source.hasWindowFocus()
                 || !mayOpen.getAsBoolean()) return false;
         AlertDialog.Builder page = new AlertDialog.Builder(context, R.style.ClassicAssistantPage);
@@ -98,13 +126,30 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
         });
         visit = next;
         dialog.setOnDismissListener(ignored -> {
+            next.clearScroll();
             if (visit == next) visit = null;
         });
         dialog.show();
         Window window = dialog.getWindow();
         if (window != null) window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         refresh();
-        return owns(next);
+        if (!owns(next)) return false;
+        restoreScroll(next, offset);
+        return true;
+    }
+
+    private void restoreScroll(Visit expected, int offset) {
+        ScrollView viewport = expected.viewport;
+        if (viewport == null || offset <= 0) return;
+        expected.pendingScroll = offset;
+        expected.scrollTree = viewport.getViewTreeObserver();
+        expected.restoreScroll = () -> {
+            if (expected.pendingScroll <= 0 || !owns(expected) || !viewport.isAttachedToWindow()) return true;
+            expected.clearScroll();
+            viewport.scrollTo(0, offset); // The laid-out viewport clamps to its current range.
+            return true;
+        };
+        expected.scrollTree.addOnPreDrawListener(expected.restoreScroll);
     }
 
     private boolean owns(Visit expected) {

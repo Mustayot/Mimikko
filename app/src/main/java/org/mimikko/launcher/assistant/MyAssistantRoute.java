@@ -422,10 +422,16 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         closeAppearance();
         if (!ownsParent(parent) || settings != prompt) return;
         SharedPreferences preferences = CompanionVoiceControls.preferences(context);
+        BooleanSupplier owner = () -> isCurrent(parent, prompt);
+        // Keep observing preferences beneath an owned child, but deliver no
+        // checked mutation from a queued Switch callback to that covered window.
+        BooleanSupplier interactiveOwner = () -> content.isAttachedToWindow() && content.isShown()
+                && content.hasWindowFocus() && resetNotice == null
+                && randomNoticeControls != null && !randomNoticeControls.hasOpenDialog();
         voiceControls = CompanionVoiceControls.forAssistant(preferences,
-                master, dressUp, shake, touch, battery, network, appVoice, () -> isCurrent(parent, prompt));
-        displayControls = new CompanionDisplayControls(preferences,
-                show, interactive, () -> isCurrent(parent, prompt));
+                master, dressUp, shake, touch, battery, network, appVoice, owner, interactiveOwner);
+        displayControls = CompanionDisplayControls.forAssistant(preferences,
+                show, interactive, owner, interactiveOwner);
         displayControls.bindPositionLock(positionLock);
         randomNoticeControls = new CompanionRandomNoticeControls(context, preferences,
                 content.findViewById(R.id.my_assistant_random_notice), () -> isCurrent(parent, prompt),

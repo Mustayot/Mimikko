@@ -698,6 +698,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant M126 random-reminder controls passed", result.stdout)
             self.assertIn("Assistant Home settings ownership and position reset passed", result.stdout)
             self.assertIn("Assistant Switch checked transitions: 9/9", result.stdout)
+            self.assertIn("M123 settings Switch live-window mutation passed 3/3", result.stdout)
             self.assertIn("Assistant profile and offline exchange lifecycle passed", result.stdout)
             self.assertIn("Assistant child callback order controls passed", result.stdout)
             self.assertIn("Assistant desktop-hidden committed profile controls passed", result.stdout)

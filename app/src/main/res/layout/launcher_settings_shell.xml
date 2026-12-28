@@ -70,20 +70,26 @@
         android:layout_height="wrap_content"
         android:layout="@layout/launcher_home_notice" />
 
-    <ScrollView
-        android:id="@id/launcher_settings_scroll_area"
+    <FrameLayout
+        android:id="@+id/launcher_settings_viewport"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:clipToPadding="false"
-        android:overScrollMode="never"
-        android:paddingVertical="8dp"
-        android:scrollbars="none">
+        android:layout_weight="1">
 
-        <LinearLayout
-            android:id="@+id/launcher_settings_content"
+        <ScrollView
+            android:id="@id/launcher_settings_scroll_area"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical" />
-    </ScrollView>
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:paddingVertical="8dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/launcher_settings_content"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
+    </FrameLayout>
 </LinearLayout>

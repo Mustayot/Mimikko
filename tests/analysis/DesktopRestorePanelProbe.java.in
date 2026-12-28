@@ -3,6 +3,10 @@ package com.android.launcher3;
 import android.app.Activity;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.view.Gravity;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -16,8 +20,25 @@ public final class DesktopRestorePanelProbe {
         if (!value) throw new AssertionError(message);
     }
 
+    private static List<Object> descendants(Object root) {
+        List<Object> views = new ArrayList<>();
+        if (root instanceof LinearLayout) {
+            for (Object child : ((LinearLayout) root).children) {
+                views.add(child);
+                views.addAll(descendants(child));
+            }
+        } else if (root instanceof ScrollView) {
+            Object child = ((ScrollView) root).child;
+            if (child != null) {
+                views.add(child);
+                views.addAll(descendants(child));
+            }
+        }
+        return views;
+    }
+
     private static Button button(DesktopRestorePanel panel, int label) {
-        for (Object view : panel.content.children) {
+        for (Object view : descendants(panel.content)) {
             if (view instanceof Button && ((Button) view).text.equals(String.valueOf(label))) {
                 return (Button) view;
             }
@@ -29,6 +50,19 @@ public final class DesktopRestorePanelProbe {
         Button button = button(panel, label);
         require(button != null, "missing action " + label);
         button.click();
+    }
+
+    private static ScrollView scroll(DesktopRestorePanel panel) {
+        for (Object item : descendants(panel.content)) {
+            if (item instanceof ScrollView) return (ScrollView) item;
+        }
+        return null;
+    }
+
+    private static void fixedAction(DesktopRestorePanel panel, int buttonId, String message) {
+        ScrollView reading = scroll(panel);
+        Button action = button(panel, buttonId);
+        require(action != null && reading != null && !descendants(reading).contains(action), message);
     }
 
     public static void main(String[] args) throws Exception {
@@ -51,6 +85,13 @@ public final class DesktopRestorePanelProbe {
         require(!button(panel, R.string.snapshot_notes).enabled
                 && !button(panel, R.string.snapshot_wallpaper).enabled,
                 "unsupported categories were selectable");
+        fixedAction(panel, R.string.snapshot_restore_review,
+                "a long options body scrolls away the action that starts restore review");
+        ScrollView reading = scroll(panel);
+        require(descendants(reading).contains(button(panel, R.string.snapshot_home))
+                && descendants(reading).contains(button(panel, R.string.snapshot_settings)),
+                "the review button must not remove categories from the readable viewport");
+        reading.scrollTo(0, 160);
         click(panel, R.string.snapshot_home);
         click(panel, R.string.snapshot_settings);
         require(!button(panel, R.string.snapshot_restore_review).enabled && panel.state.selected() == 0,
@@ -59,6 +100,11 @@ public final class DesktopRestorePanelProbe {
         Button retiredReview = button(panel, R.string.snapshot_restore_review);
         retiredReview.click();
         require(reviews.size() == 1 && applies.isEmpty(), "review was not a read-only distinct step");
+        require(reading.getScrollY() == 0, "old options viewport leaked into checking");
+        require(((LinearLayout) reading.child).gravity == Gravity.CENTER
+                && descendants(reading).stream().anyMatch(v -> v instanceof ProgressBar),
+                "read-only validation is not a distinct centered progress state");
+        fixedAction(panel, R.string.snapshot_restore_back, "validation lost its fixed Back action");
         DesktopRestoreSession.Plan home = reviews.get(0);
         panel.back();
         require(panel.state.step() == DesktopRestoreSession.Step.OPTIONS
@@ -75,7 +121,7 @@ public final class DesktopRestorePanelProbe {
         panel.render();
         require(button(panel, R.string.snapshot_device_restore) == null
                 && missing.sections() == 0 && !missing.needsWidgets()
-                && panel.content.children.stream().noneMatch(v -> v instanceof android.widget.TextView
+                && descendants(panel.content).stream().noneMatch(v -> v instanceof android.widget.TextView
                         && ("○ " + R.string.desktop_wallpaper_scroll).equals(((android.widget.TextView)v).text)),
                 "unmatched Home or widget hint authorized restore");
         click(panel, R.string.snapshot_restore_back);
@@ -87,7 +133,7 @@ public final class DesktopRestorePanelProbe {
                 "unmatched placement affected available settings or reported fake widget transfer");
         panel.render();
         List<String> lines = new ArrayList<>();
-        for (Object v : panel.content.children)
+        for (Object v : descendants(panel.content))
             if (v instanceof android.widget.TextView) lines.add(((android.widget.TextView)v).text);
         require(lines.contains(String.valueOf(R.string.snapshot_drawer_columns))
                 && lines.contains(String.valueOf(R.string.snapshot_scroll_effect))
@@ -96,8 +142,18 @@ public final class DesktopRestorePanelProbe {
                 && !lines.contains("● " + R.string.desktop_wallpaper_adapt)
                 && !lines.contains(String.valueOf(R.string.desktop_sizing_summary)),
                 "restore review omitted a present setting or promised to replace an absent size");
+        fixedAction(panel, R.string.snapshot_device_restore,
+                "long reviewed settings bury the separately authorized Restore action");
+        require(((LinearLayout) reading.child).gravity != Gravity.CENTER,
+                "review content inherited progress gravity");
+        reading.scrollTo(0, 245);
         Button apply = button(panel, R.string.snapshot_device_restore);
         apply.click();
+        require(reading.getScrollY() == 0
+                && ((LinearLayout) reading.child).gravity == Gravity.CENTER
+                && descendants(reading).stream().anyMatch(v -> v instanceof ProgressBar)
+                && button(panel, R.string.snapshot_device_restore) == null,
+                "active write did not replace the entire reviewed viewport and actions");
         panel.back();
         apply.forceListener();
         require(applies.equals(Collections.singletonList(mixed)) && exits[0] == 0
@@ -117,6 +173,9 @@ public final class DesktopRestorePanelProbe {
         panel.render();
         require(fresh.needsWidgets() && button(panel, R.string.snapshot_device_restore) == null,
                 "completion exposed an extra apply or lost genuine Home hint");
+        fixedAction(panel, android.R.string.ok, "the exact completed result has no fixed Done");
+        require(descendants(reading).stream().noneMatch(v -> v instanceof ProgressBar),
+                "the completed result is still presenting active progress");
         click(panel, android.R.string.ok);
         require(exits[0] == 1 && applies.equals(Arrays.asList(mixed, fresh)),
                 "Done should return once without another restore");
@@ -146,7 +205,7 @@ public final class DesktopRestorePanelProbe {
         require(wallpaper.state.reviewedWallpaper(reviewed, 82)
                 && reviewed.wallpaperId() == 82 && !reviewed.needsWidgets(), "wrong wallpaper plan");
         wallpaper.render();
-        require(wallpaper.content.children.stream().anyMatch(v -> v instanceof android.widget.TextView
+        require(descendants(wallpaper.content).stream().anyMatch(v -> v instanceof android.widget.TextView
                 && ((android.widget.TextView) v).text.equals(String.valueOf(R.string.snapshot_wallpaper_replace))),
                 "no separate wallpaper replacement warning");
         Button set = button(wallpaper, R.string.snapshot_device_restore);

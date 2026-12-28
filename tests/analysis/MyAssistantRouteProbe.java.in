@@ -1360,6 +1360,66 @@ public final class MyAssistantRouteProbe {
         return dialog.content.findViewById(R.id.my_assistant_settings_body);
     }
 
+    private static void m128ProfileViewport() {
+        Context context = new Context();
+        View surface = new View();
+        MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
+        check(entry.openForeground(surface, null, null), "cannot open profile");
+        ScrollView initial = AlertDialog.latest.content.findViewById(R.id.my_assistant_screen_scroll);
+        initial.maxScroll = 900;
+        initial.scrollTo(0, 418);
+        MyAssistantWorkspaceEntry.ReturnPage page = entry.pauseForReturn();
+        check(page == MyAssistantWorkspaceEntry.ReturnPage.PROFILE, "cover lost profile step");
+        check(entry.reopenForeground(surface, null, null, page), "cannot return to covered profile");
+        ScrollView interim = AlertDialog.latest.content.findViewById(R.id.my_assistant_screen_scroll);
+        check(interim.getViewTreeObserver().pendingDraws() == 1 && interim.calls == 0,
+                "covered role profile lost the wardrobe-row viewport before layout");
+        ViewTreeObserver.OnPreDrawListener stale = interim.getViewTreeObserver().queuedDraw();
+        check(entry.pauseForReturn() == page, "re-cover lost profile");
+        check(entry.reopenForeground(surface, null, null, page), "second return failed");
+        AlertDialog live = AlertDialog.latest;
+        ScrollView current = live.content.findViewById(R.id.my_assistant_screen_scroll);
+        current.maxScroll = 301;
+        current.moveTreeObserverToWindow();
+        ViewTreeObserver.OnPreDrawListener again = current.getViewTreeObserver().queuedDraw();
+        current.getViewTreeObserver().draw();
+        stale.onPreDraw();
+        again.onPreDraw();
+        check(current.getScrollY() == 301 && current.calls == 1 && interim.calls == 0,
+                "profile was reset, not clamped, or restored from an expired draw");
+
+        settingsRow(live).performClick();
+        page = entry.pauseForReturn();
+        check(page == MyAssistantWorkspaceEntry.ReturnPage.SETTINGS, "child Settings not bookmarked");
+        AlertDialog.delayNextFocus = true;
+        check(entry.reopenForeground(surface, null, null, page), "covered Settings not reopened");
+        AlertDialog parent = AlertDialog.latest;
+        parent.content.focused = true;
+        parent.content.getViewTreeObserver().focus(true);
+        AlertDialog settings = AlertDialog.latest;
+        settings.content.<View>findViewById(R.id.my_assistant_screen_back).performClick();
+        check(parent.isShowing() && !settings.isShowing(), "Back did not expose profile");
+        ScrollView underlying = parent.content.findViewById(R.id.my_assistant_screen_scroll);
+        underlying.maxScroll = 600;
+        underlying.getViewTreeObserver().draw();
+        check(underlying.getScrollY() == 301, "Settings cover erased the underlying role profile");
+        check(entry.pauseForReturn() == MyAssistantWorkspaceEntry.ReturnPage.PROFILE, "Back lost parent");
+        View otherSurface = new View();
+        check(entry.reopenForeground(otherSurface, null, null, MyAssistantWorkspaceEntry.ReturnPage.PROFILE),
+                "new surface failed to show profile");
+        ScrollView other = AlertDialog.latest.content.findViewById(R.id.my_assistant_screen_scroll);
+        check(other.getViewTreeObserver().pendingDraws() == 0 && other.getScrollY() == 0,
+                "another surface inherited a private visit's viewport");
+        other.maxScroll = 800;
+        other.scrollTo(0, 375);
+        entry.pauseForReturn();
+        check(entry.openForeground(otherSurface, null, null), "explicit entry refused");
+        ScrollView explicit = AlertDialog.latest.content.findViewById(R.id.my_assistant_screen_scroll);
+        check(explicit.getViewTreeObserver().pendingDraws() == 0, "new profile entry carried a bookmark");
+        entry.dispose();
+        check(context.prefs.writes == 0 && context.prefs.observers() == 0, "bookmark persisted or leaked");
+    }
+
     private static void m128SettingsViewport() {
         Context context = new Context();
         View surface = new View();
@@ -1651,5 +1711,6 @@ public final class MyAssistantRouteProbe {
         m128ReminderNavigation();
         restoredResetOwnership();
         m128SettingsViewport();
+        m128ProfileViewport();
     }
 }

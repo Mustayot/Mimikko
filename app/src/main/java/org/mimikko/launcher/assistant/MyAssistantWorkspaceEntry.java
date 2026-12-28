@@ -20,37 +20,38 @@ public final class MyAssistantWorkspaceEntry {
 
     private final Context home;
     private MyAssistantRoute route;
-    private View coveredSettingsSurface;
-    private int coveredSettingsScroll;
+    private View coveredSurface;
+    private int coveredSettingsScroll, coveredProfileScroll;
 
     public MyAssistantWorkspaceEntry(Context home) {
         this.home = home;
     }
 
     public boolean open(View page) {
-        return mount(page, null, null, ReturnPage.PROFILE, 0);
+        return mount(page, null, null, ReturnPage.PROFILE, 0, 0);
     }
 
     public boolean openForeground(View page, ClassicWardrobeEntry profile, BooleanSupplier reset) {
-        return reopenForeground(page, profile, reset, ReturnPage.PROFILE);
+        return mount(page, profile, reset == null ? RESET_UNAVAILABLE : reset, ReturnPage.PROFILE, 0, 0);
     }
 
     public boolean reopenForeground(View page, ClassicWardrobeEntry profile, BooleanSupplier reset,
             ReturnPage destination) {
         // An unavailable M128 reset is still M128, never the Home reset path.
-        int scroll = destination != null && destination.includesSettings() && page == coveredSettingsSurface
+        int scroll = destination != null && destination.includesSettings() && page == coveredSurface
                 ? coveredSettingsScroll : 0;
-        return mount(page, profile, reset == null ? RESET_UNAVAILABLE : reset, destination, scroll);
+        return mount(page, profile, reset == null ? RESET_UNAVAILABLE : reset, destination, scroll,
+                page == coveredSurface ? coveredProfileScroll : 0);
     }
 
     private boolean mount(View page, ClassicWardrobeEntry profile, BooleanSupplier foregroundReset,
-            ReturnPage destination, int scroll) {
+            ReturnPage destination, int scroll, int profileScroll) {
         if (destination == null || page == null || !page.isAttachedToWindow() || !page.isShown()
                 || !page.hasWindowFocus()) return false;
         dispose();
         route = new MyAssistantRoute(home, page, profile, foregroundReset);
         try {
-            route.open(destination, scroll);
+            route.open(destination, scroll, profileScroll);
             return true;
         } catch (RuntimeException unavailable) {
             dispose();
@@ -62,16 +63,18 @@ public final class MyAssistantWorkspaceEntry {
         if (route == null) return null; // An earlier cover can still be waiting for focus.
         ReturnPage destination = route.returnPage();
         int scroll = destination != null && destination.includesSettings() ? route.settingsScrollForReturn() : 0;
-        View origin = scroll > 0 ? route.source() : null;
+        int profileScroll = destination != null ? route.profileScrollForReturn() : 0;
+        View origin = scroll > 0 || profileScroll > 0 ? route.source() : null;
         dispose();
-        coveredSettingsSurface = origin;
+        coveredSurface = origin;
         coveredSettingsScroll = scroll;
+        coveredProfileScroll = profileScroll;
         return destination;
     }
 
     public void dispose() {
-        coveredSettingsSurface = null;
-        coveredSettingsScroll = 0;
+        coveredSurface = null;
+        coveredSettingsScroll = coveredProfileScroll = 0;
         MyAssistantRoute previous = route;
         route = null;
         if (previous != null) previous.dispose();

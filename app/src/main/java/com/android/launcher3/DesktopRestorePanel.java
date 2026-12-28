@@ -1,11 +1,13 @@
 package com.android.launcher3;
 
 import android.app.Activity;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.text.DateFormat;
@@ -16,6 +18,8 @@ import java.util.function.Consumer;
 final class DesktopRestorePanel {
     private final Activity owner;
     final LinearLayout content;
+    private final ScrollView reading;
+    private final LinearLayout textBody, actions;
     final DesktopRestoreRead read = new DesktopRestoreRead();
     final DesktopRestoreSession state = new DesktopRestoreSession();
     private final Consumer<DesktopRestoreSession.Plan> review;
@@ -37,7 +41,19 @@ final class DesktopRestorePanel {
         content = new LinearLayout(owner);
         content.setOrientation(LinearLayout.VERTICAL);
         int pad = Math.round(16 * owner.getResources().getDisplayMetrics().density);
-        content.setPadding(pad, pad, pad, pad);
+        reading = new ScrollView(owner);
+        reading.setFillViewport(true);
+        textBody = new LinearLayout(owner);
+        textBody.setOrientation(LinearLayout.VERTICAL);
+        textBody.setPadding(pad, pad, pad, pad);
+        reading.addView(textBody);
+        content.addView(reading, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        actions = new LinearLayout(owner);
+        actions.setGravity(Gravity.END);
+        actions.setPadding(pad, 0, pad, pad);
+        content.addView(actions, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         render();
     }
 
@@ -49,7 +65,10 @@ final class DesktopRestorePanel {
 
     void render() {
         int shown = ++renderEpoch;
-        content.removeAllViews();
+        textBody.removeAllViews();
+        actions.removeAllViews();
+        reading.scrollTo(0, 0);
+        textBody.setGravity(Gravity.CENTER);
         switch (state.step()) {
             case LOADING:
                 busy(R.string.snapshot_restore_loading);
@@ -60,6 +79,7 @@ final class DesktopRestorePanel {
                 action(android.R.string.ok, this::back);
                 break;
             case OPTIONS:
+                textBody.setGravity(Gravity.TOP);
                 metadata();
                 if (state.retry()) status(R.string.snapshot_restore_again);
                 text(owner.getText(R.string.snapshot_restore_scope));
@@ -92,11 +112,11 @@ final class DesktopRestorePanel {
                 action(android.R.string.cancel, this::back);
                 break;
             case CHECKING:
-                metadata();
                 busy(R.string.snapshot_restore_checking);
                 action(R.string.snapshot_restore_back, this::back);
                 break;
             case REVIEW:
+                textBody.setGravity(Gravity.TOP);
                 metadata();
                 review(state.plan());
                 action(R.string.snapshot_restore_back, this::back);
@@ -110,7 +130,6 @@ final class DesktopRestorePanel {
                 }
                 break;
             case APPLYING:
-                metadata();
                 busy(R.string.snapshot_restore_writing);
                 break;
             case PARTIAL:
@@ -136,6 +155,7 @@ final class DesktopRestorePanel {
                 action(android.R.string.ok, this::back);
                 break;
         }
+        actions.setVisibility(actions.getChildCount() == 0 ? View.GONE : View.VISIBLE);
     }
 
     private void metadata() {
@@ -196,21 +216,21 @@ final class DesktopRestorePanel {
         option.setText(label);
         option.setEnabled(section != 0 && (state.available() & section) != 0);
         option.setChecked(section != 0 && (state.selected() & section) != 0);
-        content.addView(option);
+        textBody.addView(option);
         return option;
     }
 
     private TextView text(CharSequence label) {
         TextView view = new TextView(owner);
         view.setText(label);
-        content.addView(view);
+        textBody.addView(view, wrapContent());
         return view;
     }
 
     private void busy(int label) {
         ProgressBar progress = new ProgressBar(owner);
         progress.setIndeterminate(true);
-        content.addView(progress);
+        textBody.addView(progress, wrapContent());
         status(label);
     }
 
@@ -224,8 +244,20 @@ final class DesktopRestorePanel {
         int shown = renderEpoch;
         button.setText(label);
         button.setOnClickListener(v -> { if (owns(v, shown)) run.run(); });
-        content.addView(button);
+        int wrap = LinearLayout.LayoutParams.WRAP_CONTENT;
+        if (actions.getChildCount() == 0) {
+            actions.addView(button, wrapContent());
+        } else {
+            // Two readable native targets even on a narrow or large-text screen.
+            actions.getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(0, wrap, 1f));
+            actions.addView(button, new LinearLayout.LayoutParams(0, wrap, 1f));
+        }
         return button;
+    }
+
+    private static LinearLayout.LayoutParams wrapContent() {
+        int wrap = LinearLayout.LayoutParams.WRAP_CONTENT;
+        return new LinearLayout.LayoutParams(wrap, wrap);
     }
 
     private boolean owns(View view, int shown) {

@@ -54,6 +54,37 @@ class FeedbackDraftRoute(unittest.TestCase):
         self.assertIn("resumed = false;\n        releaseEditorGesture();\n        stopRead();", method(source, "@Override protected void onPause()"))
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_original_module_choice_and_adaptive_equal_category_row(self):
+        source = (JAVA / "FeedbackDraftActivity.java").read_text(encoding="utf-8")
+        donor = (ROOT / "reference/source/com/mimikko/user/function/feedback/edit/FeedbackActivity.java"
+                 ).read_text(encoding="utf-8")
+        listener = method(donor, "public /* synthetic */ void c(List list, DialogInterface dialogInterface, int i)")
+        self.assertIn(".oW(i)", listener)
+        self.assertIn("dialogInterface.dismiss()", listener)
+        fixture = ROOT / "tests/analysis/FeedbackEditorModuleProbe.java.in"
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "FeedbackEditorModuleProbe.java"
+            category = (JAVA / "FeedbackCategoryRow.java").read_text(encoding="utf-8")
+            path.write_text(fixture.read_text(encoding="utf-8").replace(
+                    "$ROUTE", method(source, "private void chooseModule()")).replace(
+                    "$CATEGORY", category[category.index("final class FeedbackCategoryRow"):]),
+                            encoding="utf-8")
+            subprocess.run(["java", str(path), "layout"], check=True, timeout=30)
+
+    def test_feedback_form_keeps_back_and_draft_commit_outside_the_scroll(self):
+        source = (JAVA / "FeedbackDraftActivity.java").read_text(encoding="utf-8")
+        create = method(source, "@Override protected void onCreate(Bundle saved)")
+        donor = ET.parse(ROOT / "archived/decoded/res/layout/aj.xml").getroot()
+        self.assertEqual(donor.find("./Button").get(ANDROID + "layout_gravity"), "bottom")
+        group = donor.find("./*/LinearLayout/RadioGroup")
+        self.assertEqual(group.get(ANDROID + "orientation"), "horizontal")
+        self.assertEqual([child.get(ANDROID + "layout_weight") for child in group], ["1.0"] * 3)
+        self.assertIn("button(footer, R.string.feedback_keep", create)
+        self.assertIn("shell.addView(footer", create)
+        self.assertIn("FeedbackCategoryRow categories", create)
+        self.assertNotIn("button(body, R.string.feedback_keep", create)
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_background_stop_and_fresh_private_draft(self):
         activity = (JAVA / "FeedbackDraftActivity.java").read_text(encoding="utf-8")
         self.assertIn("@Override protected void onStop()", activity,

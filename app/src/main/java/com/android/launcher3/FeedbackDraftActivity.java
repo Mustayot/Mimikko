@@ -30,7 +30,6 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -129,7 +128,12 @@ public final class FeedbackDraftActivity extends Activity {
         LinearLayout shell = column();
         shell.setSaveFromParentEnabled(false); // Restore only the current private draft.
         shell.setFitsSystemWindows(true);
-        button(shell, R.string.launcher_about_back, this::backFromDraft);
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        button(toolbar, R.string.launcher_about_back, this::backFromDraft);
+        label(toolbar, R.string.feedback_title, 19).setLayoutParams(
+                new LinearLayout.LayoutParams(0, -2, 1));
+        shell.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
         ScrollView scroll = new ScrollView(this);
         LinearLayout body = column();
         int inset = dp(16);
@@ -137,10 +141,9 @@ public final class FeedbackDraftActivity extends Activity {
         scroll.addView(body);
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(shell);
-        label(body, R.string.feedback_title, 19);
         label(body, R.string.feedback_local_only, 14);
         label(body, R.string.feedback_kind, 15);
-        RadioGroup categories = new RadioGroup(this);
+        FeedbackCategoryRow categories = new FeedbackCategoryRow(this);
         categories.setSaveEnabled(false);
         for (int i = 0; i < TYPES.length; i++) {
             int index = i;
@@ -193,8 +196,13 @@ public final class FeedbackDraftActivity extends Activity {
         displayPhotos();
         moduleChoice = button(body, R.string.feedback_module, this::chooseModule);
         moduleLabel();
-        button(body, R.string.feedback_keep, () -> finishDraft(false));
         button(body, R.string.feedback_discard, this::confirmDiscard);
+        // M207 aj keeps the commit below the scroller. This build retains only a local draft.
+        LinearLayout footer = column();
+        button(footer, R.string.feedback_keep, () -> {
+            if (canShow() && hasWindowFocus()) finishDraft(false);
+        });
+        shell.addView(footer, new LinearLayout.LayoutParams(-1, -2));
         leave = button(body, R.string.feedback_leave, this::returnToMine);
         leave.setVisibility(View.GONE);
         if (Build.VERSION.SDK_INT >= 33) {
@@ -379,15 +387,16 @@ public final class FeedbackDraftActivity extends Activity {
 
     private void chooseModule() {
         if (!canShow() || !draft().moduleVisible()) return;
-        final int[] preview = {module};
         show(new AlertDialog.Builder(this).setTitle(R.string.feedback_module)
-                .setSingleChoiceItems(modules, module, (d, i) -> preview[0] = i)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (d, i) -> {
-                    if (!alive() || dialog != d) return;
-                    module = preview[0];
+                .setSingleChoiceItems(modules, module, (d, i) -> {
+                    if (!alive() || dialog != d || !dialog.isShowing() || !draft().moduleVisible()
+                            || i < 0 || i >= modules.length) return;
+                    module = i;
                     moduleLabel();
-                }).create());
+                    d.dismiss();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .create());
     }
 
     private void pick() {

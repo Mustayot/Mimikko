@@ -6,9 +6,11 @@ import android.content.DialogInterface;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.android.launcher3.R;
@@ -23,20 +25,25 @@ final class ClassicRoleChooser {
 
     static AlertDialog create(Context context, ClassicWardrobe.Binding binding,
             BiPredicate<DialogInterface, ClassicWardrobe.Role> select) {
-        return create(context, binding, (dialog, role) -> select.test(dialog, role), false);
+        return create(context, binding, (dialog, role) -> select.test(dialog, role), false, 0);
     }
 
     static Preparation showPreparation(Context context, ClassicWardrobe.Binding binding,
             BiPredicate<Preparation, ClassicWardrobe.Role> select) {
-        return create(context, binding, select, true);
+        return showPreparation(context, binding, 0, select);
+    }
+
+    static Preparation showPreparation(Context context, ClassicWardrobe.Binding binding,
+            int scroll, BiPredicate<Preparation, ClassicWardrobe.Role> select) {
+        return create(context, binding, select, true, scroll);
     }
 
     private static Preparation create(Context context, ClassicWardrobe.Binding binding,
-            BiPredicate<Preparation, ClassicWardrobe.Role> select, boolean showPreparation) {
+            BiPredicate<Preparation, ClassicWardrobe.Role> select, boolean showPreparation, int scroll) {
         LayoutInflater inflater = LayoutInflater.from(context);
         View panel = inflater.inflate(R.layout.classic_role_chooser, null);
         LinearLayout rows = panel.findViewById(R.id.classic_role_candidates);
-        Preparation dialog = new Preparation(context);
+        Preparation dialog = new Preparation(context, panel.findViewById(R.id.classic_role_viewport), scroll);
         dialog.setView(panel);
         panel.findViewById(R.id.classic_role_back).setOnClickListener(view -> {
             if (focused(dialog, view)) dialog.dismiss();
@@ -75,10 +82,15 @@ final class ClassicRoleChooser {
         private final List<Button> choices = new ArrayList<>();
         private Button selected;
         private CharSequence originalText, originalDescription;
+        private final ScrollView viewport;
+        private int pendingScroll;
+        private Runnable removeScrollRestore;
 
-        private Preparation(Context context) {
+        private Preparation(Context context, ScrollView viewport, int scroll) {
             super(context);
             this.context = context;
+            this.viewport = viewport;
+            pendingScroll = Math.max(0, scroll);
         }
 
         @Override protected void onStart() {
@@ -87,6 +99,36 @@ final class ClassicRoleChooser {
             if (window != null) {
                 window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             }
+            if (pendingScroll == 0 || viewport == null || removeScrollRestore != null) return;
+            ViewTreeObserver tree = viewport.getViewTreeObserver();
+            ViewTreeObserver.OnPreDrawListener restore = () -> {
+                if (removeScrollRestore == null || !isShowing() || !viewport.isAttachedToWindow()) return true;
+                int offset = pendingScroll;
+                clearScrollRestore();
+                pendingScroll = 0;
+                viewport.scrollTo(0, offset);
+                return true;
+            };
+            removeScrollRestore = () -> {
+                ViewTreeObserver current = tree.isAlive() ? tree : viewport.getViewTreeObserver();
+                if (current.isAlive()) current.removeOnPreDrawListener(restore);
+            };
+            tree.addOnPreDrawListener(restore);
+        }
+
+        @Override protected void onStop() {
+            clearScrollRestore();
+            super.onStop();
+        }
+
+        private void clearScrollRestore() {
+            Runnable remove = removeScrollRestore;
+            removeScrollRestore = null;
+            if (remove != null) remove.run();
+        }
+
+        int scrollForReturn() {
+            return pendingScroll > 0 ? pendingScroll : viewport == null ? 0 : viewport.getScrollY();
         }
 
         private void begin(Button status, CharSequence name) {

@@ -40,6 +40,8 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private AlertDialog menu;
     private AlertDialog settings;
     private AlertDialog settingsOnFocus;
+    private AlertDialog roleChooserOnFocus;
+    private int pendingRosterScroll;
     private boolean remindersPending;
     private Runnable removeReminderObserver;
     private ScrollView settingsViewport;
@@ -75,6 +77,10 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     void open(ReturnPage destination, int settingsScroll) { open(destination, settingsScroll, 0); }
 
     void open(ReturnPage destination, int settingsScroll, int profileOffset) {
+        open(destination, settingsScroll, profileOffset, -1);
+    }
+
+    private void open(ReturnPage destination, int settingsScroll, int profileOffset, int rosterOffset) {
         if (disposed || menu != null || !servicePage.isAttachedToWindow()) return;
         profileReturn = null;
         View content = LayoutInflater.from(context).inflate(R.layout.my_assistant, null);
@@ -82,6 +88,8 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         AlertDialog prompt = new AlertDialog.Builder(context).setView(content).create();
         menu = prompt;
         settingsOnFocus = destination.includesSettings() ? prompt : null;
+        roleChooserOnFocus = rosterOffset >= 0 ? prompt : null;
+        pendingRosterScroll = Math.max(0, rosterOffset);
         remindersPending = destination == ReturnPage.REMINDERS;
         pendingSettingsScroll = destination.includesSettings() ? settingsScroll : 0;
         content.findViewById(R.id.my_assistant_screen_back).setOnClickListener(v -> {
@@ -125,6 +133,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
             renderProfile(content);
             for (Runnable field : fields) field.run();
             openBookmarkedSettings(prompt, content);
+            openCommittedRoleChooser(prompt, content);
         };
         refreshMenu = refreshIfFocused;
         refreshRows = focused -> {
@@ -140,6 +149,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
             restoreProfileViewport(prompt, profileViewport, profileOffset);
             // The initial dialog-focus notification can precede listener registration.
             openBookmarkedSettings(prompt, content);
+            openCommittedRoleChooser(prompt, content);
         }
     }
 
@@ -192,6 +202,18 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         if (settingsOnFocus != parent || !interactiveParent(parent)
                 || !content.isAttachedToWindow() || !content.hasWindowFocus()) return;
         openSettings(parent);
+    }
+
+    private void openCommittedRoleChooser(AlertDialog parent, View content) {
+        if (roleChooserOnFocus != parent || !interactiveParent(parent)
+                || !content.isAttachedToWindow() || !content.hasWindowFocus()) return;
+        roleChooserOnFocus = null;
+        int scroll = pendingRosterScroll;
+        pendingRosterScroll = 0;
+        View role = content.findViewById(R.id.my_assistant_role);
+        // Re-read the new committed roster through the current profile, never
+        // reuse the old picker or any action tied to its selected binding.
+        if (role.isEnabled() && role.isShown()) openAppearance(parent, role, ClassicWardrobeEntry.Row.ASSISTANT, scroll);
     }
 
     private boolean ownsParent(AlertDialog parent) {
@@ -288,12 +310,17 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     }
 
     private void openAppearance(AlertDialog parent, View row, ClassicWardrobeEntry.Row choice) {
+        openAppearance(parent, row, choice, 0);
+    }
+
+    private void openAppearance(AlertDialog parent, View row, ClassicWardrobeEntry.Row choice, int rosterScroll) {
         ClassicWardrobeEntry route = wardrobe;
         if (route == null) return;
         ClassicWardrobeEntry.Owner owner = new ClassicWardrobeEntry.Owner() {
             private int profileOffset;
 
             @Override public View source() { return row; }
+            @Override public int roleChooserScroll() { return rosterScroll; }
 
             @Override public boolean current() {
                 return wardrobe == route && interactiveParent(parent) && originalSource()
@@ -303,7 +330,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
             @Override public boolean leaveForApply() {
                 if (appearance != this || !current()) return false;
                 boolean returnToProfile = choice == ClassicWardrobeEntry.Row.COLOR
-                        || (foregroundReset != null && voiceRow(choice));
+                        || (foregroundReset != null && (choice == ClassicWardrobeEntry.Row.ASSISTANT || voiceRow(choice)));
                 if (returnToProfile && profileViewport != null) {
                     profileOffset = pendingProfileScroll > 0 ? pendingProfileScroll : profileViewport.getScrollY();
                 }
@@ -330,14 +357,22 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
                 if (foregroundReset != null && voiceRow(choice)) returnAfterApply(reset);
             }
 
-            private void returnAfterApply(BooleanSupplier reset) {
+            @Override public void roleApplied(BooleanSupplier reset, int scroll) {
+                if (foregroundReset != null && choice == ClassicWardrobeEntry.Row.ASSISTANT) {
+                    returnAfterApply(reset, Math.max(0, scroll));
+                }
+            }
+
+            private void returnAfterApply(BooleanSupplier reset) { returnAfterApply(reset, -1); }
+
+            private void returnAfterApply(BooleanSupplier reset, int scroll) {
                 boolean current = canReturnProfile();
                 if (profileReturn == this) profileReturn = null;
                 if (!current) return;
                 // Only M128's reset capability was retired with the replaced view.
                 if (foregroundReset != null) foregroundReset = reset == null ? () -> false : reset;
                 try {
-                    open(ReturnPage.PROFILE, 0, profileOffset);
+                    open(ReturnPage.PROFILE, 0, profileOffset, scroll);
                 } catch (RuntimeException unavailable) {
                     close(); // The commitment is unaffected if the dialog cannot be recreated.
                 }
@@ -527,6 +562,8 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         AlertDialog child = settings, help = rules, parent = menu;
         menu = null;
         settingsOnFocus = null;
+        roleChooserOnFocus = null;
+        pendingRosterScroll = 0;
         rules = null;
         if (menuTree != null && menuTree.isAlive()) {
             menuTree.removeOnWindowFocusChangeListener(refreshRows);

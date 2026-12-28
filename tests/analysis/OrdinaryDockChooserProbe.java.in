@@ -48,17 +48,32 @@ final class OrdinaryDockChooserProbe {
         mark(rows, 3).performClick();
         check(mark(rows, 3).checked && !mark(rows, 0).checked && activity.prefs.writes == 0
                 && liveDock.top.id == assets[0], "preview affected stored or live Home state");
-        first.dismiss();
-        first.positive.run(first, 0);
+        first.focused = false;
+        first.click(AlertDialog.BUTTON_POSITIVE);
+        check(first.isShowing() && activity.prefs.writes == 0 && liveDock.top.id == assets[0],
+                "covered drawer chooser published a draft from a queued OK");
+        mark(rows, 1).performClick();
+        check(mark(rows, 3).checked && !mark(rows, 1).checked, "covered row replaced the current draft");
+        first.focused = true;
+        first.deferDismiss = true;
+        first.click(AlertDialog.BUTTON_NEGATIVE);
+        first.click(AlertDialog.BUTTON_POSITIVE);
         check(activity.prefs.writes == 0 && imports[0] == 0, "Cancel or retired positive wrote");
 
         chooser.open(() -> imports[0]++);
         AlertDialog applied = activity.dialog;
+        first.flushDismiss();
         rows = rows(applied);
         check(mark(rows, 0).checked && !mark(rows, 3).checked, "canceled selection reopened as saved");
         mark(rows, 3).performClick();
-        applied.click(applied.positive);
-        applied.positive.run(applied, 0);
+        Button correct = applied.getButton(AlertDialog.BUTTON_POSITIVE);
+        View exactRoot = correct.parent;
+        correct.parent = new Group(activity);
+        applied.click(AlertDialog.BUTTON_POSITIVE);
+        check(applied.isShowing() && activity.prefs.writes == 0, "foreign root wrote dock selection");
+        correct.parent = exactRoot;
+        applied.click(AlertDialog.BUTTON_POSITIVE);
+        applied.click(AlertDialog.BUTTON_POSITIVE);
         check(activity.prefs.writes == 1 && activity.prefs.getInt("settings_key_dock_bar", -1) == 4,
                 "OK did not publish type 4 exactly once");
         check(liveDock.top.id == assets[3] && liveDock.top.width == 51 && liveDock.sideChanges == 0,
@@ -73,23 +88,32 @@ final class OrdinaryDockChooserProbe {
         check(coldDock.top.id == assets[3] && coldDock.top.width == 40
                 && mark(rows(later), 3).checked && activity.prefs.writes == 1, "cold selection did not survive");
 
-        later.click(later.neutral);
+        later.focused = false;
+        later.click(AlertDialog.BUTTON_NEUTRAL);
+        check(later.isShowing() && reopened.dialog == later && imports[0] == 0,
+                "covered chooser opened the import explanation");
+        later.focused = true;
+        later.click(AlertDialog.BUTTON_NEUTRAL);
         AlertDialog explain = reopened.dialog;
         check(explain != later && explain.message == R.string.dock_icon_input
                 && imports[0] == 0 && activity.prefs.writes == 1,
                 "optional local artwork skipped explicit user confirmation");
-        explain.click(explain.positive);
-        explain.positive.run(explain, 0);
+        explain.focused = false;
+        explain.click(AlertDialog.BUTTON_POSITIVE);
+        check(explain.isShowing() && imports[0] == 0, "covered explanation launched a document picker");
+        explain.focused = true;
+        explain.click(AlertDialog.BUTTON_POSITIVE);
+        explain.click(AlertDialog.BUTTON_POSITIVE);
         check(imports[0] == 1 && activity.prefs.writes == 1,
                 "local document handoff from explicit option did not run exactly once");
-        later.positive.run(later, 0);
+        later.click(AlertDialog.BUTTON_POSITIVE);
         check(activity.prefs.writes == 1, "old chooser took ownership of the document step");
 
         coldDock.detach();
         cold.open(() -> imports[0]++);
         AlertDialog another = reopened.dialog;
         mark(rows(another), 1).performClick();
-        another.click(another.positive);
+        another.click(AlertDialog.BUTTON_POSITIVE);
         check(activity.prefs.getInt("settings_key_dock_bar", -1) == 1 && coldDock.top.id == assets[3]
                 && liveDock.top.id == assets[1], "only the attached exact dock may update");
         coldDock.attach();
@@ -222,6 +246,8 @@ class BitmapFactory {
 }
 class Gravity { static final int CENTER = 1; }
 class View {
+    View parent;
+    AlertDialog host;
     static final int IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS = 1;
     interface OnClickListener { void onClick(View view); }
     interface OnAttachStateChangeListener {
@@ -263,7 +289,12 @@ class View {
         }
         laidOut = true;
     }
-    boolean isAttachedToWindow() { return attached; }
+    boolean isAttachedToWindow() { return host != null ? host.showing : attached; }
+    boolean isShown() { return isAttachedToWindow(); }
+    boolean isEnabled() { return true; }
+    boolean hasWindowFocus() { return host != null && host.focused; }
+    View getRootView() { return parent == null ? this : parent.getRootView(); }
+    void mount(AlertDialog owner) { host = owner; }
     void attach() { attached = true; for (var l : listening) l.onViewAttachedToWindow(this); }
     void detach() { attached = false; for (var l : listening) l.onViewDetachedFromWindow(this); }
     <T extends View> T findViewById(int id) { return null; }
@@ -277,6 +308,7 @@ class TextView extends View {
         if (start != null || end != null || bottom != null) sideChanges++;
     }
 }
+class Button extends TextView { Button(Context context) { super(context); } }
 class CheckBox extends View {
     interface Listener { void set(CheckBox box, boolean checked); }
     Listener changed;
@@ -297,7 +329,11 @@ class ImageView extends View {
 class Group extends View {
     final List<View> children = new ArrayList<>();
     Group(Context c) { super(c); }
-    void addView(View v) { children.add(v); }
+    void addView(View v) { children.add(v); v.parent = this; }
+    @Override void mount(AlertDialog owner) {
+        super.mount(owner);
+        for (View child : children) child.mount(owner);
+    }
     void addView(View v, int w, int h) { addView(v); }
     void addView(View v, Object params) { addView(v); }
 }
@@ -312,7 +348,13 @@ class LinearLayout extends Group {
 class FrameLayout extends Group {
     final ImageView art;
     final CheckBox indicator;
-    FrameLayout(Context c) { super(c); art = new ImageView(c); indicator = new CheckBox(c); }
+    FrameLayout(Context c) {
+        super(c); art = new ImageView(c); indicator = new CheckBox(c);
+        art.parent = this; indicator.parent = this;
+    }
+    @Override void mount(AlertDialog owner) {
+        super.mount(owner); art.mount(owner); indicator.mount(owner);
+    }
     @Override @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) {
         return (T) (id == R.id.launcher_dock_art ? art : indicator);
     }
@@ -324,33 +366,73 @@ class LayoutInflater {
     View inflate(int layout, Group parent, boolean attach) { return new FrameLayout(owner); }
 }
 interface DialogInterface {}
+class Window {
+    final Group decor;
+    Window(Activity owner) { decor = new Group(owner); }
+    View getDecorView() { return decor; }
+}
 class AlertDialog implements DialogInterface {
+    static final int BUTTON_POSITIVE = -1, BUTTON_NEGATIVE = -2, BUTTON_NEUTRAL = -3;
+    final Window window;
+    final Map<Integer, Button> buttons = new HashMap<>();
+    final Activity owner;
+    AlertDialog(Activity activity) { owner = activity; window = new Window(activity); }
+    Window getWindow() { return window; }
+    Button getButton(int which) { return buttons.get(which); }
     interface Action { void run(AlertDialog dialog, int which); }
     interface Dismissed { void run(AlertDialog dialog); }
-    Action positive, neutral;
+    Action positive, neutral, negative;
     Dismissed dismissed;
     View content;
-    boolean showing;
+    boolean showing, focused = true, deferDismiss;
+    Runnable pendingDismiss;
     int message;
     boolean isShowing() { return showing; }
     void dismiss() {
         if (!showing) return;
         showing = false;
-        if (dismissed != null) dismissed.run(this);
+        if (dismissed != null) {
+            if (deferDismiss) pendingDismiss = () -> dismissed.run(this);
+            else dismissed.run(this);
+        }
     }
-    void click(Action action) { action.run(this, 0); dismiss(); }
+    void flushDismiss() {
+        Runnable pending = pendingDismiss;
+        pendingDismiss = null;
+        if (pending != null) pending.run();
+    }
+    void click(int which) {
+        Button button = getButton(which);
+        if (button != null && button.performClick()) return;
+        Action queued = which == BUTTON_POSITIVE ? positive : which == BUTTON_NEGATIVE ? negative : neutral;
+        if (queued != null) queued.run(this, which);
+        dismiss();
+    }
+    void show() {
+        showing = true;
+        owner.dialog = this;
+        if (content != null) window.decor.addView(content);
+        for (Button button : buttons.values()) window.decor.addView(button);
+        window.decor.mount(this);
+    }
     static class Builder {
-        final Activity owner;
-        final AlertDialog view = new AlertDialog();
-        Builder(Activity a) { owner = a; }
+        final AlertDialog view;
+        Builder(Activity a) { view = new AlertDialog(a); }
         Builder setTitle(int title) { return this; }
         Builder setView(View content) { view.content = content; return this; }
         Builder setMessage(int message) { view.message = message; return this; }
-        Builder setNegativeButton(int title, Action action) { return this; }
-        Builder setPositiveButton(int title, Action action) { view.positive = action; return this; }
-        Builder setNeutralButton(int title, Action action) { view.neutral = action; return this; }
+        Builder setNegativeButton(int title, Action action) {
+            view.negative = action; view.buttons.put(BUTTON_NEGATIVE, new Button(view.owner)); return this;
+        }
+        Builder setPositiveButton(int title, Action action) {
+            view.positive = action; view.buttons.put(BUTTON_POSITIVE, new Button(view.owner)); return this;
+        }
+        Builder setNeutralButton(int title, Action action) {
+            view.neutral = action; view.buttons.put(BUTTON_NEUTRAL, new Button(view.owner)); return this;
+        }
         Builder setOnDismissListener(Dismissed listener) { view.dismissed = listener; return this; }
-        AlertDialog show() { view.showing = true; owner.dialog = view; return view; }
+        AlertDialog create() { return view; }
+        AlertDialog show() { view.show(); return view; }
     }
 }
 class Toast {

@@ -41,7 +41,9 @@ def run():
         declaration = "        int appsInSection = 0;\n"
         if sections[start - len(declaration):start] == declaration:
             start -= len(declaration)
-        end = sections.index("\n\n        if (hasFilter()", start)
+        row_start = sections.index("\n\n        if (mNumAppsPerRow != 0)", start)
+        supplemental = sections.find("\n\n        if (hasFilter()", start, row_start)
+        end = supplemental if supplemental >= 0 else row_start
         applied = [
             ("$NATIVE_UPDATE", method(native, "private void onAppsUpdated()")
                 .replace("com.android.launcher3.WorkspaceMenu.reverse", "WorkspaceMenu.reverse")),

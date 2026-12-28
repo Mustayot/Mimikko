@@ -115,9 +115,12 @@ final class NativeDrawerGridProbe {
         Resources getResources() { return resources; }
 $GUTTER_METHODS
     }
+    static final class DrawerSectionRail extends View {
+        void setBottomInset(int bottom) { setPadding(0, 0, 0, bottom); }
+    }
     static final class DrawerContainer {
         final AllAppsRecyclerView mAppsRecyclerView;
-        final View mSectionRail = new View();
+        final DrawerSectionRail mSectionRail = new DrawerSectionRail();
         DrawerContainer(AllAppsRecyclerView drawer) { mAppsRecyclerView = drawer; }
         void bindDecoration() {
 $ENABLE_GUTTER
@@ -331,6 +334,7 @@ $OFFSET
         launcher.profile.layout(launcher);
         verifyInsets(view, 24, 3, 8, 5, "first DeviceProfile layout must preserve the classic gutter");
         container.setInsets(new Rect(17));
+        check(container.mSectionRail.getPaddingBottom() == 17, "rail receives the actual bottom inset");
         view.direction = View.LAYOUT_DIRECTION_RTL;
         verifyInsets(view, 8, 3, 24, 17, "inset must remain relative before DeviceProfile runs again");
         view.direction = 0;
@@ -454,13 +458,13 @@ $OFFSET
         check(apps.mFilteredApps.equals(List.of(b, work, c)),
                 "ordered search results must not be grouped by sorting or collapsed across profiles");
         var search = new Recycler(apps);
-        check(search.getCurrentScrollY(apps.mAdapterItems.size(), 0) == 74,
-                "search controls must remain full rows after results");
+        check(search.getCurrentScrollY(apps.mAdapterItems.size(), 0) == 60,
+                "the three native search group rows retain their exact scroll height without stock rows");
 
         apps.mSearchResults = new ArrayList<>();
         apps.refillAdapterItems();
         check(apps.mFastScrollerSections.isEmpty() && apps.mNumAppRowsInAdapter == 0
-                && apps.mAdapterItems.size() == 2, "empty search must only show its existing controls");
+                && apps.mAdapterItems.isEmpty(), "empty search must not create a row or stale index");
         apps.mSearchResults = null;
         apps.mPredictedAppComponents.add(new ComponentKeyMapper<>(a.key));
         apps.refillAdapterItems();

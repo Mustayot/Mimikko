@@ -314,3 +314,27 @@ path covers either surviving pointer, the 100/101-pixel boundary, no
 placement writes, touch-off gaze, lock changes, palm cancellation and
 window loss. Installed pointer delivery, model motion/audio, and paired
 official 2.7.6 remain **NOT_RUN**.
+
+## Reframe the dedicated role on the first paired MOVE
+
+**PROVISIONAL #11/#33, M128.** [Live2dView.h](../../reference/source/com/mimikko/live2d/view/Live2dView.java)
+submits the first two-finger MOVE to the [original view matrix](../../reference/source/com/mimikko/live2d/framework/n.java)
+even when the [touch manager](../../reference/source/def/TouchManager.java)
+reports a neutral scale of 1 and no pan. The view checks its current width-normalized
+edges on that sample; the two-to-one lift saves the result.
+
+A position that fitted a wider viewport could remain visibly beyond the current
+edge until a second MOVE. A short pinch followed by lift could leave the old
+placement untouched. On the qualified M128 surface, the first eligible paired MOVE
+now previews the same corrected position and gaze, without moving on pointer-down.
+Only the existing owned lift commits it; cancel restores the prior saved position.
+The donor checks the lower vertical edge first and the upper one last when the
+narrow viewport cannot fit both; the maintained save range remains bounded.
+Ordinary Home and the direct position lock and input policy are unchanged.
+
+The [host placement probe](display-controls-host.sh) executes the actual donor
+TouchManager and view-matrix methods beside the maintained placement route. A
+100×240 portrait sample previously retained Y=3.2 where the donor moved it to
+2.4; the negative edge, interior no-op, very tall overlap, canceled preview,
+committed lift and reopening are covered. Installed Android input, displayed
+pixels, original assets and paired official 2.7.6 remain **NOT_RUN**.

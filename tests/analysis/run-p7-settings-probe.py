@@ -136,13 +136,42 @@ final class P7SettingsProbe {
     static void assertThat(boolean value,String label){
         if (!value) throw new AssertionError(label);
     }
+    // Compiled directly from the corresponding DesktopTools Lab and lifecycle branches below.
+    static final class LabOwner {
+        final Context owner;
+        final LinearLayout body = new LinearLayout();
+        LayoutPreference.PanelVisit layoutChoices;
+        LabOwner(Store store){ owner = new Context(store); render(); }
+        void render(){ /* LAB_BIND */ }
+        void resume(){ /* LAB_RESUME */ }
+        void pause(){ /* LAB_PAUSE */ }
+    }
     static LinearLayout bind(Store store){
-        LinearLayout layout = new LinearLayout();
-        WallpaperBehaviorSettings.bind(new Context(store), layout);
-        return layout;
+        LabOwner visit = new LabOwner(store);
+        visit.resume();
+        return visit.body;
     }
     static Switch row(LinearLayout layout,int n){ return (Switch) layout.children.get(n); }
     public static void main(String[] args){
+        Store liveStore = new Store();
+        LabOwner live = new LabOwner(liveStore);
+        live.resume();
+        Switch heldScroll = row(live.body,0), heldAdapt = row(live.body,1);
+        live.pause();
+        // Another owner restores saved Lab settings, without recreating this Activity.
+        liveStore.contents.put("settings_key_enable_scroll_wallpaper", true);
+        liveStore.contents.put("settings_key_enable_adaptation_light_wallpaper", true);
+        live.resume();
+        assertThat(heldScroll.checked && heldAdapt.checked && liveStore.writes == 0,
+                "return to same Lab did not display both restored options without writing");
+        heldScroll.setChecked(false);
+        assertThat(liveStore.writes == 1 && !WallpaperBehaviorSettings.scroll(live.owner)
+                && WallpaperBehaviorSettings.adapt(live.owner), "first tap acted on stale mark");
+        live.pause();
+        heldAdapt.setChecked(false); // still attached and window-focus callback not delivered
+        assertThat(liveStore.writes == 1 && heldAdapt.checked, "paused owner changed wallpaper");
+        live.resume();
+        assertThat(liveStore.writes == 1, "repeat resume wrote choices");
         Store store = new Store();
         LinearLayout first=bind(store);
         Switch scroll=row(first,0), adapt=row(first,1);
@@ -181,7 +210,7 @@ final class P7SettingsProbe {
         assertThat(store.writes==2, "unsupported K35 does not write");
         store.contents.put("settings_key_enable_scroll_wallpaper","not boolean");
         assertThat(!row(bind(store),0).checked && store.writes==2, "malformed pref fallback");
-        System.out.println("Wallpaper Lab: defaults, order, owned writes, reopen and hint controls passed");
+        System.out.println("Wallpaper Lab: defaults, order, owned writes, covered return, reopen and hint controls passed");
     }
 }
 """
@@ -199,7 +228,22 @@ def main():
                         package / "WallpaperBehaviorSettings.java")
         shutil.copyfile("app/src/main/java/com/android/launcher3/DesktopSnapshot.java",
                         package / "DesktopSnapshot.java")
-        (package / "P7SettingsProbe.java").write_text(PROBE)
+        java = Path("app/src/main/java/com/android/launcher3")
+        tools = (java / "DesktopTools.java").read_text()
+        lab = tools.split("if (wallpaper) {", 1)[1].split("return;", 1)[0]
+        def lifecycle(call):
+            method = tools.split("void on" + call.capitalize() + "() {", 1)[1].split("\n    }", 1)[0]
+            return next(line.strip() for line in method.splitlines()
+                        if line.strip() == "if (layoutChoices != null) layoutChoices." + call + "();")
+
+        policy = (java / "LayoutPreference.java").read_text()
+        visit = policy.split("public static final class PanelVisit {", 1)[1].split("\n    }", 1)[0]
+        (package / "LayoutPreference.java").write_text(
+            "package com.android.launcher3; import java.util.*; final class LayoutPreference {"
+            + "public static final class PanelVisit {" + visit + "\n}}")
+        (package / "P7SettingsProbe.java").write_text(PROBE.replace("/* LAB_BIND */", lab.replace(
+            "bind(this, body", "bind(owner, body")).replace("/* LAB_RESUME */", lifecycle("resume"))
+            .replace("/* LAB_PAUSE */", lifecycle("pause")))
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main",
                         *map(str, root.rglob("*.java"))], check=True)
         subprocess.run(["java", "-cp", str(root), "com.android.launcher3.P7SettingsProbe"], check=True)

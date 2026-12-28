@@ -19,6 +19,34 @@ def method(source, signature):
 
 
 class LauncherHelp(unittest.TestCase):
+    def test_help_to_editor_window_contract(self):
+        # The launcher/chooser stays independent of the two dedicated windows.
+        manifest = ET.parse(MAIN / "AndroidManifest.xml")
+        donor = ET.parse(ROOT / "archived/decoded/AndroidManifest.xml")
+
+        def window(tree, name):
+            node = tree.find(f".//activity[@{A}name='{name}']")
+            self.assertIsNotNone(node, name)
+            return node
+
+        original = "com.mimikko.mimikkoui.feature_launcher_settings.ui.activity."
+        editor = "com.mimikko.user.function.feedback.edit.FeedbackActivity"
+        for source, target in ((original + "HelpActivity", "LauncherHelpActivity"),
+                               (original + "QuestionActivity", "LauncherHelpActivity"),
+                               (editor, "FeedbackDraftActivity")):
+            with self.subTest(source=source):
+                donor_window = window(donor, source)
+                candidate = window(manifest, "com.android.launcher3." + target)
+                self.assertEqual(donor_window.get(A + "screenOrientation"), "portrait")
+                self.assertEqual(candidate.get(A + "screenOrientation"), "portrait")
+                if source == editor:
+                    for entry in (donor_window, candidate):
+                        self.assertEqual(set(entry.get(A + "windowSoftInputMode", "").split("|")),
+                                         {"stateHidden", "adjustPan"})
+                self.assertEqual(candidate.get(A + "exported"), "false")
+        self.assertIsNone(window(manifest, "com.android.launcher3.Launcher")
+                          .get(A + "screenOrientation"))
+
     def test_offline_screen_and_original_labels(self):
         manifest = ET.parse(MAIN / "AndroidManifest.xml")
         for target in ("LauncherHelpActivity", "FeedbackDraftActivity"):

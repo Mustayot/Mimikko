@@ -47,8 +47,14 @@ switch. The direct Gallery and system wallpaper chooser are unchanged.
 Run `python3 -B tests/analysis/run-p7-settings-probe.py` and
 `python3 -B tests/analysis/run-p7-offset-probe.py app/.launcher3/src/com/android/launcher3/util/WallpaperOffsetInterpolator.java`
 after preparing the pinned Launcher3 source. The settings probe executes the
-real binder against a synthetic preference store across a recreated view,
-with independent saved values, unsupported API, missing hints, and detached
+real binder against a synthetic preference store across a recreated view and a
+same-instance return to Lab after another owner changes both saved values.
+Returning refreshes both marks without writing; a queued click after pause
+cannot write even while its view is attached and still reports focus. The
+first genuine tap changes only its own saved option. These are continuity tests
+for managed settings, not a witnessed official restore-after-pause sequence.
+Other controls cover
+independent saved values, unsupported API, missing hints, and detached
 or unfocused controls. The offset probe executes the patched interpolator
 with synthetic LTR/RTL pages and a fake wallpaper sink. It covers OFF/ON,
 queued frame revocation, detached token, custom/Edit/drag page roles and

@@ -42,6 +42,13 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             if (consume.getAsBoolean()) body(key, in, out, start);
         }
         default void restoreBody(String key, int in, int out, long start) { body(key, in, out, start); }
+        // Whole-order adapters may report the already decoded MTN's natural length.
+        // Zero means that this backend did not observe a finite length.
+        default int orderedLip(String key, long start) { lip(key, start); return 0; }
+        default int orderedBody(String key, int in, int out, long start) {
+            restoreBody(key, in, out, start);
+            return 0;
+        }
         // A backend without a blend queue must not replay an interrupted motion as current.
         default void fadingBody(String key, int in, int out, long start, long interrupted) {}
         default void look(boolean tracking, float px, float py, int width, int height) {}
@@ -717,6 +724,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         private Consumer<BooleanSupplier> bodyReceipt; // GL only, for the staged command of this exact scene.
         private boolean masked;
         private ClassicMotionState.DrawOrder drawnOrder; // GL only; not a receipt until swap.
+        private int drawnBodyLength, drawnLipLength;
         private Runnable drawnEffect;
         volatile ClassicShake.Tilt tilt;
         volatile LookPoint point; // Latest sample, no queued MOVE work surviving this window.
@@ -759,11 +767,14 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             // Read the one current whole action at consumption, not when an older
             // Handler command was due. Mouth and speech use that same decision.
             drawnOrder = holdPresentation ? null : motion.forFrame(bodyWindow);
+            drawnBodyLength = drawnLipLength = 0;
             if (drawnOrder != null) {
                 ClassicSession.Order order = drawnOrder.order;
                 long at = drawnOrder.start;
-                if (order.voice != null) model.lip(drawnOrder.mouth(), at);
-                if (order.body != null) model.restoreBody(order.body, order.fadeIn, order.fadeOut, at);
+                if (order.voice != null) drawnLipLength = model.orderedLip(drawnOrder.mouth(), at);
+                if (order.body != null) {
+                    drawnBodyLength = model.orderedBody(order.body, order.fadeIn, order.fadeOut, at);
+                }
             }
             ClassicFrame result = model.draw(w, h);
             // A transparent test swap keeps TextureView laid out normally without exposing the trial
@@ -866,7 +877,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             if (receipt != null) receipt.accept(live);
             ClassicMotionState.DrawOrder order = drawnOrder;
             drawnOrder = null;
-            if (order != null && motion.swapped(order, live)) {
+            if (order != null && motion.swapped(order, live, drawnBodyLength, drawnLipLength)) {
                 long swappedAt = SystemClock.elapsedRealtime();
                 drawnEffect = () -> order.effect.accept(live, swappedAt);
             }

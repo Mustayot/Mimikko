@@ -119,7 +119,18 @@ DOUBLES = {
                         random_notice_identity=53, random_notice_official=54,
                         random_notice_cute=55, random_notice_birthday=56, random_notice_daily=57,
                         random_notice_unreadable=58, my_assistant_settings_body=80, my_assistant_screen_scroll=81,
-                        my_assistant_reminder_body=82;
+                        my_assistant_reminder_body=82,
+                        my_assistant_voice_master_description=100,
+                        my_assistant_dressup_voice_description=101,
+                        my_assistant_shake_voice_description=102,
+                        my_assistant_touch_voice_description=103,
+                        my_assistant_battery_voice_description=104,
+                        my_assistant_network_voice_description=105,
+                        my_assistant_app_voice_description=106,
+                        my_assistant_show_character_description=107,
+                        my_assistant_character_touch_description=108,
+                        my_assistant_position_lock_description=109,
+                        my_assistant_random_notice_description=110;
             }
         }
     """,
@@ -287,7 +298,7 @@ DOUBLES = {
     """,
     "CompoundButton.java": """package android.widget;
         import android.view.View;
-        public class CompoundButton extends View {
+        public class CompoundButton extends TextView {
             public interface OnCheckedChangeListener {
                 void onCheckedChanged(CompoundButton control, boolean checked);
             }
@@ -369,7 +380,15 @@ DOUBLES = {
                     view.add(R.id.my_assistant_character_touch, new Switch());
                     view.add(R.id.my_assistant_position_lock, new Switch());
                     view.add(R.id.my_assistant_position_reset, new View());
-                    view.add(R.id.my_assistant_random_notice, new View());
+                    view.add(R.id.my_assistant_random_notice, new TextView());
+                    int[] controls = {R.id.my_assistant_voice_master, R.id.my_assistant_dressup_voice, R.id.my_assistant_shake_voice, R.id.my_assistant_touch_voice, R.id.my_assistant_battery_voice, R.id.my_assistant_network_voice, R.id.my_assistant_app_voice, R.id.my_assistant_show_character, R.id.my_assistant_character_touch, R.id.my_assistant_position_lock, R.id.my_assistant_random_notice};
+                    int[] descriptions = {R.id.my_assistant_voice_master_description, R.id.my_assistant_dressup_voice_description, R.id.my_assistant_shake_voice_description, R.id.my_assistant_touch_voice_description, R.id.my_assistant_battery_voice_description, R.id.my_assistant_network_voice_description, R.id.my_assistant_app_voice_description, R.id.my_assistant_show_character_description, R.id.my_assistant_character_touch_description, R.id.my_assistant_position_lock_description, R.id.my_assistant_random_notice_description};
+                    for (int i = 0; i < controls.length; i++) {
+                        view.<TextView>findViewById(controls[i]).setText("Setting " + i);
+                        TextView description = new TextView();
+                        description.setText("Description " + i);
+                        view.add(descriptions[i], description);
+                    }
                 }
                 if (id == R.layout.my_assistant_random_notices || id == R.layout.my_assistant_reminder_screen) {
                     view.add(R.id.my_assistant_screen_back, new View());
@@ -548,6 +567,15 @@ class MyAssistantEntryTest(unittest.TestCase):
         ])
         self.assertEqual(len(sections[2].findall("TextView")), 2)
 
+        a = "{http://schemas.android.com/apk/res/android}"
+        for group in sections[:2]:
+            for i, view in enumerate(group):
+                if view.tag not in ("Switch", "Button"):
+                    continue
+                description = group[i + 1]
+                self.assertEqual(description.get(android_id), view.get(android_id) + "_description")
+                self.assertEqual(description.get(a + "focusable"), "false")
+                self.assertEqual(description.get(a + "importantForAccessibility"), "no")
         rows = [row.get(android_id) for row in sections[0]]
         self.assertGreater(rows.index("@+id/my_assistant_random_notice"),
                            rows.index("@+id/my_assistant_battery_voice"))
@@ -698,6 +726,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant M126 random-reminder controls passed", result.stdout)
             self.assertIn("Assistant Home settings ownership and position reset passed", result.stdout)
             self.assertIn("Assistant Switch checked transitions: 9/9", result.stdout)
+            self.assertIn("M123 complete preference row controls passed", result.stdout)
             self.assertIn("M123 settings Switch live-window mutation passed 3/3", result.stdout)
             self.assertIn("Assistant profile and offline exchange lifecycle passed", result.stdout)
             self.assertIn("Assistant child callback order controls passed", result.stdout)

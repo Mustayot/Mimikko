@@ -37,6 +37,9 @@
                 android:text="@string/my_assistant_voice_master_title" />
 
             <TextView
+                android:id="@+id/my_assistant_voice_master_description"
+                android:focusable="false"
+                android:importantForAccessibility="no"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="6dp"
@@ -53,6 +56,9 @@
                 android:text="@string/my_assistant_dressup_voice_title" />
 
             <TextView
+                android:id="@+id/my_assistant_dressup_voice_description"
+                android:focusable="false"
+                android:importantForAccessibility="no"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="6dp"
@@ -69,6 +75,9 @@
                 android:text="@string/my_assistant_shake_voice_title" />
 
             <TextView
+                android:id="@+id/my_assistant_shake_voice_description"
+                android:focusable="false"
+                android:importantForAccessibility="no"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="6dp"
@@ -85,6 +94,9 @@
                 android:text="@string/my_assistant_touch_voice_title" />
 
             <TextView
+                android:id="@+id/my_assistant_touch_voice_description"
+                android:focusable="false"
+                android:importantForAccessibility="no"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="6dp"
@@ -101,6 +113,9 @@
                 android:text="@string/my_assistant_battery_voice_title" />
 
             <TextView
+                android:id="@+id/my_assistant_battery_voice_description"
+                android:focusable="false"
+                android:importantForAccessibility="no"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="6dp"
@@ -117,6 +132,9 @@
                 android:text="@string/my_assistant_network_voice_title" />
 
             <TextView
+                android:id="@+id/my_assistant_network_voice_description"
+                android:focusable="false"
+                android:importantForAccessibility="no"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="6dp"
@@ -133,6 +151,9 @@
                 android:text="@string/my_assistant_app_voice_title" />
 
             <TextView
+                android:id="@+id/my_assistant_app_voice_description"
+                android:focusable="false"
+                android:importantForAccessibility="no"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="6dp"
@@ -151,6 +172,9 @@
                 android:textAllCaps="false" />
 
             <TextView
+                android:id="@+id/my_assistant_random_notice_description"
+                android:focusable="false"
+                android:importantForAccessibility="no"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="6dp"
@@ -184,6 +208,9 @@
                 android:text="@string/my_assistant_show_character_title" />
 
             <TextView
+                android:id="@+id/my_assistant_show_character_description"
+                android:focusable="false"
+                android:importantForAccessibility="no"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="6dp"
@@ -200,6 +227,9 @@
                 android:text="@string/my_assistant_character_touch_title" />
 
             <TextView
+                android:id="@+id/my_assistant_character_touch_description"
+                android:focusable="false"
+                android:importantForAccessibility="no"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="6dp"
@@ -216,6 +246,9 @@
                 android:text="@string/my_assistant_position_lock_title" />
 
             <TextView
+                android:id="@+id/my_assistant_position_lock_description"
+                android:focusable="false"
+                android:importantForAccessibility="no"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="6dp"

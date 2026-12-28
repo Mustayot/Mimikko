@@ -62,6 +62,17 @@ def fixture(native):
             mLauncher.getHomeMenuTouch().cancel();
         return mActiveController != null;
     }"""
+    if native:
+        folder = method(native / "folder/FolderIcon.java", "public boolean onTouchEvent(MotionEvent event)")
+    else:
+        patch = (ROOT / "app/launcher3.patch").read_text(encoding="utf-8")
+        folder_patch = patch.split("diff --git a/src/com/android/launcher3/folder/FolderIcon.java", 1)[1]
+        folder_patch = folder_patch.split("\ndiff --git", 1)[0]
+        hook = re.search(r"(?m)^\+        if \(result && event\.getActionMasked\(\) == MotionEvent\.ACTION_DOWN\) \{\n"
+                         r"(?:(?:^\+[^\n]*)\n)*?^\+        }", folder_patch)
+        hook = "\n".join(line[1:] for line in hook[0].splitlines()) if hook else ""
+        folder = ("    public boolean onTouchEvent(MotionEvent event) {\n"
+                  "        boolean result = super.onTouchEvent(event);\n" + hook + "\n        return result;\n    }")
     if native and (native / "Hotseat.java").is_file():
         dock = "\n".join(method(native / "Hotseat.java", signature) for signature in (
             "public CellLayout getLayout()", "int getCellXFromOrder(int rank)",
@@ -88,7 +99,7 @@ def fixture(native):
     }
 """
     return (FIXTURE.read_text(encoding="utf-8").replace("@HOTSEAT@", dock).replace("@BIND@", bind)
-            .replace("@BUBBLE@", bubble).replace("@DRAG@", drag)
+            .replace("@BUBBLE@", bubble).replace("@FOLDER@", folder).replace("@DRAG@", drag)
             .replace("@OWNERS@", "\n".join(production(name) for name in
                                            ("HomeMenuGesture", "HomeMenuMotion", "HomeMenuTouch"))))
 

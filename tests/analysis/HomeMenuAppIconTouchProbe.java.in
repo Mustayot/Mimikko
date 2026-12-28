@@ -71,7 +71,7 @@ class HomeMenuAppIconTouchProbe {
     }
     static class LauncherSettings {
         static class Favorites {
-            static final int ITEM_TYPE_APPLICATION = 0, CONTAINER_DESKTOP = -100, CONTAINER_HOTSEAT = -101;
+            static final int ITEM_TYPE_APPLICATION = 0, ITEM_TYPE_FOLDER = 2, CONTAINER_DESKTOP = -100, CONTAINER_HOTSEAT = -101;
         }
     }
     static class ItemInfo {
@@ -82,6 +82,17 @@ class HomeMenuAppIconTouchProbe {
         boolean disabled, promise;
         boolean isDisabled() { return disabled; }
         boolean isPromise() { return promise; }
+    }
+    static class FolderInfo extends ItemInfo {
+        FolderInfo() { itemType = LauncherSettings.Favorites.ITEM_TYPE_FOLDER; }
+    }
+    static class Folder {
+        FolderInfo info;
+        boolean open, destroyed;
+        Folder(FolderInfo info) { this.info = info; }
+        FolderInfo getInfo() { return info; }
+        boolean isOpen() { return open; }
+        boolean isDestroyed() { return destroyed; }
     }
     static class ShortcutAndWidgetContainer {
         boolean invertLayoutHorizontally() { return false; }
@@ -178,6 +189,16 @@ class HomeMenuAppIconTouchProbe {
         Object mPressedBackground;
         BubbleTextView(Launcher home) { mLauncher = home; }
 @BUBBLE@
+    }
+    static class FolderIcon extends TextPeer {
+        final Launcher mLauncher;
+        final Stylus mStylusEventHelper = new Stylus();
+        final LongPress mLongPressHelper = new LongPress();
+        final int mSlop = 8;
+        Folder folder;
+        FolderIcon(Launcher home, FolderInfo item) { mLauncher = home; folder = new Folder(item); }
+        Folder getFolder() { return folder; }
+@FOLDER@
     }
     static class Outline { Object createMediumDropShadow(BubbleTextView v) { return null; } }
     static class Stylus {
@@ -447,11 +468,105 @@ class HomeMenuAppIconTouchProbe {
         stylus.down(new MotionEvent(MotionEvent.ACTION_DOWN, 16, 64, 0, 1, 2));
         stylus.rejected("stylus captured");
     }
+    static class FolderStream {
+        final Launcher home = new Launcher();
+        final DragLayer layer = new DragLayer(home);
+        final FolderInfo item = new FolderInfo();
+        final FolderIcon icon = new FolderIcon(home, item);
+
+        FolderStream(int placement) {
+            icon.tag = item;
+            if (placement != 0) {
+                item.container = LauncherSettings.Favorites.CONTAINER_HOTSEAT;
+                item.screenId = 2;
+                item.cellX = 2;
+                home.dock.vertical(placement == 2);
+            }
+            home.workspace.addInScreenFromBind(icon, item);
+        }
+        MotionEvent frame(int action, float y, float velocity) {
+            return new MotionEvent(action, 16, y, velocity, 1, MotionEvent.TOOL_TYPE_FINGER);
+        }
+        void down() {
+            MotionEvent event = frame(MotionEvent.ACTION_DOWN, 64, 0);
+            check(!layer.onInterceptTouchEvent(event), "folder DOWN swallowed by root");
+            if (icon.parent != home.dock.getLayout().rows
+                    || !home.dock.onInterceptTouchEvent(event)) icon.onTouchEvent(event);
+        }
+        boolean move(int sign) {
+            boolean owned = layer.onInterceptTouchEvent(frame(MotionEvent.ACTION_MOVE, 64 + sign * 33, sign * 530));
+            if (owned && layer.mActiveController == home.menu)
+                icon.onTouchEvent(frame(MotionEvent.ACTION_CANCEL, 64 + sign * 33, sign * 530));
+            return owned && layer.mActiveController == home.menu;
+        }
+        void end(int action, float y) {
+            MotionEvent event = frame(action, y, 0);
+            if (layer.mActiveController == null) {
+                layer.onInterceptTouchEvent(event);
+                icon.onTouchEvent(event);
+            } else layer.mActiveController.onControllerTouchEvent(event);
+        }
+    }
+    static void folderRoutes() {
+        for (int place=0; place<3; place++) {
+            for (int sign : new int[]{-1, 1}) {
+                FolderStream f = new FolderStream(place);
+                f.layer.mAllAppsController.active = true;
+                f.down();
+                check(!f.layer.onInterceptTouchEvent(f.frame(MotionEvent.ACTION_MOVE, 64 + sign * 12, sign * 500)),
+                        "closed native folder DOWN lost before qualifying move: " + place);
+                check(f.move(sign), "closed native folder did not start P6 gesture: " + place);
+                f.end(MotionEvent.ACTION_UP, 64 + sign * 41);
+                check(f.home.shown.equals(List.of(sign < 0 ? HomeMenuGesture.Decision.UP : HomeMenuGesture.Decision.DOWN))
+                        && f.icon.clicks == 0 && f.icon.cancels == 1 && f.icon.listeners.isEmpty(),
+                        "folder gesture clicked or retained an owner: " + place);
+            }
+        }
+        FolderStream tap = new FolderStream(0);
+        tap.down(); tap.end(MotionEvent.ACTION_UP, 64);
+        check(tap.icon.clicks == 1 && tap.home.shown.isEmpty(), "folder tap no longer opens folder");
+        FolderStream drag = new FolderStream(0);
+        drag.down(); drag.layer.mDragController.active = true;
+        check(!drag.move(-1) && drag.layer.mActiveController == drag.layer.mDragController,
+                "folder P6 took over a native long-press drag");
+        FolderStream cancel = new FolderStream(0);
+        cancel.down(); check(cancel.move(-1), "setup: folder move should capture");
+        cancel.end(MotionEvent.ACTION_CANCEL, 20);
+        check(cancel.home.shown.isEmpty(), "canceled folder gesture opened");
+        for (int i=0; i<7; i++) {
+            FolderStream f = new FolderStream(2);
+            f.down(); check(f.move(-1), "setup: dock folder move should capture");
+            switch (i) {
+                case 0: f.icon.folder.open = true; break;
+                case 1: f.icon.tag = new FolderInfo(); break;
+                case 2: f.icon.folder = new Folder(f.item); break;
+                case 3: f.icon.attach(false); f.icon.attach(true); break;
+                case 4: f.icon.folder.destroyed = true; break;
+                case 5: f.home.dock.vertical(false); break;
+                case 6: f.home.ready = false; break;
+            }
+            f.end(MotionEvent.ACTION_UP, 20);
+            check(f.home.shown.isEmpty() && f.icon.listeners.isEmpty(), "retired folder stream opened: " + i);
+        }
+        for (int i=0; i<5; i++) {
+            FolderStream f = new FolderStream(0);
+            switch (i) {
+                case 0: f.icon.folder.info = new FolderInfo(); break;
+                case 1: f.icon.folder.open = true; break;
+                case 2: f.home.role = true; break;
+                case 3: f.icon.handles = false; break;
+                case 4: f.icon.parent = new Object(); break;
+            }
+            f.down();
+            check(!f.move(-1) && f.home.shown.isEmpty(), "unavailable folder became gesture source: " + i);
+        }
+    }
     public static void main(String[] args) {
         ordinary();
         dockRoutes();
         competingAndStale();
         wrongSources();
+        folderRoutes();
         System.out.println("Home app icon gestures PASS");
     }
 }

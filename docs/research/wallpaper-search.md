@@ -37,7 +37,7 @@ or the P9 tile, open Wallpaper → **Search wallpapers**, independently of
 native header above the unavailable content, with Android Back returning to
 the existing caller. Search keeps its editor and Cancel above its scrolling
 body. Cancel exits immediately without a submission; Android Back first
-collapses visible history. Tapping the field opens recent terms when present.
+collapses visible history. The explicit Search action focuses the new editor and requests the platform keyboard once, matching the intent of the original M233 `d(EditText)` entry. A redraw or instance-state restore does not request it; callbacks from a covered or closed Search cannot reopen it. The keyboard remains under Android control. Tapping the field opens recent terms when present.
 Submit a nonblank term from the IME or the accessible button, or replay a
 recent term. The distinct results pane names the term and explicitly reports
 that the original search service is not connected; it does not claim that the

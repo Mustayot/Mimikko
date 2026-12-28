@@ -507,7 +507,10 @@ It de-duplicates exact `ComponentKey` values, not labels or packages, and does n
 a hidden or removed app. Native binding still resolves exact keys from the current map.
 For printable ASCII queries, an unchanged Latin part of a title can match as an alias
 even on Android 8.1/9 with no Han table. ASCII spaces are ignored only on the alias
-path; punctuation stays literal there. Non-ASCII and control input stay direct-only;
+path; punctuation stays literal there. For a title without Han, unmapped non-ASCII letters such as Kana or Greek
+can also match their written alternate name in order. Host tests exercise two profile rows,
+mixed case, reversed letters, and removal before the callback. This path does not infer Han
+readings; control input stays direct-only;
 candidate alias case folding uses Locale.ROOT. The optional original Han base table and
 the platform ICU fallback keep their existing capability gates. Missing Han sources do
 not infer a Han reading, and no complete phrase dictionary is claimed. The query and

@@ -106,6 +106,18 @@ final class ClassicRenderLoop {
         return mayCarryPaint;
     }
 
+    /** Take no pixels; revoke a quiescent already shown producer before the view can be retained. */
+    boolean stopForBackdrop(ClassicPerformer.Presentation target, Scene scene) {
+        Run run = current;
+        if (run == null || run.target != target || run.scene != scene) return false;
+        synchronized (run) {
+            if (run.inWorker || run.inputFrame() == null) return false;
+            current = null;
+        }
+        finishStop(run);
+        return true;
+    }
+
     private void finishStop(Run run) {
         run.target.lost();
         gl.post(run::dispose);
@@ -115,11 +127,13 @@ final class ClassicRenderLoop {
         Run run = current;
         if (run == null || run.target != target || run.held) return;
         gl.post(() -> {
-            if (run != current || owner != run || run.failed || run.held) return;
+            if (owner != run || run.held || !run.enterWorker()) return;
             try {
                 command.accept(run.scene);
             } catch (RuntimeException | LinkageError failure) {
                 run.fail(false);
+            } finally {
+                run.leaveWorker();
             }
         });
     }
@@ -146,6 +160,7 @@ final class ClassicRenderLoop {
         volatile SwappedPose latestPose;
         volatile boolean held;
         boolean published, unmaskedPublished; // UI only
+        private boolean inWorker; // Guarded by this; UI never waits for actual scene work.
 
         Run(ClassicPerformer.Presentation target, Scene scene, Consumer<Scene> restore,
                 Consumer<BooleanSupplier> onError, boolean held, boolean replacement,
@@ -159,8 +174,16 @@ final class ClassicRenderLoop {
             this.onError = onError;
         }
 
+        private synchronized boolean enterWorker() {
+            if (!live()) return false;
+            inWorker = true;
+            return true;
+        }
+
+        private synchronized void leaveWorker() { inWorker = false; }
+
         @Override public void run() {
-            if (this != current || failed) return;
+            if (!enterWorker()) return;
             try {
                 long started = gl.nowMillis();
                 if (owner != this) {
@@ -191,6 +214,8 @@ final class ClassicRenderLoop {
                 fail(true);
             } catch (RuntimeException | LinkageError failure) {
                 fail(false);
+            } finally {
+                leaveWorker();
             }
         }
 

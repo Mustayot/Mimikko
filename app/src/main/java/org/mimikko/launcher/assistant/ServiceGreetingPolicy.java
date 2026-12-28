@@ -70,8 +70,17 @@ final class ServiceGreetingPolicy {
 
     void tap(long now) {
         if (!active) return;
-        if (welcoming) welcoming = false;
-        else show(now);
+        if (welcoming) {
+            welcoming = false;
+            deadline = 0;
+        } else show(now);
+    }
+
+    void manualPage(boolean welcome, long now) {
+        if (!active) return;
+        // In L3 only presenter tap/entry starts the delayed return, not a native page selection.
+        welcoming = welcome;
+        if (deadline <= now) deadline = 0;
     }
 
     private void show(long now) {
@@ -83,13 +92,14 @@ final class ServiceGreetingPolicy {
     void leave() {
         active = false;
         welcoming = false;
+        deadline = 0;
         discardClipped();
         detachedAt = -1;
         returnDeadline = 0;
     }
 
     void clip(long now) {
-        long until = welcoming && now < deadline ? deadline : 0;
+        long until = welcoming ? (deadline == 0 ? Long.MAX_VALUE : deadline) : 0;
         leave();
         clippedUntil = until;
     }
@@ -101,7 +111,7 @@ final class ServiceGreetingPolicy {
     void detach(long now, long elapsed) {
         // A second RecyclerView detach can occur before the retained face has
         // ever drawn. It is still the same face until its first return expires.
-        boolean returnToGreeting = (active && welcoming && now < deadline)
+        boolean returnToGreeting = (active && welcoming && (deadline == 0 || now < deadline))
                 || now < clippedUntil || now < returnDeadline;
         leave();
         if (returnToGreeting) detachedAt = elapsed;
@@ -118,13 +128,16 @@ final class ServiceGreetingPolicy {
     }
 
     boolean expire(long now) {
-        if (!active || !welcoming || now < deadline) return false;
+        if (!timed() || now < deadline) return false;
+        deadline = 0;
+        boolean changed = welcoming;
         welcoming = false;
-        return true;
+        return changed;
     }
 
     boolean active() { return active; }
     boolean welcoming() { return welcoming; }
     int period() { return period; }
-    long remaining(long now) { return welcoming ? Math.max(0, deadline - now) : 0; }
+    boolean timed() { return active && deadline > 0; }
+    long remaining(long now) { return timed() ? Math.max(0, deadline - now) : 0; }
 }

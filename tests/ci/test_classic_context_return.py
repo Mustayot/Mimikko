@@ -126,7 +126,13 @@ final class ClassicSurfaceContextProbe {
     ClassicGaze.Drawn gazeHistory;
     interface Model { final class HairHistory {} }
     Model.HairHistory hairHistory;
-    final class ClassicHomePlayback { void stopActivities(){cueStops++;} }
+    boolean foregroundPage = true;
+    long viewportVersion;
+    Runnable duringSwap;
+    final class ClassicHomePlayback {
+        void stopActivities(){cueStops++;}
+        boolean isForegroundPage(){return foregroundPage;}
+    }
     final class Graphics { static ClassicRenderLoop LOOP; }
     boolean isAttachedToWindow(){return attached;}
     boolean isAvailable(){return attached && nativeTexture!=null;}
@@ -165,7 +171,9 @@ final class ClassicSurfaceContextProbe {
                         case "eglCreateContext":return new EGLContext();
                         case "eglCreateWindowSurface":
                             check(args[2]==nativeTexture, "opened a different native texture");return new EGLSurface();
-                        case "eglSwapBuffers":return nextSwapError==0;
+                        case "eglSwapBuffers":
+                            if (duringSwap != null) duringSwap.run();
+                            return nextSwapError==0;
                         case "eglGetError":int result=nextSwapError;nextSwapError=0;return result;
                         default:return true;
                     }
@@ -343,6 +351,54 @@ final class ClassicSurfaceContextProbe {
         if (held) check(loop.accept(target,lease),"existing held acceptance was blocked");
     }
 
+    void passiveNativeRetirement() {
+        List<Boolean> windows = new ArrayList<>();
+        start(windows::add);
+        ClassicPerformer.Presentation old = target;
+        BooleanSupplier oldFrame = old.lease();
+        check(oldFrame.getAsBoolean() && loop.inputWindow(old) != null, "passive test has no trusted native frame");
+        duringSwap = () -> check(retireForPassiveBackdrop() == null && oldFrame.getAsBoolean(),
+                "an actual acquired EGL swap was not refused");
+        next(0);
+        duringSwap = null;
+        deliver(ui);
+        loop.command(old, scene -> check(retireForPassiveBackdrop() == null && oldFrame.getAsBoolean(),
+                "an already admitted native command was not refused"));
+        deliver(gl);
+        BooleanSupplier passive = retireForPassiveBackdrop();
+        check(passive != null && !oldFrame.getAsBoolean() && loop.inputWindow(old) == null
+                && windows.equals(List.of(true, false)), "passive paint kept a live run or input lease");
+        pause();
+        deliver(gl);
+        check(passive.getAsBoolean() && closes == 1, "passive layer retained native work instead of only identity");
+        int frameCount = frames.size();
+        while (!frames.isEmpty()) frames.remove().run();
+        check(frameCount > 0 && frames.isEmpty() && closes == 1 && opens == 1,
+                "old queued frames requested more native rendering while passive");
+        viewportVersion++; // Same wrapper but a native size/lifetime callback invalidates old paint.
+        check(!passive.getAsBoolean(), "the last passive image survived a native change");
+        nativeTexture = new SurfaceTexture();
+        check(!passive.getAsBoolean(), "passive image was granted to a new native window");
+    }
+
+    void passiveRequiresUnmaskedCurrentRole() {
+        start(ignored -> {});
+        foregroundPage = false;
+        check(retireForPassiveBackdrop() == null, "ordinary Home could keep an unrelated backdrop");
+        foregroundPage = true;
+        nativeTexture = new SurfaceTexture();
+        check(retireForPassiveBackdrop() == null, "changed native texture received backdrop authority");
+
+        ClassicSurfaceContextProbe held = new ClassicSurfaceContextProbe();
+        held.holdPresentation = true;
+        held.start(ignored -> {});
+        check(held.retireForPassiveBackdrop() == null, "previous held swap supplied passive pixels");
+        ClassicSurfaceContextProbe missing = new ClassicSurfaceContextProbe();
+        missing.missingPose = true;
+        missing.start(ignored -> {});
+        check(missing.retireForPassiveBackdrop() == null, "unproved pose supplied passive pixels");
+    }
+
     static int checks;
     static void check(boolean valid,String why){if(!valid)throw new AssertionError(why);checks++;}
     public static void main(String[] args){
@@ -357,6 +413,8 @@ final class ClassicSurfaceContextProbe {
         new ClassicSurfaceContextProbe().replayDoesNotReachRetiredSurface();
         new ClassicSurfaceContextProbe().reentrantAttachmentSurvives();
         new ClassicSurfaceContextProbe().pauseDoesNotCarryTheGazeIntoANewPresentation();
+        new ClassicSurfaceContextProbe().passiveNativeRetirement();
+        new ClassicSurfaceContextProbe().passiveRequiresUnmaskedCurrentRole();
         System.out.println("M128/Home EGL context return: "+checks+" controls");
     }
 }
@@ -387,7 +445,8 @@ class ClassicContextReturnTest(unittest.TestCase):
                       "private void open(boolean replacement, ClassicShake.Roll resizedRoll,",
                       "public void resume(", "public void body(",
                       "public void lip(", "private boolean recoverContext(", "private boolean ownsFailedScene(",
-                      "private void stop()", "private void stopInputs()", "public void pause()")
+                      "private void stop()", "private void stopInputs()", "public void pause()",
+                      "public BooleanSupplier retireForPassiveBackdrop()")
         adapter = "\n".join(block(base, signature) for signature in signatures if signature in base)
         callbacks = "\n".join(block(performer, signature) for signature in
                               ("static final class Speech", "private void windowChanged(",

@@ -141,6 +141,8 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private final SharedPreferences settings;
     private ViewTreeObserver observer;
     private Slot slot;
+    private View passiveView;
+    private BooleanSupplier passiveNative;
     private InitialPreparation initialPreparation;
     private Object admitted;
     private long admissionEpoch;
@@ -606,18 +608,68 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             return;
         }
         if (!currentSource()) {
+            clearPassiveBackdrop();
             retireAdmission();
             dismissChoice();
             cancelSelection(selection, false);
             stopSlot();
         } else if (!window()) {
             if (slot != null && slot.change != null) cancelSelection(slot.change, false);
-            stopSlot();
+            if (!mayKeepPassiveBackdrop()) {
+                clearPassiveBackdrop();
+                stopSlot();
+            } else if (slot != null) {
+                if (!retireToBackdrop(slot)) stopSlot();
+            } else if (passiveView != null && !passiveNative.getAsBoolean()) {
+                clearPassiveBackdrop();
+            }
         } else if (slot == null) {
+            clearPassiveBackdrop();
             Selection pending = selection;
             if (pending == null) mountSlot(selected(), null);
             else if (pending.returned) mountSlot(pending.trial.prepared(), pending);
         }
+    }
+
+    private boolean mayKeepPassiveBackdrop() {
+        // Called only during a still-started/resumed current Activity's focus
+        // loss, not its real Pause/Stop, a pending choice or a failed window.
+        return !failed && mount.isShown() && selection == null
+                && (!focused || !activity.hasWindowFocus()) && admitted == acceptedIdentity();
+    }
+
+    private boolean retireToBackdrop(Slot previous) {
+        if (previous.frame == null || !previous.frame.getAsBoolean() || previous.change != null) return false;
+        View view = previous.playback.view;
+        if (view.getParent() != mount || !view.isAttachedToWindow() || !view.isShown()) return false;
+        BooleanSupplier nativeLease = previous.playback.retireForPassiveBackdrop();
+        if (nativeLease == null) return false;
+
+        // The producer is already revoked. Now retire the whole session and
+        // discard its frame. Nothing from it grants input or media authority.
+        slot = null;
+        clearDeadline(previous);
+        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        boolean released = releasePlayback(previous);
+        if (released && currentSource() && mayKeepPassiveBackdrop() && nativeLease.getAsBoolean()) {
+            passiveView = view;
+            passiveNative = nativeLease;
+        } else {
+            view.setVisibility(View.INVISIBLE);
+            if (view.getParent() == mount) mount.removeView(view);
+            unavailable.setVisibility(View.VISIBLE);
+        }
+        return true;
+    }
+
+    private void clearPassiveBackdrop() {
+        View previous = passiveView;
+        passiveView = null;
+        passiveNative = null;
+        if (previous == null) return;
+        previous.setVisibility(View.INVISIBLE);
+        if (previous.getParent() == mount) mount.removeView(previous);
+        unavailable.setVisibility(View.VISIBLE);
     }
 
     private void mountSlot(ClassicReadiness.Prepared binding, Selection change) {
@@ -756,15 +808,23 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         View view = previous.playback.view;
         view.setVisibility(View.INVISIBLE);
         try {
+            releasePlayback(previous);
+        } finally {
+            if (view.getParent() == mount) mount.removeView(view);
+        }
+    }
+
+    private static boolean releasePlayback(Slot previous) {
+        try {
             try {
                 previous.playback.session.pause();
             } finally {
                 previous.playback.session.release();
             }
+            return true;
         } catch (RuntimeException | LinkageError ignored) {
-            // Attachment authority was already retired; do not leave the view mounted.
-        } finally {
-            if (view.getParent() == mount) mount.removeView(view);
+            // Attachment authority was already retired; do not display a failed release.
+            return false;
         }
     }
 }

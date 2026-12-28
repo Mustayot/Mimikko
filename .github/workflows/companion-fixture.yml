@@ -18,7 +18,7 @@ on:
       journey:
         description: Candidate-only journey
         type: choice
-        options: [companion, first-run, both, companion-missing-renderer, all]
+        options: [companion, first-run, both, companion-missing-renderer, all, desktop-folder-boundary]
         default: companion
 
 permissions:
@@ -40,6 +40,7 @@ jobs:
             app
             gradle
             tests/parity
+            tests/device
             tools/build
             tools/verification
             experiments/launcher3

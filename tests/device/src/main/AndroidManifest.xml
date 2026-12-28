@@ -19,6 +19,69 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+    <activity-alias android:name=".Folder03" android:targetActivity=".FolderBeta"
+        android:exported="true" android:label="AC Fixture 03">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".Folder04" android:targetActivity=".FolderBeta"
+        android:exported="true" android:label="AC Fixture 04">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".Folder05" android:targetActivity=".FolderBeta"
+        android:exported="true" android:label="AC Fixture 05">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".Folder06" android:targetActivity=".FolderBeta"
+        android:exported="true" android:label="AC Fixture 06">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".Folder07" android:targetActivity=".FolderBeta"
+        android:exported="true" android:label="AC Fixture 07">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".Folder08" android:targetActivity=".FolderBeta"
+        android:exported="true" android:label="AC Fixture 08">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".Folder09" android:targetActivity=".FolderBeta"
+        android:exported="true" android:label="AC Fixture 09">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".Folder10" android:targetActivity=".FolderBeta"
+        android:exported="true" android:label="AC Fixture 10">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".Folder11" android:targetActivity=".FolderBeta"
+        android:exported="true" android:label="AC Fixture 11">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
     <activity android:name=".Postcard" android:label="Offline fixture: check once"
         android:enabled="false" android:exported="true" android:noHistory="true"
         android:excludeFromRecents="true" android:stateNotNeeded="true">
@@ -40,4 +103,5 @@
       </intent-filter>
     </activity>
   </application>
+  <instrumentation android:name=".FolderBoundaryInput" android:targetPackage="org.mimikko.fixture" />
 </manifest>

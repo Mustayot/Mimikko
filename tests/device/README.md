@@ -43,3 +43,24 @@ Exit 0 covers this **candidate-only** journey; 1 is an observed mismatch; 2 is b
 unqualified evidence. No role change, reset, installation or personal data is handled by the runner.
 Always restore the fallback Home manually and discard the disposable image after testing.
 P3/P4 exact paired 2.7.6 behavior and any unavailable Android run remain **NOT_RUN**.
+
+### Hosted candidate-only 9+2 boundary
+
+The separate `desktop-folder-boundary` choice is not part of `all`, `both` or the
+PR-triggered default. It assembles the synthetic candidate and inert companion
+fixture and uses the existing fresh API 28 x86, English LTR, loopback-only AVD
+with no original APK, credentials, physical device, user account or extra profile.
+The normal first-run route declines Home and explicitly enters offline Home.
+The preparation step then opens the stock Android Default apps screen and uses
+its visible Home app row and unchecked candidate radio. The only preference
+change is through that Android UI. A foreign foreground/row, different Settings
+implementation, surprise existing holder, wrong APK or unobserved selection
+blocks without retrying consent. Android must independently resolve and resume
+the candidate as Home, and the unchanged two-APK `--verify-only` runs before
+the folder journey. The job does not use a forced role command or upload media.
+
+This is candidate-only: 11 distinct children should split 9+2, a held pointer
+crosses page two before cancel or commit, and the resulting folder slot and ranks
+are checked after a verified cold Home reopen. The host tests cover dispatch and
+refusal boundaries only. Record the actual Android result separately; the
+original 2.7.6 role, geometry and cross-page behavior are not established here.

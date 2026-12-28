@@ -25,11 +25,26 @@ candidate_result() {
     fi
 }
 
+run_hosted_p3() {
+    local apk=$1 fixture=tests/device/build/outputs/apk/debug/deviceFixture-debug.apk
+    if [[ "${name:-}" != companion-fixture ]] || ! guest_offline || [[ ! -f "$fixture" ]]; then
+        echo "BLOCKED candidate P3 disposable setup or fixture APK missing" >&2
+        return 2
+    fi
+    # This entry is never part of all/both or any PR-triggered default.
+    adb install "$fixture" >/dev/null || return 2
+    local -a input=(--serial "$ANDROID_SERIAL" --apk "$apk" --fixture-apk "$fixture")
+    python3 -B tools/verification/hosted_p3_consent.py "${input[@]}" || return 2
+    python3 -B tools/verification/desktop_fixture.py "${input[@]}" --verify-only || return 2
+    python3 -B tools/verification/folder_boundary.py "${input[@]}"
+}
+
 run_candidate_fixture() {
     local journey=$1 apk=$2 status aggregate=0 previous= current blocked=
     local -a cases
     case "$journey" in
         companion|first-run|companion-missing-renderer) cases=("$journey") ;;
+        desktop-folder-boundary) run_hosted_p3 "$apk"; return $? ;;
         both) cases=(companion first-run) ;;
         all) cases=(companion first-run companion-missing-renderer) ;;
         *) echo "Unsupported candidate journey" >&2; return 2 ;;

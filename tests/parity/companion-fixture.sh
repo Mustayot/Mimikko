@@ -3,7 +3,7 @@
 set -euo pipefail
 journey=${1:-companion}
 case "$journey" in
-    companion|first-run|both|companion-missing-renderer|all|classic-visual-synthetic) ;;
+    companion|first-run|both|companion-missing-renderer|all|classic-visual-synthetic|desktop-folder-boundary) ;;
     *) echo "Unsupported candidate journey" >&2; exit 2 ;;
 esac
 sdk="$ANDROID_HOME"
@@ -29,9 +29,17 @@ if [[ "$journey" == classic-visual-synthetic ]]; then
     # Compile only the standalone permission-free probe, never a Launcher APK.
     sh experiments/classic-runtime/android-visual/build.sh "$work/visual"
     apk="$work/visual/classic-visual-probe.apk"
-elif ! ./gradlew --no-daemon --dependency-verification strict -PcompanionFixture=true :app:assembleDebug > "$work/build.log" 2>&1; then
-    python3 -B tools/verification/home_failure.py gradle 1 "$work/build.log" || true
-    exit 1
+else
+    flags=(-PcompanionFixture=true)
+    tasks=(:app:assembleDebug)
+    if [[ "$journey" == desktop-folder-boundary ]]; then
+        flags+=(-PdeviceFixture=true)
+        tasks+=(:deviceFixture:assembleDebug)
+    fi
+    if ! ./gradlew --no-daemon --dependency-verification strict "${flags[@]}" "${tasks[@]}" > "$work/build.log" 2>&1; then
+        python3 -B tools/verification/home_failure.py gradle 1 "$work/build.log" || true
+        exit 1
+    fi
 fi
 export ANDROID_AVD_HOME="$work/avds"
 mkdir "$ANDROID_AVD_HOME"

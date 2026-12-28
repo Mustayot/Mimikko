@@ -1,0 +1,243 @@
+import java.util.ArrayList;
+
+final class AccessibleWidgetResizeProbe {
+    static final class R {
+        static final class string {
+            static final int action_increase_width = 1, action_decrease_width = 2,
+                    action_increase_height = 3, action_decrease_height = 4, widget_resized = 5;
+        }
+    }
+    static final class LauncherSettings {
+        static final class Favorites { static final int CONTAINER_DESKTOP = -100; }
+    }
+    static final class Rect { int left, top, right, bottom; }
+    static final class AppWidgetResizeFrame {
+        static void getWidgetSizeRanges(Launcher launcher, int w, int h, Rect out) { }
+    }
+    static class View {
+        static final int LAYOUT_DIRECTION_RTL = 1;
+        View parent;
+        Object tag;
+        boolean attached = true;
+        int direction, layouts;
+        final CellLayout.LayoutParams params = new CellLayout.LayoutParams();
+        Object getTag() { return tag; }
+        View getParent() { return parent; }
+        Object getLayoutParams() { return params; }
+        int getLayoutDirection() { return direction; }
+        boolean isAttachedToWindow() { return attached; }
+        void requestLayout() { layouts++; }
+    }
+    static final class LauncherAppWidgetHostView extends View {
+        AppWidgetProviderInfo provider = new AppWidgetProviderInfo();
+        int sizeUpdates;
+        AppWidgetProviderInfo getAppWidgetInfo() { return provider; }
+        void updateAppWidgetSize(Object ignored, int a, int b, int c, int d) { sizeUpdates++; }
+    }
+    static final class AppWidgetProviderInfo {
+        static final int RESIZE_NONE = 0, RESIZE_HORIZONTAL = 1, RESIZE_VERTICAL = 2;
+        int resizeMode = RESIZE_HORIZONTAL | RESIZE_VERTICAL;
+    }
+    static final class LauncherAppWidgetInfo {
+        long container = LauncherSettings.Favorites.CONTAINER_DESKTOP, screenId = 4;
+        boolean fixed;
+        int cellX, cellY, spanX, spanY, minSpanX = 1, minSpanY = 1;
+        static boolean permitsResize(Object tag, AppWidgetProviderInfo provider) {
+            return provider != null && provider.resizeMode != AppWidgetProviderInfo.RESIZE_NONE
+                    && !((LauncherAppWidgetInfo) tag).hasFixedWeatherFootprint();
+        }
+        boolean hasFixedWeatherFootprint() { return fixed; }
+        String box() { return cellX + "," + cellY + "/" + spanX + "x" + spanY; }
+    }
+    static final class GridOccupancy {
+        final int mCountX, mCountY;
+        final boolean[][] cells;
+$OCCUPANCY
+    }
+    static final class CellLayout extends View {
+        static final class LayoutParams { int cellX, cellY, cellHSpan, cellVSpan; }
+        final GridOccupancy grid;
+        final View cells = new View();
+        int marks;
+        CellLayout(int columns, int rows) {
+            grid = new GridOccupancy(columns, rows);
+            cells.parent = this;
+        }
+        View getShortcutsAndWidgets() { return cells; }
+        int getCountX() { return grid.mCountX; }
+        int getCountY() { return grid.mCountY; }
+        boolean isRegionVacant(int x, int y, int sx, int sy) { return grid.isRegionVacant(x, y, sx, sy); }
+        void markCellsAsUnoccupiedForView(View host) { mark(host, false); }
+        void markCellsAsOccupiedForView(View host) { mark(host, true); }
+        private void mark(View host, boolean taken) {
+            if (host.getParent() != cells) return;
+            marks++;
+            var p = host.params;
+            grid.markCells(p.cellX, p.cellY, p.cellHSpan, p.cellVSpan, taken);
+        }
+    }
+    static final class Workspace extends View {
+        final java.util.Map<Long, CellLayout> pages = new java.util.HashMap<>();
+        CellLayout getScreenWithId(long id) { return pages.get(id); }
+    }
+    static final class DragController {
+        boolean dragging;
+        boolean isDragging() { return dragging; }
+    }
+    static final class Launcher {
+        final Workspace workspace = new Workspace();
+        final DragController drag = new DragController();
+        int writes;
+        String written;
+        boolean finished, locked;
+        Workspace getWorkspace() { return workspace; }
+        DragController getDragController() { return drag; }
+        boolean isFinishing() { return finished; }
+        boolean isDestroyed() { return finished; }
+        boolean isWorkspaceLocked() { return locked; }
+        Launcher getModelWriter() { return this; }
+        void updateItemInDatabase(LauncherAppWidgetInfo item) { writes++; written = item.box(); }
+        String getString(int id, String a, String b) { return "resized " + a + "x" + b; }
+    }
+    final Launcher mLauncher = new Launcher();
+    final LauncherAppWidgetHostView host = new LauncherAppWidgetHostView();
+    final LauncherAppWidgetInfo info = new LauncherAppWidgetInfo();
+    final CellLayout page = new CellLayout(3, 3);
+    int announcements;
+    String message;
+    void announceConfirmation(String announcement) { announcements++; message = announcement; }
+
+    AccessibleWidgetResizeProbe(int x, int y, int w, int h, int direction, long screen) {
+        info.cellX = x;
+        info.cellY = y;
+        info.spanX = w;
+        info.spanY = h;
+        info.screenId = screen;
+        host.tag = info;
+        host.direction = direction;
+        host.parent = page.cells;
+        page.parent = mLauncher.workspace;
+        mLauncher.workspace.pages.put(screen, page);
+        host.params.cellX = x;
+        host.params.cellY = y;
+        host.params.cellHSpan = w;
+        host.params.cellVSpan = h;
+        page.grid.markCells(x, y, w, h, true);
+    }
+$RESIZE
+    static int checks;
+    static void verify(boolean condition, String label) {
+        checks++;
+        if (!condition) throw new AssertionError(label);
+    }
+    void resize(int action) { performResizeAction(action, host, info); }
+    boolean offers(int action) { return getSupportedResizeActions(host, info).contains(action); }
+    void blocked(int x, int y) { page.grid.markCells(x, y, 1, 1, true); }
+    void normal(int action, String box) {
+        verify(offers(action), "valid action was missing");
+        resize(action);
+        verify(box.equals(info.box()) && box.equals(mLauncher.written) && mLauncher.writes == 1,
+                "valid Resize did not write its original direction: " + info.box());
+        verify(announcements == 1 && message.equals("resized " + info.spanX + "x" + info.spanY)
+                && page.marks == 2 && host.sizeUpdates == 1 && host.layouts == 1,
+                "valid Resize did not update and announce once");
+        verify(!page.isRegionVacant(info.cellX, info.cellY, info.spanX, info.spanY),
+                "valid Resize left the occupied area clear");
+    }
+    void noResize(int action, String label) {
+        String before = info.box();
+        boolean[][] occupied = java.util.Arrays.stream(page.grid.cells).map(boolean[]::clone)
+                .toArray(boolean[][]::new);
+        resize(action);
+        verify(before.equals(info.box()) && mLauncher.writes == 0, label + " changed " + info.box());
+        verify(announcements == 0 && page.marks == 0 && host.sizeUpdates == 0 && host.layouts == 0
+                        && java.util.Arrays.deepEquals(occupied, page.grid.cells),
+                label + " touched occupancy, provider, layout, or announcement");
+    }
+    static AccessibleWidgetResizeProbe setup(int x, int y, int w, int h) {
+        return new AccessibleWidgetResizeProbe(x, y, w, h, 0, 4);
+    }
+
+    public static void main(String[] args) {
+        int right = R.string.action_increase_width, down = R.string.action_increase_height;
+        int narrow = R.string.action_decrease_width, shortHeight = R.string.action_decrease_height;
+        setup(0, 0, 2, 1).normal(right, "0,0/3x1");
+
+        var staleRight = setup(0, 0, 2, 1);
+        verify(staleRight.offers(right), "right action was never presented");
+        staleRight.blocked(2, 0);
+        staleRight.noResize(right, "occupied right edge with clipped left edge");
+
+        var staleLeft = setup(1, 0, 2, 1);
+        verify(staleLeft.offers(right), "left fallback action was never presented");
+        staleLeft.blocked(0, 0);
+        staleLeft.noResize(right, "occupied left edge with clipped right edge");
+
+        var staleDown = setup(0, 0, 1, 2);
+        verify(staleDown.offers(down), "lower action was never presented");
+        staleDown.blocked(0, 2);
+        staleDown.noResize(down, "occupied lower edge with clipped upper edge");
+
+        var staleUp = setup(0, 1, 1, 2);
+        verify(staleUp.offers(down), "upper action was never presented");
+        staleUp.blocked(0, 0);
+        staleUp.noResize(down, "occupied upper edge with clipped lower edge");
+
+        setup(1, 0, 1, 1).normal(right, "1,0/2x1");
+        new AccessibleWidgetResizeProbe(1, 0, 1, 1, View.LAYOUT_DIRECTION_RTL, 4)
+                .normal(right, "0,0/2x1");
+        var rtlRight = new AccessibleWidgetResizeProbe(1, 0, 1, 1, View.LAYOUT_DIRECTION_RTL, 4);
+        rtlRight.blocked(0, 0);
+        rtlRight.normal(right, "1,0/2x1");
+        setup(1, 0, 2, 1).normal(right, "0,0/3x1");
+        setup(0, 1, 1, 1).normal(down, "0,1/1x2");
+        setup(0, 1, 1, 2).normal(down, "0,0/1x3");
+        setup(0, 0, 2, 1).normal(narrow, "0,0/1x1");
+        setup(0, 0, 1, 2).normal(shortHeight, "0,0/1x1");
+
+        var minX = setup(0, 0, 2, 1);
+        minX.info.minSpanX = 2;
+        minX.noResize(narrow, "horizontal provider minimum");
+        var minY = setup(0, 0, 1, 2);
+        minY.info.minSpanY = 2;
+        minY.noResize(shortHeight, "vertical provider minimum");
+        setup(0, 0, 1, 1).noResize(narrow, "one-cell width floor");
+        setup(0, 0, 1, 1).noResize(shortHeight, "one-cell height floor");
+
+        var horizontal = setup(0, 0, 1, 1);
+        horizontal.host.provider.resizeMode = AppWidgetProviderInfo.RESIZE_HORIZONTAL;
+        horizontal.noResize(down, "provider no longer supports vertical resize");
+        var unavailable = setup(0, 0, 1, 1);
+        unavailable.host.provider = null;
+        unavailable.noResize(right, "missing provider");
+        var fixed = setup(0, 0, 1, 1);
+        fixed.info.fixed = true;
+        fixed.noResize(right, "fixed horizontal Weather widget");
+        var detached = setup(0, 0, 1, 1);
+        detached.host.attached = false;
+        detached.noResize(right, "detached host");
+        var rebind = setup(0, 0, 1, 1);
+        rebind.mLauncher.workspace.pages.put(4L, new CellLayout(3, 3));
+        rebind.noResize(right, "same-ID replacement page");
+        var oldTag = setup(0, 0, 1, 1);
+        oldTag.host.tag = new LauncherAppWidgetInfo();
+        oldTag.noResize(right, "rebound widget tag");
+        var dropped = setup(0, 0, 1, 1);
+        dropped.mLauncher.drag.dragging = true;
+        dropped.noResize(right, "active drop session");
+        new AccessibleWidgetResizeProbe(0, 0, 1, 1, 0, -301).noResize(right, "Services page");
+        new AccessibleWidgetResizeProbe(0, 0, 1, 1, 0, -201).noResize(right, "temporary drag page");
+        new AccessibleWidgetResizeProbe(2, 0, 2, 1, 0, 4).noResize(narrow, "clipped source rectangle");
+        var underlay = setup(0, 0, 1, 1);
+        var role = new View();
+        role.parent = underlay.page;
+        role.tag = underlay.info;
+        verify(underlay.getSupportedResizeActions(role, underlay.info).isEmpty(),
+                "non-widget companion underlay exposed the widget action");
+        underlay.performResizeAction(right, role, underlay.info);
+        verify(underlay.mLauncher.writes == 0, "role underlay was resized as a widget");
+        new AccessibleWidgetResizeProbe(0, 0, 1, 1, 0, 0).normal(right, "0,0/2x1");
+        new AccessibleWidgetResizeProbe(0, 0, 1, 1, 0, 1000).normal(right, "0,0/2x1");
+        System.out.println("PASS: " + checks + " applied native widget Resize direction, occupancy and ownership checks");
+    }
+}

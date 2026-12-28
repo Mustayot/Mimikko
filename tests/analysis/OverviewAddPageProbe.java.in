@@ -34,7 +34,7 @@ class OverviewAddPageProbe {
             accessibleDrag, modal;
     int current, next;
     long allocate = 8;
-    int allocations;
+    int allocations, selections;
     CellLayout getOverviewAddPage() { return getScreenWithId(OVERVIEW_ADD_SCREEN_ID); }
     boolean isInOverviewMode() { return overview; }
     boolean hasWindowFocus() { return focus; }
@@ -49,7 +49,7 @@ class OverviewAddPageProbe {
     int getCurrentPage() { return current; }
     int getNextPage() { return next; }
     int getChildCount() { return mScreenOrder.size(); }
-    void setCurrentPage(int index) { current = next = index; }
+    void setCurrentPage(int index) { current = next = index; selections++; }
     int indexOfChild(CellLayout p) { return mWorkspaceScreens.get(p.id) == p ? mScreenOrder.indexOf(p.id) : -1; }
     long getScreenIdForPageIndex(int index) { return index >= 0 && index < getChildCount() ? mScreenOrder.get(index) : -1; }
     CellLayout getScreenWithId(long id) { return mWorkspaceScreens.get(id); }
@@ -103,8 +103,42 @@ $REMOVE
         w.setCurrentPage(5);
         w.removeOverviewAddPage();
         w.addOverviewBlankPage(placeholder);
-        check(w.current == 4 && w.getOverviewAddPage() == null && LauncherModel.writes == 1,
-                "leave clamps to remaining page and never writes the placeholder");
-        System.out.println("OverviewAddPageProbe: exact current page, stored order, duplicate/stale/exit passed");
+        check(w.getScreenIdForPageIndex(w.current) == 8
+                && w.getOverviewAddPage() == null && LauncherModel.writes == 1,
+                "leaving the Add tile returned to the temporary drag slot rather than the last desktop");
+        check(w.getScreenWithId(EXTRA_EMPTY_SCREEN_ID) != null && w.allocations == 2,
+                "overview departure does not prune the independent drag owner or allocate");
+
+        var paired = new OverviewAddPageProbe();
+        paired.insertNewWorkspaceScreen(-301, 0);
+        paired.insertNewWorkspaceScreen(0, 1);
+        paired.insertNewWorkspaceScreen(7, 2);
+        paired.insertNewWorkspaceScreen(OVERVIEW_ADD_SCREEN_ID, 3);
+        paired.setCurrentPage(3);
+        paired.removeOverviewAddPage();
+        check(paired.getScreenIdForPageIndex(paired.current) == 7 && LauncherModel.writes == 1,
+                "ordinary Add predecessor without an extra drop page remains unchanged");
+
+        var leaving = new OverviewAddPageProbe();
+        leaving.insertNewWorkspaceScreen(-301, 0);
+        leaving.insertNewWorkspaceScreen(0, 1);
+        leaving.insertNewWorkspaceScreen(7, 2);
+        leaving.insertNewWorkspaceScreen(OVERVIEW_ADD_SCREEN_ID, 3);
+        leaving.setCurrentPage(3);
+        leaving.next = 1; // The user already started toward a real Home before Back.
+        leaving.removeOverviewAddPage();
+        check(leaving.next == 1 && leaving.selections == 1 && LauncherModel.writes == 1,
+                "removing a different tile must not override an already selected desktop");
+        var shifted = new OverviewAddPageProbe();
+        shifted.insertNewWorkspaceScreen(0, 0);
+        shifted.insertNewWorkspaceScreen(OVERVIEW_ADD_SCREEN_ID, 1);
+        shifted.insertNewWorkspaceScreen(7, 2);
+        shifted.insertNewWorkspaceScreen(8, 3);
+        shifted.setCurrentPage(2);
+        shifted.removeOverviewAddPage();
+        check(shifted.getScreenIdForPageIndex(shifted.current) == 7,
+                "a shifted child must keep the selected desktop, not the stale index");
+
+        System.out.println("OverviewAddPageProbe: exact current page, stored order, duplicate/stale/real exit passed");
     }
 }

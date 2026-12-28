@@ -1008,6 +1008,68 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 Outfit entry passed");
     }
 
+    private static void foregroundOutfitFailureReturn(String mode) {
+        Context context = new Context();
+        View source = new View();
+        ClassicReadiness.configured = true;
+        ClassicWardrobeEntry.Owner[] exact = {null};
+        int[] resets = {0};
+        ClassicWardrobeEntry projection = new ClassicWardrobeEntry() {
+            @Override public Profile currentProfile() { return new Profile("Current role", 2); }
+            @Override public String currentLabel(Row row) { return row == Row.OUTFIT ? "Previous outfit" : null; }
+            @Override public boolean offersAppearanceActions(Row row) { return row == Row.OUTFIT; }
+            @Override public boolean openAppearance(Row row, Owner owner) {
+                check(row == Row.OUTFIT && owner.current(), "failure return opened a non-outfit row");
+                exact[0] = owner;
+                return true;
+            }
+            @Override public void closeAppearance(Owner owner) {
+                check(owner == exact[0], "failure return closed a different owner");
+            }
+        };
+        MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
+        MyAssistantRoute home = mode.equals("home") ? new MyAssistantRoute(context, source, projection) : null;
+        if (home == null) check(entry.openForeground(source, projection, () -> false), "no original profile");
+        else home.open();
+        AlertDialog prior = AlertDialog.latest;
+        ScrollView before = prior.content.findViewById(R.id.my_assistant_screen_scroll);
+        before.maxScroll = 600;
+        before.scrollTo(0, 260);
+        prior.content.<View>findViewById(R.id.my_assistant_outfit).performClick();
+        ClassicWardrobeEntry.Owner departed = exact[0];
+        check(departed != null && departed.leaveForApply() && !prior.isShowing(), "failed outfit never left");
+        if (mode.equals("covered")) source.focused = false;
+        if (mode.equals("detached")) { source.attach(false); source.attach(true); }
+        if (mode.equals("newer")) entry.openForeground(source, projection, () -> false);
+        AlertDialog last = AlertDialog.latest;
+        departed.outfitApplyFailed(() -> { resets[0]++; return true; });
+        if (mode.equals("return")) {
+            AlertDialog reopened = AlertDialog.latest;
+            check(reopened != prior && reopened.isShowing() && context.prefs.writes == 0
+                    && "Previous outfit".contentEquals(reopened.content.<View>findViewById(R.id.my_assistant_outfit)
+                            .<TextView>findViewById(R.id.my_assistant_data_value).getText()),
+                    "failed outfit did not reopen the previous committed row");
+            ScrollView current = reopened.content.findViewById(R.id.my_assistant_screen_scroll);
+            current.maxScroll = 180;
+            current.getViewTreeObserver().draw();
+            check(current.getScrollY() == 180, "failed outfit forgot the still-owned profile's reading position");
+            settingsRow(reopened).performClick();
+            AlertDialog.latest.content.<View>findViewById(R.id.my_assistant_position_reset).performClick();
+            check(resets[0] == 1 && context.prefs.writes == 0,
+                    "recovered profile used its retired reset or wrote Home preferences");
+        } else {
+            check(AlertDialog.latest == last && resets[0] == 0 && context.prefs.writes == 0,
+                    "failed outfit reopened a covered, detached, replaced or Home profile");
+        }
+        last = AlertDialog.latest;
+        source.focused = true;
+        departed.outfitApplyFailed(() -> { throw new AssertionError("retired outfit reset was reused"); });
+        check(AlertDialog.latest == last, "failed outfit return replayed");
+        if (home != null) home.dispose();
+        entry.dispose();
+        ClassicReadiness.configured = false;
+    }
+
     private static void foregroundColorEntry() {
         Context context = new Context();
         View source = new View();
@@ -1762,6 +1824,8 @@ public final class MyAssistantRouteProbe {
         foregroundSettingsEntryOwnsClick();
         foregroundVoiceEntry();
         foregroundOutfitEntry();
+        for (String mode : new String[]{"return","covered","detached","newer","home"}) foregroundOutfitFailureReturn(mode);
+        System.out.println("Assistant M128 failed outfit profile return passed");
         foregroundColorEntry();
         String[] returns = {"return", "back-before-layout", "unrequested", "detached", "disposed", "covered", "manual"};
         for (String mode : returns) m128AppliedReturn(mode, ClassicWardrobeEntry.Row.COLOR, R.id.my_assistant_color);

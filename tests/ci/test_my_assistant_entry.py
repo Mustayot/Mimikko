@@ -705,6 +705,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant M122 Settings row preserves the covered outfit owner", result.stdout)
             self.assertIn("Assistant M128 exact voice row passed", result.stdout)
             self.assertIn("Assistant M128 Outfit entry passed", result.stdout)
+            self.assertIn("Assistant M128 failed outfit profile return passed", result.stdout)
             self.assertIn("Assistant M128 Color entry passed", result.stdout)
             self.assertIn("Assistant M128 committed color return: 7 native route controls passed", result.stdout)
             self.assertIn("Assistant M128 voice return: 10 native route controls passed", result.stdout)

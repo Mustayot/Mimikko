@@ -35,6 +35,9 @@ public interface ClassicWardrobeEntry {
         /** The dedicated page's exact voice trial committed; only its closed profile may return. */
         default void voiceApplied(BooleanSupplier reset) {}
 
+        /** A failed dedicated outfit trial returned its previous committed, presented role. */
+        default void outfitApplyFailed(BooleanSupplier reset) {}
+
         /** A committed dedicated role switch may return only to its exact native chooser. */
         default void roleApplied(BooleanSupplier reset, int rosterScroll) {}
 

@@ -319,6 +319,31 @@ sizes, corrected toolbar/back owner and unaffected preference writes. Actual
 Android touch/system Back, insets, large text, RTL, skin and paired official
 2.7.6 replay are NOT_RUN. These checks do not exercise original audio.
 
+### Full preference-row action in M123
+
+**PROVISIONAL.** The original preference holder locates both the title and the
+summary under the same item ([L3 holder](../../archived/decoded/smali_classes3/def/biu.smali#L42-L70)).
+The original adapter attaches the click to that
+[item root](../../archived/decoded/smali_classes3/def/bir.smali#L565-L575),
+and [MyServantSettingActivity](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java#L85-L136)
+handles the item as one preference flip or navigation to M126.
+
+The maintained Settings page forwards a tap on each explanatory line to its
+own native Switch or Random Reminders button while that exact M123 window
+accepts input. The native control still owns its checked state, drag behavior,
+keyboard focus and accessible action; the visible title and explanation form
+one spoken label. Disabled switches, a covered window and retired visits
+cannot consume a queued summary tap. The reset footer, original voice
+dependencies, stored keys and values are unchanged.
+
+The [focused host route](../../tests/ci/test_my_assistant_entry.py) opens the
+actual M123 implementation from the Home and dedicated Assistant profile
+owners and exercises the ten Settings switches plus the separate M126 entry
+through their explanatory lines. The affected Java units also compile against
+Android API 35 with generated symbols for the declared resource IDs. Installed
+touch, TalkBack and paired
+official 2.7.6 comparison are **NOT_RUN**.
+
 ## Unscheduled reminder settings
 
 **PROVISIONAL M126 / #11 / #33.** The M123 reminder group opens the original

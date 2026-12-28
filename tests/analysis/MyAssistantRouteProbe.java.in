@@ -643,6 +643,116 @@ public final class MyAssistantRouteProbe {
         System.out.println("M123 settings Switch live-window mutation passed 3/3");
     }
 
+    private static void wholePreferenceRows() {
+        int[] controls = {
+                R.id.my_assistant_voice_master,
+                R.id.my_assistant_dressup_voice,
+                R.id.my_assistant_shake_voice,
+                R.id.my_assistant_touch_voice,
+                R.id.my_assistant_battery_voice,
+                R.id.my_assistant_network_voice,
+                R.id.my_assistant_app_voice,
+                R.id.my_assistant_show_character,
+                R.id.my_assistant_character_touch,
+                R.id.my_assistant_position_lock,
+                R.id.my_assistant_random_notice
+        };
+        int[] descriptions = {
+                R.id.my_assistant_voice_master_description,
+                R.id.my_assistant_dressup_voice_description,
+                R.id.my_assistant_shake_voice_description,
+                R.id.my_assistant_touch_voice_description,
+                R.id.my_assistant_battery_voice_description,
+                R.id.my_assistant_network_voice_description,
+                R.id.my_assistant_app_voice_description,
+                R.id.my_assistant_show_character_description,
+                R.id.my_assistant_character_touch_description,
+                R.id.my_assistant_position_lock_description,
+                R.id.my_assistant_random_notice_description
+        };
+        String[] keys = {"muted", "key_servant_dressup_notice", "key_servant_gravity_notice",
+                "touch_voice", "key_servant_battery_notice", "key_servant_network_notice", "key_servant_app_notice",
+                "key_servant_enable", "key_servant_touchable", "key_servant_locked"};
+        // Both Services and the dedicated foreground visit reach the same production M123.
+        for (boolean dedicated : new boolean[]{false, true}) {
+            for (int i = 0; i < controls.length; i++) {
+                Context context = new Context();
+                View source = new View();
+                source.attach(true);
+                MyAssistantRoute route = dedicated ? new MyAssistantRoute(context, source, null, () -> true)
+                        : new MyAssistantRoute(context, source);
+                route.open();
+                AlertDialog profile = AlertDialog.latest;
+                settingsRow(profile).performClick();
+                AlertDialog settings = AlertDialog.latest;
+                View control = settings.content.findViewById(controls[i]);
+                View description = settings.content.findViewById(descriptions[i]);
+                check(context.prefs.writes == 0, "description binding wrote a preference");
+
+                description.focused = false;
+                description.performClick();
+                check(context.prefs.writes == 0 && AlertDialog.latest == settings,
+                        "unfocused description handled an action");
+                description.focused = true;
+                control.focused = false;
+                description.performClick();
+                check(context.prefs.writes == 0 && AlertDialog.latest == settings,
+                        "description forwarded to an unfocused control");
+                control.focused = true;
+
+                if (control instanceof CompoundButton) {
+                    CompoundButton button = (CompoundButton) control;
+                    boolean original = button.isChecked();
+                    button.setEnabled(false);
+                    description.performClick();
+                    check(button.isChecked() == original && context.prefs.writes == 0,
+                            "disabled setting received a description click");
+                    button.setEnabled(true);
+                    description.performClick();
+                    boolean persisted = i == 0 ? original : !original;
+                    check(button.isChecked() != original && context.prefs.writes == 1
+                                    && context.prefs.getBoolean(keys[i], !persisted) == persisted,
+                            "M123 description did not toggle its exact setting once: " + i);
+                    button.performClick();
+                    check(button.isChecked() == original && context.prefs.writes == 2,
+                            "native tap did not preserve its existing checked route");
+                } else {
+                    description.performClick();
+                    AlertDialog reminders = AlertDialog.latest;
+                    check(reminders != settings && reminders.isShowing() && context.prefs.writes == 0,
+                            "M123 Random Reminders description did not open its real child");
+                    description.performClick();
+                    check(AlertDialog.latest == reminders && reminders.isShowing(),
+                            "covered M123 description duplicated M126");
+                    reminders.dismiss();
+                }
+                check(control.description.toString().equals("Setting " + i + "\nDescription " + i),
+                        "one native control did not expose both pieces of visible text");
+                int writes = context.prefs.writes;
+                settings.content.<View>findViewById(R.id.my_assistant_position_reset).performClick();
+                AlertDialog acknowledgement = AlertDialog.latest;
+                check(acknowledgement != settings && acknowledgement.isShowing(),
+                        "fixture did not open a live cover before queued checks");
+                writes = context.prefs.writes;
+                description.performClick(); // Before the old decor loses focus.
+                check(context.prefs.writes == writes && AlertDialog.latest == acknowledgement,
+                        "covered M123 summary consumed a queued click");
+                acknowledgement.dismiss();
+                settings.dismiss();
+                settingsRow(profile).performClick();
+                AlertDialog replacement = AlertDialog.latest;
+                boolean last = control instanceof CompoundButton && ((CompoundButton) control).isChecked();
+                description.performClick();
+                check(context.prefs.writes == writes && AlertDialog.latest == replacement
+                                && (!(control instanceof CompoundButton)
+                                        || ((CompoundButton) control).isChecked() == last),
+                        "retired summary mutated or reopened a newer Settings visit");
+                route.dispose();
+            }
+        }
+        System.out.println("M123 complete preference row controls passed");
+    }
+
     private static void randomReminders() {
         String switchKey = "key_servant_random_notice", maskKey = "key_servant_random_notice_flag";
         Context context = new Context();
@@ -1938,6 +2048,7 @@ public final class MyAssistantRouteProbe {
         homeSettings();
         checkedChangeCases();
         settingsSwitchCover();
+        wholePreferenceRows();
         randomReminders();
         nativeToolbar();
         childInflationThemes();

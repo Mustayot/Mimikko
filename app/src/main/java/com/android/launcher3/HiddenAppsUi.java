@@ -4,6 +4,7 @@ import static com.android.launcher3.HiddenAppCredential.Mode.GESTURE;
 import static com.android.launcher3.HiddenAppSession.State.*;
 
 import android.app.Dialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -21,6 +22,7 @@ import android.text.Spanned;
 import android.text.style.RelativeSizeSpan;
 import android.view.DisplayCutout;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -103,7 +105,7 @@ final class HiddenAppsUi {
         panel = new LinearLayout(home);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setOnApplyWindowInsetsListener(HiddenAppsUi::fitSystemBars);
-        scroll = new ScrollView(home);
+        scroll = new ManagerScroll(home);
         scroll.setFillViewport(true);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         body = new LinearLayout(home);
@@ -374,6 +376,55 @@ final class HiddenAppsUi {
         HiddenAppSwipeRow row = currentRow;
         currentRow = null;
         if (row != null) row.close();
+    }
+
+    /** The list consumes the first off-row press before any neighbor can select an action. */
+    private final class ManagerScroll extends ScrollView {
+        private boolean dismissingRow;
+
+        ManagerScroll(Context context) {
+            super(context);
+        }
+
+        @Override public boolean onInterceptTouchEvent(MotionEvent event) {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                dismissingRow = false;
+                HiddenAppSwipeRow shown = openRow();
+                if (shown != null && !hits(shown, event)) {
+                    dismissingRow = true;
+                    closeRow();
+                    return true;
+                }
+            }
+            return dismissingRow || super.onInterceptTouchEvent(event);
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (dismissingRow) {
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    dismissingRow = false;
+                }
+                return true;
+            }
+            // A child-owned horizontal gesture does not enter the list's own MOVE path.
+            if (action == MotionEvent.ACTION_MOVE && openRow() != null) closeRow();
+            return super.onTouchEvent(event);
+        }
+
+        private HiddenAppSwipeRow openRow() {
+            HiddenAppSwipeRow row = currentRow;
+            return scroll == this && body != null && body.getParent() == this && row != null
+                    && row.getParent() == body && row.hasAction() ? row : null;
+        }
+
+        private boolean hits(HiddenAppSwipeRow row, MotionEvent event) {
+            // Convert from the visible viewport to the body's child coordinates.
+            float x = event.getX() + getScrollX() - body.getLeft() + body.getScrollX();
+            float y = event.getY() + getScrollY() - body.getTop() + body.getScrollY();
+            return x >= row.getLeft() && x < row.getRight()
+                    && y >= row.getTop() && y < row.getBottom();
+        }
     }
 
     private void addApps() {

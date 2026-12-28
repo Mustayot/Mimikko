@@ -23,6 +23,8 @@ class HiddenManagerWindowTest(unittest.TestCase):
     def test_actual_mount_back_order_and_retired_window(self):
         ui = JAVA.read_text(encoding="utf-8")
         signatures = ["void show()", "void dismiss()", "private void closeRow()", "private void newSurface()"]
+        if "private final class ManagerScroll extends ScrollView" in ui:
+            signatures.append("private final class ManagerScroll extends ScrollView")
         if "private static WindowInsets fitSystemBars(" in ui:
             signatures.append("private static WindowInsets fitSystemBars(")
         methods = "\n".join(method(ui, name) for name in signatures)
@@ -42,7 +44,7 @@ class HiddenManagerWindowTest(unittest.TestCase):
             probe = subprocess.run(["java", "-cp", tmp, "com.android.launcher3.HiddenManagerWindowProbe"],
                                    capture_output=True, text=True, timeout=30)
             self.assertEqual(probe.returncode, 0, probe.stdout + probe.stderr)
-            self.assertIn("native mount, owned toolbar, weighted viewport and Back controls passed", probe.stdout)
+            self.assertIn("native mount, owned toolbar, weighted viewport, swipe ownership and Back controls passed", probe.stdout)
 
     def test_donor_full_viewport_and_direct_candidate_theme(self):
         donor = ROOT / "archived/decoded/res/layout"
@@ -58,3 +60,15 @@ class HiddenManagerWindowTest(unittest.TestCase):
         page = ET.parse(theme).getroot().find("./style[@name='HiddenAppsPage']")
         self.assertEqual(page.get("parent"), "@android:style/Theme.Material.Light.NoActionBar")
         self.assertEqual(page.find("./item[@name='android:windowIsFloating']").text, "false")
+
+    def test_donor_closes_and_consumes_another_row_press(self):
+        original = ROOT / "reference/source/com/yanzhenjie/recyclerview/swipe/SwipeMenuRecyclerView.java"
+        source = original.read_text(encoding="utf-8")
+        intercept = method(source, "public boolean onInterceptTouchEvent(")
+        close = intercept.index("this.mOldSwipedLayout.smoothCloseMenu();")
+        self.assertIn("childAdapterPosition == this.mOldTouchedPosition", intercept[:close])
+        self.assertIn("this.mOldSwipedLayout = null;", intercept[close:])
+        self.assertLess(close, intercept.index("return z;"))
+        touch = method(source, "public boolean onTouchEvent(")
+        self.assertIn("case 2:", touch)
+        self.assertIn("this.mOldSwipedLayout.smoothCloseMenu();", touch)

@@ -98,6 +98,13 @@ class WallpaperSlotsTest(unittest.TestCase):
         self.assertIn("android.permission.SET_WALLPAPER", permissions)
         for permission in ("READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "READ_MEDIA_IMAGES"):
             self.assertNotIn("android.permission." + permission, permissions)
+        self.assertNotIn("android.permission.QUERY_ALL_PACKAGES", permissions)
+        gallery_queries = [intent for intent in manifest.findall("./queries/intent")
+                           if any(node.get(ns + "name") == "android.intent.category.APP_GALLERY"
+                                  for node in intent.findall("./category"))]
+        self.assertEqual(len(gallery_queries), 1)
+        self.assertEqual([(node.tag, node.get(ns + "name")) for node in gallery_queries[0]],
+                         [("action", "android.intent.action.MAIN"), ("category", "android.intent.category.APP_GALLERY")])
         activity = manifest.find("./application/activity[@%sname='com.android.launcher3.WallpaperSlotsActivity']" % ns)
         self.assertIsNotNone(activity)
         self.assertEqual(activity.get(ns + "exported"), "false")
@@ -130,12 +137,17 @@ class WallpaperSlotsTest(unittest.TestCase):
             owner_probe = root / "WallpaperOwnerRouteProbe.java"
             template = (ROOT / "tests/analysis/WallpaperOwnerRouteProbe.java.in").read_text(encoding="utf-8")
             owner_probe.write_text(template.replace("$ACTIVITY", route), encoding="utf-8")
+            gallery_probe = root / "WallpaperGalleryProbe.java"
+            gallery_template = (ROOT / "tests/analysis/WallpaperGalleryProbe.java.in").read_text(encoding="utf-8")
+            gallery_probe.write_text(gallery_template.replace("$GALLERY", extract("    private void gallery()")),
+                                     encoding="utf-8")
             javac = [shutil.which("javac")] if shutil.which("javac") else [
                 "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
             sources = [APP / n for n in ("WallpaperSlots.java", "WallpaperSlotStore.java", "WallpaperCenterCrop.java")]
             subprocess.run(javac + ["-source", "8", "-target", "8", "-Xlint:-options",
-                                    "-d", tmp, *sources, exact, frame, platform_probe, owner_probe], check=True, timeout=30)
-            for harness, count in (("WallpaperPlatformProbe", 22), ("WallpaperOwnerRouteProbe", 12)):
+                                    "-d", tmp, *sources, exact, frame, platform_probe, owner_probe, gallery_probe], check=True, timeout=30)
+            for harness, count in (("WallpaperPlatformProbe", 22), ("WallpaperOwnerRouteProbe", 12),
+                                   ("WallpaperGalleryProbe", 11)):
                 result = subprocess.run(["java", "-cp", tmp, "com.android.launcher3." + harness],
                                         text=True, capture_output=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stderr)

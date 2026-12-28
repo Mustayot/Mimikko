@@ -1,0 +1,81 @@
+import java.util.*;
+
+class WorkspacePackageRemoval {
+    static class ItemInfo { long id, container = -100; int profile; }
+    static class ShortcutInfo extends ItemInfo {}
+    static class FolderInfo extends ItemInfo {
+        final List<ShortcutInfo> children = new ArrayList<>();
+        int prepared;
+        void prepareAutoUpdate() { prepared++; }
+        void remove(ShortcutInfo child, boolean animate) { children.remove(child); }
+    }
+    interface DropTarget {}
+    static class View { Object tag; Object getTag() { return tag; } }
+    static class Target extends View implements DropTarget {}
+    static class ViewGroup {
+        List<View> views = new ArrayList<>();
+        int getChildCount() { return views.size(); }
+        View getChildAt(int i) { return views.get(i); }
+    }
+    static class CellLayout {
+        ViewGroup items = new ViewGroup();
+        ViewGroup getShortcutsAndWidgets() { return items; }
+        void removeViewInLayout(View v) { items.views.remove(v); }
+    }
+    static class LongArrayMap<T> extends HashMap<Long,T> {}
+    static class Controller {
+        List<DropTarget> removed = new ArrayList<>();
+        int dispatch;
+        void removeDropTarget(DropTarget d) { removed.add(d); }
+        void onAppsRemoved(ItemInfoMatcher m) { dispatch++; }
+    }
+    static class ItemInfoMatcher {
+        int profile;
+        List<ItemInfo> filterItemInfos(List<ItemInfo> items) {
+            List<ItemInfo> out = new ArrayList<>();
+            for (ItemInfo item : items) {
+                if (item.profile == profile) out.add(item);
+                if (item instanceof FolderInfo) for (ItemInfo child : ((FolderInfo)item).children)
+                    if (child.profile == profile) out.add(child);
+            }
+            return out;
+        }
+    }
+    ArrayList<CellLayout> pages = new ArrayList<>();
+    static class Hosted { int checked; void checkBindings() { checked++; } }
+    Hosted mHostedWidgets = new Hosted();
+    Controller mDragController = new Controller();
+    WorkspacePackageRemoval mWorkspace = this;
+    boolean covered;
+    Runnable deferred;
+    boolean waitUntilResume(Runnable r) { if (covered) deferred = r; return covered; }
+    ArrayList<CellLayout> getWorkspaceAndHotseatCellLayouts() { return pages; }
+    int sweeps;
+    void stripEmptyScreens() { sweeps++; }
+$CALL
+$REMOVE
+    static void check(boolean b) { if (!b) throw new AssertionError(); }
+    public static void main(String[] args) {
+        WorkspacePackageRemoval app = new WorkspacePackageRemoval();
+        CellLayout home = new CellLayout(), blank = new CellLayout();
+        app.pages.add(home); app.pages.add(blank);
+        Target target = new Target(); ItemInfo work = new ItemInfo(); work.id=5; work.profile=10;
+        target.tag=work; home.items.views.add(target);
+        View personal = new View(); ItemInfo p = new ItemInfo(); p.id=6; personal.tag=p;
+        home.items.views.add(personal);
+        View fv = new View(); FolderInfo folder = new FolderInfo(); folder.id=8; fv.tag=folder;
+        ShortcutInfo child = new ShortcutInfo(); child.id=9; child.container=8; child.profile=10;
+        folder.children.add(child); home.items.views.add(fv);
+        ItemInfoMatcher match = new ItemInfoMatcher(); match.profile=99;
+        app.bindWorkspaceComponentsRemoved(match);
+        check(app.sweeps == 0 && app.mDragController.dispatch == 1 && home.items.getChildCount()==3);
+        match.profile=10; app.covered=true;
+        app.bindWorkspaceComponentsRemoved(match);
+        check(app.deferred != null && home.items.getChildCount()==3 && folder.children.size()==1);
+        app.covered=false; app.deferred.run();
+        check(home.items.views.equals(List.of(personal,fv)) && folder.children.isEmpty());
+        check(folder.prepared==1 && app.mDragController.removed.equals(List.of(target)));
+        check(app.mDragController.dispatch==2 && app.mHostedWidgets.checked==2 && app.sweeps==0);
+        System.out.println("PASS: unmatched event, deferred/resumed delivery, folder child, drop target and other profile; no global page sweep");
+    }
+}

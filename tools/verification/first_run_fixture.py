@@ -9,7 +9,7 @@ from xml.etree import ElementTree as ET
 
 from companion_fixture import (
     FixtureAssertion, FixtureBoundaryError, FixtureObservationBlocked, Journey, PACKAGE,
-    clickable, owned, require,
+    bounds, clickable, owned, require,
     require_state, resource, verified_device,
 )
 
@@ -24,6 +24,57 @@ UNAVAILABLE = "The original assistant and its runtime are unavailable in this bu
 INITIAL = "兽耳桌面"  # M143.4, values/strings.xml; independent checkpoint expectation.
 DRAFT = "Draft"
 PROFILE = "Hearth"
+
+HOME_ACTIVITY = "com.android.launcher3.Launcher"
+TOOLS_ACTIVITY = "com.android.launcher3.DesktopTools"
+ASSISTANT_ACTIVITY = PACKAGE + ".proxy.ServantProxyActivity"
+M128_UNAVAILABLE = "The full-size original character is not available here yet."
+M128_TABS = (("mine", "Assistant"), ("bangumi", "Bangumi"), ("schedule", "Roster"), ("exit", "Exit"))
+
+
+def action(root, key, **attrs):
+    node = resource(root, key)
+    if clickable(node) and all(node.get(name) == value for name, value in attrs.items()):
+        return node
+    return None
+
+
+def described_action(root, text):
+    return owned(root, lambda node: clickable(node) and node.get("content-desc") == text)
+
+
+def m128_tab(root, key):
+    notice = resource(root, "floating_assistant_unavailable")
+    if notice is None or notice.get("text") != M128_UNAVAILABLE or Journey.figure(root) is not None:
+        return None
+    bounds(notice)
+    tabs = {}
+    previous_bottom = 0
+    for suffix, label in M128_TABS:
+        tab = action(root, "floating_assistant_" + suffix, text=label, **{"class": "android.widget.Button"})
+        if tab is None:
+            return None
+        _, top, _, bottom = bounds(tab)
+        if top < previous_bottom:
+            return None
+        previous_bottom = bottom
+        tabs[suffix] = tab
+    return tabs[key]
+
+
+def activity_owner(device):
+    # Observe the actual ActivityRecord on the primary isolated test user,
+    # not a candidate package label or whichever dialog has keyboard focus.
+    output = device.shell("dumpsys", "activity", "activities")
+    entries = re.findall(r"(?m)^\s*(?:mResumedActivity|topResumedActivity)[:=]\s*"
+                         r"ActivityRecord\{([0-9a-fA-F]+) u(\d+) (\S+)/([A-Za-z0-9_.$]+) t(\d+)\}",
+                         output)
+    if len(entries) != 1 or entries[0][1:3] != ("0", PACKAGE):
+        raise FixtureObservationBlocked("target-foreground")
+    identity, _, _, activity, task = entries[0]
+    if activity.startswith("."):
+        activity = PACKAGE + activity
+    return activity, identity, task
 
 
 def appears(root, text):
@@ -184,6 +235,140 @@ class FirstRun:
         self.ui.tap(self.ui.scroll_to("bird_return"))
         self.verify_home()
 
+    def owned_activity(self, activity, previous=None, *, task=None):
+        current = activity_owner(self.device)
+        if (current[0] != activity or (previous is not None and previous != current)
+                or (task is not None and current[2] != task)):
+            raise FixtureObservationBlocked("target-foreground")
+        return current
+
+    def native_tap(self, query, activity, previous=None, *, task=None):
+        node = self.ui.wait_for(query)
+        current = self.owned_activity(activity, previous, task=task)
+        self.ui.tap(node)
+        return current
+
+    def assistant_offline(self, original_home):
+        # M266 → original M128 route (ServantBallProxy and ServantPageActivity).
+        # The hosted fixture build has no original model. Its unrelated bird is
+        # not a substitute, an input or an oracle for this diagnostic.
+        self.stage = "m128-home-owner"
+        self.verify_home()
+        home = self.owned_activity(HOME_ACTIVITY)
+        service = lambda root: action(root, "service_settings")
+        self.stage = "m128-open-services"
+        if service(self.device.ui()) is None:
+            self.owned_activity(HOME_ACTIVITY, home)
+            self.device.shell("input", "swipe", "180", "720", "880", "720", "350")
+        self.native_tap(service, HOME_ACTIVITY, home)
+
+        def heading(root, expected):
+            node = resource(root, "launcher_settings_heading")
+            return node is not None and node.get("text") == expected
+
+        self.stage = "m128-open-desktop-tools"
+        self.ui.wait_for(lambda root: True if heading(root, "Launcher settings") else None)
+        settings = self.owned_activity(TOOLS_ACTIVITY, task=home[2])
+        for attempt in range(5):
+            root = self.device.ui()
+            if not heading(root, "Launcher settings"):
+                raise FixtureObservationBlocked("target-foreground")
+            self.owned_activity(TOOLS_ACTIVITY, settings)
+            target = action(root, "launcher_settings_tools", **{"content-desc": "Desktop tools"})
+            if target is not None:
+                self.ui.tap(target)
+                break
+            if attempt == 4:
+                raise FixtureAssertion("Desktop tools footer not found")
+            area = resource(root, "launcher_settings_scroll_area")
+            if area is None or area.get("scrollable") != "true":
+                raise FixtureAssertion("Launcher settings do not expose a scrollable list")
+            left, top, right, bottom = bounds(area)
+            x, stride = str((left + right) // 2), (bottom - top) // 4
+            require_state(stride > 0, "Launcher settings scroll bounds are too small")
+            self.device.shell("input", "swipe", x, str(bottom - stride), x, str(top + stride), "350")
+            self.device.pause()
+
+        self.stage = "m128-open-floating-settings"
+        tools = self.native_tap(
+            lambda root: described_action(root, "Floating control") if heading(root, "Desktop tools") else None,
+            TOOLS_ACTIVITY, task=home[2])
+        self.ui.wait_for(lambda root: True if heading(root, "Floating control") else None)
+        panel = self.owned_activity(TOOLS_ACTIVITY, task=home[2])
+
+        for label in ("Enable floating control", "Use Assistant actions"):
+            self.stage = ("m128-enable-floating" if label == "Enable floating control"
+                          else "m128-enable-assistant")
+
+            def setting(root, checked=None):
+                node = control(root, label, "Switch") if heading(root, "Floating control") else None
+                if (node is not None and node.get("checkable") == "true"
+                        and node.get("checked") in ("true", "false")
+                        and (checked is None or node.get("checked") == checked)):
+                    return node
+                return None
+
+            toggle = self.ui.wait_for(setting)
+            self.owned_activity(TOOLS_ACTIVITY, panel)
+            if toggle.get("checked") == "false":
+                self.ui.tap(toggle)
+            self.ui.wait_for(lambda root: setting(root, "true"))
+            self.owned_activity(TOOLS_ACTIVITY, panel)
+
+        self.stage = "m128-leave-floating-settings"
+        self.device.act(PACKAGE, ["back"])
+        self.ui.wait_for(lambda root: True if heading(root, "Desktop tools") else None)
+        self.owned_activity(TOOLS_ACTIVITY, tools)
+        self.device.act(PACKAGE, ["back"])
+        self.ui.wait_for(lambda root: True if heading(root, "Launcher settings") else None)
+        self.owned_activity(TOOLS_ACTIVITY, settings)
+        self.device.act(PACKAGE, ["back"])
+        self.ui.wait_for(service)
+        self.owned_activity(HOME_ACTIVITY, home)
+        self.device.shell("input", "swipe", "880", "720", "180", "720", "350")
+
+        self.stage = "m128-open-native-assistant"
+        self.native_tap(lambda root: described_action(root, "Assistant page")
+                        if resource(root, "workspace") is not None and service(root) is None else None,
+                        HOME_ACTIVITY, home)
+        self.stage = "m128-tabs-and-original-unavailable"
+        assistant = self.native_tap(lambda root: m128_tab(root, "mine"), ASSISTANT_ACTIVITY, task=home[2])
+
+        def profile_action(root, key, **attrs):
+            profile = resource(root, "my_assistant_profile_name")
+            if (profile is None or profile.get("text") not in (
+                    "No original Assistant is prepared", "Original assistant not configured")
+                    or resource(root, "assistant_page_title") is not None):
+                return None
+            return action(root, key, **attrs)
+
+        self.stage = "m128-open-assistant-settings"
+        self.native_tap(lambda root: profile_action(root, "my_assistant_settings",
+                                                    **{"content-desc": "Assistant settings"}),
+                        ASSISTANT_ACTIVITY, assistant)
+
+        def settings_back(root):
+            title = resource(root, "assistant_page_title")
+            master = resource(root, "my_assistant_voice_master")
+            if (title is not None and title.get("text") == "Assistant settings"
+                    and master is not None and master.get("checkable") == "true"
+                    and resource(root, "my_assistant_profile_name") is None):
+                return action(root, "my_assistant_screen_back", **{"content-desc": "Back"})
+            return None
+
+        self.stage = "m128-settings-back-to-profile"
+        self.native_tap(settings_back, ASSISTANT_ACTIVITY, assistant)
+        self.stage = "m128-profile-back-to-stage"
+        self.native_tap(lambda root: profile_action(root, "my_assistant_screen_back", **{"content-desc": "Back"}),
+                        ASSISTANT_ACTIVITY, assistant)
+        self.stage = "m128-exit-to-same-home"
+        self.native_tap(lambda root: m128_tab(root, "exit"), ASSISTANT_ACTIVITY, assistant)
+        self.verify_home()
+        self.owned_activity(HOME_ACTIVITY, home)
+        require_state(self.resolved_home() == original_home, "Default Home changed during Assistant visit")
+        print("Candidate-only M128 checkpoint: original character unavailable; native tabs, "
+              "Assistant settings, Back and Exit returned to the same Home", flush=True)
+
     def replay(self):
         self.open_name(cold=False)
         self.stage = "blank-name"
@@ -227,6 +412,8 @@ class FirstRun:
         self.device.act(PACKAGE, ["icon"])
         self.verify_home()
         print("First-run checkpoint: warm icon returned to offline Home without reopening preparation", flush=True)
+
+        self.assistant_offline(original_home)
 
         self.stage = "cold-preparation"
         self.device.act(PACKAGE, ["cold"])

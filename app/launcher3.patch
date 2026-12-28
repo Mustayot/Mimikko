@@ -4809,7 +4809,7 @@ index 9c23c19..dc93b82 100644
 -        return mContext.getString(R.string.move_to_position, id + mStartPosition + 1);
 +        return mContext.getString(R.string.move_to_position, String.valueOf(id + mStartPosition + 1));
 diff --git a/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java b/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
-index a0ad07a..50573a1 100644
+index a0ad07aeb1..825c2b19c8 100644
 --- a/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
 +++ b/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
 @@ -0,0 +1 @@
@@ -4876,7 +4876,7 @@ index a0ad07a..50573a1 100644
 +            return moveFolderChildToWorkspace(host, item);
 @@ -214,0 +219 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 +            if (actions.isEmpty()) return false;
-@@ -237,0 +243,59 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -237,0 +243,78 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 +    private boolean moveFolderChildToWorkspace(View host, ItemInfo item) {
 +        if (!(item instanceof ShortcutInfo) || mLauncher.isWorkspaceLocked()
 +                || mLauncher.isFinishing() || mLauncher.isDestroyed()
@@ -4936,19 +4936,48 @@ index a0ad07a..50573a1 100644
 +        return false;
 +    }
 +
-@@ -242 +306 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
++    private CellLayout ownedWidgetResizeLayout(View host, LauncherAppWidgetInfo info) {
++        if (!(host instanceof LauncherAppWidgetHostView) || info == null || host.getTag() != info
++                || !host.isAttachedToWindow() || info.container != LauncherSettings.Favorites.CONTAINER_DESKTOP
++                || info.screenId < 0 || mLauncher.isFinishing() || mLauncher.isDestroyed()
++                || mLauncher.isWorkspaceLocked() || mLauncher.getDragController().isDragging()) return null;
++        Workspace workspace = mLauncher.getWorkspace();
++        CellLayout layout = workspace == null ? null : workspace.getScreenWithId(info.screenId);
++        if (layout == null || layout.getParent() != workspace || !layout.isAttachedToWindow()
++                || host.getParent() != layout.getShortcutsAndWidgets()
++                || !(host.getLayoutParams() instanceof CellLayout.LayoutParams)) return null;
++
++        CellLayout.LayoutParams lp = (CellLayout.LayoutParams) host.getLayoutParams();
++        return info.spanX > 0 && info.spanY > 0 && info.cellX >= 0 && info.cellY >= 0
++                && info.cellX <= layout.getCountX() - info.spanX
++                && info.cellY <= layout.getCountY() - info.spanY
++                && lp.cellX == info.cellX && lp.cellY == info.cellY
++                && lp.cellHSpan == info.spanX && lp.cellVSpan == info.spanY ? layout : null;
++    }
++
+@@ -239,0 +323,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
++        CellLayout layout = ownedWidgetResizeLayout(host, info);
++        if (layout == null) return actions;
+@@ -242 +327 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        if (providerInfo == null) {
 +        if (!LauncherAppWidgetInfo.permitsResize(info, providerInfo)) {
-@@ -271,0 +336 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
-+        if (info.hasFixedWeatherFootprint() || !host.isAttachedToWindow() || host.getTag() != info) return;
-@@ -307 +372,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -246 +330,0 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+-        CellLayout layout = (CellLayout) host.getParent().getParent();
+@@ -271,0 +356,4 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
++        CellLayout layout = ownedWidgetResizeLayout(host, info);
++        // Modal choices may outlive a neighboring placement or a provider size change.
++        // Recheck before clearing even the widget's original occupied cells.
++        if (layout == null || !getSupportedResizeActions(host, info).contains(action)) return;
+@@ -273 +360,0 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+-        CellLayout layout = (CellLayout) host.getParent().getParent();
+@@ -307 +394,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        announceConfirmation(mLauncher.getString(R.string.widget_resized, info.spanX, info.spanY));
 +        announceConfirmation(mLauncher.getString(R.string.widget_resized,
 +                String.valueOf(info.spanX), String.valueOf(info.spanY)));
-@@ -413 +479 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -413 +501 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        boolean found = layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 +        boolean found = screenId > 0 && layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
-@@ -418 +484 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -418 +506 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -            found = layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 +            found = screenId > 0 && layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 diff --git a/src/com/android/launcher3/accessibility/OverviewAccessibilityDelegate.java b/src/com/android/launcher3/accessibility/OverviewAccessibilityDelegate.java

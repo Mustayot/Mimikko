@@ -9,6 +9,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -20,6 +21,7 @@ public final class ServiceHeadingPager extends ViewPager {
     private Consumer<Boolean> selected = welcome -> { };
     private boolean projecting;
     private final int fallbackHeight, pagingSlop;
+    private ViewParent interceptParent;
     private int pointer = -1;
     private float downX, downY;
     private boolean unresolved, yielded;
@@ -93,8 +95,10 @@ public final class ServiceHeadingPager extends ViewPager {
                 downX = event.getX(0);
                 downY = event.getY(0);
                 unresolved = true;
-                // Workspace intercepts MOVE before this nested ViewPager can classify it.
-                requestDisallowInterceptTouchEvent(true);
+                // Reserve on the parent: ViewGroup clears this pager's own flag on
+                // DOWN and CANCEL without notifying ancestors.
+                interceptParent = getParent();
+                if (interceptParent != null) interceptParent.requestDisallowInterceptTouchEvent(true);
             }
         }
         if (yielded) return false;
@@ -136,7 +140,9 @@ public final class ServiceHeadingPager extends ViewPager {
         if (pointer == -1) return;
         pointer = -1;
         unresolved = false;
-        requestDisallowInterceptTouchEvent(false);
+        ViewParent parent = interceptParent;
+        interceptParent = null;
+        if (parent != null) parent.requestDisallowInterceptTouchEvent(false);
     }
 
     @Override protected void onDetachedFromWindow() {

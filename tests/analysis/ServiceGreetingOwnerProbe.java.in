@@ -6,6 +6,9 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 final class ServiceGreetingOwnerProbe {
+    interface ViewParent {
+        void requestDisallowInterceptTouchEvent(boolean hold);
+    }
     static class View {
         interface OnAttachStateChangeListener {
             void onViewAttachedToWindow(View view);
@@ -25,10 +28,22 @@ final class ServiceGreetingOwnerProbe {
         ViewGroup parent;
         int getWidth() { return width; }
         int getLeft() { return left; }
-        Object getParent() { return parent; }
+        ViewParent getParent() { return parent; }
         void setAlpha(float value) { alpha = value; }
         void setTranslationX(float value) { translation = value; }
-        void setOnClickListener(java.util.function.Consumer<View> action) { }
+        Consumer<View> click;
+        boolean pressed;
+        void setOnClickListener(Consumer<View> action) { click = action; }
+        boolean dispatchTouchEvent(MotionEvent event) {
+            if (event.action == MotionEvent.ACTION_DOWN) pressed = click != null;
+            if (event.action == MotionEvent.ACTION_CANCEL) pressed = false;
+            if (event.action == MotionEvent.ACTION_UP && pressed) {
+                pressed = false;
+                click.accept(this);
+                return true;
+            }
+            return pressed;
+        }
         final ViewTreeObserver observer = new ViewTreeObserver();
         ViewTreeObserver getViewTreeObserver() { return observer; }
         boolean isLaidOut() { return height > 0; }
@@ -91,7 +106,50 @@ final class ServiceGreetingOwnerProbe {
     static final class ValueAnimator {
         static boolean areAnimatorsEnabled() { return true; }
     }
-    static class ViewGroup extends View {
+    // AOSP ViewGroup (API 35): reset the local flag on DOWN and after CANCEL/UP;
+    // propagation returns early on the local flag. The DOWN target remains even
+    // if the child declines a MOVE, so the ancestor can intercept the next MOVE.
+    static class ViewGroup extends View implements ViewParent {
+        boolean disallowed, interceptMoves;
+        int interceptedMoves;
+        View touchTarget;
+        @Override public void requestDisallowInterceptTouchEvent(boolean hold) {
+            if (disallowed == hold) return;
+            disallowed = hold;
+            if (parent != null) parent.requestDisallowInterceptTouchEvent(hold);
+        }
+        @Override boolean dispatchTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                cancelTarget(event);
+                disallowed = false;
+                if (!children.isEmpty() && children.get(0).dispatchTouchEvent(event)) {
+                    touchTarget = children.get(0);
+                    return true;
+                }
+            }
+            boolean handled;
+            if (touchTarget == null) {
+                handled = super.dispatchTouchEvent(event);
+            } else if (!disallowed && interceptMoves && action == MotionEvent.ACTION_MOVE) {
+                interceptedMoves++;
+                cancelTarget(event);
+                handled = false;
+            } else {
+                handled = touchTarget.dispatchTouchEvent(event);
+            }
+            if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) {
+                touchTarget = null;
+                disallowed = false;
+            }
+            return handled;
+        }
+        private void cancelTarget(MotionEvent event) {
+            if (touchTarget != null) {
+                touchTarget.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL, event.x, event.y));
+                touchTarget = null;
+            }
+        }
         final java.util.List<View> children = new java.util.ArrayList<>();
         void addView(View child) { children.add(child); child.parent = this; }
         void removeView(View child) { children.remove(child); child.parent = null; }
@@ -110,7 +168,7 @@ final class ServiceGreetingOwnerProbe {
         private SimpleOnPageChangeListener pages;
         PageTransformer transform;
         int page, offset, nativeIntercepts, nativeTouches;
-        boolean smooth, disallowed;
+        boolean smooth;
         int canceledTouches;
         ViewPager(Context unused, AttributeSet attrs) { }
         void setAdapter(PagerAdapter adapter) {
@@ -139,10 +197,9 @@ final class ServiceGreetingOwnerProbe {
         int getPaddingRight() { return 0; }
         protected void onFinishInflate() { }
         protected void onDetachedFromWindow() { }
-        public void requestDisallowInterceptTouchEvent(boolean hold) { disallowed = hold; }
-        public boolean dispatchTouchEvent(MotionEvent event) {
+        @Override public boolean dispatchTouchEvent(MotionEvent event) {
             if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) canceledTouches++;
-            return onTouchEvent(event);
+            return super.dispatchTouchEvent(event);
         }
         protected void onLayout(boolean changed, int l, int t, int r, int b) { }
         public boolean onInterceptTouchEvent(MotionEvent event) { nativeIntercepts++; return true; }
@@ -515,27 +572,50 @@ $VISIT
     private static void checkTouchArbitration() {
         var p = mount(false, 1000, 1000);
         var pager = p.pager;
-        expect(pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 80, 30))
-                && pager.disallowed, "heading needs one bounded native child arbitration on DOWN");
-        expect(pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 45, 33))
-                && pager.disallowed && pager.canceledTouches == 0, "valid horizontal motion did not reach ViewPager");
-        pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 40, 33));
-        expect(!pager.disallowed, "completed pager gesture held the ancestor");
-        pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 80, 30));
-        expect(!pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 77, 70))
-                && !pager.disallowed && pager.canceledTouches == 1,
-                "vertical Services scroll was not released to its native owner");
-        expect(!pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 77, 70)),
-                "yielded vertical scroll later became a heading tap");
-        pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 80, 30));
-        expect(!pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 110, 32))
-                && !pager.disallowed && pager.canceledTouches == 2,
-                "outward edge drag must return to Workspace instead of swiping beyond date");
-        pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 80, 30));
-        p.settled = false;
-        expect(!pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 40, 35))
-                && !pager.disallowed && pager.canceledTouches == 3,
-                "page retirement left an in-flight native reservation");
+        var panel = new ViewGroup();
+        var workspace = new ViewGroup();
+        workspace.addView(panel);
+        panel.addView(pager);
+        workspace.interceptMoves = true;
+        MotionEvent down = new MotionEvent(MotionEvent.ACTION_DOWN, 80, 30);
+        expect(workspace.dispatchTouchEvent(down) && workspace.disallowed && panel.disallowed
+                && !pager.disallowed, "native DOWN should reserve ancestors but not the child pager");
+        expect(workspace.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 45, 33))
+                && workspace.disallowed && panel.disallowed && pager.canceledTouches == 0
+                && workspace.interceptedMoves == 0, "in-range horizontal motion escaped the pager");
+        workspace.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL, 40, 33));
+        expect(!workspace.disallowed && !panel.disallowed && pager.canceledTouches == 1,
+                "real cancel did not release the ancestor reservation");
+        expect(workspace.dispatchTouchEvent(down), "ordinary heading tap was not handled");
+        workspace.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 80, 30));
+        expect(!workspace.disallowed && !panel.disallowed && pager.page == 1 && p.heading.queued == 1,
+                "ordinary tap failed to open the retained timed greeting");
+        p.tap(); // Restore the date face before exercising the date-side outward edge.
+        int index = 0;
+        for (MotionEvent yield : new MotionEvent[] {
+                new MotionEvent(MotionEvent.ACTION_MOVE, 77, 70),
+                new MotionEvent(MotionEvent.ACTION_MOVE, 110, 32),
+                new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 52, 43),
+                new MotionEvent(MotionEvent.ACTION_MOVE, 40, 35) }) {
+            expect(workspace.dispatchTouchEvent(down), "heading needs a handled DOWN");
+            if (index == 3) p.settled = false;
+            expect(!workspace.dispatchTouchEvent(yield)
+                    && !workspace.disallowed && !panel.disallowed && pager.canceledTouches == 2 + index,
+                    "yield " + index + " left an ancestor reservation after child ACTION_CANCEL");
+            workspace.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 75, 85));
+            expect(workspace.interceptedMoves == 1 + index,
+                    "yield " + index + " could not hand the next motion to Workspace");
+            workspace.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 75, 85));
+            expect(pager.page == 0 && p.heading.queued == 0, "yielded motion became a heading tap");
+            index++;
+        }
+        var detached = mount(false, 1000, 1000).pager;
+        panel.removeView(pager);
+        panel.addView(detached);
+        expect(workspace.dispatchTouchEvent(down) && workspace.disallowed, "detach control did not start a gesture");
+        panel.removeView(detached);
+        detached.onDetachedFromWindow();
+        expect(!workspace.disallowed && !panel.disallowed, "detach did not release the original parent");
     }
 
     public static void main(String[] unused) {

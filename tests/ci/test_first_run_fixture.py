@@ -501,7 +501,8 @@ class FirstRunFixtureTest(unittest.TestCase):
         for mode, ready, expected_reads, taps in (
             ("normal", True, 0, 5),
             ("normal-without-focus-proof", True, 0, 5),
-            ("before-next", True, 1, 5),
+            ("before-next", False, 0, 4),
+            ("before-next-popup-during-final-am", False, 0, 4),
             ("before-next-covered", False, 0, 4),
             ("after-next", True, 1, 5),
             ("wrong-owner", False, 0, 5),
@@ -511,6 +512,7 @@ class FirstRunFixtureTest(unittest.TestCase):
             ("changed-token", False, 0, 5),
             ("changed-record", False, 0, 5),
             ("changed-after", False, 1, 5),
+            ("popup-during-final-am", False, 1, 5),
             ("foreign-dom", False, 1, 5),
             ("old-page", False, 1, 5),
             ("nonzero", False, 0, 5),
@@ -526,7 +528,7 @@ class FirstRunFixtureTest(unittest.TestCase):
                 device = companion.FixtureAVD("emulator-5554")
                 state = {"failed": False, "recovery": 0, "failed_path": None,
                          "paths": [], "cleaned": [], "launches": 0, "inputs": 0,
-                         "date_seen": 0, "name_seen": 0}
+                         "date_seen": 0, "name_seen": 0, "popup": False}
                 payloads = {}
 
                 def executed(args, **kwargs):
@@ -540,6 +542,7 @@ class FirstRunFixtureTest(unittest.TestCase):
                         out = b"Status: ok"
                     elif tail[:3] == ["shell", "input", "tap"]:
                         state["inputs"] += 1
+                        self.assertFalse(state["popup"], "Stale recovered Date snapshot sent input to popup")
                         self.assertFalse(state["failed"] and not mode.startswith("before-next"))
                         scene.shell(*tail[1:])
                     elif tail[:3] == ["shell", "uiautomator", "dump"]:
@@ -601,12 +604,15 @@ class FirstRunFixtureTest(unittest.TestCase):
                             elif mode == "wrong-owner" or (
                                     mode in ("covered", "before-next-covered") and state["failed"]):
                                 text = text.replace(f.PACKAGE, "other.application", 1)
-                            elif (mode == "changed-window" and state["failed"]) or (
+                            elif state["popup"] or (mode == "changed-window" and state["failed"]) or (
                                     mode == "changed-after" and state["recovery"] > 0):
                                 text = text.replace("Window{aaa1", "Window{bbb1")
                             elif mode == "changed-token" and state["failed"]:
                                 text = text.replace("AppWindowToken{aaa1", "AppWindowToken{bbb1")
                         elif state["failed"]:
+                            # WMS focus changes as AM completes, while its ActivityRecord is unchanged.
+                            if mode.endswith("popup-during-final-am") and state["recovery"] == 1:
+                                state["popup"] = True
                             if mode == "different-task":
                                 text = text.replace(" t9", " t10")
                             elif mode == "changed-record":
@@ -630,12 +636,14 @@ class FirstRunFixtureTest(unittest.TestCase):
                         with self.assertRaises(f.FixtureObservationBlocked) as failure:
                             journey.open_name(cold=False)
                         self.assertNotIn("private", str(failure.exception))
+                        step = "initial-icon-name-next" if mode.startswith("before-next") else "initial-icon-name"
+                        self.assertEqual(step, journey.stage)
                 self.assertEqual(1, state["launches"])
                 self.assertEqual(taps, state["inputs"])
                 self.assertEqual(state["paths"], state["cleaned"])
                 self.assertEqual(expected_reads, state["recovery"])
                 self.assertEqual(
-                    1 if mode in ("before-next", "after-next", "another-null-after-recovery") else 0,
+                    1 if mode in ("after-next", "another-null-after-recovery") else 0,
                     trace.getvalue().count("one guarded Name-transition read recovered"))
                 self.assertNotIn("UiTestAutomationBridge", trace.getvalue())
 

@@ -5,26 +5,29 @@ import android.view.View;
 
 import com.android.launcher3.HomeMenuGesture.Decision;
 import com.android.launcher3.LauncherSettings.Favorites;
+import com.android.launcher3.folder.Folder;
+import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.util.TouchController;
 
 import java.util.function.Consumer;
 
-/** DragLayer arbitrates native blank-cell, workspace and hotseat app-icon streams. */
+/** DragLayer arbitrates native blank-cell, workspace and hotseat icon streams. */
 public final class HomeMenuTouch implements TouchController {
     private final Launcher home;
     private final HomeMenuMotion motion;
     private final Consumer<Decision> show;
     private CellLayout page;
     private boolean deferDrawer;
-    private BubbleTextView appIcon;
-    private ShortcutInfo appItem;
-    private CellLayout appLayout;
-    private long appContainer, appScreen, appPageScreen;
-    private int appCellX, appCellY;
-    private final View.OnAttachStateChangeListener appAttachment = new View.OnAttachStateChangeListener() {
+    private View sourceIcon;
+    private ItemInfo sourceItem;
+    private Folder sourceFolder;
+    private CellLayout sourceLayout;
+    private long sourceContainer, sourceScreen, sourcePageScreen;
+    private int sourceCellX, sourceCellY;
+    private final View.OnAttachStateChangeListener iconAttachment = new View.OnAttachStateChangeListener() {
         @Override public void onViewAttachedToWindow(View view) {}
         @Override public void onViewDetachedFromWindow(View view) {
-            if (appIcon == view) cancel();
+            if (sourceIcon == view) cancel();
         }
     };
 
@@ -35,13 +38,14 @@ public final class HomeMenuTouch implements TouchController {
     }
 
     public void cancel() {
-        BubbleTextView oldIcon = appIcon;
-        appIcon = null;
-        appItem = null;
-        appLayout = null;
+        View oldIcon = sourceIcon;
+        sourceIcon = null;
+        sourceItem = null;
+        sourceFolder = null;
+        sourceLayout = null;
         page = null;
         deferDrawer = false;
-        if (oldIcon != null) oldIcon.removeOnAttachStateChangeListener(appAttachment);
+        if (oldIcon != null) oldIcon.removeOnAttachStateChangeListener(iconAttachment);
         motion.cancel();
     }
 
@@ -58,10 +62,21 @@ public final class HomeMenuTouch implements TouchController {
 
     // The native child reports only a DOWN it handled, not an inferred hit under a widget.
     void appIconDown(BubbleTextView source, MotionEvent event) {
+        if (source.getTag() instanceof ShortcutInfo) {
+            iconDown(source, (ShortcutInfo) source.getTag(), null, event);
+        }
+    }
+
+    /** Called by FolderIcon only after its native handler accepted the finger DOWN. */
+    public void folderIconDown(FolderIcon source, MotionEvent event) {
+        if (source.getTag() instanceof FolderInfo) {
+            iconDown(source, (FolderInfo) source.getTag(), source.getFolder(), event);
+        }
+    }
+
+    private void iconDown(View source, ItemInfo item, Folder folder, MotionEvent event) {
         if (page != null || event.getPointerCount() != 1
                 || event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER) return;
-        if (!(source.getTag() instanceof ShortcutInfo)) return;
-        ShortcutInfo item = (ShortcutInfo) source.getTag();
         CellLayout owner = currentPage();
         if (owner == null) return;
         long pageScreen = home.getWorkspace().getIdForScreen(owner);
@@ -79,17 +94,18 @@ public final class HomeMenuTouch implements TouchController {
             x = dock.getCellXFromOrder((int) screen);
             y = dock.getCellYFromOrder((int) screen);
         }
-        if (!ownsAppIcon(owner, pageScreen, source, item, layout, container, screen, x, y)) return;
+        if (!ownsIcon(owner, pageScreen, source, item, folder, layout, container, screen, x, y)) return;
         page = owner;
-        appIcon = source;
-        appItem = item;
-        appLayout = layout;
-        appContainer = container;
-        appScreen = screen;
-        appPageScreen = pageScreen;
-        appCellX = x;
-        appCellY = y;
-        source.addOnAttachStateChangeListener(appAttachment);
+        sourceIcon = source;
+        sourceItem = item;
+        sourceFolder = folder;
+        sourceLayout = layout;
+        sourceContainer = container;
+        sourceScreen = screen;
+        sourcePageScreen = pageScreen;
+        sourceCellX = x;
+        sourceCellY = y;
+        source.addOnAttachStateChangeListener(iconAttachment);
     }
 
     private Hotseat liveHotseat() {
@@ -101,17 +117,16 @@ public final class HomeMenuTouch implements TouchController {
         return layout != null && rank >= 0 && rank < Math.max(layout.getCountX(), layout.getCountY());
     }
 
-    private boolean ownsAppIcon(CellLayout owner, long pageScreen, BubbleTextView source,
-            ShortcutInfo item, CellLayout layout, long container, long screen, int x, int y) {
+    private boolean ownsIcon(CellLayout owner, long pageScreen, View source, ItemInfo item,
+            Folder folder, CellLayout layout, long container, long screen, int x, int y) {
         Workspace workspace = home.getWorkspace();
         if (owner.getParent() != workspace || !owner.isAttachedToWindow()
                 || pageScreen < 0 || workspace.getIdForScreen(owner) != pageScreen
                 || home.ownsCompanionDesktopCell(owner)
                 || source.getParent() != layout.getShortcutsAndWidgets() || !layout.isAttachedToWindow()
                 || !source.isAttachedToWindow() || !source.isShown() || !source.isEnabled()
-                || source.getTag() != item || item.itemType != Favorites.ITEM_TYPE_APPLICATION
+                || source.getTag() != item || !ownsItem(source, item, folder)
                 || item.container != container || item.screenId != screen
-                || item.isDisabled() || item.isPromise()
                 || x < 0 || y < 0 || x >= layout.getCountX() || y >= layout.getCountY()
                 || layout.getChildAt(x, y) != source) return false;
         if (container == Favorites.CONTAINER_DESKTOP) {
@@ -124,10 +139,23 @@ public final class HomeMenuTouch implements TouchController {
                 && dock.getCellXFromOrder((int) screen) == x && dock.getCellYFromOrder((int) screen) == y;
     }
 
+    private static boolean ownsItem(View source, ItemInfo item, Folder folder) {
+        if (source instanceof FolderIcon) {
+            return item.itemType == Favorites.ITEM_TYPE_FOLDER && folder != null
+                    && ((FolderIcon) source).getFolder() == folder && folder.getInfo() == item
+                    && !folder.isOpen() && !folder.isDestroyed();
+        }
+        if (!(item instanceof ShortcutInfo) || item.itemType != Favorites.ITEM_TYPE_APPLICATION) {
+            return false;
+        }
+        ShortcutInfo app = (ShortcutInfo) item;
+        return !app.isDisabled() && !app.isPromise();
+    }
+
     private boolean ownsStream() {
         return page != null && page == currentPage()
-                && (appIcon == null || ownsAppIcon(page, appPageScreen, appIcon, appItem, appLayout,
-                        appContainer, appScreen, appCellX, appCellY));
+                && (sourceIcon == null || ownsIcon(page, sourcePageScreen, sourceIcon, sourceItem, sourceFolder, sourceLayout,
+                        sourceContainer, sourceScreen, sourceCellX, sourceCellY));
     }
 
     private CellLayout currentPage() {

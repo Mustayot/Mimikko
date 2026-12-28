@@ -1,5 +1,7 @@
 """Host controls only. A visible Settings owner and radio are mandatory, not simulated evidence."""
 
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import os
 from pathlib import Path
 import subprocess
@@ -189,6 +191,62 @@ class HostedDispatchTest(unittest.TestCase):
         self.assertEqual(self.run_lane(CONSENT=2), (2, ["offline", "consent"], ["install"]))
         self.assertEqual(self.run_lane(VERIFY=2), (2, ["offline", "consent", "verify"], ["install"]))
         self.assertEqual(self.run_lane(P3=1), (1, ["offline", "consent", "verify", "p3"], ["install"]))
+
+
+class NativeRadioRefusalEvidenceTest(unittest.TestCase):
+    def fixture_refusal(self, expected, reply, *, preferred=None):
+        device = Mock()
+        dashboard = (tree("Default apps", "Home app")[0], p3.DASHBOARD)
+        picker = p3.SETTINGS + "/" + p3.SETTINGS + ".SubSettings"
+        observations = [dashboard] + ([reply] if isinstance(reply, Exception) else
+                                     [(reply, picker)] * 5)
+        error = StringIO()
+        output = StringIO()
+        with patch.object(p3, "checked_guest", return_value=(device, p3.STOCK)), \
+                patch.object(p3.HostedConsent, "qualify_offline_home"), \
+                patch.object(p3, "DesktopJourney"), \
+                patch.object(p3, "settings_tree", side_effect=observations), \
+                patch.object(p3, "exact_settings_activity", side_effect=[p3.DASHBOARD, picker]), \
+                patch.object(p3, "command_component", side_effect=[p3.STOCK, preferred or p3.STOCK]), \
+                patch.object(sys, "argv", ["hosted_p3_consent", "--serial", "emulator-5554",
+                     "--apk", "candidate.apk", "--fixture-apk", "fixture.apk"]), \
+                redirect_stderr(error), redirect_stdout(output):
+            self.assertEqual(p3.main(), 2)
+        self.assertEqual(output.getvalue(), "")
+        self.assertEqual(error.getvalue(),
+                         "BLOCKED hosted P3 setup at native-home-radio (" + expected + ")\n")
+        self.assertEqual([c.args for c in device.shell.call_args_list], [
+            ("am", "start", "-W", "--user", "0", "-a", p3.SETTINGS_ACTION),
+            ("input", "tap", "425", "190")])
+
+    def test_owned_missing_header_and_missing_exact_candidate_are_distinct_no_taps(self):
+        self.fixture_refusal("picker-title-missing", tree("Other", p3.CANDIDATE_LABEL, radio=True)[0])
+        self.fixture_refusal("candidate-label-missing", tree("Home app", "Private-like label", radio=True)[0])
+        root, row = tree("Home app", p3.CANDIDATE_LABEL, radio=True)
+        row[0].set("resource-id", "android:id/summary")
+        self.fixture_refusal("candidate-label-shape", root)
+
+    def test_visible_candidate_without_unique_unchecked_radio_is_refused(self):
+        self.fixture_refusal("radio-node-missing", tree("Home app", p3.CANDIDATE_LABEL)[0])
+        root, row = tree("Home app", p3.CANDIDATE_LABEL, radio=True)
+        row[1].set("checked", "true")
+        self.fixture_refusal("radio-not-unchecked", root)
+        row[1].set("checked", "false")
+        row[1].set("enabled", "false")
+        self.fixture_refusal("radio-not-actionable", root)
+
+    def test_changed_native_holder_is_not_reported_as_bad_selector(self):
+        root, _ = tree("Home app", p3.CANDIDATE_LABEL, radio=True)
+        self.fixture_refusal("home-resolution-changed", root, preferred=p3.HOME)
+
+    def test_owner_and_transport_are_redacted_and_do_not_reach_input(self):
+        self.fixture_refusal("picker-foreground", p3.FixtureBoundaryError("Unexpected Settings activity"))
+        self.fixture_refusal("adb-operation", subprocess.CalledProcessError(
+            1, ["secret-device-id"], output=b"raw hierarchy and name"))
+        self.fixture_refusal("unclassified", ValueError("private path, identifier, and screen text"))
+        self.fixture_refusal("picker-no-root", p3.FixtureEvidenceError(p3.Evidence.NULL_ROOT, "raw screen"))
+        self.fixture_refusal("picker-not-idle", p3.FixtureEvidenceError(p3.Evidence.IDLE_TIMEOUT))
+
 
 
 if __name__ == "__main__":

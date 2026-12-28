@@ -9,7 +9,7 @@ import time
 from xml.etree import ElementTree as ET
 
 from classic_parity import digest, require
-from companion_fixture import bounds, clickable, verified_device
+from companion_fixture import Evidence, FixtureEvidenceError, bounds, clickable, verified_device
 from desktop_fixture import (
     DEVICE_FIXTURE, HOME, DesktopJourney, FixtureBoundaryError, check_home, component,
     foreground, local_preflight,
@@ -31,6 +31,45 @@ SETTINGS_ONLY_HOME = frozenset((SETTINGS + "/" + SETTINGS + ".FallbackHome",
 CATEGORY_HOME = ("-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
 SETTINGS_ACTION = "android.settings.HOME_SETTINGS"
 CANDIDATE_LABEL = "Mimikko Home"
+
+
+
+def native_radio_refusal(error):
+    """Fixed public codes only; never print exception, UI, command, or device content."""
+    if isinstance(error, FixtureEvidenceError):
+        return {
+            Evidence.NULL_ROOT: "picker-no-root",
+            Evidence.IDLE_TIMEOUT: "picker-not-idle",
+        }.get(error.evidence, "picker-observation")
+    if isinstance(error, ET.ParseError):
+        return "picker-xml"
+    if isinstance(error, subprocess.TimeoutExpired):
+        return "adb-timeout"
+    if isinstance(error, (OSError, subprocess.CalledProcessError)):
+        return "adb-operation"
+    if isinstance(error, ValueError):
+        return {
+            "Unexpected Settings activity": "picker-foreground",
+            "Primary-user foreground is not uniquely observed": "picker-foreground",
+            "Settings hierarchy has wrong owner": "picker-root-owner",
+            "Native Settings title not observed": "picker-title-missing",
+            "Candidate Home label not observed": "candidate-label-missing",
+            "Visible candidate Home label has wrong shape": "candidate-label-shape",
+            "Candidate Home row is not actionable": "candidate-row-inactive",
+            "Ambiguous Settings control": "picker-control-ambiguous",
+            "Settings row exceeds an ordinary preference": "picker-row-geometry",
+            "Settings row has another identity": "picker-row-identity",
+            "Settings label must remain inside its unique preference": "picker-row-geometry",
+            "UI bounds invalid": "picker-row-geometry",
+            "UI control outside viewport": "picker-row-geometry",
+            "Native radio node absent": "radio-node-missing",
+            "Native radio node not actionable": "radio-not-actionable",
+            "Native radio node not unchecked": "radio-not-unchecked",
+            "Home changed before native consent": "home-resolution-changed",
+            "Unqualified activity resolution": "home-resolution-unobserved",
+            "Settings ownership changed": "picker-owner-changed",
+        }.get(str(error), "unclassified")
+    return "unclassified"
 
 
 def command_component(device, *intent):
@@ -93,7 +132,9 @@ def settings_tree(device, allowed):
     activity = exact_settings_activity(device, allowed)
     remote = "/data/local/tmp/mimikko-p3-settings-" + str(time.time_ns()) + ".xml"
     try:
-        require(device.dump(remote, recovery_read=True) is None, "Settings hierarchy unavailable")
+        issue = device.dump(remote, recovery_read=True)
+        if issue is not None:
+            raise FixtureEvidenceError(issue if isinstance(issue, Evidence) else Evidence.DUMP)
         root = ET.fromstring(device.run("exec-out", "cat", remote))
     finally:
         device.shell("rm", "-f", remote)
@@ -115,18 +156,27 @@ def center(box):
     return (l + r) // 2, (t + b) // 2
 
 
-def settings_row(root, header, label, *, consent=False):
+def settings_row(root, header, label, *, consent=False, on_unseen=None):
     titled = select_one(root, lambda n: n.get("class") == "android.widget.TextView"
                        and n.get("text") == header and n.get("resource-id") != "android:id/title")
     leaf = select_one(root, lambda n: n.get("resource-id") == "android:id/title"
                       and n.get("class") == "android.widget.TextView" and n.get("text") == label)
     if titled is None or leaf is None:
+        if on_unseen is not None:
+            if titled is None:
+                on_unseen("Native Settings title not observed")
+            elif any(n.get("package") == SETTINGS and n.get("text") == label for n in root.iter("node")):
+                on_unseen("Visible candidate Home label has wrong shape")
+            else:
+                on_unseen("Candidate Home label not observed")
         return None
     parents = {child: parent for parent in root.iter() for child in parent}
     row = parents.get(leaf)
     while row is not None and row.get("package") == SETTINGS and not clickable(row):
         row = parents.get(row)
     if row is None or row.get("package") != SETTINGS or row is root[0]:
+        if on_unseen is not None:
+            on_unseen("Candidate Home row is not actionable")
         return None
     l, t, r, b = bounds(row)
     require(b - t <= 420, "Settings row exceeds an ordinary preference")
@@ -138,9 +188,10 @@ def settings_row(root, header, label, *, consent=False):
     if consent:
         radio = select_one(row, lambda n: n.get("resource-id") == "android:id/checkbox"
                            and n.get("class") == "android.widget.RadioButton")
-        require(radio is not None and radio.get("enabled") == "true"
-                and radio.get("checkable") == "true" and radio.get("checked") == "false",
-                "Candidate is not the unique unchecked native radio")
+        require(radio is not None, "Native radio node absent")
+        require(radio.get("enabled") == "true" and radio.get("checkable") == "true",
+                "Native radio node not actionable")
+        require(radio.get("checked") == "false", "Native radio node not unchecked")
     return center(leaf_box)
 
 
@@ -167,9 +218,16 @@ class HostedConsent:
         first.verify_home()
 
     def choose_row(self, allowed, header, label, *, consent=False):
+        pending = "Native Settings control was not observed"
+
+        def record_unseen(reason):
+            nonlocal pending
+            pending = reason
+
         for _ in range(5):
             root, current = settings_tree(self.device, allowed)
-            point = settings_row(root, header, label, consent=consent)
+            point = settings_row(root, header, label, consent=consent,
+                                 on_unseen=record_unseen if consent else None)
             if point is not None:
                 require(command_component(self.device, *CATEGORY_HOME) == self.previous,
                         "Home changed before native consent")
@@ -177,7 +235,7 @@ class HostedConsent:
                 self.device.shell("input", "tap", *(str(v) for v in point))
                 return
             self.device.pause()
-        raise FixtureBoundaryError("Native Settings control was not observed")
+        raise FixtureBoundaryError(pending)
 
     def native_home(self):
         desktop = DesktopJourney(self.device)
@@ -213,8 +271,10 @@ def main():
         flow = HostedConsent(*checked_guest(args.serial, args.apk, args.fixture_apk))
         flow.qualify_offline_home()
         flow.native_home()
-    except Exception:
-        print("BLOCKED hosted P3 setup at " + (flow.stage if flow else "isolate-and-verify"), file=sys.stderr)
+    except Exception as error:
+        stage = flow.stage if flow else "isolate-and-verify"
+        reason = " (" + native_radio_refusal(error) + ")" if stage == "native-home-radio" else ""
+        print("BLOCKED hosted P3 setup at " + stage + reason, file=sys.stderr)
         return 2
     print("Candidate P3 setup: visible Android Home selection and exact resolved/resumed Home verified")
     return 0

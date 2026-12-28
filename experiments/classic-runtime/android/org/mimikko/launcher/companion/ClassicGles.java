@@ -452,6 +452,23 @@ final class ClassicGles implements ClassicSurface.Model {
         for (int i = 0; i < hair.size(); i++) frame.strands[i].restore(hair.get(i));
     }
 
+    @Override public ClassicPose.Drawn samplePose(ClassicPose.Drawn scratch) {
+        if (pose == null) return null;
+        // The model and hit vertices have been drawn; the caller will commit or
+        // discard these values with the swap. Read the actual base that the next
+        // Cubism draw would load, not pose-init writes or post-save effects.
+        // aLe never resets the part opacity.
+        model.aLe();
+        return pose.capture(scratch);
+    }
+
+    @Override public void restorePose(ClassicPose.Drawn shown) {
+        if (pose == null || !pose.matches(shown)) return;
+        model.aLe();
+        pose.restore(shown);
+        model.aLf();
+    }
+
     @Override public ClassicFrame draw(int width, int height) {
         // L3 Live2dModel never sets the inherited pose epoch. Keep its free-running
         // clock separate from both per-load hair physics and the elapsed media override.

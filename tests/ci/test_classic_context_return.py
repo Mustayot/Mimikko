@@ -141,7 +141,9 @@ final class ClassicSurfaceContextProbe {
         final Model.HairHistory hair = hairHistory;
         final ClassicGlWindow egl=new ClassicGlWindow();
         final List<String> motion=new ArrayList<>();
-        Scene(SurfaceTexture surface,int width,int height, ClassicShake.Roll resizedRoll){
+        Scene(SurfaceTexture surface,int width,int height, ClassicShake.Roll resizedRoll,
+                ClassicPose.Drawn resizedPose){
+            check(resizedRoll==null && resizedPose==null,"ordinary context recovery is not a native resize");
             this.surface=surface;scenes.add(this);
         }
         public void open(){opens++;egl.open(surface);}
@@ -382,7 +384,8 @@ class ClassicContextReturnTest(unittest.TestCase):
         base = (SRC / "ClassicSurface.java").read_text()
         performer = (SRC / "ClassicPerformer.java").read_text()
         signatures = ("private void open()", "private void open(boolean replacement)",
-                      "private void open(boolean replacement, ClassicShake.Roll resizedRoll)", "public void resume(", "public void body(",
+                      "private void open(boolean replacement, ClassicShake.Roll resizedRoll,",
+                      "public void resume(", "public void body(",
                       "public void lip(", "private boolean recoverContext(", "private boolean ownsFailedScene(",
                       "private void stop()", "private void stopInputs()", "public void pause()")
         adapter = "\n".join(block(base, signature) for signature in signatures if signature in base)

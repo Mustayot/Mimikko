@@ -59,6 +59,19 @@ class MotionEnqueueTest(unittest.TestCase):
         model = (java / "def/Live2dModel.java").read_text()
         self.assertIn("this.bMK.a(this.bME);", model)
 
+    def test_original_declared_pose_uses_model_identity_not_viewport(self):
+        framework = ROOT / "archived/decoded/smali/com/mimikko/live2d/framework/k.smali"
+        apply = framework.read_text().split(".method public a(Ljp/live2d/ALive2DModel;)V", 1)[1]
+        apply = apply.split(".end method", 1)[0]
+        self.assertIn("->equals(Ljava/lang/Object;)Z", apply)
+        self.assertIn("->d(Ljp/live2d/ALive2DModel;)V", apply)
+        self.assertIn("->lastTime:J", apply)
+        manager = (ROOT / "archived/decoded/smali/com/mimikko/live2d/view/a.smali").read_text()
+        resize = manager.split(".method public declared-synchronized onSurfaceChanged(", 1)[1]
+        resize = resize.split(".end method", 1)[0]
+        self.assertIn("->setupView(II)V", resize)
+        self.assertNotIn("->bQu:", resize)
+
     def test_original_draw_deadline_controls_admission_as_well_as_idle(self):
         source = ROOT / "archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali"
         smali = source.read_text()
@@ -96,8 +109,10 @@ class MotionEnqueueTest(unittest.TestCase):
         physics_draw = next(line for line in java.splitlines() if "strand.a(model, poseMillis" in line)
         physics_frame = java[physics_start:java.index(
             "    @Override public ClassicSurface.Model.HairState sampleHair")].replace("ClassicSurface.Model", "Model")
+        pose_start = java.find("    @Override public ClassicPose.Drawn samplePose")
         physics_transfer = java[java.index("    @Override public ClassicSurface.Model.HairState sampleHair"):
-                                end_look].replace("ClassicSurface.Model", "Model")
+                                end_look if pose_start < 0 else pose_start].replace("ClassicSurface.Model", "Model")
+        pose_transfer = java[pose_start:end_look]
         surface = (ROOT / "app/src/main/java/org/mimikko/launcher/companion/ClassicSurface.java").read_text()
         resize = surface[surface.index("    @Override public void onSurfaceTextureSizeChanged("):
                          surface.index("    @Override public boolean onSurfaceTextureDestroyed(")]
@@ -142,6 +157,7 @@ public final class bvi { public static void n(String format, Object... args) {} 
                                .replace("EXACT_PHYSICS_DRAW", physics_draw)
                                .replace("EXACT_PHYSICS_FRAME", physics_frame)
                                .replace("EXACT_PHYSICS_TRANSFER", physics_transfer)
+                               .replace("EXACT_POSE_TRANSFER", pose_transfer)
                                .replace("EXACT_SURFACE_OMISSION", surface_omission)
                                .replace("EXACT_SURFACE_ORDER", surface_order)),
                 "ClassicGles.java": """package org.mimikko.launcher.companion;
@@ -227,6 +243,9 @@ public final class Probe {
         InputStream open(String key) throws IOException {
             String data;
             switch (key) {
+                case "pose-base": data = "VISIBLE:coat=1,1,1,1,1,1,1,1"; break;
+                case "pose-switch": data = "VISIBLE:coat=0,0,0,0,0,0,0,0\\nVISIBLE:face=1,1,1,1,1,1,1,1";
+                    break;
                 case "idle": data = "VISIBLE:coat=.4,.4,.4,.4,.4,.4,.4,.4"
                         + "\\nbody=.1,.2,.3,.4,.5,.6,.7,.8"; break;
                 case "tap": data = "VISIBLE:coat=.9,.9,.9,.9,.9,.9,.9,.9\\nbody=.1,.2,.3,.4,.5,.6,.7,.8"; break;
@@ -709,6 +728,14 @@ public final class Probe {
         Probe engine;
         Scene latest;
         boolean simulateHair;
+        boolean simulatePose;
+        final float[] opacities = new float[3];
+        private static final ClassicPose.Definition POSE = ClassicPose.Definition.parse(
+                Collections.singletonMap("parts_visible", Collections.singletonList(
+                        Collections.singletonMap("group", Arrays.asList(
+                                Collections.singletonMap("id", "coat"),
+                                java.util.Map.of("id", "face", "link", List.of("outline")))))));
+        final String[] parts = {"coat", "face", "outline"};
         float hairInput;
         boolean holdPresentation;
         boolean loseSwap;
@@ -742,9 +769,9 @@ public final class Probe {
             boolean canTrackPose() { return performer.canDispatch(); }
         }
 
-        void open(boolean replacement, ClassicShake.Roll shown) {
+        void open(boolean replacement, ClassicShake.Roll shown, ClassicPose.Drawn pose) {
             check(!replacement, "resize used context retry");
-            open(SystemClock.time, holdPresentation, width, height, shown);
+            open(SystemClock.time, holdPresentation, width, height, shown, pose);
         }
         interface Factory { Model create(); }
         EXACT_PHYSICS_FRAME
@@ -754,6 +781,17 @@ public final class Probe {
             return new Model() {
                 final List<PhysicsHair> hair = new java.util.ArrayList<>();
                 final ALive2DModel model = renderer.model;
+                final ClassicPose pose = simulatePose ? new ClassicPose(POSE, new ClassicPose.Model() {
+                    @Override public int parameterIndex(String id) {
+                        return Arrays.asList(parts).indexOf(id.substring("VISIBLE:".length()));
+                    }
+                    @Override public int partIndex(String id) { return Arrays.asList(parts).indexOf(id); }
+                    @Override public float parameter(int i) { return model.get("VISIBLE:" + parts[i]); }
+                    @Override public void parameter(int i, float value) { model.d("VISIBLE:" + parts[i], value); }
+                    private final float[] values = {1f, 1f, 1f};
+                    @Override public float opacity(int i) { return values[i]; }
+                    @Override public void opacity(int i, float value) { values[i] = value; opacities[i] = value; }
+                }) : null;
                 long physicsStarted;
                 @Override public void load(GL10 gl, ClassicPack pack) {
                     physicsStarted = SystemClock.time;
@@ -781,6 +819,7 @@ public final class Probe {
                 final ClassicGaze gaze = renderer.gaze;
                 EXACT_LOOK
                 EXACT_PHYSICS_TRANSFER
+                EXACT_POSE_TRANSFER
                 @Override public void tilt(float degrees) { modelRoll = degrees; }
                 @Override public ClassicFrame draw(int w, int h) {
                     if (beforePose != null) {
@@ -795,6 +834,7 @@ public final class Probe {
                         long poseMillis = SystemClock.time;
                         EXACT_PHYSICS_DRAW
                     }
+                    if (pose != null) pose.apply(SystemClock.time);
                     return new ClassicFrame(new ClassicHitAreas(Collections.emptyList()), new float[16], w, h);
                 }
                 @Override public void release() { renderer.idle(); }
@@ -823,12 +863,12 @@ public final class Probe {
         void flush() { while (!work.isEmpty()) work.remove().run(); }
         void open(long at, boolean held) { open(at, held, 100, 160); }
         void open(long at, boolean held, int width, int height) {
-            open(at, held, width, height, null);
+            open(at, held, width, height, null, null);
         }
-        void open(long at, boolean held, int width, int height, ClassicShake.Roll shown) {
+        void open(long at, boolean held, int width, int height, ClassicShake.Roll shown, ClassicPose.Drawn pose) {
             SystemClock.time = at;
             holdPresentation = held;
-            latest = trackingScene = new Scene(surface, width, height, shown);
+            latest = trackingScene = new Scene(surface, width, height, shown, pose);
             loop.start(target, latest, motion.restore(SystemClock::elapsedRealtime),
                     current -> { if (current.getAsBoolean()) errors++; }, held);
         }
@@ -1818,6 +1858,116 @@ public final class Probe {
         System.out.println("PASS: coalesced size paint clears on cover, failure, retirement, ordinary open and neutral paint");
     }
 
+    private static TextureRun displayedPose() {
+        TextureRun run = new TextureRun();
+        orders(run, true);
+        run.simulatePose = true;
+        run.open(1000, false);
+        run.flush();
+        run.body("pose-base", 1000);
+        run.draw(1010);
+        run.body("pose-switch", 1020);
+        run.draw(1220);
+        check(run.target.visible() && run.playback.ownsResize(run.target), "initial original role was not proven");
+        near(run.opacities[1], .42f, "did not draw a partial layer handoff");
+        near(run.opacities[2], .42f, "the authored linked layer did not follow");
+        return run;
+    }
+
+    private static void declaredPoseSurvivesNativeResize() {
+        TextureRun live = displayedPose(), changed = displayedPose();
+        live.draw(1250);
+        TextureRun.SystemClock.time = 1250;
+        changed.onSurfaceTextureSizeChanged(changed.surface, 140, 200);
+        changed.flush();
+        System.out.println("DECLARED_RESIZE live=" + Arrays.toString(live.opacities)
+                + " replacement=" + Arrays.toString(changed.opacities));
+        for (int part = 0; part < 3; part++) {
+            near(changed.opacities[part], live.opacities[part],
+                    "native viewport resize restarted an authored part transition: " + part);
+        }
+    }
+
+    private static void sameDeclaredPose(TextureRun actual, TextureRun expected, String context) {
+        for (int part = 0; part < 3; part++) {
+            near(actual.opacities[part], expected.opacities[part], context + ": part " + part);
+        }
+    }
+
+    private static void coalescedNativeResizePreservesOnlyOwnedDeclaredPose() {
+        for (boolean swapped : new boolean[]{false, true}) {
+            TextureRun live = displayedPose(), run = displayedPose();
+            run.delayUi = true;
+            TextureRun.SystemClock.time = 1250;
+            run.onSurfaceTextureSizeChanged(run.surface, 140, 200);
+            if (swapped) {
+                live.draw(1250);
+                run.flush();
+                sameDeclaredPose(run, live, "intermediate frame");
+                check(!run.ui.isEmpty(), "fixture did not defer the intermediate swap receipt");
+            }
+            TextureRun.SystemClock.time = 1280;
+            run.onSurfaceTextureSizeChanged(run.surface, 170, 220);
+            run.flush();
+            live.draw(1280);
+            sameDeclaredPose(run, live, "coalesced size before qualification (intermediate=" + swapped + ")");
+            check(run.loop.inputWindow(run.target) == null, "pose continuity admitted input before proof");
+            run.drainUi();
+            check(run.target.visible() && run.loop.inputWindow(run.target) != null,
+                    "own final viewport never admitted");
+            live.draw(1900);
+            run.onSurfaceTextureSizeChanged(run.surface, 190, 270);
+            run.flush();
+            sameDeclaredPose(run, live, "saved model visibility after the authored body finished");
+            near(run.opacities[1], 1f, "face did not reach its declared alpha");
+        }
+
+        // A rendered-but-retired frame cannot overwrite the last successful pose.
+        TextureRun live = displayedPose(), retired = displayedPose();
+        retired.beforeSwap = () -> retired.onSurfaceTextureSizeChanged(retired.surface, 140, 200);
+        retired.draw(1250);
+        retired.flush();
+        live.draw(1250);
+        sameDeclaredPose(retired, live, "retired in-progress draw did not become paint");
+
+        for (String boundary : Arrays.asList("foreign", "cover", "failed", "retired", "ordinary", "masked")) {
+            TextureRun run = displayedPose();
+            TextureRun.SystemClock.time = 1250;
+            switch (boundary) {
+                case "foreign":
+                    run.onSurfaceTextureSizeChanged(new TextureRun.SurfaceTexture(), 140, 200);
+                    near(run.opacities[1], .42f, "a foreign size callback changed current paint");
+                    continue;
+                case "cover":
+                    run.playback.focused = false;
+                    break;
+                case "failed":
+                    run.loseSwap = true;
+                    run.draw(1250);
+                    check(run.errors == 1, "pose failure control did not fail EGL");
+                    break;
+                case "retired":
+                    run.loop.stop(run.target);
+                    break;
+                case "ordinary":
+                    run.open(1250, false, 140, 200);
+                    run.flush();
+                    break;
+                case "masked":
+                    run.open(1250, true);
+                    run.flush();
+                    check(run.loop.inputWindow(run.target) == null, "held trial proof was visible");
+                    break;
+                default: throw new AssertionError(boundary);
+            }
+            run.onSurfaceTextureSizeChanged(run.surface, 170, 220);
+            run.flush();
+            near(run.opacities[1], 0f, boundary + " leaked live pose from another ownership");
+            near(run.opacities[2], 0f, boundary + " leaked linked layer");
+        }
+        System.out.println("PASS: same native pose and linked fade, coalesced resize at two proof orderings, stale/masked negatives");
+    }
+
     private static TextureRun displayedHair() {
         TextureRun run = new TextureRun();
         run.simulateHair = true;
@@ -1895,6 +2045,8 @@ public final class Probe {
     public static void main(String[] arguments) throws Exception {
         gazeSurvivesNativeSceneReplacement();
         hairSurvivesNativeSceneReplacement();
+        declaredPoseSurvivesNativeResize();
+        coalescedNativeResizePreservesOnlyOwnedDeclaredPose();
         rollSurvivesNativeResize();
         rollSurvivesCoalescedNativeSizes();
         coalescedSizesDiscardRetiredPaint();

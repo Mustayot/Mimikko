@@ -26,6 +26,7 @@ import java.nio.ByteBuffer;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 
 import javax.microedition.khronos.opengles.GL10;
 
@@ -51,6 +52,20 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         }
         default int orderedBody(String key, int in, int out, long start, long fadePreviousAt) {
             return orderedBody(key, in, out, start);
+        }
+        final class BodyEnqueue {
+            final int length;
+            final long fadePreviousAt;
+
+            BodyEnqueue(int length, long fadePreviousAt) {
+                this.length = length;
+                this.fadePreviousAt = fadePreviousAt;
+            }
+        }
+
+        // Only an adapter with a native queue can supply a later exact enqueue time.
+        default BodyEnqueue consumeBody(String key, int in, int out, long start, LongSupplier clock) {
+            return new BodyEnqueue(orderedBody(key, in, out, start), start);
         }
         // A backend without a blend queue must not replay an interrupted motion as current.
         default void fadingBody(String key, int in, int out, long start, long interrupted) {}
@@ -799,9 +814,12 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
                 long at = drawnOrder.start;
                 if (order.voice != null) drawnLipLength = model.orderedLip(drawnOrder.mouth(), at);
                 if (order.body != null) {
-                    // Only this native consumption can begin the preceding authored fade.
-                    drawnBodyBlendAt = SystemClock.elapsedRealtime();
-                    drawnBodyLength = model.orderedBody(order.body, order.fadeIn, order.fadeOut, at, drawnBodyBlendAt);
+                    // The adapter may still need to read and parse this MTN. Only
+                    // its actual queue entry can begin the preceding authored fade.
+                    Model.BodyEnqueue entry = model.consumeBody(order.body, order.fadeIn, order.fadeOut,
+                            at, SystemClock::elapsedRealtime);
+                    drawnBodyLength = entry.length;
+                    drawnBodyBlendAt = entry.fadePreviousAt;
                 }
             }
             ClassicFrame result = model.draw(w, h);

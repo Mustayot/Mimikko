@@ -27,6 +27,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 
 import javax.microedition.khronos.opengles.GL10;
 import javax.microedition.khronos.opengles.GL11;
@@ -340,6 +341,14 @@ final class ClassicGles implements ClassicSurface.Model {
 
     @Override public int orderedBody(String key, int in, int out, long start, long fadePreviousAt) {
         return queue(body, key, in, out, start, fadePreviousAt);
+    }
+
+    @Override public ClassicSurface.Model.BodyEnqueue consumeBody(String key, int in, int out, long start,
+            LongSupplier clock) {
+        b motion = loadMotion(key, in, out);
+        long fadePreviousAt = clock.getAsLong();
+        ClassicMotionStart.enqueue(body, motion, start, fadePreviousAt);
+        return new ClassicSurface.Model.BodyEnqueue(motion.aLU(), fadePreviousAt);
     }
 
     @Override public void fadingBody(String key, int in, int out, long start, long interrupted) {

@@ -246,8 +246,9 @@ fade-out interval measured from that queue entry. An order waiting on
 the UI thread has not begun an outgoing fade.
 
 A qualified Home or M128 native draw now records when its next body
-actually enters the queue. An old body that is still running does not
-snap away just because the next draw was late. The incoming body,
+actually enters the queue, after its MTN is read and parsed. An old
+body that is still running does not snap away just because the next
+draw or track load was late. The incoming body,
 authored mouth, voice, forced-app path, controller admission and idle
 retain their existing clocks and gates. A failed, hidden or retired
 swap does not record a fade. Rebuilding the same admitted native scene
@@ -259,8 +260,10 @@ The [staged renderer regression](../../experiments/classic-runtime/test_motion_e
 drives the real candidate bridge and the original Cubism queue with
 synthetic tracks. On a delayed replacement, the predecessor's first
 blend contribution was 0 before the change and is now 1 while the
-incoming sample remains 0.56. Simulated swap failure, resize, multiple
-overlapping tails, exact fade completion and the existing 851 native
+incoming sample remains 0.56. A 250 ms synthetic track-open delay also
+preserves the full outgoing weight on that first visible frame, the
+incoming 0.8 sample, and the exact 400 ms fade boundary on rebuild.
+Simulated swap failure, resize, multiple overlapping tails and the existing 851 native
 continuity controls run without original media. Installed animation,
 audio and paired official 2.7.6 remain **NOT_RUN**.
 

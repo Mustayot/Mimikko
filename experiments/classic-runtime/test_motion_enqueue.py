@@ -113,7 +113,8 @@ class MotionEnqueueTest(unittest.TestCase):
                    if line.startswith(("import def.bvl;", "import jp.live2d.motion."))]
         begin = java.index("    @Override public void idle()")
         end = java.index("    @Override public void position", begin)
-        commands = java[begin:end].replace("@Override public", "public")
+        commands = java[begin:end].replace("@Override public", "public").replace(
+            "ClassicSurface.Model.BodyEnqueue", "TextureRun.Model.BodyEnqueue")
         begin_look = java.index("    @Override public void look(")
         end_look = java.index("    @Override public ClassicFrame draw(", begin_look)
         physics_start = java.index("    private static final class HairFrame")
@@ -240,6 +241,7 @@ import java.util.Random;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import jp.live2d.ALive2DModel;
 import jp.live2d.physics.ClassicHairState;
 import jp.live2d.physics.PhysicsHair;
@@ -252,7 +254,9 @@ public final class Probe {
     private final ClassicGaze gaze = new ClassicGaze(new ClassicGaze.View(1, 1, 0, 0));
 
     private static final class Pack {
+        Consumer<String> beforeOpen = ignored -> {};
         InputStream open(String key) throws IOException {
+            beforeOpen.accept(key);
             String data;
             switch (key) {
                 case "pose-base": data = "VISIBLE:coat=1,1,1,1,1,1,1,1"; break;
@@ -756,6 +760,7 @@ public final class Probe {
         Runnable beforePose, beforeSwap;
         int errors, speech, stops;
         int speechDuration = 800;
+        int delayNextTapOpen;
         boolean permitsVoice = true, permitsAppVoice = true;
         final List<String> audible = new java.util.ArrayList<>();
         ClassicPerformer performer;
@@ -794,6 +799,12 @@ public final class Probe {
         final Factory factory = () -> {
             Probe renderer = new Probe();
             engine = renderer;
+            renderer.pack.beforeOpen = key -> {
+                if ("tap".equals(key) && delayNextTapOpen != 0) {
+                    SystemClock.time += delayNextTapOpen;
+                    delayNextTapOpen = 0;
+                }
+            };
             return new Model() {
                 final List<PhysicsHair> hair = new java.util.ArrayList<>();
                 final ALive2DModel model = renderer.model;
@@ -826,6 +837,10 @@ public final class Probe {
                 }
                 @Override public int orderedBody(String key, int in, int out, long at, long fadePreviousAt) {
                     return renderer.orderedBody(key, in, out, at, fadePreviousAt);
+                }
+                @Override public BodyEnqueue consumeBody(String key, int in, int out, long at,
+                        LongSupplier clock) {
+                    return renderer.consumeBody(key, in, out, at, clock);
                 }
                 @Override public void body(String key, int in, int out, long at) {
                     renderer.body(key, in, out, at);
@@ -1213,6 +1228,52 @@ public final class Probe {
             run.flush();
             near(run.engine.model.get("base"), 0f, "reopening revived a predecessor past its own fade");
             check(run.speech == 0, "a silent blend launched media");
+        }
+    }
+
+    private static void aSlowTrackReadCannotPreAgeTheOutgoingFade() {
+        for (boolean failed : new boolean[]{false, true}) {
+            TextureRun run = wholeOrderTexture();
+            ClassicSession session = orders(run, true);
+            run.wallTime = LocalTime.NOON;
+            run.orderClock.through(1130);
+            check(session.submit(0, new ClassicSession.Order(2, 800, null, null, "base-long", 1, 400), false),
+                    "slow-read predecessor was refused");
+            run.draw(1180);
+            near(run.engine.model.get("base"), 0f, "first witness must start from clean parameters");
+            run.orderClock.through(1200);
+            check(session.submit(0, new ClassicSession.Order(3, 800, null, null, "tap", 1, 1), false),
+                    "slow-read successor was refused");
+            run.delayNextTapOpen = 250;
+            long readStarts = failed ? 1630 : 1660;
+            run.loseSwap = failed;
+            run.draw(readStarts);
+            check(run.delayNextTapOpen == 0 && TextureRun.SystemClock.time == readStarts + 250,
+                    "did not delay the actual MTN open");
+            long entered = 1910;
+            if (failed) {
+                check(run.errors == 1, "slow-read failure did not reach the swap boundary");
+                entered = 1900;
+                run.open(entered, false);
+                run.flush();
+            }
+            System.out.println("SLOW_NATIVE_MTN_OPEN at=" + TextureRun.SystemClock.time + " predecessor="
+                     + run.engine.model.get("base") + " incoming=" + run.engine.model.get("body") + " failed=" + failed);
+            near(run.engine.model.get("base"), 1f, "track preparation or a failed swap spent the displayed fade");
+            near(run.engine.model.get("body"), .8f, "track preparation re-timed the incoming body");
+
+            run.onSurfaceTextureSizeChanged(run.surface, 120, 190);
+            run.flush();
+            near(run.engine.model.get("base"), 1f, "replacement forgot the real post-load enqueue timestamp");
+            run.draw(entered + 399);
+            run.onSurfaceTextureSizeChanged(run.surface, 121, 191);
+            run.flush();
+            check(run.engine.model.get("base") > 0.000001f, "rebuild lost the last millisecond of the actual fade");
+            run.draw(entered + 400);
+            run.onSurfaceTextureSizeChanged(run.surface, 122, 192);
+            run.flush();
+            near(run.engine.model.get("base"), 0f, "rebuild extended the outgoing fade beyond its 400 ms endpoint");
+            check(run.speech == 0, "silent fade acquired speaker output");
         }
     }
 
@@ -2217,6 +2278,7 @@ public final class Probe {
         sampledVoiceCanContinueThroughASilentSuccessor();
         aLiveMotionOutlastsItsShortCatalogueSlotOnResize();
         aDelayedReplacementStartsThePriorBodyFadeAtConsumption();
+        aSlowTrackReadCannotPreAgeTheOutgoingFade();
         coexistingFadesKeepTheirOwnNativeEntryHistory();
         onlyTheOriginalForcedPackageCanSpeakBeforeItsFrame();
         ordinaryPackageStillRequiresItsOwnAudibleFrame();

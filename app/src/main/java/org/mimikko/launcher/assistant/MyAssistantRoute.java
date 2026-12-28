@@ -33,6 +33,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private ClassicWardrobeEntry.Owner appearance, profileReturn;
     private ScrollView profileViewport;
     private Runnable removeProfileScroll;
+    private int pendingProfileScroll;
     private ViewTreeObserver menuTree;
     private ViewTreeObserver.OnWindowFocusChangeListener refreshRows;
     private Runnable refreshMenu;
@@ -73,7 +74,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
     void open(ReturnPage destination, int settingsScroll) { open(destination, settingsScroll, 0); }
 
-    private void open(ReturnPage destination, int settingsScroll, int profileOffset) {
+    void open(ReturnPage destination, int settingsScroll, int profileOffset) {
         if (disposed || menu != null || !servicePage.isAttachedToWindow()) return;
         profileReturn = null;
         View content = LayoutInflater.from(context).inflate(R.layout.my_assistant, null);
@@ -144,9 +145,11 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
     private void restoreProfileViewport(AlertDialog parent, ScrollView viewport, int offset) {
         if (viewport == null || offset <= 0) return;
+        pendingProfileScroll = offset;
         ViewTreeObserver tree = viewport.getViewTreeObserver();
         ViewTreeObserver.OnPreDrawListener listener = () -> {
-            if (!ownsParent(parent) || profileViewport != viewport || !viewport.isAttachedToWindow()) return true;
+            if (pendingProfileScroll <= 0 || !ownsParent(parent) || profileViewport != viewport
+                    || !viewport.isAttachedToWindow()) return true;
             clearProfileScroll();
             viewport.scrollTo(0, offset);
             return true;
@@ -159,6 +162,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     }
 
     private void clearProfileScroll() {
+        pendingProfileScroll = 0;
         Runnable remove = removeProfileScroll;
         removeProfileScroll = null;
         if (remove != null) remove.run();
@@ -172,6 +176,11 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     }
 
     View source() { return servicePage; }
+
+    int profileScrollForReturn() {
+        if (foregroundReset == null || profileViewport == null) return 0;
+        return pendingProfileScroll > 0 ? pendingProfileScroll : profileViewport.getScrollY();
+    }
 
     int settingsScrollForReturn() {
         if (foregroundReset == null) return 0; // This bookmark belongs to M128 only.
@@ -295,7 +304,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
                 if (appearance != this || !current()) return false;
                 boolean returnToProfile = choice == ClassicWardrobeEntry.Row.COLOR
                         || (foregroundReset != null && voiceRow(choice));
-                if (returnToProfile && profileViewport != null) profileOffset = profileViewport.getScrollY();
+                if (returnToProfile && profileViewport != null) {
+                    profileOffset = pendingProfileScroll > 0 ? pendingProfileScroll : profileViewport.getScrollY();
+                }
                 close(returnToProfile ? this : null);
                 return true;
             }

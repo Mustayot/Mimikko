@@ -21,7 +21,9 @@ class DefaultHomeNoticeTest(unittest.TestCase):
         resume = tools.split("void onResume() {")[1].split("\n    }")[0]
         self.assertIn("if (homeNotice != null) homeNotice.refresh();", resume)
         shell = ET.parse(RES / "layout/launcher_settings_shell.xml").getroot()
-        self.assertEqual([x.tag for x in shell], ["FrameLayout", "ViewStub", "ScrollView"])
+        self.assertEqual([x.tag for x in shell], ["FrameLayout", "ViewStub", "FrameLayout"])
+        self.assertEqual([child.tag for child in shell[2]], ["ScrollView"])
+        self.assertEqual(shell[2][0].get(ANDROID + "id"), "@id/launcher_settings_scroll_area")
         self.assertEqual(shell[1].get(ANDROID + "layout"), "@layout/launcher_home_notice")
         header = ET.parse(RES / "layout/launcher_home_notice.xml").getroot()
         self.assertEqual([x.get(ANDROID + "id") for x in header],

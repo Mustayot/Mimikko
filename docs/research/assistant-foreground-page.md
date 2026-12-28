@@ -349,8 +349,14 @@ same surface, including the stock page with no role. The new Settings
 window applies the offset at its first laid-out draw, clamped to its own
 bounds. A second cover before that draw does not reset the bookmark. Back,
 an explicit new visit or configuration recreation does not carry the offset.
-This background-cover bookmark does not include profile scroll, focus
-targets or deeper dialogs.
+The character profile keeps its own visible row in the same visit, including
+when Settings was open above it. The [donor profile Activity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java)
+retains its own layout on an ordinary application cover. The reconstructed
+dialog keeps only its vertical offset across that cover, clamps it after
+the replacement is laid out, and discards it for an explicit new entry,
+another surface or configuration recreation. No focus target, chooser state
+or role capability is carried. This behavior is verified on the host Java
+route; device and official paired return remain untested.
 
 For a system configuration recreation, the old M128 Activity passes
 only the step and task ID to its own replacement through Android's

@@ -31,6 +31,9 @@ DOUBLES = {
             public interface Tap { void click(View v); }
             protected Tap tap;
             public boolean enabled = true;
+            public static final int GONE = 8, VISIBLE = 0;
+            public void setVisibility(int value) {}
+            public void setLayoutParams(Object value) {}
             public static final int ACCESSIBILITY_LIVE_REGION_POLITE = 1;
             public boolean isAttachedToWindow() { return true; }
             public boolean isShown() { return true; }
@@ -67,17 +70,40 @@ DOUBLES = {
                 if (enabled && changed != null) changed.change(this, checked = !checked);
             }
         }""",
+    "Gravity.java": """package android.view;
+        public final class Gravity { public static final int TOP = 48, CENTER = 17, END = 8388613; }
+    """,
+    "ScrollView.java": """package android.widget;
+        public class ScrollView extends android.view.View {
+            public Object child;
+            private int y;
+            public ScrollView(android.app.Activity activity) {}
+            public void setFillViewport(boolean value) {}
+            public void addView(Object value) { child = value; }
+            public int getScrollY() { return y; }
+            public void scrollTo(int x, int y) { this.y = y; }
+        }""",
     "LinearLayout.java": """package android.widget;
         import java.util.ArrayList;
         import java.util.List;
         public class LinearLayout extends android.view.View {
-            public static final int VERTICAL = 1;
+            public static final int VERTICAL = 1, HORIZONTAL = 0;
+            public static final class LayoutParams {
+                public static final int MATCH_PARENT = -1, WRAP_CONTENT = -2;
+                public LayoutParams(int w, int h) {}
+                public LayoutParams(int w, int h, float weight) {}
+            }
             public final List<Object> children = new ArrayList<>();
+            public int gravity;
             public LinearLayout(android.app.Activity activity) {}
             public void setOrientation(int value) {}
+            public void setGravity(int value) { gravity = value; }
             public void setPadding(int a, int b, int c, int d) {}
             public void removeAllViews() { children.clear(); }
             public void addView(Object child) { children.add(child); }
+            public void addView(Object child, LayoutParams p) { addView(child); }
+            public int getChildCount() { return children.size(); }
+            public android.view.View getChildAt(int index) { return (android.view.View) children.get(index); }
         }""",
     "ProgressBar.java": """package android.widget;
         public class ProgressBar {
@@ -210,5 +236,12 @@ class DesktopRestoreTest(unittest.TestCase):
         self.assertIn("if (!ownsRestore(panel)) return;", source)
         self.assertIn("if (!panel.state.applied(plan, result)) return;", source)
         self.assertIn("confirmedEpoch != wallpaperFocusEpoch", source)
-        self.assertIn("backupList.setVisibility(View.GONE)", source)
-        self.assertIn("settingsScroll.scrollTo(0, oldScroll)", source)
+        opened = source.split("private void inspectBackup(", 1)[1].split("\n    }", 1)[0]
+        closed = source.split("private void leaveRestore()", 1)[1].split("\n    }", 1)[0]
+        self.assertLess(opened.index("backupScroll = settingsScroll.getScrollY()"),
+                        opened.index("settingsScroll.setVisibility(View.GONE)"))
+        self.assertIn("settingsViewport.addView(panel.content", opened)
+        self.assertNotIn("body.addView(panel.content)", opened)
+        self.assertLess(closed.index("settingsViewport.removeView(panel.content)"),
+                        closed.index("settingsScroll.setVisibility(View.VISIBLE)"))
+        self.assertIn("settingsScroll.scrollTo(0, oldScroll)", closed)

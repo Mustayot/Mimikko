@@ -134,13 +134,16 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         }
     }
 
-    private static final class OutfitRecovery {
+    private static final class LookRecovery {
         final ClassicReadiness.Snapshot base;
         final ClassicWardrobeEntry.Owner origin;
 
-        OutfitRecovery(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin) {
-            this.base = base;
-            this.origin = origin;
+        final ClassicWardrobeEntry.Row row;
+
+        LookRecovery(Selection rejected) {
+            base = rejected.base;
+            origin = rejected.origin;
+            row = rejected.appliedRow;
         }
     }
 
@@ -159,7 +162,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private AlertDialog choiceDialog;
     private ClassicWardrobeEntry.Owner chooserOwner;
     private Selection selection;
-    private OutfitRecovery outfitRecovery;
+    private LookRecovery lookRecovery;
     private boolean started, resumed, focused, closed, failed;
     private final SharedPreferences.OnSharedPreferenceChangeListener policy = (prefs, key) -> {
         update();
@@ -350,7 +353,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private boolean beginSelection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin,
             int announcement, WaitingChoice waiting, ClassicWardrobeEntry.Row appliedRow,
             BiFunction<Consumer<ClassicReadiness.Trial>, Runnable, ClassicReadiness.Request> stage) {
-        outfitRecovery = null;
+        lookRecovery = null;
         Selection requested = new Selection(base, origin, announcement, waiting, appliedRow);
         selection = requested;
         ClassicReadiness.Request began = stage.apply(trial -> stageSelection(requested, trial),
@@ -611,7 +614,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private void retireAdmission() {
         if (admitted != null) admissionEpoch++;
         admitted = null;
-        outfitRecovery = null;
+        lookRecovery = null;
     }
 
     private void update() {
@@ -627,7 +630,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             cancelSelection(selection, false);
             stopSlot();
         } else if (!window()) {
-            outfitRecovery = null;
+            lookRecovery = null;
             if (slot != null && slot.change != null) cancelSelection(slot.change, false);
             if (!mayKeepPassiveBackdrop()) {
                 clearPassiveBackdrop();
@@ -762,7 +765,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         candidate.playback.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         unavailable.setVisibility(View.GONE);
         if (change != null) mount.announceForAccessibility(activity.getString(change.announcement));
-        else returnAfterOutfitFailure(candidate, proof);
+        else returnAfterLookFailure(candidate, proof);
         if (change != null && (change.appliedRow == ClassicWardrobeEntry.Row.COLOR
                 || change.appliedRow == ClassicWardrobeEntry.Row.ASSISTANT || voiceRow(change.appliedRow))) {
             ClassicReadiness.Snapshot applied = source.snapshot;
@@ -793,14 +796,15 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         });
     }
 
-    private void returnAfterOutfitFailure(Slot candidate, BooleanSupplier proof) {
-        OutfitRecovery recovery = outfitRecovery;
-        outfitRecovery = null;
+    private void returnAfterLookFailure(Slot candidate, BooleanSupplier proof) {
+        LookRecovery recovery = lookRecovery;
+        lookRecovery = null;
         if (recovery == null || source.snapshot != recovery.base) return;
         mount.post(() -> {
             if (owns(candidate) && selection == null && source.snapshot == recovery.base
                     && candidate.frame == proof && proof.getAsBoolean()) {
-                recovery.origin.outfitApplyFailed(positionResetAction());
+                if (recovery.row == ClassicWardrobeEntry.Row.COLOR) recovery.origin.colorApplyFailed(positionResetAction());
+                else recovery.origin.outfitApplyFailed(positionResetAction());
             }
         });
     }
@@ -810,9 +814,11 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         if (candidate.change != null) {
             Selection rejected = candidate.change;
             if (owns(candidate) && rejected == selection && rejected.returned
-                    && rejected.appliedRow == ClassicWardrobeEntry.Row.OUTFIT && source.snapshot == rejected.base) {
+                    && (rejected.appliedRow == ClassicWardrobeEntry.Row.OUTFIT
+                        || rejected.appliedRow == ClassicWardrobeEntry.Row.COLOR)
+                    && source.snapshot == rejected.base) {
                 // Retain only the original profile visit, never the rejected trial or its renderer.
-                outfitRecovery = new OutfitRecovery(rejected.base, rejected.origin);
+                lookRecovery = new LookRecovery(rejected);
             }
             cancelSelection(rejected, true);
             return;

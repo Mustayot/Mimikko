@@ -31,8 +31,11 @@ class HistoricalHomeIdleTest(unittest.TestCase):
             lease = ROOT / "experiments/classic-runtime/android-visual/VisualSurfaceLease.java"
             lease_path = Path(work) / "VisualSurfaceLease.java"
             lease_path.write_text(re.sub(r"^package .*?;\n", "", lease.read_text()))
+            input_path = Path(work) / "HistoricalGeometryInput.java"
+            input_path.write_text(re.sub(r"^package .*?;\n", "",
+                                         PREVIEW.with_name("HistoricalGeometryInput.java").read_text()))
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-proc:none",
-                            "-d", work, str(path), str(lease_path)], check=True)
+                            "-d", work, str(path), str(lease_path), str(input_path)], check=True)
             subprocess.run(["java", "-cp", work, "PreviewHost"], check=True)
 
 
@@ -109,9 +112,6 @@ class PreviewHost extends HostView {
             }
             Result firstFrame(boolean blank, Runnable beforeSwap){beforeSwap.run(); return new Result();}
         }
-    }
-    static class HistoricalGeometryInput {
-        static class Point{float x,y;} Point p;Point point(){return p;} void cancel(){p=null;}
     }
     static class Scene {
         int swaps,draws,width=400,height=560;boolean tracking,closed;
@@ -248,10 +248,10 @@ class PreviewHost extends HostView {
         Scene.Model model=w.scene.model;
         expect(model.view==w.placement && model.drawWidth==1080 && model.drawHeight==1920
                 && model.lookWidth==1080 && model.lookHeight==1920,"render and gaze disagree with EGL");
-        w.input.p=new HistoricalGeometryInput.Point();h.requestFrame(w);h.oneFrame();
+        w.input.down(11,1,4,5,400,560);h.requestFrame(w);h.oneFrame();
         expect(w.scene.tracking,"updated gaze lost");w.input.cancel();h.oneFrame();
         expect(!w.scene.tracking && h.ui.q.size()==1,"release stopped idle");
-        w.input.p=new HistoricalGeometryInput.Point();w.scene.duringDraw=w.input::cancel;
+        w.input.down(11,1,4,5,400,560);w.scene.duringDraw=w.input::cancel;
         h.oneFrame();expect(w.scene.draws==7 && w.scene.swaps==6,"stale touch pose swapped");
         w.scene.duringDraw=()->{};h.oneFrame();
         expect(!w.scene.tracking && w.scene.swaps==7,"fresh neutral input failed to resume");
@@ -263,6 +263,24 @@ class PreviewHost extends HostView {
         bad.visiblePixels=0;h.latch(replacement,bad,3000);RENDER.step();h.ui.step();
         expect(!h.presented && replacement.scene.swaps==0 && h.ui.q.isEmpty(),"failed proof animated");
         replacementLifecycle();
+        PreviewHost drag=new PreviewHost(); Window stroke=drag.fresh();
+        drag.latch(stroke,new ClassicAndroidVisualProbe.Result(),3000);
+        stroke.input.down(17,3,2,3,400,560);
+        for (int k=0;k<12;k++) {
+            final float x=3+k;
+            stroke.scene.duringDraw=()->stroke.input.move(17,3,x,4);
+            drag.oneFrame();
+        }
+        expect(stroke.scene.swaps==12,"continuous same-finger MOVE suppressed ready frames: "+stroke.scene.swaps);
+        stroke.scene.duringDraw=()->stroke.input.up(17,3);
+        drag.oneFrame();
+        expect(stroke.scene.swaps==12,"released gesture swapped");
+        stroke.input.down(17,3,7,8,400,560);
+        stroke.scene.duringDraw=()->{stroke.input.cancel();stroke.input.down(17,3,7,8,400,560);};
+        drag.oneFrame();
+        expect(stroke.scene.swaps==12,"replacement gesture with reused id/time admitted old frame");
+        stroke.scene.duringDraw=()->{};drag.oneFrame();
+        expect(stroke.scene.swaps==13 && stroke.scene.tracking,"replacement gesture could not resume");
         System.out.println("PASS: same-view TextureView replacement needs a fresh sized frame and lease");
     }
 }

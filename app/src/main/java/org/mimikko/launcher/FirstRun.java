@@ -139,6 +139,11 @@ public final class FirstRun {
             }
             return; // Never save readiness, progress or an old guide draft from M144.
         }
+        // The native birthday spinner publishes typed input on focus loss. An
+        // Activity save can precede that event, just as an explicit Next can.
+        if (guide.page() == GuidePresenter.Page.BIRTHDAY && birthdayPicker != null) {
+            birthdayPicker.commitEditorInput();
+        }
         int[] state = guide.draft(homeRecovery == null);
         if (state == null) return;
         Bundle draft = new Bundle();

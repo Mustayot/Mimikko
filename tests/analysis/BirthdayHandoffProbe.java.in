@@ -283,6 +283,8 @@ final class BirthdayHandoffProbe {
         void putString(String k, String v) { put(k, v); }
         void putInt(String k, int v) { put(k, v); }
         void putLong(String k, long v) { put(k, v); }
+        void putBundle(String k, Bundle v) { put(k, v); }
+        void putIntArray(String k, int[] v) { put(k, v); }
         void putBoolean(String k, boolean value) { put(k, value); }
         String getString(String k) { return (String) get(k); }
         int getInt(String k, int fallback) { return get(k) instanceof Integer ? (int) get(k) : fallback; }
@@ -403,6 +405,13 @@ final class BirthdayHandoffProbe {
         void recoverHomeChoice() { throw new AssertionError("birthday unexpectedly requested Home"); }
         void cancelEmptyNameToast() {}
         void showPage(int direction) { birthdayPicker = null; shown++; }
+        // FirstRun.saveState also supports a separate preparation-card checkpoint.
+        static final String DRAFT = "guide", PREPARATION_CARD = "card";
+        static final class Panel { Carousel carousel; }
+        interface Carousel { int currentPage(); }
+        Object dialog = new Object(), homeRecovery;
+        Panel preparationPanel;
+        $INSTANCE_STATE
         $ADVANCE
         $INLINE
     }
@@ -466,6 +475,37 @@ final class BirthdayHandoffProbe {
             owner.guide.next("", false, 0);
             check(owner.guide.finish(5000, (name, role, date) ->
                     check(date.equals("2000年02月29日"), "persisted " + date)), "finish did not save");
+        }
+    }
+
+    private static void birthdayRecreation() {
+        for (boolean attached : new boolean[]{true, false}) {
+            LauncherInfoEditor old = owner();
+            old.context.services.set(true);
+            BirthdayPicker picker = inline(old);
+            DatePicker input = (DatePicker) picker.child;
+            input.pending = LocalDate.of(2004, 2, 29);
+            if (!attached) picker.onDetachedFromWindow();
+
+            Bundle out = new Bundle();
+            old.saveState(out);
+            check(input.flushes == (attached ? 1 : 0), "wrong birthday input ownership on save");
+            check(old.guide.page() == GuidePresenter.Page.BIRTHDAY && old.shown == 0,
+                    "saving the birthday navigated or confirmed");
+            Bundle draft = (Bundle) out.get(old.DRAFT);
+            LauncherInfoEditor restored = owner();
+            check(restored.guide.restore((int[]) draft.get("state"), draft.getString("name"))
+                    && restored.guide.page() == GuidePresenter.Page.BIRTHDAY, "missing birthday draft");
+            restored.advance();
+            restored.guide.next("Guest", false, 0);
+            restored.guide.select(false);
+            restored.guide.next("", false, 0);
+            check(restored.guide.page() == GuidePresenter.Page.CONFIRM, "did not reach confirmation");
+            restored.guide.next("", false, 0);
+            String expected = attached ? "2004年02月29日" : "2000年01月31日";
+            check(restored.guide.finish(5000, (name, career, date) ->
+                    check(expected.equals(date), "wrong birthday after recreation: " + date)),
+                    "confirmed profile was not saved");
         }
     }
 
@@ -737,6 +777,10 @@ final class BirthdayHandoffProbe {
         if (args.length == 1 && args[0].startsWith("dirty-confirmation-")) {
             dirtyConfirmationRequiresFocus(args[0].endsWith("-save")
                     ? AlertDialog.BUTTON_POSITIVE : AlertDialog.BUTTON_NEGATIVE);
+            return;
+        }
+        if (args.length == 1 && args[0].equals("birthday-recreation")) {
+            birthdayRecreation();
             return;
         }
         introductionJourney();

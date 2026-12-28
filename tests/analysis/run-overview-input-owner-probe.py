@@ -37,6 +37,9 @@ def run(native, modes):
         range_signature, "public boolean canMoveOverviewPage(int from, int to)", "public void onEndReordering()"
     ))
     work += "\n" + extract(workspace, "private boolean isOverviewReorderPage(int index)", required=False)
+    work += "\n" + "\n".join(extract(workspace, name, required=False) for name in (
+        "private void writeOverviewPageOrder()", "public boolean isOverviewPageReorderInProgress()",
+    ))
     work += "\n" + extract(paged, "private int getNearestHoverOverPageIndex()")
     topo_path = Path(__file__).resolve().parents[2] / "app/src/main/java/com/android/launcher3/CompanionPageTopology.java"
     topology = topo_path.read_text()

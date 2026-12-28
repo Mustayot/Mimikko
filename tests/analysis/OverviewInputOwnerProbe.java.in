@@ -98,6 +98,7 @@ final class OverviewInputOwnerProbe {
         int mTouchState, index = 1, next = 1, snap = -1, haptics, items, nativeStarts;
         int mDragViewBaselineLeft;
         boolean ordering, moving, switching, mReorderingStarted;
+        boolean mOverviewAccessibilityMoveInProgress;
         View mDragView;
         State state = State.NORMAL;
         Workspace(Launcher launcher) {
@@ -124,6 +125,7 @@ final class OverviewInputOwnerProbe {
         boolean isPageInTransition() { return moving; }
         boolean isTouchActive() { return mTouchState != TOUCH_STATE_REST; }
         boolean isReordering(boolean touch) { return ordering; }
+        boolean hasPointerPageReorder() { return mReorderingStarted; }
         int getCurrentPage() { return index; }
         int getNextPage() { return next; }
         int indexOfChild(View v) { return views.indexOf(v); }
@@ -328,11 +330,11 @@ final class OverviewInputOwnerProbe {
     static void reorderWhenParked(boolean rtl) {
         Launcher l = typed(false, List.of(0L, 8L, 24L, 1000L), -301, 0, 8, 24, -202);
         Workspace w = l.mWorkspace;
-        check(l.onLongClick(w.getChildAt(2)) && w.nativeStarts == 1,
-                "with the companion parked an ordinary two-page Overview cannot start reorder");
         check(w.canMoveOverviewPage(2, 3) && w.canMoveOverviewPage(3, 2), "parked accessibility targets");
         check(!w.canMoveOverviewPage(2, 1) && !w.canMoveOverviewPage(3, 4),
                 "structural first/add tile exposed as an ordinary move");
+        check(l.onLongClick(w.getChildAt(2)) && w.nativeStarts == 1,
+                "with the companion parked an ordinary two-page Overview cannot start reorder");
         if (rtl) {
             for (int i = 0; i < w.views.size(); i++) w.views.get(i).left = (4 - i) * 400;
         }
@@ -352,12 +354,12 @@ final class OverviewInputOwnerProbe {
         Launcher trailing = typed(true, List.of(0L, 8L, 24L, 1000L),
                 -301, 0, 8, 24, 1000, -202, -201);
         Workspace w = trailing.mWorkspace;
+        check(!w.canMoveOverviewPage(3, 4) && !w.canMoveOverviewPage(4, 3), "accessibility moved role");
         check(trailing.onLongClick(w.getChildAt(2)), "trailing companion blocks valid ordinary reorder");
         w.mDragView.x = 2000;
         check(w.allowedHover() == -1, "a role or temporary page captured hover");
         w.mDragView.x = 400;
         check(w.allowedHover() == 3, "a valid ordinary hover was rejected below a trailing role");
-        check(!w.canMoveOverviewPage(3, 4) && !w.canMoveOverviewPage(4, 3), "accessibility moved role");
         Collections.swap(w.views, 2, 3);
         w.onEndReordering();
         check(trailing.stored != null && trailing.stored.present && trailing.stored.durableOrder
@@ -371,13 +373,13 @@ final class OverviewInputOwnerProbe {
         for (int index : new int[]{2, 6}) {
             Launcher interior = typed(true, order, -301, 0, 8, 24, 1000, 30, 32, -202);
             w = interior.mWorkspace;
+            check(!w.canMoveOverviewPage(3, 4) && !w.canMoveOverviewPage(5, 4),
+                    "accessibility crossed the fixed role");
             check(interior.onLongClick(w.getChildAt(index)), "ordinary side of interior role not movable");
             w.mDragView.x = index == 2 ? 2000 : -2000;
             check(w.allowedHover() == -1, "hover crossed the fixed role");
             w.mDragView.x = index == 2 ? 400 : -400;
             check(w.allowedHover() == (index == 2 ? 3 : 5), "local side of fixed role was lost");
-            check(!w.canMoveOverviewPage(3, 4) && !w.canMoveOverviewPage(5, 4),
-                    "accessibility crossed the fixed role");
         }
         Launcher single = typed(false, List.of(0L, 8L, 1000L), -301, 0, 8, -202);
         check(single.onLongClick(single.mWorkspace.getChildAt(2)),

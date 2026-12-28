@@ -3,9 +3,10 @@ package org.mimikko.launcher.assistant;
 import java.util.HashMap;
 import java.util.Random;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 final class ServiceGreetingOwnerProbe {
-    static final class View {
+    static class View {
         interface OnAttachStateChangeListener {
             void onViewAttachedToWindow(View view);
             void onViewDetachedFromWindow(View view);
@@ -19,7 +20,15 @@ final class ServiceGreetingOwnerProbe {
                 IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS = 4;
         boolean attached = true, focused = true, shown = true, intersects = true;
         int height = 75, exposed = 75, visibility = VISIBLE, accessibility;
-        float pivot, scale = 1f;
+        float pivot, scale = 1f, alpha = 1f, translation;
+        int width = 300, left;
+        ViewGroup parent;
+        int getWidth() { return width; }
+        int getLeft() { return left; }
+        Object getParent() { return parent; }
+        void setAlpha(float value) { alpha = value; }
+        void setTranslationX(float value) { translation = value; }
+        void setOnClickListener(java.util.function.Consumer<View> action) { }
         final ViewTreeObserver observer = new ViewTreeObserver();
         ViewTreeObserver getViewTreeObserver() { return observer; }
         boolean isLaidOut() { return height > 0; }
@@ -59,31 +68,94 @@ final class ServiceGreetingOwnerProbe {
         }
         void render() { if (draw != null) draw.onPreDraw(); }
     }
-    static class Animator {}
-    static class AnimatorListenerAdapter { public void onAnimationEnd(Animator value) {} }
-    static final class ValueAnimator extends Animator {
-        static boolean enabled;
-        float value;
-        java.util.function.Consumer<ValueAnimator> update;
-        AnimatorListenerAdapter listener;
-        static boolean areAnimatorsEnabled() { return enabled; }
-        static ValueAnimator ofFloat(float from, float to) { return new ValueAnimator(); }
-        void setDuration(int ms) {}
-        void addUpdateListener(java.util.function.Consumer<ValueAnimator> callback) { update = callback; }
-        void addListener(AnimatorListenerAdapter callback) { listener = callback; }
-        void start() { step(0f); }
-        void cancel() { listener.onAnimationEnd(this); }
-        void step(float progress) { value = progress; update.accept(this); }
-        Object getAnimatedValue() { return value; }
-        void finish() { step(1f); listener.onAnimationEnd(this); }
+    static final class AttributeSet { }
+    static final class MotionEvent {
+        static final int ACTION_DOWN = 0, ACTION_UP = 1, ACTION_MOVE = 2, ACTION_CANCEL = 3, ACTION_POINTER_DOWN = 5;
+        int action;
+        final float x, y;
+        MotionEvent() { this(ACTION_MOVE, 0, 0); }
+        MotionEvent(int action, float x, float y) { this.action = action; this.x = x; this.y = y; }
+        int getActionMasked() { return action; }
+        int getPointerId(int index) { return 2; }
+        int findPointerIndex(int pointer) { return pointer == 2 ? 0 : -1; }
+        float getX(int index) { return x; }
+        float getY(int index) { return y; }
+        static MotionEvent obtain(MotionEvent event) { return new MotionEvent(event.action, event.x, event.y); }
+        void setAction(int value) { action = value; }
+        void recycle() { }
     }
-    static final class android {
-        static final class R { static final class integer { static final int config_shortAnimTime = 1; } }
+    static final class ViewConfiguration {
+        static ViewConfiguration get(Context context) { return new ViewConfiguration(); }
+        int getScaledPagingTouchSlop() { return 12; }
     }
+    static final class ValueAnimator {
+        static boolean areAnimatorsEnabled() { return true; }
+    }
+    static class ViewGroup extends View {
+        final java.util.List<View> children = new java.util.ArrayList<>();
+        void addView(View child) { children.add(child); child.parent = this; }
+        void removeView(View child) { children.remove(child); child.parent = null; }
+        void removeAllViews() { for (View child : children) child.parent = null; children.clear(); }
+        View getChildAt(int index) { return children.get(index); }
+    }
+    static abstract class PagerAdapter {
+        public abstract int getCount();
+        public abstract boolean isViewFromObject(View view, Object object);
+        public abstract Object instantiateItem(ViewGroup parent, int position);
+        public abstract void destroyItem(ViewGroup parent, int position, Object object);
+    }
+    static class ViewPager extends ViewGroup {
+        interface PageTransformer { void transform(View face, float position); }
+        static class SimpleOnPageChangeListener { public void onPageSelected(int position) { } }
+        private SimpleOnPageChangeListener pages;
+        PageTransformer transform;
+        int page, offset, nativeIntercepts, nativeTouches;
+        boolean smooth, disallowed;
+        int canceledTouches;
+        ViewPager(Context unused, AttributeSet attrs) { }
+        void setAdapter(PagerAdapter adapter) {
+            for (int i = 0; i < adapter.getCount(); i++) {
+                View face = (View) adapter.instantiateItem(this, i);
+                expect(adapter.isViewFromObject(face, face), "original face is not retained by the adapter");
+                face.left = i * width;
+            }
+        }
+        void setPageTransformer(boolean reverse, PageTransformer callback) {
+            expect(reverse, "original next page must draw first");
+            transform = callback;
+        }
+        void addOnPageChangeListener(SimpleOnPageChangeListener value) { pages = value; }
+        void setCurrentItem(int index, boolean animate) {
+            smooth = animate;
+            boolean changed = page != index;
+            page = index;
+            if (!animate) layoutScroll(index * width);
+            if (changed && pages != null) pages.onPageSelected(index);
+        }
+        void nativeSettled(int index) { setCurrentItem(index, true); layoutScroll(index * width); }
+        void layoutScroll(int value) { offset = value; onLayout(true, 0, 0, width, height); }
+        int getScrollX() { return offset; }
+        int getPaddingLeft() { return 0; }
+        int getPaddingRight() { return 0; }
+        protected void onFinishInflate() { }
+        protected void onDetachedFromWindow() { }
+        public void requestDisallowInterceptTouchEvent(boolean hold) { disallowed = hold; }
+        public boolean dispatchTouchEvent(MotionEvent event) {
+            if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) canceledTouches++;
+            return onTouchEvent(event);
+        }
+        protected void onLayout(boolean changed, int l, int t, int r, int b) { }
+        public boolean onInterceptTouchEvent(MotionEvent event) { nativeIntercepts++; return true; }
+        public boolean onTouchEvent(MotionEvent event) { nativeTouches++; return true; }
+        public boolean canScrollHorizontally(int direction) { return direction > 0 ? page == 0 : page == 1; }
+    }
+$PAGER
     static final class Resources {
-        int getInteger(int id) { return 200; }
+        final Metrics metrics = new Metrics();
+        Metrics getDisplayMetrics() { return metrics; }
         String[] getStringArray(int id) { return new String[]{"0", "1", "2", "3", "4", "5"}; }
     }
+    static final class Metrics { float density = 1f; }
     static final class Text {
         String shown;
         void setText(String value) { shown = value; }
@@ -132,14 +204,19 @@ final class ServiceGreetingOwnerProbe {
     }
 
     private final Rect visible = new Rect();
-    private final View heading = new View();
+    private final ServiceHeadingPager pager = new ServiceHeadingPager(new Context(), new AttributeSet());
+    private final View heading = pager;
     private final View datePanel = new View(), welcomePanel = new View();
-    private ValueAnimator motion;
-    private View bottomHinge;
     private ViewTreeObserver observer;
     private final ViewTreeObserver.OnWindowFocusChangeListener focus = ignored -> inspectVisibility();
 $FRAME
-    ServiceGreetingOwnerProbe() { welcomePanel.setVisibility(View.GONE); }
+    ServiceGreetingOwnerProbe() {
+        pager.addView(datePanel);
+        pager.addView(welcomePanel);
+        pager.onFinishInflate();
+        pager.bind(() -> ready() && cycle.active(), this::manualPage, this::tap);
+        pager.layoutScroll(0);
+    }
     private boolean settled = true;
     private final View page = new View();
     private final Visit services = new Visit(page, () -> settled && page.attached);
@@ -196,7 +273,7 @@ $VISIT
         p.heading.observer.render();
         expect(p.cycle.welcoming() && p.heading.delay == 3_550 && p.heading.queued == 1
                 && selected.equals(p.greeting.shown) && p.heading.context.prefs.writes == 0
-                && p.motion == null, "same heading must resume its greeting with detached time deducted");
+                && !p.pager.smooth, "same heading must resume its greeting with detached time deducted");
         p.onViewAttachedToWindow(p.heading);
         p.heading.observer.render();
         expect(p.heading.queued == 1 && p.heading.delay == 3_550,
@@ -362,7 +439,7 @@ $VISIT
         attach(p, 900, 1100);
         p.heading.observer.render();
         expect(p.cycle.welcoming() && selected.equals(p.greeting.shown) && p.heading.delay == 4700
-                && p.heading.queued == 1 && p.motion == null,
+                && p.heading.queued == 1 && !p.pager.smooth,
                 "unrendered greeting did not survive the same view's second detach, timer=" + p.heading.delay);
 
         var expired = mount(false, 1000, 2000);
@@ -381,35 +458,84 @@ $VISIT
 
     private static void checkFoldGeometry() {
         var p = mount(false, 1000, 1000);
-        ValueAnimator.enabled = true;
         p.tap();
-        ValueAnimator turn = p.motion;
-        expect(turn != null && p.datePanel.pivot == 0 && p.welcomePanel.pivot == 75,
+        expect(p.pager.page == 1 && p.pager.smooth, "tap uses the native programmatic slide");
+        p.pager.layoutScroll(75);
+        expect(p.datePanel.pivot == 0 && p.welcomePanel.pivot == 75,
                 "original top/bottom accordion hinges");
-        turn.step(.25f);
         p.heading.height = p.heading.exposed = 95;
         p.welcomePanel.height = 92;
-        p.heading.observer.render();
+        p.pager.layoutScroll(75);
         expect(p.welcomePanel.pivot == 92 && p.datePanel.pivot == 0
-                && p.welcomePanel.scale == .25f && p.datePanel.scale == .75f,
-                "new native height reprojects the current fold without restarting progress");
-        turn.finish();
+                && p.welcomePanel.scale == .25f && p.datePanel.scale == .75f
+                && p.welcomePanel.translation == -225f,
+                "new native height reprojects the same original fold without restarting progress");
+        p.pager.layoutScroll(300);
         p.tap();
-        ValueAnimator returning = p.motion;
-        expect(returning != null && p.datePanel.pivot == 0 && p.welcomePanel.pivot == 92,
-                "return uses the same docked hinges");
-        returning.step(.25f);
+        expect(p.pager.page == 0 && p.pager.smooth, "return uses the same native pager");
         p.heading.height = p.heading.exposed = 60;
         p.welcomePanel.height = 58;
-        p.heading.observer.render();
+        p.pager.layoutScroll(225);
         expect(p.welcomePanel.pivot == 58 && p.datePanel.scale == .25f && p.welcomePanel.scale == .75f,
                 "returning fold uses current native height in reverse");
         p.heading.attached = false;
         p.onViewDetachedFromWindow(p.heading);
-        returning.step(.75f);
-        expect(p.motion == null && p.datePanel.scale == 1f
-                && p.welcomePanel.visibility == View.GONE, "retired turn cannot redraw either face");
-        ValueAnimator.enabled = false;
+        expect(!p.pager.smooth && p.pager.page == 0 && p.datePanel.scale == 1f
+                && p.welcomePanel.alpha == 0f, "retirement snaps to date without animation");
+    }
+
+    private static void checkManualPages() {
+        var p = mount(false, 1000, 1000);
+        var swipe = new MotionEvent();
+        expect(p.pager.canScrollHorizontally(1) && !p.pager.canScrollHorizontally(-1)
+                && p.pager.onInterceptTouchEvent(swipe) && p.pager.onTouchEvent(swipe),
+                "active date face must hand its in-range swipe to the native pager");
+        p.pager.nativeSettled(1);
+        expect(p.cycle.welcoming() && p.heading.queued == 0 && p.greeting.shown != null
+                && p.pager.canScrollHorizontally(-1) && !p.pager.canScrollHorizontally(1)
+                && p.datePanel.accessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
+                "native face change was mistaken for a timed greeting tap or left date accessible");
+        p.pager.nativeSettled(0);
+        expect(!p.cycle.welcoming() && p.heading.queued == 0, "manual return kept greeting active");
+        p.tap();
+        p.pager.nativeSettled(0);
+        p.pager.nativeSettled(1);
+        expect(p.heading.queued == 1 && p.cycle.remaining(3000) == 3000,
+                "manual switching extended or canceled an existing presenter return");
+        SystemClock.now = 6000;
+        p.expire();
+        expect(p.pager.page == 0 && !p.cycle.welcoming() && p.heading.queued == 0,
+                "the original return deadline did not restore date");
+        p.settled = false;
+        expect(!p.pager.onInterceptTouchEvent(swipe) && !p.pager.onTouchEvent(swipe)
+                && !p.pager.canScrollHorizontally(1) && p.pager.nativeTouches == 1,
+                "unsettled Services may not take workspace gestures");
+    }
+
+    private static void checkTouchArbitration() {
+        var p = mount(false, 1000, 1000);
+        var pager = p.pager;
+        expect(pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 80, 30))
+                && pager.disallowed, "heading needs one bounded native child arbitration on DOWN");
+        expect(pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 45, 33))
+                && pager.disallowed && pager.canceledTouches == 0, "valid horizontal motion did not reach ViewPager");
+        pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 40, 33));
+        expect(!pager.disallowed, "completed pager gesture held the ancestor");
+        pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 80, 30));
+        expect(!pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 77, 70))
+                && !pager.disallowed && pager.canceledTouches == 1,
+                "vertical Services scroll was not released to its native owner");
+        expect(!pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 77, 70)),
+                "yielded vertical scroll later became a heading tap");
+        pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 80, 30));
+        expect(!pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 110, 32))
+                && !pager.disallowed && pager.canceledTouches == 2,
+                "outward edge drag must return to Workspace instead of swiping beyond date");
+        pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 80, 30));
+        p.settled = false;
+        expect(!pager.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 40, 35))
+                && !pager.disallowed && pager.canceledTouches == 3,
+                "page retirement left an in-flight native reservation");
     }
 
     public static void main(String[] unused) {
@@ -501,6 +627,8 @@ $VISIT
         checkPageExitWhileRowDetached();
         checkDormantRepeatDetach();
         checkFoldGeometry();
+        checkManualPages();
+        checkTouchArbitration();
         System.out.println("P9 exact heading methods: focus, clock, same-owner reattachment and both measured folds PASS");
     }
 }

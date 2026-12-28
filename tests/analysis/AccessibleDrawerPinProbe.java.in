@@ -7,6 +7,7 @@ import java.util.Map;
 final class AccessibleDrawerPinProbe {
     static final int ADD_TO_WORKSPACE = 1;
     static final String TAG = "Drawer Add";
+    static final class HomePages { static final long COMPANION = 0; }
     static final class LauncherSettings {
         static final class Favorites {
             static final int CONTAINER_DESKTOP = -100;
@@ -92,6 +93,11 @@ final class AccessibleDrawerPinProbe {
     }
     static final class Launcher {
         Workspace workspace = new Workspace();
+        CellLayout companion;
+        boolean ownsCompanionDesktopCell(CellLayout page) {
+            return page != null && page == companion && page == workspace.getScreenWithId(0)
+                    && page.isAttachedToWindow();
+        }
         Runnable returnToHome;
         boolean destroyed, locked, apps = true;
         int written, overwritten, bound, pending;
@@ -150,7 +156,56 @@ $METHODS
                 "wrote or acknowledged before native Home return");
     }
 
+    CellLayout enterFromCompanion(boolean bound) {
+        Workspace workspace = mLauncher.workspace;
+        CellLayout page = new CellLayout(workspace);
+        workspace.ids.set(1, HomePages.COMPANION);
+        workspace.pages.remove(22L);
+        workspace.pages.put(HomePages.COMPANION, page);
+        if (bound) mLauncher.companion = page;
+        addApp();
+        return page;
+    }
+
     public static void main(String[] args) {
+        var companion = new AccessibleDrawerPinProbe();
+        var companionPage = companion.enterFromCompanion(true);
+        companionPage.cells[0] = "neighbor";
+        companion.mLauncher.returnToHome.run();
+        companion.mLauncher.returnToHome.run();
+        check("neighbor".equals(companionPage.cells[0]) && "sample".equals(companionPage.cells[1])
+                && companion.mLauncher.workspace.getScreenWithId(11L).cells[0] == null
+                && companion.mLauncher.written == 1 && companion.mLauncher.bound == 1
+                && companion.announced == 1, "bound companion was not the first live Drawer Add destination");
+
+        var fullCompanion = new AccessibleDrawerPinProbe();
+        var fullRole = fullCompanion.enterFromCompanion(true);
+        Arrays.fill(fullRole.cells, "held");
+        fullCompanion.mLauncher.returnToHome.run();
+        check("sample".equals(fullCompanion.mLauncher.workspace.getScreenWithId(11L).cells[0])
+                && fullCompanion.mLauncher.written == 1 && "held".equals(fullRole.cells[0]),
+                "full companion did not use the native ordinary fallback");
+
+        var unbound = new AccessibleDrawerPinProbe();
+        var structure = unbound.enterFromCompanion(false);
+        unbound.mLauncher.returnToHome.run();
+        check(structure.cells[0] == null && "sample".equals(unbound.mLauncher.workspace.getScreenWithId(11L).cells[0])
+                && unbound.mLauncher.written == 1, "unbound structure became an app placement target");
+
+        var retiredCompanion = new AccessibleDrawerPinProbe();
+        var retiredRole = retiredCompanion.enterFromCompanion(true);
+        retiredCompanion.mLauncher.companion = null;
+        retiredCompanion.mLauncher.returnToHome.run();
+        check(retiredRole.cells[0] == null && retiredCompanion.mLauncher.written == 0
+                && retiredCompanion.announced == 0, "retired companion redirected a pending pin");
+
+        var newlyBound = new AccessibleDrawerPinProbe();
+        var laterRole = newlyBound.enterFromCompanion(false);
+        newlyBound.mLauncher.companion = laterRole;
+        newlyBound.mLauncher.returnToHome.run();
+        check(newlyBound.mLauncher.written == 0 && newlyBound.announced == 0,
+                "pending placement changed ownership on a newly bound companion");
+
         var occupied = new AccessibleDrawerPinProbe();
         occupied.addApp();
         var cells = occupied.mLauncher.workspace.getScreenWithId(22L).cells;

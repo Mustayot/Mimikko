@@ -317,7 +317,7 @@ class FirstRunFixtureTest(unittest.TestCase):
     def test_reject_wrong_transitions(self):
         for wrong, stage in (("ime-leaves-name", "blank-name"),
                              ("accept-empty", "blank-name"),
-                             ("persist-draft", "discard-unconfirmed-name"),
+                             ("persist-draft", "discard-unconfirmed-name-welcome"),
                              ("granted-role", "confirm-without-home-role"),
                              ("invalid-home", "home-before-decline"),
                              ("silent-grant", "confirm-without-home-role"),

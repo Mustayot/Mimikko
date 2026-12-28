@@ -154,6 +154,67 @@ class CandidateFixtureCasesTest(unittest.TestCase):
                     self.assertEqual(calls[0][:4], ["shell", "am", "start", "-W"])
                     self.assertEqual(sum(c[:2] == ["exec-out", "cat"] for c in calls), samples)
 
+    def test_first_run_locates_acquisition_failure_without_replaying_launch_or_input(self):
+        own_welcome = (
+            f'<hierarchy rotation="0"><node package="{companion.PACKAGE}">'
+            f'<node package="{companion.PACKAGE}" class="android.widget.TextView" text="Mimikko Home"/>'
+            f'<node package="{companion.PACKAGE}" class="android.widget.Button" text="NEXT" '
+            'enabled="true" clickable="true" bounds="[20,20][80,80]"/></node></hierarchy>'
+        ).encode()
+        null_root = b"ERROR: null root node returned by UiTestAutomationBridge."
+        idle = b"ERROR: could not get idle state."
+        for prefix, signal, nonzero, stage, diagnostic, pulls, taps in (
+            (0, null_root, False, "initial-icon-welcome", "ui-dump-null-root", 1, 0),
+            (0, idle, False, "initial-icon-welcome", "ui-dump-idle-timeout", 1, 0),
+            (0, null_root, True, "initial-icon-welcome", "ui-dump-null-root", 0, 0),
+            (0, b"private " + null_root, True, "initial-icon-welcome", "uiautomator-dump", 0, 0),
+            (2, null_root, False, "initial-icon-agreement", "ui-dump-null-root", 3, 1),
+        ):
+            with self.subTest(prefix=prefix, diagnostic=diagnostic, nonzero=nonzero):
+                device = companion.FixtureAVD("emulator-5554")
+                calls = []
+                dumps = 0
+
+                def executed(args, **kwargs):
+                    nonlocal dumps
+                    self.assertEqual(args[:3], ["adb", "-s", "emulator-5554"])
+                    tail = args[3:]
+                    calls.append(tail)
+                    stdout = stderr = b""
+                    if tail[:4] == ["shell", "am", "start", "-W"]:
+                        stdout = b"Status: ok"
+                    elif tail[:3] == ["shell", "uiautomator", "dump"]:
+                        dumps += 1
+                        if dumps > prefix:
+                            if nonzero:
+                                raise subprocess.CalledProcessError(1, args, stderr=signal)
+                            stderr = signal + b"\n"
+                    elif tail[:2] == ["exec-out", "cat"]:
+                        if dumps > prefix:
+                            raise subprocess.CalledProcessError(1, args, stderr=b"private shell details")
+                        stdout = own_welcome
+                    elif tail[:3] not in (["shell", "rm", "-f"], ["shell", "input", "tap"]):
+                        self.fail("Unexpected replay or diagnostic ADB call")
+                    return subprocess.CompletedProcess(args, 0, stdout, stderr)
+
+                argv = ["driver", "--serial", "emulator-5554", "--apk", "fixture.apk"]
+                with patch.object(sys, "argv", argv), patch.object(
+                    first_run, "verified_device", return_value=device
+                ), patch.object(subprocess, "run", side_effect=executed), patch.object(
+                    device, "pause"
+                ), redirect_stderr(StringIO()) as log:
+                    self.assertEqual(first_run.main(), 2)
+                self.assertEqual(log.getvalue(), f"BLOCKED candidate-only first-run at {stage} "
+                                 f"(execution or evidence blocked: {diagnostic})\n")
+                self.assertEqual(sum(c[:4] == ["shell", "am", "start", "-W"] for c in calls), 1)
+                self.assertEqual(dumps, prefix + 1)
+                self.assertEqual(sum(c[:2] == ["exec-out", "cat"] for c in calls), pulls)
+                self.assertEqual(sum(c[:3] == ["shell", "rm", "-f"] for c in calls), dumps)
+                self.assertEqual(sum(c[:3] == ["shell", "input", "tap"] for c in calls), taps)
+                paths = [c[-1] for c in calls if c[:3] == ["shell", "uiautomator", "dump"]]
+                self.assertEqual(len(set(paths)), dumps)
+                self.assertEqual(paths, [c[-1] for c in calls if c[:3] == ["shell", "rm", "-f"]])
+
     def test_candidate_snapshot_and_scroll_diagnostics_keep_boundary_and_redact(self):
         good_empty = b'<hierarchy rotation="0"><node package="org.mimikko.launcher"/></hierarchy>'
         other = b'<hierarchy rotation="0"><node package="private.foreground"/></hierarchy>'

@@ -8,7 +8,8 @@ import sys
 from xml.etree import ElementTree as ET
 
 from companion_fixture import (
-    FixtureAssertion, FixtureBoundaryError, FixtureObservationBlocked, Journey, PACKAGE,
+    Evidence, FixtureAssertion, FixtureBoundaryError, FixtureEvidenceError,
+    FixtureObservationBlocked, Journey, PACKAGE,
     bounds, clickable, owned, require,
     require_state, resource, verified_device,
 )
@@ -128,6 +129,11 @@ def editor(root, expected):
 
 def evidence_failure(error):
     """Never surface raw device output or arbitrary exception text in hosted logs."""
+    # Surface only the existing exact Android markers; hostile or unknown
+    # output remains redacted and cannot change the boundary verdict.
+    if isinstance(error, FixtureEvidenceError) and error.evidence in (
+            Evidence.IDLE_TIMEOUT, Evidence.NULL_ROOT):
+        return error.evidence.value
     # Keep fixed observation phases distinct from the general foreground boundary.
     if isinstance(error, FixtureObservationBlocked):
         phase = error.phase
@@ -183,18 +189,25 @@ class FirstRun:
         self.ui.wait_for(checked)
 
     def open_name(self, cold):
+        entry = self.stage
         self.device.act(PACKAGE, ["cold" if cold else "icon"])
+        self.stage = entry + "-welcome"
         self.wait_title(WELCOME)
+        self.stage = entry + "-agreement"
         self.next()
         self.wait_title(AGREEMENT)
+        self.stage = entry + "-occupation"
         self.next()
         self.wait_title(CAREER)
         self.select("Employed")
+        self.stage = entry + "-birthday"
         self.next()
         self.wait_title(DATE)
+        self.stage = entry + "-name"
         self.next()
         self.wait_title(NAME)
         self.ui.wait_for(lambda root: editor(root, INITIAL))
+        self.stage = entry
 
     def replace_name(self, prior, value):
         self.ui.tap(self.ui.wait_for(lambda root: editor(root, prior)))

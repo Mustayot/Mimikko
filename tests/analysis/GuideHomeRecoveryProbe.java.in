@@ -146,6 +146,17 @@ $METHODS
         alreadyHeld.next.tap();
         check(!alreadyHeld.guide.wantsHome() && alreadyHeld.frames == 2,
                 "changing away did not sample the actual selected launcher");
+        Context model = new Context();
+        check(!HomeChoice.held(model), "an application Context does not imply the Home role");
+        model.roles.held = true;
+        check(HomeChoice.held(model), "a plain Context can sample a held role without requesting it");
+        model.roles.available = false;
+        model.packages.resolved = new ResolveInfo();
+        model.packages.resolved.activityInfo = new ActivityInfo();
+        model.packages.resolved.activityInfo.packageName = "other.home";
+        check(!HomeChoice.held(model), "fallback resolves the other Home without retaining the old role");
+        model.packages.resolved.activityInfo.packageName = model.getPackageName();
+        check(HomeChoice.held(model), "fallback admits the exact package through a plain Context");
         System.out.println("First-run Home recovery: " + assertions + " controls passed");
     }
 
@@ -153,17 +164,13 @@ $METHODS
 
 $CHOICE
 
-    static final class Activity {
-        final RoleManager roles = new RoleManager();
+    static final class Activity extends Context {
         final List<String> actions = new ArrayList<>();
         String allow;
         boolean finishing, destroyed;
         boolean isFinishing() { return finishing; }
         boolean isDestroyed() { return destroyed; }
-        <T> T getSystemService(Class<T> service) { return service.cast(roles); }
-        Activity getApplicationContext() { return this; }
-        PackageManager getPackageManager() { return new PackageManager(); }
-        String getPackageName() { return "test.home"; }
+        Context getApplicationContext() { return this; }
         String getString(int id) { return Integer.toString(id); }
         void startActivityForResult(Intent request, int code) {
             if (code != 46) throw new AssertionError("wrong request code");
@@ -187,15 +194,16 @@ $CHOICE
     }
     static final class RoleManager {
         static final String ROLE_HOME = "home";
-        boolean held;
-        boolean isRoleAvailable(String role) { return true; }
+        boolean held, available = true;
+        boolean isRoleAvailable(String role) { return available; }
         boolean isRoleHeld(String role) { return held; }
         Intent createRequestRoleIntent(String role) { return new Intent("role"); }
     }
     static final class ActivityNotFoundException extends RuntimeException { }
     static final class PackageManager {
         static final int MATCH_DEFAULT_ONLY = 1;
-        ResolveInfo resolveActivity(Intent intent, int flags) { return null; }
+        ResolveInfo resolved;
+        ResolveInfo resolveActivity(Intent intent, int flags) { return resolved; }
     }
     static final class ResolveInfo { ActivityInfo activityInfo; }
     static final class ActivityInfo { String packageName; }
@@ -233,7 +241,12 @@ $CHOICE
         enum Label { NEXT }
         static Label label(GuidePresenter.Page page, boolean back) { return Label.NEXT; }
     }
-    static final class Context {
+    static class Context {
+        final RoleManager roles = new RoleManager();
+        final PackageManager packages = new PackageManager();
+        <T> T getSystemService(Class<T> service) { return service.cast(roles); }
+        PackageManager getPackageManager() { return packages; }
+        String getPackageName() { return "test.home"; }
         Context getResources() { return this; }
         boolean getBoolean(int id) { return false; }
     }
@@ -271,7 +284,7 @@ $CHOICE
     }
     static final class Toast {
         static final int LENGTH_SHORT = 1;
-        static Toast makeText(Activity owner, String text, int length) { return new Toast(); }
+        static Toast makeText(Context owner, String text, int length) { return new Toast(); }
         void show() {}
     }
     static final class R {

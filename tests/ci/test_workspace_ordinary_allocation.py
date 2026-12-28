@@ -23,7 +23,9 @@ class WorkspaceOrdinaryAllocationTest(unittest.TestCase):
                    if part.startswith("a/src/com/android/launcher3/model/AddWorkspaceItemsTask.java "))
         additions = [line[1:].strip() for line in target.splitlines() if line.startswith("+")]
         select, = (line for line in additions if " = CompanionTopologyRuntime.ordinaryPlacementOrder(" in line)
-        publish, = (line for line in additions if line.startswith("updateScreens(context,"))
+        # Keep the whole native guard, not just the call behind it.
+        publish, = (line for line in additions
+                    if line.startswith("if (mManualCell == null) updateScreens(context,"))
         runtime = (APP / "CompanionTopologyRuntime.java").read_text()
         program = (ROOT / "tests/analysis/WorkspaceOrdinaryAllocationProbe.java.in").read_text()
         # The default CI seam exercises the allocator/order contract without fetching Launcher3.

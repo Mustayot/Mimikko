@@ -4,7 +4,7 @@ class NativeShortcutPinProbe {
     public static void main(String[] args) {
         Fixture confirmed = new Fixture();
         confirmed.open();
-        check(confirmed.preview == confirmed.request.item && confirmed.hint.gone
+        check(confirmed.preview == confirmed.request.item && !confirmed.hint.gone
                 && !confirmed.closed && confirmed.actions.isEmpty(), "exact native preview, no pin on open");
         confirmed.add.press();
         check(confirmed.closed && confirmed.placement == confirmed.pinned && confirmed.failures == 0
@@ -110,6 +110,7 @@ class NativeShortcutPinProbe {
         static Fixture next;
         final Window window = new Window();
         final View add=new View(window.root), cancel=new View(window.root), hint=new View(window.root);
+        final LivePreviewWidgetCell previewCell = new LivePreviewWidgetCell(this);
         final UserManager users = new UserManager();
         final Intent intent = new Intent();
         final ShortcutInfo pinned = new ShortcutInfo("source.app","id","Shortcut");
@@ -123,8 +124,11 @@ class NativeShortcutPinProbe {
         Fixture(){next=this; owner=new ClassicShortcutPinActivity();}
         void open(){owner.onCreate(new Bundle()); owner.onResume();}
     }
-    static class BaseActivity {
-        final Fixture f=Fixture.next;
+    static class Activity extends Context {
+        Activity(Fixture f){super(f);}
+    }
+    static class BaseActivity extends Activity {
+        BaseActivity(){super(Fixture.next);}
         Object mDeviceProfile;
         protected void onCreate(Bundle state){}
         protected void onResume(){}
@@ -132,19 +136,30 @@ class NativeShortcutPinProbe {
         protected void onNewIntent(Intent incoming){}
         Intent getIntent(){return f.intent;}
         BaseActivity getApplicationContext(){return this;}
-        <T> T getSystemService(Class<T> type){
-            return type.cast(type==UserManager.class ? f.users : f.apps);
-        }
         void setContentView(int id){check(id==R.layout.add_item_confirmation_activity,"native layout");}
         @SuppressWarnings("unchecked")
         <T extends View> T findViewById(int id) {
             return (T)(id==R.id.shortcut_pin_add ? f.add : id==R.id.shortcut_pin_cancel ? f.cancel
-                    : id==R.id.shortcut_pin_drag_hint ? f.hint : new LivePreviewWidgetCell(f));
+                    : id==R.id.shortcut_pin_drag_hint ? f.hint : f.previewCell);
         }
         Window getWindow(){return f.window;}
         boolean isFinishing(){return f.closed;}
         boolean isDestroyed(){return false;}
         void finish(){f.closed=true;}
+    }
+    static class Context {
+        final Fixture f;
+        Context(Fixture f){this.f=f;}
+        <T> T getSystemService(Class<T> type){
+            return type.cast(type==UserManager.class ? f.users : f.apps);
+        }
+    }
+    static final class MotionEvent {
+        static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2;
+        int getActionMasked(){return 0;}
+        int getPointerCount(){return 1;}
+        float getX(){return 0;}
+        float getY(){return 0;}
     }
     static final class Intent {
         String action=LauncherApps.ACTION_CONFIRM_PIN_SHORTCUT;
@@ -153,7 +168,7 @@ class NativeShortcutPinProbe {
     static final class Bundle {}
     static final class UserManager {boolean unlocked=true; boolean isUserUnlocked(){return unlocked;}}
     static final class Process {static UserHandle myUserHandle(){return new UserHandle(1);}}
-    static final class HomeChoice {static boolean held(BaseActivity a){return a.f.home;}}
+    static final class HomeChoice {static boolean held($HOME_ROLE_OWNER a){return a.f.home;}}
     record UserHandle(int id) {}
     static final class ShortcutInfo {
         final String pkg,id,label;
@@ -227,7 +242,13 @@ class NativeShortcutPinProbe {
         void setVisibility(int value){gone=value==GONE;}
         void setOnClickListener(java.util.function.Consumer<View> cb){listener=cb;}
         void setFilterTouchesWhenObscured(boolean yes){check(yes,"native obscure touch filter");}
+        void setOnTouchListener(java.util.function.BiPredicate<View,MotionEvent> callback){}
+        void setOnLongClickListener(java.util.function.Predicate<View> callback){}
         void press(){listener.accept(this);}
+    }
+    static final class ClassicShortcutPinDrag {
+        static boolean begin(ClassicShortcutPinActivity a, LivePreviewWidgetCell preview,
+                PinItemRequest req, ShortcutInfo shown, float x, float y) { return false; }
     }
     static final class PinShortcutRequestActivityInfo {
         final ShortcutInfo exact;

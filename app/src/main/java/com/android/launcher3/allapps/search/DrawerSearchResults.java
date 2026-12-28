@@ -17,6 +17,7 @@ final class DrawerSearchResults {
         if (query.isEmpty()) return new ArrayList<>();
         String written = query.toLowerCase();
         String phonetic = DrawerSearchAliases.query(query);
+        String unmapped = phonetic.isEmpty() ? unmappedQuery(query) : "";
         Collator collator = Collator.getInstance();
         collator.setStrength(Collator.PRIMARY);
         collator.setDecomposition(Collator.CANONICAL_DECOMPOSITION);
@@ -25,13 +26,29 @@ final class DrawerSearchResults {
         LinkedHashSet<K> matches = new LinkedHashSet<>();
         for (T row : visible) {
             String title = titleOf.apply(row).toString();
+            // Non-Han labels keep their written letters in the original alternate name.
+            // Do not treat an unavailable Han reading as evidence for a written subsequence.
+            String alternate = !unmapped.isEmpty() && !DrawerSearchAliases.containsHan(title)
+                    ? unmapped : phonetic;
             if (contains(collator, written, extended, title)
-                    || (!phonetic.isEmpty() && DrawerSearchAliases.matches(phonetic,
+                    || (!alternate.isEmpty() && DrawerSearchAliases.matches(alternate,
                             aliasesInThisQuery.computeIfAbsent(title, name -> searchAlias(name, aliases))))) {
                 matches.add(keyOf.apply(row));
             }
         }
         return new ArrayList<>(matches);
+    }
+
+    private static String unmappedQuery(String query) {
+        String compact = query.replace(" ", "").toLowerCase(Locale.ROOT);
+        boolean nonAsciiLetter = false;
+        for (int i = 0; i < compact.length();) {
+            int cp = compact.codePointAt(i);
+            if (Character.isISOControl(cp)) return "";
+            nonAsciiLetter |= cp > 127 && Character.isLetter(cp);
+            i += Character.charCount(cp);
+        }
+        return nonAsciiLetter ? compact : "";
     }
 
     // Legacy AppInfo also keeps the original characters that have no Han reading. In particular

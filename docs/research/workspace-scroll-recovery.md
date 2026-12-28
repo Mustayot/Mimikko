@@ -101,6 +101,12 @@ fresh focused choice may write. Cold-reopen and check both saved rows.
 Do not infer role-page effects without a qualified character or
 write a fixture receipt to enter the official app.
 
+### Apply the independent switch to the bound companion page
+
+The original [MimikkoWorkspace.amr/bs/ma](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/workspace/MimikkoWorkspace.java#L292-L341) consults the independent switch for visible companion ID 1000, both before applying a visual transform and when selecting snap tension. In the maintained app, only the current Launcher bind tells the effects controller whether that companion is the legacy page 0 or the typed 1000 page. Typed structural Home 0, a parked and unbound companion, and a legitimate unclaimed legacy ordinary page 1000 are not treated as companion endpoints. Services, temporary pages and unchanged launcher motion owners remain excluded.
+
+On the previous build a typed 1000 swipe with the switch OFF changed both participating page poses and still selected the custom snap. The [native-controller host controls](../../tests/ci/test_workspace_companion_scroll.py) verify the corrected draw/snap and preserved pose on both topologies, both motion directions, switch changes and a role bind change. No preference, layout, role content or rendering path is changed. Installed Android visual and timing comparisons with official 2.7.6 remain NOT_RUN.
+
 ## Recoverable effect math
 
 | ID, label | L3 method owner for `a(FLandroid/view/View;)V` | Effect |

@@ -24,9 +24,39 @@ package com.android.launcher3;
 import com.android.launcher3.DesktopBottomPageState.Action;
 import java.util.*;
 
-class PanelProbe {
+class PanelProbe extends PanelDialog {
     final List<DesktopBottomPageState.Action> clicks = new ArrayList<>();
-    void exit(DesktopBottomPageState.Action action) { clicks.add(action); }
+    void exit(Action action, Tile source) { clicks.add(action); }
+    final FrameLayout surface = new FrameLayout(new Context());
+    final RecyclerView pager = new RecyclerView();
+    final Snap snap = new Snap();
+    final DesktopBottomPageState state = new DesktopBottomPageState();
+    final Closed closed = (owner, action) -> { if (action != null) clicks.add(action); };
+    final Runnable completeExit = this::finish;
+    List<Tile> visible = new ArrayList<>();
+    final class Snap {
+        View findSnapView(Object manager) { return pager.page; }
+    }
+    interface Closed {
+        void onClosed(PanelProbe owner, Action action);
+    }
+    List<Tile> tiles(View page) {
+        return page == pager.page && page != null ? visible : Collections.emptyList();
+    }
+    void finish() { throw new AssertionError("unexpected stub activity finish"); }
+    static class ValueAnimator {
+        static boolean enabled;
+        static boolean areAnimatorsEnabled() { return enabled; }
+    }
+    static class RecyclerView {
+        static final int NO_POSITION = -1, SCROLL_STATE_IDLE = 0;
+        View page = new View();
+        int scrollState;
+        Object getLayoutManager() { return this; }
+        int getChildAdapterPosition(View view) { return view == page ? 0 : NO_POSITION; }
+        int getScrollState() { return scrollState; }
+        void stopScroll() { scrollState = SCROLL_STATE_IDLE; }
+    }
     int dp(int value) { return value; }
     int label(DesktopBottomPageState.Action action) { return action.sourceId; }
     int icon(DesktopBottomPageState.Action action) { return label(action); }
@@ -41,12 +71,17 @@ class PanelProbe {
         Drawable getDrawable(int resource) { throw new AssertionError("ordinary artwork"); }
     }
     static class Drawable { }
-    static class FrameLayout {
+    static class FrameLayout extends View {
         View child;
         float alpha = 1f, y = 0;
         final Animator animator = new Animator(this);
         FrameLayout(Context context) { }
         void addView(View view) { child = view; }
+        final List<View> attachedLabels = new ArrayList<>();
+        void cancelPendingInputEvents() {
+            for (View label : attachedLabels) label.pending.clear();
+        }
+        void postDelayed(Runnable task, long delay) { pending.add(task); }
         Animator animate() { return animator; }
         void setAlpha(float value) { alpha = value; }
         void setTranslationY(float value) { y = value; }
@@ -55,6 +90,13 @@ class PanelProbe {
         static final int VISIBLE = 0, INVISIBLE = 4;
         boolean enabled = true, pressed;
         int visibility;
+        boolean attached = true, windowFocused = true;
+        final ArrayDeque<Runnable> pending = new ArrayDeque<>();
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return attached && windowFocused; }
+        boolean isShown() { return visibility == VISIBLE; }
+        boolean isEnabled() { return enabled; }
+        void deliverPending() { while (!pending.isEmpty()) pending.remove().run(); }
         float alpha = 1f;
         void setVisibility(int value) { visibility = value; }
         void setEnabled(boolean value) { enabled = value; }
@@ -70,6 +112,12 @@ class PanelProbe {
         }
         void setOnClickListener(java.util.function.Consumer<View> callback) { click = callback; }
         void tap() { if (enabled && visibility == VISIBLE && click != null) click.accept(this); }
+        void released() {
+            require(hasWindowFocus() && enabled && isShown(), "invalid focused UP");
+            // Android View.onTouchEvent posts a PerformClick on an eligible UP.
+            pending.add(this::performClick);
+        }
+        void performClick() { click.accept(this); }
     }
     static class LayoutInflater {
         static LayoutInflater from(Context context) { return new LayoutInflater(); }
@@ -169,8 +217,102 @@ $STOP
     }
     public static void main(String[] args) { new PanelProbe().run(); }
 }
+class PanelDialog {
+    boolean showing = true;
+    boolean isShowing() { return showing; }
+    void dismiss() { showing = false; }
+    public void onWindowFocusChanged(boolean focused) {}
+}
 """
 
+
+ROUTE_CONTROLS = r"""
+    Tile show(Action action) {
+        Tile tile = new Tile(new Context(), action);
+        tile.showImmediately();
+        surface.attachedLabels.add(tile.label);
+        visible.add(tile);
+        return tile;
+    }
+
+    void cover(Tile tile, boolean focus) {
+        tile.label.windowFocused = focus;
+        onWindowFocusChanged(focus);
+    }
+
+    void stillOpen(String scenario) {
+        require(isShowing() && state.isOpen() && clicks.isEmpty(), scenario);
+    }
+
+    static void routes() {
+        for (Action action : Action.values()) {
+            PanelProbe panel = new PanelProbe();
+            Tile source = panel.show(action);
+            source.label.released();
+            source.label.deliverPending();
+            require(!panel.isShowing() && panel.clicks.equals(List.of(action)),
+                    "owned positive tile lost " + action);
+            source.label.performClick();
+            require(panel.clicks.size() == 1, "duplicate after exit");
+        }
+
+        PanelProbe panel = new PanelProbe();
+        Tile source = panel.show(Action.WIDGETS);
+        source.label.released();
+        Runnable alreadyDelivered = source.label.pending.remove();
+        panel.cover(source, false);
+        alreadyDelivered.run();
+        panel.stillOpen("covered attached tile routed");
+
+        panel.cover(source, true);
+        source.label.released();
+        panel.cover(source, false);
+        panel.cover(source, true);
+        source.label.deliverPending();
+        panel.stillOpen("focus return consumed old UP");
+
+        source.label.attached = false;
+        source.label.performClick();
+        panel.stillOpen("detached tile routed");
+        source.label.attached = true;
+        source.label.enabled = false;
+        source.label.performClick();
+        panel.stillOpen("disabled tile routed");
+        source.label.enabled = true;
+        source.label.visibility = View.INVISIBLE;
+        source.label.performClick();
+        panel.stillOpen("unrevealed tile routed");
+        source.label.visibility = View.VISIBLE;
+        panel.visible.clear();
+        Tile replacement = panel.show(Action.WIDGETS);
+        source.label.performClick();
+        panel.stillOpen("rebound same-action tile routed");
+        panel.pager.scrollState = 1;
+        replacement.label.performClick();
+        panel.stillOpen("moving pager launched a tile");
+        panel.pager.scrollState = RecyclerView.SCROLL_STATE_IDLE;
+        panel.pager.page = null;
+        replacement.label.performClick();
+        panel.stillOpen("unsnapped tile routed");
+
+        PanelProbe back = new PanelProbe();
+        back.show(Action.HELP);
+        back.exit(null, null);
+        require(!back.isShowing() && back.clicks.isEmpty(), "ordinary Back/scrim routed a tile");
+
+        PanelProbe animated = new PanelProbe();
+        ValueAnimator.enabled = true;
+        Tile accepted = animated.show(Action.DESKTOP_SETTINGS);
+        accepted.label.performClick();
+        require(animated.isShowing() && animated.clicks.isEmpty() && animated.surface.pending.size() == 1,
+                "owned animation lost its only chosen exit");
+        accepted.label.performClick();
+        animated.surface.deliverPending();
+        require(!animated.isShowing() && animated.clicks.equals(List.of(Action.DESKTOP_SETTINGS)),
+                "valid animated exit did not dispatch exactly once");
+        ValueAnimator.enabled = false;
+    }
+"""
 
 class DesktopBottomTiles(unittest.TestCase):
     def test_tile_layout_and_press_animator_match_donor(self):
@@ -194,17 +336,35 @@ class DesktopBottomTiles(unittest.TestCase):
         self.assertEqual(focus[0].get(A + "state_focused"), "true")
         self.assertEqual(focus[1].get(A + "drawable"), "@android:color/transparent")
 
-    @unittest.skipUnless(shutil.which("java"), "JDK required")
-    def test_entry_press_cancellation_exit_and_reduced_motion(self):
-        panel = (JAVA / "DesktopBottomPage.java").read_text(encoding="utf-8")
-        compiler = [shutil.which("javac")] if shutil.which("javac") else [
-            "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
+    def render_probe(self, panel):
         source = PROBE.replace("$TILE", block(panel, "private final class Tile"))
         source = source.replace("$ANIMATE", block(panel, "private void animate("))
-        source = source.replace("$STOP", block(panel, "private static void stop("))
+        return source.replace("$STOP", block(panel, "private static void stop("))
+
+    def run_probe(self, source):
+        compiler = [shutil.which("javac")] if shutil.which("javac") else [
+            "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
         with tempfile.TemporaryDirectory() as temp:
             probe = Path(temp) / "PanelProbe.java"
             probe.write_text(source, encoding="utf-8")
             subprocess.run(compiler + ["-d", temp, str(probe), str(JAVA / "DesktopBottomPageState.java")],
                            check=True, timeout=30)
             subprocess.run(["java", "-cp", temp, "com.android.launcher3.PanelProbe"], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_entry_press_cancellation_exit_and_reduced_motion(self):
+        panel = (JAVA / "DesktopBottomPage.java").read_text(encoding="utf-8")
+        self.run_probe(self.render_probe(panel))
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_dispatch_requires_the_actual_revealed_focused_tile(self):
+        panel = (JAVA / "DesktopBottomPage.java").read_text(encoding="utf-8")
+        source = self.render_probe(panel)
+        source = source.replace("    void exit(Action action, Tile source) { clicks.add(action); }",
+                                block(panel, "private void exit(Action action, Tile source)"))
+        source = source.replace('    void finish() { throw new AssertionError("unexpected stub activity finish"); }',
+                                block(panel, "private void finish()"))
+        callback = block(panel, "@Override public void onWindowFocusChanged(")
+        source = source.replace("    public static void main(String[] args) { new PanelProbe().run(); }",
+                                callback + ROUTE_CONTROLS + "    public static void main(String[] args) { routes(); }")
+        self.run_probe(source)

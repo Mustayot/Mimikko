@@ -24,11 +24,16 @@ public class WorkspaceMotionTest {
         assertFalse(WorkspaceMotion.eligible(true, false, true, false, true));
         assertFalse(WorkspaceMotion.eligible(true, false, false, true, true));
         assertFalse(WorkspaceMotion.eligible(true, false, false, false, false));
-        assertFalse(WorkspaceMotion.pageAllowed(-301, true));
-        assertFalse(WorkspaceMotion.pageAllowed(-201, true));
-        assertFalse(WorkspaceMotion.pageAllowed(0, false));
-        assertTrue(WorkspaceMotion.pageAllowed(0, true));
-        assertTrue(WorkspaceMotion.pageAllowed(3, false));
+        assertFalse(WorkspaceMotion.pageAllowed(-301, 0, true));
+        assertFalse(WorkspaceMotion.pageAllowed(-201, 1000, true));
+        assertFalse(WorkspaceMotion.pageAllowed(-1, 1000, true));
+        assertFalse(WorkspaceMotion.pageAllowed(0, 0, false));
+        assertTrue(WorkspaceMotion.pageAllowed(0, 0, true));
+        assertTrue(WorkspaceMotion.pageAllowed(3, 0, false));
+        assertTrue(WorkspaceMotion.pageAllowed(0, 1000, false));
+        assertTrue(WorkspaceMotion.pageAllowed(1000, 0, false));
+        assertFalse(WorkspaceMotion.pageAllowed(1000, 1000, false));
+        assertTrue(WorkspaceMotion.pageAllowed(1000, 1000, true));
     }
 
     @Test public void sourceCenteredProgressHandlesBothPhysicalDirectionsAndSizedPages() {

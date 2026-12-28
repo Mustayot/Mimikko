@@ -3799,7 +3799,7 @@ index b6876f6..7000ddd 100644
 -        return true;
 +        return context.getSystemService(WallpaperManager.class).isSetWallpaperAllowed();
 diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher3/Workspace.java
-index 37ee6d751b..16d898cfd0 100644
+index 37ee6d751b..a18474dd80 100644
 --- a/src/com/android/launcher3/Workspace.java
 +++ b/src/com/android/launcher3/Workspace.java
 @@ -16,0 +17 @@
@@ -4915,7 +4915,11 @@ index 37ee6d751b..16d898cfd0 100644
 +                        || layout.isRegionVacant(cell[0], cell[1], spanX, spanY));
 +    }
 +
-@@ -4151,0 +5028,6 @@ public class Workspace extends PagedView
+@@ -3802,2 +4678 @@ public class Workspace extends PagedView
+-        // Strip all the empty screens
+-        stripEmptyScreens();
++        // Package reconciliation changes matched items, not the user's desktop pages.
+@@ -4151,0 +5027,6 @@ public class Workspace extends PagedView
 +        @Override
 +        public void onAnimationCancel(Animator animation) {
 +            // A canceled return must not mount just before another surface takes over.

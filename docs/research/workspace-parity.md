@@ -163,6 +163,22 @@ post-layout bind/announcement, and retired, unavailable-target and
 owner-loss cases. Android TalkBack dispatch, device persistence and
 paired official 2.7.6 remain **NOT_RUN**.
 
+### Keep the current workspace when a package changes (P3.package)
+
+The archived [Launcher callback](../../archived/decoded/smali/com/android/launcher3/Launcher.smali)
+`a(Lcom/android/launcher3/util/k;)V` waits for resume, forwards the package/component matcher to
+[Workspace](../../archived/decoded/smali/com/android/launcher3/Workspace.smali)
+`b(Lcom/android/launcher3/util/k;)V`, then notifies the drag controller. Workspace removes
+matching views and folder children; it does not prune unrelated empty desktops. The maintained
+package callback now follows that boundary while retaining the existing widget binding check.
+Explicit desktop removal, drag completion and cold-loader pruning remain separate.
+
+The [native callback probe](../../tests/analysis/run-workspace-package-removal-probe.py)
+runs against a strictly materialized Launcher3 source root. Its covered/resumed, nonmatching
+profile and folder-child controls use synthetic view, matcher and service peers; they do not
+represent an installed package broadcast or a real database. Installed Android, cold reopen
+and paired official 2.7.6 observations are **NOT_RUN**.
+
 ### Closed folder preview (P3.folder)
 
 [Verified, L3 static] [FolderIcon.init](../../reference/source/com/android/launcher3/folder/FolderIcon.java#L143-L150) directly creates [the grid rule](../../archived/decoded/smali/com/android/launcher3/folder/e.smali), not the upstream clipped four-icon rule. [The preview verifier](../../reference/source/com/android/launcher3/folder/c.java) admits the first nine bound ranks of each page. The rule uses fixed physical row-major 3×3 positions independent of item count; the Smali stores the RTL flag but does not use it to reverse columns. The profile and resource join supply [a full icon-size preview](../../reference/source/com/android/launcher3/k.java#L235-L238), `i0` 5 dp inset, `hz` 1 dp item gap, and [the default rounded background](../../reference/source/com/android/launcher3/folder/f.java#L66-L70) with `hy` 13 dp corner. Index 9 is an off-preview drop landing point, not a tenth tile. The intercepted enter and exit indices both resolve to 0. Pinned Launcher3 previously used a maximum of four with a quadrant filter for larger folders.

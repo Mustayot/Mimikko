@@ -1,8 +1,5 @@
 package org.mimikko.launcher.assistant;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.ValueAnimator;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -24,8 +21,7 @@ import java.util.function.BooleanSupplier;
 /** Date/welcome heading only; owns no card, gesture, account, or navigation state. */
 final class ServiceHeading implements View.OnAttachStateChangeListener {
     private final View heading;
-    private final View datePanel;
-    private final View welcomePanel;
+    private final ServiceHeadingPager pager;
     private final TextView greeting;
     private final Visit services;
     private long visit;
@@ -43,15 +39,13 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
     private boolean loaded;
     private ServiceGreetingSource source;
     private int renderedBucket = -1;
-    private ValueAnimator motion;
-    private View bottomHinge;
 
     ServiceHeading(View heading, Visit services) {
         this.heading = heading;
         this.services = services;
-        datePanel = heading.findViewById(R.id.service_date_panel);
-        welcomePanel = heading.findViewById(R.id.service_welcome_panel);
-        greeting = heading.findViewById(R.id.service_greeting);
+        pager = (ServiceHeadingPager) heading;
+        greeting = pager.welcomePanel().findViewById(R.id.service_greeting);
+        pager.bind(() -> ready() && cycle.active(), this::manualPage, this::tap);
         heading.addOnAttachStateChangeListener(this);
         heading.setOnClickListener(v -> tap());
         if (heading.isAttachedToWindow()) onViewAttachedToWindow(heading);
@@ -93,15 +87,7 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
 
     private boolean drawFrame() {
         inspectVisibility();
-        // AnimationViewpager.anP and the accordion use the panel's current
-        // laid-out height, including when the geometry changes between steps.
-        if (bottomHinge != null) updateBottomHinge(bottomHinge);
         return true;
-    }
-
-    private void updateBottomHinge(View panel) {
-        int height = panel.getHeight();
-        panel.setPivotY(height > 0 ? height : heading.getHeight());
     }
 
     private void inspectVisibility() {
@@ -127,6 +113,13 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
         resampleHour();
         cycle.tap(SystemClock.uptimeMillis());
         render(true);
+    }
+
+    private void manualPage(boolean welcome) {
+        if (!ready() || !cycle.active()) return;
+        resampleHour();
+        cycle.manualPage(welcome, SystemClock.uptimeMillis());
+        if (cycle.welcoming()) refreshGreeting();
     }
 
     private void onClock() {
@@ -187,7 +180,7 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
         heading.removeCallbacks(returnToDate);
         if (cycle.welcoming()) {
             refreshGreeting();
-            heading.postDelayed(returnToDate, cycle.remaining(SystemClock.uptimeMillis()));
+            if (cycle.timed()) heading.postDelayed(returnToDate, cycle.remaining(SystemClock.uptimeMillis()));
         }
         showPanels(cycle.welcoming(), animate);
     }
@@ -200,7 +193,7 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
         long now = SystemClock.uptimeMillis();
         if (cycle.expire(now)) {
             render(true);
-        } else if (cycle.welcoming()) {
+        } else if (cycle.timed()) {
             heading.removeCallbacks(returnToDate);
             heading.postDelayed(returnToDate, cycle.remaining(now));
         }
@@ -230,58 +223,7 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
     }
 
     private void showPanels(boolean welcome, boolean animate) {
-        boolean interrupted = motion != null;
-        if (interrupted) {
-            ValueAnimator previous = motion;
-            motion = null;
-            bottomHinge = null;
-            previous.cancel();
-        }
-        View incoming = welcome ? welcomePanel : datePanel;
-        View outgoing = welcome ? datePanel : welcomePanel;
-        if (!animate || interrupted || outgoing.getVisibility() != View.VISIBLE
-                || !heading.isLaidOut() || !ValueAnimator.areAnimatorsEnabled()) {
-            settle(incoming, outgoing);
-            return;
-        }
-        // L3 ban: negative page hinges on its top edge; positive page on the
-        // bottom. Neither panel takes a new native swipe away from Workspace.
-        View negative = welcome ? outgoing : incoming;
-        View positive = welcome ? incoming : outgoing;
-        negative.setPivotY(0);
-        updateBottomHinge(positive);
-        outgoing.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        incoming.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-        incoming.setVisibility(View.VISIBLE);
-        incoming.setScaleY(0f);
-        ValueAnimator next = ValueAnimator.ofFloat(0f, 1f);
-        motion = next;
-        bottomHinge = positive;
-        next.setDuration(heading.getResources().getInteger(android.R.integer.config_shortAnimTime));
-        next.addUpdateListener(animation -> {
-            if (motion != next) return;
-            float progress = (float) animation.getAnimatedValue();
-            outgoing.setScaleY(1f - progress);
-            incoming.setScaleY(progress);
-        });
-        next.addListener(new AnimatorListenerAdapter() {
-            @Override public void onAnimationEnd(Animator animation) {
-                if (motion != next) return;
-                motion = null;
-                bottomHinge = null;
-                settle(incoming, outgoing);
-            }
-        });
-        next.start();
-    }
-
-    private static void settle(View incoming, View outgoing) {
-        incoming.setScaleY(1f);
-        outgoing.setScaleY(1f);
-        incoming.setVisibility(View.VISIBLE);
-        outgoing.setVisibility(View.GONE);
-        incoming.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-        outgoing.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        pager.showFace(welcome, animate);
     }
 
     @Override public void onViewAttachedToWindow(View view) {

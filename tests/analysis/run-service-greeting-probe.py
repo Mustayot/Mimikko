@@ -31,8 +31,9 @@ def run():
     assert head.attrib[android + "id"] == "@+id/service_heading" and head.attrib[android + "layout_height"] == "77dp"
     assert head[0].attrib[android + "id"] == "@+id/service_date_panel"
     assert head[1].attrib[android + "id"] == "@+id/service_welcome_panel"
-    assert head[1].attrib[android + "visibility"] == "gone" and all(
-        child.attrib.get(android + "visibility", "visible") == "visible" for child in head[1])
+    assert head.tag == "org.mimikko.launcher.assistant.ServiceHeadingPager"
+    assert head.attrib[android + "saveEnabled"] == "false"
+    assert all(face.attrib.get(android + "visibility", "visible") == "visible" for face in head)
     assert [v.tag for v in head[0]] == ["TextClock", "TextClock"]
     assert all(item.attrib[android + "id"] in ("@+id/service_date", "@+id/service_day") for item in head[0])
     assert all("@+id/service_" + id in {v.attrib.get(android + "id") for v in layout[1].iter()}
@@ -50,12 +51,12 @@ def run():
         "private void onClock()", "private void expire()", "private void leave()",
         "private void render(boolean animate)", "private void refreshGreeting()", "private void resampleHour()",
         "private void showPanels(boolean welcome, boolean animate)",
-        "private static void settle(View incoming, View outgoing)",
+        "private void manualPage(boolean welcome)",
         "@Override public void onViewAttachedToWindow(View view)",
         "@Override public void onViewDetachedFromWindow(View view)",
     ]
     methods.extend(method for method in ("private void retirePresentation()", "private boolean drawFrame()",
-                                  "private void updateBottomHinge(View panel)", "private boolean ownsWindow()",
+                                  "private boolean ownsWindow()",
                                   "private void retireInvisible()")
                    if "    " + method + " {" in actual)
     methods.append("private void refreshVisit()")
@@ -68,13 +69,16 @@ def run():
     frame = next(line for line in actual.splitlines()
                  if "ViewTreeObserver.OnPreDrawListener frame =" in line)
     visit = extract(actual, "static final class Visit implements View.OnAttachStateChangeListener")
+    pager = (ASSISTANT / "ServiceHeadingPager.java").read_text()
+    pager = pager[pager.index("public final class ServiceHeadingPager"):].replace(
+        "public final class ServiceHeadingPager", "static final class ServiceHeadingPager", 1)
     with tempfile.TemporaryDirectory(prefix="mimikko-p9-heading-") as tmp:
         folder = Path(tmp)
         state = folder / "ServiceGreetingProbe.java"
         owner = folder / "ServiceGreetingOwnerProbe.java"
         state.write_text((here / "ServiceGreetingProbe.java.in").read_text())
         owner.write_text((here / "ServiceGreetingOwnerProbe.java.in").read_text().replace(
-            "$METHODS", content).replace("$FRAME", frame).replace("$VISIT", visit))
+            "$METHODS", content).replace("$FRAME", frame).replace("$VISIT", visit).replace("$PAGER", pager))
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp,
                         str(ASSISTANT / "WelcomeTime.java"), str(ASSISTANT / "ServiceGreetingPolicy.java"),
                         str(state), str(owner)], check=True)

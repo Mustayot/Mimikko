@@ -21,6 +21,7 @@ final class ClassicHomePlayback {
         View view();
         ClassicPack pack();
         default Runnable foregroundPositionReset() { return null; }
+        default BooleanSupplier retireForPassiveBackdrop() { return null; }
         void holdPresentation();
         void acceptPresentation(BooleanSupplier presented);
         void setWorkspaceWindowListener(Consumer<BooleanSupplier> listener);
@@ -122,6 +123,10 @@ final class ClassicHomePlayback {
 
     Runnable foregroundPositionReset() {
         return isForegroundPage() ? surface.foregroundPositionReset() : null;
+    }
+
+    BooleanSupplier retireForPassiveBackdrop() {
+        return isForegroundPage() ? surface.retireForPassiveBackdrop() : null;
     }
 
     void holdPresentation() { surface.holdPresentation(); }

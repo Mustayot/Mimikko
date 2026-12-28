@@ -324,6 +324,35 @@ Priority 2: P9 and M147, #13. [verified] The L3 service page binds a vertical re
 
 [unverified] L1 defaults and visual fidelity remain open. See [runtime probes and missing content](../../app/README.md#widget-and-card-runtime-record). The separate development controls are not P9 providers.
 
+### Swipe between the date and greeting on the Services card (P9.0-0)
+
+[Verified, L3 static] [AnimationViewpager](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/AnimationViewpager.java)
+is a native support ViewPager with date and greeting faces and uses the
+[accordion transformer](../../archived/decoded/smali_classes3/def/ban.smali)
+and its [offset/opacity base](../../archived/decoded/smali_classes3/def/bao.smali).
+[UserCardPresenter](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.java#L76-L110)
+schedules the five-second return for its explicit tap or presentation,
+not for a native selection callback.
+
+[Provisional] Swipe across the live Services heading itself to browse the
+two faces. The same XML faces now mount on the native ViewPager; both drag
+and programmatic turns use the original position-relative translation,
+hinges and scale. The enclosing Home keeps its existing page gestures.
+A heading-only input reserves enough of the stream to classify it, then
+returns vertical, outward, multiple-pointer or retired gestures to the
+existing parent. A native face change does not start another timer.
+Tap, timed return, original greeting source, date clocks, adjacent user
+actions and Services ownership stay in place.
+
+[Verified, host] The [heading probes](../../tests/ci/test_service_heading.py)
+fail the exact predecessor layout at `25c511f0` (FrameLayout, no pager);
+they exercise the candidate's actual adapter and callbacks against synthetic
+ViewPager and window contracts, exact donor fold math, eligible swipe
+handoff, vertical and outward release, existing return deadlines, reattach
+and owner retirement. Installed pager/RecyclerView/Workspace arbitration,
+TalkBack, matching motion and paired official 2.7.6 remain **NOT_RUN**.
+Classic replay does not enter the Services heading.
+
 ### Reveal the daily card and open its local reader (P9.1-0 → M242/M249)
 
 [Verified, L3 static] The [type 1 provider](../../reference/source/com/mimikko/mimikkoui/information_feature/function/dailyshare/DailyShareCardProvider.java)

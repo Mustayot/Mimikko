@@ -751,6 +751,7 @@ public final class Probe {
         final SurfaceTexture surface = new SurfaceTexture();
         SurfaceTexture texture = surface;
         int width = 100, height = 160;
+        private long viewportVersion;
         float modelRoll;
 
         void stop() {

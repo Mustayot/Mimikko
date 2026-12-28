@@ -367,13 +367,28 @@ parent gains focus retains only that pending destination. Back leaves
 M126 for the same M123; one already dismissed M126 is not restored even
 if its dismiss callback is still queued. Explicit exits and cold starts
 do not restore a child. Existing preference storage is unchanged and
-fresh controls read it without writing. The same-surface M123 scroll
-bookmark still applies; the M126 viewport offset itself is not retained.
+fresh controls read it without writing.
+
+The donor [M126 layout](../../archived/decoded/res/layout/bk.xml) hosts a
+[RecyclerView created with its preferences fragment](../../archived/decoded/smali_classes3/def/bis.smali#L670).
+An ordinary cover does not recreate that list. The maintained same M128
+surface now preserves the current M126 scroll offset along with its
+destination. After either parent or the replacement M126 has not yet drawn,
+another cover preserves the still-pending offset instead of reading zero.
+Only the current attached child applies it on its first laid-out draw,
+clamped to its own range. Back discards M126's offset while keeping M123;
+another surface, configuration replacement, fresh entry and cold launch
+do not inherit it. The independent M122 and M123 reading positions are unchanged.
 
 The [route controls](../../tests/ci/test_my_assistant_entry.py) execute
 the actual reminder binding and account-free cover/reopen journey. The
 [Activity probe](../../tests/ci/test_floating_assistant_entry.py) carries
 the exact queued M126 destination through the existing same-task handoff.
+The production-route host test reproduced a lost 420-pixel position, then
+kept it through delayed profile/Settings and an undrawn reminder child,
+applied the new 310-pixel bound once, and preserved a committed category
+without an additional write. Stale draws, other surfaces, configuration
+replacement and Back followed by explicit entry do not replay the offset.
 Installed Android focus, gestures, private preference persistence,
 original sound and paired official 2.7.6 are **NOT_RUN**.
 

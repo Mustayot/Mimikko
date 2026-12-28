@@ -43,6 +43,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private AlertDialog roleChooserOnFocus;
     private int pendingRosterScroll;
     private boolean remindersPending;
+    private int pendingReminderScroll;
     private Runnable removeReminderObserver;
     private ScrollView settingsViewport;
     private int pendingSettingsScroll;
@@ -72,15 +73,14 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         servicePage.addOnAttachStateChangeListener(this);
     }
 
-    void open() { open(ReturnPage.PROFILE, 0); }
+    void open() { open(ReturnPage.PROFILE, 0, 0, 0); }
 
-    void open(ReturnPage destination, int settingsScroll) { open(destination, settingsScroll, 0); }
-
-    void open(ReturnPage destination, int settingsScroll, int profileOffset) {
-        open(destination, settingsScroll, profileOffset, -1);
+    void open(ReturnPage destination, int settingsScroll, int profileOffset, int reminderOffset) {
+        open(destination, settingsScroll, profileOffset, reminderOffset, -1);
     }
 
-    private void open(ReturnPage destination, int settingsScroll, int profileOffset, int rosterOffset) {
+    private void open(ReturnPage destination, int settingsScroll, int profileOffset, int reminderOffset,
+            int rosterOffset) {
         if (disposed || menu != null || !servicePage.isAttachedToWindow()) return;
         profileReturn = null;
         View content = LayoutInflater.from(context).inflate(R.layout.my_assistant, null);
@@ -91,6 +91,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         roleChooserOnFocus = rosterOffset >= 0 ? prompt : null;
         pendingRosterScroll = Math.max(0, rosterOffset);
         remindersPending = destination == ReturnPage.REMINDERS;
+        pendingReminderScroll = remindersPending ? reminderOffset : 0;
         pendingSettingsScroll = destination.includesSettings() ? settingsScroll : 0;
         content.findViewById(R.id.my_assistant_screen_back).setOnClickListener(v -> {
             if (interactiveParent(prompt) && v.isAttachedToWindow() && v.hasWindowFocus()) close();
@@ -196,6 +197,12 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         if (foregroundReset == null) return 0; // This bookmark belongs to M128 only.
         if (pendingSettingsScroll > 0) return pendingSettingsScroll;
         return settingsViewport == null ? 0 : settingsViewport.getScrollY();
+    }
+
+    int reminderScrollForReturn() {
+        if (foregroundReset == null) return 0;
+        if (remindersPending) return pendingReminderScroll;
+        return randomNoticeControls == null ? 0 : randomNoticeControls.scrollForReturn();
     }
 
     private void openBookmarkedSettings(AlertDialog parent, View content) {
@@ -372,7 +379,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
                 // Only M128's reset capability was retired with the replaced view.
                 if (foregroundReset != null) foregroundReset = reset == null ? () -> false : reset;
                 try {
-                    open(ReturnPage.PROFILE, 0, profileOffset, scroll);
+                    open(ReturnPage.PROFILE, 0, profileOffset, 0, scroll);
                 } catch (RuntimeException unavailable) {
                     close(); // The commitment is unaffected if the dialog cannot be recreated.
                 }
@@ -442,8 +449,10 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         if (!remindersPending || !isCurrent(parent, child)) return;
         Runnable restore = () -> {
             if (!remindersPending || !isCurrent(parent, child) || !content.isAttachedToWindow()
-                    || !content.hasWindowFocus() || !randomNoticeControls.reopenForReturn()) return;
+                    || !content.hasWindowFocus()
+                    || !randomNoticeControls.reopenForReturn(pendingReminderScroll)) return;
             remindersPending = false;
+            pendingReminderScroll = 0;
             clearReminderObserver();
         };
         ViewTreeObserver tree = content.getViewTreeObserver();
@@ -531,6 +540,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private void clearSettings() {
         settings = null;
         remindersPending = false;
+        pendingReminderScroll = 0;
         clearReminderObserver();
         clearSettingsScrollObserver();
         settingsViewport = null;

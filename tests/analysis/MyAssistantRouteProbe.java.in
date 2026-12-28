@@ -1355,6 +1355,9 @@ public final class MyAssistantRouteProbe {
         oldDaily.performClick();
         int writes = context.prefs.writes;
         check(writes == 1 && !oldDaily.isChecked(), "committed reminder change did not reach preferences");
+        ScrollView originalViewport = remindersBody(originalReminders);
+        originalViewport.maxScroll = 570;
+        originalViewport.scrollTo(0, 420);
         originalReminders.deferDismiss = true;
 
         MyAssistantWorkspaceEntry.ReturnPage bookmark = first.pauseForReturn();
@@ -1387,6 +1390,38 @@ public final class MyAssistantRouteProbe {
         check(AlertDialog.latest == waitingSettings && !waitingSettings.isShowing(),
                 "retired Settings focus reopened M126");
 
+        // The same visit restores reading position, even after both delayed parents
+        // and a new M126 that is covered before its viewport has laid out.
+        check(first.reopenForeground(surface, null, null, bookmark), "third M126 return refused");
+        AlertDialog interimReminder = AlertDialog.latest;
+        ScrollView undrawnViewport = remindersBody(interimReminder);
+        check(undrawnViewport.getViewTreeObserver().pendingDraws() == 1 && undrawnViewport.calls == 0,
+                "same M126 visit discarded Y=420 before its replacement viewport could lay out");
+        ViewTreeObserver.OnPreDrawListener staleScroll = undrawnViewport.getViewTreeObserver().queuedDraw();
+        undrawnViewport.moveTreeObserverToWindow();
+        check(first.pauseForReturn() == bookmark && undrawnViewport.getViewTreeObserver().pendingDraws() == 0,
+                "cover before M126 pre-draw retired neither the old owner nor its observer");
+        check(first.reopenForeground(surface, null, null, bookmark), "undrawn M126 could not reopen");
+        AlertDialog sameVisit = AlertDialog.latest;
+        ScrollView observed = remindersBody(sameVisit);
+        observed.maxScroll = 310;
+        observed.getViewTreeObserver().draw();
+        staleScroll.onPreDraw();
+        check(observed.getScrollY() == 310 && observed.calls == 1 && undrawnViewport.calls == 0,
+                "retained M126 did not clamp Y=420 once on the current layout");
+        observed.getViewTreeObserver().draw();
+        check(observed.calls == 1 && context.prefs.writes == writes
+                && !sameVisit.content.<CompoundButton>findViewById(R.id.random_notice_daily).isChecked(),
+                "restore replayed a preference or repeated the viewport move");
+
+        check(first.pauseForReturn() == bookmark, "same visit before different source lost M126");
+        View foreignSurface = new View();
+        check(first.reopenForeground(foreignSurface, null, null, bookmark), "other M128 could not open M126");
+        ScrollView foreign = remindersBody(AlertDialog.latest);
+        check(foreign.getScrollY() == 0 && foreign.getViewTreeObserver().pendingDraws() == 0,
+                "different M128 surface borrowed M126's scroll");
+        first.dispose();
+
         // Same-task configuration return hands only the enum to a fresh workspace owner.
         MyAssistantWorkspaceEntry recreated = new MyAssistantWorkspaceEntry(context);
         View currentSurface = new View();
@@ -1406,12 +1441,17 @@ public final class MyAssistantRouteProbe {
         check(liveReminders != liveSettings && liveReminders != originalReminders
                 && liveReminders.isShowing() && daily != null && !daily.isChecked()
                 && context.prefs.writes == writes, "restored M126 reused an owner, lost saved toggles or wrote");
+        check(remindersBody(liveReminders).getScrollY() == 0
+                && remindersBody(liveReminders).getViewTreeObserver().pendingDraws() == 0,
+                "a recreated Activity restored an old M126 viewport");
         liveSettings.content.getViewTreeObserver().focus(true);
         originalReminders.deliverDismiss();
         oldDaily.performClick();
         check(AlertDialog.latest == liveReminders && liveReminders.isShowing() && context.prefs.writes == writes,
                 "duplicate focus or a retired M126 callback affected the new child");
 
+        remindersBody(liveReminders).maxScroll = 400;
+        remindersBody(liveReminders).scrollTo(0, 208);
         liveReminders.deferDismiss = true;
         liveReminders.content.<View>findViewById(R.id.my_assistant_screen_back).performClick();
         check(!liveReminders.isShowing() && liveSettings.isShowing() && liveProfile.isShowing(),
@@ -1421,7 +1461,21 @@ public final class MyAssistantRouteProbe {
         liveReminders.deliverDismiss();
         check(context.prefs.writes == writes && context.prefs.observers() == 0,
                 "Back and cover kept an observer or wrote a preference");
+        check(recreated.reopenForeground(currentSurface, null, null, MyAssistantWorkspaceEntry.ReturnPage.SETTINGS),
+                "Back and cover could not restore M123");
+        AlertDialog reenteredSettings = AlertDialog.latest;
+        reenteredSettings.content.<View>findViewById(R.id.my_assistant_random_notice).performClick();
+        ScrollView explicitViewport = remindersBody(AlertDialog.latest);
+        check(explicitViewport.getScrollY() == 0 && explicitViewport.getViewTreeObserver().pendingDraws() == 0,
+                "fresh M126 visit borrowed Y=208 from an explicitly closed reminder list");
+        recreated.dispose();
+        check(context.prefs.writes == writes && context.prefs.observers() == 0,
+                "fresh M126 navigation leaked observers or changed reminder choices");
         System.out.println("Assistant M128 nested M126 return: " + (checks - before) + " assertions passed");
+    }
+
+    private static ScrollView remindersBody(AlertDialog dialog) {
+        return dialog.content.findViewById(R.id.my_assistant_reminder_body);
     }
 
     private static android.widget.ScrollView settingsBody(AlertDialog dialog) {

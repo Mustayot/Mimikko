@@ -118,7 +118,8 @@ DOUBLES = {
                         my_assistant_random_notice=51, random_notice_enabled=52,
                         random_notice_identity=53, random_notice_official=54,
                         random_notice_cute=55, random_notice_birthday=56, random_notice_daily=57,
-                        random_notice_unreadable=58, my_assistant_settings_body=80, my_assistant_screen_scroll=81;
+                        random_notice_unreadable=58, my_assistant_settings_body=80, my_assistant_screen_scroll=81,
+                        my_assistant_reminder_body=82;
             }
         }
     """,
@@ -374,6 +375,7 @@ DOUBLES = {
                     view.add(R.id.my_assistant_screen_back, new View());
                     view.add(R.id.assistant_page_title, new TextView());
                     view.add(R.id.random_notice_unreadable, new View());
+                    view.add(R.id.my_assistant_reminder_body, new android.widget.ScrollView());
                     for (int row : new int[] {R.id.random_notice_enabled, R.id.random_notice_identity,
                             R.id.random_notice_official, R.id.random_notice_cute,
                             R.id.random_notice_birthday, R.id.random_notice_daily}) {
@@ -589,6 +591,7 @@ class MyAssistantEntryTest(unittest.TestCase):
         root = ElementTree.parse(path).getroot()
         android_id = "{http://schemas.android.com/apk/res/android}id"
         self.assertEqual(root.tag, "ScrollView")
+        self.assertEqual(root.get(android_id), "@+id/my_assistant_reminder_body")
         self.assertEqual([v.get(android_id) for v in root.iter("Switch")], ["@+id/random_notice_" + x
                          for x in ("enabled", "identity", "official", "cute", "birthday", "daily")])
         labels = ElementTree.parse(resources / "values-zh-rCN/companion_random_notice.xml")

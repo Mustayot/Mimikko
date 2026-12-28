@@ -280,7 +280,8 @@ public final class DesktopTools extends Activity {
         }
 
         if (wallpaper) {
-            WallpaperBehaviorSettings.bind(this, body);
+            layoutChoices = new LayoutPreference.PanelVisit();
+            WallpaperBehaviorSettings.bind(this, body, layoutChoices);
             return;
         }
 

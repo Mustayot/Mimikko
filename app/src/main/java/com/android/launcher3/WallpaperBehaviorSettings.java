@@ -28,18 +28,18 @@ final class WallpaperBehaviorSettings {
         return enabled && platformSupportsHints && lightHint;
     }
 
-    static void bind(Context context, LinearLayout body) {
+    static void bind(Context context, LinearLayout body, LayoutPreference.PanelVisit visit) {
         addSwitch(context, body, R.id.desktop_wallpaper_scroll, R.string.desktop_wallpaper_scroll,
-                Options.WALLPAPER_SCROLL, true);
+                Options.WALLPAPER_SCROLL, true, visit);
         addSwitch(context, body, R.id.desktop_wallpaper_adapt, R.string.desktop_wallpaper_adapt,
-                Options.LIGHT_WALLPAPER, Build.VERSION.SDK_INT >= 31);
+                Options.LIGHT_WALLPAPER, Build.VERSION.SDK_INT >= 31, visit);
         TextView note = new TextView(context);
         note.setText(R.string.desktop_wallpaper_adapt_limit);
         body.addView(note, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private static void addSwitch(Context context, LinearLayout body,
-            int id, int label, int option, boolean supported) {
+            int id, int label, int option, boolean supported, LayoutPreference.PanelVisit visit) {
         Switch choice = new Switch(context);
         choice.setId(id);
         // These are private persisted switches; a restored View must not become a writer.
@@ -49,9 +49,18 @@ final class WallpaperBehaviorSettings {
         choice.setEnabled(supported);
         choice.setMinHeight(Math.round(48 * context.getResources().getDisplayMetrics().density));
         boolean[] binding = {false};
+        Runnable refresh = () -> {
+            binding[0] = true;
+            try {
+                choice.setChecked(read(context, option));
+            } finally {
+                binding[0] = false;
+            }
+        };
+        visit.onReturn(refresh);
         choice.setOnCheckedChangeListener((button, enabled) -> {
             if (binding[0]) return;
-            if (supported && button.isAttachedToWindow() && button.hasWindowFocus()
+            if (supported && visit.isResumed() && button.isAttachedToWindow() && button.hasWindowFocus()
                     && enabled != read(context, option)) {
                 try {
                     DesktopStore.setOptions(context, Options.EMPTY.with(option, enabled ? 1 : 0));
@@ -60,12 +69,7 @@ final class WallpaperBehaviorSettings {
                     // A private store failure cannot leave a speculative checked value.
                 }
             }
-            binding[0] = true;
-            try {
-                button.setChecked(read(context, option));
-            } finally {
-                binding[0] = false;
-            }
+            refresh.run();
         });
         body.addView(choice, new LinearLayout.LayoutParams(-1, -2));
     }

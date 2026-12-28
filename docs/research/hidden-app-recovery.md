@@ -37,6 +37,29 @@ exercise the actual gesture rules. Android touch dispatch, TalkBack and paired
 L1 screenshots, timings and gesture playback remain NOT_RUN. Compare them on an isolated
 installation with two synthetic profiles before claiming L1 fidelity.
 
+### One revealed action owns the first outside list press
+
+[Verified, L3 static] The [manager](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/apphider/AppHiderActivity.java#L80-L131)
+registers only the right-hand action, not swipe-to-delete. Its [native list](../../reference/source/com/yanzhenjie/recyclerview/swipe/SwipeMenuRecyclerView.java#L425-L465)
+intercepts a new DOWN outside the open row and dismisses that row before the
+new item can receive the press. It also closes the action once [the list
+actually owns a vertical MOVE](../../reference/source/com/yanzhenjie/recyclerview/swipe/SwipeMenuRecyclerView.java#L501-L511).
+
+[Provisional] The maintained M76 viewport adopts that first-stream routing.
+An off-row press closes the revealed row and cannot immediately launch or
+swipe another item. The next press is normal. The scrolled row bounds still
+leave its own content and explicit Restore action to the row. A true list
+scroll closes the action without swallowing the scroll. A replaced viewport
+cannot close its successor's row. Gate, toolbar, Add, Back, swipe threshold,
+launch checks and all stored state are unchanged.
+
+[Verified, host] The [window and list probe](../../tests/ci/test_hidden_manager_window.py)
+mounts the production viewport with synthetic bounds and drives its native
+interception/touch entry. The predecessor failed on the first off-row DOWN.
+Candidate controls cover a different row, blank space, scroll offsets,
+end/cancel, same-row input, subsequent input and a retired viewport. Installed
+Android touch, real list physics and paired official 2.7.6 remain **NOT_RUN**.
+
 ## Original M84 foreground and M76 entry mark
 
 [verified, L3 static] `ba$m` and the resource table connect M84 to

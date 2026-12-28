@@ -47,6 +47,7 @@ final class HiddenManagerWindowProbe {
             require(ui.panel.children.get(0) == ui.toolbar && remaining == display[1] - display[2],
                     "fixed toolbar reserves height from the long list even on a short display");
         }
+        swipeOwner(ui, viewport);
         ui.currentRow = new HiddenAppSwipeRow();
         ui.picker = new HiddenAppPicker();
         HiddenAppPicker draft = ui.picker;
@@ -63,6 +64,10 @@ final class HiddenManagerWindowProbe {
         ui.show();
         Dialog fresh = ui.dialog;
         ui.presentManager();
+        HiddenAppSwipeRow successor = row(ui, 170);
+        ui.currentRow = successor;
+        require(!viewport.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 30, 7))
+                && !successor.closed, "retired viewport cannot close the current manager row");
         ui.picker = new HiddenAppPicker();
         first.onBackPressed();
         require(ui.dialog == fresh && ui.picker != null && ui.cancels == 1 && fresh.isShowing(),
@@ -73,7 +78,56 @@ final class HiddenManagerWindowProbe {
         ui.dismiss();
         require(!fresh.isShowing() && freshSession.closed && ui.session == null && ui.body == null
                 && ui.panel == null && ui.scroll == null, "native Home disposal revokes the whole visit");
-        System.out.println("M84/M76 native mount, owned toolbar, weighted viewport and Back controls passed");
+        System.out.println("M84/M76 native mount, owned toolbar, weighted viewport, swipe ownership and Back controls passed");
+    }
+
+    private static void swipeOwner(HiddenOwner ui, ScrollView viewport) {
+        ui.body.locate(6, 4, 250, 440);
+        viewport.scrollTo(0, 100);
+        HiddenAppSwipeRow open = row(ui, 174);
+        HiddenAppSwipeRow other = row(ui, 234);
+        ui.currentRow = open;
+        // These are row-local bounds translated into a genuinely scrolled list.
+        require(!viewport.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 215, 95))
+                && !open.closed, "same open row retains its own content and Restore buttons");
+        viewport.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 215, 95));
+        require(viewport.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 215, 157))
+                && open.closed && !other.closed && ui.currentRow == null,
+                "another row's DOWN must dismiss the open action before the new row sees the gesture");
+        int previous = viewport.nativeTouches;
+        require(viewport.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 215, 157))
+                && viewport.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 150, 157))
+                && viewport.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 130, 157))
+                && viewport.nativeTouches == previous,
+                "the consumed stream cannot retarget, accidentally scroll, or launch another row");
+        require(!viewport.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 215, 157)),
+                "a later independent press reaches the next row normally");
+        ui.currentRow = other;
+        require(viewport.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 75, 210))
+                && other.closed && ui.currentRow == null, "blank list space dismisses the open row");
+        require(viewport.onTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL, 75, 210)),
+                "cancellation retires the consumed owner");
+        HiddenAppSwipeRow verticallyClosed = row(ui, 300);
+        ui.currentRow = verticallyClosed;
+        require(!viewport.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 85, 220))
+                && !verticallyClosed.closed, "a same-row press starts normally");
+        viewport.nativeIntercept = true;
+        require(viewport.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 85, 191)),
+                "native ScrollView still intercepts vertical motion");
+        previous = viewport.nativeTouches;
+        require(viewport.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 85, 185))
+                && verticallyClosed.closed && ui.currentRow == null
+                && viewport.nativeTouches == previous + 1,
+                "native vertical drag hides the action without suppressing native scroll");
+        viewport.nativeIntercept = false;
+        ui.currentRow = null;
+    }
+
+    private static HiddenAppSwipeRow row(HiddenOwner ui, int top) {
+        HiddenAppSwipeRow row = new HiddenAppSwipeRow();
+        row.locate(16, top, 220, 48);
+        ui.body.addView(row);
+        return row;
     }
 
     private static void require(boolean state, String message) {
@@ -81,7 +135,8 @@ final class HiddenManagerWindowProbe {
     }
 }
 final class HiddenOwner {
-    final Object home = new Object(), store = new Object();
+    final Context home = new Context();
+    final Object store = new Object();
     $WINDOW_FIELD
     LinearLayout panel, body;
     ScrollView scroll;
@@ -111,7 +166,7 @@ final class HiddenOwner {
     int dp(int value) { return value; }
     $METHODS
 }
-final class HiddenAppSwipeRow {
+final class HiddenAppSwipeRow extends View {
     boolean closed;
     boolean hasAction() { return !closed; }
     void close() { closed = true; }
@@ -129,6 +184,18 @@ class View {
     static final int OVER_SCROLL_NEVER = 2;
     ViewGroup.LayoutParams params;
     int left, top, right, bottom;
+    int x, y, width, height, scrollX, scrollY;
+    ViewGroup parent;
+    void locate(int x, int y, int width, int height) {
+        this.x=x; this.y=y; this.width=width; this.height=height;
+    }
+    int getLeft() { return x; }
+    int getTop() { return y; }
+    int getRight() { return x + width; }
+    int getBottom() { return y + height; }
+    int getScrollX() { return scrollX; }
+    int getScrollY() { return scrollY; }
+    ViewGroup getParent() { return parent; }
     java.util.function.BiFunction<View, WindowInsets, WindowInsets> insetListener;
     void setOnApplyWindowInsetsListener(java.util.function.BiFunction<View, WindowInsets, WindowInsets> callback) {
         insetListener=callback;
@@ -146,12 +213,12 @@ class ViewGroup extends View {
         LayoutParams(int w, int h, float weight) {width=w;height=h;this.weight=weight;}
     }
     final List<View> children = new ArrayList<>();
-    void removeAllViews() { children.clear(); }
-    void removeViewAt(int i) { children.remove(i); }
+    void removeAllViews() { for (View child : children) child.parent = null; children.clear(); }
+    void removeViewAt(int i) { children.remove(i).parent = null; }
     int getChildCount() { return children.size(); }
     void addView(View v) { addView(v, children.size(), new LayoutParams(-1,-2)); }
     void addView(View v, LayoutParams lp) { addView(v,children.size(),lp); }
-    void addView(View v, int at, LayoutParams lp) { v.params=lp;children.add(at,v); }
+    void addView(View v, int at, LayoutParams lp) { v.params=lp;v.parent=this;children.add(at,v); }
 }
 final class LinearLayout extends ViewGroup {
     static final int VERTICAL = 1;
@@ -167,13 +234,27 @@ final class LinearLayout extends ViewGroup {
         return scroll.params.weight == 1f ? height-header : height;
     }
 }
-final class ScrollView extends ViewGroup {
+final class Context {}
+class ScrollView extends ViewGroup {
     boolean fillViewport;
     int overscroll;
     ScrollView(Object owner) {}
     void setFillViewport(boolean fill) {fillViewport=fill;}
     void setOverScrollMode(int mode) {overscroll=mode;}
-    void scrollTo(int x,int y) {}
+    boolean nativeIntercept;
+    int nativeTouches;
+    void scrollTo(int x,int y) { scrollX=x; scrollY=y; }
+    public boolean onInterceptTouchEvent(MotionEvent event) { return nativeIntercept; }
+    public boolean onTouchEvent(MotionEvent event) { nativeTouches++; return true; }
+}
+final class MotionEvent {
+    static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3;
+    private final int action;
+    private final float x, y;
+    MotionEvent(int action, float x, float y) { this.action=action; this.x=x; this.y=y; }
+    int getActionMasked() { return action; }
+    float getX() { return x; }
+    float getY() { return y; }
 }
 class Dialog {
     final Window window = new Window();

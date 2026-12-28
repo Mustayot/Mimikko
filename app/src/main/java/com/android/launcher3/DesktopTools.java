@@ -7,6 +7,7 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -15,6 +16,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -63,6 +65,7 @@ public final class DesktopTools extends Activity {
     private BackupShelfView backupShelf;
     private LinearLayout backupList;
     private DesktopRestorePanel restorePanel;
+    private FrameLayout settingsViewport;
     private ScrollView settingsScroll;
     private int backupScroll;
     private boolean foreground;
@@ -126,8 +129,9 @@ public final class DesktopTools extends Activity {
             else finish();
         });
         body = findViewById(R.id.launcher_settings_content);
+        settingsViewport = findViewById(R.id.launcher_settings_viewport);
         settingsScroll = findViewById(R.id.launcher_settings_scroll_area);
-        themeSurface = new SettingsThemeSurface(this, settingsScroll,
+        themeSurface = new SettingsThemeSurface(this, settingsViewport,
                 (View) findViewById(R.id.launcher_settings_heading).getParent());
         render();
         if (saved != null && getIntent().getBooleanExtra(LOCAL_TOOLS, false)) {
@@ -227,7 +231,9 @@ public final class DesktopTools extends Activity {
 
     private void applyBackground() {
         boolean rose = (DesktopStore.flags(this) & CLASSIC) != 0;
-        body.setBackgroundColor(rose ? 0xffffedf1 : 0xfffff8ec);
+        int paper = rose ? 0xffffedf1 : 0xfffff8ec;
+        body.setBackgroundColor(paper);
+        if (restorePanel != null) restorePanel.content.setBackgroundColor(paper);
     }
 
     private void render() {
@@ -566,15 +572,17 @@ public final class DesktopTools extends Activity {
                 || isFinishing() || isDestroyed()) return;
         backupScroll = settingsScroll.getScrollY();
         backupShelf.pause();
-        backupList.setVisibility(View.GONE);
+        settingsScroll.setVisibility(View.GONE);
         DesktopRestorePanel panel = new DesktopRestorePanel(this, name, modifiedMillis,
                 this::reviewRestore, this::applyRestore, this::leaveRestore);
         restorePanel = panel;
-        body.addView(panel.content);
+        // Retain the shelf's base color without sharing its view-owned drawable.
+        if (body.getBackground() instanceof ColorDrawable) {
+            panel.content.setBackgroundColor(((ColorDrawable) body.getBackground()).getColor());
+        }
+        settingsViewport.addView(panel.content, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         restoreHeading(R.string.snapshot_restore_title);
-        settingsScroll.post(() -> {
-            if (ownsRestore(panel)) settingsScroll.scrollTo(0, 0);
-        });
         ForkJoinPool.commonPool().execute(() -> {
             DesktopSnapshot checked;
             try {
@@ -721,8 +729,8 @@ public final class DesktopTools extends Activity {
         DesktopRestorePanel panel = restorePanel;
         if (!ownsRestore(panel)) return;
         retireRestore();
-        body.removeView(panel.content);
-        backupList.setVisibility(View.VISIBLE);
+        settingsViewport.removeView(panel.content);
+        settingsScroll.setVisibility(View.VISIBLE);
         restoreHeading(R.string.launcher_settings_backups);
         if (foreground) backupShelf.resume();
         int oldScroll = backupScroll;

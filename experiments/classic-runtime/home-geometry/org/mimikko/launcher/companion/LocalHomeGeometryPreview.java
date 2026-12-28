@@ -160,7 +160,7 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
                 try {
                     w.scene.drawPose(placement, point != null,
                             point == null ? 0 : point.x, point == null ? 0 : point.y,
-                            () -> !w.retired && w.input.point() == point && w.placement == placement);
+                            () -> !w.retired && w.input.canPresent(point) && w.placement == placement);
                     ui.post(() -> {
                         if (!active(w)) return;
                         w.framePending = false;

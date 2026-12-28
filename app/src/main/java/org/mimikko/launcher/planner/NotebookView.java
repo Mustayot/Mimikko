@@ -382,26 +382,25 @@ final class NotebookView {
             folderRow(folder);
             count++;
         }
-        if (move != null) {
-            if (count == 0) list.empty(Kind.EMPTY, R.string.book_empty);
-            return;
-        }
-        List<Notebook.Entry> entries = planner.notebook(book.parent(), book.query(), visit);
-        if (entries.isEmpty() && count == 0) {
-            if (book.results()) list.empty(Kind.MISS, R.string.book_no_results);
-            else list.empty(Kind.EMPTY, R.string.book_empty);
-            return;
-        }
-        for (Notebook.Entry entry : entries) {
+        for (Notebook.Entry entry : planner.notebook(book.parent(), book.query(), visit)) {
             Reminder item = entry.item;
+            // The original move list retains files as context; only the selected file is hidden.
+            if (move != null && move.file != null && move.file.id == item.id) continue;
             String updated = entry.updated > 0 ? date.format(new Date(entry.updated)) : "";
             // A typed record's list title can still be the first line or checklist task.
             String label = entry.locked ? activity.getString(R.string.book_locked) : item.text;
             View row = list.add(Kind.FILE, label, entry.locked ? "" : updated);
-            bind(row, () -> access(row, item, null, () -> openEditor(item.kind, item, null)),
-                    () -> dialogs.fileOptions(item, entry.typed, () -> current(row),
-                            () -> startMove(null, item), () -> changeLock(row, item, null),
-                            entry.locked, planner.canOpenNotebookFolder(book.parent(), null)));
+            count++;
+            if (move == null) {
+                bind(row, () -> access(row, item, null, () -> openEditor(item.kind, item, null)),
+                        () -> dialogs.fileOptions(item, entry.typed, () -> current(row),
+                                () -> startMove(null, item), () -> changeLock(row, item, null),
+                                entry.locked, planner.canOpenNotebookFolder(book.parent(), null)));
+            }
+        }
+        if (count == 0) {
+            if (book.results()) list.empty(Kind.MISS, R.string.book_no_results);
+            else list.empty(Kind.EMPTY, R.string.book_empty);
         }
     }
 

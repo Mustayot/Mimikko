@@ -258,13 +258,11 @@ $NATIVE_CELL_LAYOUT
         static <A,B> Pair<A,B> create(A a,B b){return new Pair<>(a,b);}
     }
     static class AddWorkspaceItemsTask {
-        final ConfirmedShortcutPin pin;
+        final Provider<List<Pair<ItemInfo, Object>>> mAppsProvider;
         final ManualCell mManualCell;
-        AddWorkspaceItemsTask(ConfirmedShortcutPin pin, CompanionTopologyRuntime.Binding binding,long screen,int x,int y){
-            this.pin=pin; mManualCell=new ManualCell(binding,screen,x,y);
-        }
 $WORKER
     }
+$NATIVE_PROVIDER
     static class Model {
         final Launcher launch;
         final BgDataModel data=new BgDataModel();
@@ -283,7 +281,11 @@ $WORKER
             } else if (workerFault.equals("worker wrong binding")) {
                 data.companionTopology=new CompanionTopologyRuntime.Binding();
             }
-            if (!task.pin.isStillPinned(launch)
+            List<Pair<ItemInfo, Object>> pending = task.mAppsProvider.get();
+            check(pending.size() == 1 && pending.get(0).first() instanceof ConfirmedShortcutPin
+                    && pending.get(0).second() == null, "real constructor queues one confirmed pin");
+            ConfirmedShortcutPin exact = (ConfirmedShortcutPin) pending.get(0).first();
+            if (!exact.isStillPinned(launch)
                     || task.manualCellIfCurrent(new LauncherAppState(launch),data,new ArrayList<>(List.of(8L,24L)))==null) return;
             f.actions.add("place-cell");
             placed=task.mManualCell;

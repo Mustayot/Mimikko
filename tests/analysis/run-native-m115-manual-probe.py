@@ -153,6 +153,11 @@ def main(native):
     assert "if (item instanceof ConfirmedShortcutPin" in task and "!((ConfirmedShortcutPin) item).isStillPinned(context)" in task
     assert ": manualCellIfCurrent(app, dataModel, workspaceScreens);" in task
     worker_class = method(task, "private static final class ManualCell")
+    worker_ctor = method(task, "public AddWorkspaceItemsTask(ConfirmedShortcutPin pin, "
+                         "CompanionTopologyRuntime.Binding owner,\n"
+                         "            long screen, int x, int y)")
+    provider = (native / "util/Provider.java").read_text()
+    provider = "static " + provider[provider.index("public abstract class Provider<"):]
     guard = "        if (ClassicShortcutPinDrag.attach(launcher)) return true;"
     assert guard in method(pin, "public static boolean handleDragRequest(Launcher launcher, Intent intent)")
     manual = Path(__file__).with_name("ManualShortcutPinProbe.java.in").read_text()
@@ -165,7 +170,8 @@ def main(native):
         "$WORKSPACE": "\n".join(method(workspace, signature)
                                 for signature in ("private int[] manualShortcutCell(DragObject drag)",
                                                   "private void dropManualShortcut(DragObject drag)")),
-        "$WORKER": worker_class + "\n" + method(task,
+        "$NATIVE_PROVIDER": provider,
+        "$WORKER": worker_ctor + "\n" + worker_class + "\n" + method(task,
                      "private Pair<Long, int[]> manualCellIfCurrent(LauncherAppState app, BgDataModel dataModel,\n            ArrayList<Long> workspaceScreens)"),
         "$ROUTE": guard,
     }.items():

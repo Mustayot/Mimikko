@@ -7305,7 +7305,7 @@ index 06dc7ac..a3741f5 100644
 -        int saveCount = canvas.save(Canvas.MATRIX_SAVE_FLAG);
 +        int saveCount = canvas.save();
 diff --git a/src/com/android/launcher3/model/AddWorkspaceItemsTask.java b/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
-index 42926fa3ea..70c5d49939 100644
+index 42926fa3ea..9b34770f38 100644
 --- a/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
 +++ b/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
 @@ -15,0 +16 @@
@@ -7320,13 +7320,14 @@ index 42926fa3ea..70c5d49939 100644
 +
 @@ -50,0 +57 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +    private final ManualCell mManualCell;
-@@ -56,0 +64,20 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -56,0 +64,21 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +        mManualCell = null;
 +    }
 +
 +    public AddWorkspaceItemsTask(ConfirmedShortcutPin pin, CompanionTopologyRuntime.Binding owner,
 +            long screen, int x, int y) {
-+        mAppsProvider = () -> Collections.singletonList(Pair.<ItemInfo, Object>create(pin, null));
++        mAppsProvider = Provider.of(Collections.singletonList(
++                Pair.<ItemInfo, Object>create(pin, null)));
 +        mManualCell = new ManualCell(owner, screen, x, y);
 +    }
 +
@@ -7341,25 +7342,25 @@ index 42926fa3ea..70c5d49939 100644
 +            this.x = x;
 +            this.y = y;
 +        }
-@@ -74 +101,2 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -74 +102,2 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -        ArrayList<Long> workspaceScreens = LauncherModel.loadWorkspaceScreensDb(context);
 +        ArrayList<Long> durableScreens = LauncherModel.loadWorkspaceScreensDb(context);
 +        final boolean typed;
-@@ -75,0 +104,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -75,0 +105,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +            CompanionTopologyRuntime.Binding binding = dataModel.companionTopology;
 +            typed = binding != null;
 +            ArrayList<Long> workspaceScreens = CompanionTopologyRuntime.ordinaryPlacementOrder(binding, durableScreens);
 +            if (workspaceScreens == null) return;
-@@ -77,0 +110,2 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -77,0 +111,2 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +            java.util.HashSet<com.android.launcher3.util.ComponentKey> incoming =
 +                    new java.util.HashSet<>();
-@@ -88,0 +123,3 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -88,0 +124,3 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +                    if (item.getTargetComponent() == null || item.user == null
 +                            || !incoming.add(new com.android.launcher3.util.ComponentKey(
 +                                    item.getTargetComponent(), item.user))) continue;
-@@ -93,0 +131 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -93,0 +132 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +                        if (typed) continue;
-@@ -113,0 +152,7 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -113,0 +153,7 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +                // Icon preparation and earlier placements could outlive the confirmed pin.
 +                if (item instanceof ConfirmedShortcutPin
 +                        && !((ConfirmedShortcutPin) item).isStillPinned(context)) continue;
@@ -7367,7 +7368,7 @@ index 42926fa3ea..70c5d49939 100644
 +                // conversion must stay on hold until its folder/child writer is atomic too.
 +                if (typed && !Process.myUserHandle().equals(item.user)) continue;
 +                int previouslyAllocated = addedWorkspaceScreensFinal.size();
-@@ -115,2 +160,5 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -115,2 +161,5 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -                Pair<Long, int[]> coords = findSpaceForItem(app, dataModel, workspaceScreens,
 -                        addedWorkspaceScreensFinal, item.spanX, item.spanY);
 +                Pair<Long, int[]> coords = mManualCell == null
@@ -7375,7 +7376,7 @@ index 42926fa3ea..70c5d49939 100644
 +                                item.spanX, item.spanY)
 +                        : manualCellIfCurrent(app, dataModel, workspaceScreens);
 +                if (coords == null) continue;
-@@ -130,4 +178,15 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -130,4 +179,15 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -                // Add the shortcut to the db
 -                getModelWriter().addItemToDatabase(itemInfo,
 -                        LauncherSettings.Favorites.CONTAINER_DESKTOP, screenId,
@@ -7395,15 +7396,15 @@ index 42926fa3ea..70c5d49939 100644
 +                            LauncherSettings.Favorites.CONTAINER_DESKTOP, screenId,
 +                            cordinates[0], cordinates[1]);
 +                }
-@@ -139,0 +199,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -139,0 +200,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +        if (typed) {
 +            if (!addedItemsFinal.isEmpty()) app.getModel().forceReload();
 +            return; // Provider already committed ranks and favorites together.
 +        }
-@@ -141 +204 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -141 +205 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -        updateScreens(context, workspaceScreens);
 +        if (mManualCell == null) updateScreens(context, durableScreens, addedWorkspaceScreensFinal);
-@@ -171,2 +234,19 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -171,2 +235,19 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -    protected void updateScreens(Context context, ArrayList<Long> workspaceScreens) {
 -        LauncherModel.updateWorkspaceScreenOrder(context, workspaceScreens);
 +    private Pair<Long, int[]> manualCellIfCurrent(LauncherAppState app, BgDataModel dataModel,
@@ -7425,13 +7426,13 @@ index 42926fa3ea..70c5d49939 100644
 +    protected void updateScreens(Context context, ArrayList<Long> workspaceScreens,
 +            ArrayList<Long> addedScreens) {
 +        LauncherModel.updateWorkspaceScreenOrderWithNewScreens(context, workspaceScreens, addedScreens);
-@@ -266 +346 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -266 +347 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -            found = findNextAvailableIconSpaceInScreen(
 +            found = screenId > 0 && findNextAvailableIconSpaceInScreen(
-@@ -272 +352 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -272 +353 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -            for (int screen = 1; screen < screenCount; screen++) {
 +            for (int screen = 0; screen < screenCount; screen++) {
-@@ -274 +354 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -274 +355 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -                if (findNextAvailableIconSpaceInScreen(
 +                if (screenId > 0 && findNextAvailableIconSpaceInScreen(
 diff --git a/src/com/android/launcher3/model/GridSizeMigrationTask.java b/src/com/android/launcher3/model/GridSizeMigrationTask.java

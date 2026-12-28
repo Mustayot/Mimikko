@@ -337,6 +337,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         if (released) throw new IllegalStateException("Released surface");
         if (target != presentation) {
             contextRetried = false;
+            if (playback != null) playback.nativeViewResumed();
             motion.clear();
             gazeHistory = new ClassicGaze.Drawn();
             hairHistory = new Model.HairHistory();

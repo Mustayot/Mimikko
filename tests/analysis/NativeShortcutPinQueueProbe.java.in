@@ -423,7 +423,8 @@ class NativeShortcutPinQueueProbe {
         PackageManagerHelper(Context ctx) {}
         boolean hasPermissionForActivity(Intent intent, String pkg) { return true; }
     }
-    static class TextUtils { static boolean isEmpty(CharSequence s) { return s == null || s.length() == 0; } }
+    static class TextUtils {
+        static boolean equals(CharSequence a, CharSequence b){return java.util.Objects.equals(a,b);} static boolean isEmpty(CharSequence s) { return s == null || s.length() == 0; } }
     static class Preconditions { static void assertNonUiThread() {} }
     @interface Thunk {}
     @interface TargetApi { int value(); }

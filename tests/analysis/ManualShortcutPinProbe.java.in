@@ -1,0 +1,386 @@
+
+    static boolean nativeHomeDragEntry(Launcher launcher, Intent intent) {
+        if (!Intent.ACTION_MAIN.equals(intent.getAction())) return false;
+$ROUTE
+        return false;
+    }
+
+    static void exerciseManual() {
+        for (String cause : List.of("covered preview", "detached preview", "paused preview", "canceled preview")) {
+            Fixture f = new Fixture();
+            f.open();
+            switch (cause) {
+                case "covered preview" -> f.previewCell.focused = false;
+                case "detached preview" -> f.previewCell.attached = false;
+                case "paused preview" -> f.owner.onPause();
+                case "canceled preview" -> f.cancel.press();
+                default -> throw new AssertionError(cause);
+            }
+            check(!f.previewCell.hold() && f.clip == null && f.actions.isEmpty(), cause);
+        }
+        Fixture good = new Fixture();
+        good.open();
+        check(!good.previewCell.longPress() && good.clip == null, "no manual route without a native pointer");
+        check(good.previewCell.hold() && good.clip != null && good.launcher.layer.dragListener != null,
+                "exact native preview long-hold starts the system drag");
+        check(good.actions.isEmpty() && good.nav != null && good.nav.extras.isEmpty(),
+                "drag start only navigates to Home, no forwarded request, accept or placement");
+        good.owner.onPause();
+        good.add.press();
+        check(good.closed && good.actions.isEmpty(), "retired automatic Add cannot compete with drag");
+        check(good.launcher.layer.event(DragEvent.ACTION_DRAG_STARTED, good.clip), "matching system delivery");
+        check(good.actions.isEmpty(), "the drag entering Home is not acceptance");
+        check(good.launcher.layer.event(DragEvent.ACTION_DROP, good.clip), "valid system drop");
+        check(good.actions.equals(List.of("accept", "resolve-pin", "queue-cell", "resolve-pin", "place-cell"))
+                && good.launcher.workspace.exits == 1 && good.launcher.model.placed != null
+                && good.launcher.model.placed.x == 2 && good.launcher.model.placed.y == 1
+                && good.launcher.model.placed.screen == 8,
+                "accept, exact Android query and late native worker precede one write at the owned cell");
+        good.launcher.layer.event(DragEvent.ACTION_DROP, good.clip);
+        good.launcher.layer.event(DragEvent.ACTION_DRAG_ENDED, good.clip);
+        check(good.actions.size()==5 && good.launcher.layer.dragListener == null, "no second acceptance and stale owner clears");
+
+        for (String cause : List.of("wrong drag", "canceled", "lost Home", "changed request", "changed profile",
+                "covered cell", "retired page", "busy", "temporary", "hotseat", "wrong pin", "rejected",
+                "worker occupied", "worker lost pin", "worker wrong binding", "invalid profile")) {
+            Fixture f = new Fixture();
+            f.open();
+            if (cause.equals("invalid profile")) {
+                f.request.item = new ShortcutInfo("source.app","id","Shortcut");
+                f.request.item.user = new UserHandle(9);
+                check(!f.previewCell.hold() && f.clip == null && f.actions.isEmpty(), cause);
+                continue;
+            }
+            check(f.previewCell.hold(), "setup " + cause);
+            if (cause.equals("wrong drag")) {
+                check(!f.launcher.layer.event(DragEvent.ACTION_DRAG_STARTED, new ClipDescription("", new String[]{"text/plain"})), cause);
+                f.previewCell.dragListener.onDrag(f.previewCell, new DragEvent(DragEvent.ACTION_DRAG_ENDED, f.clip));
+                check(f.actions.isEmpty(), cause);
+                continue;
+            }
+            check(f.launcher.layer.event(DragEvent.ACTION_DRAG_STARTED, f.clip), cause);
+            if (cause.equals("canceled")) {
+                f.launcher.layer.event(DragEvent.ACTION_DRAG_ENDED, f.clip);
+                check(f.actions.isEmpty() && f.launcher.model.placed == null, cause);
+                continue;
+            }
+            switch (cause) {
+                case "lost Home" -> f.home = false;
+                case "changed request" -> f.request.item = new ShortcutInfo("source.app","id","Changed");
+                case "changed profile" -> {
+                    f.request.item = new ShortcutInfo("source.app","id","Shortcut");
+                    f.request.item.user = new UserHandle(11);
+                }
+                case "covered cell" -> f.launcher.workspace.page.vacant = false;
+                case "retired page" -> f.launcher.workspace.rebound = new CellLayout(f.launcher.workspace, 8);
+                case "busy" -> f.launcher.busy = true;
+                case "temporary" -> f.launcher.workspace.page.screen = -201;
+                case "hotseat" -> f.launcher.hotseat = true;
+                case "wrong pin" -> f.apps.results = List.of(new ShortcutInfo("source.app","id","Wrong"));
+                case "rejected" -> f.request.accepted = false;
+                case "worker occupied", "worker lost pin", "worker wrong binding" -> f.launcher.model.workerFault = cause;
+                default -> throw new AssertionError(cause);
+            }
+            f.launcher.layer.event(DragEvent.ACTION_DROP, f.clip);
+            f.launcher.layer.event(DragEvent.ACTION_DRAG_ENDED, f.clip);
+            check(f.launcher.model.placed == null, cause + " wrote a workspace row");
+            boolean reachesSystem = List.of("wrong pin","rejected","worker occupied","worker lost pin","worker wrong binding").contains(cause);
+            check(f.actions.contains("accept")==reachesSystem && !f.actions.contains("queue"),
+                    cause + " reached the wrong acceptance or automatic path");
+            check(f.launcher.layer.dragListener == null, cause + " left a drag listener");
+        }
+        exerciseGridGeometry();
+        Fixture refused = new Fixture();
+        refused.rejectVisualDrag = true;
+        refused.open();
+        check(!refused.previewCell.hold() && refused.nav == null && refused.actions.isEmpty(),
+                "OS refusing visual drag leaves the existing confirmation");
+        refused.add.press();
+        check(refused.placement == refused.pinned, "automatic fallback requires its separate Add confirmation");
+        System.out.println("M115 manual preview, native drop admission and worker ownership PASS");
+    }
+
+    static void exerciseGridGeometry() {
+        // CellLayout's laid-out child starts at (11,6) after centering three leftover pixels.
+        // It clips x at 122, while rows use only the first 80 pixels of height.
+        assertGridDrop("baseline reproduced: mapped position outside page", -8f, 1f, false, -1, -1);
+        assertGridDrop("left page padding", 8f, 30f, false, -1, -1);
+        assertGridDrop("left rounding space", 10.75f, 30f, false, -1, -1);
+        assertGridDrop("right exclusive rendered edge", 122f, 30f, false, -1, -1);
+        assertGridDrop("right page padding", 127f, 30f, false, -1, -1);
+        assertGridDrop("top padding just outside", 50f, 5.75f, false, -1, -1);
+        assertGridDrop("bottom grid edge in spare child space", 50f, 86f, false, -1, -1);
+        assertGridDrop("bottom page padding", 50f, 92f, false, -1, -1);
+        assertGridDrop("invalid center", Float.NaN, 45f, false, -1, -1);
+        assertGridDrop("top-left inclusive", 11f, 6f, false, 0, 0);
+        assertGridDrop("top-right visible near clipped edge", 121.75f, 6f, false, 3, 0);
+        assertGridDrop("bottom-left visible exclusive tail", 11f, 85.75f, false, 0, 3);
+        assertGridDrop("bottom-right visible", 121.75f, 85.75f, false, 3, 3);
+        assertGridDrop("left pixel before column seam", 38.75f, 25.75f, false, 0, 0);
+        assertGridDrop("exact column and row seam", 39f, 26f, false, 1, 1);
+        assertGridDrop("explicit RTL inversion maps bound native column", 11f, 6f, true, 3, 0);
+        assertGridDrop("explicit RTL inversion preserves physical edge rejection", 122f, 6f, true, -1, -1);
+        assertGridDrop("explicit RTL inversion maps far bound", 121.75f, 85.75f, true, 0, 3);
+    }
+
+    static void assertGridDrop(String label, float x, float y, boolean inverted, int cx, int cy) {
+        Fixture f = new Fixture();
+        f.open();
+        f.launcher.workspace.dropX = x;
+        f.launcher.workspace.dropY = y;
+        f.launcher.workspace.page.grid.inverted = inverted;
+        check(f.previewCell.hold() && f.launcher.layer.event(DragEvent.ACTION_DRAG_STARTED, f.clip),
+                label + " setup");
+        boolean accepted = f.launcher.layer.event(DragEvent.ACTION_DROP, f.clip);
+        AddWorkspaceItemsTask.ManualCell placed = f.launcher.model.placed;
+        if (cx < 0) {
+            check(!accepted && placed == null && f.actions.isEmpty() && f.launcher.workspace.exits == 0,
+                    label + ": accepted=" + accepted + " actions=" + f.actions + " cell="
+                    + (placed == null ? "-" : placed.x + "," + placed.y));
+        } else {
+            check(accepted && placed != null && placed.x == cx && placed.y == cy
+                            && f.actions.equals(List.of("accept","resolve-pin","queue-cell","resolve-pin","place-cell")),
+                    label + ": cell=" + (placed == null ? "-" : placed.x + "," + placed.y));
+        }
+        f.launcher.layer.event(DragEvent.ACTION_DRAG_ENDED, f.clip);
+        check(f.launcher.layer.dragListener == null, label + " retires the source");
+    }
+
+    static final class Launcher extends Context {
+        static final int EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT = 500;
+        final Layer layer = new Layer();
+        final Workspace workspace = new Workspace(this);
+        final Model model = new Model(this);
+        boolean hotseat, busy;
+        Launcher(Fixture f){super(f);}
+        Layer getDragLayer(){return layer;}
+        Model getModel(){return model;}
+        Launcher getDragController(){return this;}
+        boolean isDragging(){return false;}
+        boolean isWorkspaceLocked(){return busy;}
+        boolean isHotseatLayout(CellLayout view){return hotseat;}
+        long companionScreenId(){return 1000;}
+        CompanionTopologyRuntime.Binding companionBindOwner(){return model.data.companionTopology;}
+        void exitSpringLoadedDragModeDelayed(boolean ok,int timeout,Object after){workspace.exits++;}
+    }
+    static final class Workspace {
+        final Launcher mLauncher;
+        final CellLayout page = new CellLayout(this,8);
+        CellLayout mDropToLayout = page, rebound=page;
+        int exits;
+        Workspace(Launcher s){mLauncher=s;}
+        boolean transitionStateShouldAllowDrop(){return true;}
+        long getIdForScreen(CellLayout page){return page.screen;}
+        CellLayout getScreenWithId(long id){return rebound;}
+        float dropX=81f, dropY=36f;
+$NATIVE_MAP
+$NATIVE_WORKSPACE_NEAREST
+        boolean acceptDrop(DropTarget.DragObject d) {
+$ACCEPT
+            return false;
+        }
+        void onDropExternal(DropTarget.DragObject d) {
+$EXTERNAL
+            throw new AssertionError("manual drop reached generic widget/shortcut handling");
+        }
+$WORKSPACE
+    }
+    static final class CellLayout extends View {
+        final Workspace parent;
+        long screen;
+        final int mCountX=4, mCountY=4, mCellWidth=28, mCellHeight=20;
+        final int left=17, top=13, width=129, height=97;
+        final int[] mTmpPoint=new int[2];
+        final Stack<Rect> mTempRectStack=new Stack<>();
+        final GridOccupancy mOccupied=new GridOccupancy(4,4);
+        final ShortcutAndWidgetContainer grid=new ShortcutAndWidgetContainer(this);
+        boolean vacant=true;
+        CellLayout(Workspace parent,long screen){super((View)null);this.parent=parent;this.screen=screen;}
+        Workspace getParent(){return parent;}
+        int getPaddingLeft(){return 9;}
+        int getPaddingRight(){return 5;}
+        int getPaddingTop(){return 6;}
+        int getPaddingBottom(){return 8;}
+        int getMeasuredWidth(){return width;}
+        int getWidth(){return width;}
+        int getHeight(){return height;}
+        @Override int getLeft(){return left;}
+        @Override int getTop(){return top;}
+        ShortcutAndWidgetContainer getShortcutsAndWidgets(){return grid;}
+        boolean isRegionVacant(int x,int y,int a,int b){return vacant && mOccupied.isRegionVacant(x,y,a,b);}
+$NATIVE_CELL_LAYOUT
+    }
+    static final class ShortcutAndWidgetContainer extends View {
+        final CellLayout page;
+        boolean inverted;
+        ShortcutAndWidgetContainer(CellLayout page){super((View)null);this.page=page;}
+        int rounding(){return (int) Math.ceil(page.getUnusedHorizontalSpace() / 2f);}
+        @Override int getLeft(){return page.getPaddingLeft() + rounding();}
+        @Override int getTop(){return page.getPaddingTop();}
+        int getRight(){return page.getWidth() - page.getPaddingRight() - rounding();}
+        int getBottom(){return page.getHeight() - page.getPaddingBottom();}
+        boolean invertLayoutHorizontally(){return inverted;}
+    }
+    static class ItemInfo {long container=-100,screenId; int cellX,cellY,spanX=1,spanY=1;}
+    static class DropTarget {
+        static final class DragObject {
+            final Object dragSource;
+            final ItemInfo dragInfo;
+            final Workspace workspace;
+            boolean deferDragViewCleanupPostAnimation=true,cancelled;
+            DragObject(Object source,ItemInfo item,Workspace w){dragSource=source;dragInfo=item;workspace=w;}
+            float[] getVisualCenter(float[] coords){
+                coords[0] = workspace.page.getLeft() + workspace.dropX;
+                coords[1] = workspace.page.getTop() + workspace.dropY;
+                return coords;
+            }
+        }
+    }
+    static class CompanionTopologyRuntime { static class Binding {} }
+    static final class BgDataModel {
+        final List<ItemInfo> itemsIdMap=new ArrayList<>();
+        CompanionTopologyRuntime.Binding companionTopology=new CompanionTopologyRuntime.Binding();
+    }
+    static final class InvariantDeviceProfile {
+        int numRows=4,numColumns=4;
+        Object getDeviceProfile(Context context){return this;}
+    }
+    static final class GridOccupancy {
+        final boolean[][] cells;
+        GridOccupancy(int w,int h){cells=new boolean[w][h];}
+        void markCells(ItemInfo item,boolean marked){cells[item.cellX][item.cellY]=marked;}
+        boolean isRegionVacant(int x,int y,int sx,int sy){return x>=0 && y>=0 && x<cells.length && y<cells[0].length && !cells[x][y];}
+    }
+    static final class LauncherSettings {
+        static class Favorites {static final long CONTAINER_DESKTOP=-100;}
+    }
+    record Pair<A,B>(A first,B second) {
+        static <A,B> Pair<A,B> create(A a,B b){return new Pair<>(a,b);}
+    }
+    static class AddWorkspaceItemsTask {
+        final ConfirmedShortcutPin pin;
+        final ManualCell mManualCell;
+        AddWorkspaceItemsTask(ConfirmedShortcutPin pin, CompanionTopologyRuntime.Binding binding,long screen,int x,int y){
+            this.pin=pin; mManualCell=new ManualCell(binding,screen,x,y);
+        }
+$WORKER
+    }
+    static class Model {
+        final Launcher launch;
+        final BgDataModel data=new BgDataModel();
+        AddWorkspaceItemsTask.ManualCell placed;
+        String workerFault="";
+        Model(Launcher launch){this.launch=launch;}
+        void enqueueModelUpdateTask(AddWorkspaceItemsTask task) {
+            Fixture f=launch.f;
+            f.actions.add("queue-cell");
+            if (workerFault.equals("worker occupied")) {
+                ItemInfo other=new ItemInfo();
+                other.screenId=8; other.cellX=2; other.cellY=1;
+                data.itemsIdMap.add(other);
+            } else if (workerFault.equals("worker lost pin")) {
+                f.apps.results=List.of();
+            } else if (workerFault.equals("worker wrong binding")) {
+                data.companionTopology=new CompanionTopologyRuntime.Binding();
+            }
+            if (!task.pin.isStillPinned(launch)
+                    || task.manualCellIfCurrent(new LauncherAppState(launch),data,new ArrayList<>(List.of(8L,24L)))==null) return;
+            f.actions.add("place-cell");
+            placed=task.mManualCell;
+        }
+    }
+    static class BaseItemDragListener implements View.OnDragListener {
+        final String mime="application/mimikko-local-manual";
+        Launcher mLauncher;
+        PendingItemDragHelper drag;
+        BaseItemDragListener(Rect b,int imageWidth,int viewWidth){}
+        String getMimeType(){return mime;}
+        void setLauncher(Launcher l){mLauncher=l;}
+        protected PendingItemDragHelper createDragHelper(){throw new AssertionError("implementation");}
+        protected boolean onDragStart(DragEvent event){drag=createDragHelper();return true;}
+        public boolean onDrag(View view, DragEvent event) {
+            if (event.getAction()==DragEvent.ACTION_DRAG_STARTED) return onDragStart(event);
+            if (event.getAction()==DragEvent.ACTION_DROP) {
+                DropTarget.DragObject object=new DropTarget.DragObject(this,drag.item,mLauncher.workspace);
+                boolean ok=mLauncher.workspace.acceptDrop(object);
+                if (ok) mLauncher.workspace.onDropExternal(object);
+                onDropCompleted(mLauncher.workspace.page,object,false,ok);
+                return ok;
+            }
+            return false;
+        }
+        public void onDropCompleted(View v, DropTarget.DragObject d,boolean fling,boolean success){}
+        public void removeListener(){if(mLauncher!=null)mLauncher.layer.setOnDragListener(null);}
+        public void fillInLogContainerData(View v,ItemInfo i,LauncherLogProto.Target t,LauncherLogProto.Target p){}
+    }
+    static class LauncherLogProto {
+        static class Target {int containerType;}
+        static class ContainerType {static final int PINITEM=1;}
+    }
+    static final class PendingAddShortcutInfo extends ItemInfo {
+        PendingAddShortcutInfo(PinShortcutRequestActivityInfo source){}
+    }
+    static class PendingItemDragHelper {
+        final ItemInfo item;
+        PendingItemDragHelper(View view){item=(ItemInfo)view.tag;}
+    }
+    static final class Rect {
+        int left, top, right, bottom;
+        Rect(){ }
+        Rect(int l,int t,int r,int b){set(l,t,r,b);}
+        Rect(Rect copy){set(copy);}
+        void set(int l,int t,int r,int b){left=l; top=t; right=r; bottom=b;}
+        void set(Rect other){set(other.left,other.top,other.right,other.bottom);}
+        boolean contains(Rect r){return !isEmpty() && left<=r.left && top<=r.top && right>=r.right && bottom>=r.bottom;}
+        boolean isEmpty(){return left>=right || top>=bottom;}
+        void offset(int x,int y){left+=x;right+=x;top+=y;bottom+=y;}
+    }
+    static final class Canvas{}
+    static final class Point{void set(int x,int y){}}
+    static final class Bitmap{int getWidth(){return 48;}}
+    static final class WidgetImageView {
+        Bitmap getBitmap(){return new Bitmap();}
+        Rect getBitmapBounds(){return new Rect(2,2,50,50);}
+        int getWidth(){return 60;}
+        int getLeft(){return 0;}
+        int getTop(){return 0;}
+    }
+    static final class ClipDescription {
+        final String[] type;
+        ClipDescription(String label,String[] type){this.type=type;}
+        boolean hasMimeType(String mime){return Arrays.asList(type).contains(mime);}
+    }
+    static final class ClipData {
+        final ClipDescription description;
+        ClipData(ClipDescription d,Item ignored){description=d;}
+        static final class Item {Item(String empty){check(empty.isEmpty(),"no exported content");}}
+    }
+    static final class DragEvent {
+        static final int ACTION_DRAG_STARTED=1,ACTION_DROP=3,ACTION_DRAG_ENDED=4;
+        final int action; final ClipDescription clip;
+        DragEvent(int action,ClipDescription clip){this.action=action;this.clip=clip;}
+        int getAction(){return action;}
+        ClipDescription getClipDescription(){return clip;}
+    }
+    static final class Handler{
+        Handler(Looper main){}
+        void postDelayed(Runnable action,long delay){}
+    }
+    static final class Looper{static Looper getMainLooper(){return new Looper();}}
+    static final class Layer extends View{
+        Layer(){super((View)null);}
+        boolean event(int event,ClipDescription clip){return dragListener!=null && dragListener.onDrag(this,new DragEvent(event,clip));}
+    }
+    static class WorkspaceShortcutInfo extends ItemInfo {
+        final UserHandle user;
+        final Intent intent;
+        Object iconBitmap;
+        WorkspaceShortcutInfo(ShortcutInfoCompat offer,Context context) {
+            user=offer.exact.user;
+            intent=new Intent().setPackage(offer.exact.pkg).putExtra(ShortcutInfoCompat.EXTRA_SHORTCUT_ID,offer.exact.id);
+        }
+        Intent getIntent(){return intent;}
+    }
+    static class LauncherIcons{
+        static Object createShortcutIcon(ShortcutInfoCompat info,Context ctx){return new Object();}
+    }

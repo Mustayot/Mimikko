@@ -15,6 +15,7 @@ import android.os.Looper;
 import org.mimikko.launcher.companion.ClassicAlarmVoice;
 
 import java.io.IOException;
+import java.time.LocalTime;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -62,16 +63,23 @@ final class AlarmTonePlayback {
             BooleanSupplier visible, Runnable failed) {
         if (attempted || tone == null || tone.mode != AlarmTone.Mode.COMPANION
                 || cue == null || !visible.getAsBoolean()) return;
-        ClassicAlarmVoice.Clip clip = ClassicAlarmVoice.select(owner, cue);
-        if (clip == null) {
-            // No later retry, default tone, or substitute voice for this occurrence.
+        LocalTime opening = LocalTime.now();
+        ClassicAlarmVoice.Clip clip = ClassicAlarmVoice.select(owner, cue, opening);
+        BooleanSupplier permitted = clip != null ? () -> clip.canStart(owner)
+                : ClassicAlarmVoice.nightDefault(owner, cue, opening);
+        if (permitted == null) {
+            // No later retry or substitute voice for this occurrence.
             attempted = true;
             return;
         }
-        BooleanSupplier allowed = () -> visible.getAsBoolean() && clip.canStart(owner)
+        BooleanSupplier allowed = () -> visible.getAsBoolean() && permitted.getAsBoolean()
                 && visible.getAsBoolean();
-        if (allowed.getAsBoolean()) begin(tone, clip, generation, allowed, failed);
-        else attempted = true;
+        if (allowed.getAsBoolean()) {
+            // The night branch uses the existing Android system-alarm worker without
+            // rewriting the saved Companion mode or acquiring a new source grant.
+            AlarmTone source = clip != null ? tone : AlarmTone.restore(AlarmTone.Mode.SYSTEM.code, null, null);
+            begin(source, clip, generation, allowed, failed);
+        } else attempted = true;
     }
 
     private void begin(AlarmTone tone, ClassicAlarmVoice.Clip clip, BooleanSupplier generation,

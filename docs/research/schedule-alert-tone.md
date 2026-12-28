@@ -86,13 +86,15 @@ lock-screen wake.
 **PROVISIONAL #11 / #14 / M218 → M222.**
 [L3 ScheduleType](../../reference/source/com/mimikko/mimikkoui/schedule_library/enums/ScheduleType.java)
 and the [beo action constants](../../archived/decoded/smali_classes3/def/beo.smali)
-supply the exact 12 visible roster cue names. For example, school departure
+supply the cue names for the 12 supported visible roster types. For example, school departure
 uses `school_go`, a dated appointment uses `invite`, and the Custom roster
 template uses `schedule`; an untyped Planner alarm is not any of those.
 [L3 bkr](../../archived/decoded/smali_classes3/def/bkr.smali#L860)
-passes the awake visible schedules' action to the alarm stream. The donor
-owns a separate nighttime default-tone fallback and legacy delivery service;
-neither is activated by this port.
+passes the awake visible schedules' action to the alarm stream. The original
+[foreground Activity](../../reference/source/com/mimikko/schedule/activity/AlarmScreenActivity.java)
+passes its sleep flag to the same dispatcher. At night a visible Companion
+occurrence selects Android's `TYPE_ALARM` default on the alarm stream, not a
+role clip. The legacy delivery service is not activated by this port.
 
 The M221 wheel can now stage **Companion voice** when the current qualified
 original role exposes a voiced base row for that exact roster type and
@@ -109,10 +111,15 @@ donor task or orientation flags are copied. The native alarm player's bounded
 prepare, focus, and retirement path reads its pinned recording without a
 directory scan, document grant, provider load, or body/lip request.
 Its start still checks the exact generation, role, master mute and call mode.
-An ordinary inspection, a missing or silent row, a retired owner, and an
-unavailable/nighttime original do not create a replacement recording or
-fallback sound. Default/custom alarm signals, notification delivery,
-scheduling, Clear/Snooze, and the separate vibration signal are unchanged.
+For a fresh delivered Companion occurrence during 23:00–05:59, the same
+currently qualified typed role instead permits one existing Android default
+alarm signal. The maintained guard still respects master mute and call mode,
+requires the same role and generation through start, and gives no new source
+grant. It does not select, decode, or play a role clip during sleep or change
+the saved tone. A missing or silent awake row, unset system tone, unqualified
+role, normal inspection, restore, or retired owner cannot create a replacement
+recording or play a different sound. Explicit default/custom alarm signals,
+notification delivery, scheduling, Clear/Snooze, and vibration are unchanged.
 That scope does not import the original controller's global priority, alert
 service, background playback or official L1 timing.
 
@@ -125,8 +132,10 @@ exact scoped choices, and the [source test](../../tests/ci/test_classic_roster_a
 covers the exact cue/profile, one row selection, immutable bytes, local
 policy and replacing the binding before playback can start. The
 [player regression](../../tests/ci/test_classic_roster_alarm_playback.py)
-exercises the actual preparation worker and its start/focus fences. Host I/O uses
-synthetic controls, not audible original media. Installed Android decoder,
+exercises the actual preparation worker and its start/focus fences, including
+a separate bedtime system source, absent configured tone, and mute, generation
+or role changes before start. Host inputs are platform peers and dummy
+descriptors; no real audio or renderer ran. Installed Android decoder,
 alarm delivery/audio and paired official 2.7.6 remain **NOT_RUN**.
 
 ### Foreground vibration

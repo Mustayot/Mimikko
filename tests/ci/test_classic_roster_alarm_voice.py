@@ -135,6 +135,37 @@ DOUBLES = {
                 require(!ClassicAlarmVoice.available(ClassicAlarmVoice.Cue.SCHOOL), "unbound row advertised a voice");
                 require(ClassicAlarmVoice.select(app, BREAKFAST, LocalTime.MIDNIGHT) == null && pack.picks == 0,
                         "sleep route chose a replacement or consumed a row");
+                require(ClassicAlarmVoice.nightDefault(app, BREAKFAST, LocalTime.of(22, 59)) == null
+                        && ClassicAlarmVoice.nightDefault(app, BREAKFAST, LocalTime.of(6, 0)) == null,
+                        "an awake occurrence gained a default fallback");
+                require(ClassicAlarmVoice.nightDefault(app, BREAKFAST, LocalTime.of(23, 0)) != null
+                        && ClassicAlarmVoice.nightDefault(app, BREAKFAST, LocalTime.of(5, 59)) != null,
+                        "original night boundaries lost the default tone grant");
+                require(ClassicAlarmVoice.nightDefault(app, null, LocalTime.MIDNIGHT) == null
+                        && ClassicAlarmVoice.nightDefault(app, ClassicAlarmVoice.Cue.SCHOOL,
+                                                         LocalTime.MIDNIGHT) == null,
+                        "untyped or unqualified roster cue gained a default sound");
+                java.util.function.BooleanSupplier night = ClassicAlarmVoice.nightDefault(app, BREAKFAST,
+                                                                                           LocalTime.MIDNIGHT);
+                require(night != null && night.getAsBoolean() && pack.reads == 0 && pack.picks == 0,
+                        "night alarm selected or read original role media");
+                CompanionVoiceControls.muted = true;
+                require(!night.getAsBoolean() && ClassicAlarmVoice.nightDefault(app, BREAKFAST,
+                                                                                LocalTime.MIDNIGHT) == null,
+                        "master mute allowed a nighttime system alarm");
+                CompanionVoiceControls.muted = false;
+                app.audio.mode = 1;
+                require(!night.getAsBoolean() && ClassicAlarmVoice.nightDefault(app, BREAKFAST,
+                                                                                LocalTime.MIDNIGHT) == null,
+                        "call mode allowed a nighttime system alarm");
+                app.audio.mode = 0;
+                ClassicReadiness.Snapshot exactNightRole = ClassicReadiness.active;
+                app.audio.queried = () -> ClassicReadiness.active = new ClassicReadiness.Snapshot();
+                require(!night.getAsBoolean(), "a role replaced during the policy read kept its grant");
+                app.audio.queried = () -> {};
+                require(ClassicAlarmVoice.nightDefault(app, BREAKFAST, LocalTime.MIDNIGHT) == null,
+                        "unavailable role acquired a replacement system alarm");
+                ClassicReadiness.active = exactNightRole;
                 CompanionVoiceControls.muted = true;
                 require(ClassicAlarmVoice.select(app, BREAKFAST, MORNING) == null && pack.picks == 0,
                         "mute admitted a role cue");

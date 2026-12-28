@@ -156,9 +156,11 @@ do not establish picker, drag, search or transition parity.
 
 [provisional] The maintained drawer mounts these two normal actions in that
 logical order and enters mode-specific controls on the same recycler. In the
-local art variant, the original marks are digest-bound; ordinary builds use the maintained native action marks and keep the existing circle indicator. Cancel and ordinary Back return
-keyboard focus to the exact originating control without opening the search IME.
-Asynchronous withdrawal (pause, model update or detach) does not restore focus.
+local art variant, the original marks are digest-bound; ordinary builds use the maintained native action marks and keep the existing circle
+indicator. Explicit Cancel keeps the drawer open and restores keyboard focus
+to the originating control without opening the search IME. System Back leaves
+the drawer. Asynchronous withdrawal (pause, model update or detach) does not
+restore focus.
 The standalone profile retains its existing pin exclusion. Local Classic
 admits already pinned apps in both modes. Confirm still rechecks the exact
 live catalog, original page and free cells. Other profiles and distinct
@@ -184,25 +186,29 @@ Widget classes, geometry and pixels therefore remain open.
 [adapter](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/d.smali),
 `lh` changes presentation without clearing the ordered checked apps; `ajn` copies
 and consumes them for confirmation. The [presenter](../../archived/decoded/smali/def/ayf.smali)
-separately handles mode changes and confirmation. On Classic, an explicit
-Back out of either placement mode now carries marks to the next placement
-entry on the same bound page. It never places an app by itself, carries a
-folder name, relaunches an app, or saves a draft to disk. It admits the
-whole selection only when all previous app objects are still eligible with
-the same component/profile keys and fit the new capacity. Catalog updates,
-focus loss, page rebind, or a consumed submission retire the carry.
-Standalone stays clear-on-Back. The L1 observation above identifies a
-retained mark, not all routes, counters or invalidation rules.
+separately handles mode changes and confirmation. Classic already retained
+marks across Back; the ordinary profile now also returns Home from either
+placement mode and offers the marks at the next placement entry on the same
+bound page. Ordinary pin exclusions are unchanged. Back never places an app
+by itself, carries a folder name, relaunches an app, or saves a draft to
+disk. The next mode takes the whole selection only when every prior app
+object is still eligible with the same component/profile key and they all
+fit. Explicit Cancel stays in the drawer and drops the marks; catalog
+invalidation, focus loss, page rebind and a consumed entry or submission
+also retire the carry. The L1 observation above identifies a retained mark,
+not every route, counter or invalidation rule.
 
 [verified, host] `python3 -B tests/analysis/run-drawer-batch-modes-probe.py`
-failed on the old Folder → Back → Add path and passed after this change.
-A two-profile fixture checks the surviving mark, remaining count, exact
-confirmed identity and consume-on-confirm. Controls cover whole-selection
-capacity, owner replacement and standalone Back. Updated Android/paired L1
-**NOT_RUN**: on the same qualified offline profile with an operator-entered
-ordinary Home, open Folder, check one app, press Back, reopen the drawer,
-open Add, inspect the mark/count, confirm once, then reopen Add and verify
-the mark has cleared. Do not infer this from the four Welcome checkpoints.
+failed on ordinary Folder → Back → Home with the old callback, then passed
+with the same ordinary and Classic control matrix. The probe checks the
+exact work-profile mark, remaining count, reverse Add → Folder handoff,
+exactly one explicit submission, explicit Cancel, over-capacity without
+a partial transfer, and invalidated page, catalog and pin ownership. Updated
+Android/paired L1 **NOT_RUN**: the candidate-only desktop fixture now expects
+Back to reach Home, then reopens the drawer and verifies the same marked app
+in Add before explicit Cancel. Run that fixture on a qualified disposable
+profile and separately verify the submission and consumption on the matched
+reference. The four Welcome checkpoints do not cover the drawer.
 
 [verified, host] The exact entry, toggle and owned cancel policies run with
 synthetic apps, vacancy, page and header doubles, including a same-component

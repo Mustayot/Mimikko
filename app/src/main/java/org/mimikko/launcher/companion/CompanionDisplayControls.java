@@ -19,6 +19,7 @@ public final class CompanionDisplayControls implements SharedPreferences.OnShare
     private final CompoundButton show;
     private final CompoundButton touch;
     private final BooleanSupplier activeOwner;
+    private final BooleanSupplier interactiveOwner;
     private final PolicyChanged changed;
     private boolean observing;
     private boolean rendering;
@@ -29,12 +30,25 @@ public final class CompanionDisplayControls implements SharedPreferences.OnShare
         this(settings, show, touch, activeOwner, (visible, interactive, displayChanged, touchChanged) -> {});
     }
 
+    public static CompanionDisplayControls forAssistant(SharedPreferences settings,
+            CompoundButton show, CompoundButton touch, BooleanSupplier activeOwner,
+            BooleanSupplier interactiveOwner) {
+        return new CompanionDisplayControls(settings, show, touch, activeOwner, interactiveOwner,
+                (visible, interactive, displayChanged, touchChanged) -> {});
+    }
+
     CompanionDisplayControls(SharedPreferences settings, CompoundButton show, CompoundButton touch,
             BooleanSupplier activeOwner, PolicyChanged changed) {
+        this(settings, show, touch, activeOwner, () -> true, changed);
+    }
+
+    private CompanionDisplayControls(SharedPreferences settings, CompoundButton show, CompoundButton touch,
+            BooleanSupplier activeOwner, BooleanSupplier interactiveOwner, PolicyChanged changed) {
         this.settings = settings;
         this.show = show;
         this.touch = touch;
         this.activeOwner = activeOwner;
+        this.interactiveOwner = interactiveOwner;
         this.changed = changed;
         shown = showsCharacter(settings);
         touchable = allowsTouch(settings);
@@ -84,7 +98,8 @@ public final class CompanionDisplayControls implements SharedPreferences.OnShare
         control.setOnCheckedChangeListener((button, checked) -> {
             if (rendering) return;
             boolean current = settings.getBoolean(key, fallback);
-            if (!active() || !button.isEnabled() || (LOCK.equals(key) && button != lock)) {
+            if (!active() || !button.isEnabled() || !interactiveOwner.getAsBoolean()
+                    || (LOCK.equals(key) && button != lock)) {
                 renderChecked(button, current);
                 return;
             }

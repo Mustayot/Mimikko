@@ -4,7 +4,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** In-memory marks of one Classic drawer adapter, never a pending placement or folder name. */
+/** In-memory marks of one drawer adapter, never a pending placement or folder name. */
 final class DrawerBatchCarry<A, P> {
     private final long screen;
     private final P page;

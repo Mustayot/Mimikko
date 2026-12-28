@@ -132,10 +132,14 @@ class ClassicForegroundPageTest(unittest.TestCase):
         self.assertIn("if (!ordinaryHome) presentPageOutfitCue(live);", update)
         self.assertIn("pageOutfitCue = null;", method(playback, "void stopActivities("))
         self.assertIn("pageOutfitCue == null", method(playback, "private ClassicHomePlayback("))
-        probe = probe.replace("// PAGE_OUTFIT_CUE",
-                              method(playback, "void queuePageOutfitCue(") + "\n"
+        cue = method(playback, "void outfitApplied(") + "\n" + method(playback, "void queuePageOutfitCue(")
+        if "private void applyOutfitCue(" in playback:
+            cue += "\n" + method(playback, "private void applyOutfitCue(")
+        probe = probe.replace("// PAGE_OUTFIT_CUE", cue + "\n"
                               + method(playback, "private void presentPageOutfitCue(")
                               .replace("private void", "void", 1))
+        voice = (COM / "CompanionVoiceControls.java").read_text(encoding="utf-8")
+        probe = probe.replace("// ACTUAL DRESS UP PREFERENCE", method(voice, "static boolean dressUpEnabled("))
         pack = (COM / "ClassicPack.java").read_text(encoding="utf-8")
         night = next(line for line in pack.splitlines() if " NightHistory" in line or ".NightHistory night" in line)
         probe = probe.replace("// CLASSIC_PACK_TIMING", night + "\n" + method(pack, "ClassicActionTiming actionTiming("))
@@ -163,6 +167,13 @@ class ClassicForegroundPageTest(unittest.TestCase):
                 with self.subTest(regression=regression):
                     result = subprocess.run(["java", str(fixture), regression], capture_output=True, text=True, timeout=30)
                     self.assertEqual(result.returncode, 0, result.stderr)
+            quiet = subprocess.run(["java", str(fixture), "quiet-outfits"],
+                                   capture_output=True, text=True, timeout=30)
+            self.assertEqual(quiet.returncode, 0, quiet.stderr)
+            for mode in ("off", "off-to-on", "on-to-off", "malformed", "cover", "stale", "lost-frame"):
+                returns = int(mode in ("off", "on-to-off"))
+                cues = int(mode == "off-to-on")
+                self.assertIn(f"M128_M127_QUIET {mode} writes=1 returns={returns} cues={cues}", quiet.stdout)
             run = subprocess.run(["java", str(fixture)], capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("M128 foreground:", run.stdout)

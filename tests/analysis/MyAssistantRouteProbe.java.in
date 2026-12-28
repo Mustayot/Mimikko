@@ -585,6 +585,64 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant Switch checked transitions: " + persisted + "/" + ids.length);
     }
 
+    private static void settingsSwitchCover() {
+        int budget = 0;
+        for (String mode : new String[]{"focus", "reset", "reminders"}) {
+            Context context = new Context();
+            View service = new View();
+            service.attach(true);
+            MyAssistantRoute route = new MyAssistantRoute(context, service);
+            route.open();
+            AlertDialog parent = AlertDialog.latest;
+            settingsRow(parent).performClick();
+            AlertDialog settings = AlertDialog.latest;
+            CompoundButton master = childMaster(settings);
+            CompoundButton show = settings.content.findViewById(R.id.my_assistant_show_character);
+            // Android View.ACTION_UP posts PerformClick; it does not recheck focus
+            // when that runnable reaches CompoundButton.performClick.
+            Runnable pendingTap = master::performClick;
+            Runnable pendingCheckedChange = () -> show.setChecked(false);
+            AlertDialog covering = null;
+            if (mode.equals("focus")) {
+                settings.content.getViewTreeObserver().focus(false);
+                master.focused = show.focused = false;
+            } else {
+                int entry = mode.equals("reset") ? R.id.my_assistant_position_reset
+                        : R.id.my_assistant_random_notice;
+                settings.content.<View>findViewById(entry).performClick();
+                covering = AlertDialog.latest;
+                check(covering != settings && covering.isShowing() && settings.isShowing()
+                                && settings.content.hasWindowFocus(),
+                        "cover control did not precede delivery of the parent focus change");
+            }
+
+            pendingTap.run();
+            pendingCheckedChange.run();
+            if (context.prefs.writes == 0 && master.isChecked() && show.isChecked()) budget++;
+            System.out.println("M123 switch cover " + mode + " writes=" + context.prefs.writes);
+
+            // Observations may still update the covered view without becoming writes.
+            int acceptedBefore = context.prefs.writes;
+            context.prefs.edit().putBoolean("key_servant_enable", false).apply();
+            check(context.prefs.writes == acceptedBefore + 1 && !show.isChecked(),
+                    "covered external preference observation was lost or wrote back");
+            if (covering != null) covering.dismiss();
+            master.focused = show.focused = true;
+            settings.content.getViewTreeObserver().focus(true);
+            boolean requested = !master.isChecked();
+            master.performClick();
+            show.setChecked(true);
+            check(context.prefs.writes == acceptedBefore + 3 && show.isChecked()
+                            && master.isChecked() == requested
+                            && context.prefs.getBoolean("muted", requested) == !requested,
+                    "current switches did not retain normal tap and checked delivery after Back");
+            route.dispose();
+        }
+        check(budget == 3, "covered M123 callbacks changed saved appearance or voice preferences: "
+                + budget + "/3 rejected");
+        System.out.println("M123 settings Switch live-window mutation passed 3/3");
+    }
+
     private static void randomReminders() {
         String switchKey = "key_servant_random_notice", maskKey = "key_servant_random_notice_flag";
         Context context = new Context();
@@ -1008,15 +1066,16 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 Outfit entry passed");
     }
 
-    private static void foregroundOutfitFailureReturn(String mode) {
+    private static void foregroundOutfitReturn(String mode, boolean committed) {
         Context context = new Context();
         View source = new View();
         ClassicReadiness.configured = true;
         ClassicWardrobeEntry.Owner[] exact = {null};
         int[] resets = {0};
+        String[] outfitLabel = {"Previous outfit"};
         ClassicWardrobeEntry projection = new ClassicWardrobeEntry() {
             @Override public Profile currentProfile() { return new Profile("Current role", 2); }
-            @Override public String currentLabel(Row row) { return row == Row.OUTFIT ? "Previous outfit" : null; }
+            @Override public String currentLabel(Row row) { return row == Row.OUTFIT ? outfitLabel[0] : null; }
             @Override public boolean offersAppearanceActions(Row row) { return row == Row.OUTFIT; }
             @Override public boolean openAppearance(Row row, Owner owner) {
                 check(row == Row.OUTFIT && owner.current(), "failure return opened a non-outfit row");
@@ -1042,29 +1101,35 @@ public final class MyAssistantRouteProbe {
         if (mode.equals("detached")) { source.attach(false); source.attach(true); }
         if (mode.equals("newer")) entry.openForeground(source, projection, () -> false);
         AlertDialog last = AlertDialog.latest;
-        departed.outfitApplyFailed(() -> { resets[0]++; return true; });
+        BooleanSupplier reset = () -> { resets[0]++; return true; };
+        if (committed) {
+            outfitLabel[0] = "Selected outfit";
+            departed.outfitApplied(reset);
+        } else departed.outfitApplyFailed(reset);
         if (mode.equals("return")) {
             AlertDialog reopened = AlertDialog.latest;
             check(reopened != prior && reopened.isShowing() && context.prefs.writes == 0
-                    && "Previous outfit".contentEquals(reopened.content.<View>findViewById(R.id.my_assistant_outfit)
+                    && outfitLabel[0].contentEquals(reopened.content.<View>findViewById(R.id.my_assistant_outfit)
                             .<TextView>findViewById(R.id.my_assistant_data_value).getText()),
-                    "failed outfit did not reopen the previous committed row");
+                    "outfit return did not reopen its exact committed row");
             ScrollView current = reopened.content.findViewById(R.id.my_assistant_screen_scroll);
             current.maxScroll = 180;
             current.getViewTreeObserver().draw();
-            check(current.getScrollY() == 180, "failed outfit forgot the still-owned profile's reading position");
+            check(current.getScrollY() == 180, "outfit return forgot the still-owned profile's reading position");
             settingsRow(reopened).performClick();
             AlertDialog.latest.content.<View>findViewById(R.id.my_assistant_position_reset).performClick();
             check(resets[0] == 1 && context.prefs.writes == 0,
                     "recovered profile used its retired reset or wrote Home preferences");
         } else {
             check(AlertDialog.latest == last && resets[0] == 0 && context.prefs.writes == 0,
-                    "failed outfit reopened a covered, detached, replaced or Home profile");
+                    "outfit return reopened a covered, detached, replaced or Home profile");
         }
         last = AlertDialog.latest;
         source.focused = true;
-        departed.outfitApplyFailed(() -> { throw new AssertionError("retired outfit reset was reused"); });
-        check(AlertDialog.latest == last, "failed outfit return replayed");
+        BooleanSupplier expiredReset = () -> { throw new AssertionError("retired outfit reset was reused"); };
+        if (committed) departed.outfitApplied(expiredReset);
+        else departed.outfitApplyFailed(expiredReset);
+        check(AlertDialog.latest == last, "outfit return replayed");
         if (home != null) home.dispose();
         entry.dispose();
         ClassicReadiness.configured = false;
@@ -1870,6 +1935,7 @@ public final class MyAssistantRouteProbe {
         supportedReminders();
         homeSettings();
         checkedChangeCases();
+        settingsSwitchCover();
         randomReminders();
         nativeToolbar();
         childInflationThemes();
@@ -1878,8 +1944,12 @@ public final class MyAssistantRouteProbe {
         foregroundSettingsEntryOwnsClick();
         foregroundVoiceEntry();
         foregroundOutfitEntry();
-        for (String mode : new String[]{"return","covered","detached","newer","home"}) foregroundOutfitFailureReturn(mode);
+        for (String mode : new String[]{"return","covered","detached","newer","home"}) {
+            foregroundOutfitReturn(mode, false);
+            foregroundOutfitReturn(mode, true);
+        }
         System.out.println("Assistant M128 failed outfit profile return passed");
+        System.out.println("Assistant M128 quiet successful outfit profile return passed");
         foregroundColorEntry();
         String[] returns = {"return", "back-before-layout", "unrequested", "detached", "disposed", "covered", "manual"};
         for (String mode : returns) m128AppliedReturn(mode, ClassicWardrobeEntry.Row.COLOR, R.id.my_assistant_color);

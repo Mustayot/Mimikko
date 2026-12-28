@@ -29,6 +29,7 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
     private final CompoundButton appVoice;
     private final BooleanSupplier showActivities;
     private final BooleanSupplier visibleOwner;
+    private final BooleanSupplier interactiveOwner;
     private final Runnable onRefresh;
     private boolean observing;
     private boolean rendering;
@@ -81,22 +82,24 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
     CompanionVoiceControls(SharedPreferences settings, CompoundButton master, CompoundButton touch,
             CompoundButton shake, CompoundButton battery, BooleanSupplier showActivities,
             BooleanSupplier visibleOwner, Runnable onRefresh) {
-        this(settings, master, touch, null, shake, battery, null, null, showActivities, visibleOwner, onRefresh);
+        this(settings, master, touch, null, shake, battery, null, null, showActivities, visibleOwner,
+                () -> true, onRefresh);
     }
 
     public static CompanionVoiceControls forAssistant(SharedPreferences settings, CompoundButton master,
             CompoundButton dressUp, CompoundButton shake, CompoundButton touch, CompoundButton battery,
-            CompoundButton network, CompoundButton appVoice, BooleanSupplier owner) {
+            CompoundButton network, CompoundButton appVoice, BooleanSupplier owner,
+            BooleanSupplier interactiveOwner) {
         // M123 can save these choices before an original is active. Home only exposes live rows.
         return new CompanionVoiceControls(settings, master, touch, dressUp, shake, battery, network,
-                appVoice, () -> true, owner, () -> { });
+                appVoice, () -> true, owner, interactiveOwner, () -> { });
     }
 
     private CompanionVoiceControls(SharedPreferences settings, CompoundButton master, CompoundButton touch,
             CompoundButton dressUp, CompoundButton shake, CompoundButton battery, CompoundButton network,
             CompoundButton appVoice,
             BooleanSupplier showActivities,
-            BooleanSupplier visibleOwner, Runnable onRefresh) {
+            BooleanSupplier visibleOwner, BooleanSupplier interactiveOwner, Runnable onRefresh) {
         this.dressUp = dressUp;
         this.settings = settings;
         this.master = master;
@@ -107,6 +110,7 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
         this.appVoice = appVoice;
         this.showActivities = showActivities;
         this.visibleOwner = visibleOwner;
+        this.interactiveOwner = interactiveOwner;
         this.onRefresh = onRefresh;
         bindVoice(master, MUTED, false);
         bindVoice(touch, TOUCH_VOICE, false);
@@ -125,7 +129,7 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
             if (rendering) return;
             boolean masterSwitch = MUTED.equals(key);
             boolean current = masterSwitch ? muted(settings) : activityEnabled(key);
-            if (!active() || !button.isEnabled()) {
+            if (!active() || !button.isEnabled() || !interactiveOwner.getAsBoolean()) {
                 renderChecked(button, masterSwitch ? !current : current);
                 return;
             }

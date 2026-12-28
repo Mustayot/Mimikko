@@ -166,15 +166,14 @@ final class DrawerBatchAdd {
         if (!active()) return false;
         long target = screen;
         CellLayout current = page;
-        DrawerBatchCarry<AppInfo, CellLayout> previous = classicPlacement
-                ? DrawerBatchCarry.capture(target, current, selection, entryKeys) : null;
+        // System Back leaves the drawer; the visible Cancel button calls dismiss directly.
+        DrawerBatchCarry<AppInfo, CellLayout> previous =
+                DrawerBatchCarry.capture(target, current, selection, entryKeys);
         header.cancelFromUser();
-        if (classicPlacement) {
-            if (home.drawerBatchScreen() == target && home.getWorkspace().getScreenWithId(target) == current) {
-                carry = previous;
-            }
-            closeDrawer.run();
+        if (home.drawerBatchScreen() == target && home.getWorkspace().getScreenWithId(target) == current) {
+            carry = previous;
         }
+        closeDrawer.run();
         return true;
     }
 

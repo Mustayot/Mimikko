@@ -69,6 +69,7 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Fixed
 
+- Restore the ordinary drawer’s [Back and placement-mode handoff](docs/research/drawer-recovery.md#p4-drawer-selection-and-return-modes-1-4-and-16) without placing anything until confirmation.
 - Keep the [first owned widget result](docs/research/widget-result-recovery.md) while Home loads, so a different result cannot strand widget placement after Activity recreation.
 
 ### Added

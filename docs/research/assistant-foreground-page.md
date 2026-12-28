@@ -304,6 +304,30 @@ completion, covered result, focused timeout, explicit retry and held-frame
 commit. Actual original outfits, installed focus/accessibility and paired
 official 2.7.6 are **NOT_RUN**.
 
+### Return to My Assistant after a quiet outfit change
+
+**PROVISIONAL #11/#33; M128 → M122 → M127.** The
+[L3 Save branch](../../archived/decoded/smali_classes2/com/mimikko/servant/function/appearance/b.smali#L390-L527)
+finishes its child; the `dressup` request is conditional on its setting.
+On the maintained route a successfully committed outfit whose first
+current unmasked frame finds dress-up off now returns to that same My
+Assistant profile. It shows the newly committed outfit, retains its
+reading position and receives only the new frame's position-reset action.
+Held, covered, lost, replaced or superseded frames cannot reopen it. No
+additional preference write, callback from a retired profile or substitute
+reaction is introduced. The enabled cue and its existing first-live-frame
+opportunity are unchanged; a malformed preference does not authorize the
+new return. The choice is made once on the current unmasked frame, not at
+Save time or on a later Back.
+
+The existing foreground and profile host drivers check a changed Save,
+one accepted write, quiet return with both toggle directions at first
+live frame, the enabled cue, rejection after owner or frame loss, the
+profile's updated outfit label and its own reset capability. The L3
+archive includes a separately annotated local-save patch; this result
+does not promote its persistence to L1 or establish installed Android,
+audible or official 2.7.6 behavior. All remain **NOT_RUN**.
+
 ### Return to the original profile when a handed-off outfit cannot apply
 
 **PROVISIONAL #11/#33, M128 → M122 → M127.** The donor
@@ -321,8 +345,8 @@ the unchanged outfit and its own prior reading position; the rejected trial
 is not retained and no dress-up cue or extra write is issued. Back before
 handoff and retry within the preparing chooser still act there. A covered,
 retired, replaced or subsequently invalidated source cannot reopen an old
-profile or lend its reset action. The successful outfit display and cue
-handoff are unchanged; no claim is made about its final navigation timing.
+profile or lend its reset action. The enabled outfit cue handoff is
+unchanged; no claim is made about its final navigation timing.
 
 The [foreground owner](../../tests/ci/test_classic_foreground_page.py) and
 [My Assistant route](../../tests/ci/test_my_assistant_entry.py) host probes

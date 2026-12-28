@@ -30,7 +30,7 @@ final class DrawerBatchModesProbe {
         final CellLayout page = new CellLayout(), companion = new CellLayout(), service = new CellLayout();
         final CellLayout typedCompanion = new CellLayout();
         final Home home;
-        CellLayout rebound;
+        CellLayout rebound, ordinaryRebound;
         boolean aliasCurrentIndex, switching, inTransition, activeTouch;
         Set<ComponentKey> pins = Set.of();
         Workspace(Home home) {
@@ -39,7 +39,7 @@ final class DrawerBatchModesProbe {
             typedCompanion.parent = this;
         }
         CellLayout getScreenWithId(long id) {
-            if (id == 7) return page;
+            if (id == 7) return ordinaryRebound == null ? page : ordinaryRebound;
             if (id == HomePages.COMPANION) return rebound == null ? companion : rebound;
             if (id == HomePages.SERVICE) return service;
             if (id == CompanionPageTopology.COMPANION) {
@@ -111,6 +111,7 @@ $NATIVE
         void enter(int capacity, boolean makeFolder) {
             selecting = true;
             folderSelecting = makeFolder;
+            if (makeFolder) title = "Default folder";
         }
         void leave() { selecting = false; }
         void showRemaining(int count, boolean ready) { lastRemaining = count; canConfirm = ready; }
@@ -153,7 +154,8 @@ $NATIVE
 
     final Home home = new Home();
     boolean classicPlacement;
-    final Runnable closeDrawer = () -> {};
+    int drawerReturns;
+    final Runnable closeDrawer = () -> drawerReturns++;
     final Map<String, AppInfo> visible = new LinkedHashMap<>();
     final Map<AppInfo, String> entryKeys = new IdentityHashMap<>();
     final Supplier<Map<String, AppInfo>> liveApps = () -> visible;
@@ -184,6 +186,90 @@ $BATCH
 
     static void check(boolean correct, String label) {
         if (!correct) throw new AssertionError(label);
+    }
+
+    static void ordinaryBack(AppInfo pinned, AppInfo work, AppInfo other) throws Exception {
+        var route = new DrawerBatchModesProbe();
+        route.visible.put("p", pinned);
+        route.visible.put("w", work);
+        route.visible.put("o", other);
+        route.home.workspace.pins = Set.of(pinned.key());
+
+        route.open(true);
+        check(!route.classicPlacement && route.active() && !route.selectable(pinned),
+                "Ordinary Folder still excludes only the pinned component/profile");
+        route.toggle(work);
+        route.header.title = "Unsaved folder name";
+        check(route.cancelFromUser() && route.drawerReturns == 1 && route.submissions == 0
+                && !route.active(), "Ordinary system Back returns to Home without placing a folder");
+        route.open(false);
+        check(!route.header.folderSelecting && route.selection.ordered().equals(List.of("w"))
+                && route.header.lastRemaining == 0 && route.header.canConfirm
+                && !route.selectable(pinned), "Ordinary Folder Back to Add hands off the exact work-profile mark");
+        route.confirm();
+        check(route.submissions == 1 && route.submittedEntries.equals(List.of("w"))
+                && route.submittedTitle == null, "Add confirms the carried mark once, never the abandoned name");
+        route.open(true);
+        check(!route.selection.hasSelection(), "Confirmed ordinary carry cannot appear again");
+        route.cancelFromUser();
+
+        route.open(false);
+        route.toggle(other);
+        route.cancelFromUser();
+        route.open(true);
+        check(route.header.folderSelecting && route.selection.ordered().equals(List.of("o"))
+                && route.header.title.equals("Default folder"), "Ordinary Add Back to Folder is a new operation");
+        int returns = route.drawerReturns;
+        Header.class.getDeclaredMethod("cancelFromUser").invoke(route.header);
+        check(route.drawerReturns == returns && route.submissions == 1 && !route.active(),
+                "Ordinary explicit Cancel stays in the drawer and places nothing");
+        route.open(false);
+        check(!route.selection.hasSelection(), "Explicit Cancel must discard an inherited mark");
+        route.cancelFromUser();
+
+        route.open(true);
+        route.toggle(work);
+        route.toggle(other);
+        route.cancelFromUser();
+        route.open(false);
+        check(!route.selection.hasSelection() && route.selection.remaining() == 1,
+                "Ordinary over-capacity transfer never retains an eligible prefix");
+        route.cancelFromUser();
+        route.open(true);
+        check(!route.selection.hasSelection(), "An over-capacity attempt consumes the carry");
+        route.toggle(work);
+        route.cancelFromUser();
+        route.visible.put("w", new AppInfo(work.key()));
+        route.open(false);
+        check(!route.selection.hasSelection(), "Ordinary replacement AppInfo cannot inherit a prior mark");
+        route.cancelFromUser();
+
+        route.open(true);
+        route.toggle(other);
+        route.cancelFromUser();
+        route.home.current = HomePages.COMPANION;
+        route.open(false);
+        check(route.active() && !route.selection.hasSelection(), "Ordinary different page cannot inherit a mark");
+        route.cancelFromUser();
+        route.home.current = 7;
+        route.open(true);
+        route.toggle(other);
+        route.cancelFromUser();
+        route.home.workspace.ordinaryRebound = new CellLayout();
+        route.home.workspace.ordinaryRebound.parent = route.home.workspace;
+        route.open(true);
+        check(route.active() && !route.selection.hasSelection(), "Ordinary same-ID page rebind denies stale carry");
+        route.toggle(other);
+        route.cancelFromUser();
+        route.home.workspace.pins = Set.of(pinned.key(), other.key());
+        route.open(false);
+        check(!route.selectable(other) && !route.selection.hasSelection() && route.submissions == 1,
+                "A newly pinned ordinary app stays ineligible on reentry, without placement");
+        route.toggle(route.visible.get("w"));
+        route.cancelFromUser();
+        route.dismiss();
+        route.open(true);
+        check(!route.selection.hasSelection(), "Ordinary catalog/foreground retirement clears an unconsumed carry");
     }
 
     public static void main(String[] args) throws Exception {
@@ -392,10 +478,11 @@ $BATCH
         route.open(true); route.toggle(personal); route.toggle(route.visible.get("b")); route.cancelFromUser();
         route.open(false);
         check(!route.selection.hasSelection(), "Overcapacity cannot silently preselect a prefix");
-        route.dismiss(); route.classicPlacement = false;
-        route.open(true); route.toggle(work); route.toggle(personal); route.cancelFromUser(); route.open(false);
-        check(!route.selection.hasSelection(), "Standalone Back still clears all checks");
+        route.dismiss();
         System.out.println("Classic drawer: exact-owner mode handoff, consume and invalidation passed");
+
+        ordinaryBack(personal, work, other);
+        System.out.println("Ordinary drawer: native Back handoff, explicit Cancel and stale owner controls passed");
 
         layout(true, 40, 75);
         layout(false, 56, 104);

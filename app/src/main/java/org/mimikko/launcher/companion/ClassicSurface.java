@@ -106,6 +106,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private ClassicGaze.Drawn gazeHistory;
     private Model.HairHistory hairHistory;
     private SurfaceTexture texture;
+    private long viewportVersion;
     private Scene trackingScene;
     private boolean contextRetried;
     private int width, height;
@@ -251,6 +252,21 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     @Override public Runnable foregroundPositionReset() { return foregroundPositionReset; }
     @Override public void holdPresentation() { holdPresentation = true; }
 
+    @Override public BooleanSupplier retireForPassiveBackdrop() {
+        ClassicHomePlayback page = playback;
+        SurfaceTexture exact = texture;
+        Scene scene = trackingScene;
+        long version = viewportVersion;
+        // Do not take a bitmap or keep an EGL owner. The old native layer can
+        // remain attached only while this exact admitted texture still exists.
+        BooleanSupplier sameNative = () -> exact != null && texture == exact && viewportVersion == version
+                && isAttachedToWindow() && isShown() && isAvailable() && getSurfaceTexture() == exact;
+        if (page == null || !page.isForegroundPage() || holdPresentation || target == null
+                || scene == null || scene.surface != exact || !sameNative.getAsBoolean()
+                || !Graphics.LOOP.stopForBackdrop(target, scene)) return null;
+        return () -> target == null && sameNative.getAsBoolean();
+    }
+
     @Override public void acceptPresentation(BooleanSupplier presented) {
         if (!holdPresentation || !presented.getAsBoolean()) return;
         holdPresentation = false;
@@ -374,6 +390,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     }
 
     @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int w, int h) {
+        viewportVersion++;
         texture = surface;
         width = w;
         height = h;
@@ -382,6 +399,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int w, int h) {
         if (surface != texture) return;
+        viewportVersion++;
         ClassicPerformer.Presentation expected = target;
         Scene previous = trackingScene;
         ClassicHomePlayback owner = playback;
@@ -410,6 +428,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
         if (surface == texture) {
+            viewportVersion++;
             stop();
             texture = null;
         }

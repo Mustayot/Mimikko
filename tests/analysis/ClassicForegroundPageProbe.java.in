@@ -161,6 +161,59 @@ final class ClassicForegroundPageProbe {
         check(f.mount.observer.listener == null && f.page.preferences.listener == null, "destroy leaked listeners");
     }
 
+    private static void passiveFocusBackdrop(String mode) {
+        Fixture f = new Fixture();
+        f.open(true);
+        f.present();
+        ClassicHomePlayback original = ClassicHomePlayback.last;
+        boolean proved = !mode.equals("unproved");
+        if (proved) original.presented.accept(() -> true);
+        original.surface.nativeBackdrop = !mode.equals("busy");
+        f.page.focus = false;
+        f.visit.focus(false);
+        boolean retained = proved && !mode.equals("busy");
+        System.out.println("M128_BACKDROP " + mode + " children=" + f.mount.children.size()
+                + " fallback=" + f.fallback.visibility + " active=" + original.session.active);
+        check(original.surface.paused == 1 && original.surface.released == 1 && !original.active.getAsBoolean()
+                && !original.touch.getAsBoolean() && !original.session.active,
+                "losing window focus failed to retire all session authority");
+        if (retained) {
+            check(f.mount.children.equals(List.of(original.view)) && original.view.visibility == View.VISIBLE
+                    && f.fallback.visibility == View.GONE && !original.view.accessible(),
+                    "one already displayed same-window role lost its passive backdrop on focus only");
+        } else {
+            check(f.mount.children.isEmpty() && f.fallback.visibility == View.VISIBLE,
+                    "unproved or currently drawing role remained installed behind the cover");
+        }
+        original.presented.accept(() -> true);
+        original.surface.failure.accept(() -> true);
+        f.mount.flush();
+        check(!f.mount.children.contains(original.view) || !original.view.accessible(),
+                "retired frame restored input ownership");
+        if (mode.equals("native-loss")) original.surface.sameNative = false;
+        if (mode.equals("hidden")) f.mount.visibility = View.INVISIBLE;
+        if (mode.equals("replaced")) ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
+        if (mode.equals("stopped")) f.cover();
+        f.visit.onPreDraw();
+        if (List.of("native-loss", "hidden", "replaced", "stopped").contains(mode)) {
+            check(f.mount.children.isEmpty() && f.fallback.visibility == View.VISIBLE,
+                    "old passive image remained after an actual native or lifecycle loss");
+        }
+        if (mode.equals("return")) {
+            f.present();
+            ClassicHomePlayback next = ClassicHomePlayback.last;
+            check(next != original && !f.mount.children.contains(original.view)
+                    && f.fallback.visibility == View.VISIBLE && !next.view.accessible(),
+                    "focus return borrowed its old native visibility or authority");
+            next.presented.accept(() -> false);
+            check(f.fallback.visibility == View.VISIBLE, "failed fresh receipt restored visibility");
+            next.presented.accept(() -> true);
+            check(f.fallback.visibility == View.GONE && next.view.accessible(),
+                    "fresh exact window could not earn presentation after cover");
+        }
+        f.done();
+    }
+
     private static void invalidAndDeadline() {
         Fixture missing = new Fixture();
         missing.open(false); missing.present();
@@ -1401,6 +1454,9 @@ final class ClassicForegroundPageProbe {
         coldHiddenPage();
         independentPageBoundaries();
         lifecycle();
+        for (String mode : List.of("return", "busy", "unproved", "native-loss", "hidden", "replaced", "stopped")) {
+            passiveFocusBackdrop(mode);
+        }
         nighttimeChildReturn();
         invalidAndDeadline();
         replacementFrames();
@@ -1883,6 +1939,8 @@ class FakeSurface implements ClassicHomePlayback.PreparedSurface {
     }
     public View view(){return view;}
     public ClassicPack pack(){return pack;}
+    boolean nativeBackdrop;
+    boolean sameNative = true;
     public void release(){released++;events.add("release");}
 }
 class ClassicHomePlayback {
@@ -1928,6 +1986,9 @@ class ClassicHomePlayback {
     String nightIdle(long elapsed) {
         return active.getAsBoolean() && frame.getAsBoolean()
                 ? timing.idleAction(LocalTime.MIDNIGHT, elapsed) : null;
+    }
+    BooleanSupplier retireForPassiveBackdrop(){
+        return surface.nativeBackdrop ? () -> surface.sameNative : null;
     }
     void holdPresentation(){surface.events.add("hold");}
     void acceptPresentation(BooleanSupplier proof){

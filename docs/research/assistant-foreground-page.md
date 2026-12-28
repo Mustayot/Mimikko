@@ -158,6 +158,32 @@ timeout, a successful isolated render and subsequent independent global
 readiness. Installed Android display/audio and official 2.7.6 parity are
 **NOT_RUN**.
 
+## Passive role behind a focus-only cover
+
+**PROVISIONAL #11/#33, M128.** The original
+[page lifecycle](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java#L125)
+owns the role through Activity Start/Stop, not each focus change. The old port
+removed the shown role and displayed an unavailable card on focus loss even
+while the same Activity was visibly attached and resumed.
+
+Retain only the already displayed, unmasked native layer from the same
+qualified view while focus alone is lost. Stop must atomically revoke its
+serial render owner without an in-flight native draw or command. Then retire
+the Session, input, audio and sensors as usual. The still-attached view grants
+no accessibility or playback authority. No pixel readback, capture, copy or
+external window is used. A changed texture, size callback, true pause,
+hidden or detached page, failed/held frame, or currently drawing window
+uses the existing unavailable/cleanup path. Focus return removes any old
+passive view and mounts a new renderer under the existing held-frame gate.
+
+[Host checks](../../tests/ci/test_classic_context_return.py) run the actual
+adapter and render loop against a controllable EGL peer, including revoked
+leases, already acquired work and stale/recreated native textures. The
+[foreground owner checks](../../tests/ci/test_classic_foreground_page.py)
+verify fallback/retirement and fresh proof. The retained TextureView is not
+proof Android composited its last buffer: installed OS behavior, original
+role rendering and paired 2.7.6 remain **NOT_RUN**.
+
 ## My Assistant profile and Settings return
 
 The original [ServantPageActivity.aE](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java)
@@ -166,7 +192,8 @@ opens `/servant/my` from My Assistant; the
 reads the selected role. This local route now shows the exact admitted
 role's committed name, level and known appearance/voice labels when opened
 from M128. Opening the profile retires foreground drawing on focus loss, not
-the admitted role projection. Back from Settings returns to the same profile.
+the admitted role projection. An already displayed layer may remain only
+as the [same native passive backdrop](#passive-role-behind-a-focus-only-cover). Back from Settings returns to the same profile.
 An absent, revoked, replaced or hidden source cannot supply labels. The
 projection does not prepare a source or expose unqualified changes.
 Home's wardrobe and tint controls are unchanged.

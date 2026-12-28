@@ -1212,21 +1212,23 @@ public final class MyAssistantRouteProbe {
         if (mode.equals("covered")) source.focused = false;
         if (mode.equals("manual")) check(entry.openForeground(source, projection, null), "new profile did not open");
         AlertDialog current = AlertDialog.latest;
-        committed[0] = "Applied selection";
+        boolean refused = mode.equals("refused-color");
+        if (!refused) committed[0] = "Applied selection";
         BooleanSupplier fresh = () -> { newReset[0]++; return true; };
         if (axis == ClassicWardrobeEntry.Row.COLOR) {
             applied.voiceApplied(fresh);
             check(AlertDialog.latest == current, "a voice callback reopened a palette");
-            applied.colorApplied(fresh);
+            if (refused) applied.colorApplyFailed(fresh);
+            else applied.colorApplied(fresh);
         } else {
             applied.colorApplied(fresh);
             check(AlertDialog.latest == current, "a palette callback reopened a voice profile");
             applied.voiceApplied(fresh);
         }
-        if (mode.equals("return") || mode.equals("back-before-layout")) {
+        if (refused || mode.equals("return") || mode.equals("back-before-layout")) {
             AlertDialog reopened = AlertDialog.latest;
             check(reopened != parent && reopened.isShowing()
-                    && "Applied selection".equals(((TextView) reopened.content.findViewById(rowId)
+                    && committed[0].equals(((TextView) reopened.content.findViewById(rowId)
                             .findViewById(R.id.my_assistant_data_value)).getText())
                     && !parent.isShowing() && context.prefs.writes == 0,
                     axis + " did not reopen a fresh profile with the actual committed row");
@@ -1952,6 +1954,7 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 quiet successful outfit profile return passed");
         foregroundColorEntry();
         String[] returns = {"return", "back-before-layout", "unrequested", "detached", "disposed", "covered", "manual"};
+        m128AppliedReturn("refused-color", ClassicWardrobeEntry.Row.COLOR, R.id.my_assistant_color);
         for (String mode : returns) m128AppliedReturn(mode, ClassicWardrobeEntry.Row.COLOR, R.id.my_assistant_color);
         System.out.println("Assistant M128 committed color return: 7 native route controls passed");
         for (String mode : returns) m128AppliedReturn(mode, ClassicWardrobeEntry.Row.LANGUAGE, R.id.my_assistant_language);

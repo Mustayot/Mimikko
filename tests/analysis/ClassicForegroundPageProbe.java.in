@@ -822,6 +822,8 @@ final class ClassicForegroundPageProbe {
         boolean current = true;
         int departures, colorReturns, voiceReturns, roleReturns, outfitFailures, outfitReturns;
         BooleanSupplier colorReset, voiceReset, roleReset, outfitFailureReset, outfitReset;
+        int colorFailures;
+        public void colorApplyFailed(BooleanSupplier reset) { colorFailures++; colorReset = reset; }
         int roleScroll;
         Runnable duringLeave = () -> {};
         public void colorApplied(BooleanSupplier reset) {
@@ -1244,17 +1246,35 @@ final class ClassicForegroundPageProbe {
         trial.presented.accept(()->false);
         check(ClassicReadiness.current==base && ClassicReadiness.writes==0,
                 "stale tint frame wrote selection");
-        ClassicReadiness.refuseWrite=outcome==2;
+        boolean refused = outcome == 2 || outcome >= 7;
+        ClassicReadiness.refuseWrite=refused;
         boolean[] live = {true};
         BooleanSupplier accepted = () -> live[0];
         trial.presented.accept(accepted);
         trial.presented.accept(accepted);
-        if (outcome==2) {
+        if (refused) {
             f.visit.onPreDraw();
             f.mount.flush();
             check(ClassicReadiness.current==base && ClassicReadiness.writes==0 && trial.surface.released==1
                     && ClassicHomePlayback.last!=trial && parent.colorReturns==0,
                     "failed tint write displaced the original or reopened the profile");
+            ClassicHomePlayback retained = ClassicHomePlayback.last;
+            retained.presented.accept(() -> false);
+            f.mount.flush();
+            check(parent.colorFailures == 0, "unproved retained color reopened profile");
+            boolean[] good = {true};
+            retained.presented.accept(() -> good[0]);
+            check(parent.colorFailures == 0, "failed color reopened from inside draw");
+            if (outcome == 7) f.cover();
+            if (outcome == 8) good[0] = false;
+            if (outcome == 9) ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
+            f.mount.flush();
+            retained.presented.accept(() -> true);
+            f.mount.flush();
+            check(parent.colorFailures == (outcome == 2 ? 1 : 0) && parent.colorReturns == 0
+                    && ClassicReadiness.writes == 0, "failed color lost/replayed the retained profile return");
+            if (outcome == 2) check(parent.colorReset.getAsBoolean() && retained.surface.resetWrites == 1,
+                    "failed color supplied the retired renderer's reset");
         } else {
             check(ClassicReadiness.current.wardrobe()==replacement
                     && replacement.voiceProfile()==f.binding.voiceProfile()
@@ -1598,7 +1618,7 @@ final class ClassicForegroundPageProbe {
         abandonRoleSwitch();
         ownedForegroundPreparation();
         singleLookAllowsInspectionOnly();
-        for(int outcome=0; outcome<7; outcome++) colorChoice(outcome);
+        for(int outcome=0; outcome<10; outcome++) colorChoice(outcome);
         outfitChoice(0);
         outfitChoice(1);
         outfitChoice(2);

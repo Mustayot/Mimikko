@@ -386,7 +386,7 @@ clamped after layout. A fresh profile owns Settings reset for the new
 view; the retired one grants no reset or input. It does not reopen the
 color sheet or start another trial. A newer selection, changed frame
 lease, activity cover, detached profile, manual replacement or failed
-commit cannot reopen through the old callback. This preserves the donor's
+commit cannot reopen through the success callback. This preserves the donor's
 return destination; the temporary visible-frame handoff is still a
 maintained safety adaptation, not measured original transition timing.
 The ordinary Home palette, other selection routes and original provider
@@ -400,6 +400,16 @@ ready snapshots. The [native profile control](../../tests/ci/test_my_assistant_e
 checks the updated label, first-layout viewport, Back, retired owners and
 the fresh reset route without Home writes. Installed touch/pixels and
 official 2.7.6 paired comparison remain **NOT_RUN**.
+
+When an M128 color change reaches the held renderer but cannot commit, the
+[original color presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java)
+updates the label only on success; its [caller](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java)
+dismisses the palette, not the underlying profile. The recovery path now returns to
+the prior M122 visit only after the still-current **previous** role presents a
+fresh frame. It retains the committed color, viewport and restored renderer's reset
+action, without a color-success callback or an additional write. A lost frame,
+covered visit or replaced role cannot reopen the profile. This is a source-based
+navigation correction, not an installed comparison or a recovered service.
 
 ### Return to My Assistant after changing a voice
 

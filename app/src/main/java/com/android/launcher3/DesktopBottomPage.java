@@ -54,7 +54,7 @@ final class DesktopBottomPage extends Dialog {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         surface = new FrameLayout(getContext());
         surface.setFitsSystemWindows(true);
-        surface.setOnClickListener(view -> exit(null));
+        surface.setOnClickListener(view -> exit(null, null));
         surface.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
         FrameLayout panel = new FrameLayout(getContext());
@@ -102,7 +102,7 @@ final class DesktopBottomPage extends Dialog {
         window.setDimAmount(0.42f);
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            OnBackInvokedCallback callback = () -> exit(null);
+            OnBackInvokedCallback callback = () -> exit(null, null);
             window.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
             back = callback;
@@ -111,7 +111,13 @@ final class DesktopBottomPage extends Dialog {
 
     @Override @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        exit(null);
+        exit(null, null);
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        // A View can post its click on UP before the panel loses window focus.
+        if (!hasFocus && surface != null) surface.cancelPendingInputEvents();
     }
 
     @Override protected void onStop() {
@@ -129,14 +135,15 @@ final class DesktopBottomPage extends Dialog {
         return holder instanceof PageHolder ? ((PageHolder) holder).tiles : Collections.emptyList();
     }
 
-    private void exit(Action action) {
+    private void exit(Action action, Tile source) {
         if (!isShowing() || pager == null) return;
         View page = snap.findSnapView(pager.getLayoutManager());
         int position = page == null ? RecyclerView.NO_POSITION : pager.getChildAdapterPosition(page);
-        if (action != null && pager.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return;
+        List<Tile> visible = tiles(page);
+        if (action != null && (pager.getScrollState() != RecyclerView.SCROLL_STATE_IDLE
+                || source == null || !source.canActivate() || !visible.contains(source))) return;
         if (!state.exit(action, position)) return;
 
-        List<Tile> visible = tiles(page);
         pager.stopScroll();
         if (visible.isEmpty() || !ValueAnimator.areAnimatorsEnabled()) {
             finish();
@@ -253,8 +260,13 @@ final class DesktopBottomPage extends Dialog {
                 Drawable icon = context.getDrawable(icon(action));
                 if (icon != null) label.setCompoundDrawablesRelativeWithIntrinsicBounds(null, icon, null, null);
             }
-            label.setOnClickListener(view -> exit(action));
+            label.setOnClickListener(view -> exit(action, this));
             addView(label);
+        }
+
+        boolean canActivate() {
+            return label.isAttachedToWindow() && label.hasWindowFocus()
+                    && label.isShown() && label.isEnabled();
         }
 
         int cancelMotion() {

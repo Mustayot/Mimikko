@@ -17,7 +17,8 @@ PACKAGES = {
     "View": "android.view", "ViewParent": "android.view", "ViewGroup": "android.view",
     "LinearLayout": "android.widget",
     "TextView": "android.widget", "Button": "android.widget", "LayoutInflater": "android.view",
-    "ListView": "android.widget", "ViewTreeObserver": "android.view",
+    "ListView": "android.widget", "ScrollView": "android.widget",
+    "ViewTreeObserver": "android.view",
 }
 
 

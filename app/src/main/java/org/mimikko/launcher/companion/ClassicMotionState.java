@@ -69,15 +69,24 @@ final class ClassicMotionState {
         return nextOrder != null && window.getAsBoolean() ? nextOrder : null;
     }
 
-    synchronized boolean swapped(DrawOrder drawn, BooleanSupplier window) {
+    synchronized boolean swapped(DrawOrder drawn, BooleanSupplier window,
+            int bodyLength, int lipLength) {
         if (drawn.epoch != epoch || !window.getAsBoolean()) return false;
-        if (drawn.body != null) commitBody(drawn.body);
+        if (drawn.body != null) commitBody(drawn.body.withVisualEnd(bodyLength));
         if (drawn.order.voice != null) {
-            drawnMouth = new Track(drawn.start + drawn.order.duration,
+            drawnMouth = new Track(visualEnd(drawn.start, drawn.start + drawn.order.duration, lipLength),
                     scene -> scene.lip(drawn.mouth(), drawn.start));
         }
         if (nextOrder == drawn) nextOrder = null;
         return true;
+    }
+
+    // The controller's timer can expire before either native curve. Do not
+    // prune live animation at that timer. The native queue can still sample
+    // at its exact natural endpoint. Keep existing shorter/unknown-clip
+    // restoration semantics and do not change order admission or speech.
+    private static long visualEnd(long start, long end, int length) {
+        return length > 0 ? Math.max(end, start + length + 1L) : end;
     }
 
     static final class DrawOrder {
@@ -151,13 +160,22 @@ final class ClassicMotionState {
         final long epoch, sequence, start, end;
 
         Body(long epoch, long sequence, String key, int in, int out, long start, int duration) {
+            this(epoch, sequence, key, in, out, start, start + duration);
+        }
+
+        private Body(long epoch, long sequence, String key, int in, int out, long start, long end) {
             this.epoch = epoch;
             this.sequence = sequence;
             this.key = key;
             this.in = in;
             this.out = out;
             this.start = start;
-            end = start + duration;
+            this.end = end;
+        }
+
+        Body withVisualEnd(int length) {
+            long through = visualEnd(start, end, length);
+            return end == through ? this : new Body(epoch, sequence, key, in, out, start, through);
         }
 
         Track interrupted(long at) {

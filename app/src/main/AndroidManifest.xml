@@ -12,6 +12,11 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Local wallpaper Settings resolves only the Android Gallery category. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_GALLERY" />
+        </intent>
         <intent>
             <action android:name="android.appwidget.action.APPWIDGET_BIND" />
         </intent>

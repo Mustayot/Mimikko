@@ -177,6 +177,29 @@ Check Cancel, Back, keyboard search, stale selections, repeated taps,
 rotation, restart and TalkBack. Compare the exact skin, insets, button
 placement, motion and visible options against official 2.7.6. Android
 and paired L1 comparison NOT_RUN.
+### Keep destination files visible during Move (P5)
+
+[Verified, L3 static] The [original presenter](../../reference/source/com/mimikko/mimikkoui/note/ui/list/b.java#L331-L371)
+loads the current folder contents in Move mode and removes only the selected source.
+[Its tap and long-press branches](../../reference/source/com/mimikko/mimikkoui/note/ui/list/b.java#L70-L105)
+and [folder-only click destination](../../reference/source/com/mimikko/mimikkoui/note/ui/list/b.java#L272-L283)
+leave files visible without opening an editor or an actions menu.
+
+[Provisional] In Home Notes or Planner, long-press a file, choose Move, then
+browse a folder that already contains other files. Their normal rows provide
+context but have no tap or long-press action. A folder with files is not shown
+as empty. The selected source is hidden only in its own file or folder ID
+domain. Locked file titles and dates remain redacted. Back, Cancel, the fixed
+Move here control and its exact destination and write guards are unchanged.
+
+[Verified, host] The [shared Notebook journey probe](../../tests/ci/test_notebook_search_navigation.py)
+executes the maintained view callbacks, row-selection logic and move ownership
+in both host shapes. Unchanged main `5c4d2730` drops the neighboring files in both
+hosts. The candidate preserves populated destinations, genuine empty state,
+inert file rows, locked labels, ordinary editor return and exactly one
+user-initiated write. Installed Android, native animation and paired 2.7.6
+remain **NOT_RUN**. The existing Classic replay does not cover the journey.
+
 ### Delete one file or an occupied folder from its live confirmation
 
 [verified, L3 static] [NoteListFragment](../../archived/decoded/smali/com/mimikko/mimikkoui/note/ui/list/NoteListFragment.smali#L2168-L2334)

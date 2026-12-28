@@ -134,9 +134,10 @@ final class ClipData {
 }
 final class Intent {
     static final String ACTION_OPEN_DOCUMENT="open", ACTION_MAIN="main", CATEGORY_OPENABLE="openable",
-            CATEGORY_APP_GALLERY="gallery", EXTRA_LOCAL_ONLY="localOnly";
+            CATEGORY_APP_GALLERY="gallery", CATEGORY_LAUNCHER="launcher",
+            ACTION_VIEW="view", EXTRA_LOCAL_ONLY="localOnly";
     static final int FLAG_GRANT_READ_URI_PERMISSION=1;
-    String action, category, type;
+    String action, category, type, packageName;
     boolean localOnly;
     Uri data;
     ClipData clip;
@@ -145,6 +146,7 @@ final class Intent {
     Intent(Uri data, ClipData clip, int flags) { this.data=data; this.clip=clip; this.flags=flags; }
     Intent addCategory(String category) { this.category=category; return this; }
     Intent putExtra(String key, boolean value) { if (EXTRA_LOCAL_ONLY.equals(key)) localOnly=value; return this; }
+    Intent setPackage(String name) { this.packageName=name; return this; }
     Intent setType(String type) { this.type=type; return this; }
     Intent addFlags(int bits) { flags|=bits; return this; }
     int getFlags() { return flags; }

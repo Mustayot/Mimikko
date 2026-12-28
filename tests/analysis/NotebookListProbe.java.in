@@ -338,7 +338,8 @@ public final class NotebookListProbe {
         at(0).menu();
         actions.dialog.choose(1);
         check(move.folder == planner.sub && move.file == null);
-        kinds(Kind.EMPTY);
+        kinds(Kind.FILE);
+        check(at(0).tap == null && at(0).hold == null);
         page.child.cancel.open(); check(move == null && planner.writes == 0);
         at(1).menu();
         check(Arrays.equals(actions.dialog.offered, new String[]{"2", "3", "5"}));

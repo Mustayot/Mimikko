@@ -250,6 +250,7 @@ public final class Probe {
                         + "\\nbody=.1,.2,.3,.4,.5,.6,.7,.8"; break;
                 case "tap": data = "VISIBLE:coat=.9,.9,.9,.9,.9,.9,.9,.9\\nbody=.1,.2,.3,.4,.5,.6,.7,.8"; break;
                 case "line": data = "mouth=0,.25,.5,.75,.5,.25,0,0"; break;
+                case "line-short": data = "mouth=0,.3,.6"; break;
                 case "unshown": data = "unshown=.9,.9,.9,.9,.9,.9,.9,.9"; break;
                 case "base": data = "base=0,0,1,1,1,1,1,1"; break;
                 case "indented":
@@ -741,6 +742,7 @@ public final class Probe {
         boolean loseSwap;
         Runnable beforePose, beforeSwap;
         int errors, speech, stops;
+        int speechDuration = 800;
         boolean permitsVoice = true, permitsAppVoice = true;
         final List<String> audible = new java.util.ArrayList<>();
         ClassicPerformer performer;
@@ -804,6 +806,10 @@ public final class Probe {
                 }
                 @Override public void idle() { renderer.idle(); }
                 @Override public void lip(String key, long at) { renderer.lip(key, at); }
+                @Override public int orderedLip(String key, long at) { return renderer.orderedLip(key, at); }
+                @Override public int orderedBody(String key, int in, int out, long at) {
+                    return renderer.orderedBody(key, in, out, at);
+                }
                 @Override public void body(String key, int in, int out, long at) {
                     renderer.body(key, in, out, at);
                 }
@@ -941,7 +947,7 @@ public final class Probe {
                         boolean expected = "speech".equals(key) && at == 1130
                                 || "forced".equals(key) && at == 1240
                                     && source == ClassicPerformer.VoiceSource.APP_LAUNCH;
-                        check(expected && duration == 800 && window.getAsBoolean()
+                        check(expected && duration == run.speechDuration && window.getAsBoolean()
                                 && Thread.currentThread() == uiOwner,
                                 "voice order lost its action time, current window or UI owner");
                         run.speech++;
@@ -1080,6 +1086,72 @@ public final class Probe {
         TextureRun run = new TextureRun();
         run.drawOrders = true;
         return run;
+    }
+
+    private static void aLiveMotionOutlastsItsShortCatalogueSlotOnResize() {
+        TextureRun control = wholeOrderTexture();
+        TextureRun resized = wholeOrderTexture();
+        for (TextureRun run : new TextureRun[]{control, resized}) {
+            ClassicSession session = orders(run, true);
+            run.wallTime = LocalTime.NOON;
+            run.speechDuration = 100;
+            run.orderClock.time = 1130;
+            check(session.submit(0, new ClassicSession.Order(3, 100, "speech", "line", "tap", 1, 1), true),
+                    "original order was refused");
+            run.draw(1180);
+            run.orderClock.through(1320); // Catalogue idle expires but there is no daytime idle row.
+            check(run.speech == 1, "ordinary line failed to start on its own permitted frame");
+        }
+        control.draw(1440);
+        resized.onSurfaceTextureSizeChanged(resized.surface, 120, 190);
+        resized.flush();
+        float body = control.engine.model.get("body"), lip = control.engine.model.get("mouth");
+        System.out.println("SHORT_CATALOGUE_MTN uninterrupted=" + body + "/" + lip
+                + " resized=" + resized.engine.model.get("body") + "/" + resized.engine.model.get("mouth"));
+        check(body > .2f && lip > .25f, "the native queues did not actually continue past 100ms");
+        near(resized.engine.model.get("body"), body, "resize prematurely lost the still-running body MTN");
+        near(resized.engine.model.get("mouth"), lip, "resize prematurely lost the still-running lip MTN");
+        check(resized.speech == 1, "resize replayed the already expired catalogue speech");
+
+        // A fresh model must not replay either ended MTN just to reconstruct
+        // its last sample. Persistent model parameters are a separate concern.
+        resized.draw(1940);
+        resized.onSurfaceTextureSizeChanged(resized.surface, 140, 200);
+        resized.flush();
+        check(resized.engine.model.writes == 0 && resized.speech == 1,
+                "finished curves or expired audio were restarted on resize");
+
+        TextureRun split = wholeOrderTexture();
+        ClassicSession session = orders(split, true);
+        split.wallTime = LocalTime.NOON;
+        split.orderClock.time = 1130;
+        check(session.submit(0, new ClassicSession.Order(3, 100, "speech", "line-short", "tap", 1, 1), false),
+                "muted order was refused");
+        split.draw(1180);
+        split.orderClock.through(1320);
+        split.draw(1440);
+        split.onSurfaceTextureSizeChanged(split.surface, 120, 190);
+        split.flush();
+        near(split.engine.model.get("body"), body, "short lip length truncated the longer body");
+        check(split.engine.model.writes == 2 && split.speech == 0,
+                "longer body extended a finished short mouth curve or started muted speech");
+
+        TextureRun fading = wholeOrderTexture();
+        session = orders(fading, true);
+        fading.wallTime = LocalTime.NOON;
+        fading.orderClock.time = 1130;
+        check(session.submit(0, new ClassicSession.Order(3, 100, null, null, "base", 1, 400), false),
+                "predecessor was refused");
+        fading.draw(1180);
+        fading.orderClock.through(1320);
+        check(session.submit(0, new ClassicSession.Order(2, 700, null, null, "tap", 1, 1), false),
+                "the motion duration incorrectly extended input priority");
+        fading.draw(1340);
+        fading.draw(1440);
+        fading.onSurfaceTextureSizeChanged(fading.surface, 120, 190);
+        fading.flush();
+        check(fading.engine.model.get("base") > .1f, "still-live interrupted body lost its fade on resize");
+        near(fading.engine.model.get("body"), .22f, "predecessor altered the successor's independent motion");
     }
 
     private static boolean silentSuccessor(TextureRun run, ClassicSession session, int priority) {
@@ -2055,6 +2127,7 @@ public final class Probe {
         onlyTheConsumedVisitOwnsTheNextIdle();
         undrawnVoiceAndLipCannotEnterTheNextOrder();
         sampledVoiceCanContinueThroughASilentSuccessor();
+        aLiveMotionOutlastsItsShortCatalogueSlotOnResize();
         onlyTheOriginalForcedPackageCanSpeakBeforeItsFrame();
         ordinaryPackageStillRequiresItsOwnAudibleFrame();
         appLaunchBetweenActualSwapAndUiAudio();

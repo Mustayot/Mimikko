@@ -1,0 +1,137 @@
+package com.android.launcher3;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Executes M234's production callback with synthetic package resolver and dispatch endpoints. */
+final class WallpaperGalleryProbe {
+    private static int checks;
+
+    private static void check(boolean condition, String detail) {
+        if (!condition) throw new AssertionError(detail);
+        checks++;
+    }
+
+    public static void main(String[] args) {
+        Owner zero = new Owner();
+        zero.gallery();
+        check(zero.galleryIntent(0) && zero.success(), "zero visible matches must try the ordinary Gallery intent");
+        Owner one = new Owner("gallery.first");
+        one.gallery();
+        check(one.galleryIntent(0) && one.success(), "one Gallery must keep the category launch");
+        Owner many = new Owner("gallery.first", "gallery.second");
+        many.gallery();
+        check(many.launched.size() == 1 && many.launcherIntent(0, "gallery.first") && many.success(),
+                "multiple Gallery handlers did not launch the first returned Gallery package");
+        check(many.queryCount == 1 && many.queryFlags == 0 && isGallery(many.queried),
+                "resolver query changed from the original narrow category");
+        Owner missing = new Owner();
+        missing.failLaunches = 1;
+        missing.gallery();
+        check(missing.galleryIntent(0) && missing.fallbackIntent(1) && missing.success(),
+                "primary Gallery failure did not try one unscoped, payload-free image intent");
+        Owner retiredPrimary = new Owner("gallery.first", "gallery.second");
+        retiredPrimary.failLaunches = 1;
+        retiredPrimary.gallery();
+        check(retiredPrimary.launcherIntent(0, "gallery.first") && retiredPrimary.fallbackIntent(1)
+                        && retiredPrimary.success(), "preferred Gallery disappeared without native fallback");
+        Owner resolverFailure = new Owner();
+        resolverFailure.failQuery = true;
+        resolverFailure.gallery();
+        check(resolverFailure.launched.size() == 1 && resolverFailure.fallbackIntent(0)
+                        && resolverFailure.success(), "resolver exception did not go to the image intent");
+        Owner malformed = new Owner(null, "gallery.second");
+        malformed.gallery();
+        check(malformed.launched.size() == 1 && malformed.fallbackIntent(0) && malformed.success(),
+                "malformed first Gallery unexpectedly caused an unscoped launcher intent");
+        Owner noHandler = new Owner();
+        noHandler.failLaunches = 2;
+        noHandler.gallery();
+        check(noHandler.launched.size() == 2 && noHandler.galleryIntent(0) && noHandler.fallbackIntent(1)
+                        && noHandler.renders == 1 && noHandler.message == R.string.local_wallpaper_gallery_unavailable,
+                "terminal unavailable must render only after both attempts fail");
+        Owner ownerLost = new Owner();
+        ownerLost.loseDuringQuery = true;
+        ownerLost.gallery();
+        check(ownerLost.launched.isEmpty() && ownerLost.renders == 0,
+                "retired M234 owner opened Gallery after resolver returned");
+        Owner offlineCatalog = new Owner();
+        offlineCatalog.settings = false;
+        offlineCatalog.gallery();
+        check(offlineCatalog.queryCount == 0 && offlineCatalog.launched.isEmpty(),
+                "retired M234 action ran in the M235 catalog");
+        System.out.println(checks + " host controls passed");
+    }
+
+    private static boolean payloadFree(Intent intent) {
+        return intent.flags == 0 && intent.data == null && intent.clip == null && !intent.localOnly;
+    }
+
+    private static boolean isGallery(Intent intent) {
+        return Intent.ACTION_MAIN.equals(intent.action) && Intent.CATEGORY_APP_GALLERY.equals(intent.category)
+                && intent.packageName == null && intent.type == null && payloadFree(intent);
+    }
+
+    private static final class ResolveInfo {
+        final ActivityInfo activityInfo;
+        ResolveInfo(String name) { this.activityInfo = new ActivityInfo(name); }
+    }
+
+    private static final class ActivityInfo {
+        final String packageName;
+        ActivityInfo(String packageName) { this.packageName = packageName; }
+    }
+
+    private static final class Owner {
+        final List<Intent> launched = new ArrayList<>();
+        final List<ResolveInfo> matches = new ArrayList<>();
+        boolean settings = true, current = true, failQuery, loseDuringQuery;
+        int message, renders, queryCount, queryFlags, failLaunches;
+        Intent queried;
+
+        Owner(String... names) {
+            for (String name : names) matches.add(new ResolveInfo(name));
+        }
+
+        boolean ready() { return current; }
+        boolean hasWindowFocus() { return current; }
+        Owner getPackageManager() { return this; }
+        List<ResolveInfo> queryIntentActivities(Intent intent, int flags) {
+            queryCount++;
+            queried = intent;
+            queryFlags = flags;
+            if (loseDuringQuery) current = false;
+            if (failQuery) throw new SecurityException();
+            return matches;
+        }
+        void startActivity(Intent request) {
+            launched.add(request);
+            if (failLaunches > 0) {
+                failLaunches--;
+                throw new IllegalStateException("disposable handler unavailable");
+            }
+        }
+        void render() { renders++; }
+        boolean success() { return message == 0 && renders == 0; }
+        boolean galleryIntent(int index) { return launched.size() > index && isGallery(launched.get(index)); }
+        boolean launcherIntent(int index, String name) {
+            Intent intent = launched.get(index);
+            return Intent.ACTION_MAIN.equals(intent.action) && Intent.CATEGORY_LAUNCHER.equals(intent.category)
+                    && name.equals(intent.packageName) && intent.type == null && payloadFree(intent);
+        }
+        boolean fallbackIntent(int index) {
+            if (launched.size() <= index) return false;
+            Intent intent = launched.get(index);
+            return Intent.ACTION_VIEW.equals(intent.action) && intent.category == null
+                    && intent.packageName == null && "image/*".equals(intent.type) && payloadFree(intent);
+        }
+
+$GALLERY
+    }
+
+    private static final class R {
+        private static final class string {
+            static final int local_wallpaper_gallery_unavailable = 1;
+        }
+    }
+}

@@ -97,8 +97,10 @@ action used to restore only the latest body. Home now snapshots the
 unexpired fading bodies in admission order and replays their original
 interruption times before drawing. This preserves an earlier fade even
 if the body that interrupted it has already expired. The order end caps
-each restoration; the runtime can finish a shorter motion earlier.
-A lip change still replaces rather than stacks. No prior speech is
+earlier restoration paths; the runtime can finish a shorter motion earlier.
+A whole order consumed by the native renderer can also retain a longer,
+already decoded MTN through its own final sample. A lip change still replaces
+rather than stacks. No prior speech is
 requested for a fading body. Pause, release and explicit rest clear the
 snapshot; this does not carry a pose to a new owner or outfit.
 
@@ -207,6 +209,32 @@ unchanged earlier fade weights, failed/successful swaps, held acceptance,
 retirement and a later pending order. The 851 existing uninterrupted and
 recreated fade samples still agree. These are host motion samples, not
 installed Android drawing, original media or paired 2.7.6 (**NOT_RUN**).
+
+### Keep displayed MTNs past the controller's shorter order slot
+
+**PROVISIONAL #11 / C1–C9, same role.** L3
+[view resize](../../reference/source/com/mimikko/live2d/view/a.java#L223)
+keeps its model and independent body/mouth queues, whose
+[MTN length and final sample](../../reference/source/jp/live2d/motion/b.java#L399)
+are not the controller's [priority and idle deadline](../../reference/source/com/mimikko/servant/service/ServantControllerService.java#L382).
+An unavailable follow-up idle therefore need not stop visible motion.
+On a replacement of the same rendered presentation, a successfully swapped
+whole order now retains each already-decoded curve through its own original
+end if longer than the catalogue slot. A real successor still applies the
+earlier fade deadline or replaces the mouth channel. Timing, speaker and
+priority stay on their existing admission path. No past speech is restarted
+once its catalogue deadline passes, and a masked, failed or retired swap
+cannot contribute new history.
+
+The [host test](test_motion_enqueue.py) uses the actual TextureView resize and
+scene logic with staged Cubism queues and an Android/EGL peer. With a synthetic
+100 ms action and longer 800 ms MTNs, after the idle lookup missed, body/lip
+at +310 ms were .41/.725 without a resize but .0/.0 on the old resize path.
+Both now match .41/.725. Separate cases check a short mouth over a longer body,
+finished curves, a genuine interrupted body fade, and independent sound and
+input-priority lifetimes. Actual pixels, original media and same-device
+official 2.7.6 comparison remain **NOT_RUN**. This is not a restoration of
+arbitrary saved model parameters after the authored curves end.
 
 ### A bodyless winner keeps the current motion, not an undrawn predecessor
 

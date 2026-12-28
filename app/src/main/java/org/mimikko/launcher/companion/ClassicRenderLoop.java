@@ -28,9 +28,15 @@ final class ClassicRenderLoop {
             if (canConsume.getAsBoolean()) body(key, in, out, start);
         }
         default void restoreBody(String key, int in, int out, long start) { body(key, in, out, start); }
+        default void restoreBody(String key, int in, int out, long start, long fadePreviousAt) {
+            restoreBody(key, in, out, start);
+        }
         default void frameSwapped(BooleanSupplier live) {}
         default Runnable frameEffect() { return null; }
         default void fadingBody(String key, int in, int out, long start, long interrupted) {}
+        default void fadingBody(String key, int in, int out, long start, long fadePreviousAt, long interrupted) {
+            fadingBody(key, in, out, start, interrupted);
+        }
         void lip(String key, long start);
         ClassicFrame draw();
         void close();

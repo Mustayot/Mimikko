@@ -1,0 +1,242 @@
+import java.util.*;
+
+final class DrawerSearchPresentationProbe {
+    static final List<String> failures = new ArrayList<>();
+    static void expect(boolean yes, String message) {
+        if (!yes) failures.add(message);
+    }
+    record ComponentKey(String component, int profile) {}
+    static class AppInfo {
+        final String title;
+        final ComponentKey key;
+        AppInfo(String component, int profile, String title) {
+            key=new ComponentKey(component,profile); this.title=title;
+        }
+    }
+    static final class AppDiscoveryAppInfo extends AppInfo {
+        final boolean isRecent;
+        AppDiscoveryAppInfo(boolean recent) { super("store",0, "Aaa"); isRecent=recent; }
+    }
+    enum AppDiscoveryUpdateState { START, UPDATE, END }
+    static final class AdapterItem {
+        final String kind, sectionName;
+        final int position, span, viewType;
+        final AppInfo appInfo;
+        boolean startsSection;
+        int rowIndex, rowAppIndex;
+        AdapterItem(String kind,int position,int span,int type,String section,AppInfo app) {
+            this.kind=kind; this.position=position; this.span=span; viewType=type;
+            sectionName=section; appInfo=app;
+        }
+        static AdapterItem asApp(int p,String s,AppInfo app,int unused) {return new AdapterItem("app",p,1,1,s,app);}
+        static AdapterItem asSectionTail(int p,int s) {return new AdapterItem("tail",p,s,2,"",null);}
+        static AdapterItem asLoadingDivider(int p){return new AdapterItem("loading",p,4,3,"",null);}
+        static AdapterItem asDiscoveryItem(int p,String s,AppDiscoveryAppInfo app,int i){
+            return new AdapterItem("discovery",p,1,1,s,app);
+        }
+        static AdapterItem asMarketSearch(int p){return new AdapterItem("market",p,4,4,"",null);}
+        static AdapterItem asEmptySearch(int p){return new AdapterItem("empty",p,4,5,"",null);}
+        static AdapterItem asMarketDivider(int p){return new AdapterItem("divider",p,4,3,"",null);}
+    }
+    static final class AllAppsGridAdapter {
+        static final int VIEW_TYPE_SECTION_TAIL=2;
+        String query;
+        static boolean isDividerViewType(int type){return type==3;}
+        static boolean isIconViewType(int type){return type==1;}
+        void setLastSearchQuery(String s){query=s;}
+    }
+    static final class FastScrollSectionInfo {
+        final String sectionName;
+        AdapterItem fastScrollToItem;
+        float touchFraction;
+        FastScrollSectionInfo(String name){sectionName=name;}
+    }
+    static final class Model {
+        final List<AdapterItem> mAdapterItems=new ArrayList<>();
+        final List<AppInfo> mApps=new ArrayList<>(), mFilteredApps=new ArrayList<>();
+        final List<FastScrollSectionInfo> mFastScrollerSections=new ArrayList<>();
+        final List<AppDiscoveryAppInfo> mDiscoveredApps=new ArrayList<>();
+        final Map<ComponentKey,AppInfo> mComponentToAppMap=new LinkedHashMap<>();
+        final Comparator<AppInfo> mAppNameComparator=Comparator.comparing(a -> a.title);
+        final int mNumAppsPerRow=4;
+        static final int FAST_SCROLL_FRACTION_DISTRIBUTE_BY_ROWS_FRACTION=0;
+        static final int FAST_SCROLL_FRACTION_DISTRIBUTE_BY_NUM_SECTIONS=1;
+        final int mFastScrollDistributionMode=FAST_SCROLL_FRACTION_DISTRIBUTE_BY_NUM_SECTIONS;
+        int mNumAppRowsInAdapter;
+        ArrayList<ComponentKey> mSearchResults;
+        AppDiscoveryUpdateState mAppDiscoveryUpdateState=AppDiscoveryUpdateState.END;
+        String getAndUpdateCachedSectionName(CharSequence title) {return title.subSequence(0,1).toString();}
+        List<AdapterItem> getAdapterItems(){return mAdapterItems;}
+        void put(AppInfo... apps) {
+            for (var app : apps) {mApps.add(app); mComponentToAppMap.put(app.key,app);}
+            updateAdapterItems();
+        }
+        List<String> kinds(){return mAdapterItems.stream().map(i->i.kind).toList();}
+        void updateAdapterItems() {
+            mAdapterItems.clear(); mFilteredApps.clear(); mFastScrollerSections.clear();
+            String lastSectionName=null;
+            FastScrollSectionInfo lastFastScrollerSectionInfo=null;
+            int position=0, appIndex=0;
+$REFILL
+        }
+$MODEL
+$EMPTY_RULE
+    }
+    static class View {
+        static final int LAYOUT_DIRECTION_RTL=1;
+        Object tag;
+        Object getTag(){return tag;}
+        int getTop(){return 8;}
+        int getPaddingTop(){return 4;}
+        float getTranslationY(){return 0f;}
+    }
+    static final class BubbleTextView extends View { BubbleTextView(AppInfo a){tag=a;} }
+    static final class DeviceProfile { final int allAppsIconSizePx=24; }
+    static final class Launcher {
+        int marketStarts;
+        DeviceProfile getDeviceProfile(){return new DeviceProfile();}
+        boolean startActivitySafely(View v,String target,Object provenLaunch) {
+            expect(target.startsWith("market/search:"),"wrong IME route"); marketStarts++;
+            return true;
+        }
+    }
+    static final class RecyclerView {
+        static class State {}
+        final Model model;
+        final boolean rtl;
+        RecyclerView(Model m,boolean rtl){model=m;this.rtl=rtl;}
+        int getPaddingStart(){return 24;}
+        int getLayoutDirection(){return rtl?View.LAYOUT_DIRECTION_RTL:0;}
+        int getWidth(){return 400;}
+        int getHeight(){return 600;}
+        int getChildCount(){return model.mAdapterItems.size();}
+        View getChildAt(int p) {
+            final AppInfo info=model.mAdapterItems.get(p).appInfo;
+            View child=info==null?new View():new BubbleTextView(info);
+            children.put(child,p);
+            return child;
+        }
+        final Map<View,Integer> children=new IdentityHashMap<>();
+        int getChildAdapterPosition(View v){return children.get(v);}
+    }
+    static final class Canvas {
+        final List<String> painted=new ArrayList<>();
+        int save(){return 1;}
+        void clipRect(int a,int b,int c,int d){}
+        void drawText(String s,float x,float y,Paint p){painted.add(s);}
+        void restoreToCount(int count){}
+    }
+    static final class Paint {
+        float ascent(){return -10;}
+        float descent(){return 2;}
+    }
+    static final class Decoration {
+        final Model mApps;
+        final Launcher mLauncher;
+        final Paint mPaint=new Paint();
+        Decoration(Model m, Launcher l){mApps=m;mLauncher=l;}
+        List<String> visible(boolean rtl) {
+            Canvas canvas=new Canvas();
+            onDrawOver(canvas,new RecyclerView(mApps,rtl),new RecyclerView.State());
+            return canvas.painted;
+        }
+$DRAW
+    }
+    static final class AllAppsBackgroundDrawable {
+        float alpha;
+        void setAlpha(int a){alpha=a;}
+        void setCallback(Object x){}
+        void animateBgAlpha(float a,long millis){alpha=a;}
+        void setBgAlpha(float a){alpha=a;}
+    }
+    static final class DrawableFactory {
+        static DrawableFactory get(Object c){return new DrawableFactory();}
+        AllAppsBackgroundDrawable getAllAppsBackground(Object c){return new AllAppsBackgroundDrawable();}
+    }
+    static final class ActualRecyclerCallback {
+        final Model mApps;
+        AllAppsBackgroundDrawable mEmptySearchBackground;
+        int resets;
+        ActualRecyclerCallback(Model m){mApps=m;}
+        Object getContext(){return this;}
+        void updateEmptySearchBackgroundBounds(){}
+        void scrollToTop(){resets++;}
+        boolean emptyArt(){return mEmptySearchBackground!=null && mEmptySearchBackground.alpha>0;}
+$RESULTS_CHANGED
+    }
+    static final class Selection {
+        static void setSelection(Query q,int i){q.anchor=i;}
+    }
+    static final class Query {
+        int anchor=1;
+        void clear(){anchor=-1;}
+        void clearSpans(){}
+    }
+    static final class Search {
+        final Query mSearchQueryBuilder=new Query();
+        final Model mApps;
+        final AllAppsGridAdapter mAdapter=new AllAppsGridAdapter();
+        final ActualRecyclerCallback mAppsRecyclerView;
+        final Elevation mElevationController=new Elevation();
+        final Launcher mLauncher;
+        final class Elevation { void reset(){} }
+        Search(Model m,Launcher launcher){mApps=m; mLauncher=launcher; mAppsRecyclerView=new ActualRecyclerCallback(m);}
+$SEARCH
+$IME
+    }
+    static final class EditorInfo {static final int IME_ACTION_SEARCH=3;}
+    static final class KeyEvent {}
+    static final class TextView extends View {
+        final String typed;
+        TextView(String typed){this.typed=typed;}
+        String getText(){return typed;}
+    }
+    static final class PackageManagerHelper {
+        static String getMarketSearchIntent(Launcher l, String q){return "market/search:"+q;}
+    }
+    public static void main(String[] args) {
+        var a1=new AppInfo("a1",0,"Alpha");
+        var a2=new AppInfo("a2",0,"Atlas");
+        var b1=new AppInfo("b",0,"Bay");
+        var otherProfile=new AppInfo("b",11,"Bay");
+        var m=new Model(); var l=new Launcher(); var search=new Search(m,l);
+        var decoration=new Decoration(m,l);
+        m.put(a1,a2,b1,otherProfile);
+        expect(decoration.visible(false).equals(List.of("A","B")), "ordinary drawer must still paint A and B");
+        expect(decoration.visible(true).equals(List.of("A","B")), "ordinary RTL headings");
+        List<String> plain=List.of("app","app","tail","app","app");
+        expect(m.kinds().equals(plain), "ordinary section packing");
+        search.onSearchResult("a",new ArrayList<>(List.of(a1.key,a2.key,otherProfile.key)));
+        expect(m.mFilteredApps.equals(List.of(a1,a2,otherProfile)), "exact order and profile in filter");
+        expect(m.mFastScrollerSections.size()==2 && m.mFastScrollerSections.get(1).fastScrollToItem.appInfo==otherProfile
+                && m.mFastScrollerSections.get(1).fastScrollToItem.rowIndex==1
+                && m.mAdapterItems.get(2).span==2, "typed grouping and index remain real");
+        expect(m.kinds().equals(List.of("app","app","tail","app")), "typed filter emits supplemental rows: "+m.kinds());
+        expect(decoration.visible(false).isEmpty() && decoration.visible(true).isEmpty(),
+                "typed filter paints section headings");
+        expect(!search.mAppsRecyclerView.emptyArt() && l.marketStarts==0, "search starts no app or artwork");
+        search.onSearchResult("none",new ArrayList<>());
+        expect(m.hasFilter() && m.mFilteredApps.isEmpty() && m.mNumAppRowsInAdapter==0 && m.kinds().isEmpty(),
+                "no-match emits supplemental rows: "+m.kinds());
+        expect(!search.mAppsRecyclerView.emptyArt(),"no-match draws stock empty artwork");
+        expect(search.mAppsRecyclerView.resets==2 && search.mAdapter.query.equals("none"),
+                "typed results still reset list and retain the exact query");
+        m.mDiscoveredApps.add(new AppDiscoveryAppInfo(false));
+        m.mAppDiscoveryUpdateState=AppDiscoveryUpdateState.UPDATE;
+        search.onSearchResult("none",new ArrayList<>());
+        expect(m.kinds().isEmpty(),"discovery-only rows leak into the typed grid");
+        var recent=new AppDiscoveryAppInfo(true);
+        m.mDiscoveredApps.add(recent);
+        search.onSearchResult("a",new ArrayList<>(List.of(a2.key)));
+        expect(m.mFilteredApps.contains(recent) && m.mFilteredApps.contains(a2)
+                && m.kinds().equals(List.of("app","app")), "already-admitted search composition unchanged");
+        expect(l.marketStarts==0 && search.onEditorAction(new TextView("a"),3,null)
+                && l.marketStarts==1 && !search.onEditorAction(new TextView(""),3,null),
+                "only the separately invoked explicit Search IME can hand off");
+        search.clearSearchResult();
+        expect(!m.hasFilter() && m.kinds().equals(plain) && decoration.visible(false).equals(List.of("A","B"))
+                && search.mSearchQueryBuilder.anchor==0, "clear restores ordinary catalog/index/paint");
+        if (!failures.isEmpty()) throw new AssertionError(String.join("\n",failures));
+        System.out.println("P4 result, miss, discovery, explicit IME and clear callbacks PASS");
+    }
+}

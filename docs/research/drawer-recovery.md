@@ -455,6 +455,32 @@ The candidate separates outside-dismiss hit-testing from the recycler's touch de
 - Under `archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/`: `e.smali` 266–302, 451–494; `MimikkoAllAppsContainerView.smali` 1448–1490, 1616–1649; `c.smali` 93–144; `MimikkoAllAppRecyclerView$2.smali` 38–61; `MimikkoAllAppRecyclerView.smali` 208–230, 244–330, 476–530; `SlideBar.smali` 418–628.
 - [Settings leads](classic-surfaces.md#settings-and-menu-leads), [workspace and drawer check](../../app/README.md#workspace-runtime-record), [Home build](../../app/README.md#clean-build).
 
+## Typed search result presentation
+
+[Verified, L3 static] The [search presenter](../../reference/source/def/MimikkoSearchBarPresenter.java#L200-L215)
+enters list mode 2 for a typed result. The [drawer adapter](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/allapps/d.java#L190-L221)
+hides each section heading in mode 2, retaining the existing groups and grid.
+The [Classic model](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/allapps/c.java#L20-L44)
+overrides the generic supplemental-row hook without adding rows. The [drawer layout](../../archived/decoded/res/layout/j6.xml)
+supplies no separate no-match illustration. Explicit IME Search still follows the
+[original intent branch](../../reference/source/def/MimikkoSearchBarPresenter.java#L179-L189).
+
+[Provisional] The native filtered recycler now shows only the corresponding
+app groups, without painted section labels, stock Store/discovery/empty
+rows or the stock illustration. Clear restores the same ordinary headings
+and rail. Exact search identities, result order, cell packing and index
+records remain independent from the presentation. The explicit Search IME
+handoff, ordinary launch and selection routes, and installed-app indexing
+are unchanged.
+
+[Verified, host] The [P4 result probe](../../tests/analysis/run-native-drawer-search-presentation-probe.py)
+calls the actual result/clear, model and drawing methods using disposable
+view, canvas and app identities. The previous sampled search appended
+divider and Store rows; on no match it added an empty row and activated
+the illustration. The corrected path retains row position and scope in
+both layout directions, with no synthetic supplemental or no-match art.
+Android input, graphics, accessibility and paired official 2.7.6 are **NOT_RUN**.
+
 ## Local phonetic search
 
 [verified, L3 static] [DefaultAppSearchAlgorithm.aF](../../archived/decoded/smali/com/android/launcher3/allapps/search/b.smali#L275-L370)

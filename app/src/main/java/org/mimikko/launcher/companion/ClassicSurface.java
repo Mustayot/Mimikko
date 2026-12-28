@@ -26,6 +26,7 @@ import java.nio.ByteBuffer;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 
 import javax.microedition.khronos.opengles.GL10;
 
@@ -49,8 +50,28 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             restoreBody(key, in, out, start);
             return 0;
         }
+        default int orderedBody(String key, int in, int out, long start, long fadePreviousAt) {
+            return orderedBody(key, in, out, start);
+        }
+        final class BodyEnqueue {
+            final int length;
+            final long fadePreviousAt;
+
+            BodyEnqueue(int length, long fadePreviousAt) {
+                this.length = length;
+                this.fadePreviousAt = fadePreviousAt;
+            }
+        }
+
+        // Only an adapter with a native queue can supply a later exact enqueue time.
+        default BodyEnqueue consumeBody(String key, int in, int out, long start, LongSupplier clock) {
+            return new BodyEnqueue(orderedBody(key, in, out, start), start);
+        }
         // A backend without a blend queue must not replay an interrupted motion as current.
         default void fadingBody(String key, int in, int out, long start, long interrupted) {}
+        default void fadingBody(String key, int in, int out, long start, long fadePreviousAt, long interrupted) {
+            fadingBody(key, in, out, start, interrupted);
+        }
         default void look(boolean tracking, float px, float py, int width, int height) {}
         default void rememberGaze(ClassicGaze.Drawn shown) {}
         default void restoreGaze(ClassicGaze.Drawn shown) {}
@@ -745,6 +766,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         private boolean masked;
         private ClassicMotionState.DrawOrder drawnOrder; // GL only; not a receipt until swap.
         private int drawnBodyLength, drawnLipLength;
+        private long drawnBodyBlendAt;
         private Runnable drawnEffect;
         volatile ClassicShake.Tilt tilt;
         volatile LookPoint point; // Latest sample, no queued MOVE work surviving this window.
@@ -793,7 +815,12 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
                 long at = drawnOrder.start;
                 if (order.voice != null) drawnLipLength = model.orderedLip(drawnOrder.mouth(), at);
                 if (order.body != null) {
-                    drawnBodyLength = model.orderedBody(order.body, order.fadeIn, order.fadeOut, at);
+                    // The adapter may still need to read and parse this MTN. Only
+                    // its actual queue entry can begin the preceding authored fade.
+                    Model.BodyEnqueue entry = model.consumeBody(order.body, order.fadeIn, order.fadeOut,
+                            at, SystemClock::elapsedRealtime);
+                    drawnBodyLength = entry.length;
+                    drawnBodyBlendAt = entry.fadePreviousAt;
                 }
             }
             ClassicFrame result = model.draw(w, h);
@@ -867,6 +894,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             model.restoreBody(key, in, out, start);
         }
 
+        @Override public void restoreBody(String key, int in, int out, long start, long fadePreviousAt) {
+            model.orderedBody(key, in, out, start, fadePreviousAt);
+        }
+
         @Override public void frameSwapped(BooleanSupplier live) {
             if (masked) return;
             if (live.getAsBoolean()) {
@@ -897,7 +928,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             if (receipt != null) receipt.accept(live);
             ClassicMotionState.DrawOrder order = drawnOrder;
             drawnOrder = null;
-            if (order != null && motion.swapped(order, live, drawnBodyLength, drawnLipLength)) {
+            if (order != null && motion.swapped(order, live, drawnBodyLength, drawnLipLength, drawnBodyBlendAt)) {
                 long swappedAt = SystemClock.elapsedRealtime();
                 drawnEffect = () -> order.effect.accept(live, swappedAt);
             }
@@ -911,6 +942,11 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
         @Override public void fadingBody(String key, int in, int out, long start, long interrupted) {
             model.fadingBody(key, in, out, start, interrupted);
+        }
+
+        @Override public void fadingBody(String key, int in, int out, long start,
+                long fadePreviousAt, long interrupted) {
+            model.fadingBody(key, in, out, start, fadePreviousAt, interrupted);
         }
 
         @Override public void close() {

@@ -36,6 +36,7 @@ final class DrawerGridSectionDecoration extends RecyclerView.ItemDecoration {
 
     @Override
     public void onDrawOver(Canvas canvas, RecyclerView parent, RecyclerView.State state) {
+        if (mApps.hasFilter()) return;
         int gutter = parent.getPaddingStart();
         if (gutter <= 0) return;
         int left = parent.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL

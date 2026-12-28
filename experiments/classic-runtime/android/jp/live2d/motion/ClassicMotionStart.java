@@ -9,8 +9,14 @@ public final class ClassicMotionStart {
     private ClassicMotionStart() {}
 
     public static void enqueue(d channel, a motion, long start) {
+        enqueue(channel, motion, start, start);
+    }
+
+    public static void enqueue(d channel, a motion, long start, long fadePreviousAt) {
         Objects.requireNonNull(motion);
-        bvl.di(start);
+        // d.a timestamps preceding fade-outs using this enqueue clock. Keep
+        // the new entry on its independent body/lip order clock below.
+        bvl.di(fadePreviousAt);
         try {
             channel.a(motion, false);
             // d.a always appends the non-null motion. Initialize just that entry using the

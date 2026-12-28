@@ -27,6 +27,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 
 import javax.microedition.khronos.opengles.GL10;
 import javax.microedition.khronos.opengles.GL11;
@@ -338,10 +339,26 @@ final class ClassicGles implements ClassicSurface.Model {
         return queue(body, key, in, out, start);
     }
 
+    @Override public int orderedBody(String key, int in, int out, long start, long fadePreviousAt) {
+        return queue(body, key, in, out, start, fadePreviousAt);
+    }
+
+    @Override public ClassicSurface.Model.BodyEnqueue consumeBody(String key, int in, int out, long start,
+            LongSupplier clock) {
+        b motion = loadMotion(key, in, out);
+        long fadePreviousAt = clock.getAsLong();
+        ClassicMotionStart.enqueue(body, motion, start, fadePreviousAt);
+        return new ClassicSurface.Model.BodyEnqueue(motion.aLU(), fadePreviousAt);
+    }
+
     @Override public void fadingBody(String key, int in, int out, long start, long interrupted) {
+        fadingBody(key, in, out, start, start, interrupted);
+    }
+
+    @Override public void fadingBody(String key, int in, int out, long start, long fadePreviousAt, long interrupted) {
         // An already-running restoration tail belongs to the native blend queue,
         // not to the one next body command for this frame.
-        queue(body, key, in, out, start);
+        queue(body, key, in, out, start, fadePreviousAt);
         fadeAt(body, interrupted);
     }
 
@@ -364,8 +381,12 @@ final class ClassicGles implements ClassicSurface.Model {
     }
 
     private int queue(d channel, String key, int fadeIn, int fadeOut, long start) {
+        return queue(channel, key, fadeIn, fadeOut, start, start);
+    }
+
+    private int queue(d channel, String key, int fadeIn, int fadeOut, long start, long fadePreviousAt) {
         b motion = loadMotion(key, fadeIn, fadeOut);
-        ClassicMotionStart.enqueue(channel, motion, start);
+        ClassicMotionStart.enqueue(channel, motion, start, fadePreviousAt);
         return motion.aLU();
     }
 

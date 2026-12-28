@@ -343,7 +343,8 @@ DOUBLES = {
 class FloatingAssistantEntryTest(unittest.TestCase):
     def test_donor_action_order_is_local_and_scrollable(self):
         scene = ElementTree.parse(APP / "res/layout/floating_assistant_page.xml").getroot()
-        scroller = scene.find("ScrollView")
+        scroller = next(view for view in scene
+                        if view.get(A + "id") == "@+id/floating_assistant_tabs")
         self.assertEqual(scroller.attrib[A + "layout_gravity"], "bottom|end")
         self.assertEqual(scroller.attrib[A + "layout_marginBottom"], "24dp")
         actual = [button.attrib[A + "id"].split("/")[-1] for button in scroller.findall("./LinearLayout/Button")]

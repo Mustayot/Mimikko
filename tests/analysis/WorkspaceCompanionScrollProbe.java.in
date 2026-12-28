@@ -1,0 +1,146 @@
+package com.android.launcher3;
+
+import android.util.DisplayMetrics;
+import android.view.View;
+import java.util.ArrayList;
+import java.util.List;
+
+import static com.android.launcher3.WorkspaceMotion.Effect.*;
+import org.mimikko.launcher.companion.HomePages;
+
+public final class WorkspaceCompanionScrollProbe {
+    private static int assertions;
+
+    private static void require(boolean value, String context) {
+        assertions++;
+        if (!value) throw new AssertionError(context);
+    }
+
+    private static CompanionPageTopology.Snapshot typed(boolean present, Long... order) {
+        var bound = CompanionPageTopology.Snapshot.fromRecord(1, present, 0, 0, List.of(order));
+        require(bound != null, "test fixture must use a valid bound typed topology");
+        return bound;
+    }
+
+    private static void identity(CellLayout view, String condition) {
+        require(view.getAlpha() == .85f && view.getTranslationX() == 13 && view.getTranslationY() == 9
+                && view.getRotation() == 0 && view.getRotationX() == 0 && view.getRotationY() == 0
+                && !view.isPivotSet() && view.getCameraDistance() == 1280, condition);
+    }
+
+    private static void scene(boolean enabled, boolean effectIsAllowed, boolean reverse,
+            CompanionPageTopology.Snapshot topology, long left, long right, String title) {
+        Workspace workspace = new Workspace(topology, left, right);
+        WorkspacePageEffects controller = new WorkspacePageEffects();
+        workspace.settings.companion = enabled;
+        controller.refresh(workspace);
+        workspace.scroll = 200;
+        controller.draw(workspace, true);
+        if (effectIsAllowed) {
+            require(workspace.views.get(0).getRotation() == -15
+                            && workspace.views.get(1).getRotation() == 15,
+                    title + ": ordinary WHEEL render missing");
+            require(workspace.views.get(0).getTranslationX() == 13
+                            && workspace.views.get(1).getTranslationY() == 9,
+                    title + ": unrelated view position changed");
+        } else {
+            identity(workspace.views.get(0), title + ": left pose changed while the switch is off");
+            identity(workspace.views.get(1), title + ": right pose changed while the switch is off");
+        }
+        require(controller.snapEffect(workspace, reverse ? 1 : 0, reverse ? 0 : 1)
+                        == (effectIsAllowed ? WHEEL : CLASSIC),
+                title + ": wrong snap effect");
+        controller.draw(workspace, false);
+        identity(workspace.views.get(0), title + ": original left pose lost on settle");
+        identity(workspace.views.get(1), title + ": original right pose lost on settle");
+    }
+
+    public static void main(String[] args) {
+        var present = typed(true, 0L, 5L, 1000L);
+        var parked = typed(false, 0L, 5L, 1000L);
+        // First ensure the actual bug gives a behavioral RED before any special-case controls.
+        scene(false, false, false, present, 5, 1000, "typed companion 1000, OFF");
+        scene(false, false, true, present, 1000, 0, "typed companion 1000, OFF reverse");
+        scene(true, true, false, present, 0, 1000, "typed companion 1000, ON");
+        scene(true, true, true, present, 1000, 5, "typed companion 1000, ON reverse");
+        scene(false, true, false, present, 0, 5, "typed ordinary structural Home 0, OFF");
+        require(parked.visibleDesktop().equals(List.of(0L, 5L)), "parked role was bound");
+        scene(false, true, true, parked, 0, 5, "typed parked companion, ordinary Home 0");
+        scene(false, false, false, null, 0, 5, "legacy companion 0, OFF");
+        scene(true, true, true, null, 0, 5, "legacy companion 0, ON");
+        scene(false, true, false, null, 5, 1000, "legacy ordinary page 1000 (unclaimed)");
+        scene(true, false, false, present, -301, 0, "Services remains excluded");
+        scene(true, false, false, present, -201, 0, "drag-only page remains excluded");
+
+        Workspace far = new Workspace(present, 0, 5, 1000);
+        WorkspacePageEffects controller = new WorkspacePageEffects();
+        controller.refresh(far);
+        require(controller.snapEffect(far, 0, 1) == WHEEL, "ordinary span with offscreen role was excluded");
+        require(controller.snapEffect(far, 0, 2) == CLASSIC, "offscreen role endpoint used custom easing");
+        far.scroll = 600;
+        far.settings.companion = true;
+        controller.refresh(far);
+        controller.draw(far, true);
+        require(far.views.get(2).getRotation() == 15, "enabling must affect the actual bound role");
+        far.settings.companion = false;
+        controller.refresh(far);
+        controller.draw(far, true);
+        identity(far.views.get(1), "turning off did not release the ordinary neighbor's pose");
+        identity(far.views.get(2), "turning off did not release the role pose");
+        require(controller.snapEffect(far, 2, 1) == CLASSIC, "turning off left role snap active");
+
+        Workspace rebound = new Workspace(null, 5, 1000);
+        WorkspacePageEffects beforeBind = new WorkspacePageEffects();
+        beforeBind.refresh(rebound);
+        rebound.scroll = 200;
+        beforeBind.draw(rebound, true);
+        require(rebound.views.get(1).getRotation() == 15, "unclaimed control did not apply the effect");
+        rebound.mLauncher.mBoundCompanionTopology = present;
+        beforeBind.draw(rebound, true);
+        identity(rebound.views.get(0), "role bind change retained effect on ordinary page");
+        identity(rebound.views.get(1), "role bind change retained a stale transformed role pose");
+
+        System.out.println("PASS: " + assertions + " applied native M165 draw, snap, exact role and pose controls");
+    }
+}
+
+final class CellLayout extends View { long screenId; }
+
+final class Launcher {
+    CompanionPageTopology.Snapshot mBoundCompanionTopology;
+$OWNER
+}
+
+final class Workspace {
+    final Launcher mLauncher = new Launcher();
+    final WorkspaceScrollSettings settings = new WorkspaceScrollSettings();
+    final List<CellLayout> views = new ArrayList<>();
+    int scroll;
+    Workspace(CompanionPageTopology.Snapshot topology, long... screens) {
+        mLauncher.mBoundCompanionTopology = topology;
+        for (long screen : screens) {
+            CellLayout child = new CellLayout();
+            child.parent = this;
+            child.screenId = screen;
+            child.left = views.size() * 400;
+            views.add(child);
+        }
+    }
+    WorkspaceScrollSettings getContext() { return settings; }
+    Workspace getResources() { return this; }
+    DisplayMetrics getDisplayMetrics() { return new DisplayMetrics(); }
+    long getIdForScreen(CellLayout child) { return views.contains(child) ? child.screenId : -1; }
+    int getChildCount() { return views.size(); }
+    View getChildAt(int index) { return views.get(index); }
+    int getViewportWidth() { return 400; }
+    int getMeasuredWidth() { return 400; }
+    int getViewportOffsetX() { return 0; }
+    int getScrollX() { return scroll; }
+    void invalidate() {}
+}
+
+final class WorkspaceScrollSettings {
+    WorkspaceMotion.Effect effect = WHEEL;
+    boolean companion;
+    static WorkspaceScrollSettings read(WorkspaceScrollSettings captured) { return captured; }
+}

@@ -659,8 +659,16 @@ explains the unavailable articles instead of inventing content or retrying
 a request. Feedback opens the existing [local draft](local-feedback-draft.md)
 directly; it does not impersonate the original history, submit or log in.
 Back or Keep in the editor returns to Help. Back from the Help index
-finishes Help. No original list, hero, refresh, web feed, portrait lock or
-exact skin is claimed.
+finishes Help. No original list, hero, refresh, web feed or exact skin is claimed.
+
+The pinned official APK manifest requests portrait (1) for Help, Question
+and the Feedback editor. Feedback also requests initial IME hidden with
+panning (0x22). The private Help and Feedback activities now make those
+requests, including when opening an offline topic within Help. They do not
+change Home orientation, programmatically hide an active keyboard, or
+force these policies on multi-window or large-screen devices. The source
+manifest and native navigation callbacks have host coverage; actual IME
+panning, rotation and paired-device behavior have not been measured.
 
 #### Read a topic from the Help index (M154 → M156)
 

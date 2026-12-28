@@ -236,6 +236,37 @@ A forced launch before B draws still leaves no B sound or mouth.
 Inputs and parameters are synthetic. Actual installed Android rendering,
 audible output, latency and paired official 2.7.6 remain **NOT_RUN**.
 
+### Start an outgoing body fade on the consuming frame
+
+**PROVISIONAL C1–C9 / #11.** The original [manager draw dispatch](../../reference/source/com/mimikko/live2d/view/a.java#L191-L215)
+starts a selected body in [Live2dModel.c](../../reference/source/def/Live2dModel.java#L278-L285).
+The [Cubism body queue](../../reference/source/jp/live2d/motion/d.java#L38-L67)
+then shortens the previous clip to the earlier of its natural end or its
+fade-out interval measured from that queue entry. An order waiting on
+the UI thread has not begun an outgoing fade.
+
+A qualified Home or M128 native draw now records when its next body
+actually enters the queue, after its MTN is read and parsed. An old
+body that is still running does not snap away just because the next
+draw or track load was late. The incoming body,
+authored mouth, voice, forced-app path, controller admission and idle
+retain their existing clocks and gates. A failed, hidden or retired
+swap does not record a fade. Rebuilding the same admitted native scene
+restores each successful prior fade at its own native time, including
+when several bodies overlap. It cannot extend the previous clip beyond
+its natural end. The legacy single-channel path is unchanged.
+
+The [staged renderer regression](../../experiments/classic-runtime/test_motion_enqueue.py)
+drives the real candidate bridge and the original Cubism queue with
+synthetic tracks. On a delayed replacement, the predecessor's first
+blend contribution was 0 before the change and is now 1 while the
+incoming sample remains 0.56. A 250 ms synthetic track-open delay also
+preserves the full outgoing weight on that first visible frame, the
+incoming 0.8 sample, and the exact 400 ms fade boundary on rebuild.
+Simulated swap failure, resize, multiple overlapping tails and the existing 851 native
+continuity controls run without original media. Installed animation,
+audio and paired official 2.7.6 remain **NOT_RUN**.
+
 ## An ordinary reaction gets its frame before automatic idle
 
 **PROVISIONAL C1–C9 / #11.** The original

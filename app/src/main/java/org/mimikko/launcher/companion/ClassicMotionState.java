@@ -49,9 +49,9 @@ final class ClassicMotionState {
     }
 
     private void commitBody(Body next) {
-        fading.removeIf(track -> track.end <= next.start);
-        if (confirmed != null && confirmed.end > next.start && confirmed.out > 0) {
-            fading.add(confirmed.interrupted(next.start));
+        fading.removeIf(track -> track.end <= next.fadePreviousAt);
+        if (confirmed != null && confirmed.end > next.fadePreviousAt && confirmed.out > 0) {
+            fading.add(confirmed.interrupted(next.fadePreviousAt));
         }
         confirmed = next;
         if (pending == next) pending = null;
@@ -70,9 +70,9 @@ final class ClassicMotionState {
     }
 
     synchronized boolean swapped(DrawOrder drawn, BooleanSupplier window,
-            int bodyLength, int lipLength) {
+            int bodyLength, int lipLength, long fadePreviousAt) {
         if (drawn.epoch != epoch || !window.getAsBoolean()) return false;
-        if (drawn.body != null) commitBody(drawn.body.withVisualEnd(bodyLength));
+        if (drawn.body != null) commitBody(drawn.body.visible(bodyLength, fadePreviousAt));
         if (drawn.order.voice != null) {
             drawnMouth = new Track(visualEnd(drawn.start, drawn.start + drawn.order.duration, lipLength),
                     scene -> scene.lip(drawn.mouth(), drawn.start));
@@ -138,7 +138,7 @@ final class ClassicMotionState {
                 if (now < tail.end) tail.command.accept(scene);
             }
             if (active != null && now < active.end) {
-                scene.restoreBody(active.key, active.in, active.out, active.start);
+                scene.restoreBody(active.key, active.in, active.out, active.start, active.fadePreviousAt);
             }
             if (queued != null && now < queued.end) stage(queued, scene);
         };
@@ -157,32 +157,33 @@ final class ClassicMotionState {
     private static final class Body {
         final String key;
         final int in, out;
-        final long epoch, sequence, start, end;
+        final long epoch, sequence, start, fadePreviousAt, end;
 
         Body(long epoch, long sequence, String key, int in, int out, long start, int duration) {
-            this(epoch, sequence, key, in, out, start, start + duration);
+            this(epoch, sequence, key, in, out, start, start, start + duration);
         }
 
-        private Body(long epoch, long sequence, String key, int in, int out, long start, long end) {
+        private Body(long epoch, long sequence, String key, int in, int out,
+                long start, long fadePreviousAt, long end) {
             this.epoch = epoch;
             this.sequence = sequence;
             this.key = key;
             this.in = in;
             this.out = out;
             this.start = start;
+            this.fadePreviousAt = fadePreviousAt;
             this.end = end;
         }
 
-        Body withVisualEnd(int length) {
-            long through = visualEnd(start, end, length);
-            return end == through ? this : new Body(epoch, sequence, key, in, out, start, through);
+        Body visible(int length, long enteredAt) {
+            return new Body(epoch, sequence, key, in, out, start, enteredAt, visualEnd(start, end, length));
         }
 
         Track interrupted(long at) {
             // Only a displayed successor fixes the fade deadline. An unconsumed
             // or failed body can never shorten this earlier drawn body.
             return new Track(Math.min(end, at + out),
-                    scene -> scene.fadingBody(key, in, out, start, at));
+                    scene -> scene.fadingBody(key, in, out, start, fadePreviousAt, at));
         }
     }
 }

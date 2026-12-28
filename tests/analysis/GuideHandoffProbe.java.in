@@ -12,7 +12,9 @@ final class GuideHandoffProbe {
     private final Callbacks callbacks = new Callbacks();
     private final Object ownerLifecycle = new Object();
     private Dialog dialog, homeRecovery;
-    private Object next, offline, birthdayPicker;
+    private Object next, offline;
+    private BirthdayPicker birthdayPicker;
+    interface BirthdayPicker { void commitEditorInput(); }
     private View pager, guideSaveRetryPager;
     private Dialog guideSaveRetryOwner;
     private View hiddenDesktop;
@@ -249,7 +251,7 @@ final class GuideHandoffProbe {
 
         GuideHandoffProbe offline = atLast();
         offline.pause();
-        offline.birthdayPicker = new Object();
+        offline.birthdayPicker = () -> { throw new AssertionError("retired input flushed"); };
         View workspace = new View();
         offline.hiddenDesktop = workspace;
         offline.dispose();

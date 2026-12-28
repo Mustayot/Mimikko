@@ -3,6 +3,7 @@ package org.mimikko.launcher;
 import android.app.Activity;
 import android.app.role.RoleManager;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -23,7 +24,8 @@ public final class HomeChoice {
         return requestCode == REQUEST_HOME_CHOICE;
     }
 
-    public static boolean held(Activity owner) {
+    /** Read-only; also used by the model worker, which has no Activity. */
+    public static boolean held(Context owner) {
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 RoleManager roles = owner.getSystemService(RoleManager.class);

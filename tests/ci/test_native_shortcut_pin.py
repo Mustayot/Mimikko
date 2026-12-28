@@ -37,6 +37,10 @@ class NativeShortcutPinTest(unittest.TestCase):
             self.fail("system shortcut confirmation owner is not implemented")
         code = path.read_text(encoding="utf-8")
         probe = (ROOT / "tests/analysis/NativeShortcutPinProbe.java.in").read_text(encoding="utf-8")
+        # The host peer must accept the same owner type as the real platform gate.
+        home = (APP / "src/main/java/org/mimikko/launcher/HomeChoice.java").read_text(encoding="utf-8")
+        owner, = re.findall(r"\bpublic static boolean held\((\w+) \w+\)", home)
+        probe = probe.replace("$HOME_ROLE_OWNER", owner)
         probe = probe.replace("$OWNER", "static " + code[code.index("public final class "):])
         fields = sorted(set(re.findall(r"(?<!android\.)R\.(\w+)\.(\w+)", probe)))
         declarations = []

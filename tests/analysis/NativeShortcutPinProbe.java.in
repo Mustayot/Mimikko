@@ -124,7 +124,10 @@ class NativeShortcutPinProbe {
         Fixture(){next=this; owner=new ClassicShortcutPinActivity();}
         void open(){owner.onCreate(new Bundle()); owner.onResume();}
     }
-    static class BaseActivity extends Context {
+    static class Activity extends Context {
+        Activity(Fixture f){super(f);}
+    }
+    static class BaseActivity extends Activity {
         BaseActivity(){super(Fixture.next);}
         Object mDeviceProfile;
         protected void onCreate(Bundle state){}
@@ -165,7 +168,7 @@ class NativeShortcutPinProbe {
     static final class Bundle {}
     static final class UserManager {boolean unlocked=true; boolean isUserUnlocked(){return unlocked;}}
     static final class Process {static UserHandle myUserHandle(){return new UserHandle(1);}}
-    static final class HomeChoice {static boolean held(Context a){return a.f.home;}}
+    static final class HomeChoice {static boolean held($HOME_ROLE_OWNER a){return a.f.home;}}
     record UserHandle(int id) {}
     static final class ShortcutInfo {
         final String pkg,id,label;

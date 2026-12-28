@@ -146,7 +146,7 @@ $ROUTE
         check(f.launcher.layer.dragListener == null, label + " retires the source");
     }
 
-    static final class Launcher extends Context {
+    static final class Launcher extends Activity {
         static final int EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT = 500;
         final Layer layer = new Layer();
         final Workspace workspace = new Workspace(this);

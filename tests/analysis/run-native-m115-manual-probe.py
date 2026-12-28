@@ -171,6 +171,9 @@ def main(native):
     }.items():
         manual = manual.replace(k, v).replace("(DragObject drag)", "(DropTarget.DragObject drag)")
     code = expand_fixture(Path(__file__).with_name("NativeShortcutPinProbe.java.in").read_text())
+    home = (ROOT / "app/src/main/java/org/mimikko/launcher/HomeChoice.java").read_text()
+    owner, = re.findall(r"\bpublic static boolean held\((\w+) \w+\)", home)
+    code = code.replace("$HOME_ROLE_OWNER", owner)
     info = body(SOURCE / "ConfirmedShortcutPin.java", "ConfirmedShortcutPin")
     info = info.replace("extends ShortcutInfo", "extends WorkspaceShortcutInfo")
     info = info.replace("android.content.pm.ShortcutInfo", "ShortcutInfo")

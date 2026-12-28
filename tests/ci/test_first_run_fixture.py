@@ -36,10 +36,18 @@ class Fixture:
         self.keyboard = False
         self.actions = []
         self.cold = 0
+        self.floating = self.assistant = self.exited = self.returned = False
+        self.scrolled_settings = False
+        self.profile_dumped = False
 
     def act(self, package, step):
         assert package == f.PACKAGE
         if step == ["back"]:
+            prior = {"floating": "tools", "tools": "launcher-settings", "launcher-settings": "services"}
+            if self.page in prior:
+                self.actions.append("back-" + self.page)
+                self.page = prior[self.page]
+                return
             assert self.keyboard
             self.keyboard = False
             if self.wrong == "ime-leaves-name":
@@ -79,6 +87,9 @@ class Fixture:
                                   "clickable": str(target is not None).lower(), **attrs})
 
         node(self.page)
+        if self.page in {"launcher-settings", "tools", "floating"}:
+            node("", "ImageButton", "launcher-back", resource_id=f.PACKAGE + ":id/launcher_settings_back",
+                 **{"content-desc": "Back"})
         if self.page in (f.CAREER, f.HOME_CHOICE):
             label, action = ("Employed", "employed") if self.page == f.CAREER else ("Do not set", "decline")
             node(label, "RadioButton", action, checkable="true", checked=str(self.selected).lower())
@@ -96,7 +107,60 @@ class Fixture:
                 node("", resource_id=f.PACKAGE + ":id/workspace")
         elif self.page == "workspace":
             node("", resource_id=f.PACKAGE + ":id/workspace")
+            if self.floating and self.assistant:
+                node("", "FrameLayout", "floating-assistant", **{"content-desc": "Assistant page"})
+        elif self.page == "launcher-settings":
+            node("Launcher settings", resource_id=f.PACKAGE + ":id/launcher_settings_heading")
+            node("", "ScrollView", resource_id=f.PACKAGE + ":id/launcher_settings_scroll_area",
+                 scrollable="true")
+            if self.scrolled_settings:
+                node("", "Button", "open-tools", resource_id=f.PACKAGE + ":id/launcher_settings_tools",
+                     **{"content-desc": "Desktop tools"})
+        elif self.page == "tools":
+            node("Desktop tools", resource_id=f.PACKAGE + ":id/launcher_settings_heading")
+            node("", "Button", "open-floating", **{"content-desc": "Floating control"})
+        elif self.page == "floating":
+            node("Floating control", resource_id=f.PACKAGE + ":id/launcher_settings_heading")
+            for label, action, checked in (
+                    ("Enable floating control", "enable-floating", self.floating),
+                    ("Use Assistant actions", "enable-assistant", self.assistant)):
+                node(label, "Switch", action, checkable="true", checked=str(checked).lower())
+        elif self.page == "m128":
+            if self.wrong != "no-unavailable-notice":
+                node("The full-size original character is not available here yet.",
+                     resource_id=f.PACKAGE + ":id/floating_assistant_unavailable")
+            for key, label, target in (
+                    ("mine", "Assistant", "open-profile"), ("bangumi", "Bangumi", "bangumi"),
+                    ("schedule", "Roster", "roster"), ("exit", "Exit", "m128-exit")):
+                if self.wrong == "missing-roster" and key == "schedule":
+                    continue
+                node(label, "Button", target,
+                     resource_id=f.PACKAGE + ":id/floating_assistant_" + key)
+                last = root[-1]
+                # The Activity's four controls stack vertically down the end edge.
+                y = 120 + len(self.targets) * 80
+                last.set("bounds", f"[800,{y}][850,{y+48}]")
+                self.targets[825, y + 24] = target
+        elif self.page == "profile":
+            self.profile_dumped = True
+            node("No original Assistant is prepared",
+                 resource_id=f.PACKAGE + ":id/my_assistant_profile_name")
+            node("", "ImageButton", "back-profile",
+                 resource_id=f.PACKAGE + ":id/my_assistant_screen_back", **{"content-desc": "Back"})
+            node("", "LinearLayout", "open-assistant-settings",
+                 resource_id=f.PACKAGE + ":id/my_assistant_settings",
+                 enabled=str(self.wrong != "disabled-settings").lower(),
+                 **{"content-desc": "Assistant settings"})
+            if self.wrong == "foreign-settings":
+                root[-1].set("package", "foreign")
+        elif self.page == "assistant-settings":
+            node("Assistant settings", resource_id=f.PACKAGE + ":id/assistant_page_title")
+            node("Companion voice reminders", "Switch", "voice-master",
+                 resource_id=f.PACKAGE + ":id/my_assistant_voice_master", checkable="true")
+            node("", "ImageButton", "back-settings",
+                 resource_id=f.PACKAGE + ":id/my_assistant_screen_back", **{"content-desc": "Back"})
         elif self.page == "services":
+            node("", "TextView", "service-settings", resource_id=f.PACKAGE + ":id/service_settings")
             if self.wrong != "broken-service":
                 node("", "Button", "service-toggle",
                      resource_id=f.PACKAGE + ":id/service_fixture_toggle")
@@ -116,8 +180,27 @@ class Fixture:
             if self.wrong == "changed-fallback" and self.cold == 2:
                 return "other/.Home"
             return "priority=0\nandroid/com.android.internal.app.ResolverActivity"
+        if args in (("dumpsys", "activity", "activities"), ("dumpsys", "-t", "1", "window", "windows")):
+            if self.page in {"m128", "profile", "assistant-settings"}:
+                name = ".proxy.ServantProxyActivity"
+                identity = "aaa4" if self.returned and self.wrong == "replaced-m128" else "aaa3"
+            elif self.page in {"launcher-settings", "tools", "floating"}:
+                name = "com.android.launcher3.DesktopTools"
+                identity = {"launcher-settings": "aaa2", "tools": "aaa6", "floating": "aaa7"}[self.page]
+            else:
+                name = "com.android.launcher3.Launcher"
+                identity = "aaa5" if self.exited and self.wrong == "replaced-home" else "aaa1"
+            task = 10 if self.page == "m128" and self.wrong == "wrong-assistant-task" else 9
+            component = f"{f.PACKAGE}/{name}"
+            record = f"ActivityRecord{{{identity} u0 {component} t{task}}}"
+            if args[1] == "activity":
+                return "  mResumedActivity: " + record
+            window = {"profile": "8002", "assistant-settings": "8003"}.get(self.page, identity)
+            return (f"  mCurrentFocus=Window{{{window} u0 {component}}}\n"
+                    f"  mFocusedApp=AppWindowToken{{{identity} token=Token{{cc {record}}}}}")
         if args[:2] == ("input", "tap"):
-            target = self.targets[int(args[2])]
+            point = (int(args[2]), int(args[3]))
+            target = self.targets[point if point in self.targets else point[0]]
             self.actions.append(target)
             if target == "edit":
                 self.keyboard = True
@@ -133,6 +216,41 @@ class Fixture:
             elif target == "return-home":
                 assert self.page == "fixture-menu"
                 self.page = "workspace"
+            elif target == "service-settings":
+                assert self.page == "services"
+                self.page = "launcher-settings"
+            elif target == "open-tools":
+                assert self.page == "launcher-settings" and self.scrolled_settings
+                self.page = "tools"
+            elif target == "open-floating":
+                assert self.page == "tools"
+                self.page = "floating"
+            elif target == "enable-floating":
+                assert self.page == "floating"
+                self.floating = True
+            elif target == "enable-assistant":
+                assert self.page == "floating" and self.floating
+                self.assistant = True
+            elif target == "floating-assistant":
+                assert self.page == "workspace" and self.assistant and self.floating
+                self.page = "m128"
+            elif target == "open-profile":
+                assert self.page == "m128"
+                self.page = "profile"
+            elif target == "open-assistant-settings":
+                assert self.page == "profile"
+                self.page = "assistant-settings"
+            elif target == "back-settings":
+                assert self.page == "assistant-settings"
+                self.page = "m128" if self.wrong == "skip-profile-return" else "profile"
+            elif target == "back-profile":
+                assert self.page == "profile"
+                self.page = "m128"
+                self.returned = True
+            elif target == "m128-exit":
+                assert self.page == "m128"
+                self.page = "workspace"
+                self.exited = True
             elif target == "next":
                 if self.page == f.NAME and not self.entered and self.wrong != "accept-empty":
                     return
@@ -147,6 +265,13 @@ class Fixture:
         elif args == ("input", "swipe", "180", "720", "880", "720", "350"):
             assert self.page == "workspace"
             self.page = "services"
+        elif args == ("input", "swipe", "880", "720", "180", "720", "350"):
+            assert self.page == "services"
+            self.page = "workspace"
+        elif args == ("input", "swipe", "80", "38", "80", "12", "350"):
+            assert self.page == "launcher-settings"
+            self.scrolled_settings = True
+            self.actions.append("scroll-launcher-settings")
         elif args[:2] == ("input", "keyevent"):
             assert self.keyboard
             if args[2] != "KEYCODE_MOVE_END":
@@ -207,6 +332,166 @@ class FirstRunFixtureTest(unittest.TestCase):
                 with redirect_stdout(StringIO()), self.assertRaises(ValueError):
                     journey.replay()
                 self.assertEqual(journey.stage, stage)
+
+    def test_m128_tab_selectors_follow_the_maintained_native_layout_order(self):
+        android = "{http://schemas.android.com/apk/res/android}"
+        files = ROOT / "app/src/main/res"
+        layout = ET.parse(files / "layout/floating_assistant_page.xml")
+        labels = ET.parse(files / "values/floating_servant.xml")
+        actual = [(button.get(android + "id").removeprefix("@+id/floating_assistant_"),
+                   labels.find(f"./string[@name='{button.get(android + 'text')[8:]}']").text)
+                  for button in layout.iter("Button")]
+        self.assertEqual(f.M128_TABS, tuple(actual))
+        notice = labels.find("./string[@name='floating_servant_missing_renderer']")
+        self.assertEqual(f.M128_UNAVAILABLE, notice.text)
+
+    def test_m128_native_candidate_round_trip_keeps_the_same_home_and_profile_route(self):
+        device = Fixture()
+        device.page = "workspace"
+        journey = f.FirstRun(device)
+        with redirect_stdout(StringIO()) as report:
+            journey.assistant_offline("android/com.android.internal.app.ResolverActivity")
+        self.assertEqual(device.actions, [
+            "service-settings", "scroll-launcher-settings", "open-tools", "open-floating",
+            "enable-floating", "enable-assistant", "back-floating", "back-tools",
+            "back-launcher-settings", "floating-assistant", "open-profile",
+            "open-assistant-settings", "back-settings", "back-profile", "m128-exit",
+        ])
+        self.assertEqual("workspace", device.page)
+        self.assertIn("Candidate-only M128 checkpoint:", report.getvalue())
+
+    def test_m128_refuses_a_missing_control_or_wrong_native_return_before_further_input(self):
+        for wrong, forbidden in (("no-unavailable-notice", "open-profile"),
+                                 ("missing-roster", "open-profile"),
+                                 ("wrong-assistant-task", "open-profile"),
+                                 ("disabled-settings", "open-assistant-settings"),
+                                 ("foreign-settings", "open-assistant-settings"),
+                                 ("skip-profile-return", "back-profile"),
+                                 ("replaced-m128", "m128-exit"),
+                                 ("replaced-home", None)):
+            with self.subTest(wrong=wrong):
+                device = Fixture(wrong)
+                device.page = "workspace"
+                journey = f.FirstRun(device)
+                with redirect_stdout(StringIO()) as report, self.assertRaises(ValueError):
+                    journey.assistant_offline("android/com.android.internal.app.ResolverActivity")
+                self.assertNotIn(forbidden, device.actions)
+                self.assertNotIn("Candidate-only M128 checkpoint:", report.getvalue())
+
+    def test_m128_does_not_tap_a_profile_read_from_a_replaced_focused_window(self):
+        class CoveredProfile(Fixture):
+            def shell(self, *args):
+                if args == ("dumpsys", "-t", "1", "window", "windows"):
+                    window = "9002" if self.profile_dumped else "9001"
+                    activity = f.PACKAGE + "/.proxy.ServantProxyActivity"
+                    return (f"  mCurrentFocus=Window{{{window} u0 {activity}}}\n"
+                            f"  mFocusedApp=AppWindowToken{{ab token=Token{{ac ActivityRecord{{aaa3 u0 {activity} t9}}}}}}")
+                return super().shell(*args)
+
+        device = CoveredProfile()
+        device.page = "profile"
+        before = f.activity_owner(device)
+        journey = f.FirstRun(device)
+        with self.assertRaises(f.FixtureObservationBlocked):
+            journey.native_tap(lambda root: f.action(root, "my_assistant_settings"),
+                               f.ASSISTANT_ACTIVITY, before)
+        self.assertEqual(before, f.activity_owner(device))
+        self.assertNotIn("open-assistant-settings", device.actions)
+
+    def test_m128_requires_a_fresh_unique_unchanged_target_on_the_same_window(self):
+        class ChangedTarget(Fixture):
+            reads = 0
+
+            def ui(self):
+                root = super().ui()
+                self.reads += 1
+                if self.reads == 2:
+                    node = f.resource(root, "my_assistant_settings")
+                    if self.wrong == "resized":
+                        node.set("bounds", "[400,400][500,500]")
+                    elif self.wrong == "foreign":
+                        node.set("package", "foreign")
+                    else:
+                        ET.SubElement(root, "node", node.attrib)
+                return root
+
+        for wrong in ("resized", "foreign", "ambiguous"):
+            with self.subTest(wrong=wrong):
+                device = ChangedTarget(wrong)
+                device.page = "profile"
+                with self.assertRaises(f.FixtureObservationBlocked):
+                    f.FirstRun(device).native_tap(lambda root: f.action(root, "my_assistant_settings"),
+                                                  f.ASSISTANT_ACTIVITY)
+                self.assertEqual(2, device.reads)
+                self.assertEqual([], device.actions)
+
+    def test_m128_refuses_window_replacement_before_footer_swipe(self):
+        class ReplacementFooter(Fixture):
+            reads = 0
+
+            def ui(self):
+                root = super().ui()
+                if self.page == "launcher-settings":
+                    self.reads += 1
+                return root
+
+            def shell(self, *args):
+                output = super().shell(*args)
+                if args == ("dumpsys", "-t", "1", "window", "windows") and self.reads == 2:
+                    return output.replace("Window{aaa2", "Window{b001")
+                return output
+
+        device = ReplacementFooter()
+        device.page = "workspace"
+        journey = f.FirstRun(device)
+        with self.assertRaises(f.FixtureObservationBlocked):
+            journey.assistant_offline("android/com.android.internal.app.ResolverActivity")
+        self.assertEqual("m128-open-desktop-tools", journey.stage)
+        self.assertNotIn("scroll-launcher-settings", device.actions)
+
+    def test_m128_refuses_back_after_the_focused_app_token_changes_during_final_dump(self):
+        class ReplacementPanel(Fixture):
+            reads = 0
+
+            def ui(self):
+                self.reads += 1
+                return super().ui()
+
+            def shell(self, *args):
+                output = super().shell(*args)
+                if args == ("dumpsys", "-t", "1", "window", "windows") and self.reads == 2:
+                    return output.replace("AppWindowToken{aaa7", "AppWindowToken{b002")
+                return output
+
+        device = ReplacementPanel()
+        device.page = "floating"
+        journey = f.FirstRun(device)
+        candidate = journey.native_proof(lambda root: f.action(root, "launcher_settings_back"), f.TOOLS_ACTIVITY)
+        with self.assertRaises(f.FixtureObservationBlocked):
+            journey.native_send(candidate, lambda _: device.act(f.PACKAGE, ["back"]))
+        self.assertEqual("floating", device.page)
+        self.assertEqual([], device.actions)
+
+    def test_m128_wms_disagrees_with_foreign_or_ambiguous_focused_windows(self):
+        for wrong in ("foreign-package", "wrong-window-owner", "ambiguous-window"):
+            class InvalidFocus(Fixture):
+                def shell(self, *args):
+                    output = super().shell(*args)
+                    if args == ("dumpsys", "-t", "1", "window", "windows"):
+                        if wrong == "foreign-package":
+                            return output.replace(f.PACKAGE, "other.application", 1)
+                        if wrong == "wrong-window-owner":
+                            return output.replace(".proxy.ServantProxyActivity", ".OtherActivity", 1)
+                        return output + "\n" + output.splitlines()[0]
+                    return output
+
+            with self.subTest(wrong=wrong):
+                device = InvalidFocus()
+                device.page = "profile"
+                with self.assertRaises(f.FixtureObservationBlocked):
+                    f.FirstRun(device).native_tap(lambda root: f.action(root, "my_assistant_settings"),
+                                                  f.ASSISTANT_ACTIVITY)
+                self.assertEqual([], device.actions)
 
     def test_evidence_failures_are_bounded_and_not_functional_failures(self):
         device = Fixture("invalid-home")

@@ -755,7 +755,8 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             ClassicReadiness.Snapshot applied = source.snapshot;
             candidate.playback.queuePageOutfitCue(change.base, applied,
                     () -> owns(candidate) && source.snapshot == applied
-                            && candidate.frame == proof && proof.getAsBoolean());
+                            && candidate.frame == proof && proof.getAsBoolean(),
+                    () -> returnAfterQuietOutfit(change, candidate, proof, applied));
         }
         candidate.playback.acceptPresentation(proof);
         candidate.playback.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
@@ -778,6 +779,18 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                 }
             });
         }
+    }
+
+    private void returnAfterQuietOutfit(Selection change, Slot candidate, BooleanSupplier proof,
+            ClassicReadiness.Snapshot applied) {
+        // The original picker finishes after Save without a cue when dress-up
+        // is off. The current unmasked frame has already taken that decision.
+        mount.post(() -> {
+            if (owns(candidate) && selection == null && source.snapshot == applied
+                    && candidate.frame == proof && proof.getAsBoolean()) {
+                change.origin.outfitApplied(positionResetAction());
+            }
+        });
     }
 
     private void returnAfterOutfitFailure(Slot candidate, BooleanSupplier proof) {

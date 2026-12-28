@@ -138,10 +138,19 @@ final class ClassicHomePlayback {
 
     void outfitApplied(ClassicReadiness.Snapshot before, ClassicReadiness.Snapshot after,
             BooleanSupplier window) {
+        applyOutfitCue(before, after, window, null);
+    }
+
+    private void applyOutfitCue(ClassicReadiness.Snapshot before, ClassicReadiness.Snapshot after,
+            BooleanSupplier window, Runnable disabled) {
         if (shake == null || !window.getAsBoolean()) return;
         try {
-            if (CompanionVoiceControls.dressUpEnabled(settings) && window.getAsBoolean()) {
+            final boolean enabled = CompanionVoiceControls.dressUpEnabled(settings);
+            if (!window.getAsBoolean()) return;
+            if (enabled) {
                 performer.outfitChanged(before.wardrobe().appearance(), after.wardrobe().appearance());
+            } else if (disabled != null) {
+                disabled.run();
             }
         } catch (ClassCastException malformed) {
             // An invalid dress-up preference must not retire a committed renderer.
@@ -149,9 +158,9 @@ final class ClassicHomePlayback {
     }
 
     void queuePageOutfitCue(ClassicReadiness.Snapshot before, ClassicReadiness.Snapshot after,
-            BooleanSupplier window) {
+            BooleanSupplier window, Runnable disabled) {
         if (isForegroundPage() && shake != null) {
-            pageOutfitCue = () -> outfitApplied(before, after, window);
+            pageOutfitCue = () -> applyOutfitCue(before, after, window, disabled);
         }
     }
 

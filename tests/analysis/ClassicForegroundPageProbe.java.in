@@ -820,8 +820,8 @@ final class ClassicForegroundPageProbe {
     private static final class Origin implements ClassicWardrobeEntry.Owner {
         final View row = new View();
         boolean current = true;
-        int departures, colorReturns, voiceReturns, roleReturns, outfitFailures;
-        BooleanSupplier colorReset, voiceReset, roleReset, outfitFailureReset;
+        int departures, colorReturns, voiceReturns, roleReturns, outfitFailures, outfitReturns;
+        BooleanSupplier colorReset, voiceReset, roleReset, outfitFailureReset, outfitReset;
         int roleScroll;
         Runnable duringLeave = () -> {};
         public void colorApplied(BooleanSupplier reset) {
@@ -836,6 +836,10 @@ final class ClassicForegroundPageProbe {
             roleReturns++;
             roleReset = reset;
             roleScroll = rosterScroll;
+        }
+        public void outfitApplied(BooleanSupplier reset) {
+            outfitReturns++;
+            outfitReset = reset;
         }
         public void outfitApplyFailed(BooleanSupplier reset) {
             outfitFailures++;
@@ -1446,6 +1450,74 @@ final class ClassicForegroundPageProbe {
         f.done();
     }
 
+    private static void quietOutfitReturn(String mode) {
+        Fixture f = new Fixture();
+        f.binding.catalog.hasAlternative = true;
+        f.page.preferences.dressUp = "on-to-off".equals(mode);
+        f.open(true); f.present();
+        ClassicHomePlayback previous = ClassicHomePlayback.last;
+        previous.presented.accept(() -> true);
+        f.page.focus = false;
+        f.visit.focus(false);
+        ClassicWardrobeEntry profile = f.visit.profileEntry();
+        Origin parent = new Origin();
+        check(profile.openAppearance(ClassicWardrobeEntry.Row.OUTFIT, parent),
+                "admitted role could not open its authored outfit chooser");
+        AlertDialog grid = AlertDialog.last;
+        grid.outfit.checkRow(1);
+        grid.saveOutfit();
+        check(ClassicReadiness.pending != null && ClassicReadiness.writes == 0, "Save was not staged");
+        parent.duringLeave = () -> {
+            profile.closeAppearance(parent);
+            f.page.focus = true;
+            f.visit.focus(true);
+        };
+        Binding replacement = new Binding();
+        replacement.look = "approved-outfit";
+        replacement.outfitLabel = "Approved outfit";
+        ClassicReadiness.runQueuedOutfitWorker(ClassicReadiness.pending, replacement);
+        ClassicHomePlayback trial = ClassicHomePlayback.last;
+        check(trial != previous && parent.departures == 1, "checked outfit did not reach its real held stage");
+        boolean[] liveFrame = {true};
+        trial.presented.accept(() -> liveFrame[0]);
+        check(ClassicReadiness.writes == 1 && ClassicReadiness.current.wardrobe() == replacement
+                && trial.pageOutfitCue != null && parent.outfitReturns == 0,
+                "held commit lost its pending cue decision or returned before drawing");
+        trial.presentPageOutfitCue(() -> false);
+        f.mount.flush();
+        check(trial.outfitCues == 0 && parent.outfitReturns == 0,
+                "masked admission played a cue or reopened a child");
+
+        if ("off-to-on".equals(mode)) f.page.preferences.dressUp = true;
+        if ("on-to-off".equals(mode)) f.page.preferences.dressUp = false;
+        if ("malformed".equals(mode)) f.page.preferences.badDressUp = true;
+        trial.presentPageOutfitCue(() -> true);
+        check(parent.outfitReturns == 0, "profile reopened inside an unmasked frame callback");
+        if ("cover".equals(mode)) {
+            f.page.focus = false;
+            f.visit.focus(false);
+        }
+        if ("stale".equals(mode)) ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
+        if ("lost-frame".equals(mode)) liveFrame[0] = false;
+        f.mount.flush();
+        trial.presentPageOutfitCue(() -> true);
+        f.mount.flush();
+        boolean mayReturn = "off".equals(mode) || "on-to-off".equals(mode);
+        if (mayReturn) {
+            check(parent.outfitReturns == 1 && parent.outfitReset != null
+                    && trial.outfitCues == 0 && "Approved outfit".equals(
+                            profile.currentLabel(ClassicWardrobeEntry.Row.OUTFIT)),
+                    "quiet outfit Save did not return once with the newly committed profile");
+        } else {
+            check(parent.outfitReturns == 0 && trial.outfitCues == ("off-to-on".equals(mode) ? 1 : 0),
+                    "enabled, malformed or retired outfit changed its existing cue or returned");
+        }
+        check(ClassicReadiness.writes == 1 && parent.outfitFailures == 0, "quiet navigation wrote again");
+        System.out.println("M128_M127_QUIET " + mode + " writes=" + ClassicReadiness.writes
+                + " returns=" + parent.outfitReturns + " cues=" + trial.outfitCues);
+        f.done();
+    }
+
     private static void nighttimeChildReturn() {
         Fixture f = new Fixture();
         f.open(true);
@@ -1491,6 +1563,12 @@ final class ClassicForegroundPageProbe {
     }
 
     public static void main(String... args) {
+        if (args.length == 1 && args[0].equals("quiet-outfits")) {
+            for (String mode : List.of("off", "off-to-on", "on-to-off", "malformed", "cover", "stale", "lost-frame")) {
+                quietOutfitReturn(mode);
+            }
+            return;
+        }
         if (args.length == 1 && args[0].equals("retired-origin")) {
             retiredHomeOrigin();
             return;
@@ -1579,14 +1657,22 @@ class HomeCompanion extends View {
 class SharedPreferences {
     interface OnSharedPreferenceChangeListener { void changed(SharedPreferences prefs,String key); }
     OnSharedPreferenceChangeListener listener;
-    boolean show=true, touch=true, omit;
-    boolean getBoolean(String name,boolean fallback){return omit;}
+    boolean show=true, touch=true, omit, dressUp=true, badDressUp;
+    boolean getBoolean(String name,boolean fallback){
+        if ("key_servant_dressup_notice".equals(name)) {
+            if (badDressUp) throw new ClassCastException();
+            return dressUp;
+        }
+        return omit;
+    }
     void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l){ listener=l; }
     void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l){ if(listener==l) listener=null; }
     void changed() { if(listener!=null) listener.changed(this,null); }
 }
 class CompanionVoiceControls {
+    private static final String DRESS_UP = "key_servant_dressup_notice";
     static SharedPreferences preferences(Activity activity) { return activity.preferences; }
+    // ACTUAL DRESS UP PREFERENCE
 }
 class CompanionDisplayControls {
     static boolean showsCharacter(SharedPreferences settings) { return settings.show; }
@@ -2010,27 +2096,30 @@ class ClassicHomePlayback {
     final ClassicSession session;
     final ClassicActionTiming timing;
     final Object shake = new Object();
+    final SharedPreferences settings;
     final CuePerformer performer = new CuePerformer();
     Runnable pageOutfitCue;
     int outfitCues;
     BooleanSupplier frame = () -> false;
 
     boolean isForegroundPage() { return true; }
-    void outfitApplied(ClassicReadiness.Snapshot before, ClassicReadiness.Snapshot after, BooleanSupplier window) {
-        if (window.getAsBoolean()) {
-            if (before == after || ClassicReadiness.current != after) throw new AssertionError("wrong outfit snapshots");
-            outfitCues++;
-        }
-    }
-    static class CuePerformer {
+    final class CuePerformer {
         int refreshes;
         void refreshPresentation() { refreshes++; }
+        void outfitChanged(String before, String after) {
+            if (!after.equals(ClassicReadiness.current.wardrobe().appearance())) {
+                throw new AssertionError("wrong outfit snapshot");
+            }
+            outfitCues++;
+        }
     }
 
     // PAGE_OUTFIT_CUE
     ClassicHomePlayback(FakeSurface s, BooleanSupplier a, BooleanSupplier t,
-            Consumer<BooleanSupplier> proof, Runnable dropped, ClassicActionTiming timing) {
+            Consumer<BooleanSupplier> proof, Runnable dropped, ClassicActionTiming timing,
+            SharedPreferences settings) {
         this.timing=timing;
+        this.settings=settings;
         surface=s;view=s.view;active=a;touch=t;presented=proof;
         session=new ClassicSession(s,dropped);
     }
@@ -2038,7 +2127,7 @@ class ClassicHomePlayback {
     static ClassicHomePlayback createPage(Activity a, PreparedSurface s, ClassicActionTiming timing, boolean l3,
             BooleanSupplier active, BooleanSupplier touch, Consumer<BooleanSupplier> proof,Runnable dropped) {
         receivedMotionCapability = l3;
-        return last=new ClassicHomePlayback((FakeSurface)s,active,touch,proof,dropped,timing);
+        return last=new ClassicHomePlayback((FakeSurface)s,active,touch,proof,dropped,timing,a.preferences);
     }
     String nightIdle(long elapsed) {
         return active.getAsBoolean() && frame.getAsBoolean()

@@ -50,6 +50,37 @@ class DesktopFixtureTest(unittest.TestCase):
         root[0][2].set("clickable", "false")
         self.assertIsNone(fixture.leaf_order(root))
 
+    def test_system_back_requires_a_visible_workspace_without_the_drawer(self):
+        root = Element("hierarchy")
+        self.assertIsNone(fixture.DesktopJourney.drawer_returned_home(root))
+        workspace = SubElement(root, "node", attrib={
+            "package": fixture.PACKAGE, "resource-id": fixture.PACKAGE + ":id/workspace",
+            "enabled": "true", "bounds": "[1,20][100,200]"})
+        self.assertIs(fixture.DesktopJourney.drawer_returned_home(root), workspace)
+        header = SubElement(root, "node", attrib={
+            "package": fixture.PACKAGE, "resource-id": fixture.PACKAGE + ":id/search_container_all_apps"})
+        self.assertIsNone(fixture.DesktopJourney.drawer_returned_home(root))
+        root.remove(header)
+        workspace.set("enabled", "false")
+        self.assertIsNone(fixture.DesktopJourney.drawer_returned_home(root))
+
+    def test_back_handoff_must_find_the_exact_enabled_checked_fixture_leaf(self):
+        root = Element("hierarchy")
+        app = SubElement(root, "node", attrib={
+            "package": fixture.PACKAGE, "text": fixture.ALPHA, "clickable": "true",
+            "enabled": "true", "checkable": "true", "checked": "false",
+            "bounds": "[1,20][100,200]"})
+        leaf = fixture.DesktopJourney.selection_leaf
+        self.assertIsNone(leaf(root, fixture.ALPHA, "true"))
+        app.set("checked", "true")
+        self.assertIs(leaf(root, fixture.ALPHA, "true"), app)
+        self.assertIsNone(leaf(root, fixture.BETA, "true"))
+        app.set("package", fixture.DEVICE_FIXTURE)
+        self.assertIsNone(leaf(root, fixture.ALPHA, "true"))
+        app.set("package", fixture.PACKAGE)
+        app.set("enabled", "false")
+        self.assertIsNone(leaf(root, fixture.ALPHA, "true"))
+
     def test_each_retry_checks_own_home_before_dumping(self):
         device = Mock()
         device.ui.return_value = Element("hierarchy")

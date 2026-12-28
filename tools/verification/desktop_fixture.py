@@ -218,13 +218,21 @@ class DesktopJourney(Journey):
         if self.visible(key):
             raise FixtureAssertion("Expected the surface to close after Back")
 
+    @classmethod
+    def drawer_returned_home(cls, root):
+        if resource(root, "search_container_all_apps") is not None:
+            return None
+        return cls.workspace_page(root)
+
+    @staticmethod
+    def selection_leaf(root, title, checked):
+        row = text(root, title, clickable_only=True)
+        return node_if(row, lambda node: node is not None and node.get("checkable") == "true"
+                       and node.get("checked") == checked)
+
     def select_leaf(self, title):
-        def leaf(root, checked):
-            row = text(root, title, clickable_only=True)
-            return node_if(row, lambda node: node is not None and node.get("checkable") == "true"
-                           and node.get("checked") == checked)
-        self.tap(self.wait_for(lambda root: leaf(root, "false")))
-        self.wait_for(lambda root: leaf(root, "true"))
+        self.tap(self.wait_for(lambda root: self.selection_leaf(root, title, "false")))
+        self.wait_for(lambda root: self.selection_leaf(root, title, "true"))
 
     def filter_key(self, key, query):
         self.key(key)
@@ -270,6 +278,12 @@ class DesktopJourney(Journey):
         self.start_folder()
         self.select_leaf(ALPHA)
         self.key("KEYCODE_BACK")
+        self.wait_for(self.drawer_returned_home, blocked=True)
+        self.drawer()
+        self.tap(self.node("drawer_batch_action"))
+        self.wait_for(lambda root: self.selection_leaf(root, ALPHA, "true"))
+        self.tap(self.wait_for(lambda root: owned(root, lambda node:
+            clickable(node) and node.get("text", "").lower() == "cancel")))
         self.node("desktop_create_folder")
         self.stage = "ordinary-search"
         self.filter_key("KEYCODE_A", "a")

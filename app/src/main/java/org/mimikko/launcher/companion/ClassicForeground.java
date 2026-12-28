@@ -122,6 +122,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         ClassicReadiness.Request request;
         ClassicReadiness.Trial trial;
         boolean departing, returned;
+        int roleScroll;
 
         Selection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin, int announcement,
                 WaitingChoice waiting, ClassicWardrobeEntry.Row appliedRow) {
@@ -267,10 +268,11 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private boolean openRoles(ClassicWardrobeEntry.Owner origin) {
         ClassicReadiness.Snapshot base = source.snapshot;
         ClassicWardrobe.Binding binding = base.wardrobe();
-        AlertDialog dialog = ClassicRoleChooser.showPreparation(activity, binding, (shown, target) ->
-                ownsChoice(shown, origin, base) && binding.canSwitch(target)
+        AlertDialog dialog = ClassicRoleChooser.showPreparation(activity, binding, origin.roleChooserScroll(),
+                (shown, target) -> ownsChoice(shown, origin, base) && binding.canSwitch(target)
                         && beginSelection(base, origin, R.string.classic_role_changed,
                                 new WaitingChoice(shown, shown::canLeaveForApply, shown::retry),
+                                ClassicWardrobeEntry.Row.ASSISTANT,
                                 (ready, aborted) -> ClassicReadiness.switchRole(base, target, ready, aborted)));
         showChoice(dialog, origin);
         return dialog.isShowing();
@@ -333,17 +335,6 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     }
 
     private boolean beginSelection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin,
-            int announcement, BiFunction<Consumer<ClassicReadiness.Trial>, Runnable, ClassicReadiness.Request> stage) {
-        return beginSelection(base, origin, announcement, null, stage);
-    }
-
-    private boolean beginSelection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin,
-            int announcement, WaitingChoice waiting,
-            BiFunction<Consumer<ClassicReadiness.Trial>, Runnable, ClassicReadiness.Request> stage) {
-        return beginSelection(base, origin, announcement, waiting, null, stage);
-    }
-
-    private boolean beginSelection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin,
             int announcement, WaitingChoice waiting, ClassicWardrobeEntry.Row appliedRow,
             BiFunction<Consumer<ClassicReadiness.Trial>, Runnable, ClassicReadiness.Request> stage) {
         Selection requested = new Selection(base, origin, announcement, waiting, appliedRow);
@@ -395,6 +386,10 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             return;
         }
         requested.trial = trial;
+        if (requested.appliedRow == ClassicWardrobeEntry.Row.ASSISTANT
+                && requested.waiting != null && requested.waiting.dialog instanceof ClassicRoleChooser.Preparation) {
+            requested.roleScroll = ((ClassicRoleChooser.Preparation) requested.waiting.dialog).scrollForReturn();
+        }
         requested.departing = true;
         boolean left;
         try {
@@ -700,7 +695,8 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         candidate.playback.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         unavailable.setVisibility(View.GONE);
         if (change != null) mount.announceForAccessibility(activity.getString(change.announcement));
-        if (change != null && (change.appliedRow == ClassicWardrobeEntry.Row.COLOR || voiceRow(change.appliedRow))) {
+        if (change != null && (change.appliedRow == ClassicWardrobeEntry.Row.COLOR
+                || change.appliedRow == ClassicWardrobeEntry.Row.ASSISTANT || voiceRow(change.appliedRow))) {
             ClassicReadiness.Snapshot applied = source.snapshot;
             // The exact held frame must finish the transaction before a dialog can
             // cover the actual M128 window again. This grants no second trial.
@@ -709,7 +705,9 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                         && candidate.frame == proof && proof.getAsBoolean()) {
                     BooleanSupplier reset = positionResetAction();
                     if (change.appliedRow == ClassicWardrobeEntry.Row.COLOR) change.origin.colorApplied(reset);
-                    else change.origin.voiceApplied(reset);
+                    else if (change.appliedRow == ClassicWardrobeEntry.Row.ASSISTANT) {
+                        change.origin.roleApplied(reset, change.roleScroll);
+                    } else change.origin.voiceApplied(reset);
                 }
             });
         }

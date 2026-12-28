@@ -19,7 +19,7 @@ final class ClassicRoleChooserProbe {
     static class R {
         static class layout { static final int classic_role_chooser=1, classic_role_candidate=2; }
         static class id { static final int classic_role_candidates=3, classic_role_back=4,
-                classic_role_name=5, classic_role_choice=6; }
+                classic_role_name=5, classic_role_choice=6, classic_role_viewport=18; }
         static class string { static final int classic_role_current=7, classic_role_active=8,
                 classic_role_use=9, classic_role_status=10, classic_role_preparing=11,
                 classic_voice_language=12, classic_voice_level=13, classic_voice_salutation=14,
@@ -49,6 +49,11 @@ final class ClassicRoleChooserProbe {
     interface DialogInterface { void dismiss(); }
     static final class ViewTreeObserver {
         interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean focused); }
+        interface OnPreDrawListener { boolean onPreDraw(); }
+        final List<OnPreDrawListener> preDraw = new ArrayList<>();
+        void addOnPreDrawListener(OnPreDrawListener listener) { preDraw.add(listener); }
+        void removeOnPreDrawListener(OnPreDrawListener listener) { preDraw.remove(listener); }
+        void draw() { for (OnPreDrawListener listener : new ArrayList<>(preDraw)) listener.onPreDraw(); }
         final List<OnWindowFocusChangeListener> focusListeners = new ArrayList<>();
         boolean isAlive() { return true; }
         void addOnWindowFocusChangeListener(OnWindowFocusChangeListener next) { focusListeners.add(next); }
@@ -100,6 +105,7 @@ final class ClassicRoleChooserProbe {
             choose.accept(this, index);
         }
         protected void onStart() {}
+        protected void onStop() {}
         void setView(View view) { panel = view; }
         Window getWindow() { return window; }
         void show() { showing = true; onStart(); }
@@ -107,6 +113,7 @@ final class ClassicRoleChooserProbe {
         public void dismiss() {
             if (!showing) return;
             showing=false;
+            onStop();
             dismissalQueued=true;
             if (!deferDismiss) deliverDismiss();
         }
@@ -144,6 +151,11 @@ final class ClassicRoleChooserProbe {
         boolean hasWindowFocus() { return focused; }
         void setOnClickListener(Consumer<View> callback) { saved = () -> callback.accept(this); }
         void tap() { if (saved != null) saved.run(); }
+    }
+    static class ScrollView extends View {
+        int y, limit, writes;
+        int getScrollY() { return y; }
+        void scrollTo(int x, int offset) { y = Math.min(limit, offset); writes++; }
     }
     static class CellLayout extends View {}
     static final class HomePages { static final long SERVICE=-301; }
@@ -201,6 +213,7 @@ final class ClassicRoleChooserProbe {
             View root = new View();
             if (id != R.layout.classic_role_chooser) throw new AssertionError("not chooser panel");
             root.children.put(R.id.classic_role_candidates, new LinearLayout());
+            root.children.put(R.id.classic_role_viewport, new ScrollView());
             root.children.put(R.id.classic_role_back, new View());
             return root;
         }
@@ -1075,6 +1088,47 @@ final class ClassicRoleChooserProbe {
         }
     }
 
+    private static void continuedRoster(Context context, ClassicWardrobe.Binding before,
+            ClassicWardrobe.Role oldRole, ClassicWardrobe.Role newRole) throws IOException {
+        ClassicWardrobe.Binding applied = before.switchRole(newRole);
+        int[] requests = {0};
+        ClassicRoleChooser.Preparation declared = ClassicRoleChooser.showPreparation(context, applied, 187,
+                (owner, target) -> {
+                    check(target == oldRole, "continued roster selected a stale identity");
+                    requests[0]++;
+                    return true;
+                });
+        declared.show();
+        ScrollView viewport = declared.panel.findViewById(R.id.classic_role_viewport);
+        check(viewport.writes == 0 && viewport.tree.preDraw.size() == 1 && declared.scrollForReturn() == 187,
+                "continued chooser did not wait for layout");
+        check(choose(declared, 0).enabled && !choose(declared, 1).enabled
+                && choose(declared, 0).description.equals("Zeta, Select")
+                && choose(declared, 1).description.equals("Alpha, In use"),
+                "continued roster did not rebuild both statuses against the new commitment");
+        viewport.limit = 156;
+        viewport.tree.draw();
+        viewport.tree.draw();
+        check(viewport.writes == 1 && viewport.y == 156 && declared.scrollForReturn() == 156,
+                "continued roster did not clamp the owned scroll exactly once");
+        choose(declared, 1).tap();
+        check(requests[0] == 0, "active continued row requested a new switch");
+        choose(declared, 0).tap();
+        check(requests[0] == 1 && declared.isShowing(), "former role did not have a genuine selectable row");
+        declared.systemBack();
+        check(!declared.isShowing() && requests[0] == 1, "Back submitted a continuation");
+
+        ClassicRoleChooser.Preparation retired = ClassicRoleChooser.showPreparation(context, applied, 187,
+                (owner, target) -> { throw new AssertionError("retired roster submitted"); });
+        retired.show();
+        ScrollView other = retired.panel.findViewById(R.id.classic_role_viewport);
+        ViewTreeObserver.OnPreDrawListener stale = other.tree.preDraw.get(0);
+        retired.systemBack();
+        stale.onPreDraw();
+        check(other.writes == 0 && other.tree.preDraw.isEmpty(), "retired chooser moved a stale viewport");
+        System.out.println("M124 continued roster: fresh statuses, Back and owned/clamped viewport");
+    }
+
     public static void main(String[] args) throws IOException {
         if (args.length==1) {
             ownedHomeColorReturn(args[0]);
@@ -1096,6 +1150,7 @@ final class ClassicRoleChooserProbe {
         ClassicWardrobe.Role active=role("active","Zeta"), second=role("second","Alpha"), third=role("third","Alpha");
         ClassicWardrobe.Roster roster=new ClassicWardrobe.Roster(Arrays.asList(active,second,third));
         ClassicWardrobe.Binding binding=roster.loadSelected(disk);
+        continuedRoster(ctx, binding, active, second);
         List<ClassicWardrobe.Role> picked=new ArrayList<>();
         AlertDialog[] current={null};
         BiPredicate<DialogInterface, ClassicWardrobe.Role> selection=(owner, target) -> {

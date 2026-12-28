@@ -179,9 +179,15 @@ parent; a focused type-1 replacement must draw and swap its held first frame
 before the shared existing selection record can be written. Back, missed or
 retired frames and refused persistence leave the previous committed role. The
 foreground offer then follows the newly committed role; an old reset action
-cannot follow it. Unlike the original service-driven reload, this local
-provisional flow returns to the type-1 page at Apply rather than updating a
-covered view. No source, original roster data or media is added.
+cannot follow it. The [L3 installed-choice presenter](../../reference/source/com/mimikko/servant/function/choose/b.java#L172)
+keeps its M124 roster open, refreshing the old and new active status without
+finishing the chooser. The local held-frame trip now returns to that exact
+M122 → M124 visit using the committed role's fresh roster. It restores each
+visit's own scroll after layout; the former role is selectable only if the
+committed roster permits it. Native Back closes the chooser to the same
+refreshed profile and starts no load. Failed, covered, stale or refused
+selections cannot reopen it. This is an owned continuation after a protected
+draw, not the original service flow. No source, roster data or media is added.
 
 The same proved M122 origin offers **Voice language**, **Voice level** and
 **Form of address** only when the exact committed look has another qualified

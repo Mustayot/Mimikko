@@ -156,6 +156,8 @@ $PICKER
         final WidgetParent cells = new WidgetParent(this);
         Object getParent() { return parent; }
         Object getShortcutsAndWidgets() { return cells; }
+        int getCountX() { return mCountX; }
+        int getCountY() { return mCountY; }
         boolean isAttachedToWindow() { return true; }
         int occupancyChanges;
         void markCellsAsUnoccupiedForView(View view) { occupancyChanges++; }
@@ -237,6 +239,10 @@ $LOAD_OPTIONS
             this.provider = provider;
             this.parent = parent;
             tag = item;
+            params.cellX = item.cellX;
+            params.cellY = item.cellY;
+            params.cellHSpan = item.spanX;
+            params.cellVSpan = item.spanY;
         }
         AppWidgetProviderInfo getAppWidgetInfo() { return provider; }
         @Override Object getTag() { return tag; }
@@ -299,6 +305,11 @@ $NATIVE_HOST
         static final class Favorites extends LauncherSettings.Favorites {}
         int opened, writes;
         LauncherAppWidgetHostView host;
+        final Workspace workspace;
+        Launcher(Workspace workspace) { this.workspace = workspace; }
+        Workspace getWorkspace() { return workspace; }
+        Drag getDragController() { return workspace.mDragController; }
+        boolean isWorkspaceLocked() { return false; }
         boolean isFinishing() { return false; }
         boolean isDestroyed() { return false; }
         boolean canOpenHomeMenu() { return true; }
@@ -345,13 +356,14 @@ $NATIVE_MOVE_WRITE
         }
     }
     static final class Accessibility {
-        final Launcher mLauncher = new Launcher();
+        final Launcher mLauncher;
+        Accessibility(Workspace workspace) { mLauncher = workspace.mLauncher; }
         void announceConfirmation(String ignored) {}
 $ACCESS_RESIZE
     }
     static final class Workspace {
         enum State { NORMAL, SPRING_LOADED }
-        final Launcher mLauncher = new Launcher();
+        final Launcher mLauncher = new Launcher(this);
         final Drag mDragController = new Drag();
         final CellLayout page;
         State mState = State.NORMAL;
@@ -410,7 +422,8 @@ $BOUND_RESIZE
         w.mDelayedResizeRunnable.run();
         if (w.mLauncher.opened != 1 || w.mLauncher.host != existing)
             throw new AssertionError("old Weather Resize did not open once for the existing instance");
-        Accessibility keyboard = new Accessibility();
+        item.screenId = 42;
+        Accessibility keyboard = new Accessibility(w);
         if (!keyboard.getSupportedResizeActions(existing, item).contains(R.string.action_increase_height))
             throw new AssertionError("unmarked preexisting widget lost its native resize menu");
         keyboard.performResizeAction(R.string.action_increase_height, existing, item);
@@ -457,7 +470,8 @@ $BOUND_RESIZE
         if (workspace.mLauncher.opened != 0)
             throw new AssertionError("direct or delayed Resize opened on the fixed instance");
 
-        Accessibility keyboard = new Accessibility();
+        rows.screenId = 42;
+        Accessibility keyboard = new Accessibility(workspace);
         if (!keyboard.getSupportedResizeActions(fixed, rows).isEmpty())
             throw new AssertionError("fixed clock advertised an accessibility resize action");
         keyboard.performResizeAction(R.string.action_increase_height, fixed, rows);

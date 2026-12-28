@@ -101,7 +101,7 @@ final class ClassicPerformer {
 }
 final class SystemClock { static long now=1000; static long elapsedRealtime(){return now;} }
 final class ClassicSurfaceContextProbe {
-    int nextSwapError, errors, opens, closes, cancellations, cueStops, inputRevocations;
+    int nextSwapError, errors, opens, closes, cancellations, cueStops, inputRevocations, motionResumes;
     final ArrayDeque<Runnable> gl = new ArrayDeque<>(), frames = new ArrayDeque<>(), ui = new ArrayDeque<>();
     final ClassicRenderLoop loop=new ClassicRenderLoop(new ClassicRenderLoop.Queue(){
         public void post(Runnable work){gl.add(work);}
@@ -130,6 +130,7 @@ final class ClassicSurfaceContextProbe {
     long viewportVersion;
     Runnable duringSwap;
     final class ClassicHomePlayback {
+        void nativeViewResumed(){motionResumes++;}
         void stopActivities(){cueStops++;}
         boolean isForegroundPage(){return foregroundPage;}
     }
@@ -193,6 +194,7 @@ final class ClassicSurfaceContextProbe {
         start(windows::add);
         BooleanSupplier old=target.lease();
         check(old.getAsBoolean()&&loop.inputWindow(target)!=null,"initial exact window missing");
+        check(motionResumes==1,"initial native resume did not arm page motion");
         body("tap",300,300,1000,1000);lip("speech",1000,1000);deliver(gl);
         SystemClock.now=1250;
         next(EGL11.EGL_CONTEXT_LOST);
@@ -211,6 +213,7 @@ final class ClassicSurfaceContextProbe {
                 "same-presentation EGL recovery abandoned the displayed-look holder");
         check(scenes.get(0).hair != null && scenes.get(1).hair == scenes.get(0).hair,
                 "same-presentation EGL recovery abandoned the hair history");
+        check(motionResumes==1,"same-presentation EGL recovery rearmed the motion deadline");
         check(scenes.get(1).motion.equals(Arrays.asList("lip:speech:1000","body:tap:1000")),
                 "same owned action lost original body or lip start");
         next(EGL11.EGL_CONTEXT_LOST);

@@ -78,6 +78,7 @@ final class ClassicHomeReturnOrderProbe {
 
     void show() {
         session.resume();
+        playback.nativeViewResumed(); // Exact source hook checked against ClassicSurface.resume.
         window.present(null, () -> true);
     }
 
@@ -519,11 +520,20 @@ final class ClassicHomeReturnOrderProbe {
         require(revoked.voices.equals(Collections.singletonList("morning_resume")), "live return was lost");
 
         ClassicHomeReturnOrderProbe page = new ClassicHomeReturnOrderProbe(false, "morning_resume");
+        SystemClock.now = 10_000;
         page.show();
         page.clock.advance();
         page.frame();
+        require(page.playback.shake.owned == null, "M128 acquired sensors before the original quiet entry");
         page.clock.advance();
         require(page.voices.equals(Collections.singletonList("idle")), "M128 idle or cue changed");
+        SystemClock.now = 10_199;
+        page.frame();
+        require(page.playback.shake.owned == null, "199 ms M128 frame registered a motion sensor");
+        SystemClock.now = 10_200;
+        page.playback.activityFrame(page.window.lease(), false);
+        require(page.playback.shake.owned == null, "elapsed time alone admitted a masked M128");
+        page.frame();
         require(page.playback.shake.owned != null && !page.playback.usesL3Activities(),
                 "M128 lost motion input or acquired Home lifecycle cues");
         page.playback.shake.sample();
@@ -544,9 +554,23 @@ final class ClassicHomeReturnOrderProbe {
         require(page.playback.shake.owned == null, "held first swap acquired input");
         page.frame();
         require(page.playback.shake.owned != null && page.playback.shake.motion.tilt != oldTilt,
-                "resumed page did not get its own input");
+                "same presentation unexpectedly rearmed the resume timer");
         page.playback.stopActivities();
         require(page.playback.shake.owned == null, "stopped page retained sensors");
+        page.session.pause();
+        SystemClock.now = 11_000;
+        page.show();
+        page.frame();
+        require(page.playback.shake.owned == null, "a new page reused the old sensor deadline");
+        SystemClock.now = 11_200;
+        page.presentable = false;
+        page.frame();
+        require(page.playback.shake.owned == null, "covered page acquired sensors when its deadline passed");
+        page.presentable = true;
+        page.frame();
+        require(page.playback.shake.owned != null, "late first admitted frame restarted the deadline");
+        page.playback.stopActivities();
+        System.out.println("M128 motion entry: 199/200 ms, held/covered, rearmed and old input retirement passed");
 
         ClassicHomeReturnOrderProbe connected = new ClassicHomeReturnOrderProbe(true, null);
         connected.show();
@@ -633,6 +657,7 @@ final class ClassicHomeReturnOrderProbe {
         require(!page.playback.power.subscribed() && !page.playback.network.subscribed(),
                 "new M128 window borrowed system input before an unmasked frame");
         page.playback.settings.notices = false;
+        SystemClock.now += 200;
         page.frame();
         require(!page.playback.power.subscribed() && !page.playback.network.subscribed()
                 && page.playback.shake.owned != null, "disabled system notices affected motion or admitted a cue");
@@ -653,6 +678,11 @@ final class ClassicHomeReturnOrderProbe {
     }
 
     void frame() { playback.activityFrame(window.lease(), true); }
+}
+
+final class SystemClock {
+    static long now;
+    static long uptimeMillis() { return now; }
 }
 
 final class ClassicHomePlayback {

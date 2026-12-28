@@ -36,6 +36,11 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
         self.assertIn("this.diR = new BatteryReceiver();", service)
         self.assertIn("this.diQ.register(this);", service)
         self.assertIn("this.diR.register(this);", service)
+        exact_view = reference / "com/mimikko/live2d/view/Live2dView.java"
+        live = exact_view.read_text(encoding="utf-8")
+        self.assertIn("this.handler.postDelayed(this.bQN, 200L);", method(live, "public void onResume("))
+        callback = live.split("this.bQN = new Runnable()", 1)[1].split("this.bQO = new Runnable()", 1)[0]
+        self.assertLess(callback.index("bQI.stop()"), callback.index("bQI.start()"))
 
     def test_initial_home_cue_precedes_equal_priority_idle(self):
         playback = (COMPANION / "ClassicHomePlayback.java").read_text(encoding="utf-8")
@@ -43,12 +48,17 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
         update = method(surface, "public void onSurfaceTextureUpdated(")
         self.assertIn("BooleanSupplier inputWindow = Graphics.LOOP.inputWindow(target);", update)
         self.assertIn("playback.activityFrame(target.lease(), inputWindow != null);", update)
+        resume = method(surface, "public void resume(ClassicPerformer.Presentation")
+        self.assertIn("if (playback != null) playback.nativeViewResumed();",
+                      method(resume, "if (target != presentation)"))
+        self.assertLess(resume.index("nativeViewResumed()"), resume.index("open()"))
         # The isolated device harness compiles the actual ClassicSurface against this peer.
         smoke = ROOT / "experiments/classic-runtime/device-smoke/ClassicHomePlayback.java"
         self.assertIn("void activityFrame(BooleanSupplier window, boolean unmasked)",
                       smoke.read_text(encoding="utf-8"))
         field = "\n".join(next(line for line in playback.splitlines() if marker in line)
-                          for marker in ("boolean idleFrameReady", "BooleanSupplier pageIdleWindow",
+                          for marker in ("PAGE_MOTION_SETTLE_MS =", "long pageMotionAfter",
+                                         "boolean idleFrameReady", "BooleanSupplier pageIdleWindow",
                                          "Runnable pageOutfitCue;"))
         ctor = method(playback, "private ClassicHomePlayback(")
         input_init = ctor[ctor.index("shake ="):ctor.rindex("}")]
@@ -68,7 +78,7 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
                  .replace("// PLAYBACK_INPUT_INIT", input_init)
                  .replace("// CLASSIC_PACK_TIMING", timing)
                  .replace("// PLAYBACK_METHODS", "\n".join(method(playback, name) for name in
-                          ("boolean usesL3Activities(", "boolean isForegroundPage(", "void activityFrame(",
+                          ("boolean usesL3Activities(", "boolean isForegroundPage(", "void nativeViewResumed(", "void activityFrame(",
                            "private boolean recordFirstPageFrame(", "private void presentPageOutfitCue(",
                            "private boolean observesSystemNotices(", "void stopActivities("))))
         with tempfile.TemporaryDirectory() as temp:

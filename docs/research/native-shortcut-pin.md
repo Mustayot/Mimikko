@@ -77,8 +77,10 @@ loaded page topology and the exact cell. It cannot move neighboring items,
 allocate a new page, silently move to another cell or re-pin. Hotseat,
 folder, service, companion and transient pages are not part of this
 provisional manual lane; automatic Add and widget flows are unchanged.
-A canceled, stale, detached, blocked or invalid drop writes no workspace
-row. If Android already accepted the pin and the late placement check fails,
+A canceled, stale, detached, blocked or off-grid drop does not accept the
+pin or write a workspace row. The drop uses the laid-out grid, excluding
+page padding, spare pixels and clipping; it never snaps an outside point
+to an edge cell. If Android already accepted the pin and the late placement check fails,
 there is no fallback placement.
 
 Run `python -B tests/analysis/run-native-m115-manual-probe.py
@@ -88,7 +90,11 @@ workspace drop branches and late cell predicate with platform/model peers.
 The preceding preview had no long-hold start. Coverage includes a valid
 cell, refused Android acceptance, no automatic Add from a started drag,
 focus and lifecycle loss, mismatched/retired owners, invalid pages, and a
-late occupied cell or lost pin. This does not verify actual Android
+late occupied cell or lost pin. With the pinned native nearest-cell
+algorithm, a mapped outside point accepted and placed at an edge on the
+initial manual checkpoint. The corrected host checks cover all four
+boundaries, right clipping, spare bottom space, valid edge cells, grid
+seams and native column inversion. This does not verify actual Android
 cross-window event delivery, animation, model disk persistence or L1.
 
 ## Validation

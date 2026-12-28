@@ -73,6 +73,8 @@ def expand_fixture(code):
         View(Context c){this.root=null;}
         void setTag(Object value){tag=value;}
         Object tag;
+        int getLeft(){return 0;}
+        int getTop(){return 0;}
         static class DragShadowBuilder {
             DragShadowBuilder(View v){}
             public void onDrawShadow(Canvas canvas){}
@@ -124,6 +126,26 @@ def expand_fixture(code):
 
 def main(native):
     workspace = (native / "Workspace.java").read_text()
+    cell_layout = (native / "CellLayout.java").read_text()
+    # Include the pinned nearest search and its real distance/occupancy calculation. Even
+    # the fixed Workspace is tested in the same harness as the prior edge-clamping behavior.
+    cell_geometry = "\n".join(method(cell_layout, signature) for signature in (
+        "public int getCountX()", "public int getCountY()",
+        "public int getCellWidth()", "public int getCellHeight()",
+        "public int getUnusedHorizontalSpace()", "private void lazyInitTempRectStack()",
+        "private void recycleTempRects(Stack<Rect> used)",
+        "void cellToCenterPoint(int cellX, int cellY, int[] result)",
+        "void regionToCenterPoint(int cellX, int cellY, int spanX, int spanY, int[] result)",
+        "public int[] findNearestArea(int pixelX, int pixelY, int spanX, int spanY, int[] result)",
+        "private int[] findNearestArea(int pixelX, int pixelY, int minSpanX, int minSpanY, int spanX,\n"
+        "            int spanY, boolean ignoreOccupied, int[] result, int[] resultSpan)",
+    ))
+    start = workspace.index("   void mapPointFromSelfToChild(View v, float[] xy) {")
+    mapping = workspace[start:workspace.index("\n   }", start) + len("\n   }")]
+    nearest = method(workspace, "@Thunk int[] findNearestArea(int pixelX, int pixelY,\n"
+                     "            int spanX, int spanY, CellLayout layout, int[] recycle)")
+    nearest = nearest.replace("@Thunk ", "")
+
     pin = (native / "dragndrop/PinItemDragListener.java").read_text()
     task = (native / "model/AddWorkspaceItemsTask.java").read_text()
     accept = method(workspace, "public boolean acceptDrop(DragObject d)")
@@ -136,6 +158,9 @@ def main(native):
     manual = Path(__file__).with_name("ManualShortcutPinProbe.java.in").read_text()
     for k, v in {
         "$ACCEPT": accept.split("\n")[2],
+        "$NATIVE_MAP": mapping,
+        "$NATIVE_WORKSPACE_NEAREST": nearest,
+        "$NATIVE_CELL_LAYOUT": cell_geometry,
         "$EXTERNAL": "\n".join(external.split("\n")[1:5]),
         "$WORKSPACE": "\n".join(method(workspace, signature)
                                 for signature in ("private int[] manualShortcutCell(DragObject drag)",

@@ -3799,7 +3799,7 @@ index b6876f6..7000ddd 100644
 -        return true;
 +        return context.getSystemService(WallpaperManager.class).isSetWallpaperAllowed();
 diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher3/Workspace.java
-index 37ee6d751b..78ab491730 100644
+index 37ee6d751b..16d898cfd0 100644
 --- a/src/com/android/launcher3/Workspace.java
 +++ b/src/com/android/launcher3/Workspace.java
 @@ -16,0 +17 @@
@@ -4592,7 +4592,7 @@ index 37ee6d751b..78ab491730 100644
 +                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
 +                        null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
 +            }
-@@ -2279,0 +2930,30 @@ public class Workspace extends PagedView
+@@ -2279,0 +2930,42 @@ public class Workspace extends PagedView
 +    private int[] manualShortcutCell(DragObject drag) {
 +        ClassicShortcutPinDrag transfer = (ClassicShortcutPinDrag) drag.dragSource;
 +        CellLayout page = mDropToLayout;
@@ -4605,9 +4605,21 @@ index 37ee6d751b..78ab491730 100644
 +                || getScreenWithId(screen) != page) return null;
 +        float[] center = drag.getVisualCenter(new float[2]);
 +        mapPointFromSelfToChild(page, center);
-+        int[] cell = findNearestArea((int) center[0], (int) center[1], 1, 1, page, new int[2]);
-+        return cell[0] >= 0 && cell[1] >= 0 && page.isRegionVacant(cell[0], cell[1], 1, 1)
-+                ? cell : null;
++        ShortcutAndWidgetContainer grid = page.getShortcutsAndWidgets();
++        int width = page.getCellWidth(), height = page.getCellHeight();
++        int columns = page.getCountX(), rows = page.getCountY();
++        if (width <= 0 || height <= 0 || columns <= 0 || rows <= 0) return null;
++        float x = center[0] - grid.getLeft(), y = center[1] - grid.getTop();
++        // The page fallback and native nearest-cell search both allow off-grid points.
++        // Require the laid-out cell grid instead, excluding padding, rounding and clipping.
++        if (!(x >= 0 && y >= 0 && x < (long) columns * width && y < (long) rows * height
++                && center[0] >= 0 && center[0] < Math.min(grid.getRight(), page.getWidth())
++                && center[1] >= 0 && center[1] < Math.min(grid.getBottom(), page.getHeight()))) {
++            return null;
++        }
++        int col = (int) x / width, row = (int) y / height;
++        if (grid.invertLayoutHorizontally()) col = columns - 1 - col;
++        return page.isRegionVacant(col, row, 1, 1) ? new int[]{col, row} : null;
 +    }
 +
 +    private void dropManualShortcut(DragObject drag) {
@@ -4623,7 +4635,7 @@ index 37ee6d751b..78ab491730 100644
 +        }
 +    }
 +
-@@ -2420,0 +3101,31 @@ public class Workspace extends PagedView
+@@ -2420,0 +3113,31 @@ public class Workspace extends PagedView
 +    /** Snapshot the same copy policy without one toast or grid walk per drawer row. */
 +    Set<com.android.launcher3.util.ComponentKey> pinnedDrawerTargets() {
 +        Set<com.android.launcher3.util.ComponentKey> apps = new HashSet<>();
@@ -4655,15 +4667,15 @@ index 37ee6d751b..78ab491730 100644
 +        return found[0];
 +    }
 +
-@@ -2421,0 +3133,4 @@ public class Workspace extends PagedView
+@@ -2421,0 +3145,4 @@ public class Workspace extends PagedView
 +        mLauncher.getModelWriter().editPlacement(() -> placeDrop(d));
 +    }
 +
 +    private void placeDrop(DragObject d) {
-@@ -2553 +3268 @@ public class Workspace extends PagedView
+@@ -2553 +3280 @@ public class Workspace extends PagedView
 -                        if (pInfo != null && pInfo.resizeMode != AppWidgetProviderInfo.RESIZE_NONE
 +                        if (LauncherAppWidgetInfo.permitsResize(info, pInfo)
-@@ -2555,8 +3270,2 @@ public class Workspace extends PagedView
+@@ -2555,8 +3282,2 @@ public class Workspace extends PagedView
 -                            mDelayedResizeRunnable = new Runnable() {
 -                                public void run() {
 -                                    if (!isPageInTransition()) {
@@ -4674,7 +4686,7 @@ index 37ee6d751b..78ab491730 100644
 -                            };
 +                            mDelayedResizeRunnable = widgetResizeAfterDrop(
 +                                    hostView, cellLayout, screenId, pInfo);
-@@ -2628,0 +3338,55 @@ public class Workspace extends PagedView
+@@ -2628,0 +3350,55 @@ public class Workspace extends PagedView
 +    private void retireWidgetResizeHandoff() {
 +        mWidgetResizeHandoffGeneration++;
 +        mDelayedResizeRunnable = null;
@@ -4730,17 +4742,17 @@ index 37ee6d751b..78ab491730 100644
 +        };
 +    }
 +
-@@ -2695 +3459,3 @@ public class Workspace extends PagedView
+@@ -2695 +3471,3 @@ public class Workspace extends PagedView
 -            mCreateUserFolderOnDrop = true;
 +            mCreateUserFolderOnDrop = FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON
 +                    || (d.dragComplete && mClassicFolderHover != null
 +                            && mClassicFolderHover.ownsTarget(d));
-@@ -2759,0 +3526,4 @@ public class Workspace extends PagedView
+@@ -2759,0 +3538,4 @@ public class Workspace extends PagedView
 +            // A queued create alarm has not changed NONE to CREATE yet.
 +            if (mDragMode == DRAG_MODE_NONE && mClassicFolderHover != null) {
 +                cleanupFolderCreation();
 +            }
-@@ -2785,0 +3556,17 @@ public class Workspace extends PagedView
+@@ -2785,0 +3568,17 @@ public class Workspace extends PagedView
 +    private void resetClassicFolderHover(boolean invalidateDrop) {
 +        if (FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON) return;
 +        retireClassicFolderHover();
@@ -4758,15 +4770,15 @@ index 37ee6d751b..78ab491730 100644
 +        }
 +    }
 +
-@@ -2786,0 +3574 @@ public class Workspace extends PagedView
+@@ -2786,0 +3586 @@ public class Workspace extends PagedView
 +        mClassicFolderHover = null;
-@@ -3009 +3797,4 @@ public class Workspace extends PagedView
+@@ -3009 +3809,4 @@ public class Workspace extends PagedView
 -        if (distance > mMaxDistanceForFolderCreation) return;
 +        if (distance > mMaxDistanceForFolderCreation) {
 +            retireClassicFolderHover();
 +            return;
 +        }
-@@ -3017,2 +3808,5 @@ public class Workspace extends PagedView
+@@ -3017,2 +3820,5 @@ public class Workspace extends PagedView
 -            FolderCreationAlarmListener listener = new
 -                    FolderCreationAlarmListener(targetLayout, targetCell[0], targetCell[1]);
 +            final boolean classic = !FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON;
@@ -4774,26 +4786,26 @@ index 37ee6d751b..78ab491730 100644
 +            FolderCreationAlarmListener listener = new FolderCreationAlarmListener(
 +                    targetLayout, targetCell[0], targetCell[1], dragObject);
 +            if (classic) mClassicFolderHover = listener;
-@@ -3061,0 +3856,4 @@ public class Workspace extends PagedView
+@@ -3061,0 +3868,4 @@ public class Workspace extends PagedView
 +        final BubbleTextView target;
 +        final DragObject drag;
 +        final DragSource source;
 +        final ItemInfo item;
-@@ -3065 +3863 @@ public class Workspace extends PagedView
+@@ -3065 +3875 @@ public class Workspace extends PagedView
 -        public FolderCreationAlarmListener(CellLayout layout, int cellX, int cellY) {
 +        public FolderCreationAlarmListener(CellLayout layout, int cellX, int cellY, DragObject drag) {
-@@ -3068,0 +3867,3 @@ public class Workspace extends PagedView
+@@ -3068,0 +3879,3 @@ public class Workspace extends PagedView
 +            this.drag = drag;
 +            source = drag.dragSource;
 +            item = drag.dragInfo;
-@@ -3070,2 +3871,4 @@ public class Workspace extends PagedView
+@@ -3070,2 +3883,4 @@ public class Workspace extends PagedView
 -            BubbleTextView cell = (BubbleTextView) layout.getChildAt(cellX, cellY);
 -            bg.setup(mLauncher, null, cell.getMeasuredWidth(), cell.getPaddingTop());
 +            target = (BubbleTextView) layout.getChildAt(cellX, cellY);
 +            if (FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON) {
 +                bg.setup(mLauncher, null, target.getMeasuredWidth(), target.getPaddingTop());
 +            }
-@@ -3076,0 +3880,9 @@ public class Workspace extends PagedView
+@@ -3076,0 +3892,9 @@ public class Workspace extends PagedView
 +        boolean ownsTarget(DragObject event) {
 +            return mClassicFolderHover == this && mClassicFolderDrag == drag && event == drag
 +                    && !drag.cancelled && source != null && drag.dragSource == source
@@ -4803,7 +4815,7 @@ index 37ee6d751b..78ab491730 100644
 +                    && layout.getChildAt(cellX, cellY) == target;
 +        }
 +
-@@ -3077,0 +3890,9 @@ public class Workspace extends PagedView
+@@ -3077,0 +3902,9 @@ public class Workspace extends PagedView
 +            if (!FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON) {
 +                if (!ownsTarget(drag) || !mDragController.isDragging() || drag.dragComplete
 +                        || mDragMode != DRAG_MODE_NONE) return;
@@ -4813,12 +4825,12 @@ index 37ee6d751b..78ab491730 100644
 +                mFolderCreationMeasure.setupCreationPreview(bg, layout, cellX, cellY,
 +                        !mLauncher.isHotseatLayout(layout));
 +            }
-@@ -3141,0 +3963,4 @@ public class Workspace extends PagedView
+@@ -3141,0 +3975,4 @@ public class Workspace extends PagedView
 +        if (d.dragSource instanceof ClassicShortcutPinDrag) {
 +            dropManualShortcut(d);
 +            return;
 +        }
-@@ -3202,3 +4027,11 @@ public class Workspace extends PagedView
+@@ -3202,3 +4039,11 @@ public class Workspace extends PagedView
 -                mTargetCell = cellLayout.performReorder((int) mDragViewVisualCenter[0],
 -                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 -                        null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
@@ -4833,7 +4845,7 @@ index 37ee6d751b..78ab491730 100644
 +                            (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 +                            null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
 +                }
-@@ -3213,14 +4046,9 @@ public class Workspace extends PagedView
+@@ -3213,14 +4058,9 @@ public class Workspace extends PagedView
 -            Runnable onAnimationCompleteRunnable = new Runnable() {
 -                @Override
 -                public void run() {
@@ -4857,12 +4869,12 @@ index 37ee6d751b..78ab491730 100644
 +            }
 +            Runnable onAnimationCompleteRunnable = armPendingExternalDrop(pendingInfo,
 +                    container, screenId, cellLayout, mTargetCell, item.spanX, item.spanY);
-@@ -3239,4 +4066,0 @@ public class Workspace extends PagedView
+@@ -3239,4 +4078,0 @@ public class Workspace extends PagedView
 -            if (isWidget && ((PendingAddWidgetInfo) pendingInfo).info != null &&
 -                    ((PendingAddWidgetInfo) pendingInfo).getHandler().needsConfigure()) {
 -                animationStyle = ANIMATE_INTO_POSITION_AND_REMAIN;
 -            }
-@@ -3315,0 +4140,40 @@ public class Workspace extends PagedView
+@@ -3315,0 +4152,40 @@ public class Workspace extends PagedView
 +    private Runnable armPendingExternalDrop(PendingAddItemInfo pending, long container,
 +            long screenId, CellLayout layout, int[] target, int spanX, int spanY) {
 +        final int[] cell = target.clone();
@@ -4903,7 +4915,7 @@ index 37ee6d751b..78ab491730 100644
 +                        || layout.isRegionVacant(cell[0], cell[1], spanX, spanY));
 +    }
 +
-@@ -4151,0 +5016,6 @@ public class Workspace extends PagedView
+@@ -4151,0 +5028,6 @@ public class Workspace extends PagedView
 +        @Override
 +        public void onAnimationCancel(Animator animation) {
 +            // A canceled return must not mount just before another surface takes over.

@@ -89,6 +89,7 @@ $ROUTE
                     cause + " reached the wrong acceptance or automatic path");
             check(f.launcher.layer.dragListener == null, cause + " left a drag listener");
         }
+        exerciseGridGeometry();
         Fixture refused = new Fixture();
         refused.rejectVisualDrag = true;
         refused.open();
@@ -97,6 +98,52 @@ $ROUTE
         refused.add.press();
         check(refused.placement == refused.pinned, "automatic fallback requires its separate Add confirmation");
         System.out.println("M115 manual preview, native drop admission and worker ownership PASS");
+    }
+
+    static void exerciseGridGeometry() {
+        // CellLayout's laid-out child starts at (11,6) after centering three leftover pixels.
+        // It clips x at 122, while rows use only the first 80 pixels of height.
+        assertGridDrop("baseline reproduced: mapped position outside page", -8f, 1f, false, -1, -1);
+        assertGridDrop("left page padding", 8f, 30f, false, -1, -1);
+        assertGridDrop("left rounding space", 10.75f, 30f, false, -1, -1);
+        assertGridDrop("right exclusive rendered edge", 122f, 30f, false, -1, -1);
+        assertGridDrop("right page padding", 127f, 30f, false, -1, -1);
+        assertGridDrop("top padding just outside", 50f, 5.75f, false, -1, -1);
+        assertGridDrop("bottom grid edge in spare child space", 50f, 86f, false, -1, -1);
+        assertGridDrop("bottom page padding", 50f, 92f, false, -1, -1);
+        assertGridDrop("invalid center", Float.NaN, 45f, false, -1, -1);
+        assertGridDrop("top-left inclusive", 11f, 6f, false, 0, 0);
+        assertGridDrop("top-right visible near clipped edge", 121.75f, 6f, false, 3, 0);
+        assertGridDrop("bottom-left visible exclusive tail", 11f, 85.75f, false, 0, 3);
+        assertGridDrop("bottom-right visible", 121.75f, 85.75f, false, 3, 3);
+        assertGridDrop("left pixel before column seam", 38.75f, 25.75f, false, 0, 0);
+        assertGridDrop("exact column and row seam", 39f, 26f, false, 1, 1);
+        assertGridDrop("explicit RTL inversion maps bound native column", 11f, 6f, true, 3, 0);
+        assertGridDrop("explicit RTL inversion preserves physical edge rejection", 122f, 6f, true, -1, -1);
+        assertGridDrop("explicit RTL inversion maps far bound", 121.75f, 85.75f, true, 0, 3);
+    }
+
+    static void assertGridDrop(String label, float x, float y, boolean inverted, int cx, int cy) {
+        Fixture f = new Fixture();
+        f.open();
+        f.launcher.workspace.dropX = x;
+        f.launcher.workspace.dropY = y;
+        f.launcher.workspace.page.grid.inverted = inverted;
+        check(f.previewCell.hold() && f.launcher.layer.event(DragEvent.ACTION_DRAG_STARTED, f.clip),
+                label + " setup");
+        boolean accepted = f.launcher.layer.event(DragEvent.ACTION_DROP, f.clip);
+        AddWorkspaceItemsTask.ManualCell placed = f.launcher.model.placed;
+        if (cx < 0) {
+            check(!accepted && placed == null && f.actions.isEmpty() && f.launcher.workspace.exits == 0,
+                    label + ": accepted=" + accepted + " actions=" + f.actions + " cell="
+                    + (placed == null ? "-" : placed.x + "," + placed.y));
+        } else {
+            check(accepted && placed != null && placed.x == cx && placed.y == cy
+                            && f.actions.equals(List.of("accept","resolve-pin","queue-cell","resolve-pin","place-cell")),
+                    label + ": cell=" + (placed == null ? "-" : placed.x + "," + placed.y));
+        }
+        f.launcher.layer.event(DragEvent.ACTION_DRAG_ENDED, f.clip);
+        check(f.launcher.layer.dragListener == null, label + " retires the source");
     }
 
     static final class Launcher extends Context {
@@ -125,8 +172,9 @@ $ROUTE
         boolean transitionStateShouldAllowDrop(){return true;}
         long getIdForScreen(CellLayout page){return page.screen;}
         CellLayout getScreenWithId(long id){return rebound;}
-        void mapPointFromSelfToChild(CellLayout p,float[] center){}
-        int[] findNearestArea(int x,int y,int sx,int sy,CellLayout p,int[] result){return new int[]{x,y};}
+        float dropX=81f, dropY=36f;
+$NATIVE_MAP
+$NATIVE_WORKSPACE_NEAREST
         boolean acceptDrop(DropTarget.DragObject d) {
 $ACCEPT
             return false;
@@ -140,19 +188,52 @@ $WORKSPACE
     static final class CellLayout extends View {
         final Workspace parent;
         long screen;
+        final int mCountX=4, mCountY=4, mCellWidth=28, mCellHeight=20;
+        final int left=17, top=13, width=129, height=97;
+        final int[] mTmpPoint=new int[2];
+        final Stack<Rect> mTempRectStack=new Stack<>();
+        final GridOccupancy mOccupied=new GridOccupancy(4,4);
+        final ShortcutAndWidgetContainer grid=new ShortcutAndWidgetContainer(this);
         boolean vacant=true;
         CellLayout(Workspace parent,long screen){super((View)null);this.parent=parent;this.screen=screen;}
         Workspace getParent(){return parent;}
-        boolean isRegionVacant(int x,int y,int a,int b){return vacant && x>=0 && y>=0 && x<4 && y<4;}
+        int getPaddingLeft(){return 9;}
+        int getPaddingRight(){return 5;}
+        int getPaddingTop(){return 6;}
+        int getPaddingBottom(){return 8;}
+        int getMeasuredWidth(){return width;}
+        int getWidth(){return width;}
+        int getHeight(){return height;}
+        @Override int getLeft(){return left;}
+        @Override int getTop(){return top;}
+        ShortcutAndWidgetContainer getShortcutsAndWidgets(){return grid;}
+        boolean isRegionVacant(int x,int y,int a,int b){return vacant && mOccupied.isRegionVacant(x,y,a,b);}
+$NATIVE_CELL_LAYOUT
+    }
+    static final class ShortcutAndWidgetContainer extends View {
+        final CellLayout page;
+        boolean inverted;
+        ShortcutAndWidgetContainer(CellLayout page){super((View)null);this.page=page;}
+        int rounding(){return (int) Math.ceil(page.getUnusedHorizontalSpace() / 2f);}
+        @Override int getLeft(){return page.getPaddingLeft() + rounding();}
+        @Override int getTop(){return page.getPaddingTop();}
+        int getRight(){return page.getWidth() - page.getPaddingRight() - rounding();}
+        int getBottom(){return page.getHeight() - page.getPaddingBottom();}
+        boolean invertLayoutHorizontally(){return inverted;}
     }
     static class ItemInfo {long container=-100,screenId; int cellX,cellY,spanX=1,spanY=1;}
     static class DropTarget {
         static final class DragObject {
             final Object dragSource;
             final ItemInfo dragInfo;
+            final Workspace workspace;
             boolean deferDragViewCleanupPostAnimation=true,cancelled;
-            DragObject(Object source,ItemInfo item){dragSource=source;dragInfo=item;}
-            float[] getVisualCenter(float[] coords){coords[0]=2;coords[1]=1;return coords;}
+            DragObject(Object source,ItemInfo item,Workspace w){dragSource=source;dragInfo=item;workspace=w;}
+            float[] getVisualCenter(float[] coords){
+                coords[0] = workspace.page.getLeft() + workspace.dropX;
+                coords[1] = workspace.page.getTop() + workspace.dropY;
+                return coords;
+            }
         }
     }
     static class CompanionTopologyRuntime { static class Binding {} }
@@ -168,7 +249,7 @@ $WORKSPACE
         final boolean[][] cells;
         GridOccupancy(int w,int h){cells=new boolean[w][h];}
         void markCells(ItemInfo item,boolean marked){cells[item.cellX][item.cellY]=marked;}
-        boolean isRegionVacant(int x,int y,int sx,int sy){return !cells[x][y];}
+        boolean isRegionVacant(int x,int y,int sx,int sy){return x>=0 && y>=0 && x<cells.length && y<cells[0].length && !cells[x][y];}
     }
     static final class LauncherSettings {
         static class Favorites {static final long CONTAINER_DESKTOP=-100;}
@@ -220,7 +301,7 @@ $WORKER
         public boolean onDrag(View view, DragEvent event) {
             if (event.getAction()==DragEvent.ACTION_DRAG_STARTED) return onDragStart(event);
             if (event.getAction()==DragEvent.ACTION_DROP) {
-                DropTarget.DragObject object=new DropTarget.DragObject(this,drag.item);
+                DropTarget.DragObject object=new DropTarget.DragObject(this,drag.item,mLauncher.workspace);
                 boolean ok=mLauncher.workspace.acceptDrop(object);
                 if (ok) mLauncher.workspace.onDropExternal(object);
                 onDropCompleted(mLauncher.workspace.page,object,false,ok);
@@ -244,17 +325,22 @@ $WORKER
         PendingItemDragHelper(View view){item=(ItemInfo)view.tag;}
     }
     static final class Rect {
+        int left, top, right, bottom;
         Rect(){ }
-        Rect(Rect copy){ }
-        boolean isEmpty(){return false;}
-        void offset(int x,int y){}
+        Rect(int l,int t,int r,int b){set(l,t,r,b);}
+        Rect(Rect copy){set(copy);}
+        void set(int l,int t,int r,int b){left=l; top=t; right=r; bottom=b;}
+        void set(Rect other){set(other.left,other.top,other.right,other.bottom);}
+        boolean contains(Rect r){return !isEmpty() && left<=r.left && top<=r.top && right>=r.right && bottom>=r.bottom;}
+        boolean isEmpty(){return left>=right || top>=bottom;}
+        void offset(int x,int y){left+=x;right+=x;top+=y;bottom+=y;}
     }
     static final class Canvas{}
     static final class Point{void set(int x,int y){}}
     static final class Bitmap{int getWidth(){return 48;}}
     static final class WidgetImageView {
         Bitmap getBitmap(){return new Bitmap();}
-        Rect getBitmapBounds(){return new Rect();}
+        Rect getBitmapBounds(){return new Rect(2,2,50,50);}
         int getWidth(){return 60;}
         int getLeft(){return 0;}
         int getTop(){return 0;}

@@ -96,6 +96,33 @@ existing wallpaper refusal and all four native tab controls. Installed
 system bar/pixel behavior, model hit geometry and the paired official
 2.7.6 result are **NOT_RUN**.
 
+### Blank space between tabs is not a touch target when the rail fits
+
+**PROVISIONAL #11/#33; M128.** The [L3 layout](../../archived/decoded/res/layout/bl.xml)
+puts a plain vertical LinearLayout over the role's full stage. Its four
+buttons take their own touches, but the gaps between them are not controls.
+A stock [Android 9 ScrollView](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-9.0.0_r1/core/java/android/widget/ScrollView.java#L566)
+and [Android 15 ScrollView](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/widget/ScrollView.java#L719)
+take an otherwise unhandled DOWN as long as their content child exists, even
+when the full tab list fits. In the maintained stage that blocked ordinary
+character input behind the rail's blank space.
+
+The native rail now takes its own touch input only when its content overflows.
+The decision is made on DOWN and stays with that framework stream through
+layout changes. Its buttons and their native action routes are unchanged.
+In a short window the stock scroll behavior keeps the entire list usable.
+When the rail fits, ordinary sibling dispatch can reach the existing role
+surface through a blank area. No event is forwarded, and the role still
+requires its current presentation, pose and touch policy. No Home, wallpaper,
+gesture, media or renderer capability changes.
+
+The [focused host check](../../tests/ci/test_m128_tab_touch_rail.py) selects
+the actual maintained rail from the layout and tests zero scroll range,
+small overflow and a size change during an existing stream. The platform
+DOWN behavior was checked with the pinned Android 9 and 15 source, not by
+an installed Android run. Device touch routing, actual original role
+reactions and paired official 2.7.6 remain **NOT_RUN**.
+
 ## Maintained ownership
 
 The existing explicit floating-button path can offer the already qualified original Home binding through an opaque process-local token. A cold, hidden Home instead offers permission for [its own focused page to prepare the reviewed selection](#desktop-display-and-the-dedicated-assistant). Neither route looks up an asset by path independently, borrows the Home view, writes Home placement, touches system overlays, or substitutes a fixture. Its scoped role and voice actions use the same qualified selection transaction as Home. A current token grants a separate view under the four tabs; only its own held window proof retires the unavailable message. The renderer requires attached, started, resumed, focused and still-current ownership. Pause, background, finish or detach retires action and frame authority, hides the view, pauses/releases playback, then removes it. Returning from a child on the same current visit creates a fresh surface. A stale readiness snapshot, unsupported provider, missing frame or backend failure never promotes or invalidates the Home attachment.

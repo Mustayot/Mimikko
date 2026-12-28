@@ -79,6 +79,28 @@ local artwork stay separate.
 
 [unverified] M46 replay does not cover this branch. On a matched offline Home profile compare fresh and saved selections, rejected input, Back, OK, restart, rotation, focus, icon sizing and both click and long press on a populated dock. Check neighboring items and ranks before and after. Without the private overlay the candidate uses native checkboxes, contrast plates and the optional document route; ordinary selection does not require it. Device behavior, styling and 1:1 acceptance remain NOT_RUN.
 
+### Confirm or cancel from the current Drawer icon chooser
+
+[Verified, L3 static] The [M150 dialog](../../reference/source/def/LauncherSettingFragment.java#L267-L323)
+lets the current grid select a draft. OK publishes that type and then closes;
+Cancel restores the committed selection and closes without publishing.
+
+[Provisional] Settings → Drawer icon keeps the four source-ordered choices.
+The visible and focused native controls own OK and Cancel and retire the
+dialog before finishing the current action. A covered or retired callback
+cannot publish a preview, revive a canceled draft, or open the optional
+local-artwork explanation. Explicit confirmation of that explanation still
+opens the existing document picker once. The saved type, artwork handling,
+All Apps rank and Home layout are unchanged.
+
+[Verified, host] The [ordinary chooser probe](../../tests/ci/test_ordinary_dock_chooser.py)
+runs the maintained dialog, draft and native Home binding in sequence.
+Unchanged main `25c511f0` writes from a covered OK. The candidate refuses
+covered and foreign controls, leaves Cancel write-free even while dismissal
+is pending, and keeps the live and cold-reopen selection path. Imported file
+contents, installed Android focus and paired 2.7.6 are **NOT_RUN**. The
+current Classic replay does not exercise this dialog.
+
 ## Installed version in the App section
 
 [Verified, L3 static] [`LauncherSettingFragment.afn`](../../reference/source/def/LauncherSettingFragment.java#L185-L195)

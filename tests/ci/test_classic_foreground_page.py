@@ -53,6 +53,20 @@ class ClassicForegroundPageTest(unittest.TestCase):
         self.assertIn("this.dfT.getAppearanceColors().size() > 1", rows)
         self.assertIn("bVar.m(colorName, z)", rows)
 
+    def test_original_installed_role_choice_refreshes_open_roster(self):
+        donor = ROOT / "reference/source/com/mimikko/servant/function"
+        ui = (donor / "myservant/MyServantActivity.java").read_text(encoding="utf-8")
+        self.assertIn('.eA("/servant/choose").cn(this)', method(ui, "void aY(Object obj)"))
+        selector = (donor / "choose/b.java").read_text(encoding="utf-8")
+        self.assertIn("g(servantItemModel);", method(selector, "void f(ServantItemModel"))
+        applied = method(selector, "void g(ServantItemModel")
+        self.assertIn("servantItemModel2.setStatus(0);", applied)
+        self.assertIn("servantItemModel.setStatus(1);", applied)
+        self.assertIn("akl();", applied)
+        self.assertNotIn("finish(", applied)
+        chooser = (donor / "choose/ServantChooseActivity.java").read_text(encoding="utf-8")
+        self.assertIn("notifyDataSetChanged();", method(chooser, "void oo()"))
+
     def test_original_color_closes_the_prompt_not_the_profile(self):
         donor = ROOT / "reference/source/com/mimikko/servant/function/myservant"
         ui = (donor / "MyServantActivity.java").read_text(encoding="utf-8")

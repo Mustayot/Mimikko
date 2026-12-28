@@ -7,6 +7,7 @@ import android.content.SharedPreferences;
 import android.graphics.drawable.Drawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
 import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -33,14 +34,16 @@ final class DockChooser {
     }
 
     private void chooseLocalArtwork(Runnable pickLocalSample) {
-        visible = new AlertDialog.Builder(owner)
+        AlertDialog dialog = new AlertDialog.Builder(owner)
                 .setTitle(R.string.dock_icon_title)
                 .setMessage(R.string.dock_icon_input)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    if (dialog == visible && alive()) pickLocalSample.run();
-                })
-                .setOnDismissListener(this::retire).show();
+                .setPositiveButton(android.R.string.ok, null)
+                .setOnDismissListener(this::retire).create();
+        visible = dialog;
+        dialog.show();
+        bindAction(dialog, AlertDialog.BUTTON_NEGATIVE, null, null);
+        bindAction(dialog, AlertDialog.BUTTON_POSITIVE, null, pickLocalSample);
     }
 
     // Only a new document import needs to store the artwork. Opening Settings never does.
@@ -69,12 +72,6 @@ final class DockChooser {
                 }
                 cells[j] = addOption(row, mark, j);
                 cells[j].setChecked(draft.current() == icon);
-                cells[j].setOnClickListener(v -> {
-                    draft.select(icon);
-                    for (int k = 0; k < choices.length; k++) {
-                        cells[k].setChecked(choices[k] == draft.current());
-                    }
-                });
             }
         }
         ScrollView scroll = new ScrollView(owner);
@@ -83,20 +80,51 @@ final class DockChooser {
                 .setTitle(R.string.dock_icon_title)
                 .setView(scroll)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    if (dialog == visible && alive()) {
-                        draft.confirm(icon -> DockButton.save(prefs, importing ? images : null, icon));
-                    }
-                }).setOnDismissListener(dialog -> {
+                .setPositiveButton(android.R.string.ok, null)
+                .setOnDismissListener(dialog -> {
                     draft.cancel();
                     retire(dialog);
                 });
-        if (images == null && pickLocalSample != null) {
-            chooser.setNeutralButton(R.string.dock_icon_import, (dialog, which) -> {
-                if (dialog == visible && alive()) chooseLocalArtwork(pickLocalSample);
+        boolean canImport = images == null && pickLocalSample != null;
+        if (canImport) chooser.setNeutralButton(R.string.dock_icon_import, null);
+        AlertDialog dialog = chooser.create();
+        visible = dialog;
+        dialog.show();
+        for (int i = 0; i < choices.length; i++) {
+            Icon icon = choices[i];
+            cells[i].setOnClickListener(v -> {
+                if (owns(dialog, v)) draft.select(icon);
+                for (int k = 0; k < choices.length; k++) {
+                    cells[k].setChecked(choices[k] == draft.current());
+                }
             });
         }
-        visible = chooser.show();
+        bindAction(dialog, AlertDialog.BUTTON_NEGATIVE, draft::cancel, null);
+        bindAction(dialog, AlertDialog.BUTTON_POSITIVE,
+                () -> draft.confirm(icon -> DockButton.save(prefs, importing ? images : null, icon)), null);
+        if (canImport) bindAction(dialog, AlertDialog.BUTTON_NEUTRAL, draft::cancel,
+                () -> chooseLocalArtwork(pickLocalSample));
+    }
+
+    private boolean owns(AlertDialog dialog, View button) {
+        Window window = dialog.getWindow();
+        return visible == dialog && alive() && dialog.isShowing() && window != null
+                && button.isEnabled() && button.isAttachedToWindow() && button.isShown()
+                && button.hasWindowFocus() && button.getRootView() == window.getDecorView();
+    }
+
+    private void bindAction(AlertDialog dialog, int which, Runnable beforeDismiss, Runnable afterDismiss) {
+        // Keep confirmation and Cancel out of AlertController's separate queued messages.
+        dialog.getButton(which).setOnClickListener(v -> {
+            if (!owns(dialog, v)) return;
+            visible = null;
+            try {
+                if (beforeDismiss != null) beforeDismiss.run();
+            } finally {
+                dialog.dismiss();
+            }
+            if (afterDismiss != null && ready()) afterDismiss.run();
+        });
     }
 
     private void retire(DialogInterface dialog) {
@@ -136,8 +164,9 @@ final class DockChooser {
     }
 
     void close() {
-        if (visible != null) visible.dismiss();
+        AlertDialog retired = visible;
         visible = null;
+        if (retired != null) retired.dismiss();
     }
 
     private int dp(int value) {

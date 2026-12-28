@@ -34,6 +34,12 @@ public interface ClassicWardrobeEntry {
 
         /** The dedicated page's exact voice trial committed; only its closed profile may return. */
         default void voiceApplied(BooleanSupplier reset) {}
+
+        /** A committed dedicated role switch may return only to its exact native chooser. */
+        default void roleApplied(BooleanSupplier reset, int rosterScroll) {}
+
+        /** One visit's unpersisted native chooser viewport. */
+        default int roleChooserScroll() { return 0; }
     }
 
     /** Display a committed value even when no alternative can be selected. Never an ID or a trial. */

@@ -820,8 +820,8 @@ final class ClassicForegroundPageProbe {
     private static final class Origin implements ClassicWardrobeEntry.Owner {
         final View row = new View();
         boolean current = true;
-        int departures, colorReturns, voiceReturns, roleReturns;
-        BooleanSupplier colorReset, voiceReset, roleReset;
+        int departures, colorReturns, voiceReturns, roleReturns, outfitFailures;
+        BooleanSupplier colorReset, voiceReset, roleReset, outfitFailureReset;
         int roleScroll;
         Runnable duringLeave = () -> {};
         public void colorApplied(BooleanSupplier reset) {
@@ -836,6 +836,10 @@ final class ClassicForegroundPageProbe {
             roleReturns++;
             roleReset = reset;
             roleScroll = rosterScroll;
+        }
+        public void outfitApplyFailed(BooleanSupplier reset) {
+            outfitFailures++;
+            outfitFailureReset = reset;
         }
         public View source() { return row; }
         public boolean current() { return current; }
@@ -1381,15 +1385,43 @@ final class ClassicForegroundPageProbe {
         check(trial.pageOutfitCue == null, "an unproved outfit armed a reaction");
         trial.presented.accept(() -> false);
         check(ClassicReadiness.current==base && ClassicReadiness.writes==0,"stale outfit frame wrote");
-        ClassicReadiness.refuseWrite = outcome==1;
+        boolean failed = outcome == 1 || outcome >= 5;
+        ClassicReadiness.refuseWrite = failed;
         BooleanSupplier committedFrame = () -> true;
+        if (outcome == 6) f.mount.expire(); // The exact held candidate never proved a frame.
         trial.presented.accept(committedFrame);
         trial.presented.accept(committedFrame);
-        if (outcome==1) {
+        if (failed) {
             f.visit.onPreDraw();
+            ClassicHomePlayback recovered = ClassicHomePlayback.last;
             check(ClassicReadiness.current==base && ClassicReadiness.writes==0 && trial.surface.released==1
-                    && ClassicHomePlayback.last!=trial, "failed outfit write lost the previous role");
-            check(trial.pageOutfitCue == null, "failed commit armed an outfit reaction");
+                    && recovered!=trial, "failed outfit write lost the previous role");
+            check(trial.pageOutfitCue == null && parent.outfitFailures == 0,
+                    "failed commit armed an outfit reaction or reopened before recovery");
+            recovered.presented.accept(() -> false);
+            f.mount.flush();
+            check(parent.outfitFailures == 0, "unproved previous model reopened M122");
+            boolean[] currentRecovery = {true};
+            recovered.presented.accept(() -> currentRecovery[0]);
+            check(parent.outfitFailures == 0, "failure reopened M122 from inside its held frame");
+            if (outcome == 5) {
+                f.page.focus = false;
+                f.visit.focus(false);
+            }
+            if (outcome == 7) currentRecovery[0] = false;
+            if (outcome == 8) ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
+            f.mount.flush();
+            recovered.presented.accept(() -> true);
+            f.mount.flush();
+            boolean returns = outcome == 1 || outcome == 6;
+            System.out.println("M128_M127_FAILURE " + outcome + " writes=" + ClassicReadiness.writes
+                    + " returns=" + parent.outfitFailures);
+            if (returns) {
+                check(parent.outfitFailures == 1 && parent.outfitFailureReset != null && recovered.outfitCues == 0,
+                        "failed outfit did not restore its exact profile after recovery of the previous model");
+            } else {
+                check(parent.outfitFailures == 0, "retired failed outfit result reopened a profile");
+            }
         } else {
             check(ClassicReadiness.current.wardrobe()==replacement && ClassicReadiness.writes==1
                     && "Rehearsal coat".equals(profile.currentLabel(ClassicWardrobeEntry.Row.OUTFIT))
@@ -1494,6 +1526,7 @@ final class ClassicForegroundPageProbe {
         outfitChoice(2);
         outfitChoice(3);
         outfitChoice(4);
+        for (int outcome=5; outcome<=8; outcome++) outfitChoice(outcome);
         voiceChoice(ClassicWardrobeEntry.Row.LANGUAGE, "ok");
         voiceChoice(ClassicWardrobeEntry.Row.LEVEL, "ok");
         voiceChoice(ClassicWardrobeEntry.Row.SALUTATION, "ok");

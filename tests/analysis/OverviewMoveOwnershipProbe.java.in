@@ -1,0 +1,298 @@
+import java.util.*;
+
+final class OverviewMoveOwnershipProbe {
+    @interface Thunk {}
+    static final class R {
+        static final class id {
+            static final int action_move_screen_backwards = 1, action_move_screen_forwards = 2;
+        }
+        static final class string {
+            static final int action_move_screen_right = 1, action_move_screen_left = 2, screen_moved = 3;
+        }
+    }
+    static final class Bundle {}
+    static final class Context {
+        Object getResources() { return null; }
+        String getText(int id) { return "string" + id; }
+    }
+    static final class Utilities { static boolean isRtl(Object resources) { return false; } }
+    static final class SparseArray<T> {
+        final Map<Integer,T> items = new HashMap<>();
+        void put(int id, T item) { items.put(id, item); }
+        T get(int id) { return items.get(id); }
+    }
+    static final class AccessibilityNodeInfo {
+        static final int ACTION_ACCESSIBILITY_FOCUS = 64;
+        final Set<Integer> actions = new HashSet<>();
+        void addAction(AccessibilityAction action) { actions.add(action.id()); }
+    }
+    record AccessibilityAction(int id, String label) {}
+    static class AccessibilityDelegate {
+        public boolean performAccessibilityAction(View host, int action, Bundle args) { return false; }
+        public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {}
+    }
+    static $DELEGATE
+    static class View {
+        final long id;
+        Workspace parent;
+        View(long id) { this.id = id; }
+        Workspace getParent() { return parent; }
+        boolean isShown() { return true; }
+        boolean isAttachedToWindow() { return parent != null; }
+        int getLeft() { return 0; }
+        View animate() { return this; }
+        View scaleX(float value) { return this; }
+        View scaleY(float value) { return this; }
+        View setDuration(long ms) { return this; }
+        void start() {}
+        boolean performAccessibilityAction(int action, Bundle args) {
+            return parent.delegate.performAccessibilityAction(this, action, args);
+        }
+        void dispatchBackKey() {}
+    }
+    static final class CellLayout extends View { CellLayout(long id) { super(id); } }
+    static class PagedView extends View {
+        static final int TOUCH_STATE_REST = 0, TOUCH_STATE_REORDERING = 4, INVALID_POINTER = -1;
+        static final int NUM_ANIMATIONS_RUNNING_BEFORE_ZOOM_OUT = 2;
+        final List<CellLayout> children = new ArrayList<>();
+        final int[] mTempVisiblePagesRange = new int[2];
+        final Set<Runnable> queued = new HashSet<>();
+        int mTouchState, mActivePointerId, mSidePageHoverIndex = -1;
+        int mDragViewBaselineLeft, mPostReorderingPreZoomInRemainingAnimationCount, mPage = 2;
+        int hoverMoves;
+        boolean mReorderingStarted, mIsReordering, mCancelTap;
+        Runnable mSidePageHoverRunnable, mPostReorderingPreZoomInRunnable;
+        View mDragView;
+        PagedView() { super(-1); }
+        int indexOfChild(View page) { return children.indexOf(page); }
+        int getPageCount() { return children.size(); }
+        int getChildCount() { return children.size(); }
+        CellLayout getChildAt(int i) { return i < 0 || i >= children.size() ? null : children.get(i); }
+        void removeView(View page) { check(children.remove(page), "detach existing view"); page.parent = null; }
+        void addView(View page, int at) { children.add(at, (CellLayout) page); page.parent = (Workspace) this; }
+        void snapToPage(int to) { mPage = to; }
+        void snapToPage(int to, int time) { mPage = to; }
+        int getPageNearestToCenterOfScreen() { return mPage; }
+        void releaseVelocityTracker() {}
+        void animateDragViewToOriginalPosition() {}
+        void removeCallbacks(Runnable r) { queued.remove(r); }
+        void invalidate() {}
+        protected void cancelReorderingDrop() {}
+        void disableFreeScroll() {}
+        boolean enableFreeScroll() { return true; }
+        protected void getFreeScrollPageRange(int[] range) { range[0] = 1; range[1] = getPageCount()-1; }
+        void release() { cancelPendingReorderingHover(); resetTouchState(); }
+        Runnable hover(int at) {
+            final int pageUnderPointIndex = at;
+            mSidePageHoverIndex = at;
+            mSidePageHoverRunnable = new Runnable() {
+                @Override public void run() {
+$HOVER_CHECK
+                    removeView(mDragView);
+                    addView(mDragView, pageUnderPointIndex);
+                    hoverMoves++;
+                    mSidePageHoverIndex = -1;
+                }
+            };
+            queued.add(mSidePageHoverRunnable);
+            return mSidePageHoverRunnable;
+        }
+        List<Long> visibleOrder() { return children.stream().map(view -> view.id).toList(); }
+$PAGED
+    }
+    static final class Workspace extends PagedView {
+        final Launcher mLauncher;
+        final Context context = new Context();
+        final OverviewScreenAccessibilityDelegate delegate = new OverviewScreenAccessibilityDelegate(this);
+        final ArrayList<Long> mScreenOrder = new ArrayList<>();
+        final List<List<Long>> writes = new ArrayList<>();
+        boolean overview = true;
+        boolean mOverviewAccessibilityMoveInProgress;
+        int announcements;
+        Workspace(Launcher launcher) {
+            mLauncher = launcher;
+            mScreenOrder.addAll(List.of(-301L, 0L, 8L, 24L, 30L, -200L));
+            for (long id : mScreenOrder) addView(new CellLayout(id), children.size());
+        }
+        CellLayout getScreenWithId(long id) {
+            return children.stream().filter(page -> page.id == id).findFirst().orElse(null);
+        }
+        long getIdForScreen(CellLayout view) { return view.id; }
+        boolean isInOverviewMode() { return overview; }
+        boolean isSwitchingState() { return false; }
+        Context getContext() { return context; }
+        void updateAccessibilityFlags() {}
+        void setCurrentPage(int to) { mPage = to; }
+        void announceForAccessibility(String text) { announcements++; }
+        void disableLayoutTransitions() {}
+        void enableLayoutTransitions() {}
+        void exitWidgetResizeMode() {}
+        void snapToClassicBackAnchor() {}
+$WORKSPACE
+    }
+    static final class HomePages { static final long COMPANION = 0L; }
+    static final class LauncherModel {
+        static void updateWorkspaceScreenOrder(Launcher owner, List<Long> order) {
+            owner.mWorkspace.writes.add(List.copyOf(order));
+        }
+    }
+    static class AbstractFloatingView extends View {
+        AbstractFloatingView() { super(-1); }
+        static AbstractFloatingView getTopOpenView(Launcher launcher) { return null; }
+        View getActiveTextView() { return null; }
+        View getExtendedTouchView() { return null; }
+        void close(boolean animated) {}
+    }
+    static final class PopupContainerWithArrow extends AbstractFloatingView {}
+    static final class Folder extends AbstractFloatingView { View getFolderIcon() { return null; } }
+    static final class UserEventDispatcher {
+        void logActionCommand(Object... args) {}
+        void logOverviewReorder() {}
+    }
+    enum ContainerType { ALLAPPS, WIDGETS, OVERVIEW, DEEPSHORTCUTS, FOLDER }
+    static final class Action { enum Command { BACK } }
+    static final class DrawerBatchAdd { boolean cancelFromUser() { return false; } }
+    static class LauncherSuper { public void onBackPressed() {} }
+    static final class Launcher extends LauncherSuper {
+        final Workspace mWorkspace = new Workspace(this);
+        final Launcher mLauncherCallbacks = null;
+        final Touch mDragController = new Touch(), mWorkspaceMenu = new Touch();
+        int dropStarts, canceled, exits;
+        boolean dropActive;
+        static final class Touch {
+            Touch touch = this;
+            boolean isDragging() { return false; }
+            void cancelDrag() {}
+            void cancel() {}
+        }
+        long companionScreenId() { return -1; }
+        boolean isWorkspaceLoading() { return false; }
+        boolean isWorkspaceLocked() { return false; }
+        boolean handleBackPressed() { return false; }
+        void cancelCompanionWorkspaceTouch() {}
+        void cancelNotesDrawerTouch() {}
+        boolean isAppsViewVisible() { return false; }
+        boolean isWidgetsViewVisible() { return false; }
+        DrawerBatchAdd drawerBatchAdd() { return null; }
+        void showOverviewMode(boolean animated) {}
+        void showWorkspace(boolean animated) { mWorkspace.overview = false; exits++; }
+        UserEventDispatcher getUserEventDispatcher() { return new UserEventDispatcher(); }
+        void beginOverviewPageDrop() { dropStarts++; dropActive = true; }
+        void finishOverviewPageDrop() { dropActive = false; }
+        void cancelOverviewPageDrop() { canceled++; dropActive = false; }
+$LAUNCHER
+    }
+
+    static final int FORWARD = R.id.action_move_screen_forwards, BACKWARD = R.id.action_move_screen_backwards;
+    static final List<Long> INITIAL = List.of(-301L, 0L, 8L, 24L, 30L, -200L);
+    static final List<Long> POINTER_MOVE = List.of(-301L, 0L, 24L, 8L, 30L, -200L);
+    static final List<Long> ACCESS_MOVE = List.of(-301L, 0L, 8L, 30L, 24L, -200L);
+    static void check(boolean yes, String why) { if (!yes) throw new AssertionError(why); }
+    static void runHover(PagedView w, Runnable r) { w.queued.remove(r); r.run(); }
+    static void checkSettled(Workspace w, CellLayout other) {
+        check(!w.isReordering(false), "native owner never settled");
+        check(w.delegate.performAccessibilityAction(other, FORWARD, null), "settled accessible move refused");
+        check(w.writes.size() == 2 && w.announcements == 1, "settled accessible move writes and announces exactly once");
+        check(w.delegate.performAccessibilityAction(other, BACKWARD, null), "consecutive settled accessible reverse refused");
+        check(w.writes.size() == 3 && w.announcements == 2, "reverse writes and announces exactly once");
+        check(w.mTouchState == PagedView.TOUCH_STATE_REST && w.mLauncher.dropStarts == 1,
+                "accessible move left a synthetic touch/drop owner");
+    }
+    static void crossOwner(boolean afterRelease) {
+        Launcher l = new Launcher();
+        Workspace w = l.mWorkspace;
+        CellLayout held = w.getChildAt(2), other = w.getChildAt(3);
+        AccessibilityNodeInfo oldActions = new AccessibilityNodeInfo();
+        w.delegate.onInitializeAccessibilityNodeInfo(other, oldActions);
+        check(oldActions.actions.contains(FORWARD), "settled action was not initially offered");
+        check(w.startReordering(held), "real pointer start rejected Parked page 8");
+        if (afterRelease) {
+            w.release();
+            w.onPostReorderingAnimationCompleted();
+            check(!w.mReorderingStarted && w.mTouchState == PagedView.TOUCH_STATE_REST
+                    && w.isReordering(false), "first settle callback must not release pointer owner");
+        }
+        boolean result = w.delegate.performAccessibilityAction(other, FORWARD, null);
+        check(!result && w.writes.isEmpty() && w.visibleOrder().equals(INITIAL) && w.announcements == 0,
+                "native MOVE_FORWARD stole " + (afterRelease ? "settling" : "held")
+                        + " pointer reorder: returned " + result + ", submissions=" + w.writes);
+        w.delegate.performAccessibilityAction(other, AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+        check(w.mPage == 2, "focus callback changed the active pointer's pager destination");
+        AccessibilityNodeInfo refreshing = new AccessibilityNodeInfo();
+        w.delegate.onInitializeAccessibilityNodeInfo(other, refreshing);
+        check(!refreshing.actions.contains(FORWARD), "a refreshed node still offers a busy move");
+        if (!afterRelease) {
+            // Preserve a legal live pointer hover and its single final writer.
+            runHover(w, w.hover(3));
+            check(w.hoverMoves == 1 && w.visibleOrder().equals(POINTER_MOVE), "ordinary pointer hover regressed");
+            w.release();
+            w.onPostReorderingAnimationCompleted();
+        }
+        w.onPostReorderingAnimationCompleted();
+        check(w.writes.equals(List.of(afterRelease ? INITIAL : POINTER_MOVE)), "pointer final order lost");
+        // Pick the currently adjacent ordinary source whose forward move is still valid.
+        checkSettled(w, w.getChildAt(3));
+        check(w.visibleOrder().equals(afterRelease ? INITIAL : POINTER_MOVE), "round trip altered reserved/order state");
+    }
+    static void back(boolean afterRelease, boolean alreadyMoved) {
+        Launcher l = new Launcher();
+        Workspace w = l.mWorkspace;
+        check(w.startReordering(w.getChildAt(2)), "pointer setup for Back");
+        if (alreadyMoved) runHover(w, w.hover(3));
+        int priorMoves = w.hoverMoves;
+        List<Long> priorOrder = alreadyMoved ? POINTER_MOVE : INITIAL;
+        Runnable queued = afterRelease ? null : w.hover(alreadyMoved ? 4 : 3);
+        if (afterRelease) {
+            w.release();
+            w.onPostReorderingAnimationCompleted();
+        }
+        l.onBackPressed();
+        if (queued != null) queued.run(); // A stale callback must still be harmless if dispatched.
+        check(l.exits == 1 && !w.overview && !l.dropActive && w.queued.isEmpty()
+                && w.hoverMoves == priorMoves && w.visibleOrder().equals(priorOrder),
+                "Overview Back left a live hover/drop: moves=" + w.hoverMoves + ", target=" + l.dropActive);
+        if (!afterRelease) {
+            check(!w.mReorderingStarted && w.mTouchState == PagedView.TOUCH_STATE_REST,
+                    "Back did not retire the held touch sequence");
+            w.onPostReorderingAnimationCompleted();
+        }
+        w.onPostReorderingAnimationCompleted();
+        w.release();
+        check(w.writes.equals(List.of(priorOrder)) && w.announcements == 0,
+                "Back or late physical release submitted a second reordering");
+        check(!w.delegate.performAccessibilityAction(w.getChildAt(3), FORWARD, null),
+                "a departed Overview still accepted accessible action");
+    }
+    static void busyFocus() {
+        Launcher l = new Launcher();
+        Workspace w = l.mWorkspace;
+        check(w.startReordering(w.getChildAt(2)), "pointer start for focus");
+        w.release();
+        w.onPostReorderingAnimationCompleted();
+        w.delegate.performAccessibilityAction(w.getChildAt(3), AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+        check(w.mPage == 2, "native accessibility focus aborts the active pointer's settling destination");
+    }
+    static void settled() {
+        Launcher l = new Launcher();
+        Workspace w = l.mWorkspace;
+        check(w.delegate.performAccessibilityAction(w.getChildAt(3), FORWARD, null), "idle accessibility action rejected");
+        check(w.writes.equals(List.of(ACCESS_MOVE)) && w.announcements == 1, "idle accessibility action broke order or announce");
+        check(w.startReordering(w.getChildAt(2)), "idle accessible move left stale touch state blocking the next pointer hold");
+    }
+    public static void main(String[] args) {
+        for (String test : args.length == 0
+                ? new String[]{"held", "settling", "back-held", "back-settling", "back-moved", "busy-focus", "settled"} : args) {
+            switch (test) {
+                case "held" -> crossOwner(false);
+                case "settling" -> crossOwner(true);
+                case "back-held" -> back(false, false);
+                case "back-settling" -> back(true, false);
+                case "back-moved" -> back(false, true);
+                case "busy-focus" -> busyFocus();
+                case "settled" -> settled();
+                default -> throw new AssertionError(test);
+            }
+            System.out.println("OverviewMoveOwnershipProbe: " + test + " PASS");
+        }
+    }
+}

@@ -18,6 +18,7 @@ def extract(source, signature, required=True):
 def run(native, modes):
     launcher = (native / "Launcher.java").read_text()
     paged = (native / "PagedView.java").read_text()
+    workspace = (native / "Workspace.java").read_text().replace("    @Override protected ", "    protected ")
     methods = "\n".join(extract(launcher, signature) for signature in (
         "public void onClick(View v)", "public boolean onLongClick(View v)",
         "private boolean canUseOverview()", "private boolean canActivateOverviewHeader()",
@@ -28,10 +29,31 @@ def run(native, modes):
         "private boolean openOverviewFromLongPress(View source, boolean ignore)",
     ))
     native_reorder = extract(paged, "public boolean startReordering(View v)")
+    range_signature = ("protected void getReorderingPageRange(int[] range, View source)"
+                       if "getReorderingPageRange(int[] range, View source)" in paged
+                       else "protected void getReorderingPageRange(int[] range)")
+    work = "\n".join(extract(workspace, signature) for signature in (
+        "protected void getFreeScrollPageRange(int[] range)", "private void getOverviewModePages(int[] range)",
+        range_signature, "public boolean canMoveOverviewPage(int from, int to)", "public void onEndReordering()"
+    ))
+    work += "\n" + extract(workspace, "private boolean isOverviewReorderPage(int index)", required=False)
+    work += "\n" + "\n".join(extract(workspace, name, required=False) for name in (
+        "private void writeOverviewPageOrder()", "public boolean isOverviewPageReorderInProgress()",
+    ))
+    work += "\n" + extract(paged, "private int getNearestHoverOverPageIndex()")
+    topo_path = Path(__file__).resolve().parents[2] / "app/src/main/java/com/android/launcher3/CompanionPageTopology.java"
+    topology = topo_path.read_text()
+    topology = "static " + topology[topology.index("final class CompanionPageTopology"):]
     template = Path(__file__).with_name("OverviewInputOwnerProbe.java.in").read_text()
     with tempfile.TemporaryDirectory(prefix="mimikko-overview-input-") as scratch:
         source = Path(scratch) / "OverviewInputOwnerProbe.java"
-        source.write_text(template.replace("$CALLBACKS", methods).replace("$REORDER", native_reorder))
+        source.write_text(template.replace("$CALLBACKS", methods + "\n"
+                                          + extract(launcher, "public long companionScreenId()"))
+                          .replace("$REORDER", native_reorder).replace("$RANGE", extract(paged, range_signature))
+                          .replace("$WORKSPACE", work).replace("$TOPOLOGY", topology)
+                          .replace("$READ_RANGE", "getReorderingPageRange(mTempVisiblePagesRange, mDragView);"
+                                   if "View source" in range_signature
+                                   else "getReorderingPageRange(mTempVisiblePagesRange);"))
         subprocess.run(["java", str(source), *modes], check=True, timeout=30)
 
 

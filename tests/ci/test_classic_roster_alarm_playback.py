@@ -13,13 +13,19 @@ SERVERS = {
             public final android.media.AudioManager audio = new android.media.AudioManager();
             public <T> T getSystemService(Class<T> c) { return c.cast(audio); }
             public android.content.ContentResolver getContentResolver() {
-                throw new AssertionError("original clip must not open a ringtone or provider");
+                return new android.content.ContentResolver();
             }
         }""",
     "android/content/ContentResolver.java": """package android.content;
         public class ContentResolver {
+            public static int opens;
             public android.content.res.AssetFileDescriptor openAssetFileDescriptor(android.net.Uri u,
-                    String mode, android.os.CancellationSignal cancel) { throw new AssertionError("wrong source"); }
+                    String mode, android.os.CancellationSignal cancel) {
+                if (u != android.media.RingtoneManager.configured || !"r".equals(mode))
+                    throw new AssertionError("unknown or writable provider");
+                opens++;
+                return new android.content.res.AssetFileDescriptor();
+            }
         }""",
     "android/content/res/AssetFileDescriptor.java": """package android.content.res;
         public class AssetFileDescriptor implements AutoCloseable {
@@ -46,7 +52,7 @@ SERVERS = {
             public int grants, drops;
             public int requestAudioFocus(AudioFocusRequest r) {
                 if (r.attrs.usage != AudioAttributes.USAGE_ALARM
-                        || r.attrs.type != AudioAttributes.CONTENT_TYPE_SPEECH) throw new AssertionError("not alarm speech");
+                        || r.attrs.type != MediaPlayer.expectedContent) throw new AssertionError("wrong alarm focus");
                 grants++; during.run(); return AUDIOFOCUS_REQUEST_GRANTED;
             }
             public void abandonAudioFocusRequest(AudioFocusRequest r) { drops++; }
@@ -64,14 +70,19 @@ SERVERS = {
         }""",
     "android/media/MediaPlayer.java": """package android.media;
         public class MediaPlayer {
-            public static int binds, prepares, starts, releases;
+            public static int binds, prepares, starts, releases, defaultBinds;
+            public static int expectedContent = AudioAttributes.CONTENT_TYPE_SPEECH;
             public void setAudioAttributes(AudioAttributes a) {
-                if (a.usage != AudioAttributes.USAGE_ALARM || a.type != AudioAttributes.CONTENT_TYPE_SPEECH)
+                if (a.usage != AudioAttributes.USAGE_ALARM || a.type != expectedContent)
                     throw new AssertionError("new recording used an unrelated stream");
             }
             public void bindPinnedClip() { binds++; }
             public void setDataSource(java.io.FileDescriptor f) { throw new AssertionError("wrong source"); }
-            public void setDataSource(java.io.FileDescriptor f, long x, long y) { throw new AssertionError("wrong source"); }
+            public void setDataSource(java.io.FileDescriptor f, long x, long y) {
+                if (expectedContent != AudioAttributes.CONTENT_TYPE_SONIFICATION || x != 0 || y != 0)
+                    throw new AssertionError("wrong alarm descriptor");
+                defaultBinds++;
+            }
             public void prepare() { prepares++; }
             public void setOnCompletionListener(java.util.function.Consumer<MediaPlayer> f) {}
             public interface Failed { boolean run(MediaPlayer p, int what, int extra); }
@@ -82,8 +93,12 @@ SERVERS = {
     "android/media/RingtoneManager.java": """package android.media;
         public class RingtoneManager {
             public static final int TYPE_ALARM = 4;
+            public static int queries;
+            public static android.net.Uri configured;
             public static android.net.Uri getActualDefaultRingtoneUri(android.app.Activity a, int type) {
-                throw new AssertionError("original unavailable became a substitute ringtone");
+                if (type != TYPE_ALARM) throw new AssertionError("wrong configured tone category");
+                queries++;
+                return configured;
             }
         }""",
     "android/net/Uri.java": """package android.net;
@@ -110,6 +125,14 @@ SERVERS = {
             public enum Cue { BREAKFAST }
             public static Clip approved;
             public static int picks;
+            public static java.util.function.BooleanSupplier night;
+            public static Clip select(android.app.Activity a, Cue cue, java.time.LocalTime now) {
+                return select(a, cue);
+            }
+            public static java.util.function.BooleanSupplier nightDefault(android.app.Activity a, Cue cue,
+                                                                          java.time.LocalTime now) {
+                return night;
+            }
             public static Clip select(android.app.Activity a, Cue cue) {
                 if (cue != Cue.BREAKFAST) throw new AssertionError("wrong cue");
                 picks++; return approved;
@@ -189,6 +212,53 @@ SERVERS = {
                     check(MediaPlayer.binds == 4 && MediaPlayer.releases == 4 && MediaPlayer.starts == 1
                             && a.audio.grants == 2 && a.audio.drops == 2);
                     replaced.stop();
+                    a.audio.during = () -> {};
+                    ClassicAlarmVoice.approved = null;
+                    MediaPlayer.expectedContent = android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION;
+                    android.media.RingtoneManager.configured = new android.net.Uri();
+                    final boolean[] eligible = {true};
+                    ClassicAlarmVoice.night = () -> eligible[0];
+                    AlarmTonePlayback night = offer(a);
+                    Runnable nightReady = Handler.UI.poll(2, TimeUnit.SECONDS);
+                    check(nightReady != null); // Baseline: the confirmed night branch discards the one shot.
+                    nightReady.run();
+                    check(android.media.RingtoneManager.queries == 1
+                            && android.content.ContentResolver.opens == 1 && MediaPlayer.defaultBinds == 1
+                            && MediaPlayer.binds == 4 && MediaPlayer.starts == 2);
+                    offer(night);
+                    check(android.media.RingtoneManager.queries == 1 && Handler.stop != null);
+                    night.stop();
+
+                    AlarmTonePlayback muted = offer(a);
+                    Runnable mutedReady = prepared();
+                    eligible[0] = false;
+                    mutedReady.run();
+                    check(MediaPlayer.starts == 2 && Handler.stop == null);
+                    muted.stop();
+                    eligible[0] = true;
+                    a.audio.during = () -> eligible[0] = false;
+                    AlarmTonePlayback replacedNight = offer(a);
+                    prepared().run();
+                    check(MediaPlayer.starts == 2 && a.audio.grants == a.audio.drops);
+                    replacedNight.stop();
+
+                    a.audio.during = () -> {};
+                    eligible[0] = true;
+                    AlarmTonePlayback staleNight = offer(a);
+                    Runnable staleReady = prepared();
+                    generation = false;
+                    staleReady.run();
+                    generation = true;
+                    check(MediaPlayer.starts == 2 && Handler.stop == null);
+                    staleNight.stop();
+
+                    android.media.RingtoneManager.configured = null;
+                    final int[] failed = {0};
+                    AlarmTonePlayback unset = new AlarmTonePlayback(a);
+                    unset.playCompanion(TONE, CUE, () -> true, () -> true, () -> failed[0]++);
+                    prepared().run();
+                    check(failed[0] == 1 && MediaPlayer.starts == 2 && MediaPlayer.defaultBinds == 4);
+                    unset.stop();
                     System.out.println("Original alarm worker: " + checks + " controls");
                     System.exit(0);
                 } catch (Throwable failure) {

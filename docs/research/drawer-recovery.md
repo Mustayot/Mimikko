@@ -285,6 +285,31 @@ behavior are **NOT_RUN**. Compare two checked apps against one actual
 unreserved vacancy on the attached reference page; verify cancellation,
 slot ordering and persistence on the same matched profile.
 
+### P4 accessible Add from the bound Companion desktop
+
+[Verified, L3 static] The original [native Add action](../../reference/source/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java#L135-L159)
+uses [the current page first](../../reference/source/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java#L331-L349)
+before ordered fallback. The maintained app-only accessibility path deferred vacancy selection correctly
+until Home returned, but its ordinary allocator excluded structural screen 0 even while the
+real Companion desktop was bound. Pointer and batch placement already distinguish the bound
+desktop from an unowned structural screen.
+
+[Provisional] Open the ordinary Drawer while on the bound Companion desktop and invoke
+**Add to Home** on an app. On the native Home return, the same live desktop receives the
+app in its first vacant cell, without moving neighbors. When this exact page is full,
+the existing ordinary fallback still applies. A retired or newly bound Companion layout
+cannot change the destination of a pending add. Unbound structural screen 0 still cannot
+receive a shortcut through this path. Existing duplicate detection, after-return placement,
+pending widgets, other allocators and application identity are unchanged.
+
+[Verified, host] `python3 -B tests/analysis/run-accessible-drawer-pin-probe.py <pinned-launcher3>`
+strictly applies the native source patch. The new bound-page check failed on the prior
+revision; the candidate passed 56 controls including exact one-time placement and announcement,
+neighbor occupation at return, retained full-page fallback, unbound and changed owners,
+ordinary placement and the pending widget handoff. The probe uses Android and model doubles.
+Installed TalkBack, app placement and cold persistence on a device, and paired official
+2.7.6 remain **NOT_RUN**.
+
 ### P4 rail size and press feedback
 
 [verified, L1 static] In the [pinned 2.7.6](classic-reference.md#reference-pins) resource table, layout 0x7f0d016d resolves to `r/s/j6.xml`. The SlideBar uses vertically centered wrap content, 13 sp, an 8 dp letter interval and style 1. Ordinary and visible-section foregrounds resolve to #FFC1C1C1 and #FFFFFFFF. In `classes2.dex`, under `Lcom/mimikko/mimikkoui/launcher3/customization/allapps/SlideBar;`, inspect `onMeasure(II)V` (code item 0x172cdc), `dispatchTouchEvent(Landroid/view/MotionEvent;)Z` (0x172638) and `onDraw(Landroid/graphics/Canvas;)V` (0x172a50). Visible-list membership selects the color. The press flag independently controls fake bold for all letters.

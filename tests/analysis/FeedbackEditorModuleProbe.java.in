@@ -1,0 +1,147 @@
+final class FeedbackEditorModuleProbe {
+    static class Dialog {
+        boolean showing = true;
+        void dismiss() { showing = false; }
+        boolean isShowing() { return showing; }
+    }
+
+    interface Click { void tap(Dialog dialog, int item); }
+
+    static final class AlertDialog {
+        static class Builder {
+            final FeedbackEditorModuleProbe owner;
+            static final class Window extends Dialog { Click choose, ok; }
+            final Window pending = new Window();
+            Builder(FeedbackEditorModuleProbe owner) { this.owner = owner; }
+            Builder setTitle(int ignored) { return this; }
+            Builder setSingleChoiceItems(String[] labels, int checked, Click l) {
+                owner.checked = checked;
+                pending.choose = l;
+                return this;
+            }
+            Builder setNegativeButton(int which, Click ignored) { return this; }
+            Builder setPositiveButton(int which, Click listener) {
+                pending.ok = listener;
+                return this;
+            }
+            Window create() { return pending; }
+        }
+    }
+
+    static class R { static class string { static final int feedback_module = 3; } }
+    static class android { static class R { static class string {
+        static final int ok = 1, cancel = 2;
+    }}}
+
+    int module = -1, checked, labels;
+    boolean live = true, modulesVisible = true;
+    Dialog dialog;
+    final String[] modules = {"One", "Two", "Three"};
+    boolean alive() { return live; }
+    boolean canShow() { return alive() && (dialog == null || !dialog.isShowing()); }
+    FeedbackEditorModuleProbe draft() { return this; }
+    boolean moduleVisible() { return modulesVisible; }
+    void show(Dialog window) { dialog = window; }
+    void moduleLabel() { labels++; }
+
+$ROUTE
+
+    AlertDialog.Builder.Window open() {
+        chooseModule();
+        return (AlertDialog.Builder.Window) dialog;
+    }
+
+    static class Context {}
+    static class Layout {
+        static float getDesiredWidth(String text, float measured) { return measured; }
+    }
+    static class RadioButton {
+        float labelWidth;
+        final RadioGroup.LayoutParams params = new RadioGroup.LayoutParams();
+        RadioButton(float width) { this.labelWidth = width; }
+        String getText() { return "label"; }
+        float getPaint() { return labelWidth; }
+        int getCompoundPaddingLeft() { return 20; }
+        int getCompoundPaddingRight() { return 4; }
+        RadioGroup.LayoutParams getLayoutParams() { return params; }
+    }
+    static class RadioGroup {
+        static final int HORIZONTAL = 0, VERTICAL = 1;
+        static class LayoutParams {
+            static final int MATCH_PARENT = -1;
+            int width = MATCH_PARENT;
+            float weight;
+        }
+        static class MeasureSpec {
+            static final int UNSPECIFIED = 0;
+            static int getSize(int x) { return Math.abs(x); }
+            static int getMode(int x) { return x < 0 ? UNSPECIFIED : 1; }
+        }
+        int orientation = VERTICAL, measured;
+        final RadioButton[] rows = {new RadioButton(65), new RadioButton(45), new RadioButton(59)};
+        RadioGroup(Context context) {}
+        int getChildCount() { return rows.length; }
+        RadioButton getChildAt(int i) { return rows[i]; }
+        int getPaddingLeft() { return 10; }
+        int getPaddingRight() { return 10; }
+        int getOrientation() { return orientation; }
+        void setOrientation(int next) { orientation = next; }
+        protected void onMeasure(int width, int height) { measured = orientation; }
+    }
+    static $CATEGORY
+
+    static void checkLayout() {
+        var row = new FeedbackCategoryRow(new Context());
+        row.onMeasure(320, 400);
+        check(row.measured == RadioGroup.HORIZONTAL, "fitting category choices did not share one line");
+        for (var choice : row.rows)
+            check(choice.params.width == 0 && choice.params.weight == 1, "choices are not equal");
+        row.onMeasure(275, 400);
+        check(row.measured == RadioGroup.VERTICAL, "narrow labels are clipped");
+        for (var choice : row.rows)
+            check(choice.params.width == -1 && choice.params.weight == 0, "stack kept horizontal weights");
+        row.onMeasure(320, 400);
+        row.rows[0].labelWidth = 130;
+        row.onMeasure(320, 400);
+        check(row.measured == RadioGroup.VERTICAL, "larger/translated text is clipped");
+        row.rows[0].labelWidth = 65;
+        row.onMeasure(320, 400);
+        check(row.measured == RadioGroup.HORIZONTAL, "fit did not recover without replacing the choices");
+        row.onMeasure(-320, 400);
+        check(row.measured == RadioGroup.VERTICAL, "unmeasured width must stay readable");
+    }
+
+    static void check(boolean result, String reason) {
+        if (!result) throw new AssertionError(reason);
+    }
+
+    public static void main(String[] args) {
+        FeedbackEditorModuleProbe owner = new FeedbackEditorModuleProbe();
+        var first = owner.open();
+        check(owner.checked == -1 && owner.labels == 0, "initial draft changed before tap");
+        first.choose.tap(first, -1);
+        first.choose.tap(first, 3);
+        check(first.isShowing() && owner.module == -1, "invalid row altered the draft");
+        first.choose.tap(first, 1);
+        check(!first.isShowing() && owner.module == 1 && owner.labels == 1,
+                "a valid M207 module row must apply and close on the first tap");
+        first.choose.tap(first, 2);
+        check(owner.module == 1 && owner.labels == 1, "dismissed chooser edited the draft");
+
+        var second = owner.open();
+        check(owner.checked == 1 && second != first, "reopen did not select the current draft module");
+        second.dismiss();
+        check(owner.module == 1 && owner.labels == 1, "cancel altered the chosen module");
+
+        var third = owner.open();
+        second.choose.tap(second, 0);
+        owner.live = false;
+        third.choose.tap(third, 0);
+        check(owner.module == 1 && owner.labels == 1, "covered/replaced chooser edited the draft");
+        owner.live = true;
+        owner.modulesVisible = false;
+        third.choose.tap(third, 0);
+        check(owner.module == 1 && owner.labels == 1, "hidden Thoughts module accepted a tap");
+        if (args.length != 0) checkLayout();
+    }
+}

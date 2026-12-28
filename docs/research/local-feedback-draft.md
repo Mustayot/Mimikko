@@ -52,9 +52,31 @@ text, a type and a module are retained in the private draft.
 
 Open **Mine → Feedback**. The activity is private and screen-secure. The native
 form retains the original type order, count and module choices; Feedback has
-no session dependency. A changed module stages until confirmation. Keeping
+no session dependency. Keeping
 the draft or leaving via Back performs an exact private commit. A supplementary
 character uses two units without being split at the limit.
+
+### Reading and keeping the form
+
+The pinned L1/L3-matched [M207 layout](../../archived/decoded/res/layout/aj.xml)
+gives the three choices one weighted row and puts its commit control below
+the form scroller. The original [module callback](../../reference/source/com/mimikko/user/function/feedback/edit/FeedbackActivity.java)
+uses the tapped row immediately and dismisses the picker. The form requests
+a fixed toolbar with Back via the original base activity.
+
+[PROVISIONAL] From Mine or Help, Back/title and the local Keep action stay
+outside the scroll. Bug, Suggestion and Thoughts share one row when their
+native labels fit; a narrow window or larger text stacks the same controls
+without resetting the selection. A valid module tap sets the form's value
+and closes the native dialog. Cancel, replacing the dialog and covered or
+retired callbacks leave the draft unchanged. This is not a submission: the
+existing Keep or lifecycle boundary still controls private persistence.
+Thoughts still hides the module row. Delete, attachment limits, secure
+windows and offline disclosure are unchanged.
+
+Host layout, chooser ownership and private draft controls passed. Installed
+layout with native fonts and IME, actual window dispatch and paired 2.7.6
+are **NOT_RUN**. The missing original submission/history remain missing.
 
 ### Recovering a draft after leaving the screen
 

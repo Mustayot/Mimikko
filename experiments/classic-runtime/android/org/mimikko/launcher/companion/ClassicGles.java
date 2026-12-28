@@ -331,7 +331,11 @@ final class ClassicGles implements ClassicSurface.Model {
     }
 
     @Override public void restoreBody(String key, int in, int out, long start) {
-        queue(body, key, in, out, start);
+        orderedBody(key, in, out, start);
+    }
+
+    @Override public int orderedBody(String key, int in, int out, long start) {
+        return queue(body, key, in, out, start);
     }
 
     @Override public void fadingBody(String key, int in, int out, long start, long interrupted) {
@@ -352,13 +356,17 @@ final class ClassicGles implements ClassicSurface.Model {
         }
     }
 
-    @Override public void lip(String key, long start) {
+    @Override public void lip(String key, long start) { orderedLip(key, start); }
+
+    @Override public int orderedLip(String key, long start) {
         lip.aLZ();
-        if (key != null) queue(lip, key, 0, 0, start);
+        return key == null ? 0 : queue(lip, key, 0, 0, start);
     }
 
-    private void queue(d channel, String key, int fadeIn, int fadeOut, long start) {
-        ClassicMotionStart.enqueue(channel, loadMotion(key, fadeIn, fadeOut), start);
+    private int queue(d channel, String key, int fadeIn, int fadeOut, long start) {
+        b motion = loadMotion(key, fadeIn, fadeOut);
+        ClassicMotionStart.enqueue(channel, motion, start);
+        return motion.aLU();
     }
 
     private b loadMotion(String key, int fadeIn, int fadeOut) {

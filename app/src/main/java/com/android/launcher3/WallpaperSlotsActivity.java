@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Point;
 import android.net.Uri;
@@ -28,6 +29,7 @@ import org.mimikko.launcher.discover.WallpaperSearchPane;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -374,9 +376,26 @@ public class WallpaperSlotsActivity extends Activity {
     }
 
     private void gallery() {
+        if (!settings || !ready() || !hasWindowFocus()) return;
         try {
-            startActivity(WallpaperSlotsPlatform.gallery());
+            Intent request = WallpaperSlotsPlatform.gallery();
+            List<ResolveInfo> matches = getPackageManager().queryIntentActivities(request, 0);
+            if (matches.size() > 1) {
+                // Original M234 opens the first resolved Gallery's ordinary app entry.
+                String first = matches.get(0).activityInfo.packageName;
+                if (first == null || first.isEmpty()) throw new IllegalStateException("Missing Gallery package");
+                request = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(first);
+            }
+            if (settings && ready() && hasWindowFocus()) startActivity(request);
+            return;
+        } catch (RuntimeException unavailable) {
+            // The original fallback passes only the image MIME type, never a file or grant.
+        }
+        if (!settings || !ready() || !hasWindowFocus()) return;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW).setType("image/*"));
         } catch (RuntimeException unsupported) {
+            if (!settings || !ready() || !hasWindowFocus()) return;
             message = R.string.local_wallpaper_gallery_unavailable;
             render();
         }

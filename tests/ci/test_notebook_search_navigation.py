@@ -14,7 +14,8 @@ class NotebookSearchNavigationTest(unittest.TestCase):
         view = (PLANNER / "NotebookView.java").read_text(encoding="utf-8")
         paths = ("button", "activeControl", "title", "back", "place", "show", "restoreViewport",
                  "bindSearchMode", "startSearch", "showSearchKeyboard", "retireSearchInput",
-                 "folderRow", "current", "ownsPage", "bind")
+                 "folderRow", "current", "ownsPage", "bind", "refreshRows", "moveBar", "ownsMove",
+                 "startMove", "commitMove", "finishMove")
         routes = re.findall(r"^    ((?:private )?[\w.]+ (?:%s)\(.*?\n    })" % "|".join(paths),
                             view, re.M | re.S)
         self.assertTrue(any("void show()" in method for method in routes))
@@ -26,7 +27,7 @@ class NotebookSearchNavigationTest(unittest.TestCase):
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp, test,
                             *(PLANNER / f"{name}.java" for name in names)], check=True, timeout=30)
             for host in ("home", "planner"):
-                for case in ("keyboard", "modes", "folder"):
+                for case in ("keyboard", "modes", "folder", "move"):
                     with self.subTest(host=host, case=case):
                         subprocess.run(["java", "-cp", tmp, "org.mimikko.launcher.planner.NotebookSearchNavigationProbe",
                                         host, case], check=True, timeout=30)

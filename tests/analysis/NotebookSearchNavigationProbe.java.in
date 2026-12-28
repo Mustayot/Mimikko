@@ -1,5 +1,6 @@
 package org.mimikko.launcher.planner;
 
+import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.function.*;
 
@@ -8,7 +9,11 @@ public final class NotebookSearchNavigationProbe {
         static final class string {
             static final int book_title=1, book_memos=2, book_lists=3, book_diary=4, book_back=5,
                     book_search_title=6, book_search=7, book_folder_new=8, book_paper=9,
-                    book_folder_top=10, book_locked=11, book_files=12;
+                    book_folder_top=10, book_locked=11, book_files=12, book_date=13,
+                    book_search_hint=14, book_no_results=15, book_empty=16;
+        }
+        static final class layout { static final int notebook_move=20; }
+        static final class id { static final int book_move_cancel=21, book_move_here=22;
         }
         static final class drawable { static final int notebook_search=1; }
     }
@@ -39,6 +44,7 @@ public final class NotebookSearchNavigationProbe {
         final Activity activity;
         View parent;
         boolean attached=true, windowFocus=true, enabled=true;
+        int id;
         Consumer<View> tap;
         Predicate<View> hold;
         View(Activity activity) { this.activity=activity; }
@@ -68,7 +74,10 @@ public final class NotebookSearchNavigationProbe {
         void setOnClickListener(Consumer<View> action) { tap=action; }
         void setOnLongClickListener(Predicate<View> action) { hold=action; }
         void setBackground(Object value) { }
-        void click() { tap.accept(this); }
+        void click() { if (tap != null) tap.accept(this); }
+        void setEnabled(boolean value) { enabled=value; }
+        void setAlpha(float value) { }
+        View findViewById(int key) { return find(this, View.class, v -> v.id==key); }
         static void flush() {
             while (!queued.isEmpty()) queued.remove(0).run();
         }
@@ -148,7 +157,16 @@ public final class NotebookSearchNavigationProbe {
         Window getWindow() { return window; }
         boolean isDestroyed() { return false; }
         boolean isFinishing() { return finishing; }
-        String getString(int id) { return String.valueOf(id); }
+        String getString(int id) { return id==R.string.book_date ? "yyyy-MM-dd" : String.valueOf(id); }
+        Activity getLayoutInflater() { return this; }
+        View inflate(int layout, View parent, boolean attach) {
+            check(layout==R.layout.notebook_move && !attach, "unexpected inflated layout");
+            LinearLayout bar=new LinearLayout(this);
+            for (int id : new int[] {R.id.book_move_cancel,R.id.book_move_here}) {
+                Button action=new Button(this); action.id=id; bar.addView(action);
+            }
+            return bar;
+        }
         <T> T getSystemService(Class<T> cls) { return cls.cast(keyboard); }
     }
     static final class Stationery { void open() { } }
@@ -162,14 +180,24 @@ public final class NotebookSearchNavigationProbe {
         void guard(Runnable action) { action.run(); }
         void closeNotebook() { }
     }
-    enum Kind { FOLDER }
+    enum Kind { MEMO, CHECKLIST, DIARY, FOLDER, FILE, PROMPT, MISS, EMPTY }
+    static final class NotebookIntroduction { static final long UPDATED=1000; }
+    static final class Introduction {
+        String title() { return null; }
+        void read() { }
+        void options(BooleanSupplier owner, Runnable refresh) { }
+    }
     final class Rows {
         View add(Kind kind, String title, String count) {
-            View row=new View(activity); rows.addView(row); return row;
+            TextView row=new TextView(activity);
+            row.setText(title+(count.isEmpty() ? "" : " / "+count));
+            rows.addView(row); return row;
         }
+        void empty(Kind state, int text) { add(state, activity.getString(text), ""); }
     }
     final class Dialogs {
         int opened, parent;
+        Runnable moveAction;
         BooleanSupplier owner;
         void name(int parent, Object value, BooleanSupplier owner) {
             this.parent=parent;
@@ -177,7 +205,9 @@ public final class NotebookSearchNavigationProbe {
             opened++;
         }
         void options(FolderIndex.Folder folder, BooleanSupplier current, Runnable move,
-                Runnable lock, boolean locked, boolean parentUnlocked) { }
+                Runnable lock, boolean locked, boolean parentUnlocked) { moveAction=move; }
+        void fileOptions(Reminder item, boolean typed, BooleanSupplier current, Runnable move,
+                Runnable lock, boolean locked, boolean parentUnlocked) { moveAction=move; }
     }
     static final class Planner {
         static final class StaleEdit extends RuntimeException { }
@@ -189,6 +219,22 @@ public final class NotebookSearchNavigationProbe {
         FolderIndex folderIndex() { return index; }
         void retainNotebookFolder(int id, Visit visit) { }
         boolean noteFolderLocked(FolderIndex.Folder folder) { return false; }
+        int moved, to;
+        final Map<Integer,List<Notebook.Entry>> files=new HashMap<>();
+        List<Notebook.Entry> notebook(int parent, String query, Visit visit) {
+            return files.getOrDefault(parent, List.of());
+        }
+        List<FolderIndex.Folder> folders(int parent, String query, Visit visit) {
+            return List.of(index.get(10), index.get(11), index.get(12)).stream()
+                    .filter(folder -> folder.parent==parent).toList();
+        }
+        void moveFile(FolderIndex before, Reminder source, int destination) {
+            check(source.id==11 && before==index, "replacement source/ownership passed to writer");
+            moved++; to=destination;
+        }
+        void changeFolder(FolderIndex before, FolderIndex.Folder source, int destination, String title) {
+            throw new AssertionError("file route reached the folder writer");
+        }
     }
 
     final Activity activity=new Activity();
@@ -205,6 +251,7 @@ public final class NotebookSearchNavigationProbe {
     final Rows list=new Rows();
     final Stationery stationery=new Stationery();
     final Dialogs dialogs=new Dialogs();
+    final Introduction introduction=new Introduction();
     final Object originalBackground=new Object();
     NotebookPinDialog pinPrompt;
     NotebookMenu menu;
@@ -213,7 +260,9 @@ public final class NotebookSearchNavigationProbe {
     EditText searchInput;
     boolean released;
     boolean admit=true;
-    int refreshes;
+    int refreshes, editorOpens;
+    boolean actualMoveRows;
+    FolderIndex displayedFolders;
 
     NotebookSearchNavigationProbe(boolean home) {
         drawer=home ? new FrameLayout(activity) : null;
@@ -225,13 +274,14 @@ public final class NotebookSearchNavigationProbe {
     void access(View row, Reminder item, FolderIndex.Folder folder, Runnable accepted) {
         if (admit) accepted.run();
     }
-    void startMove(FolderIndex.Folder folder, Reminder file) { }
     void changeLock(View row, Reminder item, FolderIndex.Folder folder) { }
-    void moveBar(FolderMove move,int destination) { }
     void removeFloatingMenu() { }
+    void category(int category, Kind kind) { throw new AssertionError("unexpected root route"); }
+    void openEditor(Reminder.Kind kind, Reminder item, Object owner) { editorOpens++; }
 
     void refresh() {
         refreshes++;
+        if (actualMoveRows) { refreshRows(); return; }
         rows.removeAllViews();
         if (book.results() && "Result".equals(book.query())) folderRow(planner.index.get(11));
         if (book.parent()==11) folderRow(planner.index.get(12));
@@ -342,11 +392,66 @@ public final class NotebookSearchNavigationProbe {
         check(dialogs.opened==2 && dialogs.owner.getAsBoolean(), "current folder no longer opens the prompt");
     }
 
+    Notebook.Entry entry(long id, String title, boolean locked) {
+        return new Notebook.Entry(new Reminder(id, 2, Reminder.Kind.NOTE, title, 0, Reminder.State.LOCAL),
+                3600000000L, true, locked);
+    }
+
+    View rowWith(String label) {
+        return find(rows, TextView.class, v -> v.text.startsWith(label));
+    }
+
+    void moveJourney() {
+        actualMoveRows=true;
+        book.enter(Notebook.MEMOS);
+        planner.files.put(Notebook.MEMOS, List.of(entry(11,"Moving memo",false), entry(22,"Remaining memo",false)));
+        planner.files.put(10, List.of(entry(33,"Destination memo",false),entry(44,"secret-title",true)));
+        show();
+        rowWith("Moving memo").hold.test(rowWith("Moving memo"));
+        dialogs.moveAction.run();
+        check(move!=null && rowWith("Moving memo")==null, "move exposes its selected source");
+        check(rowWith("Remaining memo")!=null, "move hid the other source-folder files");
+        check(rowWith("Result folder")!=null, "source file ID removed a different folder");
+        check(!page.findViewById(R.id.book_move_here).isEnabled(), "no-op origin can apply");
+        View placeholder=rowWith("Remaining memo");
+        check(placeholder.tap==null && placeholder.hold==null, "moving-mode file row is actionable");
+        placeholder.click();
+        check(editorOpens==0 && planner.moved==0, "inert context triggered a write or editor");
+
+        rowWith("Current folder").click();
+        check(book.parent()==10 && move!=null, "destination did not open within move mode");
+        check(rowWith("Destination memo")!=null && rowWith(activity.getString(R.string.book_empty))==null,
+                "a file-only destination appeared empty");
+        check(rowWith("secret-title")==null && rowWith(activity.getString(R.string.book_locked))!=null,
+                "destination bypassed locked metadata redaction");
+        View retired=page.findViewById(R.id.book_move_here);
+        page.findViewById(R.id.book_move_cancel).click();
+        check(move==null && book.parent()==10 && planner.moved==0, "Cancel wrote or left the displayed destination");
+        retired.click();
+        check(planner.moved==0, "retired action applied after Cancel");
+        rowWith("Destination memo").click();
+        check(editorOpens==1, "ordinary browsing no longer opens the same file");
+
+        back();
+        rowWith("Moving memo").hold.test(rowWith("Moving memo"));
+        dialogs.moveAction.run();
+        rowWith("Result folder").click();
+        check(rowWith("Nested folder")!=null, "move lost genuine child folders");
+        rowWith("Nested folder").click();
+        check(rows.children.size()==1 && rowWith(activity.getString(R.string.book_empty))!=null,
+                "genuinely empty destination did not retain the empty state");
+        View apply=page.findViewById(R.id.book_move_here);
+        apply.click(); apply.click();
+        check(planner.moved==1 && planner.to==12 && move==null && book.parent()==12,
+                "current explicit Move here no longer applies exactly once");
+    }
+
     public static void main(String[] args) {
         NotebookSearchNavigationProbe probe=new NotebookSearchNavigationProbe("home".equals(args[0]));
         if ("keyboard".equals(args[1])) probe.keyboardJourney();
         else if ("modes".equals(args[1])) probe.modeJourney();
         else if ("folder".equals(args[1])) probe.folderJourney();
+        else if ("move".equals(args[1])) probe.moveJourney();
         else throw new AssertionError();
     }
 }

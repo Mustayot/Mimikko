@@ -82,6 +82,29 @@ try canceled picking and Back, then compare default labels, artwork,
 gesture and focus transitions separately with L1 and L3. The platform
 gallery glyph is provisional. Android and paired 2.7.6 remain NOT_RUN.
 
+## View local wallpapers in the Android Gallery
+
+[Verified, L3 static] [M234's explicit Local wallpapers action](../../archived/decoded/smali_classes2/com/mimikko/wallpaper/activity/WallpaperSettingActivity.smali#L387-L485)
+resolves the Android Gallery category. Zero or one visible result retains
+the category launch. With multiple results it opens the first Gallery's
+package-scoped launcher entry. A failed query or launch falls back to one
+plain `ACTION_VIEW image/*` with no image URI or grant.
+
+[Provisional] Services or Quick apps → Wallpaper → Wallpaper settings →
+View local wallpapers restores those native launch paths. Android may still
+decline either intent. Retired or covered settings cannot start another
+app, and a terminal failure stays in Settings with the existing unavailable
+message. Android 11+ discovery adds only the Gallery category; no media
+permission, document pick, import, slot change or wallpaper write occurs.
+
+[Verified, host] The [transport suite](../../tests/ci/test_wallpaper_slots.py)
+runs the exact M234 callback through synthetic resolver and Activity routes.
+Unchanged main `04f0e945` fails the multiple-handler route. The candidate
+passes zero/one/multiple handler, fallback, owner retirement and
+double-failure controls. Android app resolution and returning from an actual
+Gallery, visual parity and paired official 2.7.6 remain **NOT_RUN**.
+Classic replay does not exercise this action.
+
 ## Help before enabling a deck
 
 [verified, L3 static] [Layout c6](../../archived/decoded/res/layout/c6.xml) places

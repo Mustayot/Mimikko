@@ -433,8 +433,8 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         BooleanSupplier owner = () -> isCurrent(parent, prompt);
         // Keep observing preferences beneath an owned child, but deliver no
         // checked mutation from a queued Switch callback to that covered window.
-        BooleanSupplier interactiveOwner = () -> content.isAttachedToWindow() && content.isShown()
-                && content.hasWindowFocus() && resetNotice == null
+        BooleanSupplier interactiveOwner = () -> owner.getAsBoolean() && content.isAttachedToWindow()
+                && content.isShown() && content.hasWindowFocus() && resetNotice == null
                 && randomNoticeControls != null && !randomNoticeControls.hasOpenDialog();
         voiceControls = CompanionVoiceControls.forAssistant(preferences,
                 master, dressUp, shake, touch, battery, network, appVoice, owner, interactiveOwner);
@@ -444,6 +444,28 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         randomNoticeControls = new CompanionRandomNoticeControls(context, preferences,
                 content.findViewById(R.id.my_assistant_random_notice), () -> isCurrent(parent, prompt),
                 () -> resetNotice == null);
+        bindSettingDescription(content, R.id.my_assistant_voice_master,
+                R.id.my_assistant_voice_master_description, interactiveOwner);
+        bindSettingDescription(content, R.id.my_assistant_dressup_voice,
+                R.id.my_assistant_dressup_voice_description, interactiveOwner);
+        bindSettingDescription(content, R.id.my_assistant_shake_voice,
+                R.id.my_assistant_shake_voice_description, interactiveOwner);
+        bindSettingDescription(content, R.id.my_assistant_touch_voice,
+                R.id.my_assistant_touch_voice_description, interactiveOwner);
+        bindSettingDescription(content, R.id.my_assistant_battery_voice,
+                R.id.my_assistant_battery_voice_description, interactiveOwner);
+        bindSettingDescription(content, R.id.my_assistant_network_voice,
+                R.id.my_assistant_network_voice_description, interactiveOwner);
+        bindSettingDescription(content, R.id.my_assistant_app_voice,
+                R.id.my_assistant_app_voice_description, interactiveOwner);
+        bindSettingDescription(content, R.id.my_assistant_show_character,
+                R.id.my_assistant_show_character_description, interactiveOwner);
+        bindSettingDescription(content, R.id.my_assistant_character_touch,
+                R.id.my_assistant_character_touch_description, interactiveOwner);
+        bindSettingDescription(content, R.id.my_assistant_position_lock,
+                R.id.my_assistant_position_lock_description, interactiveOwner);
+        bindSettingDescription(content, R.id.my_assistant_random_notice,
+                R.id.my_assistant_random_notice_description, interactiveOwner);
         String homeRole = foregroundReset == null ? ClassicReadiness.selectedHomeRole() : null;
         content.findViewById(R.id.my_assistant_position_reset)
                 .setOnClickListener(v -> {
@@ -462,6 +484,20 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         randomNoticeControls.attach();
         bindSettingsViewport(parent, prompt, content.findViewById(R.id.my_assistant_settings_body));
         bindReminderReturn(parent, prompt, content);
+    }
+
+    private static void bindSettingDescription(View content, int controlId, int descriptionId,
+            BooleanSupplier interactiveOwner) {
+        TextView control = content.findViewById(controlId);
+        TextView description = content.findViewById(descriptionId);
+        // The original preference item treats its title and summary as one action.
+        // Keep the native Switch/Button as the sole accessible and keyboard target.
+        control.setContentDescription(control.getText() + "\n" + description.getText());
+        description.setOnClickListener(view -> {
+            if (interactiveOwner.getAsBoolean() && view.isAttachedToWindow() && view.hasWindowFocus()
+                    && view.isShown() && control.isAttachedToWindow() && control.hasWindowFocus()
+                    && control.isShown() && control.isEnabled()) control.performClick();
+        });
     }
 
     private void bindReminderReturn(AlertDialog parent, AlertDialog child, View content) {

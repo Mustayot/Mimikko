@@ -819,6 +819,33 @@ Installed native hit testing, long press, touch timing, display/RTL,
 accessibility and paired official 2.7.6 are **NOT_RUN**. The current
 emulator comparison does not fling from a bound dock icon.
 
+#### Open the selected P6 menu from a closed folder icon
+
+[Verified, L3 static] [Original DragLayer interception](../../reference/source/com/android/launcher3/dragndrop/DragLayer.java#L172-L203)
+offers input to the registered vertical controller after native resize and drag.
+[The controller](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/core/a.smali#L264-L459)
+checks the current Home, competing foreground, pointer, distance and velocity,
+not the type of a closed icon under the finger. [Original FolderIcon touch](../../archived/decoded/smali/com/android/launcher3/folder/FolderIcon.smali)
+still owns the child's ordinary ingress and long-press cancellation.
+
+[Provisional] A closed native FolderIcon that handled its own finger DOWN can
+now start the existing Quick Menu fling on the active ordinary Home page or in
+the dock. Taps still open the folder; native drag and resize still take priority.
+The exact folder, item, cell or native dock rank, and settled Home page must remain
+bound through release. Opening, dissolution, replacement, detach and CANCEL
+retire the stream. The menu routes, thresholds, ordinary app icons, folder
+contents and placement writes are unchanged.
+
+[Verified, host] Use the existing [gesture probe](../../tests/ci/test_home_menu_icon_touch.py)
+with `MIMIKKO_PINNED_GESTURE_SOURCE` pointed at the patched pinned Launcher3 package
+directory including `folder/FolderIcon.java`. The predecessor lost the closed
+folder's DOWN to the competing drawer before the qualifying move. The candidate
+passes both directions on the desktop and portrait/vertical dock; ordinary
+tap/long-press drag, stale folder and dock ownership, canceled and unsupported
+sources remain distinct, with no action from an already open folder. On-device
+section hit testing, actual tap/open and long-press dispatch, gesture feel,
+accessibility and paired official 2.7.6 are **NOT_RUN**.
+
 ## Settings routes
 
 Priority 3: #14 with #12 for desktop effects. [verified] Distinguish package-scoped application preferences (M63), the panel’s `/launcher_settings/main` (M150), and Android system settings. Candidate workspace settings route to private Launcher3 settings with a setup preference. System settings > Backup and restore opens the local snapshot tools; the separate Desktop tools page offers style flags, Planner, Photo studio and application management. The [M150 launcher settings slice](launcher-settings-recovery.md) restores the original section order and supported routes, including [local icon packs](icon-pack-recovery.md) and [M162 drawer layout](drawer-recovery.md), but not every row or the historical skin.

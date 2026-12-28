@@ -7132,7 +7132,7 @@ index 69705d5..01f9890 100644
 +                classic ? Color.alpha(Color.WHITE)
 +                        : Color.alpha(Themes.getAttrColor(mContext, android.R.attr.textColorSecondary)));
 diff --git a/src/com/android/launcher3/folder/FolderIcon.java b/src/com/android/launcher3/folder/FolderIcon.java
-index 8339bc5..5b08abe 100644
+index 8339bc5..74a2343 100644
 --- a/src/com/android/launcher3/folder/FolderIcon.java
 +++ b/src/com/android/launcher3/folder/FolderIcon.java
 @@ -16,0 +17 @@
@@ -7236,6 +7236,10 @@ index 8339bc5..5b08abe 100644
 +        boolean measure = ClassicFolderPreviewLayoutRule.usesGrid() && getTextVisible() != visible;
 @@ -517,0 +570 @@ public class FolderIcon extends FrameLayout implements FolderListener {
 +        if (measure) requestLayout();
+@@ -619,0 +673,3 @@ public class FolderIcon extends FrameLayout implements FolderListener {
++        if (result && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
++            mLauncher.getHomeMenuTouch().folderIconDown(this, event);
++        }
 diff --git a/src/com/android/launcher3/folder/FolderIconPreviewVerifier.java b/src/com/android/launcher3/folder/FolderIconPreviewVerifier.java
 index d054a5d..b333ae3 100644
 --- a/src/com/android/launcher3/folder/FolderIconPreviewVerifier.java

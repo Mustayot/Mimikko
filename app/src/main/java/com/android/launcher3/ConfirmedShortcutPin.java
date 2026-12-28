@@ -32,6 +32,20 @@ public final class ConfirmedShortcutPin extends ShortcutInfo {
         }
     }
 
+    public static ConfirmedShortcutPin resolveAcceptedDrop(Context context,
+            android.content.pm.ShortcutInfo expected) {
+        if (expected == null) return null;
+        try {
+            Intent isPinned = new Intent().setPackage(expected.getPackage())
+                    .putExtra(ShortcutInfoCompat.EXTRA_SHORTCUT_ID, expected.getId());
+            ShortcutInfoCompat live = query(context, isPinned, expected.getUserHandle());
+            return live == null || !TextUtils.equals(live.getShortLabel(), expected.getShortLabel())
+                    ? null : new ConfirmedShortcutPin(live, context);
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
     public boolean isStillPinned(Context context) {
         try {
             return query(context, getIntent(), user) != null;

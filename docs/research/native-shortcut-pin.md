@@ -1,8 +1,8 @@
 # Android shortcut confirmation (M115)
 
 **PROVISIONAL #12 / #33.** Ordinary application shortcuts requested through
-Android, with explicit automatic placement. This is not the drawer Add
-selection, an app widget, or the manual drag from the original dialog.
+Android, with explicit automatic placement or a manual drop on an empty
+cell of an ordinary Home page. This is not the drawer Add selection or an app widget.
 Installed Android and paired official 2.7.6: **NOT_RUN**.
 
 ## Scope and evidence
@@ -16,10 +16,9 @@ the confirmation action entirely; having the pinned upstream activity in
 source did not make the platform route reachable.
 
 The maintained shortcut-only owner uses the same pinned confirmation
-layout, preview cell, app icon/label, Cancel and Add automatically.
-It omits the original manual-drag instruction because it does not offer
-that branch. There is no local imitation of a platform request, widget
-permission prompt, custom icon or replacement catalog.
+layout, preview cell, app icon/label, Cancel, Add automatically and the original
+long-hold instruction. There is no local imitation of a platform request,
+widget permission prompt, custom icon or replacement catalog.
 
 ## Android and native placement boundaries
 
@@ -61,6 +60,37 @@ pin for this origin. The platform lookup and workspace write are not
 an atomic cross-process transaction; ordinary app/shortcut changes
 after placement remain with the existing model observer.
 
+## Manual placement from the confirmation preview
+
+**PROVISIONAL #12/#33.** The original `AddItemActivity.onLongClick`
+uses the already rendered preview bounds and the held pointer to start a
+native system drag. The maintained private M115 confirmation now admits the
+same focused, attached preview on one current pointer. It hands off only
+within the launcher process; its Home intent carries no request data, and
+the OS drag carries empty content. Starting, canceling or moving a preview
+does not accept the shortcut or queue placement.
+
+A native drop on a vacant cell of an attached ordinary desktop page
+requires the still-current role, source, request and exact pinned result
+before queuing placement. The existing model worker rechecks that pin, the
+loaded page topology and the exact cell. It cannot move neighboring items,
+allocate a new page, silently move to another cell or re-pin. Hotseat,
+folder, service, companion and transient pages are not part of this
+provisional manual lane; automatic Add and widget flows are unchanged.
+A canceled, stale, detached, blocked or invalid drop writes no workspace
+row. If Android already accepted the pin and the late placement check fails,
+there is no fallback placement.
+
+Run `python -B tests/analysis/run-native-m115-manual-probe.py
+app/.launcher3/src/com/android/launcher3` after applying the pinned native patch.
+The host probe calls the real Activity preview, native drag admission,
+workspace drop branches and late cell predicate with platform/model peers.
+The preceding preview had no long-hold start. Coverage includes a valid
+cell, refused Android acceptance, no automatic Add from a started drag,
+focus and lifecycle loss, mismatched/retired owners, invalid pages, and a
+late occupied cell or lost pin. This does not verify actual Android
+cross-window event delivery, animation, model disk persistence or L1.
+
 ## Validation
 
 [Focused host probe](../../tests/ci/test_native_shortcut_pin.py) executes the
@@ -99,4 +129,4 @@ app/profile shortcut appears, the ordinary app icon and existing layout are
 unchanged, and a request after switching the Home role is handled by the OS,
 not Mimikko. Use the platform API, not a forced Activity launch or injected
 request. Actual Android acceptance/placement, OEM behavior, installed pixels,
-widgets, manual drag and paired official runtime are **NOT_RUN**.
+widgets, manual drag delivery and paired official runtime are **NOT_RUN**.

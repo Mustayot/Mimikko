@@ -113,6 +113,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
     private long start;
     private int duration;
     private VoiceSource voiceSource = VoiceSource.REGULAR;
+    private boolean forcePackageRequest; // Synchronous selection only; retain no package name.
     private Speech currentVoice;
     // Only currentVoice can follow a replacement texture. A silent order may
     // leave an older recording playing on this same window until its own end.
@@ -211,9 +212,16 @@ final class ClassicPerformer implements ClassicSession.Backend {
     }
 
     private boolean submit(String action, LocalTime now, boolean sleeping, VoiceSource source) {
+        boolean audible = allowsVoice(source);
         // Only a synchronously admitted new order copies this origin to its speech command.
         voiceSource = source;
-        return session.submitAction(0, actions, action, sleeping, timing.timeCode(now), allowsVoice(source));
+        boolean previous = forcePackageRequest;
+        forcePackageRequest = source == VoiceSource.APP_LAUNCH && action.indexOf('.') > 0;
+        try {
+            return session.submitAction(0, actions, action, sleeping, timing.timeCode(now), audible);
+        } finally {
+            forcePackageRequest = previous;
+        }
     }
 
     void voicePolicyChanged() {
@@ -316,9 +324,11 @@ final class ClassicPerformer implements ClassicSession.Backend {
         int policy = source.ordinal();
         long allowed = voicePolicy[policy];
         Speech speech = audible ? new Speech(order.voice, start, order.duration, source) : null;
-        // Give only an audible app launch its existing pre-cover speech opportunity.
-        // A silent launch affects continuing speech only after its own successful draw.
-        boolean immediate = source == VoiceSource.APP_LAUNCH && speech != null;
+        // L3 ServantControllerService forces a dotted request only at its selected
+        // category's priority 2. Other app orders use their own shown frame.
+        // A silent launch affects continuing speech only after its successful draw.
+        boolean immediate = source == VoiceSource.APP_LAUNCH && forcePackageRequest
+                && order.priority == 2 && speech != null;
         if (!surface.queueOrder(order, start, (live, swappedAt) -> {
             if (immediate) return;
             // A successful old window can deliver after EGL replacement on this

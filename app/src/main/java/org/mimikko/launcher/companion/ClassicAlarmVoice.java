@@ -7,6 +7,7 @@ import android.media.MediaPlayer;
 
 import java.time.LocalTime;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /** Read-only original voice for an explicitly opened Duty Roster occurrence. */
 public final class ClassicAlarmVoice {
@@ -63,7 +64,7 @@ public final class ClassicAlarmVoice {
 
         /** UI only. A stale selection, mute, or call is not deferred speech. */
         public boolean canStart(Context context) {
-            return ClassicReadiness.current() == snapshot && permitsSpeech(context)
+            return ClassicReadiness.current() == snapshot && permitsAudibleCue(context)
                     && ClassicReadiness.current() == snapshot;
         }
 
@@ -94,16 +95,28 @@ public final class ClassicAlarmVoice {
         return select(context, cue, LocalTime.now());
     }
 
-    static Clip select(Context context, Cue cue, LocalTime now) {
-        // Night-time system tone fallback is outside this original-voice route.
+    public static Clip select(Context context, Cue cue, LocalTime now) {
+        // A sleeping original does not select or read character speech.
         if (cue == null || ClassicActionTiming.sleeping(now)) return null;
         ClassicReadiness.Snapshot snapshot = ClassicReadiness.current();
         Source source = source(snapshot);
-        if (source == null || !source.supports(cue) || !permitsSpeech(context)
+        if (source == null || !source.supports(cue) || !permitsAudibleCue(context)
                 || ClassicReadiness.current() != snapshot) return null;
         ClassicSession.Order selected = source.choose(cue, now);
         if (selected == null || selected.voice == null || selected.duration <= 0) return null;
         return new Clip(snapshot, source.pack, selected.voice);
+    }
+
+    /** L3's visible roster bedtime branch may use the existing system alarm, not a role clip. */
+    public static BooleanSupplier nightDefault(Context context, Cue cue, LocalTime now) {
+        if (cue == null || !ClassicActionTiming.sleeping(now)) return null;
+        ClassicReadiness.Snapshot snapshot = ClassicReadiness.current();
+        Source source = source(snapshot);
+        // This is not a fallback for an unqualified role or a missing awake recording.
+        if (source == null || !source.supports(cue)) return null;
+        BooleanSupplier permitted = () -> ClassicReadiness.current() == snapshot
+                && permitsAudibleCue(context) && ClassicReadiness.current() == snapshot;
+        return permitted.getAsBoolean() ? permitted : null;
     }
 
     private static Source source(ClassicReadiness.Snapshot snapshot) {
@@ -113,7 +126,7 @@ public final class ClassicAlarmVoice {
         return runtime instanceof Prepared ? ((Prepared) runtime).alarmVoice() : null;
     }
 
-    private static boolean permitsSpeech(Context context) {
+    private static boolean permitsAudibleCue(Context context) {
         try {
             AudioManager audio = context.getSystemService(AudioManager.class);
             return audio != null && audio.getMode() == AudioManager.MODE_NORMAL

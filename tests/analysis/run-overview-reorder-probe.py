@@ -101,7 +101,11 @@ final class OverviewReorderProbe extends FocusOwner {
     View mDragView;
     int indexOfChild(View child) { return child.i; }
     int getPageCount() { return 5; }
-    void getReorderingPageRange(int[] range) { range[0] = 2; range[1] = 3; }
+    int lastOrdinaryPage = 3;
+    void getReorderingPageRange(int[] range, View source) {
+        range[0] = 2;
+        range[1] = lastOrdinaryPage;
+    }
     View getChildAt(int index) { return new CellLayout(index); }
     void removeCallbacks(Runnable work) { queue.remove(work); }
     void snapToPage(int page) { }
@@ -111,6 +115,7 @@ final class OverviewReorderProbe extends FocusOwner {
     void cancelNotesDrawerTouch() { }
     void cancelCompanionWorkspaceTouch() { }
     Runnable hover() {
+        final int pageUnderPointIndex = 3;
         mSidePageHoverIndex = 3;
         mSidePageHoverRunnable = new Runnable() {
             public void run() {
@@ -158,6 +163,13 @@ $INTERRUPT_DROP
         check(view.queue.remove(normal), "focus gain must not clear live native hover");
         normal.run();
         check(view.moves == 1, "uninterrupted side hover still reorders");
+        Runnable retiredTarget = view.hover();
+        view.lastOrdinaryPage = 2;
+        check(view.queue.remove(retiredTarget), "test lost its queued hover");
+        retiredTarget.run();
+        check(view.moves == 1 && view.mSidePageHoverIndex == -1,
+              "queued hover moved past a changed role boundary");
+        view.lastOrdinaryPage = 3;
         Runnable interrupted = view.hover();
         view.mPendingOverviewDrop = () -> {};
         view.queue.add(view.mPendingOverviewDrop);

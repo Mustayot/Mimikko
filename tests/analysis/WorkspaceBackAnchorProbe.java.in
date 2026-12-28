@@ -41,7 +41,7 @@ class WorkspaceBackAnchorProbe {
         check("drawer", h -> h.apps=true, "workspace");
         check("drawer batch", h -> {h.apps=true;h.batch=()->true;});
         check("widgets", h -> h.widgets=true, "overview");
-        check("overview", h -> h.mWorkspace.overview=true, "workspace");
+        check("overview", h -> h.mWorkspace.overview=true, "invalidate hover/drop", "end pointer", "workspace");
         System.out.println(n + " Back callback controls passed");
     }
 }
@@ -73,6 +73,7 @@ class Workspace {
     void exitWidgetResizeMode(){mLauncher.events.add("resize");mLauncher.onResize.run();}
     void showOutlinesTemporarily(){snapToPage(current);}
     boolean isInOverviewMode(){return overview;}
+    void cancelPointerPageReorder(){mLauncher.events.add("end pointer");}
 }
 class HomePages {static final long SERVICE=-301;}
 interface Callback {boolean handleBackPressed();}
@@ -111,6 +112,7 @@ class Launcher {
     boolean isAppsViewVisible(){return apps;} boolean isWidgetsViewVisible(){return widgets;}
     boolean isFinishing(){return finishing;} boolean isDestroyed(){return false;}
     boolean canOpenHomeMenu(){return ready;}
+    void interruptOverviewPageDrop(){events.add("invalidate hover/drop");}
     void showWorkspace(boolean animate){events.add("workspace");}
     void showOverviewMode(boolean animate){events.add("overview");}
     DrawerBatchAdd drawerBatchAdd(){return batch;}

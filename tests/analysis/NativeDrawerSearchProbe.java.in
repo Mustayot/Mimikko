@@ -81,6 +81,24 @@ $FILTER
         var older = new DefaultAppSearchAlgorithm(drawer.mApps);
         older.doSearch("zhongq", drawer); Handler.drain(); drawer.expect(lookalike, direct);
         older.doSearch("m p y", drawer); Handler.drain(); drawer.expect(interior);
+        // The original alternate name retains unmapped letters: selecting a Kana or Greek
+        // subsequence must enter the same ordered, profile-aware result list as ordinary search.
+        for (int sdk : new int[] {28, 35}) {
+            Build.VERSION.SDK_INT = sdk;
+            var mixed = new DrawerSearchProbe();
+            var kana = new AppInfo("カナタ", 0, "kana/.Main");
+            var greek = new AppInfo("Αλφα", 0, "greek/.Main");
+            var workKana = new AppInfo("カナタ", 10, "kana/.Main");
+            mixed.mApps.addAll(List.of(kana, greek, workKana, han));
+            mixed.bind();
+            var nativeSearch = new DefaultAppSearchAlgorithm(mixed.mApps);
+            nativeSearch.doSearch("カ タ", mixed); Handler.drain(); mixed.expect(kana, workKana);
+            nativeSearch.doSearch("ΑΦ", mixed); Handler.drain(); mixed.expect(greek);
+            nativeSearch.doSearch("タカ", mixed); Handler.drain(); mixed.expect();
+            nativeSearch.doSearch("春花", mixed); Handler.drain(); mixed.expect();
+            nativeSearch.doSearch("カタ", mixed);
+            mixed.mApps.remove(workKana); mixed.bind(); Handler.drain(); mixed.expect(kana);
+        }
         System.out.println("P4 native search: collation, catalog order, exact profile, pending hide, clear and old-SDK reopen passed");
     }
 }

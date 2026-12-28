@@ -172,6 +172,12 @@ $R
     }
 
     static class EditText extends TextView {
+        boolean requested, allowFocus = true;
+        Runnable queuedShow;
+        boolean requestFocus() { return requested = allowFocus; }
+        boolean isFocused() { return requested; }
+        boolean post(Runnable show) { queuedShow = show; return true; }
+        void dispatchShow() { if (queuedShow != null) queuedShow.run(); queuedShow = null; }
         interface OnEditorActionListener { boolean run(TextView v, int action, Object event); }
         int imeOptions;
         boolean saved = true;
@@ -196,7 +202,12 @@ $R
     }
 
     static class InputMethodManager {
-        int dismisses;
+        static final int SHOW_IMPLICIT = 1;
+        int dismisses, shows;
+        boolean showSoftInput(EditText entry, int flags) {
+            check(flags == SHOW_IMPLICIT && entry.isFocused(), "unexpected input request");
+            shows++; return true;
+        }
         boolean hideSoftInputFromWindow(Object token, int flags) {
             dismisses++;
             return true;
@@ -307,7 +318,10 @@ $ACTIVITY
         check(!Files.exists(pending) && !Files.exists(record)
                 && !hasLabel(owner, R.string.discover_search_recent),
                 "entering Search did not discard pending-only history without revealing it");
+        EditText departing = field(owner);
         owner.onBackPressed();
+        departing.dispatchShow();
+        check(owner.keyboard.shows == 0, "departed Search requested input on Catalog");
         check(!Files.exists(pending) && !Files.exists(record)
                 && owner.title == R.string.local_wallpaper_catalog_title,
                 "open and Back promoted an interrupted write");
@@ -326,6 +340,13 @@ $ACTIVITY
         staleRoot.tap();
         check(owner.title == R.string.discover_search_wallpapers, "M235 did not open M233");
         EditText first = field(owner);
+        check(first.requested, "explicit M235 Search did not focus its M233 editor");
+        int beforeShow = owner.keyboard.shows;
+        first.dispatchShow();
+        check(owner.keyboard.shows == beforeShow + 1, "owned editor did not request implicit input");
+        owner.render();
+        first = field(owner);
+        check(!first.requested && first.queuedShow == null, "ordinary redraw re-requested input");
         check(!first.saved && (first.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0,
                 "private draft could enter saved UI or IME learning");
         first.setText("abandoned draft");
@@ -339,6 +360,11 @@ $ACTIVITY
 
         button(owner, R.string.discover_search_wallpapers).tap();
         EditText entry = field(owner);
+        int beforePause = owner.keyboard.shows;
+        owner.resumed = false;
+        entry.dispatchShow();
+        check(owner.keyboard.shows == beforePause, "queued keyboard request escaped a paused owner");
+        owner.resumed = true;
         entry.setText("   ");
         check(entry.searchFromKeyboard() && owner.title == R.string.discover_search_wallpapers
                 && !Files.exists(record), "blank IME action submitted a search");
@@ -506,6 +532,7 @@ $ACTIVITY
         Owner restored = new Owner(directory, editing);
         check(restored.title == R.string.discover_search_wallpapers,
                 "recreating the editor wrongly returned to the wallpaper catalog");
+        check(!field(restored).requested && field(restored).queuedShow == null, "restored Search stole keyboard focus");
         check(field(restored).getText().length() == 0 && !Files.exists(record)
                 && !hasLabel(restored, R.string.discover_search_recent),
                 "recreating the editor restored private typing, visible history, or a submission");

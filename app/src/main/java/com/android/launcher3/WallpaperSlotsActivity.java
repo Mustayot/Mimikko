@@ -367,6 +367,7 @@ public class WallpaperSlotsActivity extends Activity {
         if (settings || search != null || !ready()) return;
         search = new WallpaperSearchPane(this, pane -> search == pane && ready(), this::render);
         render();
+        search.focusOnEntry();
     }
 
     private void closeSearch() {

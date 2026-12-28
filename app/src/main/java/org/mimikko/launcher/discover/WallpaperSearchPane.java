@@ -113,6 +113,19 @@ public final class WallpaperSearchPane {
         });
     }
 
+    /** Only explicit navigation into M233 opens the editor. A redraw or restore must not. */
+    public void focusOnEntry() {
+        LinearLayout current = page;
+        EditText field = input;
+        if (field == null || !owns(current, field) || !field.requestFocus()) return;
+        // Wait until Android can serve this newly attached editor, without claiming another window.
+        field.post(() -> {
+            if (input != field || !owns(current, field) || !field.isFocused()) return;
+            InputMethodManager keyboard = context.getSystemService(InputMethodManager.class);
+            if (keyboard != null) keyboard.showSoftInput(field, InputMethodManager.SHOW_IMPLICIT);
+        });
+    }
+
     private void renderHistory(LinearLayout current, LinearLayout rows, EditText entry) {
         rows.removeAllViews();
         try {

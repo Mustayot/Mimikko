@@ -4809,7 +4809,7 @@ index 9c23c19..dc93b82 100644
 -        return mContext.getString(R.string.move_to_position, id + mStartPosition + 1);
 +        return mContext.getString(R.string.move_to_position, String.valueOf(id + mStartPosition + 1));
 diff --git a/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java b/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
-index a0ad07a..50573a1 100644
+index a0ad07a..3044a6a 100644
 --- a/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
 +++ b/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
 @@ -0,0 +1 @@
@@ -4843,13 +4843,25 @@ index a0ad07a..50573a1 100644
 @@ -150,0 +173 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 +        if (selectingDrawerCell(host)) return false;
 @@ -161,0 +185 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
-+            if (mLauncher.getWorkspace().alreadyPinned(item)) return true;
-@@ -184 +208,3 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
++            if (item instanceof AppInfo) return addDrawerAppToWorkspace(host, (AppInfo) item);
+@@ -168,10 +192 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+-                    if (item instanceof AppInfo) {
+-                        ShortcutInfo info = ((AppInfo) item).makeShortcut();
+-                        mLauncher.getModelWriter().addItemToDatabase(info,
+-                                LauncherSettings.Favorites.CONTAINER_DESKTOP,
+-                                screenId, coordinates[0], coordinates[1]);
+-
+-                        ArrayList<ItemInfo> itemList = new ArrayList<>();
+-                        itemList.add(info);
+-                        mLauncher.bindItems(itemList, true);
+-                    } else if (item instanceof PendingAddItemInfo) {
++                    if (item instanceof PendingAddItemInfo) {
+@@ -184 +199,3 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -                    announceConfirmation(R.string.item_added_to_workspace);
 +                    if (item.itemType != LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET) {
 +                        announceConfirmation(R.string.item_added_to_workspace);
 +                    }
-@@ -189,23 +215 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -189,23 +206 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -            Folder folder = Folder.getOpen(mLauncher);
 -            folder.close(true);
 -            ShortcutInfo info = (ShortcutInfo) item;
@@ -4874,9 +4886,61 @@ index a0ad07a..50573a1 100644
 -                }
 -            });
 +            return moveFolderChildToWorkspace(host, item);
-@@ -214,0 +219 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -214,0 +210 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 +            if (actions.isEmpty()) return false;
-@@ -237,0 +243,59 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -237,0 +234,111 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
++    private boolean addDrawerAppToWorkspace(View host, AppInfo app) {
++        if (host == null || host.getTag() != app || !host.isAttachedToWindow()
++                || !mLauncher.isAppsViewVisible()) return false;
++        Workspace workspace = mLauncher.getWorkspace();
++        int index = workspace.getCurrentPage();
++        long screen = workspace.getScreenIdForPageIndex(index);
++        CellLayout sourcePage = workspace.getScreenWithId(screen);
++        if (!ownsDrawerPinPage(workspace, index, screen, sourcePage)) return false;
++        if (workspace.alreadyPinned(app)) return true;
++
++        mLauncher.showWorkspace(true, new Runnable() {
++            private boolean consumed;
++
++            @Override
++            public void run() {
++                if (consumed) return;
++                consumed = true;
++                if (!ownsDrawerPinPage(workspace, index, screen, sourcePage)
++                        || workspace.getState() != Workspace.State.NORMAL
++                        || workspace.alreadyPinned(app)) return;
++
++                // The drawer close can outlive cell availability. Retain the original
++                // current-first allocator, but select its real vacancy at placement.
++                int[] cell = new int[2];
++                long target = findSpaceOnWorkspace(app, cell);
++                CellLayout page = workspace.getScreenWithId(target);
++                if (target < 0 || page == null || page.getParent() != workspace
++                        || !page.isAttachedToWindow()
++                        || !page.isRegionVacant(cell[0], cell[1], app.spanX, app.spanY)) return;
++
++                ShortcutInfo shortcut = app.makeShortcut();
++                mLauncher.getModelWriter().addItemToDatabase(shortcut,
++                        LauncherSettings.Favorites.CONTAINER_DESKTOP, target, cell[0], cell[1]);
++                ArrayList<ItemInfo> added = new ArrayList<>(1);
++                added.add(shortcut);
++                mLauncher.bindItems(added, true);
++                announceConfirmation(R.string.item_added_to_workspace);
++            }
++        });
++        return true;
++    }
++
++    private boolean ownsDrawerPinPage(Workspace workspace, int index, long screen, CellLayout page) {
++        return !mLauncher.isFinishing() && !mLauncher.isDestroyed()
++                && !mLauncher.isWorkspaceLocked() && !mLauncher.getDragController().isDragging()
++                && workspace == mLauncher.getWorkspace() && index == workspace.getCurrentPage()
++                && index == workspace.getNextPage() && screen >= 0 && page != null
++                && workspace.getScreenIdForPageIndex(index) == screen
++                && page == workspace.getChildAt(index) && page == workspace.getScreenWithId(screen)
++                && page.getParent() == workspace && page.isAttachedToWindow();
++    }
++
 +    private boolean moveFolderChildToWorkspace(View host, ItemInfo item) {
 +        if (!(item instanceof ShortcutInfo) || mLauncher.isWorkspaceLocked()
 +                || mLauncher.isFinishing() || mLauncher.isDestroyed()
@@ -4936,19 +5000,19 @@ index a0ad07a..50573a1 100644
 +        return false;
 +    }
 +
-@@ -242 +306 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -242 +349 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        if (providerInfo == null) {
 +        if (!LauncherAppWidgetInfo.permitsResize(info, providerInfo)) {
-@@ -271,0 +336 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -271,0 +379 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 +        if (info.hasFixedWeatherFootprint() || !host.isAttachedToWindow() || host.getTag() != info) return;
-@@ -307 +372,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -307 +415,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        announceConfirmation(mLauncher.getString(R.string.widget_resized, info.spanX, info.spanY));
 +        announceConfirmation(mLauncher.getString(R.string.widget_resized,
 +                String.valueOf(info.spanX), String.valueOf(info.spanY)));
-@@ -413 +479 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -413 +522 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        boolean found = layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 +        boolean found = screenId > 0 && layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
-@@ -418 +484 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -418 +527 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -            found = layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 +            found = screenId > 0 && layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 diff --git a/src/com/android/launcher3/accessibility/OverviewAccessibilityDelegate.java b/src/com/android/launcher3/accessibility/OverviewAccessibilityDelegate.java

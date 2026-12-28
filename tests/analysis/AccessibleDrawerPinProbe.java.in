@@ -1,0 +1,227 @@
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+final class AccessibleDrawerPinProbe {
+    static final int ADD_TO_WORKSPACE = 1;
+    static final String TAG = "Drawer Add";
+    static final class LauncherSettings {
+        static final class Favorites {
+            static final int CONTAINER_DESKTOP = -100;
+            static final int ITEM_TYPE_APPWIDGET = 4;
+        }
+    }
+    static final class R {
+        static final class string { static final int item_added_to_workspace = 2; }
+    }
+    static final class Log {
+        static void wtf(String tag, String message) { throw new AssertionError(message); }
+    }
+    static class ItemInfo {
+        int spanX = 1, spanY = 1, itemType;
+    }
+    static final class AppInfo extends ItemInfo {
+        final String target;
+        AppInfo(String target) { this.target = target; }
+        ShortcutInfo makeShortcut() { return new ShortcutInfo(target); }
+    }
+    static final class ShortcutInfo extends ItemInfo {
+        final String target;
+        ShortcutInfo(String target) { this.target = target; }
+    }
+    static final class PendingAddItemInfo extends ItemInfo {}
+    static final class View {
+        Object tag;
+        boolean attached = true;
+        View(Object tag) { this.tag = tag; }
+        Object getTag() { return tag; }
+        boolean isAttachedToWindow() { return attached; }
+    }
+    static final class CellLayout {
+        final Workspace parent;
+        final String[] cells = new String[2];
+        boolean attached = true;
+        CellLayout(Workspace parent) { this.parent = parent; }
+        Workspace getParent() { return parent; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isRegionVacant(int x, int y, int w, int h) {
+            return x >= 0 && y == 0 && w == 1 && h == 1 && x < cells.length && cells[x] == null;
+        }
+        boolean findCellForSpan(int[] cell, int x, int y) {
+            for (int i = 0; i < cells.length; i++) {
+                if (isRegionVacant(i, 0, x, y)) {
+                    cell[0] = i;
+                    cell[1] = 0;
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+    static final class Workspace {
+        enum State { NORMAL }
+        int current = 1, appended, snapped = -1;
+        final ArrayList<Long> ids = new ArrayList<>(List.of(11L, 22L));
+        final Map<Long, CellLayout> pages = new HashMap<>();
+        Workspace() { for (long id : ids) pages.put(id, new CellLayout(this)); }
+        boolean alreadyPinned(ItemInfo item) {
+            return item instanceof AppInfo && pages.values().stream()
+                    .anyMatch(layout -> Arrays.asList(layout.cells).contains(((AppInfo) item).target));
+        }
+        ArrayList<Long> getScreenOrder() { return ids; }
+        long getScreenIdForPageIndex(int i) { return i >= 0 && i < ids.size() ? ids.get(i) : -1; }
+        Object getPageAt(int i) { return getScreenWithId(getScreenIdForPageIndex(i)); }
+        Object getChildAt(int i) { return getPageAt(i); }
+        int getCurrentPage() { return current; }
+        int getNextPage() { return current; }
+        State getState() { return State.NORMAL; }
+        boolean hasCustomContent() { return false; }
+        void addExtraEmptyScreen() { }
+        long commitExtraEmptyScreen() {
+            appended++;
+            long key = 22L + appended;
+            ids.add(key);
+            pages.put(key, new CellLayout(this));
+            return key;
+        }
+        CellLayout getScreenWithId(long id) { return pages.get(id); }
+        int getPageIndexForScreenId(long screen) { return ids.indexOf(screen); }
+        void snapToPage(int p) { snapped = p; }
+    }
+    static final class Launcher {
+        Workspace workspace = new Workspace();
+        Runnable returnToHome;
+        boolean destroyed, locked, apps = true;
+        int written, overwritten, bound, pending;
+        Workspace getWorkspace() { return workspace; }
+        boolean isFinishing() { return destroyed; }
+        boolean isDestroyed() { return destroyed; }
+        boolean isWorkspaceLocked() { return locked; }
+        boolean isAppsViewVisible() { return apps; }
+        DragController getDragController() { return new DragController(); }
+        boolean showWorkspace(boolean animate, Runnable completion) {
+            returnToHome = completion;
+            apps = false;
+            return true;
+        }
+        Launcher getModelWriter() { return this; }
+        void addItemToDatabase(ShortcutInfo info, int container, long id, int x, int y) {
+            written++;
+            check(container == -100, "placement did not use the native desktop container");
+            CellLayout page = workspace.getScreenWithId(id);
+            if (page == null || !page.isRegionVacant(x, y, 1, 1)) {
+                overwritten++;
+                return;
+            }
+            page.cells[x] = info.target;
+        }
+        void bindItems(List<ItemInfo> list, boolean animate) { bound += list.size(); }
+        void addPendingItem(PendingAddItemInfo item, int container, long screen, int[] at, int x, int y) {
+            pending++;
+        }
+    }
+    static final class DragController { boolean isDragging() { return false; } }
+
+    final Launcher mLauncher = new Launcher();
+    int announced;
+    void announceConfirmation(int which) {
+        check(which == R.string.item_added_to_workspace, "wrong native announcement");
+        announced++;
+    }
+
+    boolean add(View host, ItemInfo item, int action) {
+$ACTION
+        return false;
+    }
+$METHODS
+
+    static int checks;
+    private static void check(boolean result, String label) {
+        checks++;
+        if (!result) throw new AssertionError(label);
+    }
+
+    void addApp() {
+        AppInfo app = new AppInfo("sample");
+        check(add(new View(app), app, ADD_TO_WORKSPACE), "live ordinary entry did not accept Add to Home");
+        check(mLauncher.written == 0 && mLauncher.bound == 0 && announced == 0,
+                "wrote or acknowledged before native Home return");
+    }
+
+    public static void main(String[] args) {
+        var occupied = new AccessibleDrawerPinProbe();
+        occupied.addApp();
+        var cells = occupied.mLauncher.workspace.getScreenWithId(22L).cells;
+        cells[0] = "neighbor";
+        occupied.mLauncher.returnToHome.run();
+        check("neighbor".equals(cells[0]) && "sample".equals(cells[1])
+                && occupied.mLauncher.overwritten == 0 && occupied.mLauncher.written == 1
+                && occupied.mLauncher.bound == 1 && occupied.announced == 1,
+                "Drawer Add used the pre-transition cell instead of the current vacancy");
+
+        var normal = new AccessibleDrawerPinProbe();
+        normal.addApp();
+        normal.mLauncher.returnToHome.run();
+        normal.mLauncher.returnToHome.run();
+        check("sample".equals(normal.mLauncher.workspace.getScreenWithId(22L).cells[0])
+                && normal.mLauncher.written == 1 && normal.announced == 1,
+                "normal current-page pin did not publish exactly once");
+
+        var fallback = new AccessibleDrawerPinProbe();
+        var full = fallback.mLauncher.workspace.getScreenWithId(22L).cells;
+        Arrays.fill(full, "held");
+        fallback.addApp();
+        fallback.mLauncher.returnToHome.run();
+        check("sample".equals(fallback.mLauncher.workspace.getScreenWithId(11L).cells[0]),
+                "a full current screen lost the native ordered fallback");
+
+        var append = new AccessibleDrawerPinProbe();
+        append.mLauncher.workspace.pages.values().forEach(page -> Arrays.fill(page.cells, "held"));
+        append.addApp();
+        check(append.mLauncher.workspace.appended == 0, "allocated a new Home page before return");
+        append.mLauncher.returnToHome.run();
+        check(append.mLauncher.workspace.appended == 1
+                && "sample".equals(append.mLauncher.workspace.getScreenWithId(23L).cells[0]),
+                "native no-space fallback did not place on its newly committed page");
+
+        var retired = new AccessibleDrawerPinProbe();
+        retired.addApp();
+        retired.mLauncher.workspace.pages.put(22L, new CellLayout(retired.mLauncher.workspace));
+        retired.mLauncher.returnToHome.run();
+        check(retired.mLauncher.written == 0 && retired.announced == 0,
+                "former Drawer visit wrote to a replacement CellLayout of the same ID");
+
+        var repeated = new AccessibleDrawerPinProbe();
+        repeated.addApp();
+        repeated.mLauncher.workspace.getScreenWithId(11L).cells[0] = "sample";
+        repeated.mLauncher.returnToHome.run();
+        check(repeated.mLauncher.written == 0 && repeated.announced == 0,
+                "same app became pinned by another native path before return");
+
+        var ended = new AccessibleDrawerPinProbe();
+        ended.addApp();
+        ended.mLauncher.destroyed = true;
+        ended.mLauncher.returnToHome.run();
+        check(ended.mLauncher.written == 0 && ended.announced == 0,
+                "destroyed Drawer owner wrote on a late return");
+
+        var left = new AccessibleDrawerPinProbe();
+        left.addApp();
+        left.mLauncher.workspace.current = 0;
+        left.mLauncher.returnToHome.run();
+        check(left.mLauncher.written == 0 && left.announced == 0,
+                "explicitly changing Home pages redirected a former app pin");
+
+        var pending = new AccessibleDrawerPinProbe();
+        var widget = new PendingAddItemInfo();
+        widget.itemType = LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET;
+        check(pending.add(new View(widget), widget, ADD_TO_WORKSPACE), "lost native pending widget admission");
+        pending.mLauncher.returnToHome.run();
+        check(pending.mLauncher.pending == 1 && pending.mLauncher.workspace.snapped == 1
+                && pending.mLauncher.written == 0 && pending.announced == 0,
+                "app-only correction changed system widget handoff or acknowledged it early");
+        System.out.println("PASS: " + checks + " applied native Drawer Add, asynchronous Home return and widget controls");
+    }
+}

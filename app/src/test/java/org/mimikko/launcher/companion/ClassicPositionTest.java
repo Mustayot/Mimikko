@@ -11,7 +11,7 @@ public final class ClassicPositionTest {
     private final ClassicGaze.View start = new ClassicGaze.View(1, 1, 0, 0);
 
     @Test public void firstPairMoveSeedsSeparationAndMovesUseOnlyCommonTravel() {
-        ClassicPosition p = new ClassicPosition(start, 500, 1000);
+        ClassicPosition p = new ClassicPosition(start, 500, 1000, false);
         assertSame(start, p.move(100, 120, 200, 120));
         ClassicGaze.View next = p.move(115, 140, 235, 140);
         assertEquals((float) Math.pow(1.2, .75), next.scaleX, EPS);
@@ -24,7 +24,7 @@ public final class ClassicPositionTest {
     }
 
     @Test public void boundsBothAxesAndDegenerateIntervals() {
-        ClassicPosition p = new ClassicPosition(start, 500, 1000);
+        ClassicPosition p = new ClassicPosition(start, 500, 1000, false);
         p.move(40, 30, 60, 30);
         assertEquals(2.2f, p.move(0, 30, 460, 30).scaleX, EPS);
         assertEquals(.6f, p.move(30, 30, 30, 30).scaleX, EPS);
@@ -41,6 +41,19 @@ public final class ClassicPositionTest {
         assertFalse(ClassicPosition.movable(new ClassicGaze.View(1, 2, 0, 0)));
         assertFalse(ClassicPosition.movable(new ClassicGaze.View(1, 1, 9, 0)));
         assertFalse(ClassicPosition.movable(null));
+    }
+
+    @Test public void foregroundClampsTheFirstPairMoveWithoutChangingHomeSeeding() {
+        ClassicGaze.View previous = new ClassicGaze.View(.6f, .6f, 0, 3.2f);
+        ClassicPosition home = new ClassicPosition(previous, 100, 240, false);
+        assertSame(previous, home.move(40, 35, 60, 35));
+
+        ClassicPosition foreground = new ClassicPosition(previous, 100, 240, true);
+        ClassicGaze.View current = foreground.move(40, 35, 60, 35);
+        assertEquals(.6f, current.scaleX, EPS);
+        assertEquals(0f, current.offsetX, EPS);
+        assertEquals(2.4f, current.offsetY, EPS);
+        assertSame(current, foreground.move(40, 35, 60, 35));
     }
 
     @Test public void replaceOriginalViewNotModelOrProjectionAndHitAtNewPosition() {

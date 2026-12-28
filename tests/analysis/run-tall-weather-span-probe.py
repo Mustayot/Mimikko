@@ -122,6 +122,7 @@ def main():
         assert "if (actions.isEmpty()) return false;" in method(delegate,
                     "public boolean performAction(")
         controls = controls.replace("$ACCESS_RESIZE", "\n".join(method(delegate, signature) for signature in (
+            "private CellLayout ownedWidgetResizeLayout(",
             "private ArrayList<Integer> getSupportedResizeActions(",
             "@Thunk void performResizeAction(",
         )).replace("@Thunk ", ""))

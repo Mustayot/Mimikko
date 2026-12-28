@@ -277,6 +277,33 @@ completion, covered result, focused timeout, explicit retry and held-frame
 commit. Actual original outfits, installed focus/accessibility and paired
 official 2.7.6 are **NOT_RUN**.
 
+### Return to the original profile when a handed-off outfit cannot apply
+
+**PROVISIONAL #11/#33, M128 → M122 → M127.** The donor
+[My Assistant presenter starts the outfit Activity](../../reference/source/com/mimikko/servant/function/myservant/b.java).
+Its [outfit presenter](../../reference/source/com/mimikko/servant/function/appearance/b.java)
+finishes that child after Save, even when the local apply check returns false.
+The parent profile remains underneath and reads the current choice on resume.
+
+The maintained M128 hands a changed Save back to its role viewport to verify
+the staged outfit before publishing it. A failed held-frame deadline or
+durable write after that handoff used to strand the user on the Assistant
+stage. Now it returns the same My Assistant visit once, only after the
+previous committed role proves a fresh frame. The reopened profile reads
+the unchanged outfit and its own prior reading position; the rejected trial
+is not retained and no dress-up cue or extra write is issued. Back before
+handoff and retry within the preparing chooser still act there. A covered,
+retired, replaced or subsequently invalidated source cannot reopen an old
+profile or lend its reset action. The successful outfit display and cue
+handoff are unchanged; no claim is made about its final navigation timing.
+
+The [foreground owner](../../tests/ci/test_classic_foreground_page.py) and
+[My Assistant route](../../tests/ci/test_my_assistant_entry.py) host probes
+cover rejected commit, timeout, prior-frame proof, one profile return,
+clamped viewport, exact reset, old callbacks and replacement. Original
+outfits, installed Android dialog/renderer behavior and paired official
+2.7.6 are **NOT_RUN**.
+
 The same M122 presenter makes Color read-only when there is only one
 color. On this M128 route it keeps the exact committed color label but
 opens no sheet until the current outfit and voice package have multiple

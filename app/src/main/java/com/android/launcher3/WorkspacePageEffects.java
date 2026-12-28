@@ -95,7 +95,8 @@ final class WorkspacePageEffects {
 
     private boolean pageAllowed(Workspace workspace, View view) {
         return view instanceof CellLayout
-                && WorkspaceMotion.pageAllowed(workspace.getIdForScreen((CellLayout) view), companion);
+                && WorkspaceMotion.pageAllowed(workspace.getIdForScreen((CellLayout) view),
+                        workspace.mLauncher.companionScreenId(), companion);
     }
 
     private static boolean intersects(Workspace workspace, View view) {

@@ -1,7 +1,5 @@
 package com.android.launcher3;
 
-import org.mimikko.launcher.companion.HomePages;
-
 /** L3 M165 page trajectories and ordinary-snap timing; no Android view state. */
 final class WorkspaceMotion {
     // The original SparseArray enumerates the visible labels by key, not XML array position.
@@ -52,8 +50,9 @@ final class WorkspaceMotion {
         return normal && !switching && !dragging && !workspaceLoading && pagesMoving;
     }
 
-    static boolean pageAllowed(long screen, boolean companion) {
-        return screen > HomePages.COMPANION || (screen == HomePages.COMPANION && companion);
+    static boolean pageAllowed(long screen, long companionScreen, boolean companionEffect) {
+        // A bound typed layout can move the companion off the structural Home page.
+        return screen >= 0 && (screen != companionScreen || companionEffect);
     }
 
     static boolean intersects(int scroll, int viewportOffset, int viewportWidth,

@@ -1,0 +1,196 @@
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.TreeMap;
+
+final class NativeItemRemoveProbe {
+    static class ItemInfo { long container = -100; }
+    static final class ShortcutInfo extends ItemInfo {}
+    static final class LauncherAppWidgetInfo extends ItemInfo {}
+    static final class FolderInfo extends ItemInfo {
+        final List<ShortcutInfo> children = new ArrayList<>();
+        void remove(ShortcutInfo child, boolean notify) { children.remove(child); }
+    }
+    static class View { Object getTag() { return null; } }
+    static final class FolderIcon extends View {
+        final FolderInfo info;
+        int removed;
+        FolderIcon(FolderInfo info) { this.info = info; }
+        @Override Object getTag() { return info; }
+        void removeListeners() { removed++; }
+    }
+    static final class ModelWriter {
+        final List<ItemInfo> removed = new ArrayList<>();
+        void deleteItemFromDatabase(ItemInfo item) { removed.add(item); }
+        void deleteFolderAndContentsFromDatabase(FolderInfo item) { removed.add(item); }
+    }
+    static final class HostedWidgets {
+        int reconciled;
+        void reconcile() { reconciled++; }
+    }
+    static final class R { static final class string { static final int item_removed = 1; } }
+    static final class DragLayer {
+        int announcements;
+        void announceForAccessibility(String message) { if ("removed".equals(message)) announcements++; }
+    }
+    static final class Launcher {
+        final Workspace mWorkspace = new Workspace(this);
+        final ModelWriter writer = new ModelWriter();
+        final HostedWidgets mHostedWidgets = new HostedWidgets();
+        final DragLayer layer = new DragLayer();
+        final List<Long> pruned = new ArrayList<>();
+        Workspace getWorkspace() { return mWorkspace; }
+        ModelWriter getModelWriter() { return writer; }
+        DragLayer getDragLayer() { return layer; }
+        String getString(int value) { return value == R.string.item_removed ? "removed" : ""; }
+        boolean isWorkspaceLoading() { return false; }
+        Delegate getAccessibilityDelegate() { return new Delegate(this); }
+$LAUNCHER
+    }
+    static final class Delegate {
+        static final int REMOVE = 1;
+        final Launcher mLauncher;
+        Delegate(Launcher launcher) { mLauncher = launcher; }
+        boolean isInAccessibleDrag() { return false; }
+        boolean performAction(View host, ItemInfo item, int action) {
+$ACTION
+            return false;
+        }
+    }
+    static final class LauncherModel {
+        static void pruneWorkspaceScreens(Launcher launcher, List<Long> screens) {
+            launcher.pruned.addAll(screens);
+        }
+    }
+    static final class WorkspacePageRemoval {
+        static boolean ownsPendingScreen(long id) { return false; }
+    }
+    static final class SparsePages extends TreeMap<Long, CellLayout> {
+        long keyAt(int index) { return new ArrayList<>(keySet()).get(index); }
+        CellLayout valueAt(int index) { return get(keyAt(index)); }
+    }
+    static final class CellLayout {
+        static final int WORKSPACE_ACCESSIBILITY_DRAG = 1;
+        final List<View> views = new ArrayList<>();
+        CellLayout getShortcutsAndWidgets() { return this; }
+        int getChildCount() { return views.size(); }
+        void enableAccessibleDrag(boolean enabled, int type) { throw new AssertionError("not accessibility drag"); }
+    }
+    static final class Workspace {
+        static final long EXTRA_EMPTY_SCREEN_ID = -201, OVERVIEW_ADD_SCREEN_ID = -200;
+        final Launcher mLauncher;
+        final SparsePages mWorkspaceScreens = new SparsePages();
+        final List<Long> mScreenOrder = new ArrayList<>();
+        final List<CellLayout> pages = new ArrayList<>();
+        final HashMap<Long, FolderIcon> folders = new HashMap<>();
+        Runnable mRemoveEmptyScreenRunnable;
+        boolean mStripScreensOnPageStopMoving;
+        int current;
+        long preferred = 7L;
+        Workspace(Launcher launcher) { mLauncher = launcher; }
+        CellLayout add(long id) {
+            CellLayout cell = new CellLayout();
+            mWorkspaceScreens.put(id, cell);
+            mScreenOrder.add(id);
+            pages.add(cell);
+            return cell;
+        }
+        View getHomescreenIconByItemId(long id) { return folders.get(id); }
+        void removeWorkspaceItem(View view) { pages.forEach(page -> page.views.remove(view)); }
+        boolean isPageInTransition() { return false; }
+        int getNextPage() { return current; }
+        int getChildCount() { return pages.size(); }
+        int numCustomPages() { return 0; }
+        int indexOfChild(CellLayout page) { return pages.indexOf(page); }
+        void removeView(CellLayout page) { pages.remove(page); }
+        void setCurrentPage(int page) { current = page; }
+        long preferredHomeForPrune() { return preferred; }
+$PRUNE
+    }
+    static final class Folder {}
+    static final class DragObject {
+        Object dragSource;
+        ItemInfo dragInfo;
+    }
+    static final class DeleteDropTarget {
+        final Launcher mLauncher;
+        DeleteDropTarget(Launcher launcher) { mLauncher = launcher; }
+$DROP
+$REMOVE
+    }
+
+    static final class Scene {
+        final Launcher home = new Launcher();
+        final Workspace workspace = home.getWorkspace();
+        final DeleteDropTarget delete = new DeleteDropTarget(home);
+        final View icon = new View();
+        final CellLayout page;
+        Scene() {
+            workspace.add(0L);
+            workspace.add(7L);
+            page = workspace.add(8L);
+            page.views.add(icon);
+            workspace.add(9L).views.add(new View());
+            workspace.current = 2;
+        }
+        void direct(ItemInfo item) {
+            check(home.getAccessibilityDelegate().performAction(icon, item, Delegate.REMOVE),
+                    "the actual accessibility Remove branch must consume its action");
+        }
+        void dropped(Object source, ItemInfo item) {
+            DragObject drag = new DragObject();
+            drag.dragSource = source;
+            drag.dragInfo = item;
+            delete.completeDrop(drag);
+        }
+    }
+
+    static void check(boolean value, String message) { if (!value) throw new AssertionError(message); }
+    public static void main(String[] ignored) {
+        Scene ordinary = new Scene();
+        ShortcutInfo shortcut = new ShortcutInfo();
+        ordinary.direct(shortcut);
+        check(ordinary.page.views.isEmpty() && ordinary.home.writer.removed.equals(List.of(shortcut))
+                        && ordinary.home.layer.announcements == 1,
+                "direct native Remove must still delete and announce the same item once");
+        check(ordinary.workspace.mWorkspaceScreens.get(8L) == ordinary.page
+                        && ordinary.workspace.mScreenOrder.get(ordinary.workspace.current) == 8L
+                        && ordinary.home.pruned.isEmpty(),
+                "direct native Remove of the last item pruned its ordinary page");
+        ordinary.workspace.stripEmptyScreens();
+        check(!ordinary.workspace.mScreenOrder.contains(8L) && ordinary.home.pruned.equals(List.of(8L)),
+                "workspace-owned later pruning must remain available");
+
+        Scene widget = new Scene();
+        LauncherAppWidgetInfo widgetInfo = new LauncherAppWidgetInfo();
+        widget.direct(widgetInfo);
+        check(widget.home.writer.removed.equals(List.of(widgetInfo)) && widget.home.mHostedWidgets.reconciled == 1
+                        && widget.home.layer.announcements == 1 && widget.workspace.mScreenOrder.contains(8L),
+                "direct widget Remove no longer preserves its native cleanup and page");
+
+        Scene nested = new Scene();
+        FolderInfo folder = new FolderInfo();
+        nested.workspace.folders.put(50L, new FolderIcon(folder));
+        ShortcutInfo child = new ShortcutInfo();
+        child.container = 50L;
+        folder.children.add(child);
+        nested.direct(child);
+        check(folder.children.isEmpty() && nested.page.views.contains(nested.icon)
+                        && nested.home.writer.removed.equals(List.of(child)) && nested.home.pruned.isEmpty(),
+                "folder child Remove changed another view or wrote an extra screen deletion");
+
+        Scene pointer = new Scene();
+        pointer.page.views.remove(pointer.icon); // Workspace.onDropCompleted already removed the drag source view.
+        ShortcutInfo held = new ShortcutInfo();
+        pointer.dropped(pointer.workspace, held);
+        check(pointer.home.writer.removed.equals(List.of(held)) && pointer.home.pruned.equals(List.of(8L))
+                        && !pointer.workspace.mScreenOrder.contains(8L) && pointer.home.layer.announcements == 1,
+                "the accepted pointer drop must retain its existing native prune and announcement");
+        Scene source = new Scene();
+        source.dropped(new Object(), new ShortcutInfo());
+        check(source.home.writer.removed.isEmpty() && source.home.pruned.isEmpty()
+                        && source.home.layer.announcements == 0 && source.page.views.contains(source.icon),
+                "Cancel from an unbound drawer source must remain non-destructive");
+        System.out.println("Native item Remove: direct page retention, widget/folder ownership, later prune and pointer controls passed");
+    }
+}

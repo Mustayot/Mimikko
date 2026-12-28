@@ -790,6 +790,23 @@ index 69ee03e9e3..0b0f763590 100644
 +            view.setPadding(paddingLeftRight, view.getPaddingTop(), paddingLeftRight,
 +                    view.getPaddingBottom());
 +        }
+diff --git a/src/com/android/launcher3/DeleteDropTarget.java b/src/com/android/launcher3/DeleteDropTarget.java
+index 4dcb64f01d7cb0ff7216ebd9c5575a7aed93a882..674ced5c50cc23463a3151f5a22b215e5aff21e9 100644
+--- a/src/com/android/launcher3/DeleteDropTarget.java
++++ b/src/com/android/launcher3/DeleteDropTarget.java
+@@ -80 +80 @@ public class DeleteDropTarget extends ButtonDropTarget {
+-            removeWorkspaceOrFolderItem(mLauncher, item, null);
++            removeWorkspaceOrFolderItem(mLauncher, item, null, true);
+@@ -87,0 +88,6 @@ public class DeleteDropTarget extends ButtonDropTarget {
++        // Direct Remove retires the item, not the workspace page the user is viewing.
++        removeWorkspaceOrFolderItem(launcher, item, view, false);
++    }
++
++    private static void removeWorkspaceOrFolderItem(Launcher launcher, ItemInfo item, View view,
++            boolean fromDrop) {
+@@ -92 +98 @@ public class DeleteDropTarget extends ButtonDropTarget {
+-        launcher.getWorkspace().stripEmptyScreens();
++        if (fromDrop) launcher.getWorkspace().stripEmptyScreens();
 diff --git a/src/com/android/launcher3/InfoDropTarget.java b/src/com/android/launcher3/InfoDropTarget.java
 index f919dd0..e8bff59 100644
 --- a/src/com/android/launcher3/InfoDropTarget.java

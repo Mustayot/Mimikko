@@ -163,6 +163,36 @@ post-layout bind/announcement, and retired, unavailable-target and
 owner-loss cases. Android TalkBack dispatch, device persistence and
 paired official 2.7.6 remain **NOT_RUN**.
 
+### Remove an item without leaving its desktop (P3.remove-item)
+
+[Verified, L3 static] [Accessibility Remove](../../reference/source/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java#L124-L128)
+calls the [native DeleteDropTarget helper](../../archived/decoded/smali/com/android/launcher3/DeleteDropTarget.smali).
+That helper removes the supplied shortcut, folder or widget through the
+[Launcher item owner](../../reference/source/com/android/launcher3/Launcher.java#L1593-L1623)
+and announces the removal. It does not immediately prune workspace pages.
+The pinned Launcher3 helper made an additional bulk prune call on that
+same direct action. This is a source difference, not a paired official
+2.7.6 observation.
+
+[Provisional] Direct accessible Remove now deletes the same item and
+announces once without pruning the visible desktop. A settled ordinary
+page remains in place when it becomes empty. Accepted drag drops keep
+their existing workspace cleanup and announcement order. Subsequent
+workspace-owned empty-page cleanup, widget host reconciliation, folder
+policy and explicit Overview page removal are unchanged.
+
+[Verified, host] [The native item removal probe](../../tests/analysis/run-native-item-remove-probe.py)
+applies the candidate to the pinned Launcher3 source and runs its actual
+accessibility branch, item removal, and page-pruning bodies. The old path
+removed the last item and the visible non-default page; the candidate
+removes only the item and leaves that page available. Controls cover a
+hosted widget, a folder child, later native pruning, an accepted drop and
+a drawer-source Cancel. Android, TalkBack and paired 2.7.6 are **NOT_RUN**.
+Retest in an isolated profile with an ordinary non-default page and one
+eligible synthetic shortcut: use direct Remove, verify one announcement
+and the same current page, and compare pointer drop and later independent
+pruning separately.
+
 ### Closed folder preview (P3.folder)
 
 [Verified, L3 static] [FolderIcon.init](../../reference/source/com/android/launcher3/folder/FolderIcon.java#L143-L150) directly creates [the grid rule](../../archived/decoded/smali/com/android/launcher3/folder/e.smali), not the upstream clipped four-icon rule. [The preview verifier](../../reference/source/com/android/launcher3/folder/c.java) admits the first nine bound ranks of each page. The rule uses fixed physical row-major 3×3 positions independent of item count; the Smali stores the RTL flag but does not use it to reverse columns. The profile and resource join supply [a full icon-size preview](../../reference/source/com/android/launcher3/k.java#L235-L238), `i0` 5 dp inset, `hz` 1 dp item gap, and [the default rounded background](../../reference/source/com/android/launcher3/folder/f.java#L66-L70) with `hy` 13 dp corner. Index 9 is an off-preview drop landing point, not a tenth tile. The intercepted enter and exit indices both resolve to 0. Pinned Launcher3 previously used a maximum of four with a quadrant filter for larger folders.

@@ -6,9 +6,11 @@ the recovered Cubism code, the original files, or a launcher screen.
 It uses the production `ClassicSurface` / EGL10 / render loop / session.
 The substitutes are a solid-color GL10 probe model, a test bridge instead of
 Launcher3's Home UI owner, and a test-only MediaPlayer speaker with callbacks.
-The speaker verifies generated media and performer dispatch, not production
-`ClassicVoice` seeking, focus handling or player teardown. No production
-observer or runtime registration is introduced.
+That speaker verifies generated media and performer dispatch. A separate
+phase uses the production `ClassicVoice` with the same generated media,
+without changing the preceding EGL or dispatch assertions. It uses the
+existing read-only player observation; no production observer or runtime
+registration is introduced.
 
 ## Local build
 
@@ -23,7 +25,7 @@ sh experiments/classic-runtime/device-smoke/build.sh
 The script compiles, packages, zipaligns and verifies a locally signed
 `classic-synthetic-smoke.apk` in a fresh temporary directory. It never
 installs or starts a device. Use `CLASSIC_SMOKE_BUILD_TOOLS` to select another
-already installed compatible version. A 400 ms quiet Vorbis test tone is
+already installed compatible version. A 1.2 s quiet Vorbis test tone is
 generated from a mathematical sine wave, not taken from any application. The
 build records the generated tone's exact byte count and SHA-256. The standalone
 runner supplies that pin and its source-written synthetic placeholders to the
@@ -61,7 +63,8 @@ The script builds its own APK, refuses any package lookup result or ambiguity,
 requests a no-replacement install, and runs instrumentation **only** after that
 fresh install explicitly succeeds. It never replaces, retries without the
 guard, uninstalls or resets anything. Discard the dedicated device snapshot
-after saving results. The script requires `CLASSIC_TEXTURE_EGL_MEDIA=PASS` and
+after saving results. The script requires
+`CLASSIC_TEXTURE_EGL_MEDIA=PASS`, `CLASSIC_PRODUCTION_VOICE=PASS`, and
 successful instrumentation completion, not just the ADB exit code. It asserts:
 
 1. The foreground session is resumed and its GL thread has drawn, but a
@@ -82,7 +85,13 @@ successful instrumentation completion, not just the ADB exit code. It asserts:
    model release callback; it does not independently inspect EGL context or
    window destruction after the callback.
 
-**Evidence boundary:** the fixture compiled against the Android 35 jar and its
+4. The separate production phase must observe the real MediaPlayer playing
+   an already-aged touch order near its elapsed position and then see the
+   line retire. It exercises the Android codec, audio service and focus
+   path. It does not measure acoustic output or prove which terminal platform
+   callback retired the line.
+
+**Earlier evidence:** the fixture compiled against the Android 35 jar and its
 APK was built and signature-verified with SDK 35.0.0 tools before the verified-input migration. The packaged
 0.400 s, mono 44.1 kHz Vorbis tone decoded on the host. Four host tests, using
 only a temporary fake ADB executable, cover refusal before device operations,
@@ -100,4 +109,10 @@ an original voice match or 2.7.6 parity.
 The verified-input migration passed host generation, exact byte-count/digest
 pinning, no-overwrite control, FFmpeg decode, and a host Java signature compile
 of the new pack/speaker code with the production byte and metadata classes. The official
-API 35 source compile, APK build and Android run were **NOT_RUN** for this change.
+API 35 source compile, APK build and Android run were **NOT_RUN** for that earlier change.
+
+The production voice phase compiled against official API 35. SDK 35.0.0
+built and signature-verified the isolated APK; the packaged 1.2 s mono
+44.1 kHz Vorbis tone decoded on the host. The runner tests now also reject
+a missing or contradictory production result. Device execution and an
+official 2.7.6 comparison are **NOT_RUN**.

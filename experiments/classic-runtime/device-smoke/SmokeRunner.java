@@ -13,6 +13,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 
 import java.io.IOException;
@@ -64,7 +65,7 @@ public final class SmokeRunner extends Instrumentation {
         try {
             exercise();
             status = Activity.RESULT_OK;
-            report.putString("stream", "\nCLASSIC_TEXTURE_EGL_MEDIA=PASS\n");
+            report.putString("stream", "\nCLASSIC_TEXTURE_EGL_MEDIA=PASS\nCLASSIC_PRODUCTION_VOICE=PASS\n");
         } catch (Exception | AssertionError error) {
             report.putString("stream", "\nCLASSIC_TEXTURE_EGL_MEDIA=FAIL: "
                     + error.getClass().getSimpleName() + ": " + error.getMessage() + "\n");
@@ -159,12 +160,76 @@ public final class SmokeRunner extends Instrumentation {
         ui(() -> tap());
         awaitUi("muted tap still renders its body/lip order", () -> pixel(Color.BLUE));
         // Keep the muted window live longer than the generated clip to catch a delayed start.
-        SystemClock.sleep(600);
+        SystemClock.sleep(1400);
         ui(() -> session.release());
         await("all synthetic model release callbacks", () -> modelsReleased.get() == opened.get());
         check(opened.get() >= 4 && speechAttempts.get() == 1
                         && starts.get() == 1 && completions.get() == 1,
                 "Unexpected context or voice count");
+        exerciseProductionVoice(pack);
+    }
+
+    private void exerciseProductionVoice(ClassicPack pack) {
+        // Test the production media owner separately. Renderer/performer dispatch
+        // above still uses its existing counted speaker and assertions.
+        AtomicReference<ClassicVoice> speaker = new AtomicReference<>();
+        AtomicReference<ClassicPerformer.Speech> utterance = new AtomicReference<>();
+        AtomicBoolean live = new AtomicBoolean(true);
+        AtomicReference<Integer> playing = new AtomicReference<>();
+        ViewTreeObserver.OnWindowFocusChangeListener focus = focused -> {
+            if (focused) return;
+            // A covered probe cannot reacquire its old synthetic order.
+            live.set(false);
+            ClassicVoice voice = speaker.get();
+            if (voice != null) voice.stop();
+        };
+        AtomicReference<ViewTreeObserver> focusOwner = new AtomicReference<>();
+        try {
+            ui(() -> {
+                check(activity.hasWindowFocus(), "Production speech probe is not foreground");
+                AudioManager audio = activity.getSystemService(AudioManager.class);
+                check(audio != null, "Android audio service unavailable");
+                SharedPreferences testOnly = activity.getSharedPreferences(
+                        "classic-voice-production-probe", android.content.Context.MODE_PRIVATE);
+                ClassicVoice voice = new ClassicVoice(pack, audio, testOnly);
+                speaker.set(voice);
+                ViewTreeObserver observer = activity.getWindow().getDecorView().getViewTreeObserver();
+                focusOwner.set(observer);
+                observer.addOnWindowFocusChangeListener(focus);
+                check(voice.canSpeak(ClassicPerformer.VoiceSource.TOUCH),
+                        "Android did not allow the production speech probe to start");
+                // Submit an order already 180 ms old so the actual MediaPlayer
+                // must seek against the monotonic order instead of playing from zero.
+                ClassicPerformer.Speech line = new ClassicPerformer.Speech(SyntheticPack.VOICE,
+                        SystemClock.elapsedRealtime() - 180, 1200, ClassicPerformer.VoiceSource.TOUCH);
+                utterance.set(line);
+                voice.play(line, live::get);
+            });
+            await("active Android production player on the aged order", () -> {
+                if (playing.get() != null) return true;
+                speaker.get().observeTouchPosition((request, position) -> {
+                    long elapsed = SystemClock.elapsedRealtime() - utterance.get().start;
+                    // Device readback can add jitter beyond ClassicVoice's start gate.
+                    // This is a smoke bound, not a measured original sync tolerance.
+                    if (position >= 120 && Math.abs(elapsed - position) <= 110) {
+                        playing.compareAndSet(null, position);
+                    }
+                });
+                return false;
+            });
+            await("terminal production voice lease", () -> utterance.get().retired());
+            ui(() -> check(live.get() && activity.hasWindowFocus(), "Production speech probe lost foreground"));
+        } finally {
+            live.set(false);
+            ClassicVoice voice = speaker.get();
+            ui(() -> {
+                ViewTreeObserver previous = focusOwner.get();
+                ViewTreeObserver observer = previous != null && previous.isAlive() ? previous
+                        : activity.getWindow().getDecorView().getViewTreeObserver();
+                if (observer.isAlive()) observer.removeOnWindowFocusChangeListener(focus);
+                if (voice != null) voice.release();
+            });
+        }
     }
 
     private void attach(ClassicPack pack) {

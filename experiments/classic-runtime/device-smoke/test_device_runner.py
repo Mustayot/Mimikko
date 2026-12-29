@@ -50,7 +50,9 @@ case "$1:$2:$3" in
         case "$FAKE_ADB_BEHAVIOR" in
             bad-result) printf 'INSTRUMENTATION_CODE: -1\n' ;;
             contradictory) printf 'CLASSIC_TEXTURE_EGL_MEDIA=PASS\nCLASSIC_TEXTURE_EGL_MEDIA=FAIL\nINSTRUMENTATION_CODE: -1\n' ;;
-            *) printf 'INSTRUMENTATION_RESULT: stream=\nCLASSIC_TEXTURE_EGL_MEDIA=PASS\nINSTRUMENTATION_CODE: -1\n' ;;
+            missing-production) printf 'CLASSIC_TEXTURE_EGL_MEDIA=PASS\nINSTRUMENTATION_CODE: -1\n' ;;
+            contradictory-production) printf 'CLASSIC_TEXTURE_EGL_MEDIA=PASS\nCLASSIC_PRODUCTION_VOICE=PASS\nCLASSIC_PRODUCTION_VOICE=FAIL\nINSTRUMENTATION_CODE: -1\n' ;;
+            *) printf 'INSTRUMENTATION_RESULT: stream=\nCLASSIC_TEXTURE_EGL_MEDIA=PASS\nCLASSIC_PRODUCTION_VOICE=PASS\nINSTRUMENTATION_CODE: -1\n' ;;
         esac ;;
     *) exit 98 ;;
 esac
@@ -89,7 +91,8 @@ esac
                 self.assertEqual([("cmd", "package", "list"), ("cmd", "package", "install")], calls)
 
     def test_instrumentation_needs_consistent_positive_evidence(self):
-        for behavior, should_pass in [("ok", True), ("bad-result", False), ("contradictory", False)]:
+        for behavior, should_pass in [("ok", True), ("bad-result", False), ("contradictory", False),
+                                      ("missing-production", False), ("contradictory-production", False)]:
             with self.subTest(behavior=behavior):
                 status, calls = self.invoke(behavior)
                 self.assertEqual(should_pass, status == 0)

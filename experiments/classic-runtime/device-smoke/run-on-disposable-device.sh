@@ -51,7 +51,8 @@ result=$("$adb" -s "$serial" shell -T am instrument --user 0 -w -r \
 }
 printf '%s\n' "$result"
 printf '%s\n' "$result" | grep -qx 'CLASSIC_TEXTURE_EGL_MEDIA=PASS'
+printf '%s\n' "$result" | grep -qx 'CLASSIC_PRODUCTION_VOICE=PASS'
 printf '%s\n' "$result" | grep -qx 'INSTRUMENTATION_CODE: -1'
-if printf '%s\n' "$result" | grep -qE 'CLASSIC_TEXTURE_EGL_MEDIA=FAIL|INSTRUMENTATION_FAILED'; then
+if printf '%s\n' "$result" | grep -qE 'CLASSIC_TEXTURE_EGL_MEDIA=FAIL|CLASSIC_PRODUCTION_VOICE=FAIL|INSTRUMENTATION_FAILED'; then
     exit 1
 fi

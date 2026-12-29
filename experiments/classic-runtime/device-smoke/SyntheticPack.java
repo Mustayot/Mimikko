@@ -19,7 +19,7 @@ final class SyntheticPack {
     static final String IDLE = "motions/idle.mimikko.mtn";
     static final String BODY = "motions/probe.mimikko.mtn";
     static final String LIP = "lipsync/probe.mimikko.mtn";
-    private static final String VOICE = "sounds/probe.mimikko.ogg";
+    static final String VOICE = "sounds/probe.mimikko.ogg";
     private static final String RELEASE = "synthetic-smoke";
 
     private SyntheticPack() {}

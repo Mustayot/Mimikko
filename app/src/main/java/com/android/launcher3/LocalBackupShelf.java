@@ -189,6 +189,12 @@ final class LocalBackupShelf {
 
         long modifiedMillis() { return time.toMillis(); }
 
+        // UI continuity only. Opening or deleting still requires the fresh revision.
+        boolean sameListedFile(Entry other) {
+            return directory.equals(other.directory) && name.equals(other.name) && key != null
+                    && key.equals(other.key) && size == other.size && time.equals(other.time);
+        }
+
         private Entry(Path directory, String name, BasicFileAttributes attrs, long revision, int sections) {
             this.declaredSections = sections;
             this.directory = directory;

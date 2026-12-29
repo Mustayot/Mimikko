@@ -67,3 +67,8 @@ class BirthdayHandoffTest(unittest.TestCase):
 
     def test_covered_dirty_discard_waits_for_same_live_focused_prompt(self):
         self.run_replay("dirty-confirmation-discard")
+
+    def test_native_occupation_birthday_and_gender_keep_the_live_picker(self):
+        for picker in ("career", "day", "gender"):
+            with self.subTest(picker=picker):
+                self.run_replay("profile-choice-" + picker)

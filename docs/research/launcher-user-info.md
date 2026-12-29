@@ -131,6 +131,24 @@ Store optional Region as the city name and explicitly selected Gender as 1/2 in 
 
 Host fixtures use the real editor handlers, model, Region adapter and offline city model with disposable view and storage doubles. Android UI, real disk, official 2.7.6 interaction and device accessibility remain **NOT_RUN**.
 
+### Confirm a field only in its current picker
+
+**PROVISIONAL M188 (#15/#33).** The original [Occupation and Birthday paths](../../reference/source/com/mimikko/user/function/userinfo/UserInfoActivity.java#L419-L499)
+stage selections until OK, and the [separate parent Save](../../reference/source/com/mimikko/user/function/userinfo/UserInfoActivity.java#L502-L517)
+publishes the form. Gender follows the same field-then-form order. The
+maintained native dialogs now keep a covered or retired button from
+confirming or dismissing a choice. The same live picker resumes when
+focus returns. Cancel remains write-free, including when a newer
+committed profile has invalidated the current edit. Existing Region,
+dirty Back, first-run, storage and media handling are unchanged.
+
+The [actual callback host probe](../../tests/ci/test_birthday_handoff.py)
+reproduces the previous covered Occupation/Birthday change and Gender
+auto-dismiss. It also checks detached or unfocused buttons, picker
+replacement, an invalidated profile, a confirmed leap date, Cancel
+and a single explicit parent Save. Installed Android native dispatch,
+IME focus and paired 2.7.6 behavior are **NOT_RUN**.
+
 ## Personal introduction from Mine and settings
 
 **PROVISIONAL M213/M150 → M188.** In the [original form](../../archived/decoded/res/layout/c0.xml)

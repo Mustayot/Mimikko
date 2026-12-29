@@ -43,11 +43,14 @@ class ClassicForegroundInputTest(unittest.TestCase):
         probe = (ROOT / "tests/analysis/ClassicForegroundInputProbe.java.in").read_text(encoding="utf-8")
         probe = probe.replace("// SURFACE_METHODS", "\n".join(method(surface, start) for start in (
             "public void bind(", "public boolean onTouchEvent(", "private boolean sampleTouch(",
-            "private void cancelGesture(", "private boolean dispatch(", "void bindRehearsalInput(", "private boolean rehearsalCanTrack(",
+            "private void cancelGesture(", "private void clearLook(", "private boolean sampleResizedLook(",
+            "private boolean dispatch(", "void bindRehearsalInput(", "private boolean rehearsalCanTrack(",
             "private boolean canSampleInput(", "private boolean acceptsInputReaction(", "private void offerDirectTap(", "private boolean confirmTap(",
             "public boolean permitsWorkspacePlacement(", "public boolean beginWorkspacePlacement(",
             "public void observeWorkspaceTouch(",
             "public void setWorkspaceTouchObserved(")).replace("LookPoint", "ClassicPositionInput.LookPoint"))
+        probe = probe.replace("// RESIZED_LOOK", method(surface, "private static final class ResizedLook")
+                              .replace("private static", "static", 1).replace("LookPoint", "ClassicPositionInput.LookPoint"))
         probe = probe.replace("// ACCESSIBILITY_METHODS", "\n".join(method(surface, start)
                               for start in ("public void onInitializeAccessibilityNodeInfo(",
                                             "public boolean performAccessibilityAction(",
@@ -74,4 +77,5 @@ class ClassicForegroundInputTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("foreground/Home gesture controls passed", result.stdout)
             self.assertIn("M128 locked placement follow-through passed", result.stdout)
+            self.assertIn("M128 carried gaze has no action authority", result.stdout)
             self.assertIn("M128 original pair survives extra contacts", result.stdout)

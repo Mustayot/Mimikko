@@ -176,6 +176,7 @@ class ClassicForegroundInputProbe {
                 "retired window confirmed trial");
         placementFollowThrough();
         lockedPlacementFollowThrough();
+        resizedLookObservesButCannotReact();
         extraContactsKeepOriginalPair();
         managedHomePlacement();
         shortHomePlacement();
@@ -425,6 +426,61 @@ class ClassicForegroundInputProbe {
                     "a retired pair survived " + interruption);
         }
         System.out.println("M128 original pair survives extra contacts");
+    }
+
+    private static void resizedLookObservesButCannotReact() {
+        Surface page = open(true, true);
+        page.target.frame = faceAt(220);
+        page.position = new Position();
+        page.seedResizeLook();
+        check(!page.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 100, 1, 0, 0))
+                && page.trackingScene.resizedLook != null, "stale earlier UP canceled a current visual look");
+        AccessibilityNodeInfo during = new AccessibilityNodeInfo();
+        page.onInitializeAccessibilityNodeInfo(during);
+        check(during.action == 0, "carried touch competed with a face accessibility action");
+        Surface.Graphics.LOOP.admitted = false;
+        stroke(page, MotionEvent.ACTION_MOVE, 120);
+        check(page.trackingScene.resizedLook.point.x == 300,
+                "a replacement MOVE changed the target before its own frame proof");
+        Surface.Graphics.LOOP.admitted = true;
+        stroke(page, MotionEvent.ACTION_MOVE, 120);
+        check(page.trackingScene.resizedLook.point.x == 120
+                && page.trackingScene.resizedLook.width == 400
+                && page.trackingScene.resizedLook.height == 400
+                && page.playback.count == 0, "continued MOVE fired a flick or used the old basis");
+        Surface.Graphics.LOOP.admitted = false;
+        stroke(page, MotionEvent.ACTION_UP, 120);
+        Surface.Graphics.LOOP.admitted = true;
+        check(page.trackingScene.resizedLook == null && page.singleTap == null
+                && page.position.begins == 0 && page.playback.count == 0,
+                "matching lift before proof kept the look or caused a touch action");
+
+        for (int end : new int[] {MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN,
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_MOVE}) {
+            page.seedResizeLook();
+            if (end == MotionEvent.ACTION_UP) {
+                check(page.onTouchEvent(new MotionEvent(end, 120, 1, MotionEvent.FLAG_CANCELED)),
+                        "palm rejection was ignored");
+            } else if (end == MotionEvent.ACTION_MOVE) {
+                page.playback.performer.active = false;
+                stroke(page, end, 120);
+                page.playback.performer.active = true;
+            } else {
+                check(page.onTouchEvent(new MotionEvent(end, 120, end == MotionEvent.ACTION_POINTER_DOWN ? 2 : 1)),
+                        "current cancellation or pair transition was ignored");
+            }
+            check(page.trackingScene.resizedLook == null && page.position.begins == 0
+                    && page.playback.count == 0, "a retired carried look survived or acquired authority: " + end);
+        }
+        page.seedResizeLook();
+        check(page.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 220, 1, 0, 2))
+                && page.trackingScene.resizedLook == null && page.stroke != null,
+                "a genuinely new stream did not replace the carried look");
+        check(page.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 220, 1, 0, 2))
+                && page.confirmed(new MotionEvent(MotionEvent.ACTION_DOWN, 220, 1, 0, 2))
+                && page.playback.count == 1,
+                "a new native tap did not retain its own reaction authority");
+        System.out.println("M128 carried gaze has no action authority");
     }
 
     private static void lockedPlacementFollowThrough() {
@@ -690,7 +746,20 @@ class Surface extends AccessibleView {
     void removeCallbacks(Runnable run) { holdPosted = false; }
     void postDelayed(Runnable run, long delay) { holdPosted = true; }
     void trackStroke() {}
-    void clearLook() {}
+    void seedResizeLook() {
+        trackingScene = new Scene();
+        trackingScene.resizedLook = new ResizedLook(1, 4, new ClassicPositionInput.LookPoint(300, -20), 280, 310);
+    }
+    static class Graphics {
+        static final Loop LOOP = new Loop();
+        static class Loop {
+            boolean admitted = true;
+            BooleanSupplier inputWindow(ClassicPerformer.Presentation target) {
+                return admitted ? target.lease() : null;
+            }
+        }
+    }
+    // RESIZED_LOOK
     boolean performClick() { click = true; return true; }
     private ClassicGesture.Hit faceAccessibilityOffer;
     // SURFACE_METHODS
@@ -732,6 +801,7 @@ class ClassicHomePlayback {
     String lastAction;
     ClassicFrame swapBeforeHit;
     boolean usesL3Activities() { return home != null; }
+    boolean ownsResize(ClassicPerformer.Presentation page) { return performer.active; }
     boolean hit(ClassicGesture.Hit hit) {
         if (swapBeforeHit != null) {
             hit.presentation.frame = swapBeforeHit;
@@ -834,7 +904,7 @@ class Position {
         return available && actual.begin(event, pointer, w, h, lease, prev, keepLockedTracking);
     }
 }
-class Scene { ClassicPositionInput.LookPoint point; }
+class Scene { ClassicPositionInput.LookPoint point; Surface.ResizedLook resizedLook; }
 class ClassicAppearance {
     static String homePositionPrefix(String role) { return "home:" + role + ":"; }
     static String checkedId(String role) { return role; }

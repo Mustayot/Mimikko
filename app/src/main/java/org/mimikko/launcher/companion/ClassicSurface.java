@@ -304,12 +304,14 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     private void open() { open(false); }
 
-    private void open(boolean replacement) { open(replacement, null, null); }
+    private void open(boolean replacement) { open(replacement, null, null, null); }
 
-    private void open(boolean replacement, ClassicShake.Roll resizedRoll, ClassicPose.Drawn resizedPose) {
+    private void open(boolean replacement, ClassicShake.Roll resizedRoll, ClassicPose.Drawn resizedPose,
+            ResizedLook resizedLook) {
         if (released || texture == null || target == null || width < 1 || height < 1) return;
         if (position != null) position.start();
         Scene scene = new Scene(texture, width, height, resizedRoll, resizedPose);
+        scene.resizedLook = resizedLook;
         ClassicPerformer.Presentation expected = target;
         trackingScene = scene;
         Graphics.LOOP.start(expected, scene, motion.restore(SystemClock::elapsedRealtime),
@@ -427,17 +429,21 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         ClassicHomePlayback owner = playback;
         ClassicShake.Roll shown = null;
         ClassicPose.Drawn pose = null;
+        ResizedLook look = null;
         if (previous != null && previous.surface == surface && !holdPresentation
                 && owner != null && owner.ownsResize(expected)) {
             // Anchor a lineage only in independently admitted paint. A second
             // native size callback can keep that paint while the replacement
             // is queued or its unmasked swap has not reached the UI yet.
             boolean admitted = owner.canTrackPose() && Graphics.LOOP.inputWindow(expected) != null;
+            ResizedLook held = owner.isForegroundPage() && w > 0 && h > 0
+                    ? previous.lookForResize(admitted) : null;
             stopInputs();
             if (Graphics.LOOP.stopForResize(expected, previous)
                     && owner == playback && owner.ownsResize(expected)) {
                 if (admitted || previous.resizedRoll != null) shown = previous.rollForResize();
                 if (admitted || previous.resizedPose != null) pose = previous.poseForResize();
+                look = held;
             }
         } else {
             stop();
@@ -445,7 +451,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         if (texture != surface || target != expected || trackingScene != null) return;
         width = w;
         height = h;
-        open(false, shown, pose);
+        open(false, shown, pose, look);
     }
 
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
@@ -481,7 +487,11 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         }
     }
 
-    private void clearLook() { if (trackingScene != null) trackingScene.point = null; }
+    private void clearLook() {
+        if (trackingScene == null) return;
+        trackingScene.point = null;
+        trackingScene.resizedLook = null;
+    }
 
     private void trackStroke() {
         if (trackingScene == null) return;
@@ -570,6 +580,12 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         boolean activeStroke = stroke != null && downTime == strokeDownTime;
         boolean pendingTap = singleTap != null && downTime == tapDownTime;
         boolean newStroke = action == MotionEvent.ACTION_DOWN && event.getPointerCount() == 1;
+        Scene scene = trackingScene;
+        ResizedLook resized = scene == null ? null : scene.resizedLook;
+        if (resized != null) {
+            if (newStroke && downTime > resized.downTime) scene.resizedLook = null;
+            else return sampleResizedLook(scene, resized, event);
+        }
         // Do not translate an old producer's terminal event into a hard revoke of the current
         // stroke or a newer tap awaiting confirmation. Explicit owner revoke remains independent.
         boolean placing = position != null && position.ownsStream() && downTime == strokeDownTime;
@@ -680,6 +696,25 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         return true;
     }
 
+    private boolean sampleResizedLook(Scene scene, ResizedLook look, MotionEvent event) {
+        if (event.getDownTime() != look.downTime || event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            return false;
+        }
+        if (playback == null || !playback.ownsResize(target) || holdPresentation
+                || event.getActionMasked() != MotionEvent.ACTION_MOVE || event.getPointerCount() != 1
+                || event.getPointerId(0) != look.pointer || event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER
+                || (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0
+                || !Float.isFinite(event.getX()) || !Float.isFinite(event.getY())) {
+            // Releases/cancels do not require a fresh frame. No hit, detector,
+            // placement or edit command can be generated by a carried look.
+            scene.resizedLook = null;
+        } else if (Graphics.LOOP.inputWindow(target) != null && canSampleInput()) {
+            scene.resizedLook = new ResizedLook(look.downTime, look.pointer,
+                    new LookPoint(event.getX(), -event.getY()), width, height);
+        }
+        return true;
+    }
+
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
         faceAccessibilityOffer = currentForegroundFace();
@@ -701,7 +736,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private ClassicGesture.Hit currentForegroundFace() {
         if (released || playback == null || !playback.isForegroundPage() || target == null || holdPresentation
                 || !isAttachedToWindow() || !isShown() || !hasWindowFocus() || !acceptsInputReaction()
-                || stroke != null || singleTap != null || (position != null && position.ownsStream())) return null;
+                || stroke != null || singleTap != null || (position != null && position.ownsStream())
+                || (trackingScene != null && trackingScene.resizedLook != null)) return null;
         ClassicPerformer.Presentation owner = target;
         BooleanSupplier window = owner.lease();
         ClassicFrame frame = owner.currentHitFrame();
@@ -743,6 +779,23 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         }
     }
 
+    // Existing M128 touch's draw coordinates only. Before the next accepted
+    // MOVE, use its old viewport basis, as L3 already set the normalized target.
+    private static final class ResizedLook {
+        final long downTime;
+        final int pointer;
+        final LookPoint point;
+        final int width, height;
+
+        ResizedLook(long downTime, int pointer, LookPoint point, int width, int height) {
+            this.downTime = downTime;
+            this.pointer = pointer;
+            this.point = point;
+            this.width = width;
+            this.height = height;
+        }
+    }
+
     private final class Scene implements ClassicRenderLoop.Scene {
         private final SurfaceTexture surface;
         private final int w, h;
@@ -773,6 +826,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         volatile ClassicShake.Tilt tilt;
         private volatile boolean tiltChecked;
         volatile LookPoint point; // Latest sample, no queued MOVE work surviving this window.
+        volatile ResizedLook resizedLook; // UI publishes; GL reads immutable coordinates only.
 
         Scene(SurfaceTexture surface, int w, int h, ClassicShake.Roll resizedRoll,
                 ClassicPose.Drawn resizedPose) {
@@ -806,8 +860,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
                 model.position(current.view);
                 if (current.point != null) sample = current.point;
             }
-            if (sample == null) model.look(false, 0, 0, w, h);
-            else model.look(true, sample.x, sample.y, w, h);
+            ResizedLook carried = resizedLook;
+            if (sample != null) model.look(true, sample.x, sample.y, w, h);
+            else if (carried != null) model.look(true, carried.point.x, carried.point.y, carried.width, carried.height);
+            else model.look(false, 0, 0, w, h);
             model.tilt(roll(SystemClock.elapsedRealtime()));
             // Read the one current whole action at consumption, not when an older
             // Handler command was due. Mouth and speech use that same decision.
@@ -837,6 +893,14 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             }
             window.swap();
             return result;
+        }
+
+        private ResizedLook lookForResize(boolean admitted) {
+            LookPoint current = point;
+            if (admitted && current != null && stroke != null && stroke.canTrackPose(target)) {
+                return new ResizedLook(strokeDownTime, pointer, current, w, h);
+            }
+            return resizedLook;
         }
 
         private ClassicShake.Roll rollForResize() {

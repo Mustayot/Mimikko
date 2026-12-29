@@ -136,6 +136,13 @@ or persistent utterance store. The original presenter also supported system
 time notices; this retains the visible palette clock without registering
 that receiver.
 
+The reveal cancels and unlinks the outgoing animator on replacement,
+clear and detach. An already queued update cannot act on a new line or
+widget, and the animator never retains the input text object. The
+[synthetic reveal control](../../tests/ci/test_classic_board_reveal.py)
+executes the exact view adapter against Android-signature peers to check
+each retirement edge and the unchanged current fade.
+
 The staged fixture runs the actual native animation callback before and
 after the patch. On the parent every nominated local Board used the stock
 system-stage prune hold. The candidate admits the current local target

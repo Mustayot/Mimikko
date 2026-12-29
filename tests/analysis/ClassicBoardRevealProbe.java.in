@@ -1,0 +1,156 @@
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
+
+public final class ClassicBoardRevealProbe {
+    public static void main(String[] args) throws Exception {
+        switch (args[0]) {
+            case "clear": clear(false); break;
+            case "detach": clear(true); break;
+            case "late": late(); break;
+            case "reveal": reveal(); break;
+            default: throw new AssertionError("unknown check");
+        }
+        System.out.println("Board reveal " + args[0] + " PASS");
+    }
+
+    private static ValueAnimator active(ClassicBoardRevealText board) throws Exception {
+        Field field = ClassicBoardRevealText.class.getDeclaredField("fade");
+        field.setAccessible(true);
+        return (ValueAnimator) field.get(board);
+    }
+
+    private static void clear(boolean detach) throws Exception {
+        ClassicBoardRevealText board = new ClassicBoardRevealText(new Context(), null);
+        Drawable icon = new Drawable();
+        board.show(new SyntheticLine(), icon);
+        ValueAnimator old = active(board);
+        ValueAnimator.AnimatorUpdateListener queued = old.update.get(0);
+        old.dispatch(1f);
+        if (detach) board.onDetachedFromWindow();
+        else board.show("", null);
+        check(board.getText().length() == 0 && old.canceled, "retired text remains visible");
+        check(active(board) == null, "widget still holds its retired animator");
+        check(old.update.isEmpty(), "retired animator still holds update closures");
+        int invalidations = board.invalidations;
+        int alpha = icon.alpha;
+        old.value = 100f;
+        queued.onAnimationUpdate(old);
+        check(icon.alpha == alpha && board.invalidations == invalidations,
+                "queued retired callback mutated the cleared or detached widget");
+    }
+
+    private static void late() throws Exception {
+        ClassicBoardRevealText board = new ClassicBoardRevealText(new Context(), null);
+        Drawable icon = new Drawable();
+        board.show(new SyntheticLine(), icon);
+        ValueAnimator first = active(board);
+        ValueAnimator.AnimatorUpdateListener queued = first.update.get(0);
+        board.show("next", icon); // Reused drawable exposes a late previous callback.
+        ValueAnimator second = active(board);
+        int invalidations = board.invalidations;
+        first.value = 100f;
+        queued.onAnimationUpdate(first);
+        check(icon.alpha == 0 && board.invalidations == invalidations,
+                "old update mutated replacement icon or view");
+        check(first.canceled && first.update.isEmpty(), "replaced line keeps animator listener");
+        second.dispatch(100f);
+        check(icon.alpha == 255, "current animator no longer updates replacement");
+    }
+
+    private static void reveal() throws Exception {
+        ClassicBoardRevealText board = new ClassicBoardRevealText(new Context(), null);
+        Drawable icon = new Drawable();
+        SyntheticLine line = new SyntheticLine();
+        board.show(line, icon);
+        ValueAnimator animator = active(board);
+        check(animator.duration == (line.length() + 1) * 100L + 200L,
+                "existing per-glyph reveal duration changed");
+        for (Field field : animator.update.get(0).getClass().getDeclaredFields()) {
+            field.setAccessible(true);
+            check(field.get(animator.update.get(0)) != line,
+                    "live animator captures the complete synthetic line");
+        }
+        animator.dispatch(1.5f);
+        SpannableString spans = (SpannableString) board.getText();
+        TextPaint paint = new TextPaint();
+        ((CharacterStyle) spans.styles.get(0)).updateDrawState(paint);
+        check((paint.getColor() >>> 24) == 191, "current character fade lost its fractional step");
+        check(icon.alpha == 0 && board.invalidations == 1, "current icon started prematurely");
+        animator.dispatch(100f);
+        check(icon.alpha == 255, "current icon never finishes revealing");
+    }
+
+    private static void check(boolean value, String why) {
+        if (!value) throw new AssertionError(why);
+    }
+
+    private static final class SyntheticLine implements CharSequence {
+        private final String value = "synthetic board content";
+        public int length() { return value.length(); }
+        public char charAt(int index) { return value.charAt(index); }
+        public CharSequence subSequence(int start, int end) { return value.subSequence(start, end); }
+        public String toString() { return value; }
+    }
+}
+
+class Context {}
+interface AttributeSet {}
+class LinearInterpolator {}
+class Drawable {
+    int alpha;
+    void setBounds(int a, int b, int c, int d) {}
+    void setAlpha(int value) { alpha = value; }
+}
+class TextView {
+    enum BufferType { SPANNABLE }
+    int invalidations;
+    CharSequence text = "";
+    TextView(Context context, AttributeSet attrs) {}
+    void setText(CharSequence value, BufferType type) { text = value; }
+    void setText(CharSequence value) { text = value; }
+    CharSequence getText() { return text; }
+    float getTextSize() { return 14; }
+    void invalidate() { invalidations++; }
+    protected void onDetachedFromWindow() {}
+}
+class SpannableString implements CharSequence {
+    final List<Object> styles = new ArrayList<>();
+    private final String text;
+    SpannableString(CharSequence value) { text = value.toString(); }
+    void setSpan(Object style, int start, int end, int flags) { styles.add(style); }
+    public int length() { return text.length(); }
+    public char charAt(int index) { return text.charAt(index); }
+    public CharSequence subSequence(int start, int end) { return text.subSequence(start, end); }
+}
+class ImageSpan {
+    static final int ALIGN_BOTTOM = 0;
+    ImageSpan(Drawable icon, int align) {}
+}
+abstract class CharacterStyle { public abstract void updateDrawState(TextPaint paint); }
+interface UpdateAppearance {}
+class TextPaint {
+    int color = 0xff123456;
+    int getColor() { return color; }
+    void setColor(int value) { color = value; }
+}
+class ValueAnimator {
+    interface AnimatorUpdateListener { void onAnimationUpdate(ValueAnimator animation); }
+    final List<AnimatorUpdateListener> update = new ArrayList<>();
+    boolean canceled;
+    long duration;
+    float value;
+    static ValueAnimator ofFloat(float... values) { return new ValueAnimator(); }
+    void setDuration(long millis) { duration = millis; }
+    void setInterpolator(LinearInterpolator interpolator) {}
+    void addUpdateListener(AnimatorUpdateListener listener) { update.add(listener); }
+    void removeAllUpdateListeners() { update.clear(); }
+    void removeAllListeners() {}
+    void start() {}
+    void cancel() { canceled = true; }
+    Object getAnimatedValue() { return value; }
+    void dispatch(float index) {
+        value = index;
+        new ArrayList<>(update).forEach(listener -> listener.onAnimationUpdate(this));
+    }
+}

@@ -21,15 +21,16 @@ public final class ClassicBoardRevealText extends TextView {
     }
 
     void show(CharSequence value, Drawable icon) {
-        if (fade != null) fade.cancel();
-        final int length = value.length() + (icon == null ? 0 : 1);
+        retireFade();
+        final int textLength = value.length();
+        final int length = textLength + (icon == null ? 0 : 1);
         if (length == 0) {
             setText("");
             return;
         }
         SpannableString text = new SpannableString(icon == null ? value : value + "\ufffc");
-        final Glyph[] glyphs = new Glyph[length];
-        for (int i = 0; i < value.length(); i++) {
+        final Glyph[] glyphs = new Glyph[textLength];
+        for (int i = 0; i < textLength; i++) {
             glyphs[i] = new Glyph();
             text.setSpan(glyphs[i], i, i + 1, 17);
         }
@@ -40,16 +41,29 @@ public final class ClassicBoardRevealText extends TextView {
             text.setSpan(new ImageSpan(icon, ImageSpan.ALIGN_BOTTOM), length - 1, length, 33);
         }
         setText(text, BufferType.SPANNABLE);
-        fade = ValueAnimator.ofFloat(0f, length + 1f);
-        fade.setDuration(length * 100L + 200L);
-        fade.setInterpolator(new LinearInterpolator());
-        fade.addUpdateListener(animation -> {
+        ValueAnimator next = ValueAnimator.ofFloat(0f, length + 1f);
+        next.setDuration(length * 100L + 200L);
+        next.setInterpolator(new LinearInterpolator());
+        next.addUpdateListener(animation -> {
+            if (fade != animation) return;
             float index = (Float) animation.getAnimatedValue();
-            for (int i = 0; i < value.length(); i++) glyphs[i].alpha = alpha(index, i);
+            for (int i = 0; i < textLength; i++) glyphs[i].alpha = alpha(index, i);
             if (icon != null) icon.setAlpha(alpha(index, length - 1));
             invalidate();
         });
-        fade.start();
+        fade = next;
+        next.start();
+    }
+
+    private void retireFade() {
+        ValueAnimator retired = fade;
+        // Revoke ownership first; a previously queued update must not touch a new line.
+        fade = null;
+        if (retired != null) {
+            retired.removeAllUpdateListeners();
+            retired.removeAllListeners();
+            retired.cancel();
+        }
     }
 
     private static int alpha(float index, int glyph) {
@@ -64,7 +78,7 @@ public final class ClassicBoardRevealText extends TextView {
     }
 
     @Override protected void onDetachedFromWindow() {
-        if (fade != null) fade.cancel();
+        retireFade();
         setText("");
         super.onDetachedFromWindow();
     }

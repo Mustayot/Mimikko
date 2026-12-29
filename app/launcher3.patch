@@ -3832,7 +3832,7 @@ index b6876f6..7000ddd 100644
 -        return true;
 +        return context.getSystemService(WallpaperManager.class).isSetWallpaperAllowed();
 diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher3/Workspace.java
-index 37ee6d751b..6e5112e08a 100644
+index 37ee6d751b..2a2dd77660 100644
 --- a/src/com/android/launcher3/Workspace.java
 +++ b/src/com/android/launcher3/Workspace.java
 @@ -16,0 +17 @@
@@ -4338,7 +4338,7 @@ index 37ee6d751b..6e5112e08a 100644
 +            return WorkspaceOverviewPinch.Mode.UNAVAILABLE;
 +        }
 +        AccessibilityManager manager = getContext().getSystemService(AccessibilityManager.class);
-+        if (manager == null || manager.isEnabled()) return WorkspaceOverviewPinch.Mode.UNAVAILABLE;
++        if (manager == null || manager.isTouchExplorationEnabled()) return WorkspaceOverviewPinch.Mode.UNAVAILABLE;
 +        if (mState == State.NORMAL) return WorkspaceOverviewPinch.Mode.HOME;
 +        return mState == State.OVERVIEW ? WorkspaceOverviewPinch.Mode.OVERVIEW
 +                : WorkspaceOverviewPinch.Mode.UNAVAILABLE;

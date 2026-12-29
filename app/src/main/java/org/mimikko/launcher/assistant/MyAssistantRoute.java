@@ -369,7 +369,11 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
                 if (foregroundReset != null && choice == ClassicWardrobeEntry.Row.COLOR) returnAfterApply(reset);
             }
 
-            @Override public void voiceApplied(BooleanSupplier reset) {
+            @Override public void voiceApplied(BooleanSupplier reset) { returnAfterVoice(reset); }
+
+            @Override public void voiceApplyFailed(BooleanSupplier reset) { returnAfterVoice(reset); }
+
+            private void returnAfterVoice(BooleanSupplier reset) {
                 if (foregroundReset != null && voiceRow(choice)) returnAfterApply(reset);
             }
 

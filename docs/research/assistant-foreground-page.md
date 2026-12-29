@@ -530,6 +530,34 @@ checks its visible pending control and Back implementation. No Home
 policy, role data/receipt, voice or appearance chooser is changed.
 Android original frame, playback and paired 2.7.6 are **NOT_RUN**.
 
+### Recover the same profile if an installed voice cannot apply
+
+**PROVISIONAL #11/#33, M128 → M122.** The original
+[voice picker](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L473-L511)
+and [presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java#L374-L422)
+operate on the existing profile. Processing or unavailable installed choices
+do not apply a different stored voice there. The local held-window failure
+is specific to this reconstruction; donor code does not define timing for it.
+
+If an already handed-off Language, Level or Form of Address trial refuses
+its save, reaches the selection or frame deadline, or loses its candidate renderer,
+the previous committed role must prove a fresh frame before the same M122
+profile can return. It shows the prior voice at the saved reading position
+and gets Reset from the recovered role window, not the failed trial. This
+does not write again, report success, retry the choice, or reopen a picker.
+Cancel and failures before handoff retain their existing picker paths.
+Only a transaction aborted by its actual deadline can return through that
+path; a superseded transaction cannot reopen an old profile just because
+its clock has elapsed. Covered, replaced and retired visits cannot reopen.
+
+The [foreground owner replay](../../tests/ci/test_classic_foreground_page.py)
+reproduced zero writes but also zero profile returns after refusing a voice
+save. It now checks all three voice axes, four post-handoff failure paths
+and late proof, cover, supersession and replaced binding. The [M122 route host](../../tests/ci/test_my_assistant_entry.py)
+checks the actual profile's old labels, clamped scroll, fresh Reset, Back
+and stale ownership. Installed audio, pixels and paired official 2.7.6
+remain **NOT_RUN**.
+
 ### Keep an explicit voice change in its picker while preparing
 
 **PROVISIONAL #11/#33; M128 → M122.** The [original voice picker](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java)

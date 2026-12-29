@@ -822,7 +822,12 @@ final class ClassicForegroundPageProbe {
         boolean current = true;
         int departures, colorReturns, voiceReturns, roleReturns, outfitFailures, outfitReturns;
         BooleanSupplier colorReset, voiceReset, roleReset, outfitFailureReset, outfitReset;
-        int colorFailures;
+        int colorFailures, voiceFailures;
+        BooleanSupplier voiceFailureReset;
+        @Override public void voiceApplyFailed(BooleanSupplier reset) {
+            voiceFailures++;
+            voiceFailureReset = reset;
+        }
         public void colorApplyFailed(BooleanSupplier reset) { colorFailures++; colorReset = reset; }
         int roleScroll;
         Runnable duringLeave = () -> {};
@@ -1143,6 +1148,90 @@ final class ClassicForegroundPageProbe {
                     "the voice committed but dropped the exact profile return or new reset");
         } else {
             check(parent.voiceReturns == 0, "retired voice reopened the profile after " + outcome);
+        }
+        f.done();
+    }
+
+    private static void voiceFailureReturn(ClassicWardrobeEntry.Row row, String mode) {
+        Fixture f = new Fixture();
+        f.binding.voiceRow = row;
+        f.binding.voiceLabel = "Known original voice";
+        f.open(true); f.present();
+        ClassicHomePlayback previous = ClassicHomePlayback.last;
+        previous.presented.accept(() -> true);
+        ClassicWardrobeEntry profile = f.visit.profileEntry();
+        f.page.focus = false; f.visit.focus(false);
+        Origin parent = new Origin();
+        check(profile.openAppearance(row, parent), "foreground voice picker did not open: " + row);
+        AlertDialog picker = AlertDialog.last;
+        check(picker.chooseVoice(f.binding.nextVoice), "foreground voice choice was refused");
+        parent.duringLeave = () -> {
+            profile.closeAppearance(parent);
+            f.page.focus = true; f.visit.focus(true);
+        };
+        Binding replacement = new Binding();
+        replacement.voiceRow = row;
+        replacement.voiceLabel = "Rejected voice";
+        ClassicReadiness.Snapshot old = ClassicReadiness.current;
+        ClassicReadiness.Trial staged = ClassicReadiness.pending;
+        ClassicReadiness.deliver(replacement);
+        ClassicHomePlayback trial = ClassicHomePlayback.last;
+        check(trial != previous && parent.departures == 1 && !picker.isShowing()
+                && ClassicReadiness.current == old && ClassicReadiness.writes == 0,
+                "voice failure control did not reach an exact held trial");
+        if (mode.equals("timeout")) f.mount.expire();
+        else if (mode.equals("trial-deadline") || mode.equals("superseded-trial")) {
+            staged.deadlineAbort = mode.equals("trial-deadline");
+            staged.cancel(); // Readiness clears its transaction before delivering the abort callback.
+            ClassicReadiness.Trial successor = null;
+            if (!staged.deadlineAbort) {
+                successor = new ClassicReadiness.Trial(old, ignored -> {});
+                ClassicReadiness.pending = successor;
+            }
+            staged.abort.run();
+            if (successor != null) check(ClassicReadiness.pending == successor && !successor.cancelled,
+                    "a superseded voice aborted the newer Readiness transaction");
+        } else if (mode.equals("surface-failure")) {
+            trial.surface.failure.accept(() -> true);
+            f.mount.flush();
+        } else {
+            ClassicReadiness.refuseWrite = true;
+            trial.presented.accept(() -> true);
+        }
+        f.visit.onPreDraw();
+        ClassicHomePlayback recovered = ClassicHomePlayback.last;
+        check(recovered != trial && recovered != previous && trial.surface.released == 1
+                && ClassicReadiness.current == old && ClassicReadiness.writes == 0
+                && "Known original voice".equals(profile.currentLabel(row))
+                && parent.voiceReturns == 0 && Toast.shown == 1,
+                "failed voice did not retain only the previous known package and report once");
+        recovered.presented.accept(() -> false);
+        f.mount.flush();
+        check(parent.voiceFailures == 0, "failure reopened a profile without a live role frame");
+        boolean[] live = {true};
+        recovered.presented.accept(() -> live[0]);
+        check(parent.voiceFailures == 0, "failure reopened inside the held-frame callback");
+        if (mode.equals("cover")) {
+            f.page.focus = false; f.visit.focus(false);
+        } else if (mode.equals("stale-binding")) {
+            ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
+        } else if (mode.equals("lost-frame")) {
+            live[0] = false;
+        }
+        f.mount.flush();
+        recovered.presented.accept(() -> true);
+        f.mount.flush();
+        boolean returns = mode.equals("refused") || mode.equals("timeout")
+                || mode.equals("trial-deadline") || mode.equals("surface-failure");
+        System.out.println("M128_VOICE_FAILURE " + row + " " + mode + " writes="
+                + ClassicReadiness.writes + " returns=" + parent.voiceFailures);
+        check(parent.voiceFailures == (returns ? 1 : 0) && parent.voiceReturns == 0
+                && ClassicReadiness.writes == 0 && Toast.shown == 1,
+                "failed voice dropped or replayed its exact profile return");
+        if (returns) {
+            check(parent.voiceFailureReset != null && parent.voiceFailureReset.getAsBoolean()
+                    && recovered.surface.resetWrites == 1 && trial.surface.resetWrites == 0,
+                    "failed voice gave the profile an invalid or rejected reset owner");
         }
         f.done();
     }
@@ -1583,6 +1672,14 @@ final class ClassicForegroundPageProbe {
     }
 
     public static void main(String... args) {
+        if (args.length == 1 && args[0].equals("voice-failure")) {
+            for (ClassicWardrobeEntry.Row row : List.of(ClassicWardrobeEntry.Row.LANGUAGE,
+                    ClassicWardrobeEntry.Row.LEVEL, ClassicWardrobeEntry.Row.SALUTATION)) {
+                for (String mode : List.of("refused", "timeout", "trial-deadline", "surface-failure",
+                        "superseded-trial", "cover", "stale-binding", "lost-frame")) voiceFailureReturn(row, mode);
+            }
+            return;
+        }
         if (args.length == 1 && args[0].equals("quiet-outfits")) {
             for (String mode : List.of("off", "off-to-on", "on-to-off", "malformed", "cover", "stale", "lost-frame")) {
                 quietOutfitReturn(mode);
@@ -1785,7 +1882,8 @@ class ClassicReadiness {
         final Consumer<Trial> loaded;
         Runnable abort = () -> {};
         Prepared prepared;
-        boolean cancelled;
+        boolean cancelled, deadlineAbort;
+        boolean abortedForDeadline() { return deadlineAbort; }
         Trial(Snapshot base, Consumer<Trial> loaded){ this.base=base;this.loaded=loaded; }
         public void cancel(){ cancelled=true; if(pending==this)pending=null; }
         Prepared prepared(){ return prepared; }

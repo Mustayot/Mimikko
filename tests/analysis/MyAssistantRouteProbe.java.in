@@ -1283,6 +1283,11 @@ public final class MyAssistantRouteProbe {
     }
 
     private static void m128AppliedReturn(String mode, ClassicWardrobeEntry.Row axis, int rowId) {
+        m128AppliedReturn(mode, axis, rowId, false);
+    }
+
+    private static void m128AppliedReturn(String mode, ClassicWardrobeEntry.Row axis, int rowId,
+            boolean failedVoice) {
         Context context = new Context();
         View source = new View();
         ClassicReadiness.configured = true;
@@ -1323,17 +1328,19 @@ public final class MyAssistantRouteProbe {
         if (mode.equals("manual")) check(entry.openForeground(source, projection, null), "new profile did not open");
         AlertDialog current = AlertDialog.latest;
         boolean refused = mode.equals("refused-color");
-        if (!refused) committed[0] = "Applied selection";
+        if (!refused && !failedVoice) committed[0] = "Applied selection";
         BooleanSupplier fresh = () -> { newReset[0]++; return true; };
         if (axis == ClassicWardrobeEntry.Row.COLOR) {
             applied.voiceApplied(fresh);
+            applied.voiceApplyFailed(fresh);
             check(AlertDialog.latest == current, "a voice callback reopened a palette");
             if (refused) applied.colorApplyFailed(fresh);
             else applied.colorApplied(fresh);
         } else {
             applied.colorApplied(fresh);
             check(AlertDialog.latest == current, "a palette callback reopened a voice profile");
-            applied.voiceApplied(fresh);
+            if (failedVoice) applied.voiceApplyFailed(fresh);
+            else applied.voiceApplied(fresh);
         }
         if (refused || mode.equals("return") || mode.equals("back-before-layout")) {
             AlertDialog reopened = AlertDialog.latest;
@@ -1373,6 +1380,7 @@ public final class MyAssistantRouteProbe {
         source.focused = true;
         BooleanSupplier stale = () -> { throw new AssertionError("duplicated old reset capability"); };
         if (axis == ClassicWardrobeEntry.Row.COLOR) applied.colorApplied(stale);
+        else if (failedVoice) applied.voiceApplyFailed(stale);
         else applied.voiceApplied(stale);
         check(AlertDialog.latest == unchanged, "the same selection reopened a second profile");
         if (ordinary != null) ordinary.dispose();
@@ -2082,6 +2090,13 @@ public final class MyAssistantRouteProbe {
         for (String mode : java.util.List.of("return", "late-focus", "covered", "manual", "detached")) foregroundRoleChooserReturn(mode);
         System.out.println("M128 role picker: five native profile/return owner paths");
         System.out.println("Assistant M128 voice return: 10 native route controls passed");
+        for (String mode : new String[] {"return", "back-before-layout", "unrequested", "detached",
+                "disposed", "covered", "manual", "ordinary"}) {
+            m128AppliedReturn(mode, ClassicWardrobeEntry.Row.LANGUAGE, R.id.my_assistant_language, true);
+            m128AppliedReturn(mode, ClassicWardrobeEntry.Row.LEVEL, R.id.my_assistant_level, true);
+            m128AppliedReturn(mode, ClassicWardrobeEntry.Row.SALUTATION, R.id.my_assistant_salutation, true);
+        }
+        System.out.println("Assistant M128 failed voice return: 24 native route controls passed");
         for (String mode : new String[] {"valid", "detached", "covered", "newer", "provider-retired"}) {
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.COLOR, R.id.my_assistant_color);
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.LANGUAGE, R.id.my_assistant_language);

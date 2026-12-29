@@ -89,9 +89,17 @@ class ClassicForegroundPageTest(unittest.TestCase):
         self.assertNotIn("finish(", picked)
         presenter = (donor / "b.java").read_text(encoding="utf-8")
         profile = method(presenter, "void d(VoicePackageInfo voicePackageInfo)")
+        self.assertLess(profile.index("if (voicePackageInfo.isProcessing())"),
+                        profile.index("this.dhr.setServantLevel("))
+        self.assertLess(profile.index("if (voicePackageInfo.needDownload())"),
+                        profile.index("this.dhr.setServantLevel("))
+        self.assertNotIn("finish(", profile)
         self.assertIn("aye();", profile)
         self.assertIn("ayf();", profile)
         salutation = method(presenter, "void e(VoicePackageInfo voicePackageInfo)")
+        self.assertLess(salutation.index("if (voicePackageInfo.needDownload())"),
+                        salutation.index("this.dhr.jT(voicePackageInfo.getNickName());"))
+        self.assertNotIn("finish(", salutation)
         self.assertIn("this.dhr.jT(voicePackageInfo.getNickName());", salutation)
         self.assertIn("ayg();", salutation)
 
@@ -167,6 +175,15 @@ class ClassicForegroundPageTest(unittest.TestCase):
                 with self.subTest(regression=regression):
                     result = subprocess.run(["java", str(fixture), regression], capture_output=True, text=True, timeout=30)
                     self.assertEqual(result.returncode, 0, result.stderr)
+            failed_voices = subprocess.run(["java", str(fixture), "voice-failure"],
+                                           capture_output=True, text=True, timeout=30)
+            self.assertEqual(failed_voices.returncode, 0, failed_voices.stdout + failed_voices.stderr)
+            for axis in ("LANGUAGE", "LEVEL", "SALUTATION"):
+                for mode in ("refused", "timeout", "trial-deadline", "surface-failure",
+                             "superseded-trial", "cover", "stale-binding", "lost-frame"):
+                    returns = int(mode in ("refused", "timeout", "trial-deadline", "surface-failure"))
+                    self.assertIn(f"M128_VOICE_FAILURE {axis} {mode} writes=0 returns={returns}",
+                                  failed_voices.stdout)
             quiet = subprocess.run(["java", str(fixture), "quiet-outfits"],
                                    capture_output=True, text=True, timeout=30)
             self.assertEqual(quiet.returncode, 0, quiet.stderr)

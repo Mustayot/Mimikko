@@ -447,7 +447,7 @@ class HomeMenuAppIconTouchProbe {
         for (int i = 0; i < 10; i++) {
             Stream s = new Stream();
             switch (i) {
-                case 0: s.home.role = true; break;
+                case 0: s.home.role = true; s.icon.parent = s.page; break; // Underlay, not a bound icon.
                 case 1: s.home.services = true; s.home.workspace.id = -1001; break;
                 case 2: s.info.container = -101; break; // a dock claim without a real dock parent
                 case 3: s.icon.parent = new Object(); break; // drawer/folder
@@ -553,7 +553,7 @@ class HomeMenuAppIconTouchProbe {
             switch (i) {
                 case 0: f.icon.folder.info = new FolderInfo(); break;
                 case 1: f.icon.folder.open = true; break;
-                case 2: f.home.role = true; break;
+                case 2: f.home.role = true; f.icon.shown = false; break;
                 case 3: f.icon.handles = false; break;
                 case 4: f.icon.parent = new Object(); break;
             }
@@ -627,6 +627,102 @@ class HomeMenuAppIconTouchProbe {
                 "canceled Companion dock folder opened a menu");
     }
 
+    static void companionDesktopRoutes() {
+        // Current first use uses 0; a separately bound Companion can keep a different ID.
+        for (long companion : new long[]{0, 1000}) {
+            for (int sign : new int[]{-1, 1}) {
+                HomeMenuGesture.Decision direction = sign < 0
+                        ? HomeMenuGesture.Decision.UP : HomeMenuGesture.Decision.DOWN;
+                Stream app = new Stream();
+                app.home.role = true;
+                app.home.workspace.id = app.info.screenId = companion;
+                app.home.workspace.addInScreenFromBind(app.icon, app.info);
+                app.layer.mAllAppsController.active = sign < 0;
+                app.down();
+                check(!app.move(16, 64 + sign * 12, sign * 500),
+                        "Companion desktop app handed its native DOWN to the competing drawer");
+                check(app.move(16, 64 + sign * 33, sign * 530) && app.layer.mActiveController == app.home.menu,
+                        "Companion desktop app did not acquire its native P6 direction: " + direction);
+                app.finish(MotionEvent.ACTION_UP, 16, 64 + sign * 41);
+                check(app.home.shown.equals(List.of(direction)) && app.icon.clicks == 0
+                        && app.icon.cancels == 1 && app.icon.listeners.isEmpty(),
+                        "Companion desktop app release failed to open one menu without a launch");
+
+                FolderStream folder = new FolderStream(0);
+                folder.home.role = true;
+                folder.home.workspace.id = folder.item.screenId = companion;
+                folder.home.workspace.addInScreenFromBind(folder.icon, folder.item);
+                folder.layer.mAllAppsController.active = sign < 0;
+                folder.down();
+                check(!folder.layer.onInterceptTouchEvent(
+                                folder.frame(MotionEvent.ACTION_MOVE, 64 + sign * 12, sign * 500)),
+                        "Companion desktop folder handed its native DOWN to the competing drawer");
+                check(folder.move(sign), "Companion desktop folder did not acquire: " + direction);
+                folder.end(MotionEvent.ACTION_UP, 64 + sign * 41);
+                check(folder.home.shown.equals(List.of(direction)) && folder.icon.clicks == 0
+                        && folder.icon.cancels == 1 && folder.icon.listeners.isEmpty(),
+                        "Companion desktop folder release opened the folder or retained an owner");
+            }
+        }
+
+        final long companion = 0;
+        Stream ordinaryTap = new Stream();
+        ordinaryTap.home.role = true;
+        ordinaryTap.home.workspace.id = ordinaryTap.info.screenId = companion;
+        ordinaryTap.down();
+        ordinaryTap.finish(MotionEvent.ACTION_UP, 16, 64);
+        check(ordinaryTap.icon.clicks == 1 && ordinaryTap.home.shown.isEmpty(),
+                "Companion desktop app tap changed");
+        FolderStream folderTap = new FolderStream(0);
+        folderTap.home.role = true;
+        folderTap.home.workspace.id = folderTap.item.screenId = companion;
+        folderTap.down();
+        folderTap.end(MotionEvent.ACTION_UP, 64);
+        check(folderTap.icon.clicks == 1 && folderTap.home.shown.isEmpty(),
+                "Companion desktop folder tap changed");
+
+        for (int retire = 0; retire < 4; retire++) {
+            Stream app = new Stream();
+            app.home.role = true;
+            app.home.workspace.id = app.info.screenId = companion;
+            app.down();
+            app.acquire();
+            switch (retire) {
+                case 0: app.home.role = false; break;
+                case 1: app.home.workspace.page = new CellLayout(); break;
+                case 2: app.icon.tag = new ShortcutInfo(); break;
+                case 3: break;
+            }
+            app.finish(retire == 3 ? MotionEvent.ACTION_CANCEL : MotionEvent.ACTION_UP, 16, 23);
+            check(app.home.shown.isEmpty() && app.icon.listeners.isEmpty(),
+                    "retired Companion desktop app gesture opened a menu: " + retire);
+        }
+        Stream drag = new Stream();
+        drag.home.role = true;
+        drag.home.workspace.id = drag.info.screenId = companion;
+        drag.down();
+        drag.layer.mDragController.active = true;
+        check(drag.move(16, 31, -530) && drag.layer.mActiveController == drag.layer.mDragController,
+                "Companion desktop Quick Menu outranked a native drag");
+
+        Stream slow = new Stream();
+        slow.home.role = true;
+        slow.home.workspace.id = slow.info.screenId = companion;
+        slow.layer.mAllAppsController.active = true;
+        slow.down();
+        check(slow.move(16, 31, -220) && slow.layer.mActiveController == slow.layer.mAllAppsController,
+                "a slow Companion desktop swipe no longer reaches the ordinary drawer");
+
+        Stream occupied = new Stream();
+        occupied.home.role = true;
+        occupied.home.workspace.id = occupied.info.screenId = companion;
+        occupied.page.cell = new View(); // A widget cell; it is not a blank-cell fallback.
+        MotionEvent start = occupied.frame(MotionEvent.ACTION_DOWN, 16, 64, 0);
+        occupied.layer.onInterceptTouchEvent(start);
+        occupied.home.menu.backgroundDown(occupied.page, start);
+        occupied.rejected("an occupied Companion widget cell became a launcher shortcut");
+    }
+
     public static void main(String[] args) {
         ordinary();
         dockRoutes();
@@ -634,6 +730,7 @@ class HomeMenuAppIconTouchProbe {
         wrongSources();
         folderRoutes();
         companionDockRoutes();
+        companionDesktopRoutes();
         System.out.println("Home app icon gestures PASS");
     }
 }

@@ -41,6 +41,9 @@ public interface ClassicWardrobeEntry {
         /** The ordinary outfit committed without a cue and its own Home frame was shown. */
         default void homeQuietOutfitApplied() {}
 
+        /** An ordinary outfit failed after departure and the previously committed Home role is shown again. */
+        default void homeOutfitApplyFailed() {}
+
         /** The dedicated page's exact voice trial committed; only its closed profile may return. */
         default void voiceApplied(BooleanSupplier reset) {}
 

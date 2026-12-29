@@ -252,22 +252,31 @@ final class ClassicRoleChooserProbe {
             static boolean expired;
             final Snapshot base;
             final Prepared prepared;
+            final long selectionEpoch;
+            boolean abortedForDeadline, persistenceFailed;
             boolean expired() { return expired; }
-            Trial(Snapshot base, Prepared prepared) { this.base=base; this.prepared=prepared; }
+            // EXACT_TRIAL_DISPOSITION
+            Trial(Snapshot base, Prepared prepared, long epoch) {
+                this.base=base; this.prepared=prepared; selectionEpoch=epoch;
+            }
             Prepared prepared() { return prepared; }
         }
         static final class Request {
             final Snapshot base;
             final Consumer<Trial> accept;
             final Runnable abort;
+            final long epoch=++nextEpoch;
+            Trial trial;
             boolean cancelled;
             Request(Snapshot base, Consumer<Trial> accept, Runnable abort) {
                 this.base=base; this.accept=accept; this.abort=abort;
             }
             void cancel() { cancelled=true; }
             void fail() { accept.accept(null); }
-            void succeed(Prepared value) { accept.accept(new Trial(base,value)); }
+            void deadline() { trial.abortedForDeadline=true; cancel(); abort.run(); }
+            void succeed(Prepared value) { trial=new Trial(base,value,epoch); accept.accept(trial); }
         }
+        static long nextEpoch;
         static Request last;
         static ClassicWardrobe.Voice requestedVoice;
         static boolean rejectNextSchedule;
@@ -297,10 +306,20 @@ final class ClassicRoleChooserProbe {
             return last=new Request(base, callback, abort);
         }
         static Snapshot commit(Trial request, BooleanSupplier live) {
-            if (request.expired() || request.base!=ready || !live.getAsBoolean()) return null;
+            if (!request.isLatestSelection() || last.cancelled) return null;
+            if (request.expired()) {
+                request.abortedForDeadline=true;
+                last.cancel();
+                return null;
+            }
+            if (!live.getAsBoolean()) return null;
+            last.cancel();
             try {
                 ClassicWardrobe.Binding staged=(ClassicWardrobe.Binding) request.prepared();
-                if (!ready.wardrobe().persist(staged)) return null;
+                if (!ready.wardrobe().persist(staged)) {
+                    request.persistenceFailed=true;
+                    return null;
+                }
                 return ready=new Snapshot(staged);
             } catch (IOException e) { throw new AssertionError(e); }
         }
@@ -389,7 +408,7 @@ final class ClassicRoleChooserProbe {
         NoticeInput shake=new NoticeInput(), power, network;
         BooleanSupplier pageIdleWindow;
         Runnable pageOutfitCue;
-        Consumer<BooleanSupplier> quietHomeOutfitReturn;
+        Consumer<BooleanSupplier> homeOutfitReturn;
         boolean idleFrameReady;
         void refreshPresentation() {}
         void acceptPresentation(BooleanSupplier receipt) { check(receipt.getAsBoolean(), "unproved frame"); }
@@ -768,6 +787,131 @@ final class ClassicRoleChooserProbe {
                 + " returns=" + returns[0] + " cues=" + staged.playback.performer.outfitCues);
         check(disk.writes==expectedWrites && returns[0]==expectedReturn && home.workspace.returns==expectedReturn
                 && staged.playback.performer.outfitCues==expectedCues, "ordinary outfit lost its exact quiet continuation");
+    }
+
+    static void failedHomeOutfit(String mode) throws IOException {
+        ClassicVoiceProfile voice=new ClassicVoiceProfile("local",1,"local");
+        List<ClassicWardrobe.Choice> outfits=new ArrayList<>();
+        for (String costume : List.of("existing", "changed")) {
+            ClassicAppearance look=new ClassicAppearance("role",costume,"plain");
+            outfits.add(new ClassicWardrobe.Choice(look,costume,"Plain",() -> new ClassicReadiness.Prepared() {
+                public ClassicAppearance appearance() { return look; }
+                public ClassicVoiceProfile voiceProfile() { return voice; }
+            }));
+        }
+        Disk disk=new Disk();
+        ClassicWardrobe catalog=new ClassicWardrobe("local",outfits,outfits.get(0).look);
+        ClassicWardrobe.Binding binding=new ClassicWardrobe.Roster(List.of(new ClassicWardrobe.Role("Selected",catalog)))
+                .loadSelected(disk);
+        HomeSwitch home=new HomeSwitch(binding);
+        home.outfitPreferences.dressUp=true;
+        ClassicAttachment old=home.classic;
+        old.playback.settings=home.outfitPreferences;
+        old.playback.performer.eligible=() -> home.canDispatchClassic(old.view());
+        View profilePage=new View(); profilePage.parent=home.workspace.service;
+        boolean[] bookmarked={true}, fresh={true};
+        int[] returns={0};
+        Owner origin=home.new Origin() {
+            @Override public View homeProfileReturnSource() {
+                return !current && bookmarked[0] && profilePage.isAttachedToWindow() ? profilePage : null;
+            }
+            public void homeOutfitApplyFailed() {
+                check(home.workspace.current==2 && home.workspace.next==2 && !current
+                        && home.classic==old && home.base==ClassicReadiness.current() && disk.writes==0
+                        && home.classic.snapshot.wardrobe().appearance().equals(outfits.get(0).look),
+                        "failed outfit did not restore the exact old profile and outfit");
+                returns[0]++;
+                bookmarked[0]=false;
+            }
+            @Override public void homeQuietOutfitApplied() { throw new AssertionError("failure looked successful"); }
+            @Override public void outfitApplyFailed(BooleanSupplier reset) {
+                throw new AssertionError("Home borrowed a dedicated Assistant reset");
+            }
+        };
+        home.wardrobeOrigin=mode.equals("standalone") ? null : origin;
+        home.openOutfits(home.base,binding);
+        AlertDialog picker=home.wardrobeDialog;
+        picker.checkRow(1);
+        picker.positive.tap();
+        ClassicReadiness.Request request=ClassicReadiness.last;
+        request.succeed(binding.stage(outfits.get(1)));
+        ClassicAttachment staged=home.candidate;
+        check(staged!=null && !picker.isShowing() && home.navigations==1 && disk.writes==0,
+                "product Save did not hand off an installed outfit");
+        home.workspace.current=home.workspace.next=1;
+        home.onPreDraw();
+        check(staged.resumed && !old.resumed, "fallback did not lose its frame to the held trial");
+        home.deferPosts=true;
+        switch (mode) {
+            case "refused":
+                disk.deny=true;
+                home.presented(staged,staged.heldWindow());
+                break;
+            case "deadline":
+                request.deadline();
+                break;
+            case "deadline-on-frame":
+                ClassicReadiness.Trial.expired=true;
+                home.presented(staged,staged.heldWindow());
+                ClassicReadiness.Trial.expired=false;
+                break;
+            case "retired-proof":
+                home.presented(staged,() -> false);
+                break;
+            case "superseded-native":
+            case "superseded-proof":
+            case "superseded-notice":
+                // State retires the old trial synchronously, delivering its
+                // abort later than an already-queued native failure or frame.
+                request.cancel();
+                ClassicReadiness.selectFromColorSheet(home.base,outfits.get(1), ignored -> {}, () -> {});
+                ClassicReadiness.Trial.expired=true;
+                if (mode.equals("superseded-native")) home.failAttachment(staged);
+                if (mode.equals("superseded-proof")) home.presented(staged,staged.heldWindow());
+                request.abort.run();
+                ClassicReadiness.Trial.expired=false;
+                check(!ClassicReadiness.last.cancelled, "old failure retired its readiness successor");
+                break;
+            case "covered-at-failure":
+                home.focusHome(false);
+                home.failAttachment(staged);
+                home.focusHome(true);
+                break;
+            default:
+                home.failAttachment(staged);
+        }
+        check(staged.released && home.classic==old && home.candidate==null && home.base==ClassicReadiness.current(),
+                "genuine failed outfit removed its prior committed role");
+        home.deliverPosts();
+        check(returns[0] == 0, "rolled back before a shown frame");
+        if (mode.equals("cover-before-resume")) { home.focusHome(false); home.focusHome(true); }
+        home.onPreDraw();
+        check(old.resumed, "previous role did not resume");
+        old.playback.shown(null);
+        staged.playback.shown(() -> true);
+        home.deliverPosts();
+        check(returns[0] == 0, "the failed or still-unproved frame returned the profile");
+        if (mode.equals("covered")) { home.focusHome(false); home.focusHome(true); home.onPreDraw(); }
+        if (mode.equals("newer-profile")) bookmarked[0]=false;
+        if (mode.equals("ineligible-frame")) home.settled=false;
+        old.playback.shown(() -> fresh[0]);
+        if (mode.equals("ineligible-frame")) home.settled=true;
+        if (mode.equals("lost-frame")) fresh[0]=false;
+        if (mode.equals("superseded-after-proof")) {
+            ClassicReadiness.selectFromColorSheet(home.base,outfits.get(1), ignored -> {}, () -> {});
+        }
+        home.deliverPosts();
+        old.playback.shown(() -> true);
+        home.deliverPosts();
+        int expected=List.of("native", "refused", "deadline", "deadline-on-frame").contains(mode) ? 1 : 0;
+        if (mode.startsWith("superseded-") && !mode.equals("superseded-after-proof")) {
+            check(home.errors==0, "stale failed outfit reported over a successor");
+        }
+        int cues=old.playback.performer.outfitCues + staged.playback.performer.outfitCues;
+        System.out.println("M127_HOME_FAILED " + mode + " writes=" + disk.writes + " returns=" + returns[0]
+                + " cues=" + cues);
+        check(disk.writes==0 && returns[0]==expected && home.workspace.returns==expected && cues==0,
+                "failed outfit lost its old-profile continuation or tried to apply the rejected outfit");
     }
 
     static void ownedHomeVoiceHandoff() throws IOException {
@@ -1340,6 +1484,22 @@ final class ClassicRoleChooserProbe {
     }
 
     public static void main(String[] args) throws IOException {
+        if (args.length==1 && args[0].equals("failed-outfits")) {
+            int failures = 0;
+            for (String mode : List.of("native", "refused", "deadline", "deadline-on-frame", "standalone",
+                    "covered", "cover-before-resume", "covered-at-failure", "newer-profile", "ineligible-frame",
+                    "lost-frame", "retired-proof", "superseded-native", "superseded-proof", "superseded-notice",
+                    "superseded-after-proof")) {
+                try { failedHomeOutfit(mode); }
+                catch (AssertionError refused) { failures++; refused.printStackTrace(); }
+            }
+            check(failures == 0, "failed outfit controls: " + failures);
+            return;
+        }
+        if (args.length==2 && args[0].equals("failed-outfits")) {
+            failedHomeOutfit(args[1]);
+            return;
+        }
         if (args.length==2 && args[0].equals("quiet-outfits")) {
             ownedQuietHomeOutfit(args[1]);
             return;

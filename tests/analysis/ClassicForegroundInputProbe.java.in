@@ -180,6 +180,8 @@ class ClassicForegroundInputProbe {
         ordinaryFrameworkCancellation();
         resizedLookToolAndFrameworkCancellation();
         extraContactsKeepOriginalPair();
+        directStylusFingerPlacement();
+        mixedToolsKeepExactPlacementAuthority();
         managedHomePlacement();
         shortHomePlacement();
         accessibleFace();
@@ -291,6 +293,195 @@ class ClassicForegroundInputProbe {
             @Override int getPointerId(int which) { return ids[which]; }
             @Override float getX(int which) { return coordinates[which]; }
         };
+    }
+
+    private static MotionEvent tools(int action, int index, int flags, int[] ids,
+            int[] tools, float... coordinates) {
+        return new MotionEvent(action, coordinates[0], ids.length, flags) {
+            @Override int getActionIndex() { return index; }
+            @Override int getPointerId(int which) { return ids[which]; }
+            @Override int getToolType(int which) { return tools[which]; }
+            @Override float getX(int which) { return coordinates[which]; }
+        };
+    }
+
+    private static MotionEvent[] mixedPair(int[] tools) {
+        return new MotionEvent[]{
+                tools(MotionEvent.ACTION_DOWN, 0, 0, new int[]{4},
+                        new int[]{tools[0]}, 120),
+                tools(MotionEvent.ACTION_POINTER_DOWN, 1, 0, pairIds, tools, 120, 240),
+                tools(MotionEvent.ACTION_MOVE, 0, 0, pairIds, tools, 120, 240),
+                tools(MotionEvent.ACTION_MOVE, 0, 0, pairIds, tools, 125, 255),
+        };
+    }
+
+    private static void directStylusFingerPlacement() {
+        boolean restored = true;
+        for (int first : new int[]{MotionEvent.TOOL_TYPE_FINGER, MotionEvent.TOOL_TYPE_STYLUS}) {
+            int second = first == MotionEvent.TOOL_TYPE_FINGER
+                    ? MotionEvent.TOOL_TYPE_STYLUS : MotionEvent.TOOL_TYPE_FINGER;
+            int[] pairTools = {first, second};
+            for (int lifted : new int[]{0, 1}) {
+                Surface page = open(true, true);
+                page.target.frame = orderedAt(120, ClassicHitAreas.FLICK, "flick_test");
+                page.position = new Position(true);
+                LegacyDirect donor = new LegacyDirect();
+                for (MotionEvent sample : mixedPair(pairTools)) {
+                    donor.onTouchEvent(sample);
+                    page.onTouchEvent(sample);
+                }
+                ClassicGaze.View preview = page.position.actual.frame();
+                boolean moved = page.position.moving() && donor.scale > 1f
+                        && Math.abs(preview.scaleX - donor.scale) < 1e-5f
+                        && Math.abs(preview.offsetX - donor.offsetX) < 1e-5f
+                        && page.position.actual.pose().point.x == 190f
+                        && page.position.prefs.writes == 0 && page.playback.count == 0;
+                MotionEvent lift = tools(MotionEvent.ACTION_POINTER_UP, lifted, 0, pairIds, pairTools, 125, 255);
+                donor.onTouchEvent(lift);
+                page.onTouchEvent(lift);
+                boolean saved = donor.bQB.saves == 1 && page.position.prefs.writes == 1
+                        && page.position.actual.frame() == preview && !page.position.moving()
+                        && page.playback.count == 0 && page.singleTap == null;
+                int[] survivor = {pairIds[1 - lifted]}, survivorTool = {pairTools[1 - lifted]};
+                for (float x : new float[]{220f, 221f, 237f}) {
+                    MotionEvent move = tools(MotionEvent.ACTION_MOVE, 0, 0, survivor, survivorTool, x);
+                    donor.onTouchEvent(move);
+                    page.onTouchEvent(move);
+                    if (x == 220f) check(donor.touch.Zb() == 100f && page.playback.count == 0,
+                            "an exact 100-pixel surviving MOVE fired a flick");
+                }
+                boolean followed = donor.touch.getX() == 237f && donor.touch.YV() == 120f
+                        && donor.touch.Zb() == 117f && page.position.actual.pose().point != null
+                        && page.position.actual.pose().point.x == 237f && page.playback.count == 1
+                        && page.playback.x == 120f;
+                page.onTouchEvent(tools(MotionEvent.ACTION_UP, 0, 0, survivor, survivorTool, 237));
+                boolean ended = !page.position.ownsStream() && page.position.actual.pose().point == null
+                        && page.position.prefs.writes == 1 && page.playback.count == 1 && page.singleTap == null;
+                System.out.println("M128_MIXED_TOOL first=" + first + " lifted=" + lifted
+                        + " donorScale=" + donor.scale + " scale=" + preview.scaleX + " moved=" + moved
+                        + " donorSaves=" + donor.bQB.saves + " saved=" + saved + " followed=" + followed
+                        + " ended=" + ended);
+                restored &= moved && saved && followed && ended;
+            }
+        }
+        check(restored, "M128 silently dropped an original stylus-plus-finger placement");
+    }
+
+    private static void mixedToolsKeepExactPlacementAuthority() {
+        int finger = MotionEvent.TOOL_TYPE_FINGER, pen = MotionEvent.TOOL_TYPE_STYLUS;
+        int[] mixed = {pen, finger}, fingers = {finger, finger}, penOnly = {pen};
+        int[] first = {4}, reverse = {9, 4}, reversedTools = {finger, pen};
+        for (String refusal : new String[]{"palm-lift", "changed-pair-tool", "changed-down-tool",
+                "wrong-id", "new-window", "an-extra-tool", "eraser", "mouse", "unknown", "two-styli"}) {
+            Surface page = open(true, true);
+            page.position = new Position(true);
+            page.target.frame = orderedAt(120, ClassicHitAreas.FLICK, "flick_test");
+            MotionEvent[] prefix = mixedPair(mixed);
+            boolean startsInvalid = refusal.equals("changed-down-tool") || refusal.equals("eraser")
+                    || refusal.equals("mouse") || refusal.equals("unknown") || refusal.equals("two-styli");
+            for (int i = 0; i < (startsInvalid ? 1 : prefix.length); i++) page.onTouchEvent(prefix[i]);
+            if (!startsInvalid) check(page.position.moving(), "mixed pair not live before " + refusal);
+            switch (refusal) {
+                case "palm-lift":
+                    page.onTouchEvent(tools(MotionEvent.ACTION_POINTER_UP, 1, MotionEvent.FLAG_CANCELED,
+                            pairIds, mixed, 125, 255));
+                    break;
+                case "changed-pair-tool":
+                    page.onTouchEvent(tools(MotionEvent.ACTION_MOVE, 0, 0, pairIds, fingers, 130, 270));
+                    break;
+                case "changed-down-tool":
+                    page.onTouchEvent(tools(MotionEvent.ACTION_POINTER_DOWN, 1, 0, pairIds, fingers, 120, 240));
+                    break;
+                case "wrong-id":
+                    page.onTouchEvent(tools(MotionEvent.ACTION_MOVE, 0, 0, new int[]{7, 9}, mixed, 130, 270));
+                    break;
+                case "new-window":
+                    page.target.windowTag = new Object();
+                    break;
+                case "an-extra-tool":
+                    page.onTouchEvent(tools(MotionEvent.ACTION_POINTER_DOWN, 1, 0,
+                            tripleIds, new int[]{pen, pen, finger}, 125, 190, 255));
+                    break;
+                default:
+                    // Android reports eraser, mouse and unknown as different tool values.
+                    int other = refusal.equals("eraser") ? 4 : refusal.equals("mouse") ? 3
+                            : refusal.equals("two-styli") ? pen : 0;
+                    page.onTouchEvent(tools(MotionEvent.ACTION_POINTER_DOWN, 1, 0,
+                            pairIds, new int[]{pen, other}, 120, 240));
+                    break;
+            }
+            page.onTouchEvent(tools(MotionEvent.ACTION_MOVE, 0, 0, pairIds, mixed, 130, 270));
+            page.onTouchEvent(tools(MotionEvent.ACTION_POINTER_UP, 1, 0, pairIds, mixed, 130, 270));
+            page.onTouchEvent(tools(MotionEvent.ACTION_MOVE, 0, 0, first, penOnly, 260));
+            check(!page.position.ownsStream() && page.position.actual.frame().scaleX == 1f
+                    && page.position.prefs.writes == 0 && page.playback.count == 0 && page.singleTap == null,
+                    "mixed pair kept placement or a reaction despite " + refusal);
+        }
+
+        Surface survivor = open(true, true);
+        survivor.position = new Position(true);
+        survivor.target.frame = orderedAt(120, ClassicHitAreas.FLICK, "flick_test");
+        for (MotionEvent event : mixedPair(mixed)) survivor.onTouchEvent(event);
+        ClassicGaze.View placed = survivor.position.actual.frame();
+        survivor.onTouchEvent(tools(MotionEvent.ACTION_POINTER_UP, 1, 0, pairIds, mixed, 125, 255));
+        check(survivor.position.prefs.writes == 1 && survivor.position.ownsStream(), "valid pair lift missing");
+        survivor.onTouchEvent(tools(MotionEvent.ACTION_MOVE, 0, 0, first, new int[]{finger}, 260));
+        check(!survivor.onTouchEvent(tools(MotionEvent.ACTION_MOVE, 0, 0, first, penOnly, 270))
+                && !survivor.position.ownsStream() && survivor.position.actual.frame() == placed
+                && survivor.position.prefs.writes == 1 && survivor.playback.count == 0,
+                "same ID with the wrong survivor tool reused a saved pair's reaction");
+
+        Surface crowded = open(true, false);
+        crowded.position = new Position(true);
+        LegacyDirect donor = new LegacyDirect();
+        for (MotionEvent event : mixedPair(mixed)) {
+            crowded.onTouchEvent(event);
+            donor.onTouchEvent(event);
+        }
+        ClassicGaze.View preview = crowded.position.actual.frame();
+        int[] extraFinger = {pen, finger, finger};
+        for (int change : new int[]{MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_MOVE,
+                MotionEvent.ACTION_POINTER_UP}) {
+            MotionEvent event = tools(change, 1, 0, tripleIds, extraFinger, 125, 190, 255);
+            crowded.onTouchEvent(event);
+            donor.onTouchEvent(event);
+            check(crowded.position.moving() && crowded.position.actual.frame() == preview
+                    && crowded.position.prefs.writes == 0, "a third finger moved or retired the original mixed pair");
+        }
+        MotionEvent reorder = tools(MotionEvent.ACTION_MOVE, 0, 0, reverse, reversedTools, 270, 130);
+        crowded.onTouchEvent(reorder);
+        donor.onTouchEvent(reorder);
+        check(Math.abs(crowded.position.actual.frame().scaleX - donor.scale) < 1e-5f,
+                "pointer index order changed mixed ownership or donor scale");
+        crowded.onTouchEvent(tools(MotionEvent.ACTION_POINTER_UP, 0, 0, reverse, reversedTools, 270, 130));
+        crowded.onTouchEvent(tools(MotionEvent.ACTION_MOVE, 0, 0, first, penOnly, 265));
+        check(crowded.position.prefs.writes == 1 && crowded.position.actual.pose().point.x == 265f
+                && crowded.playback.count == 0, "touch off armed a mixed-pair reaction or lost placement/gaze");
+
+        Surface locked = open(true, true);
+        locked.position = new Position(true);
+        locked.target.frame = orderedAt(120, ClassicHitAreas.FLICK, "flick_test");
+        locked.position.prefs.edit().putBoolean(CompanionDisplayControls.LOCK, true).apply();
+        int lockWrites = locked.position.prefs.writes;
+        for (MotionEvent event : mixedPair(mixed)) locked.onTouchEvent(event);
+        check(locked.position.ownsStream() && !locked.position.moving()
+                && locked.position.actual.frame().scaleX == 1f && locked.playback.count == 0,
+                "mixed pair circumvented the position lock");
+        locked.onTouchEvent(tools(MotionEvent.ACTION_POINTER_UP, 1, 0, pairIds, mixed, 125, 255));
+        locked.onTouchEvent(tools(MotionEvent.ACTION_MOVE, 0, 0, first, penOnly, 221));
+        check(locked.position.prefs.writes == lockWrites && locked.playback.count == 1
+                && locked.position.actual.pose().point.x == 221f,
+                "position lock changed the original surviving solo flick or saved mixed placement");
+
+        Surface home = open(false, true);
+        home.position = new Position(false);
+        home.setWorkspaceTouchObserved(true);
+        MotionEvent[] fingerFirst = mixedPair(reversedTools);
+        home.observeWorkspaceTouch(fingerFirst[0]);
+        check(!home.beginWorkspacePlacement(fingerFirst[1]) && !home.position.ownsStream()
+                && home.position.prefs.writes == 0 && home.playback.count == 0,
+                "a stylus entered Home's existing finger-only placement");
+        System.out.println("M128 mixed tools keep exact placement authority");
     }
 
     private static final int[] pairIds = {4, 9}, tripleIds = {4, 20, 9};
@@ -893,7 +1084,7 @@ class Surface extends AccessibleView {
     Position position;
     Object workspaceWindow;
     boolean allowed, click, holdPosted, doubleTap, workspaceTouchObserved, holdPresentation;
-    int pointer;
+    int pointer, pointerTool;
     long strokeDownTime, tapDownTime;
     ClassicGesture stroke, placementFlick;
     ClassicGesture.Hit singleTap, directTapSample;
@@ -1018,7 +1209,7 @@ class Detector {
 class MotionEvent {
     static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3, ACTION_POINTER_DOWN=5,
             ACTION_POINTER_UP=6;
-    static final int FLAG_CANCELED=0x20, TOOL_TYPE_FINGER=1;
+    static final int FLAG_CANCELED=0x20, TOOL_TYPE_FINGER=1, TOOL_TYPE_STYLUS=2;
     final int action, points, flags; final float x; final long downTime;
     MotionEvent(int action, float x) { this(action, x, 1); }
     MotionEvent(int action, float x, int points) { this(action, x, points, 0); }
@@ -1061,9 +1252,9 @@ class Position {
     void sample(MotionEvent event) { samples++; actual.sample(event); }
     void cancel() { actual.cancel(); }
     boolean begin(MotionEvent event, int pointer, int w, int h, BooleanSupplier lease,
-            ClassicPositionInput.LookPoint prev, boolean keepLockedTracking) {
+            ClassicPositionInput.LookPoint prev, boolean keepLockedTracking, int firstTool) {
         begins++;
-        return available && actual.begin(event, pointer, w, h, lease, prev, keepLockedTracking);
+        return available && actual.begin(event, pointer, w, h, lease, prev, keepLockedTracking, firstTool);
     }
 }
 class Scene { ClassicPositionInput.LookPoint point; Surface.ResizedLook resizedLook; }

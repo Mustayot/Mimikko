@@ -836,8 +836,8 @@ Now the already owned pair keeps its last view and gaze while extra
 fingers are down. Placement and gaze targets stay unchanged, with no save or new reaction
 during that interval. After those fingers lift, the same pair can move from its
 last valid samples or save once on its ordinary two-to-one lift. A
-replacement of either original contact, cancellation, non-finger input,
-a policy change or a retired view still cancels the placement. Home's
+replacement of either original contact, cancellation, an unsupported or
+changed tool, a policy change or a retired view still cancels placement. Home's
 native workspace routing and the existing locked-page follow-through
 are unchanged.
 
@@ -848,6 +848,43 @@ input and placement paths. It reproduced a rollback from scale 1.0618706 to
 three and four fingers, no-MOVE lift, lock, exact touch ownership and the
 existing one-write saved placement. Installed Android touch, displayed
 role and paired official 2.7.6 remain **NOT_RUN**.
+
+### Place the dedicated role with a stylus and a finger
+
+**PROVISIONAL M128/#11/#33.** The L3
+[view callback](../../archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali#L1014-L1222)
+uses the reported contact count and position lock to route paired MOVE to
+`h`, two-contact lift to the existing matrix save, and the next one-contact
+MOVE to `A`. It does not check either contact's tool type. The
+[Java reading aid](../../reference/source/com/mimikko/live2d/view/Live2dView.java#L109-L148)
+and [TouchManager](../../reference/source/def/TouchManager.java#L46-L87)
+show the same movement inputs. This is static L3 evidence, not proof that
+a particular official device emits a mixed-tool stream.
+
+A qualified direct M128 stage now accepts a stylus and a finger as one
+ordinary placement pair, whichever contact came first. The tracking-only
+pair under the position lock still cannot change or save the view. After a
+valid lift, the identified surviving contact can keep looking and reach
+the existing one-shot flick; it cannot earn a tap or hold. Each owned
+contact retains its reported tool and pointer ID. A canceled lift or
+lost/changed contact cannot save an uncommitted preview. Additional
+fingers leave the owned pair at its last sample; an unrelated tool, a
+different window, or a revoked input owner cannot inherit it. Android's
+[palm cancellation](https://developer.android.com/develop/ui/views/touch-and-input/stylus-input/advanced-stylus-features)
+still retires the stream. Home remains finger-only for Workspace placement.
+No new input permission, position slot, renderer, or action is introduced.
+
+The [focused host replay](../../tests/ci/test_classic_foreground_input.py)
+runs the archived touch callback and TouchManager alongside maintained
+placement and input. In both contact orders and with either pointer
+surviving, donor scale and save were `1.0618706` and one; the predecessor
+stayed at `1.0`, with no save or follow-through. The current path matches
+the donor scale, saves once, and keeps the surviving look and strict
+100-pixel flick boundary. Synthetic controls check touch-off, lock,
+reordered contacts, extra fingers, rejected tools, identity changes,
+palm and window cancellation, and Home rejection. Installed hardware
+tool delivery, actual role pixels or audio, and paired official 2.7.6 are
+**NOT_RUN**.
 
 ## Reset from the foreground's My Assistant
 

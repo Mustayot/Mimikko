@@ -34,6 +34,8 @@ class ClassicForegroundInputTest(unittest.TestCase):
         self.assertIn("if-ne v0, v3, :cond_5", native)
         self.assertIn("->h(FFFF)V", native)
         self.assertIn("->Zq()V", native)
+        self.assertNotIn("getToolType(", touch)
+        self.assertNotIn("->getToolType(", native)
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_sampled_direct_page_and_deferred_workspace(self):
@@ -86,5 +88,11 @@ class ClassicForegroundInputTest(unittest.TestCase):
             self.assertIn("M128_RESIZE_FRAMEWORK_CANCEL proven=true retired=true face=true invalidations=1",
                           result.stdout)
             self.assertIn("M128 original pair survives extra contacts", result.stdout)
+            for first in (1, 2):
+                for lifted in (0, 1):
+                    self.assertRegex(result.stdout, rf"M128_MIXED_TOOL first={first} lifted={lifted} "
+                                     r"donorScale=[0-9.]+ scale=[0-9.]+ moved=true donorSaves=1"
+                                     r" saved=true followed=true ended=true")
+            self.assertIn("M128 mixed tools keep exact placement authority", result.stdout)
             for mode in ("solo", "pair", "saved-pair", "covered"):
                 self.assertIn("M128_DIRECT_CANCEL " + mode + " returned=true retired=true face=true", result.stdout)

@@ -31,7 +31,7 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     private volatile Pose pose;
     private ClassicPosition drag;
     private boolean paired, trackingOnly;
-    private int a, b;
+    private int a, b, aTool, bTool;
     private int width, height;
     // The donor's touch manager retains both last two-finger samples until a solo MOVE.
     private ClassicPosition liftedPair;
@@ -148,11 +148,11 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
 
     boolean begin(MotionEvent event, int first, int width, int height, BooleanSupplier lease,
             LookPoint previous) {
-        return begin(event, first, width, height, lease, previous, false);
+        return begin(event, first, width, height, lease, previous, false, MotionEvent.TOOL_TYPE_FINGER);
     }
 
     boolean begin(MotionEvent event, int first, int width, int height, BooleanSupplier lease,
-            LookPoint previous, boolean keepLockedTracking) {
+            LookPoint previous, boolean keepLockedTracking, int firstTool) {
         cancel();
         if (!active || !lease.getAsBoolean() || (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0
                 || width <= 0 || height <= 0) return false;
@@ -163,6 +163,7 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
         this.width = width;
         this.height = height;
         a = first;
+        aTool = foreground ? firstTool : MotionEvent.TOOL_TYPE_FINGER;
         if (!startPair(event)) {
             cancel();
             return false;
@@ -173,10 +174,15 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     }
 
     private boolean startPair(MotionEvent event) {
-        if (event.getActionMasked() != MotionEvent.ACTION_POINTER_DOWN || !pair(event)) return false;
+        if (event.getActionMasked() != MotionEvent.ACTION_POINTER_DOWN
+                || event.getPointerCount() != 2) return false;
         int index = event.getActionIndex();
-        if (index > 1 || index < 0 || event.getPointerId(1 - index) != a) return false;
+        if (index > 1 || index < 0 || !ownsContact(event, 1 - index, a, aTool)
+                || event.getPointerId(index) == a) return false;
+        int tool = event.getToolType(index);
+        if (!placementTools(aTool, tool)) return false;
         b = event.getPointerId(index);
+        bTool = tool;
         paired = true;
         if (!trackingOnly) {
             drag = liftedPair != null ? liftedPair : new ClassicPosition(saved, width, height);
@@ -185,14 +191,20 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
         return true;
     }
 
-    private static boolean pair(MotionEvent event) {
-        return event.getPointerCount() == 2 && event.getPointerId(0) != event.getPointerId(1)
-                && event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
-                && event.getToolType(1) == MotionEvent.TOOL_TYPE_FINGER;
+    private boolean placementTools(int first, int second) {
+        int finger = MotionEvent.TOOL_TYPE_FINGER, stylus = MotionEvent.TOOL_TYPE_STYLUS;
+        // Direct Live2dView accepts a stylus with a finger; Home still uses its Workspace pair.
+        return (first == finger && second == finger)
+                || (foreground && ((first == stylus && second == finger)
+                        || (first == finger && second == stylus)));
+    }
+
+    private static boolean ownsContact(MotionEvent event, int index, int id, int tool) {
+        return event.getPointerId(index) == id && event.getToolType(index) == tool;
     }
 
     // L3 ignores placement MOVE and save while more than two contacts are down.
-    // Keep the last valid pose only while neither of our two fingers is replaced.
+    // Keep the last valid pose only while neither of our two contacts is replaced.
     private boolean keepsPairWithExtraContacts(MotionEvent event, int action) {
         int count = event.getPointerCount();
         if (count <= 2) return false;
@@ -205,14 +217,15 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
         }
         boolean first = false, second = false;
         for (int i = 0; i < count; i++) {
-            if (event.getToolType(i) != MotionEvent.TOOL_TYPE_FINGER) return false;
             int id = event.getPointerId(i);
             if (id == a) {
-                if (first || i == changed) return false;
+                if (first || i == changed || event.getToolType(i) != aTool) return false;
                 first = true;
             } else if (id == b) {
-                if (second || i == changed) return false;
+                if (second || i == changed || event.getToolType(i) != bTool) return false;
                 second = true;
+            } else if (event.getToolType(i) != MotionEvent.TOOL_TYPE_FINGER) {
+                return false; // An unrelated third tool cannot join an owned pair.
             }
         }
         return first && second;
@@ -231,7 +244,7 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
             // L3 TouchManager.A resets separation on a one-finger MOVE, not on lift.
             // A regrip without that MOVE continues the previous two-finger samples.
             if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1
-                    && event.getPointerId(0) == a && event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
+                    && ownsContact(event, 0, a, aTool)
                     && Float.isFinite(event.getX(0)) && Float.isFinite(event.getY(0))) {
                 pose = new Pose(saved, new LookPoint(event.getX(0), -event.getY(0)));
                 liftedPair = null;
@@ -240,13 +253,13 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
             }
             return;
         }
-        if (!pair(event)) {
+        if (event.getPointerCount() != 2) {
             if (!foreground || !keepsPairWithExtraContacts(event, action)) cancel();
             return;
         }
         int i = event.getPointerId(0) == a ? 0 : 1;
         int j = 1 - i;
-        if (event.getPointerId(i) != a || event.getPointerId(j) != b) {
+        if (!ownsContact(event, i, a, aTool) || !ownsContact(event, j, b, bTool)) {
             cancel();
             return;
         }
@@ -270,6 +283,7 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
         drag = null;
         paired = false;
         a = event.getPointerId(1 - lifted);
+        aTool = event.getToolType(1 - lifted);
         if (!trackingOnly && pose.view != saved) {
             saved = pose.view;
             prefs.edit().putFloat(scaleKey, saved.scaleX).putFloat(xKey, saved.offsetX)

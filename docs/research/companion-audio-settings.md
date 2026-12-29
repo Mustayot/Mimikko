@@ -187,6 +187,39 @@ includes the actual native chooser and Home preparation callbacks with
 controlled worker and Android signatures. Android focus timing, rendered
 frame, original audio and paired official 2.7.6 remain **NOT_RUN**.
 
+#### Return to the ordinary roster after changing assistants
+
+**PROVISIONAL #11/#33; P9 → M122 → M124.** The L3
+[installed-role presenter](../../reference/source/com/mimikko/servant/function/choose/b.java#L173-L184)
+changes the old and new [status rows](../../reference/source/com/mimikko/servant/function/choose/b.java#L237-L245)
+and [refreshes the open roster](../../reference/source/com/mimikko/servant/function/choose/ServantChooseActivity.java#L153-L156).
+It does not finish that roster on a successful installed selection.
+The maintained ordinary route previously committed the role but left
+both the roster and My Assistant closed on Home.
+
+The current, successful held Home frame now restores the original
+Services profile and reopens its own roster after that profile regains
+focus. The chooser reads the committed binding rather than reusing its
+previous controls. Its former active row becomes selectable, the new
+one says In use, and both reading positions are preserved and clamped
+at layout. Back from the roster stays in the refreshed profile.
+Canceled, refused or stale results neither reopen nor confer authority
+on another visit. M128 and the palette, voice and outfit continuations
+keep their existing paths. The Home continuation passes no dedicated
+reset capability and writes no second selection.
+
+Before this change, the
+[Home picker host](../../tests/ci/test_classic_role_chooser.py) observes
+one durable write and no return after a valid flip to an installed role.
+It now observes one write and one exact roster return, including
+updated status rows, bounded scroll, and an old-role choice that can be
+canceled without writing. Old preparation, abort and frame callbacks
+cannot take that newer choice, and a refusal or covered frame before
+commit keeps the previously selected role. [Native profile controls](../../tests/ci/test_my_assistant_entry.py)
+also verify focus delay, Back and the previous profile bookmark. Installed
+Android focus, original role media and paired official 2.7.6 are
+**NOT_RUN**.
+
 ### Native outfit color prompt (M122)
 
 **PROVISIONAL #11/#33.** [MyServantActivity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java)

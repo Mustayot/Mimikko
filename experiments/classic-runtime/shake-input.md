@@ -38,6 +38,34 @@ shake-specific time debounce. Daytime shakes enter the current catalog and
 ordinary time/priority rules; asleep they map to sleep-idle, not awake.
 Existing body/lip/voice timestamps and focus/interruption rules still apply.
 
+## A fresh magnetic callback admits the latest acceleration
+
+In L3, the [sensor constructor](../../archived/decoded/smali_classes3/def/auf.smali#L66-L85)
+starts with two zero arrays. The [listener](../../archived/decoded/smali_classes3/def/auf%24b.smali#L55-L135)
+consumes one magnetic notification at arrival, even when acceleration still
+holds that default. A subsequent accelerometer callback updates the cached
+axes but does not complete the pair. The next magnetic callback uses those
+axes and the current display rotation. After the first real acceleration,
+even a magnetic-only repeat with unchanged axes advances score decay.
+
+A new admitted Home or M128 subscription no longer saves its first magnetic
+callback for a later accelerometer event. It keeps the last painted roll
+during a supported resize until a real acceleration is sampled by a fresh
+magnetic callback. A zero placeholder does not replace that held roll.
+The 200 ms resume gate, existing sensor registration/refusal handling,
+current-window ownership, thresholds and mute rules are unchanged.
+
+The [raw listener host](../../tests/ci/test_classic_shake_cadence.py) runs
+the original listener, score and roll methods against the maintained
+detector. With a magnetic callback before the first acceleration, the old
+code already requested tilt and could trigger a synthetic shake. The
+candidate matches the original zero roll/no shake until a new magnetic
+callback, including both startup orders and single-sensor repeats. The
+staged resize probe checks that the same step preserves prior paint and
+that the next real pair takes over. These are host and staged checks;
+installed sensors, physical shake thresholds, audio and paired 2.7.6
+are **NOT_RUN**.
+
 ## Device roll on a qualified window
 
 [AccelHelper.update](../../archived/decoded/smali_classes3/def/auf.smali)

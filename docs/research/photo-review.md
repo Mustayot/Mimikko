@@ -63,6 +63,32 @@ bounds, the unchanged editor and provider read order. The previous view froze
 on the first remaining-finger move. Android detector delivery and paired 2.7.6
 gesture/visual parity remain **NOT_RUN**.
 
+### Finish a pinch that crosses the fitted scale
+
+[Verified, L3 static] [PhotoViewAttacher.f](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/photo_process/album/widget/photoview/d.smali#L1690)
+tests the current scale before applying the pinch factor. From above fit,
+one inward step can cross the fitted scale. Starting at fit or lower cannot
+shrink the photo further. Its [touch terminal branch](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/photo_process/album/widget/photoview/d.smali#L1952)
+animates back to fit around the photo center on UP or CANCEL, not when only
+one finger lifts. The default 200 ms interpolation belongs to the attacher.
+
+[Provisional] In the maintained Photo review, zoom in and then pinch
+inward across fit. The picture follows that last step, then returns
+to fit over 200 ms when the gesture ends. It never starts paging, a pan
+fling, or selection. A new touch may interrupt the rebound and starts at
+fit; replacing or detaching the viewer retires the animation. The maintained
+path retains its existing hard upper limit and a one-pixel defensive lower
+bound for extreme samples; no new gesture is offered at the fit stop.
+Provider, decode, selection, and Save are unchanged.
+
+[Host] The [photo review probe](../../tests/ci/test_photo_review.py) drives
+the actual view callbacks. A 1.5× preview pinched by 0.5× previously
+stopped immediately at 1.0×. The candidate displays 0.75×, keeps it when one
+finger lifts, then displays 0.875× on the middle rebound frame and returns
+to fit. UP, CANCEL and a late frame after interruption do not turn a page
+or add any provider read, pan fling or edit. Android gesture recognition,
+animation frame timing, TalkBack and paired official 2.7.6 are NOT_RUN.
+
 ## Verification
 
 [verified, isolated] Linux and JDK 21. The [host probe](../../tests/ci/test_photo_review.py) compiles and drives PhotoActivity, the review dialog and result parsing with synthetic content and doubles. It covers both pickers, single and multiple results, invalid/duplicate/revoked sources, stale results and camera confirmation without replacing the prior edit on Back. It also checks the pending copy snapshot, duplicate and out-of-order returns, the equal-source guard and recreation without write authorization. Synthetic providers stop a blocked open from the cancellation signal and a blocked read from stream closure. The next valid selected page loads without a manual release. These controls establish the app's abort and ownership requests, not real provider interruption. Focused AAPT2 link and API 35 source compilation pass for the gallery, crop and camera slice with stand-ins for Launcher3/support plumbing. No new dependency, manifest entry or permission.

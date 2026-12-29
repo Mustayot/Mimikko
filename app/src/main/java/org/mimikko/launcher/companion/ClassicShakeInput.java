@@ -94,14 +94,14 @@ final class ClassicShakeInput {
         @Override public void onSensorChanged(SensorEvent event) {
             if (current != this || !live.getAsBoolean() || event.values.length < 3) return;
             float[] sample = event.values;
-            Display display = view.getDisplay();
-            int rotation = display == null ? 0 : display.getRotation();
             switch (event.sensor.getType()) {
-                case Sensor.TYPE_MAGNETIC_FIELD:
-                    detector.magnetic(sample[0], sample[1], sample[2], rotation);
+                case Sensor.TYPE_MAGNETIC_FIELD: {
+                    Display display = view.getDisplay();
+                    detector.magnetic(sample[0], sample[1], sample[2], display == null ? 0 : display.getRotation());
                     break;
+                }
                 case Sensor.TYPE_ACCELEROMETER:
-                    detector.acceleration(sample[0], sample[1], sample[2], rotation);
+                    detector.acceleration(sample[0], sample[1], sample[2]);
                     break;
                 default:
                     break;

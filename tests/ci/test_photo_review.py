@@ -85,22 +85,32 @@ DOUBLES = {
             private final SimpleOnScaleGestureListener listener;
             public ScaleGestureDetector(android.content.Context c, SimpleOnScaleGestureListener l){ listener=l; }
             public void setQuickScaleEnabled(boolean b) {}
-            public float getScaleFactor(){ return 2; }
+            public static float nextFactor = 2;
+            public float getScaleFactor(){ float factor=nextFactor; nextFactor=2; return factor; }
             public float getFocusX(){ return 150; }
             public float getFocusY(){ return 100; }
             public boolean onTouchEvent(MotionEvent e){ return e.getActionMasked()==MotionEvent.ACTION_MOVE && e.getPointerCount()>1 && listener.onScale(this); }
         }""",
     "ValueAnimator": """package android.animation;
         public class ValueAnimator {
-            private float value;
+            private float from, to, value;
+            public long duration;
+            public static boolean holdNext;
+            public static ValueAnimator started;
             private java.util.function.Consumer<ValueAnimator> listener;
             public static ValueAnimator ofFloat(float from, float to) {
-                ValueAnimator v = new ValueAnimator(); v.value=to; return v;
+                ValueAnimator v = new ValueAnimator(); v.from=from; v.to=to; return v;
             }
-            public ValueAnimator setDuration(long ms){ return this; }
+            public ValueAnimator setDuration(long ms){ duration=ms; return this; }
             public void addUpdateListener(java.util.function.Consumer<ValueAnimator> l){ listener=l; }
             public void cancel() {}
-            public void start(){ listener.accept(this); }
+            public void start(){
+                started=this;
+                boolean hold=holdNext;
+                holdNext=false;
+                step(hold ? 0f : 1f);
+            }
+            public void step(float fraction){ value=from+(to-from)*fraction; listener.accept(this); }
             public Object getAnimatedValue(){ return value; }
         }""",
     "ColorDrawable": """package android.graphics.drawable;
@@ -415,7 +425,8 @@ DOUBLES = {
             public ImageView getParent(){ return this; }
             public void requestDisallowInterceptTouchEvent(boolean b) {}
             public boolean onTouchEvent(android.view.MotionEvent event){ return false; }
-            public void setImageMatrix(android.graphics.Matrix m) {}
+            public float renderScale;
+            public void setImageMatrix(android.graphics.Matrix m) { renderScale=m.scaleX; }
             public void computeScroll() {}
             public void postInvalidateOnAnimation() {}
             protected void onDetachedFromWindow() {}
@@ -577,7 +588,8 @@ DOUBLES = {
     "Matrix": """package android.graphics;
         public class Matrix {
             public void preRotate(float angle) {}
-            public void setScale(float x,float y) {}
+            public float scaleX;
+            public void setScale(float x,float y) { scaleX=x; }
             public void postTranslate(float x,float y) {}
             public void postScale(float x,float y) {}
         }""",
@@ -732,6 +744,7 @@ class PhotoReview(unittest.TestCase):
                 result = subprocess.run(command, cwd=work, capture_output=True, text=True, timeout=45)
                 self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Album direct host mount: 752dp for loading, unavailable, tiny and normal", result.stdout)
+            self.assertIn("M301 pinch from zoom through fit and rebound passed", result.stdout)
 
 
 class GalleryGesturesTest(unittest.TestCase):

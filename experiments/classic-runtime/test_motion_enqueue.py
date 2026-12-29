@@ -1991,7 +1991,7 @@ public final class Probe {
 
     private static ClassicShake lean(float x) {
         ClassicShake sensor = new ClassicShake();
-        sensor.acceleration(x, 0, 0, 0);
+        sensor.acceleration(x, 0, 0);
         sensor.magnetic(0, 1, 0, 0);
         return sensor;
     }
@@ -2041,10 +2041,13 @@ public final class Probe {
         System.out.println("RESIZE_WITHOUT_NEW_SENSOR_PAIR donor=" + expected + " shown=" + run.modelRoll);
         near(run.modelRoll, expected, "resize with no new pair changed the last sampled tilt");
 
-        replacement.acceleration(9.80665f, 0, 0, 0);
+        replacement.magnetic(0, 1, 0, 0);
+        replacement.acceleration(9.80665f, 0, 0);
+        run.draw(1600);
+        near(run.modelRoll, donor.draw(1600), "magnetic-first startup cut off the held roll without a real pair");
         replacement.magnetic(0, 1, 0, 0);
         donor.k(-1f, 0f, 0f);
-        for (long now = 1600; now <= 2704; now += 16) {
+        for (long now = 1616; now <= 2704; now += 16) {
             run.draw(now);
             near(run.modelRoll, donor.draw(now), "fresh opposite pair did not take over the bridged roll");
         }

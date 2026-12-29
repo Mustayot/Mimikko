@@ -1388,7 +1388,7 @@ public final class MyAssistantRouteProbe {
         ClassicReadiness.configured = false;
     }
 
-    private static void foregroundRoleChooserReturn(String mode) {
+    private static void roleChooserReturn(String mode, boolean ordinary) {
         Context context = new Context();
         View source = new View();
         ClassicReadiness.configured = true;
@@ -1415,9 +1415,14 @@ public final class MyAssistantRouteProbe {
                 if (shown[0] != null) shown[0].dismiss();
             }
         };
-        MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
-        check(entry.openForeground(source, projection, () -> false), "original M122 unavailable");
+        MyAssistantWorkspaceEntry entry = ordinary ? null : new MyAssistantWorkspaceEntry(context);
+        MyAssistantRoute home = ordinary ? new MyAssistantRoute(context, source, projection) : null;
+        if (home != null) home.open();
+        else check(entry.openForeground(source, projection, () -> false), "original M122 unavailable");
         AlertDialog parent = AlertDialog.latest;
+        ScrollView before = parent.content.findViewById(R.id.my_assistant_screen_scroll);
+        before.maxScroll = 200;
+        before.scrollTo(0, 140);
         parent.content.findViewById(R.id.my_assistant_role).performClick();
         AlertDialog original = shown[0];
         ClassicWardrobeEntry.Owner applied = exact[0];
@@ -1425,10 +1430,21 @@ public final class MyAssistantRouteProbe {
         check(applied.leaveForApply() && !parent.isShowing() && !original.isShowing(), "exact chooser refused held draw");
         name[0] = "Committed role";
         if (mode.equals("covered")) source.focused = false;
-        if (mode.equals("manual")) check(entry.openForeground(source, projection, () -> false), "new native profile did not open");
+        if (mode.equals("manual")) {
+            if (ordinary) home.open();
+            else check(entry.openForeground(source, projection, () -> false), "new native profile did not open");
+        }
         if (mode.equals("detached")) { source.attach(false); source.attach(true); }
         if (mode.equals("late-focus")) AlertDialog.delayNextFocus = true;
-        applied.roleApplied(() -> { reads[0]++; return true; }, 187);
+        if (ordinary) {
+            applied.roleApplied(() -> { throw new AssertionError("ordinary role borrowed a dedicated reset"); }, 187);
+            check(opens[0] == 1, "dedicated success reopened a Home profile");
+            applied.homeRoleApplied(187);
+        } else {
+            applied.homeRoleApplied(187);
+            check(opens[0] == 1, "Home success reopened a dedicated profile");
+            applied.roleApplied(() -> { reads[0]++; return true; }, 187);
+        }
         if (mode.equals("late-focus")) {
             AlertDialog reopened = AlertDialog.latest;
             check(opens[0] == 1 && reopened != parent, "role picker opened before new M122 had focus");
@@ -1443,16 +1459,22 @@ public final class MyAssistantRouteProbe {
             View role = returned.content.findViewById(R.id.my_assistant_role);
             TextView status = role.findViewById(R.id.my_assistant_data_value);
             shown[0].dismiss();
+            ScrollView restored = returned.content.findViewById(R.id.my_assistant_screen_scroll);
+            restored.maxScroll = 115;
+            restored.getViewTreeObserver().draw();
             check(opens[0] == 2 && context.prefs.writes == 0 && returned != parent && returned.isShowing()
-                    && "Committed role".contentEquals(status.getText()), "native Back lost the freshly committed profile");
+                    && restored.getScrollY() == 115 && "Committed role".contentEquals(status.getText()),
+                    "native Back lost the refreshed profile or its previous reading position");
         } else {
             check(opens[0] == 1, "retired role result replaced a newer or covered view");
         }
         source.focused = true;
-        applied.roleApplied(() -> { throw new AssertionError("stale reset"); }, 300);
+        if (ordinary) applied.homeRoleApplied(300);
+        else applied.roleApplied(() -> { throw new AssertionError("stale reset"); }, 300);
         check(opens[0] == (mode.equals("return") || mode.equals("late-focus") ? 2 : 1)
                 && reads[0] == 0, "the old success callback was not one-shot");
-        entry.dispose();
+        if (ordinary) home.dispose();
+        else entry.dispose();
         ClassicReadiness.configured = false;
     }
 
@@ -2100,8 +2122,12 @@ public final class MyAssistantRouteProbe {
         m128AppliedReturn("return", ClassicWardrobeEntry.Row.LEVEL, R.id.my_assistant_level);
         m128AppliedReturn("return", ClassicWardrobeEntry.Row.SALUTATION, R.id.my_assistant_salutation);
         m128AppliedReturn("ordinary", ClassicWardrobeEntry.Row.LANGUAGE, R.id.my_assistant_language);
-        for (String mode : java.util.List.of("return", "late-focus", "covered", "manual", "detached")) foregroundRoleChooserReturn(mode);
+        for (String mode : java.util.List.of("return", "late-focus", "covered", "manual", "detached")) {
+            roleChooserReturn(mode, false);
+            roleChooserReturn(mode, true);
+        }
         System.out.println("M128 role picker: five native profile/return owner paths");
+        System.out.println("Home M124 role picker: five native profile/return owner paths");
         System.out.println("Assistant M128 voice return: 10 native route controls passed");
         for (String mode : new String[] {"return", "back-before-layout", "unrequested", "detached",
                 "disposed", "covered", "manual", "ordinary"}) {

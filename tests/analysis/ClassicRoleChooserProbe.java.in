@@ -435,6 +435,7 @@ final class ClassicRoleChooserProbe {
         final View surface=new View();
         View view() { return surface; }
         boolean released, resumed, voiceReplacement, outfitProfileSelection;
+        int roleRosterScroll = -1;
         Runnable afterRelease=() -> {};
         int pauses, resumes;
         ClassicAttachment(ClassicReadiness.Snapshot snapshot) { this.snapshot = snapshot; }
@@ -1184,6 +1185,98 @@ final class ClassicRoleChooserProbe {
         System.out.println("M122 handed-off voice: focused/covered timeout and native failure, resumption and cleanup passed");
     }
 
+    static void homeRoleRoster(String mode) throws IOException {
+        ClassicWardrobe.Role first=role("first","First"), second=role("second","Second"), third=role("third","Third");
+        Disk disk=new Disk();
+        ClassicWardrobe.Binding binding=new ClassicWardrobe.Roster(List.of(first,second,third)).loadSelected(disk);
+        HomeSwitch home=new HomeSwitch(binding);
+        View services=new View(); services.parent=home.workspace.service;
+        boolean[] bookmark={true}, live={true};
+        int[] returns={0};
+        Owner origin=home.new Origin() {
+            @Override public View homeProfileReturnSource() {
+                return !current && bookmark[0] ? services : null;
+            }
+            public void homeRoleApplied(int rosterScroll) {
+                check(home.workspace.current==2 && home.workspace.next==2 && !current
+                        && home.classic.snapshot.wardrobe().active==second && disk.writes==1
+                        && rosterScroll==187, "the restored role roster used a wrong selection, page or offset");
+                bookmark[0]=false;
+                returns[0]++;
+                home.wardrobeOrigin=home.new Origin() {
+                    @Override public int roleChooserScroll() { return rosterScroll; }
+                };
+                home.wardrobeOriginPage=home.workspace.current;
+                home.openAssistants(home.classic.snapshot,home.classic.snapshot.wardrobe());
+            }
+            @Override public void roleApplied(BooleanSupplier reset, int scroll) {
+                throw new AssertionError("Home borrowed the dedicated Assistant reset channel");
+            }
+        };
+        home.wardrobeOrigin=origin;
+        home.openAssistants(home.base,binding);
+        AlertDialog chooser=home.wardrobeDialog;
+        ScrollView original=chooser.panel.findViewById(R.id.classic_role_viewport);
+        original.y=187;
+        check(!choose(chooser,0).enabled && choose(chooser,1).enabled, "wrong initial native role statuses");
+        choose(chooser,1).tap();
+        ClassicReadiness.Request request=ClassicReadiness.last;
+        request.succeed(binding.switchRole(second));
+        ClassicAttachment staged=home.candidate;
+        check(staged!=null && !chooser.isShowing() && disk.writes==0
+                && home.classic.snapshot.wardrobe().active==first && returns[0]==0,
+                "preparing an installed choice prematurely returned or committed");
+        home.workspace.current=home.workspace.next=1;
+        home.onPreDraw();
+        home.deferPosts=true;
+        if (mode.equals("refused")) disk.deny=true;
+        if (mode.equals("native-before-commit")) home.failAttachment(staged);
+        if (mode.equals("cover-before-commit")) home.focusHome(false);
+        home.presented(staged,() -> live[0] && staged.heldWindow().getAsBoolean());
+        if (mode.equals("cover")) home.focusHome(false);
+        if (mode.equals("retired-proof")) live[0]=false;
+        if (mode.equals("newer-profile")) bookmark[0]=false;
+        if (mode.equals("left-services")) services.parent=null;
+        if (mode.equals("newer-selection")) home.wardrobeOwner=new Object();
+        home.deliverPosts();
+        home.presented(staged,() -> true);
+        home.deliverPosts();
+        int expected=mode.equals("success") ? 1 : 0;
+        boolean committed=!mode.equals("refused") && !mode.endsWith("-before-commit");
+        System.out.println("M124_HOME_ROSTER " + mode + " writes=" + disk.writes + " returns=" + returns[0]);
+        check(disk.writes==(committed ? 1 : 0) && returns[0]==expected
+                && home.classic.snapshot.wardrobe().active==(committed ? second : first)
+                && home.workspace.returns==expected, "ordinary installed role did not retain its exact M124 roster");
+        if (expected==0) return;
+        AlertDialog returned=home.wardrobeDialog;
+        check(returned!=null && returned!=chooser && returned.isShowing()
+                && choose(returned,0).enabled && !choose(returned,1).enabled
+                && choose(returned,0).description.equals("First, Select")
+                && choose(returned,1).description.equals("Second, In use"),
+                "ordinary roster did not refresh both installed statuses");
+        ScrollView panel=returned.panel.findViewById(R.id.classic_role_viewport);
+        panel.limit=155;
+        panel.tree.draw();
+        panel.tree.draw();
+        check(panel.y==155 && panel.writes==1, "ordinary roster did not restore its bounded reading position");
+        choose(returned,1).tap();
+        check(ClassicReadiness.last==request && disk.writes==1, "active row resubmitted");
+        choose(returned,0).tap();
+        ClassicReadiness.Request back=ClassicReadiness.last;
+        check(back!=request && back.base==home.classic.snapshot,
+                "the former role could not request a switch against the newly committed roster");
+        request.succeed(binding.switchRole(second));
+        request.abort.run();
+        home.presented(staged,() -> true);
+        home.deliverPosts();
+        check(!back.cancelled && home.wardrobeRequest==back && home.wardrobeDialog==returned
+                && home.candidate==null && returns[0]==1 && disk.writes==1 && home.workspace.returns==1,
+                "retired preparation, abort or held callback replaced the current roster request");
+        returned.systemBack();
+        check(back.cancelled && home.wardrobeDialog==null && disk.writes==1 && home.workspace.current==2,
+                "Back from continued Home roster did not cancel only the second choice");
+    }
+
     static void ownedRolePreparation(long roleScreen) throws IOException {
         ClassicWardrobe.Role first=role("first","First"), second=role("second","Second"),
                 third=role("third","Third");
@@ -1484,6 +1577,13 @@ final class ClassicRoleChooserProbe {
     }
 
     public static void main(String[] args) throws IOException {
+        if (args.length==1 && args[0].equals("home-role-roster")) {
+            for (String mode : List.of("success", "refused", "cover", "retired-proof", "newer-profile",
+                    "left-services", "newer-selection", "native-before-commit", "cover-before-commit")) {
+                homeRoleRoster(mode);
+            }
+            return;
+        }
         if (args.length==1 && args[0].equals("failed-outfits")) {
             int failures = 0;
             for (String mode : List.of("native", "refused", "deadline", "deadline-on-frame", "standalone",

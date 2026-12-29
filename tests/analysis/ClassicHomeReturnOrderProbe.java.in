@@ -719,7 +719,7 @@ final class ClassicHomePlayback {
         ClassicShake motion;
         void sample() {
             requireActive();
-            motion.acceleration(98.0665f, 0, 0, 0);
+            motion.acceleration(98.0665f, 0, 0);
             motion.magnetic(0, 1, 0, 0);
         }
         private void requireActive() {

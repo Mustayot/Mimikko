@@ -139,9 +139,12 @@ The shorter edge is 1 for a square and less than 1 for a display rectangle.
 
 [Provisional] Repeated double taps, inward pinches and the existing Zoom
 In alternative no longer frame a smaller region than that rectangle allows. The tapped source pixel and
-the existing coverage correction are unchanged. A source too narrow to fill
-the frame at the ceiling still starts covered and can pan without an
-unrequested scale change. The square range, 640-pixel theme output cap,
+the existing coverage correction are unchanged. A narrow source or a
+completed rotation can leave a covered frame already tighter than the
+ceiling. The adjustment buttons keep that span for Move and Rotate unless
+coverage requires tightening, leave Zoom In without a visual change, and
+let each Zoom Out widen by just its requested amount. The square range,
+640-pixel theme output cap,
 private JPEG admission, temporary preview and explicit Apply are unchanged.
 This restores the magnification limit, not Durban's exact per-event pinch
 rejection or every wider-end/rotation case.
@@ -153,7 +156,12 @@ span in both orientations and a crossing pinch reached 150 pixels; the
 same controls now stop at 166.67 pixels for a 1000 × 900 source. The probe
 also checks the unchanged first tap step, covered Done/rounding, an
 already-tight image, the Zoom In/Out alternatives and the existing square
-100-pixel limit. Installed
+100-pixel limit. Rotating and untwisting transposed 110 × 1000 fixtures
+also exercises all four Move directions, both Rotate directions, and
+the Zoom adjustments: the earlier implementation jumped from 110 to
+166.67 pixels, while the corrected path holds at 110 for Move, Rotate
+and Zoom In and widens to 122.09 on the first Zoom Out. Rotation still
+tightens the wider crop when necessary to cover the frame. Installed
 gesture delivery and paired official 2.7.6: **NOT_RUN**.
 
 ## Choose a theme photo from the album

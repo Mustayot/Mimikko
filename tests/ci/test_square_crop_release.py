@@ -64,9 +64,13 @@ class SquareCropReleaseTest(unittest.TestCase):
             file.write_text(probe, encoding="utf-8")
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp,
                             JAVA / "SquareCrop.java", file], check=True)
-            for case in ((), ("center",), ("translate",), ("zoom",), ("cover-zoom",),
-                         ("wrap-drag",), ("wrap-pinch",), ("wrap-up",), ("theme",), ("theme-zoom",),
-                         ("theme-tap-limit",), ("theme-tap-limit-land",), ("theme-pinch-limit",), ("theme-adjust-limit",)):
+            cases = [(), ("center",), ("translate",), ("zoom",), ("cover-zoom",),
+                     ("wrap-drag",), ("wrap-pinch",), ("wrap-up",), ("theme",), ("theme-zoom",),
+                     ("theme-tap-limit",), ("theme-tap-limit-land",), ("theme-pinch-limit",), ("theme-adjust-limit",)]
+            cases.extend(("theme-tight", orientation, action)
+                         for orientation in ("portrait", "landscape")
+                         for action in ("pan", "rotate", "in", "out"))
+            for case in cases:
                 with self.subTest(case=case):
                     subprocess.run(["java", "-cp", tmp, "com.android.launcher3.SquareCropReleaseProbe",
                                     *case], check=True)

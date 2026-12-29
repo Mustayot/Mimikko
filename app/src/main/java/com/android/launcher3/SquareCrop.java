@@ -65,8 +65,16 @@ final class SquareCrop {
         double focusX = x + span * (cos * fromX + sin * fromY);
         double focusY = y + span * (cos * fromY - sin * fromX);
         if (covered) {
-            return new SquareCrop(width, height, frameX, frameY, focusX, focusY, span / zoom,
-                    angle + turn, toX, toY, Bounds.ADJUST);
+            double requested = span / zoom;
+            Bounds bounds = Bounds.ADJUST;
+            if (frameX != frameY) {
+                // Coverage after a twist can leave a rectangle already tighter than the
+                // ceiling. Do not enlarge it on a move, a turn, or a request to zoom in.
+                requested = Math.max(Math.min(span, zoomFloor), requested);
+                bounds = Bounds.SETTLE;
+            }
+            return new SquareCrop(width, height, frameX, frameY, focusX, focusY, requested,
+                    angle + turn, toX, toY, bounds);
         }
         double longest = Math.max(width, height);
         // A portrait panorama may start tighter than the scale floor. A pan

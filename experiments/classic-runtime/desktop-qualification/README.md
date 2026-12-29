@@ -60,3 +60,33 @@ with its nominal Chromium wrapper also failed before loading assets due
 to a missing Chromium binary. The successful path above used exactly the
 separately authorized ordinary outfit and the inspected legacy core, with
 no ZIP member access and no production provider changes.
+
+
+## Original model placement preflight
+
+The archived Cubism 2 model matrix starts from the decoded canvas and then
+applies the model descriptor's `layout` in [L3 source order](../../../reference/source/def/Live2dModel.java).
+An authored height overrides width, and the final edge fields can override
+centering. The maintained renderer receives an independently reviewed
+column-major placement; the optional check below verifies its `view × model`
+factor before Android's viewport correction. Supply canvas dimensions from
+the **same** locally decoded model and the selected view's scale and offset.
+Do not guess a canvas size from its atlases, use this check to mint a receipt,
+or replace a reviewed matrix on a mismatch.
+
+```sh
+python3 -B experiments/classic-runtime/desktop-qualification/check-placement.py \
+  "$reviewed_descriptor" --canvas 16 32 --view 1 1 0 0 \
+  --placement .03125 0 0 0 0 -.03125 0 0 0 0 1 0 -.25 .5 0 1
+```
+
+The numbers are synthetic, for a layout with height 1 and both centers at
+zero. Use the actual reviewed inputs for a local audit. The check does not
+open the model or atlas, change the renderer or receipt, or judge displayed
+pixels or official 2.7.6 parity. It prints only the local result:
+`MATCH` (exit 0), `DIFFERENT` (1), or unsupported input (2). The
+[host comparison](test_check_placement.py) compiled the archived matrix
+classes and layout branch against a synthetic canvas: all five placements
+matched, including height and edge precedence. The CLI rejected the default
+matrix when an authored one was required. Original-content and device
+comparisons remain **NOT_RUN** for this preflight.

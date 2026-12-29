@@ -317,9 +317,11 @@ durable outfit change. If the existing cue decision is quiet, the return
 waits for the committed role's own unmasked renderer window. It restores
 the same Services page and M122 reading position, reads the newly
 committed outfit and retains Home's original reset path. Here quiet
-means dress-up is off, not just muted speech. The enabled cue keeps its
-existing Home opportunity. The choice is not resampled while waiting
-for paint; a malformed setting does not qualify as quiet.
+means dress-up is off or the enabled request was not admitted; merely
+muting an admitted order is not quiet. The enabled cue keeps its existing
+Home opportunity. A missing row or higher-priority order does not strand
+the user on Home. The choice is not resampled while waiting for paint;
+a malformed setting does not qualify as quiet.
 An unchanged Save still closes only the grid without writing. Cancel,
 a new selection, a covered or retired window and a replaced profile do
 not auto-return. A genuine apply failure after handoff has its
@@ -330,7 +332,13 @@ return; a later frame cannot revive it. The dedicated M128 path is unchanged.
 The [ordinary Home host route](../../tests/ci/test_classic_role_chooser.py)
 runs the real selection and commit against native and storage peers.
 Exact parent `d5a9191a779f045493038fe26c6704791b12790b` wrote the changed
-quiet outfit once but did not return. The [native-profile controls](../../tests/ci/test_my_assistant_entry.py)
+quiet outfit once but did not return. The exact `b336bc88` parent also
+wrote once and returned zero times on both routes when the enabled cue
+was declined. The current host fixtures verify one return, no cue, and
+no return if the serving frame was lost. The
+[real action selector probe](../../tests/ci/test_classic_home_return_order.py)
+checks missing and priority-blocked requests as well as the exact expiry
+at which the same row becomes eligible. The [native-profile controls](../../tests/ci/test_my_assistant_entry.py)
 also cover value refresh, clamped reading position, Back and Home reset.
 Installed role visuals, audio, Android window scheduling and paired
 2.7.6 comparison remain **NOT_RUN**.

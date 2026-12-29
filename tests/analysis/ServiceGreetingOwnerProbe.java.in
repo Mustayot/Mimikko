@@ -265,7 +265,7 @@ $PAGER
     private final View heading = pager;
     private final View datePanel = new View(), welcomePanel = new View();
     private ViewTreeObserver observer;
-    private final ViewTreeObserver.OnWindowFocusChangeListener focus = ignored -> inspectVisibility();
+$FOCUS
 $FRAME
     ServiceGreetingOwnerProbe() {
         pager.addView(datePanel);
@@ -565,6 +565,45 @@ $VISIT
         expect(!p.cycle.active() && p.heading.queued == 0, "retired page cannot restore heading work");
     }
 
+    private static void checkDormantReattachFocusLoss() {
+        for (boolean losesFocus : new boolean[]{false, true}) {
+            var p = mount(false, 8000, 8000);
+            p.tap();
+            expect(p.pager.page == 1 && p.heading.queued == 1, "visible tap shows a timed greeting");
+            clip(p, 8100);
+            detach(p, 8100, 8100);
+            attach(p, 8200, 8300);
+            p.heading.observer.render();
+            expect(p.pager.page == 0 && !p.cycle.active() && p.heading.queued == 0,
+                    "reattaching a still-clipped heading does not present");
+            if (losesFocus) {
+                SystemClock.now = 8250;
+                p.heading.focused = false;
+                p.heading.observer.focus.onWindowFocusChanged(false);
+            }
+            SystemClock.now = 8300;
+            p.heading.exposed = 75;
+            if (losesFocus) {
+                p.heading.focused = true;
+                p.heading.observer.focus.onWindowFocusChanged(true);
+            }
+            p.heading.observer.render();
+            if (losesFocus) {
+                expect(p.pager.page == 0 && !p.cycle.welcoming() && p.heading.queued == 0,
+                        "real focus loss revived a dormant reattachment greeting: page "
+                                + p.pager.page + ", queued=" + p.heading.queued
+                                + ", delay=" + p.heading.delay);
+                p.tap();
+                expect(p.pager.page == 1 && p.heading.queued == 1 && p.heading.delay == 5000,
+                        "retiring the old attachment must not block a fresh explicit tap");
+            } else {
+                expect(p.pager.page == 1 && !p.pager.smooth && p.heading.queued == 1
+                                && p.heading.delay == 4700,
+                        "continued window ownership must retain the exact reattachment deadline");
+            }
+        }
+    }
+
     private static void checkDormantRepeatDetach() {
         var p = mount(false, 100, 100);
         p.tap();
@@ -790,6 +829,7 @@ $VISIT
         checkObservedPageExitDuringReturn();
         checkPageExitWhileRowDetached();
         checkDormantRepeatDetach();
+        checkDormantReattachFocusLoss();
         checkFoldGeometry();
         checkManualPages();
         checkTouchArbitration();

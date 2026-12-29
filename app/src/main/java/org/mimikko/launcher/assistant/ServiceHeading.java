@@ -30,7 +30,7 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
     private final Random random = new Random();
     private final Runnable returnToDate = this::expire;
     private final ViewTreeObserver.OnPreDrawListener frame = this::drawFrame;
-    private final ViewTreeObserver.OnWindowFocusChangeListener focus = ignored -> inspectVisibility();
+    private final ViewTreeObserver.OnWindowFocusChangeListener focus = this::onWindowFocusChanged;
     private final BroadcastReceiver time = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { onClock(); }
     };
@@ -82,6 +82,18 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
             leave();
         } else {
             cycle.discardClipped();
+        }
+    }
+
+    private void onWindowFocusChanged(boolean focused) {
+        if (focused) {
+            inspectVisibility();
+        } else if (cycle.active()) {
+            leave();
+        } else {
+            // Unlike pre-draw while awaiting focus, a real loss retires any
+            // pending RecyclerView reattachment as well as a clipped face.
+            cycle.leave();
         }
     }
 

@@ -470,6 +470,38 @@ names `com/mimikko/live2d/**`, `def/aud`, `def/bkx`, `ServantControllerService` 
 motions, gate the hit areas or change the render. The renderer evidence does not establish how the service awarded
 or consumed points. Test any independent rules as [replacement behavior](recovery-status.md#how-to-update-a-row).
 
+### 3.8 Inspect the only installed role from the dedicated page
+
+**PROVISIONAL #11/#33; M128 → M122 → M124.** The archived
+[Assistant tab](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java#L96)
+opens My Assistant. The [Current Assistant row](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L229-L234)
+is wired to [M124 directly](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L287-L290),
+without testing for a second character. The original
+[roster click handler](../../reference/source/com/mimikko/servant/function/choose/ServantChooseActivity.java#L67-L96)
+changes an installed role only from status 0. An active row displays
+[status 1](../../reference/source/com/mimikko/servant/function/choose/ServantChooseActivity.java#L226-L234)
+without a switching action. The archive does not establish how an
+official offline roster loaded its rows.
+
+A qualified dedicated Assistant previously made Current Assistant read-only
+when the exact local roster contained one role. On the existing admitted
+M128 path the row now opens that roster, even with no alternative. Its sole
+named row shows the existing **In use** status and cannot start preparation.
+Back returns to the same profile. A refused, not-yet-proved, replaced or
+independently prepared display-only owner gains no new access. No new
+loader, artwork, server request, progress record, placement capability or
+selection write is introduced. Ordinary Home and the multi-role switch
+transaction are unchanged.
+
+[Foreground owner checks](../../tests/ci/test_classic_foreground_page.py)
+reproduced the disabled one-role entry on the parent commit, then verified
+the exact roster, active/foreign clicks, current focus, Back and reopening
+with zero writes or additional renderer creation. The
+[actual chooser host](../../tests/ci/test_classic_role_chooser.py) checks
+the one labeled installed row and its inert action in the regular
+preparation-capable dialog. The inputs are synthetic; installed Android
+navigation and paired official 2.7.6 remain **NOT_RUN**.
+
 ## 4. Asset format of the shipped pack
 
 Measured this pass with the retained tool (no asset extracted into the repository):

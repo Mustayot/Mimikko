@@ -34,13 +34,16 @@ def main():
     notes = "\n".join(method(notes_touch, name, optional=name == "hasHomeIntentOverlay")
                       for name in ("hasHomeIntentOverlay", "close"))
     note_owner = method(secure_notes, "isOpen")
+    first_run = launcher_dir.parents[2] / "org/mimikko/launcher/FirstRun.java"
+    guide = method(first_run.read_text(encoding="utf-8"), "ownsHomeReentry", True)
     probe = Path(__file__).with_name("HomeIntentReturnProbe.java.in").read_text(encoding="utf-8")
     with TemporaryDirectory(prefix="mimikko-home-return-") as scratch:
         path = Path(scratch) / "HomeIntentReturnProbe.java"
         path.write_text(probe.replace("/* NATIVE METHODS */", native)
                         .replace("/* MENU OWNER METHODS */", menus)
                         .replace("/* NOTES TOUCH METHODS */", notes)
-                        .replace("/* SECURE NOTES QUERY */", note_owner), encoding="utf-8")
+                        .replace("/* SECURE NOTES QUERY */", note_owner)
+                        .replace("/* GUIDE OWNER QUERY */", guide), encoding="utf-8")
         subprocess.run(["java", str(path), *([args.modal_only] if args.modal_only else [])], check=True)
 
 

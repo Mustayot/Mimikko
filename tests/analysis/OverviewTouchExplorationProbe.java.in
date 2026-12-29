@@ -1,0 +1,261 @@
+class OverviewTouchExplorationProbe {
+    private static int checks;
+    private static void check(boolean expected, String message) {
+        if (!expected) throw new AssertionError(message);
+        checks++;
+    }
+
+    public static void main(String[] args) {
+        if (args.length == 1 && "spread".equals(args[0])) {
+            Workspace spread = new Workspace();
+            spread.manager.enabled = true;
+            spread.mState = Workspace.State.OVERVIEW;
+            explore(spread, 251);
+            check(spread.mLauncher.home == 1,
+                    "a non-exploring accessibility service must not disable returning from Overview");
+            System.out.println("Native Overview spread PASS");
+            return;
+        }
+        Workspace stock = new Workspace();
+        roundTrip(stock, "ordinary touch without an accessibility service");
+
+        Workspace assisted = new Workspace();
+        assisted.manager.enabled = true;
+        roundTrip(assisted, "a non-exploring accessibility service must not disable Home pinch");
+
+        Workspace explored = new Workspace();
+        explored.manager.enabled = explored.manager.exploring = true;
+        explore(explored, 60);
+        check(explored.mLauncher.overview == 0 && explored.cancellations == 0,
+                "touch exploration keeps its stream");
+        explored.mState = Workspace.State.OVERVIEW;
+        explore(explored, 300);
+        check(explored.mLauncher.home == 0, "the Overview spread also yields to touch exploration");
+        explored.manager.exploring = false;
+        explored.mState = Workspace.State.NORMAL;
+        roundTrip(explored, "after exploration ends, a new stream is eligible");
+
+        Workspace fenced = new Workspace();
+        fenced.manager.enabled = true;
+        fenced.pair(100);
+        fenced.manager.exploring = true;
+        fenced.move(55);
+        fenced.manager.exploring = false;
+        fenced.move(45);
+        check(fenced.mLauncher.overview == 0 && fenced.cancellations == 0,
+                "exploration entering midstream does not revive the previous physical pair");
+        fenced.up();
+        roundTrip(fenced, "new pair after a midstream loss");
+
+        for (String blocked : new String[]{"accessible drag", "drag", "floating layer", "Services", "loading",
+                "drawer transition", "focus loss", "missing accessibility service"}) {
+            Workspace w = new Workspace();
+            w.manager.enabled = true;
+            switch (blocked) {
+                case "accessible drag" -> w.mLauncher.accessibility.dragging = true;
+                case "drag" -> w.mDragController.dragging = true;
+                case "floating layer" -> w.mLauncher.floating = true;
+                case "Services" -> w.screen = -301;
+                case "loading" -> w.mLauncher.locked = true;
+                case "drawer transition" -> w.mLauncher.mAllAppsController.transitioning = true;
+                case "focus loss" -> w.onWindowFocusChanged(false);
+                case "missing accessibility service" -> w.manager = null;
+                default -> throw new AssertionError(blocked);
+            }
+            explore(w, 60);
+            check(w.mLauncher.overview == 0 && w.cancellations == 0, blocked + " protected");
+        }
+
+        Workspace companion = new Workspace();
+        companion.manager.enabled = true;
+        companion.screen = 1000;
+        explore(companion, 60);
+        check(companion.mLauncher.overview == 0 && companion.cancellations == 0,
+                "the companion child still owns its touch");
+        companion.childOwns = false;
+        explore(companion, 60);
+        check(companion.mLauncher.overview == 1,
+                "native Workspace's distinct companion direct-touch route remains available");
+
+        Workspace replaced = new Workspace();
+        replaced.manager.enabled = true;
+        replaced.pair(100);
+        replaced.page = new CellLayout();
+        replaced.move(60);
+        check(replaced.mLauncher.overview == 0 && replaced.cancellations == 0,
+                "a new bound page cannot inherit the physical pair");
+        replaced.up();
+        Workspace stylus = new Workspace();
+        stylus.manager.enabled = true;
+        stylus.dispatchTouchEvent(MotionEvent.one(MotionEvent.ACTION_DOWN, 3, MotionEvent.TOOL_TYPE_FINGER));
+        stylus.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 3, 11, 100, 1, 2));
+        stylus.move(60);
+        check(stylus.mLauncher.overview == 0, "a mixed stylus pair cannot trigger overview");
+        System.out.println("Native Home/Overview pinch: " + checks + " controls PASS");
+    }
+
+    private static void roundTrip(Workspace w, String label) {
+        int oldHome = w.mLauncher.home;
+        int oldOverview = w.mLauncher.overview;
+        int oldCancel = w.cancellations;
+        View start = w.page;
+        w.pair(100);
+        w.move(70);
+        check(w.mLauncher.overview == oldOverview, "exact 0.7 is not the inward threshold");
+        w.move(69);
+        check(w.mLauncher.overview == oldOverview + 1, label);
+        check(w.cancellations == oldCancel + 1, "one acquired inward stream retires the old pager drag");
+        w.move(60);
+        w.up();
+        check(w.mLauncher.overview == oldOverview + 1, "one transition per captured stream");
+        w.pair(100);
+        w.move(250);
+        check(w.mLauncher.home == oldHome, "exact 2.5 is not the outward threshold");
+        w.move(251);
+        w.up();
+        check(w.mLauncher.home == oldHome + 1 && w.page == start, "same desktop returns from Overview");
+    }
+
+    private static void explore(Workspace w, float endSpan) {
+        w.pair(100);
+        w.move(endSpan);
+        w.up();
+    }
+}
+
+class Workspace extends Pager {
+    enum State { NORMAL, OVERVIEW }
+    State mState = State.NORMAL;
+    AccessibilityManager manager = new AccessibilityManager();
+    CellLayout page = new CellLayout();
+    static final int TOUCH_STATE_REST = 0;
+    int mTouchState = TOUCH_STATE_REST, mCurrentPage;
+    float mXDown, mYDown;
+    long mTouchDownTime, screen = 7;
+    final int mTouchSlop = 8;
+    boolean mIsSwitchingState;
+    final Launcher mLauncher = new Launcher(this);
+    final DragController mDragController = new DragController();
+    final WorkspaceOverviewPinch mOverviewPinch = new WorkspaceOverviewPinch();
+
+    Workspace getContext() {return this;}
+    AccessibilityManager getSystemService(Class<AccessibilityManager> type) {return manager;}
+    View getChildAt(int i) {return i == 0 ? page : null;}
+    int getCurrentPage() {return 0;}
+    int getNextPage() {return 0;}
+    long getScreenIdForPageIndex(int index) {return screen;}
+    boolean isPageInTransition() {return false;}
+    boolean isTouchActive() {return false;}
+    boolean isShown() {return true;}
+    CellLayout getOverviewAddPage() {return null;}
+    long getIdForScreen(CellLayout cell) {return screen;}
+    void onWallpaperTap(MotionEvent event) {}
+    void cancelCurrentPageLongPress() {}
+    void retireWidgetResizeHandoff() {}
+    void pair(float span) {
+        dispatchTouchEvent(MotionEvent.one(MotionEvent.ACTION_DOWN, 3, MotionEvent.TOOL_TYPE_FINGER));
+        dispatchTouchEvent(MotionEvent.pair(MotionEvent.ACTION_POINTER_DOWN, span));
+    }
+    void move(float span) {dispatchTouchEvent(MotionEvent.pair(MotionEvent.ACTION_MOVE, span));}
+    void up() {dispatchTouchEvent(MotionEvent.one(MotionEvent.ACTION_UP, 3, MotionEvent.TOOL_TYPE_FINGER));}
+$WORKSPACE
+}
+
+class Pager {
+    boolean childOwns = true;
+    boolean focus = true, captured;
+    int cancellations;
+    final View parent = new View();
+    View getParent() { return parent; }
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) captured = false;
+        if (!childOwns || captured) return onTouchEvent(event);
+        if (onInterceptTouchEvent(event)) captured = true;
+        // A newly intercepting MOVE reaches only the former child as CANCEL.
+        return true;
+    }
+    public boolean onInterceptTouchEvent(MotionEvent event) {return false;}
+    public boolean onTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) cancellations++;
+        return true;
+    }
+    public void requestDisallowInterceptTouchEvent(boolean flag) {}
+    public void onWindowFocusChanged(boolean value) {focus = value;}
+    boolean hasWindowFocus() {return focus;}
+}
+class View { void requestDisallowInterceptTouchEvent(boolean flag) {} }
+class CellLayout extends View {}
+class AccessibilityManager {
+    boolean enabled, exploring;
+    boolean isEnabled() {return enabled;}
+    boolean isTouchExplorationEnabled() {return exploring;}
+}
+class DragController {
+    boolean dragging;
+    boolean isDragging() {return dragging;}
+}
+class Launcher {
+    enum State { WORKSPACE }
+    final State mState = State.WORKSPACE;
+    final Workspace workspace;
+    final Drawer mAllAppsController = new Drawer();
+    final Accessibility accessibility = new Accessibility();
+    boolean locked, floating;
+    int overview, home;
+    Launcher(Workspace workspace) {this.workspace = workspace;}
+    boolean isWorkspaceLocked() {return locked;}
+    Accessibility getAccessibilityDelegate() {return accessibility;}
+    WallpaperPageTurn wallpaperPageTurn() {return null;}
+    boolean canOpenHomeMenu() {return false;}
+    long companionScreenId() {return 1000;}
+    void showOverviewMode(boolean animate) {overview++; workspace.mState = Workspace.State.OVERVIEW;}
+    void showWorkspace(boolean animate) {home++; workspace.mState = Workspace.State.NORMAL;}
+}
+class Drawer {
+    boolean transitioning;
+    boolean isTransitioning() {return transitioning;}
+}
+class Accessibility {
+    boolean dragging;
+    boolean isInAccessibleDrag() {return dragging;}
+}
+class AbstractFloatingView {
+    static Object getTopOpenView(Launcher launcher) {return launcher.floating ? launcher : null;}
+}
+class HomePages {
+    static boolean reserved(long id) {return id < 0;}
+}
+class WallpaperPageTurn {
+    void begin(View view) {}
+    void beginRelease() {}
+    void cancel() {}
+    void finishRelease() {}
+}
+class MotionEvent {
+    static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3,
+            ACTION_POINTER_DOWN=5, ACTION_POINTER_UP=6, ACTION_MASK=255, TOOL_TYPE_FINGER=1;
+    final int first, second, firstTool, secondTool;
+    final float span;
+    int action;
+    MotionEvent(int action, int first, int second, float span, int firstTool, int secondTool) {
+        this.action=action; this.first=first; this.second=second; this.span=span;
+        this.firstTool=firstTool; this.secondTool=secondTool;
+    }
+    static MotionEvent one(int action, int id, int tool) {return new MotionEvent(action,id,-1,0,tool,0);}
+    static MotionEvent pair(int action, float span) {return new MotionEvent(action,3,11,span,1,1);}
+    int getActionMasked() {return action;}
+    int getAction() {return action;}
+    int getPointerCount() {return second < 0 ? 1 : 2;}
+    int getToolType(int index) {return index == 0 ? firstTool : secondTool;}
+    int getPointerId(int index) {return index == 0 ? first : second;}
+    float getX(int index) {return index == 0 ? 0 : span;}
+    float getY(int index) {return 0;}
+    float getX() {return getX(0);}
+    float getY() {return getY(0);}
+    static MotionEvent obtain(MotionEvent source) {
+        return new MotionEvent(source.action,source.first,source.second,source.span,source.firstTool,source.secondTool);
+    }
+    void setAction(int action) {this.action=action;}
+    void recycle() {}
+}
+$CONTROLLER

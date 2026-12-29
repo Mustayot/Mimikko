@@ -410,7 +410,7 @@ final class ClassicRoleChooserProbe {
         final ClassicWardrobeStatus wardrobeStatus=new ClassicWardrobeStatus();
         VoiceHandoff voiceHandoff;
         long wardrobeDialogRevision;
-        Owner wardrobeOrigin, wardrobeApplyOrigin, wardrobeColorReturn;
+        Owner wardrobeOrigin, wardrobeApplyOrigin, wardrobeProfileReturn;
         int wardrobeOriginPage = 2;
         boolean disposed, resumed = true;
         int errors, navigations, attached;
@@ -537,7 +537,7 @@ final class ClassicRoleChooserProbe {
         boolean[] bookmark={true}, live={true};
         int[] returns={0};
         Owner origin=home.new Origin() {
-            @Override public View colorReturnSource() {
+            @Override public View homeProfileReturnSource() {
                 return !current && bookmark[0] && profilePage.isAttachedToWindow()
                         && profilePage.hasWindowFocus() ? profilePage : null;
             }
@@ -753,6 +753,79 @@ final class ClassicRoleChooserProbe {
                 && home.candidate!=null && home.wardrobeRequest==pending,
                 "voice test did not reach the actual held Home handoff");
         return pending;
+    }
+
+    static void ownedHomeVoiceReturn(ClassicWardrobeEntry.Row axis, String mode) throws IOException {
+        ClassicVoiceProfile firstProfile=new ClassicVoiceProfile("zh",1,"默认称呼");
+        ClassicVoiceProfile targetProfile=axis==ClassicWardrobeEntry.Row.LANGUAGE
+                ? new ClassicVoiceProfile("ja",1,"默认称呼")
+                : axis==ClassicWardrobeEntry.Row.LEVEL ? new ClassicVoiceProfile("zh",2,"默认称呼")
+                : new ClassicVoiceProfile("zh",1,"Guest");
+        ClassicWardrobe.Voice first=new ClassicWardrobe.Voice("first","Chinese","Lv1",firstProfile,
+                role("same","Same",firstProfile).wardrobe);
+        ClassicWardrobe.Voice target=new ClassicWardrobe.Voice("chosen","Selected language","Lv2",targetProfile,
+                role("same","Same",targetProfile).wardrobe);
+        Disk disk=new Disk();
+        ClassicWardrobe.Role role=new ClassicWardrobe.Role("Same",Arrays.asList(first,target));
+        ClassicWardrobe.Binding binding=new ClassicWardrobe.Roster(Collections.singletonList(role)).loadSelected(disk);
+        HomeSwitch home=new HomeSwitch(binding);
+        View profilePage=new View();
+        profilePage.parent=home.workspace.service;
+        boolean[] bookmark={true};
+        int[] returns={0};
+        HomeSwitch.Origin origin=home.new Origin() {
+            @Override public View homeProfileReturnSource() {
+                return !current && bookmark[0] ? profilePage : null;
+            }
+            @Override public void homeVoiceApplied() {
+                check(home.workspace.current==2 && home.workspace.next==2 && !current()
+                        && disk.writes==1 && home.classic.snapshot.wardrobe().voiceProfile().equals(targetProfile),
+                        "voice reopened the wrong controller or read the old profile");
+                returns[0]++;
+                bookmark[0]=false;
+            }
+            @Override public void colorApplied(BooleanSupplier reset) {
+                throw new AssertionError("voice used the palette route");
+            }
+        };
+        home.wardrobeOrigin=origin;
+        check(home.openVoices(home.base,binding,axis),"eligible voice choices not mounted: "+axis);
+        AlertDialog picker=home.wardrobeDialog;
+        origin.source.focus(false);
+        picker.checkRow(1);
+        if (mode.equals("cancel")) {
+            picker.dismiss();
+            check(origin.current() && disk.writes==0 && returns[0]==0 && home.navigations==0,
+                    "cancel changed the original M122 profile");
+            return;
+        }
+        picker.positive.tap();
+        ClassicReadiness.Request pending=ClassicReadiness.last;
+        pending.succeed(binding.switchVoice(target));
+        origin.source.focus(true);
+        ClassicAttachment staged=home.candidate;
+        check(staged!=null && !origin.current() && home.navigations==1 && disk.writes==0,
+                "voice did not wait for its own held replacement");
+        home.workspace.setCurrentPage(1);
+        home.workspace.returns=0;
+        home.onPreDraw();
+        check(staged.resumed && returns[0]==0, "voice returned before its own held swap");
+        BooleanSupplier window=staged.heldWindow();
+        home.deferPosts=true;
+        if (mode.equals("write-refused")) disk.deny=true;
+        home.presented(staged,window);
+        if (mode.equals("newer")) bookmark[0]=false;
+        if (mode.equals("cover")) home.focusHome(false);
+        if (mode.equals("detached")) profilePage.parent=null;
+        if (mode.equals("successor")) home.wardrobeOwner=new Object();
+        home.deliverPosts();
+        home.presented(staged,window);
+        home.deliverPosts();
+        boolean returned=mode.equals("success");
+        int writes=mode.equals("write-refused") ? 0 : 1;
+        System.out.println("M122 voice "+axis+" "+mode+" writes="+disk.writes+" returns="+returns[0]);
+        check(returns[0]==(returned ? 1 : 0) && home.workspace.returns==returns[0]
+                && disk.writes==writes, "ordinary voice commit lost its owned profile return: "+axis+"/"+mode);
     }
 
     static void homeVoiceFailureAfterHandoff() throws IOException {
@@ -1142,6 +1215,12 @@ final class ClassicRoleChooserProbe {
         unavailableInactiveRecord();
         roleFailureFeedbackOwnership();
         ownedHomeVoiceHandoff();
+        for (ClassicWardrobeEntry.Row axis : Arrays.asList(ClassicWardrobeEntry.Row.LANGUAGE,
+                ClassicWardrobeEntry.Row.LEVEL, ClassicWardrobeEntry.Row.SALUTATION)) {
+            for (String mode : Arrays.asList("success","cancel","newer","cover","detached","successor","write-refused")) {
+                ownedHomeVoiceReturn(axis,mode);
+            }
+        }
         homeVoiceFailureAfterHandoff();
         ownedRolePreparation(0L);
         ownedRolePreparation(1000L);

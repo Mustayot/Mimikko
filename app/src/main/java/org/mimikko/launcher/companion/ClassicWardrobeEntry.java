@@ -26,14 +26,17 @@ public interface ClassicWardrobeEntry {
         boolean current();
         boolean leaveForApply();
 
-        /** The ordinary Home profile's still-owned Services view, after leaving for its Color trial. */
-        default View colorReturnSource() { return null; }
+        /** The ordinary profile's still-owned Services view after leaving for a color or voice trial. */
+        default View homeProfileReturnSource() { return null; }
 
         /** The exact Color trial committed and its closed profile may return. Home supplies no reset. */
         default void colorApplied(BooleanSupplier reset) {}
 
         /** A failed dedicated palette trial returned to its previously committed, presented role. */
         default void colorApplyFailed(BooleanSupplier reset) {}
+
+        /** The ordinary Home trial committed; reopen only the original owned Services profile. */
+        default void homeVoiceApplied() {}
 
         /** The dedicated page's exact voice trial committed; only its closed profile may return. */
         default void voiceApplied(BooleanSupplier reset) {}

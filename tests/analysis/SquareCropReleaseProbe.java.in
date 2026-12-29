@@ -46,21 +46,51 @@ public final class SquareCropReleaseProbe {
         void onTouchEvent(MotionEvent e) { if (e.doubleTap) onDoubleTap(e); }
     }
 
-    final boolean releaseBounds;
+    static class R {
+        static class string { static final int photo_square = 1, settings_theme_crop = 2; }
+    }
+    static class DisplayMetrics {
+        int widthPixels = 300, heightPixels = 500;
+    }
+    static class Activity {
+        Activity getWindowManager() { return this; }
+        Activity getDefaultDisplay() { return this; }
+        void getRealMetrics(DisplayMetrics metrics) {}
+    }
+    record Bitmap(int width, int height) {
+        int getWidth() { return width; }
+        int getHeight() { return height; }
+    }
+    interface Confirm { boolean use(SquareCrop crop); }
+    record AlertDialog(SquareCropReleaseProbe view, Confirm confirm, int title) {
+        void done() { check(confirm.use(view.coveredCrop()), "the theme owner rejected the fixture"); }
+    }
+    private static AlertDialog show(Activity owner, Bitmap image, SquareCrop start, int title,
+            Confirm confirm, Consumer<AlertDialog> dismissed) {
+        $VIEW_CONSTRUCTION
+        view.height = 320;
+        view.width = 240;
+        view.nativeAspect = true;
+        return new AlertDialog(view, confirm, title);
+    }
+    $SCREEN_ENTRY
+
     SquareCrop crop;
     ValueAnimator correction;
     boolean trackingInput, tapCorrection;
     float downX, downY;
     final int touchSlop = 8;
-    int width = 200;
+    int width = 200, height = 200;
+    boolean nativeAspect;
+    final int inset = 20;
     final SquareCrop.Drag drag = new SquareCrop.Drag();
     final Taps taps = new Taps();
-    SquareCropReleaseProbe(boolean releaseBounds,SquareCrop crop) {
-        this.releaseBounds=releaseBounds; this.crop=crop;
-    }
+    SquareCropReleaseProbe(SquareCrop crop) { this.crop = crop; }
+    SquareCropReleaseProbe(Activity owner, Bitmap image, SquareCrop crop) { this(crop); }
     int getWidth() { return width; }
-    int getHeight() { return 200; }
-    float side() { return 200; }
+    int getHeight() { return height; }
+    float side() { return nativeAspect ? measuredSide() : 200; }
+    $SIDE
     void invalidate() {}
     void event(int action,float x) { onTouchEvent(new MotionEvent(action,x,100)); }
 
@@ -75,7 +105,7 @@ public final class SquareCropReleaseProbe {
     static void check(boolean ok,String why) { if(!ok) throw new AssertionError(why); }
 
     static void panoramaTwistBack(boolean translate) {
-        SquareCropReleaseProbe view = new SquareCropReleaseProbe(true, new SquareCrop(1200, 100));
+        SquareCropReleaseProbe view = new SquareCropReleaseProbe( new SquareCrop(1200, 100));
         float diagonal = (float) (50 / Math.sqrt(2));
         view.event(0, 100);
         view.onTouchEvent(new MotionEvent(2, 50, 100, 150, 100));
@@ -113,7 +143,7 @@ public final class SquareCropReleaseProbe {
     }
 
     static void animatedDoubleTap() {
-        SquareCropReleaseProbe view = new SquareCropReleaseProbe(true, new SquareCrop(400, 400));
+        SquareCropReleaseProbe view = new SquareCropReleaseProbe( new SquareCrop(400, 400));
         SquareCrop initial = view.crop;
         view.doubleDown(160, 100);
         ValueAnimator zoom = view.correction;
@@ -172,7 +202,7 @@ public final class SquareCropReleaseProbe {
     }
 
     static void coverDoubleTap() {
-        SquareCropReleaseProbe view = new SquareCropReleaseProbe(true, new SquareCrop(400, 400));
+        SquareCropReleaseProbe view = new SquareCropReleaseProbe( new SquareCrop(400, 400));
         view.width = 240; // 20 px from each window edge to its square crop.
         view.doubleDown(239, 100);
         view.event(1, 239);
@@ -189,7 +219,7 @@ public final class SquareCropReleaseProbe {
         zoom.finish();
         check(view.crop == chosen, "retired zoom changed Done output");
 
-        view = new SquareCropReleaseProbe(true, new SquareCrop(400, 400));
+        view = new SquareCropReleaseProbe( new SquareCrop(400, 400));
         view.width = 240;
         view.doubleDown(239, 100);
         ValueAnimator tap = view.correction;
@@ -201,7 +231,7 @@ public final class SquareCropReleaseProbe {
         check(view.crop == chosen, "old zoom applied after mid-zoom Done");
 
         ValueAnimator.enabled = false;
-        view = new SquareCropReleaseProbe(true, new SquareCrop(400, 400));
+        view = new SquareCropReleaseProbe( new SquareCrop(400, 400));
         view.width = 240;
         view.doubleDown(239, 100);
         check(view.correction == null && view.crop.span < 300
@@ -209,20 +239,15 @@ public final class SquareCropReleaseProbe {
                 "reduced motion did not choose the covered target directly");
         ValueAnimator.enabled = true;
 
-        view = new SquareCropReleaseProbe(true, new SquareCrop(1200, 100));
+        view = new SquareCropReleaseProbe( new SquareCrop(1200, 100));
         chosen = view.crop;
         view.doubleDown(100, 100);
         check(view.correction == null && view.crop == chosen,
                 "double tap zoomed an already tighter panorama out");
-        SquareCropReleaseProbe screen = new SquareCropReleaseProbe(false, SquareCrop.screen(400, 500, 200, 300));
-        double expected = screen.crop.doubleTap(0, 0).span;
-        screen.doubleDown(100, 100);
-        check(screen.correction == null && screen.crop.span == expected,
-                "M202's immediate double-tap path changed");
     }
 
     static SquareCropReleaseProbe heldEdgeWrap() {
-        SquareCropReleaseProbe view = new SquareCropReleaseProbe(true, new SquareCrop(400, 400));
+        SquareCropReleaseProbe view = new SquareCropReleaseProbe( new SquareCrop(400, 400));
         view.width = 240;
         view.doubleDown(239, 100);
         ValueAnimator zoom = view.correction;
@@ -295,12 +320,76 @@ public final class SquareCropReleaseProbe {
         check(view.correction == wrap, "jitter followed by UP restarted tap correction");
     }
 
+    static void themeScreenRoute() {
+        SquareCrop[] result = {null};
+        Activity owner = new Activity();
+        Bitmap image = new Bitmap(600, 1000);
+        Consumer<AlertDialog> close = ignored -> { };
+        AlertDialog stage = openScreen(owner, image, crop -> result[0] = crop, close);
+        SquareCropReleaseProbe view = stage.view();
+        check(stage.title() == R.string.settings_theme_crop && view.crop.frameX == .6
+                && view.crop.frameY == 1 && view.side() == 280,
+                "M202 failed to start its own display-aspect crop");
+
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 120, 160));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 204, 160));
+        check(Math.abs(view.crop.x) < .001,
+                "M202 clamps the rectangle while a finger is still dragging");
+        check(result[0] == null, "dragging published a temporary theme crop");
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 204, 160));
+        ValueAnimator settle = view.correction;
+        check(settle != null && settle.duration == 500, "M202 lacks the donor release correction");
+        settle.tick(.5f);
+        check(Math.abs(view.crop.x - 262.5) < .001, "M202 release did not move toward coverage on a frame");
+        stage.done();
+        check(result[0].x == 300 && result[0].frameX == .6 && result[0].frameY == 1
+                && result[0].outputWidth(640) == 384 && result[0].outputHeight(640) == 640,
+                "Done did not keep the existing covered rectangular result and size cap");
+        settle.finish();
+        check(view.crop == result[0], "a retired correction changed the geometry accepted by M202");
+
+    }
+
+    static void themeTapRoute() {
+        SquareCrop[] result = {null};
+        Activity owner = new Activity();
+        Bitmap image = new Bitmap(600, 1000);
+        Consumer<AlertDialog> close = ignored -> { };
+        AlertDialog stage = openScreen(owner, image, crop -> result[0] = crop, close);
+        SquareCropReleaseProbe view = stage.view();
+        SquareCrop start = view.crop;
+        view.doubleDown(162, 160);
+        ValueAnimator zoom = view.correction;
+        check(zoom != null && zoom.duration == 200 && view.crop == start,
+                "M202 double tap jumped instead of animating around the source pixel");
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 162, 160));
+        zoom.tick(.5f);
+        check(Math.abs(view.crop.x + view.crop.span * .15 - 450) < .001,
+                "M202's rectangular zoom changed the touched source pixel");
+        view.onWindowFocusChanged(false);
+        SquareCrop finalVisible = view.crop;
+        zoom.finish();
+        check(view.correction == null && view.crop == finalVisible && result[0] == null,
+                "cover let a queued M202 frame or unconfirmed result survive");
+
+        stage = openScreen(owner, image, crop -> result[0] = crop, close);
+        view = stage.view();
+        ValueAnimator.enabled = false;
+        view.doubleDown(162, 160);
+        check(view.correction == null && view.crop.span < 1000 && view.crop == view.crop.covered(),
+                "M202 reduced motion did not immediately show the covered zoom result");
+        ValueAnimator.enabled = true;
+        check(result[0] == null, "reduced-motion zoom bypassed crop confirmation");
+    }
+
     public static void main(String[] args) {
         if (args.length == 1) {
             switch (args[0]) {
                 case "wrap-drag": dragDuringTapWrap(); return;
                 case "wrap-pinch": pinchDuringTapWrap(); return;
                 case "wrap-up": upDuringTapWrap(); return;
+                case "theme": themeScreenRoute(); return;
+                case "theme-zoom": themeTapRoute(); return;
             }
         }
         if (args.length == 1 && "zoom".equals(args[0])) {
@@ -315,7 +404,7 @@ public final class SquareCropReleaseProbe {
             panoramaTwistBack("translate".equals(args[0]));
             return;
         }
-        SquareCropReleaseProbe view=new SquareCropReleaseProbe(true,new SquareCrop(400,400));
+        SquareCropReleaseProbe view=new SquareCropReleaseProbe(new SquareCrop(400,400));
         view.event(0,100);
         view.event(2,190);
         check(view.crop.x<170,"M304 clamps the photo while the finger is still dragging");
@@ -376,9 +465,5 @@ public final class SquareCropReleaseProbe {
         check(Math.abs(pan.x-450) > 10 && Math.abs(fit.x-450) < .001 && Math.abs(fit.y-150) < .001,
                 "undersized rotated picture was not recentered in both axes before scaling");
 
-        SquareCropReleaseProbe theme=new SquareCropReleaseProbe(false,SquareCrop.screen(400,400,200,200));
-        theme.event(0,100);
-        theme.event(2,190);
-        check(Math.abs(theme.crop.x-200)<.001,"M202's existing screen crop was changed");
     }
 }

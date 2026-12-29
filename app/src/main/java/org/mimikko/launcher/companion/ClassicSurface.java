@@ -573,7 +573,22 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         if (rehearsal != null && (!deliveringRehearsalSample || event.getDownTime() != rehearsalDownTime)) {
             return false;
         }
-        return workspaceWindow == null && !workspaceTouchObserved && sampleTouch(event);
+        if (workspaceWindow != null || workspaceTouchObserved) return false;
+        // When a new DOWN goes to a sibling, ViewGroup can send the old touch
+        // target a CANCEL carrying the new pointer and down time. This direct
+        // page can retire its current stream, never take the sibling's input.
+        if (playback != null && playback.isForegroundPage()
+                && event.getActionMasked() == MotionEvent.ACTION_CANCEL
+                && event.getDownTime() >= strokeDownTime
+                && (stroke != null || (position != null && position.ownsStream()))) {
+            cancelGesture();
+            faceAccessibilityOffer = null;
+            if (faceAccessibilityWindow != null && faceAccessibilityWindow.getAsBoolean() && canSampleInput()) {
+                sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+            }
+            return true;
+        }
+        return sampleTouch(event);
     }
 
     private boolean sampleTouch(MotionEvent event) {

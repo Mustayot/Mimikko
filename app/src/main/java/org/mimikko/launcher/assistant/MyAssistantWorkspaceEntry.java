@@ -11,9 +11,9 @@ import org.mimikko.launcher.companion.ClassicWardrobeEntry;
 public final class MyAssistantWorkspaceEntry {
     /** Navigation only: no dialog, draft, renderer lease or preference value. */
     public enum ReturnPage {
-        PROFILE, SETTINGS, REMINDERS;
+        PROFILE, SETTINGS, REMINDERS, RULES;
 
-        boolean includesSettings() { return this != PROFILE; }
+        boolean includesSettings() { return this == SETTINGS || this == REMINDERS; }
     }
 
     private static final BooleanSupplier RESET_UNAVAILABLE = () -> false;
@@ -21,6 +21,7 @@ public final class MyAssistantWorkspaceEntry {
     private final Context home;
     private MyAssistantRoute route;
     private View coveredSurface;
+    private boolean coveredRules;
     private int coveredSettingsScroll, coveredProfileScroll, coveredReminderScroll;
 
     public MyAssistantWorkspaceEntry(Context home) {
@@ -37,6 +38,11 @@ public final class MyAssistantWorkspaceEntry {
 
     public boolean reopenForeground(View page, ClassicWardrobeEntry profile, BooleanSupplier reset,
             ReturnPage destination) {
+        // Like the original local Rules dialog, this step survives a cover of
+        // its existing view only. An Activity recreation keeps just M122.
+        if (destination == ReturnPage.RULES && (!coveredRules || page != coveredSurface)) {
+            destination = ReturnPage.PROFILE;
+        }
         // An unavailable M128 reset is still M128, never the Home reset path.
         int scroll = destination != null && destination.includesSettings() && page == coveredSurface
                 ? coveredSettingsScroll : 0;
@@ -67,9 +73,11 @@ public final class MyAssistantWorkspaceEntry {
         int scroll = destination != null && destination.includesSettings() ? route.settingsScrollForReturn() : 0;
         int profileScroll = destination != null ? route.profileScrollForReturn() : 0;
         int reminders = destination == ReturnPage.REMINDERS ? route.reminderScrollForReturn() : 0;
-        View origin = scroll > 0 || profileScroll > 0 || reminders > 0 ? route.source() : null;
+        boolean rules = destination == ReturnPage.RULES;
+        View origin = rules || scroll > 0 || profileScroll > 0 || reminders > 0 ? route.source() : null;
         dispose();
         coveredSurface = origin;
+        coveredRules = rules;
         coveredSettingsScroll = scroll;
         coveredProfileScroll = profileScroll;
         coveredReminderScroll = reminders;
@@ -78,6 +86,7 @@ public final class MyAssistantWorkspaceEntry {
 
     public void dispose() {
         coveredSurface = null;
+        coveredRules = false;
         coveredSettingsScroll = coveredProfileScroll = coveredReminderScroll = 0;
         MyAssistantRoute previous = route;
         route = null;

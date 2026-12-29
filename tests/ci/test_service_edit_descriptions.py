@@ -22,6 +22,13 @@ class ServiceEditDescriptionsTest(unittest.TestCase):
                 self.assertTrue(all(line and line.strip() for line in lines))
                 self.assertEqual(len(set(lines)), len(keys))
 
+    def test_anime_description_only_names_the_destination(self):
+        # The current Anime Center has status and empty states, not a browsable catalog.
+        for locale, expected in (("values", "Open the anime center"), ("values-zh-rCN", "打开番剧中心")):
+            with self.subTest(locale=locale):
+                table = ET.parse(APP / "res" / locale / "service_strings.xml")
+                self.assertEqual(table.findtext("string[@name='service_grid_desc_bangumi']"), expected)
+
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_provider_description_survives_recycling_in_both_sections(self):
         text = (JAVA / "ServiceEditor.java").read_text(encoding="utf-8")

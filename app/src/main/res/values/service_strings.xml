@@ -37,7 +37,7 @@
     <string name="service_grid_desc_daily">Reveal and read the offline postcard</string>
     <string name="service_grid_desc_news">Open the local News Center</string>
     <string name="service_grid_desc_wallpaper">Open the wallpaper shelf</string>
-    <string name="service_grid_desc_bangumi">Browse the local anime list</string>
+    <string name="service_grid_desc_bangumi">Open the anime center</string>
     <string name="service_grid_desc_schedule">Opens your local duty roster</string>
     <string name="service_grid_desc_offline">Service unavailable in this build</string>
     <string-array name="service_grid_greetings">

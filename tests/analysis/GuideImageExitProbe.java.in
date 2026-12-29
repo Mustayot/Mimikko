@@ -13,8 +13,9 @@ class GuideImageExitProbe {
             guide_offline=17,guide_home_without_agreeing=18,guide_button_role=19;}
         static class layout {static int guide_button_images=99;}
         static class id {static int first_run_welcome_next=30;}
+        static class bool {static int guide_original_welcome=31, shell_original_scene=32;}
     }
-    static class android {static class R {static class id {static int icon=21,icon2=22,title=23;}}
+    static class android {static class R {static class id {static int icon=21,icon2=22,title=23;}static class attr {static int state_enabled=24;}}
         static class support {static class v4 {static class view {static class ViewPager {}}}}}
     static class Bundle {}
     static class AccessibilityNodeInfo {
@@ -32,7 +33,11 @@ class GuideImageExitProbe {
         boolean isClickable(){return clickable;}
         void addAction(int a){actions.add(a);} void addAction(AccessibilityAction a){actions.add(a.id);labels.put(a.id,a.label);}
     }
-    static class Resources {String getText(int id){return Integer.toString(id);}}
+    static class Resources {
+        boolean historical;
+        boolean getBoolean(int id){return historical;}
+        String getText(int id){return Integer.toString(id);}
+    }
     static class AccessibilityNodeInfoCompat {
         final AccessibilityNodeInfo node;
         AccessibilityNodeInfoCompat(AccessibilityNodeInfo n){node=n;}
@@ -44,6 +49,8 @@ class GuideImageExitProbe {
         boolean isTouchExplorationEnabled(){return touchExploration;}
     }
     static class Context {
+        final Resources resources=new Resources();
+        Resources getResources(){return resources;}
         <T> T getSystemService(Class<T> type){return type.cast(new AccessibilityManager());}
     }
     static class View {
@@ -65,7 +72,28 @@ class GuideImageExitProbe {
         void cancelPendingInputEvents(){} Context getContext(){return new Context();} Resources getResources(){return new Resources();}
     }
     static class ImageView extends View {int art;void setImageResource(int i){art=i;}}
-    static class Button extends View {}
+    static class Button extends View {
+        Button(){} Button(Context context){}
+        void setBackground(Object value){} void setStateListAnimator(Object value){}
+        void setAllCaps(boolean value){} void setSingleLine(boolean value){}
+        void setTextColor(ColorStateList colors){} void setMinWidth(int value){}
+        void setPaddingRelative(int start,int top,int end,int bottom){}
+    }
+    static class ColorStateList {ColorStateList(int[][] states,int[] colors){}}
+    static class Color {static int WHITE=-1;}
+    static class GuideNavArtwork {
+        enum Label {NEXT}
+        static Label label(GuidePresenter.Page page,boolean back) {
+            return page==GuidePresenter.Page.AGREEMENT ? null : Label.NEXT;
+        }
+    }
+    static class GuideNavButton extends Button {
+        GuideNavButton(Context c,GuideNavArtwork.Label label,boolean back){super(c);}
+    }
+    int dp(int value){return value;}
+    int hitPadding(int value){return 0;}
+    void focusFeedback(View view){}
+    static void padTarget(View view,int height,int top,int bottom){}
     static class FrameLayout extends View {
         List<ImageView> children=new ArrayList<>();
         FrameLayout(){} FrameLayout(Context c){}
@@ -92,6 +120,7 @@ class GuideImageExitProbe {
     void previous(){if(guide.back())enter();}
     void advance(){advances++;guide.next("",false,100);enter();}
     $NATIVE
+    $NAVIGATION
     $PAGER
 
     static void check(boolean value,String what){if(!value)throw new AssertionError(what);}
@@ -130,6 +159,49 @@ class GuideImageExitProbe {
             "same native click goes only to the terms reader");
         previous();check(guide.page()==GuidePresenter.Page.WELCOME&&!offline.isShown(),
             "Back still is not a decline");
+    }
+    void nativeAgreementFallback() {
+        enter();
+        advance();
+        Context ctx = new Context();
+        ctx.resources.historical = true;
+        Button refusal = navigation(ctx, true, binding);
+        Button affirmative = navigation(ctx, false, binding);
+        check(refusal.text == R.string.guide_terms_disagree_action,
+                "native historical fallback offers an explicit refusal");
+        check(affirmative.text == R.string.guide_next,
+                "native fallback Next does not claim consent");
+        covered = true;
+        refusal.performClick();
+        check(guide.page() == GuidePresenter.Page.AGREEMENT && exits == 0,
+                "covered native refusal cannot change pages");
+        covered = false;
+        refusal.performClick();
+        check(guide.page() == GuidePresenter.Page.WELCOME && offline.isShown()
+                && offline.text == R.string.guide_home_without_agreeing && exits == 0,
+                "native refusal returns to Welcome with the owned offline choice");
+        affirmative.performClick();
+        check(guide.page() == GuidePresenter.Page.WELCOME && exits == 0,
+                "retired native Next cannot accept a later visit");
+        offline.performClick();
+        check(exits == 1 && guide.draft() == null
+                && !guide.finish(Long.MAX_VALUE,(n,c,d)->{throw new AssertionError("unexpected write");}),
+                "fallback refusal exits without writing a profile or consent");
+
+        GuideImageExitProbe reader = new GuideImageExitProbe();
+        reader.enter(); reader.advance();
+        reader.navigation(ctx, false, reader.binding).performClick();
+        check(reader.guide.page() == GuidePresenter.Page.CAREER && reader.exits == 0,
+                "native historical fallback Next still reaches Career");
+
+        GuideImageExitProbe ordinary = new GuideImageExitProbe();
+        ordinary.enter(); ordinary.advance();
+        Button plainBack = ordinary.navigation(new Context(), true, ordinary.binding);
+        check(plainBack.text == R.string.guide_back, "ordinary missing-document screen remains Back/Next");
+        plainBack.performClick();
+        check(ordinary.guide.page() == GuidePresenter.Page.WELCOME
+                && ordinary.offline.text == R.string.guide_offline,
+                "ordinary Back does not claim a refusal of unavailable terms");
     }
     void verifyLockedBack(boolean terminal) {
         enter();
@@ -188,5 +260,5 @@ class GuideImageExitProbe {
         check(!guide.finish(Long.MAX_VALUE,(n,c,d)->{throw new AssertionError("unexpected profile write");}),
             "even a late terminal callback cannot persist a declined profile");
     }
-    public static void main(String[] a){new GuideImageExitProbe().run();new GuideImageExitProbe().verifyLockedBack(false);new GuideImageExitProbe().verifyLockedBack(true);System.out.println("Guide decline, semantics and explicit actions PASS");}
+    public static void main(String[] a){new GuideImageExitProbe().run();new GuideImageExitProbe().nativeAgreementFallback();new GuideImageExitProbe().verifyLockedBack(false);new GuideImageExitProbe().verifyLockedBack(true);System.out.println("Guide decline, semantics and explicit actions PASS");}
 }

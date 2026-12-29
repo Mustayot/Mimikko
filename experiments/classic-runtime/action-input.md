@@ -146,6 +146,24 @@ This does not reapprove a held wardrobe
 or startup trial, retry a missing renderer, or rerun a retired surface.
 Other EGL and asset failures keep the existing failure routes.
 
+The [original renderer's creation callback](../../reference/source/com/mimikko/live2d/view/b.java#L26-L44)
+only logs; its size callback changes viewport state without requesting
+a [model reload](../../reference/source/com/mimikko/live2d/view/a.java#L171-L195).
+This is evidence for retaining the CPU pose, not for original GPU recovery.
+The same qualified native view's bounded retry now also carries the previous
+successful roll and, when declared, the model's in-progress part and linked
+opacity handoff. No failed frame, old finger, sensor subscription or shake
+score can seed the new window. The existing fresh-frame gate still applies.
+
+The [staged scene replay](test_motion_enqueue.py) reproduces this for Home
+and M128 with synthetic model parameters. The last visible roll was
+1.8 degrees; the failed subsequent draw reached 2.772 degrees. The retry
+keeps 1.8 rather than resetting to zero or transferring the failed value.
+At the same time, the declared three-layer handoff matches the uninterrupted
+control (0.71153843, 0.48, 0.48), rather than restarting at (1, 0, 0).
+This is a controlled host substitute for GPU/runtime observation, not an
+installed Android, actual pixel or official 2.7.6 result.
+
 The [host driver](../../tests/ci/test_classic_context_return.py) composes the
 actual EGL swap adapter, render loop, TextureView recovery methods and
 motion-state restore with a controllable Android EGL peer. The old path

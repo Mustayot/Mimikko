@@ -122,6 +122,18 @@ class MotionEnqueueTest(unittest.TestCase):
         physics_draw = next(line for line in java.splitlines() if "strand.a(model, poseMillis" in line)
         physics_frame = java[physics_start:java.index(
             "    @Override public ClassicSurface.Model.HairState sampleHair")].replace("ClassicSurface.Model", "Model")
+        accel = (ROOT / "reference/source/def/AccelHelper.java").read_text(encoding="utf-8")
+
+        def original_method(signature):
+            start = accel.index(signature)
+            return accel[start:accel.index("\n    }", start) + len("\n    }")]
+
+        roll_fields = "\n".join(line.replace(" static ", " ") for line in accel.splitlines()
+                                if line.startswith(("    private static float bP", "    private static long bPE",
+                                                    "    private float[] bPO")))
+        donor_roll = roll_fields + "\n" + "\n".join(original_method(signature) for signature in (
+            "    private float aS(", "    public void k(", "    public void update()", "    public float Yx()"))
+        donor_roll = donor_roll.replace("bvl.aMp()", "now")
         pose_start = java.find("    @Override public ClassicPose.Drawn samplePose")
         physics_transfer = java[java.index("    @Override public ClassicSurface.Model.HairState sampleHair"):
                                 end_look if pose_start < 0 else pose_start].replace("ClassicSurface.Model", "Model")
@@ -165,6 +177,7 @@ public class b {
 public final class bvi { public static void n(String format, Object... args) {} }""",
                 "Probe.java": (PROBE.replace("IMPORTS", "\n".join(imports)).replace("COMMANDS", commands)
                                .replace("EXACT_RESIZE_OWNER", resize_owner)
+                               .replace("EXACT_ACCEL_ROLL", donor_roll)
                                .replace("EXACT_RESIZE", resize).replace("EXACT_MODEL", model).replace("EXACT_SCENE", scene)
                                .replace("EXACT_LOOK", look)
                                .replace("EXACT_PHYSICS_DRAW", physics_draw)
@@ -1917,6 +1930,16 @@ public final class Probe {
         return run;
     }
 
+    private static final class DonorRoll {
+        private long now;
+        EXACT_ACCEL_ROLL
+        float draw(long at) {
+            now = at;
+            update();
+            return 90f * Yx();
+        }
+    }
+
     private static void rollSurvivesNativeResize() {
         TextureRun run = displayedRoll();
         float shown = run.modelRoll;
@@ -1929,24 +1952,32 @@ public final class Probe {
         check(run.latest.tilt == null, "replacement acquired the old sensor owner");
         ClassicShake replacement = new ClassicShake();
         run.latest.tilt = replacement.tilt;
-        TextureRun unsampled = displayedRoll();
-        unsampled.onSurfaceTextureSizeChanged(unsampled.surface, 140, 200);
-        unsampled.flush();
-        run.draw(1264);
-        unsampled.draw(1264);
-        near(run.modelRoll, unsampled.modelRoll,
-                "unpaired replacement input steered the held paint");
-        check(run.modelRoll > 30, "unpaired replacement input snapped to neutral");
+        DonorRoll donor = new DonorRoll();
+        donor.k(1f, 0f, 0f); // The last valid paired sample in the old viewport.
+        float expected = 0f;
+        for (long now = 1016; now < 1250; now += 16) expected = donor.draw(now);
+        near(shown, expected, "donor and pre-resize fixture start at the same roll");
+        for (long now = 1264; now <= 1584; now += 16) {
+            // setupView changes neither the sensor target nor the filter.
+            expected = donor.draw(now);
+            run.draw(now);
+        }
+        System.out.println("RESIZE_WITHOUT_NEW_SENSOR_PAIR donor=" + expected + " shown=" + run.modelRoll);
+        near(run.modelRoll, expected, "resize with no new pair changed the last sampled tilt");
+
         replacement.acceleration(9.80665f, 0, 0, 0);
         replacement.magnetic(0, 1, 0, 0);
-        run.draw(1280);
-        check(run.modelRoll > 20, "fresh input was not seeded from the continuous painted filter");
-        for (long now = 1296; now < 2300; now += 16) run.draw(now);
+        donor.k(-1f, 0f, 0f);
+        for (long now = 1600; now <= 2704; now += 16) {
+            run.draw(now);
+            near(run.modelRoll, donor.draw(now), "fresh opposite pair did not take over the bridged roll");
+        }
         check(run.modelRoll < -75f, "fresh opposite tilt never took control");
 
         TextureRun absent = displayedRoll();
         absent.onSurfaceTextureSizeChanged(absent.surface, 140, 200);
         absent.flush();
+        absent.latest.updateTilt(null, true); // The replacement's first current input observation refused.
         for (long now = 1264; now < 2350; now += 16) absent.draw(now);
         check(Math.abs(absent.modelRoll) < .01f, "a denied or missing sensor left a stale pose indefinitely");
 
@@ -2024,10 +2055,13 @@ public final class Probe {
             System.out.println("COALESCED_ROLE_TILT afterIntermediateSwap=" + swapped
                     + " shown=" + shown + " final=" + after);
             if (Math.abs(after - shown) > .0001f) failures++;
-            run.latest.tilt = lean(9.80665f).tilt;
+            check(run.latest.tilt == null, "no first sensor check was expected");
             run.draw(1264);
+            check(run.modelRoll > shown, "unsampled coalesced viewport abandoned the accepted target");
+            run.latest.updateTilt(lean(9.80665f).tilt, true);
+            run.draw(1280);
             check(run.modelRoll > 20f, "first fresh pair reset the bridged filter");
-            for (long now = 1280; now < 2300; now += 16) run.draw(now);
+            for (long now = 1296; now < 2300; now += 16) run.draw(now);
             check(run.modelRoll < -75f, "fresh opposite pair did not replace coalesced tilt");
         }
         check(failures == 0, "same owner resize lineage reset the displayed roll in " + failures + " cases");

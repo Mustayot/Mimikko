@@ -36,6 +36,30 @@
 
 **PROVISIONAL.** The candidate selects dock order by slot count, not the historical layout parser. Queries do not launch the sample URIs. Missing, invisible or ambiguous targets may leave holes. Current launcher visibility and exact activity validation can differ from the historical lookup. See the [first-use transaction](#first-use-transaction) for the system group and its exceptional destinations. Compare final positions after initial packing and after manual edits. Larger and short workspace sizes, English title translations, device scaling, folder edits and page transitions still require paired review. Correct each rule when L1 evidence arrives.
 
+### Resolve first-use dock roles with the original default-handler filter
+
+[Verified, L3 static] [DefaultLayoutParser's meta-favorite parser](../../archived/decoded/smali/com/android/launcher3/j%24a.smali#L247-L267)
+passes `0x10000` (`MATCH_DEFAULT_ONLY`) to both resolve and query. Its [group parser](../../archived/decoded/smali/com/android/launcher3/j%24e.smali)
+stops after the first successful child. [Phone n.xml](../../archived/decoded/res/xml/n.xml) uses
+`tel:123` after DIAL; both that file and [tablet o.xml](../../archived/decoded/res/xml/o.xml)
+use `http://www.example.com/` after the browser category. These are lookup inputs,
+not shortcuts to the sample number or website.
+
+[Provisional candidate] The native first-use store uses the same PackageManager
+filter for both calls before its existing unique-system or resolved-handler rule.
+The two sample URIs restore an intent filter match when the primary probe cannot
+yield a launchable package. Only the existing same-profile, visible LauncherApps
+component may become a dock pin. There is no URI dispatch, additional package
+visibility, rank change, or modification to a populated desktop.
+
+[Verified, host] The [first-use dock probe](../../tests/ci/test_first_use_dock_resolution.py)
+executes the maintained `HomeDefaults.load` and `StarterLayout` using disposable
+PackageManager and LauncherApps doubles. It distinguishes a non-DEFAULT system
+camera handler from the real default, exercises the source-specific Dial and
+browser fallbacks, and keeps ties, locked profiles and the drawer rank separate.
+Installed PackageManager, cold SQLite binding and paired official 2.7.6 **NOT_RUN**
+for this probe.
+
 ## First-use transaction
 
 [verified, L3 static] In `Lcom/mimikko/mimikkoui/launcher3/customization/model/f;`, indexed [Java](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/model/f.java) has a throw stub for `rD()V`. [Smali](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/model/f.smali) lines 4455–4504 branch around **all three** calls when the empty-DB flag is false. When true:

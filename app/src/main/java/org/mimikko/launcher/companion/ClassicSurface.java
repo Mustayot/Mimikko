@@ -476,7 +476,9 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             faceAccessibilityWindow = inputWindow;
             sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
         }
-        if (scene != null && scene == trackingScene && !holdPresentation) scene.tilt = owner.tilt();
+        if (scene != null && scene == trackingScene && !holdPresentation) {
+            scene.updateTilt(owner.tilt(), inputWindow != null && owner.canTrackPose());
+        }
     }
 
     private void clearLook() { if (trackingScene != null) trackingScene.point = null; }
@@ -769,6 +771,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         private long drawnBodyBlendAt;
         private Runnable drawnEffect;
         volatile ClassicShake.Tilt tilt;
+        private volatile boolean tiltChecked;
         volatile LookPoint point; // Latest sample, no queued MOVE work surviving this window.
 
         Scene(SurfaceTexture surface, int w, int h, ClassicShake.Roll resizedRoll,
@@ -852,20 +855,31 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             }
         }
 
+        private void updateTilt(ClassicShake.Tilt input, boolean checked) {
+            tilt = input;
+            if (checked) tiltChecked = true;
+        }
+
         private float roll(long now) {
+            boolean checked = tiltChecked;
             ClassicShake.Tilt input = tilt;
             if (firstRoll) return frameRoll.angle();
             if (input != null && (!bridgingRoll || input.hasSample())) {
                 if (bridgingRoll) {
-                    // Only this window's new qualified sensor sample can
-                    // steer the resumed filter. Never keep the old target.
+                    // Only this window's fresh pair can change the carried target.
                     input.seed(frameRoll);
                     bridgingRoll = false;
                 }
                 return input.degrees(now, frameRoll);
             }
-            // Released input naturally converges to neutral if no new pair arrives.
-            if (bridgingRoll) return frameRoll.step(0f, now);
+            if (bridgingRoll) {
+                // Donor setupView keeps advancing toward the last sampled tilt, even
+                // between sensor callbacks. Carry only that successful draw target,
+                // not a listener, sample stream or shake score. A proven unavailable
+                // replacement instead moves back toward neutral.
+                return input == null && checked
+                        ? frameRoll.step(0f, now) : frameRoll.continueTowardTarget(now);
+            }
             frameRoll.clear();
             return 0f;
         }

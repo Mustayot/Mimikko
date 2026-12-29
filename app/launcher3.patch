@@ -7474,7 +7474,7 @@ index 06dc7ac..a3741f5 100644
 -        int saveCount = canvas.save(Canvas.MATRIX_SAVE_FLAG);
 +        int saveCount = canvas.save();
 diff --git a/src/com/android/launcher3/model/AddWorkspaceItemsTask.java b/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
-index 42926fa3ea..9b34770f38 100644
+index 42926fa3ea..eb3f3c1d26 100644
 --- a/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
 +++ b/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
 @@ -15,0 +16 @@
@@ -7573,14 +7573,15 @@ index 42926fa3ea..9b34770f38 100644
 @@ -141 +205 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -        updateScreens(context, workspaceScreens);
 +        if (mManualCell == null) updateScreens(context, durableScreens, addedWorkspaceScreensFinal);
-@@ -171,2 +235,19 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -171,2 +235,20 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -    protected void updateScreens(Context context, ArrayList<Long> workspaceScreens) {
 -        LauncherModel.updateWorkspaceScreenOrder(context, workspaceScreens);
 +    private Pair<Long, int[]> manualCellIfCurrent(LauncherAppState app, BgDataModel dataModel,
 +            ArrayList<Long> workspaceScreens) {
 +        ManualCell cell = mManualCell;
-+        if (dataModel.companionTopology != cell.owner || !HomeChoice.held(app.getContext())
-+                || !workspaceScreens.contains(cell.screen) || cell.x < 0 || cell.y < 0) return null;
++        if (!CompanionTopologyRuntime.ownsManualPlacement(dataModel.companionTopology, cell.owner)
++                || !HomeChoice.held(app.getContext()) || !workspaceScreens.contains(cell.screen)
++                || cell.x < 0 || cell.y < 0) return null;
 +        InvariantDeviceProfile profile = app.getInvariantDeviceProfile();
 +        if (cell.x >= profile.numColumns || cell.y >= profile.numRows) return null;
 +        GridOccupancy occupied = new GridOccupancy(profile.numColumns, profile.numRows);
@@ -7595,13 +7596,13 @@ index 42926fa3ea..9b34770f38 100644
 +    protected void updateScreens(Context context, ArrayList<Long> workspaceScreens,
 +            ArrayList<Long> addedScreens) {
 +        LauncherModel.updateWorkspaceScreenOrderWithNewScreens(context, workspaceScreens, addedScreens);
-@@ -266 +347 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -266 +348 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -            found = findNextAvailableIconSpaceInScreen(
 +            found = screenId > 0 && findNextAvailableIconSpaceInScreen(
-@@ -272 +353 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -272 +354 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -            for (int screen = 1; screen < screenCount; screen++) {
 +            for (int screen = 0; screen < screenCount; screen++) {
-@@ -274 +355 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -274 +356 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -                if (findNextAvailableIconSpaceInScreen(
 +                if (screenId > 0 && findNextAvailableIconSpaceInScreen(
 diff --git a/src/com/android/launcher3/model/GridSizeMigrationTask.java b/src/com/android/launcher3/model/GridSizeMigrationTask.java

@@ -24,9 +24,10 @@ class NotebookEditorReturnTest(unittest.TestCase):
             self.assertNotRegex(editor, r"\bdialog\s*\.\s*show\s*\(")
             show = r"\bvoid\s+show\s*\(\s*Runnable\s+closed\s*\)\s*\{\s*"
             if kind == "Note":
-                # The dock's dismiss cleanup must precede restoration of the owning route.
-                self.assertRegex(editor, show + r"configureOpeningKeyboard\(\);\s*dock\.start\(\);\s*dialog\.showEditor\(\s*\(\)\s*->\s*\{\s*"
-                                 r"dock\.stop\(\);\s*closed\.run\(\);\s*\}\s*\);")
+                # Retire the opening keyboard and dock before restoring the owning route.
+                self.assertRegex(editor, show + r"retireOpeningKeyboard\(\);\s*configureOpeningKeyboard\(\);\s*"
+                                 r"dock\.start\(\);\s*dialog\.showEditor\(\s*\(\)\s*->\s*\{\s*"
+                                 r"retireOpeningKeyboard\(\);\s*dock\.stop\(\);\s*closed\.run\(\);\s*\}\s*\);")
                 self.assertEqual(len(re.findall(r"\bclosed\s*\.\s*run\s*\(", editor)), 1, kind)
             else:
                 self.assertRegex(editor, show + r"dialog\.showEditor\(\s*closed\s*\);\s*\}")

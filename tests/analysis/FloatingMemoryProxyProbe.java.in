@@ -770,8 +770,80 @@ $NATIVE
         System.out.println("M266 private mini: " + checks + " day/night and lifecycle controls");
     }
 
+    private static AlertDialog privateChooser(HomeFloatingButton control) {
+        check(control.performLongClick(), "private miniature could not open its owned chooser");
+        AlertDialog dialog = AlertDialog.last;
+        focus(control, false);
+        return dialog;
+    }
+
+    private static void privateMiniatureReentry() {
+        BuildConfig.DEBUG = true;
+        for (String mode : List.of("mute", "memory", "missing", "failed")) {
+            boolean dawn = mode.equals("memory");
+            LocalTime.hour = dawn ? 5 : 22;
+            Launcher home = new Launcher();
+            home.assets.clips.addAll(List.of("idle.webp", "sleep.webp"));
+            HomeFloatingButton control = mount(home);
+            PreviewArt old = (PreviewArt) control.servant.getDrawable();
+            String newName = "local-m266/" + (dawn ? "idle.webp" : "sleep.webp");
+            int other = dawn ? 2 : 1;
+
+            LocalTime.hour = dawn ? 6 : 23;
+            AlertDialog unchanged = privateChooser(control);
+            unchanged.click(0, true);
+            focus(control, true);
+            check(control.servant.getDrawable() == old && home.assets.decoded.equals(List.of(old.path))
+                    && home.config.writes == 0, "focus or same mode reloaded the existing miniature");
+            AlertDialog leave = privateChooser(control);
+            leave.click(other, true);
+            check(!old.running && home.config.writes == 1 && home.voice.writes == 0,
+                    "changing proxy replayed the old art, toggled mute, or wrote the mode twice");
+            focus(control, true);
+            if (mode.equals("missing")) home.assets.clips.remove("sleep.webp");
+            if (mode.equals("failed")) home.assets.broken = true;
+
+            AlertDialog returnToAssistant = privateChooser(control);
+            leave.click(0, true);
+            check(home.config.writes == 1 && home.assets.decoded.equals(List.of(old.path)),
+                    "a retired chooser decoded a new miniature");
+            returnToAssistant.click(0, true);
+            Drawable actual = control.servant.getDrawable();
+            String path = actual instanceof PreviewArt ? ((PreviewArt) actual).path : "unavailable";
+            System.out.println("M266_REENTRY " + mode + " wanted=" + newName + " shown=" + path);
+            check(home.config.writes == 2 && home.voice.writes == 0 && !old.running,
+                    "fresh Assistant visit wrote extra preferences or resumed the retired art");
+            boolean available = !mode.equals("missing") && !mode.equals("failed");
+            check(path.equals(available ? newName : "unavailable") && actual != old
+                    && home.assets.decoded.equals(mode.equals("missing") ? List.of(old.path) : List.of(old.path, newName)),
+                    "fresh Assistant visit did not select only its current local-time clip");
+            if (available) {
+                PreviewArt fresh = (PreviewArt) actual;
+                check(!fresh.running, "new miniature played before Home focus returned");
+                focus(control, true);
+                check(fresh.running && fresh.starts == 1, "current fresh miniature did not start once");
+                LocalTime.hour = dawn ? 23 : 6;
+                focus(control, false);
+                focus(control, true);
+                check(control.servant.getDrawable() == fresh && fresh.starts == 2 && !old.running
+                        && home.assets.decoded.size() == 2, "focus changed the fresh miniature again");
+                control.onDetachedFromWindow();
+                check(!fresh.running && !old.running, "detaching left a miniature running");
+            } else {
+                check(control.label.text.equals(home.getString(R.string.floating_proxy_assistant)),
+                        "unavailable fresh clip lost the usable Assistant label");
+                int opens = ServantProxyActivity.opens;
+                focus(control, true);
+                control.performClick();
+                check(ServantProxyActivity.opens == opens + 1, "unavailable fresh art blocked Assistant");
+                control.onDetachedFromWindow();
+            }
+        }
+    }
+
     public static void main(String[] args) {
         if(args.length>0 && args[0].equals("private-mini")){privatePreviewAtLocalTime();return;}
+        if(args.length>0 && args[0].equals("private-reentry")){privateMiniatureReentry();return;}
         if(args.length>0 && args[0].equals("preview")){settingsPreview();return;}
         if(args.length>0 && args[0].equals("tint")){allSwatches();return;}
         pauseAndReopenChooser();

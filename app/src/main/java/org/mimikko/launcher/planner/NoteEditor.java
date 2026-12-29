@@ -7,7 +7,10 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewTreeObserver;
+import android.view.Window;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.FrameLayout;
@@ -30,6 +33,7 @@ final class NoteEditor {
     private final Planner planner;
     private final NoteField field;
     private final View initialFocus;
+    private OpeningKeyboard openingKeyboard;
     private final NotebookEditorDialog dialog;
     private final NoteFormattingDock dock;
     private final View colorPanel;
@@ -185,9 +189,11 @@ final class NoteEditor {
     }
 
     void show(Runnable closed) {
+        retireOpeningKeyboard();
         configureOpeningKeyboard();
         dock.start();
         dialog.showEditor(() -> {
+            retireOpeningKeyboard();
             dock.stop();
             closed.run();
         });
@@ -195,6 +201,95 @@ final class NoteEditor {
             dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         }
         initialFocus.requestFocus();
+        if (initialFocus == field && dialog.isShowing()) {
+            Window window = dialog.getWindow();
+            if (window != null) {
+                OpeningKeyboard request = new OpeningKeyboard(window);
+                openingKeyboard = request;
+                request.start();
+            }
+        }
+    }
+
+    private void retireOpeningKeyboard() {
+        OpeningKeyboard previous = openingKeyboard;
+        openingKeyboard = null;
+        if (previous != null) previous.stop();
+    }
+
+    private final class OpeningKeyboard implements ViewTreeObserver.OnWindowFocusChangeListener,
+            View.OnAttachStateChangeListener {
+        private final Window window;
+        private final Runnable show = this::showKeyboard;
+        private ViewTreeObserver tree;
+        private boolean posted;
+
+        OpeningKeyboard(Window window) {
+            this.window = window;
+        }
+
+        void start() {
+            field.addOnAttachStateChangeListener(this);
+            // Dialog.show() can return before ViewRoot attaches the decor on its first traversal.
+            if (field.isAttachedToWindow()) observeWindow();
+        }
+
+        private void observeWindow() {
+            if (openingKeyboard != this || tree != null) return;
+            ViewTreeObserver current = field.getViewTreeObserver();
+            if (!current.isAlive()) {
+                retireOpeningKeyboard();
+                return;
+            }
+            tree = current;
+            tree.addOnWindowFocusChangeListener(this);
+            if (field.hasWindowFocus()) onWindowFocusChanged(true);
+        }
+
+        void stop() {
+            if (posted) field.removeCallbacks(show);
+            if (tree != null && tree.isAlive()) tree.removeOnWindowFocusChangeListener(this);
+            field.removeOnAttachStateChangeListener(this);
+        }
+
+        @Override public void onWindowFocusChanged(boolean focused) {
+            if (openingKeyboard != this) return;
+            if (!focused) {
+                if (posted) retireOpeningKeyboard();
+                return;
+            }
+            if (posted) return;
+            if (!field.hasFocus()) {
+                retireOpeningKeyboard();
+                return;
+            }
+            // ViewRoot finishes handing focus to the IME after giving the view its callback.
+            posted = true;
+            if (!field.post(show)) retireOpeningKeyboard();
+        }
+
+        private void showKeyboard() {
+            if (openingKeyboard != this) return;
+            retireOpeningKeyboard();
+            if (!dialog.isShowing() || dialog.getWindow() != window || activity.isFinishing()
+                    || activity.isDestroyed() || !field.isAttachedToWindow()
+                    || !field.hasWindowFocus() || !field.hasFocus() || !field.isShown()
+                    || field.getWindowVisibility() != View.VISIBLE) return;
+            try {
+                InputMethodManager keyboard = activity.getSystemService(InputMethodManager.class);
+                if (keyboard != null) keyboard.showSoftInput(field, 0);
+            } catch (RuntimeException unavailable) {
+                // A platform keyboard failure does not close or edit the Memo.
+            }
+        }
+
+        @Override public void onViewAttachedToWindow(View view) {
+            observeWindow();
+        }
+
+        @Override public void onViewDetachedFromWindow(View view) {
+            if (openingKeyboard == this) retireOpeningKeyboard();
+        }
     }
 
     private void configureOpeningKeyboard() {
@@ -206,6 +301,7 @@ final class NoteEditor {
     }
 
     boolean onPause() {
+        retireOpeningKeyboard();
         return !dialog.isShowing() || save();
     }
 
@@ -214,6 +310,7 @@ final class NoteEditor {
     }
 
     void dismiss() {
+        retireOpeningKeyboard();
         dock.stop();
         dialog.dismiss();
     }

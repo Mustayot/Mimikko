@@ -60,3 +60,41 @@ external widget host, user profile, background service, network or backup.
 The native layout, date retention and row order, the original icon mapping,
 widget placement, cold reopening and official 2.7.6 comparison are still
 NOT_RUN or not yet implemented as applicable.
+
+## Exact local row and compare-and-insert boundary
+
+The [archived plugin descriptor](../../archived/decoded/res/xml/r.xml)
+declares type 8215, a full-width row, a four-column minimum and one fixed
+row of height. The [original picker](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/widget/appwidgets/c.java)
+admits the board only when the original local companion-ready setting is
+true. The current reconstructed launcher still needs an explicit
+first-party picker entry. Do not expose or bind an equivalent Android
+AppWidgetProvider. The stock Launcher3 custom host layout inflater is
+in-process; the maintained loader currently omits generic custom rows and
+routes Android-hosted widgets separately.
+
+[The local writer](../../app/src/main/java/com/android/launcher3/ClassicBoardFavorite.java)
+and [row guard](../../app/src/main/java/com/android/launcher3/ClassicBoardSlot.java)
+stage the independent placement contract. They accept only the registered
+local component, current Android profile, a real favorite ID and desktop
+surface, with Launcher3's local custom tag instead of an allocated Android
+widget ID. A missing screen or conflicting cell makes the compare-and-insert
+batch fail as a unit. The provider writes only the local owner, type, ID
+and coordinates; a contradictory profile serial is refused and arbitrary
+extra values are not copied. No utterance, widget extras, network access,
+manifest component, permission, Android widget ID allocation or background
+work is added by this storage stage.
+
+[Host controls](../../tests/ci/test_classic_board_local_placement.py) use
+the actual candidate operation builder and Android-signature peers. A
+disposable SQLite run exercises the same two predicates for an existing
+screen, repeated or malformed occupancy, hotseat isolation and a screen
+deleted before the attempted write. SDK 35 compile covers the two adapter
+classes and actual Android content provider API signatures against launcher
+boundary peers. This is a WIP foundation: it is not called by the model or
+picker yet and does not create any actual widget. The next integration must
+route the exact custom row through one native picker result, subscribe only
+after attached committed mount on the real workspace, preserve placement
+on reload without Android binding and verify removal and stale callbacks.
+Installed Android, original art, host gesture routing and official 2.7.6
+parity remain NOT_RUN.

@@ -1,0 +1,157 @@
+package com.android.launcher3;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+
+final class ClassicBoardLocalPlacementProbe {
+    public static void main(String[] args) throws Exception {
+        check(ClassicBoardSlot.canPick(true, 4), "ready four-column owner");
+        check(ClassicBoardSlot.canPick(true, 6), "wide ready owner");
+        check(!ClassicBoardSlot.canPick(false, 4), "unprepared owner");
+        check(!ClassicBoardSlot.canPick(true, 3), "undersized grid");
+
+        check(ClassicBoardSlot.fits(0, 1, 4, 1, 4, 3), "native full row");
+        check(ClassicBoardSlot.fits(0, 1, 6, 1, 6, 3), "wide full row");
+        check(!ClassicBoardSlot.fits(0, 1, 4, 1, 6, 3), "saved row no longer fills viewport");
+        check(!ClassicBoardSlot.fits(1, 1, 4, 1, 4, 3), "fragmented horizontal row");
+        check(!ClassicBoardSlot.fits(0, 3, 4, 1, 4, 3), "offscreen vertical row");
+        check(!ClassicBoardSlot.fits(0, 1, 4, 2, 4, 3), "changed authored height");
+
+        check(ClassicBoardSlot.restores(true, true, 5, -100, 0, 9L, -100L, 1000L),
+                "exact private local row");
+        check(!ClassicBoardSlot.restores(false, true, 5, -100, 0, 9L, -100L, 1000L), "foreign provider");
+        check(!ClassicBoardSlot.restores(true, false, 5, -100, 0, 9L, -100L, 1000L), "foreign profile");
+        check(!ClassicBoardSlot.restores(true, true, 5, 47, 0, 9L, -100L, 1000L), "system widget ID");
+        check(!ClassicBoardSlot.restores(true, true, 4, -100, 0, 9L, -100L, 1000L), "ordinary widget type");
+        check(!ClassicBoardSlot.restores(true, true, 5, -100, 1, 9L, -100L, 1000L), "restore ticket");
+        check(!ClassicBoardSlot.restores(true, true, 5, -100, 0, 0L, -100L, 1000L), "unsaved row");
+        check(!ClassicBoardSlot.restores(true, true, 5, -100, 0, 9L, -101L, 1000L), "hotseat surface");
+        check(!ClassicBoardSlot.restores(true, true, 5, -100, 0, 9L, -100L, -301L), "Services surface");
+        Context home = new Context();
+        LauncherAppWidgetInfo row = new LauncherAppWidgetInfo();
+        ContentValues payload = values(row);
+        payload.put("utterance", "synthetic should never be stored");
+        check(ClassicBoardFavorite.insert(home, row, 4, 5, payload), "private atomic insertion");
+        check(home.provider.calls == 1 && home.provider.ops.size() == 3, "one owned transaction");
+        ContentProviderOperation screen = home.provider.ops.get(0), footprint = home.provider.ops.get(1);
+        check(screen.expected == 1 && screen.args.length == 1 && screen.args[0].equals("1000"),
+                "durable real screen count");
+        check(footprint.expected == 0 && java.util.Arrays.equals(footprint.args,
+                new String[]{"1000", "4", "0", "2", "1"}), "atomic existing overlap count");
+        check(home.provider.ops.get(2).insert, "insert follows both comparisons");
+        check(!home.provider.ops.get(2).values.toString().contains("utterance"),
+                "no utterance or Android allocation enters the transaction");
+
+        payload.put(Favorites.PROFILE_ID, 19L);
+        check(!ClassicBoardFavorite.insert(home, row, 4, 5, payload), "foreign serialized profile");
+        check(home.provider.calls == 1, "foreign profile reached the provider");
+        payload.put(Favorites.PROFILE_ID, 11L);
+        row.providerName = new ComponentName("external", "ForeignWidget");
+        check(!ClassicBoardFavorite.insert(home, row, 4, 5, payload), "external provider");
+        row.providerName = ClassicBoardFavorite.component(home);
+        row.screenId = -301;
+        check(!ClassicBoardFavorite.insert(home, row, 4, 5, payload), "Services screen");
+        row.screenId = 1000;
+        row.appWidgetId = 23;
+        check(!ClassicBoardFavorite.insert(home, row, 4, 5, payload), "foreign Android ID");
+        row.appWidgetId = -100;
+        check(home.provider.calls == 1, "invalid rows invoked a local transaction");
+        System.out.println("typed local board slot controls PASS");
+        System.out.println(screen.selection);
+        System.out.println(footprint.selection);
+    }
+
+    private static ContentValues values(LauncherAppWidgetInfo row) {
+        ContentValues result = new ContentValues();
+        result.put(Favorites._ID, row.id);
+        result.put(Favorites.ITEM_TYPE, row.itemType);
+        result.put(Favorites.APPWIDGET_ID, row.appWidgetId);
+        result.put(Favorites.RESTORED, row.restoreStatus);
+        result.put(Favorites.APPWIDGET_PROVIDER, row.providerName.flattenToString());
+        result.put(Favorites.CONTAINER, row.container);
+        result.put(Favorites.SCREEN, row.screenId);
+        result.put(Favorites.CELLX, row.cellX);
+        result.put(Favorites.CELLY, row.cellY);
+        result.put(Favorites.SPANX, row.spanX);
+        result.put(Favorites.SPANY, row.spanY);
+        result.put(Favorites.PROFILE_ID, 11L);
+        return result;
+    }
+
+    private static void check(boolean value, String name) {
+        if (!value) throw new AssertionError(name);
+    }
+}
+
+
+final class Favorites {
+    static final String CONTENT_URI="favorites", _ID="_id", ITEM_TYPE="itemType",
+            APPWIDGET_ID="appWidgetId", RESTORED="restored", APPWIDGET_PROVIDER="provider",
+            CONTAINER="container", SCREEN="screen", CELLX="cellX", CELLY="cellY",
+            SPANX="spanX", SPANY="spanY", PROFILE_ID="profileId";
+}
+final class WorkspaceScreens { static final String CONTENT_URI="workspaceScreens"; }
+final class LauncherProvider { static final String AUTHORITY="launcher"; }
+final class Process { static String myUserHandle() { return "current"; } }
+final class UserManagerCompat {
+    static UserManagerCompat getInstance(Context context) { return new UserManagerCompat(); }
+    long getSerialNumberForUser(String user) { return Process.myUserHandle().equals(user) ? 11L : -1L; }
+}
+final class LauncherAppWidgetInfo {
+    ComponentName providerName = new ComponentName("mimikko", "com.android.launcher3.ClassicBoardWidget");
+    String user = Process.myUserHandle();
+    long id = 9, screenId = 1000, container = -100;
+    int itemType = 5, appWidgetId = -100, restoreStatus = 0, cellX = 0, cellY = 1, spanX = 4, spanY = 1;
+}
+record ComponentName(String packageName, String className) {
+    String flattenToString() { return packageName + "/" + className; }
+}
+final class Context {
+    final ContentResolver provider = new ContentResolver();
+    String getPackageName() { return "mimikko"; }
+    ContentResolver getContentResolver() { return provider; }
+}
+final class ContentResolver {
+    int calls;
+    ArrayList<ContentProviderOperation> ops;
+    ContentProviderResult[] applyBatch(String owner, ArrayList<ContentProviderOperation> operations) {
+        if (!LauncherProvider.AUTHORITY.equals(owner)) throw new AssertionError("foreign authority");
+        calls++;
+        ops = operations;
+        return new ContentProviderResult[]{new ContentProviderResult(null),
+                new ContentProviderResult(null), new ContentProviderResult(new Uri("9"))};
+    }
+}
+final class ContentProviderResult {
+    final Uri uri;
+    ContentProviderResult(Uri uri) { this.uri = uri; }
+}
+record Uri(String lastPathSegment) { String getLastPathSegment() { return lastPathSegment; } }
+final class RemoteException extends Exception {}
+final class OperationApplicationException extends Exception {}
+final class ContentValues extends HashMap<String,Object> {
+    ContentValues() {}
+    ContentValues(ContentValues value) { super(value); }
+    Long getAsLong(String key) { Object value = get(key); return value instanceof Number n ? n.longValue() : null; }
+    Integer getAsInteger(String key) { Object value = get(key); return value instanceof Number n ? n.intValue() : null; }
+    String getAsString(String key) { return (String) get(key); }
+}
+final class ContentProviderOperation {
+    final String table;
+    final boolean insert;
+    String selection;
+    String[] args;
+    int expected;
+    ContentValues values;
+    private ContentProviderOperation(String table, boolean insert) { this.table = table; this.insert = insert; }
+    static ContentProviderOperation newAssertQuery(String table) { return new ContentProviderOperation(table, false); }
+    static ContentProviderOperation newInsert(String table) { return new ContentProviderOperation(table, true); }
+    ContentProviderOperation withSelection(String selection, String[] args) {
+        this.selection = selection;
+        this.args = args;
+        return this;
+    }
+    ContentProviderOperation withExpectedCount(int count) { expected = count; return this; }
+    ContentProviderOperation withValues(ContentValues values) { this.values = values; return this; }
+    ContentProviderOperation build() { return this; }
+}

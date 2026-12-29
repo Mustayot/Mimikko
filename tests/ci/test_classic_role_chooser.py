@@ -168,7 +168,9 @@ class ClassicRoleChooserTest(unittest.TestCase):
             quiet = subprocess.run(["java", str(source), "quiet-outfits"], capture_output=True, text=True, timeout=30)
             self.assertEqual(quiet.returncode, 0, quiet.stdout + quiet.stderr)
             self.assertIn("M127_HOME_QUIET quiet writes=1 returns=1 cues=0", quiet.stdout)
-            self.assertEqual(quiet.stdout.count("M127_HOME_QUIET "), 16)
+            self.assertIn("M127_HOME_QUIET enabled-no-cue writes=1 returns=1 cues=0", quiet.stdout)
+            self.assertIn("M127_HOME_QUIET enabled-no-cue-lost-frame writes=1 returns=0 cues=0", quiet.stdout)
+            self.assertEqual(quiet.stdout.count("M127_HOME_QUIET "), 18)
             print(quiet.stdout.strip())
             failed = subprocess.run(["java", str(source), "failed-outfits"], capture_output=True, text=True,
                                     timeout=30)

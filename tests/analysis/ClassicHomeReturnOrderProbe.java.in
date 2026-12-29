@@ -46,8 +46,14 @@ final class ClassicHomeReturnOrderProbe {
     }
 
     ClassicHomeReturnOrderProbe(boolean home, String cue, boolean l3Activities) {
-        ClassicActions actions = new ClassicActions(Arrays.asList(
-                row("idle"), row("morning_resume"), row("shake"), row("wifi_yes"), row("charging"), row("dressup")), "role", "zh", 1, "", new Random(1));
+        this(home, cue, l3Activities, true);
+    }
+
+    ClassicHomeReturnOrderProbe(boolean home, String cue, boolean l3Activities, boolean dressUpRow) {
+        List<ClassicActions.Row> rows = new ArrayList<>(Arrays.asList(
+                row("idle"), row("morning_resume"), row("shake"), row("wifi_yes"), row("charging")));
+        if (dressUpRow) rows.add(row("dressup"));
+        ClassicActions actions = new ClassicActions(rows, "role", "zh", 1, "", new Random(1));
         ClassicPerformer performer = new ClassicPerformer(actions,
                 new ClassicActionTiming(Collections.emptyList()), clock, () -> LocalTime.NOON,
                 () -> presentable, source -> true, new ClassicPerformer.Surface() {
@@ -443,7 +449,30 @@ final class ClassicHomeReturnOrderProbe {
                 "outfit replayed or prevented later idle: " + dressed.voices);
     }
 
+    private static void outfitCueMayHaveNoAdmittedAction() {
+        ClassicAppearance oldLook = new ClassicAppearance("role", "old", "plain");
+        ClassicAppearance newLook = new ClassicAppearance("role", "new", "plain");
+        for (boolean home : new boolean[]{true, false}) {
+            ClassicHomeReturnOrderProbe without = new ClassicHomeReturnOrderProbe(home, null, true, false);
+            without.show();
+            require(!without.playback.performer.outfitChanged(oldLook, newLook) && without.voices.isEmpty(),
+                    "missing action manufactured a dress-up order");
+
+            ClassicHomeReturnOrderProbe occupied = new ClassicHomeReturnOrderProbe(home, null);
+            occupied.show();
+            require(occupied.playback.performer.shake(), "no admitted higher priority control");
+            require(!occupied.playback.performer.outfitChanged(oldLook, newLook)
+                    && occupied.voices.equals(Collections.singletonList("shake")),
+                    "lower priority dress-up displaced an admitted action");
+            occupied.clock.now += 100;
+            require(occupied.playback.performer.outfitChanged(oldLook, newLook)
+                    && occupied.voices.equals(Arrays.asList("shake", "dressup")),
+                    "the same action was not eligible at the controller cutoff");
+        }
+    }
+
     public static void main(String[] args) {
+        outfitCueMayHaveNoAdmittedAction();
         pageIdleRequiresItsOwnUnmaskedUpdate();
         samePackClientHandoff();
         nighttimeWakeAndReturn();

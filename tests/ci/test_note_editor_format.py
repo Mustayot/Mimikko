@@ -67,6 +67,8 @@ class NoteEditorFormatTest(unittest.TestCase):
         source = (MAIN / "java/org/mimikko/launcher/planner/NoteEditor.java").read_text(encoding="utf-8")
         probe = (ROOT / "tests/analysis/NoteEditorFormatProbe.java.in").read_text(encoding="utf-8")
         probe += source[source.index("final class NoteEditor"):]
+        dialog = (MAIN / "java/org/mimikko/launcher/planner/NotebookEditorDialog.java").read_text(encoding="utf-8")
+        probe = "import java.util.function.BooleanSupplier;\n" + probe + dialog[dialog.index("final class NotebookEditorDialog"):]
         # Mirror the ordinary Gradle source set; the opt-in preview has a separate harness.
         default_memo = ROOT / "app/src/nativeMemo/java/org/mimikko/launcher/planner"
         preview = (default_memo / "NotePreviewEntry.java").read_text(encoding="utf-8")

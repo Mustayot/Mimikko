@@ -5,7 +5,136 @@ class NoteEditorFormatProbe {
         if (!value) throw new AssertionError(message);
     }
 
+    private static void blankMemoRequestsKeyboardOnce() {
+        Activity host = new Activity();
+        Planner notes = new Planner();
+        host.attachWhenShown = false; // Dialog.show returns before ViewRoot's first traversal.
+        NoteEditor editor = new NoteEditor(host, notes, null, null, notes.expectedVisit);
+        NotebookEditorDialog blank = NotebookEditorDialog.last;
+        NoteField field = NoteField.last;
+        editor.show(() -> {});
+        require(blank.secure && host.keyboard.shows == 0 && field.hasFocus(),
+                "blank Memo requested keyboard before window focus or outside a secure dialog");
+        blank.view.attach();
+        blank.view.windowFocus(true);
+        require(host.keyboard.shows == 0, "IME requested before Android served the focused editor");
+        blank.view.drainPost();
+        require(host.keyboard.shows == 1 && host.keyboard.last == field,
+                "blank Memo never requested the keyboard in its focused secure window");
+        blank.view.windowFocus(false);
+        blank.view.windowFocus(true);
+        blank.view.drainPost();
+        require(host.keyboard.shows == 1, "revisiting the same Memo window reopened the keyboard");
+        blank.onBackPressed();
+        require(!blank.isShowing() && notes.saves == 0, "system Back wrote or trapped an unedited Memo");
+
+        host.attachWhenShown = true;
+        host.focusWhenShown = true;
+        editor = new NoteEditor(host, notes, null, null, notes.expectedVisit);
+        field = NoteField.last;
+        editor.show(() -> {});
+        require(host.keyboard.shows == 1, "already focused editor should also post its request");
+        NotebookEditorDialog.last.view.drainPost();
+        require(host.keyboard.shows == 2 && host.keyboard.last == field,
+                "already focused open missed the keyboard request");
+        editor.dismiss();
+        host.focusWhenShown = false;
+
+        // Back can close the dialog before the framework even attaches its decor.
+        host.attachWhenShown = false;
+        editor = new NoteEditor(host, notes, null, null, notes.expectedVisit);
+        NotebookEditorDialog unopened = NotebookEditorDialog.last;
+        NoteField unopenedField = NoteField.last;
+        editor.show(() -> {});
+        unopened.onBackPressed();
+        require(unopenedField.attachListeners.isEmpty(), "Back did not retire the pre-attach observer");
+        unopened.view.attach();
+        unopenedField.requestFocus();
+        unopened.view.windowFocus(true);
+        unopened.view.drainPost();
+        require(host.keyboard.shows == 2 && !unopened.isShowing(), "closed Memo requested keyboard on late attach");
+        host.attachWhenShown = true;
+
+        // Retire before Android supplies the first focused-window callback.
+        for (String interruption : new String[]{"pause", "dismiss", "detach", "other focus", "finishing"}) {
+            editor = new NoteEditor(host, notes, null, null, notes.expectedVisit);
+            NotebookEditorDialog pending = NotebookEditorDialog.last;
+            editor.show(() -> {});
+            ViewTreeObserver.OnWindowFocusChangeListener stale = pending.view.observer.windowListener;
+            require(stale != null, "pending opening did not observe window focus");
+            switch (interruption) {
+                case "pause": require(editor.onPause(), "pause should accept an unchanged memo"); break;
+                case "dismiss": editor.dismiss(); break;
+                case "detach": pending.view.detach(); break;
+                case "other focus": pending.view.requestFocus(); break;
+                case "finishing": host.finishing = true; break;
+                default: throw new AssertionError(interruption);
+            }
+            pending.view.windowFocus(true);
+            stale.onWindowFocusChanged(true);
+            pending.view.drainPost();
+            require(host.keyboard.shows == 2 && pending.view.observer.windowListener == null,
+                    "stale keyboard request survived " + interruption);
+            host.finishing = false;
+            if (editor.showing()) editor.dismiss();
+        }
+
+        editor = new NoteEditor(host, notes, null, null, notes.expectedVisit);
+        NotebookEditorDialog covered = NotebookEditorDialog.last;
+        editor.show(() -> {});
+        covered.view.windowFocus(true);
+        require(covered.view.posted.size() == 1, "expected an owned posted keyboard request");
+        Runnable late = covered.view.posted.get(0);
+        covered.view.windowFocus(false);
+        covered.view.windowFocus(true);
+        covered.view.drainPost();
+        late.run(); // A late dispatch from the first focus cannot open on the regained window.
+        require(host.keyboard.shows == 2 && covered.view.observer.windowListener == null,
+                "posted keyboard request survived a cover and return");
+        editor.dismiss();
+
+        // Re-inject queued callbacks after the real dialog's Back and cancellation.
+        for (String interruption : new String[]{"Back", "Cancel", "hidden field", "hidden window"}) {
+            editor = new NoteEditor(host, notes, null, null, notes.expectedVisit);
+            NotebookEditorDialog pending = NotebookEditorDialog.last;
+            NoteField pendingField = NoteField.last;
+            editor.show(() -> {});
+            pending.view.windowFocus(true);
+            require(pending.view.posted.size() == 1, "fixture expected a pending opening request");
+            Runnable deferred = pending.view.posted.get(0);
+            switch (interruption) {
+                case "Back": pending.onBackPressed(); break;
+                case "Cancel": pending.getButton(AlertDialog.BUTTON_NEGATIVE).tap(); break;
+                case "hidden field": pendingField.setVisibility(View.GONE); break;
+                case "hidden window": pending.view.windowVisibility = View.GONE; break;
+                default: throw new AssertionError(interruption);
+            }
+            pending.view.drainPost();
+            deferred.run();
+            require(host.keyboard.shows == 2 && pending.view.observer.windowListener == null,
+                    "posted keyboard request survived " + interruption);
+            if (!interruption.startsWith("hidden")) {
+                require(!pending.isShowing(), "existing Back/Cancel stopped dismissing");
+            }
+            if (editor.showing()) editor.dismiss();
+        }
+
+        Reminder old = new Reminder();
+        old.text = "Already written";
+        notes.stored = NoteDocument.plain("Already written");
+        editor = new NoteEditor(host, notes, old, null, notes.expectedVisit);
+        NotebookEditorDialog reading = NotebookEditorDialog.last;
+        editor.show(() -> {});
+        reading.view.windowFocus(true);
+        reading.view.drainPost();
+        require(host.keyboard.shows == 2 && reading.view.hasFocus(),
+                "populated Memo did not stay in reading mode");
+        editor.dismiss();
+        require(notes.saves == 0, "IME ownership test wrote a note");
+    }
+
     public static void main(String[] args) {
+        blankMemoRequestsKeyboardOnce();
         Activity activity = new Activity();
         Planner planner = new Planner();
         NoteEditor editor = new NoteEditor(activity, planner, null, null, planner.expectedVisit);
@@ -148,17 +277,46 @@ class NoteEditorFormatProbe {
 }
 
 final class Activity {
+    final InputMethodManager keyboard = new InputMethodManager();
+    boolean attachWhenShown = true, focusWhenShown, finishing;
+    boolean isFinishing() { return finishing; }
+    boolean isDestroyed() { return false; }
+    <T> T getSystemService(Class<T> service) { return service.cast(keyboard); }
     Activity getResources() { return this; }
     Activity getDisplayMetrics() { return this; }
     float density = 1f;
     String getString(int id, Object... args) { return ""; }
+}
+class InputMethodManager {
+    int shows;
+    View last;
+    boolean showSoftInput(View target, int flags) {
+        if (target.top().dispatchingWindowFocus) {
+            throw new AssertionError("keyboard request inside window focus dispatch, before IME served view");
+        }
+        if (flags != 0 || !target.hasFocus() || !target.hasWindowFocus() || !target.isAttachedToWindow()
+                || !target.isShown() || target.getWindowVisibility() != View.VISIBLE) {
+            throw new AssertionError("keyboard request on an invalid field");
+        }
+        shows++;
+        last = target;
+        return true;
+    }
 }
 interface ViewParent {}
 class ViewTreeObserver {
     interface OnGlobalFocusChangeListener {
         void onGlobalFocusChanged(View previous, View focused);
     }
+    interface OnWindowFocusChangeListener {
+        void onWindowFocusChanged(boolean focused);
+    }
     OnGlobalFocusChangeListener listener;
+    OnWindowFocusChangeListener windowListener;
+    void addOnWindowFocusChangeListener(OnWindowFocusChangeListener next) { windowListener = next; }
+    void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener previous) {
+        if (windowListener == previous) windowListener = null;
+    }
     boolean isAlive() { return true; }
     void addOnGlobalFocusChangeListener(OnGlobalFocusChangeListener next) { listener = next; }
     void removeOnGlobalFocusChangeListener(OnGlobalFocusChangeListener previous) {
@@ -176,7 +334,26 @@ class View implements ViewParent {
     View parent, focused;
     final ViewTreeObserver observer = new ViewTreeObserver();
     final List<OnAttachStateChangeListener> attachListeners = new ArrayList<>();
-    boolean attached;
+    final List<View> children = new ArrayList<>();
+    boolean attached, windowFocused, dispatchingWindowFocus;
+    int windowVisibility = VISIBLE;
+    final List<Runnable> posted = new ArrayList<>();
+    boolean post(Runnable next) { return top().posted.add(next); }
+    boolean removeCallbacks(Runnable old) { return top().posted.remove(old); }
+    void drainPost() {
+        while (!posted.isEmpty()) posted.remove(0).run();
+    }
+    boolean hasFocus() { return top().focused == this; }
+    boolean hasWindowFocus() { return top().windowFocused; }
+    void windowFocus(boolean focused) {
+        windowFocused = focused;
+        dispatchingWindowFocus = true;
+        try {
+            if (observer.windowListener != null) observer.windowListener.onWindowFocusChanged(focused);
+        } finally {
+            dispatchingWindowFocus = false;
+        }
+    }
     float alpha = 1f, translation;
     int accessibility;
     View top() { return parent == null ? this : parent.top(); }
@@ -195,12 +372,16 @@ class View implements ViewParent {
     void attach() {
         attached = true;
         for (OnAttachStateChangeListener listener : new ArrayList<>(attachListeners)) listener.onViewAttachedToWindow(this);
+        for (View child : children) child.attach();
     }
     void detach() {
         attached = false;
         focused = null;
+        for (View child : children) child.detach();
         for (OnAttachStateChangeListener listener : new ArrayList<>(attachListeners)) listener.onViewDetachedFromWindow(this);
     }
+    int getWindowVisibility() { return top().windowVisibility; }
+    boolean isShown() { return visibility == VISIBLE && (parent == null || parent.isShown()); }
     float getAlpha() { return alpha; }
     void setAlpha(float value) { alpha=value; }
     float getTranslationY() { return translation; }
@@ -226,7 +407,6 @@ class View implements ViewParent {
     void invalidate() {}
 }
 class LinearLayout extends View {
-    List<View> children = new ArrayList<>();
     void addView(View child) { children.add(child); child.parent=this; }
     void addView(View child, int w, int h) {
         if (w != 48 || h != 48) throw new AssertionError("swatch target");
@@ -237,6 +417,7 @@ class FrameLayout extends View {
     void addView(View child, int w, int h) {
         if (w != -1 || h != -1) throw new AssertionError("document viewport dimensions");
         child.parent = this;
+        children.add(child);
     }
 }
 class ViewGroup { static class LayoutParams { static final int MATCH_PARENT = -1; } }
@@ -245,6 +426,10 @@ class TextView extends View {
     void setText(String value) { title = value; }
     TextView(Activity activity) {}
     void setText(int text) { this.text = text; }
+    void setTextAppearance(int id) {}
+    void setMaxLines(int count) {}
+    void setEllipsize(int end) {}
+    void setPadding(int a, int b, int c, int d) {}
 }
 class Button extends TextView {
     float sp;
@@ -272,6 +457,7 @@ class LayoutInflater {
         View surface = new FrameLayout();
         view.ids.put(R.id.note_document_surface, surface);
         surface.parent = view;
+        view.children.add(surface);
         View dock = new View();
         dock.parent = view;
         dock.visibility = View.GONE;
@@ -329,24 +515,44 @@ class NoteDocument {
     static int paletteSize() { return 5; }
     static int swatch(int i) { return i + 0xff110000; }
 }
-class NotebookEditorDialog {
+class AlertDialog {
     static NotebookEditorDialog last;
-    final View view;
+    static final int BUTTON_POSITIVE = -1, BUTTON_NEGATIVE = -2;
+    final Activity host;
     final Window window = new Window();
-    View toolbar; java.util.function.BooleanSupplier saver;
-    void bindToolbar(View bar, View back) {
-        toolbar = bar; back.setOnClickListener(v -> { if (open && saver.getAsBoolean()) dismiss(); });
-    }
-    boolean open;
-    Runnable onClosed;
-    NotebookEditorDialog(Activity host, View content, int title, Reminder item, java.util.function.BooleanSupplier save) {
-        last = this; view = content; saver = save;
-    }
+    final View positive = new View(), negative = new View();
+    View view, toolbar;
+    boolean open, secure, outside = true;
+    java.util.function.Consumer<AlertDialog> onClosed;
+
+    AlertDialog(Activity host) { this.host = host; last = (NotebookEditorDialog) this; }
+    Activity getContext() { return host; }
+    void setTitle(int label) {}
+    void setCustomTitle(View title) { toolbar = title; }
+    void setView(View body) { view = body; }
+    void setCanceledOnTouchOutside(boolean allow) { outside = allow; }
+    void setButton(int which, String label, DialogInterface.OnClickListener listener) {}
+    View getButton(int which) { return which == BUTTON_POSITIVE ? positive : negative; }
+    void setOnDismissListener(java.util.function.Consumer<AlertDialog> listener) { onClosed = listener; }
     Window getWindow() { return window; }
-    void showEditor(Runnable closed) { open = true; onClosed=closed; view.attach(); }
+    void show() {
+        if (!secure || outside) throw new AssertionError("unprotected Memo owner");
+        open = true;
+        if (host.attachWhenShown) view.attach();
+        view.windowFocused = host.focusWhenShown;
+    }
     boolean isShowing() { return open; }
-    void dismiss() { open = false; view.detach(); onClosed.run(); }
+    public void onBackPressed() { dismiss(); }
+    void dismiss() {
+        if (!open) return;
+        open = false;
+        if (view.attached) view.detach();
+        onClosed.accept(this);
+    }
 }
+class TextUtils { static class TruncateAt { static final int END = 1; } }
+class DialogInterface { interface OnClickListener {} }
+class NotebookActions { static void secure(AlertDialog dialog) { dialog.secure = true; } }
 class Animator {}
 class AnimatorListenerAdapter { public void onAnimationEnd(Animator ended) {} }
 class LinearInterpolator {}
@@ -413,4 +619,8 @@ class Paint {
     void setStrokeWidth(float width) {}
     void setColor(int color) {}
 }
-class android { static class R { static class attr { static final int borderlessButtonStyle = 0; } } }
+class android { static class R {
+    static class attr { static final int borderlessButtonStyle = 0; }
+    static class style { static final int TextAppearance_Material_Title = 8; }
+    static class string { static final int cancel = 9, ok = 10; }
+} }

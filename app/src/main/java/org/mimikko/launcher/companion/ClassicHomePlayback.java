@@ -16,7 +16,7 @@ import java.util.function.Consumer;
 
 /** UI entry for a loaded surface. No production provider is selected by this build. */
 final class ClassicHomePlayback {
-    private static final long PAGE_MOTION_SETTLE_MS = 200L;
+    private static final long MOTION_SETTLE_MS = 200L;
 
     interface PreparedSurface extends ClassicPerformer.Surface {
         void bind(ClassicHomePlayback playback);
@@ -43,7 +43,7 @@ final class ClassicHomePlayback {
     private final ClassicNetworkInput network;
     private final SharedPreferences settings;
     private boolean idleFrameReady;
-    private long pageMotionAfter = Long.MAX_VALUE;
+    private long motionAfter = Long.MAX_VALUE;
     private BooleanSupplier pageIdleWindow;
     private Runnable pageOutfitCue;
     final View view;
@@ -228,11 +228,11 @@ final class ClassicHomePlayback {
     boolean usesL3Activities() { return home != null && power != null; }
 
     void nativeViewResumed() {
-        if (!isForegroundPage() || shake == null) return;
+        if (shake == null) return;
         // L3 Live2dView posts its sensor restart after 200 ms of uptime.
         // Do not schedule background work; only a later current frame can subscribe.
         shake.stop();
-        pageMotionAfter = SystemClock.uptimeMillis() + PAGE_MOTION_SETTLE_MS;
+        motionAfter = SystemClock.uptimeMillis() + MOTION_SETTLE_MS;
     }
 
     void activityFrame(BooleanSupplier window, boolean unmasked) {
@@ -254,7 +254,7 @@ final class ClassicHomePlayback {
                 && pageOutfitCue == null;
         if (!ordinaryHome) presentPageOutfitCue(live);
         if (initialPageWithoutCue) performer.refreshPresentation();
-        if (ordinaryHome || SystemClock.uptimeMillis() >= pageMotionAfter) {
+        if (SystemClock.uptimeMillis() >= motionAfter) {
             shake.frame(live, performer::shake);
         }
         if (network != null) {

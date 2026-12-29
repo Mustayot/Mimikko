@@ -22,9 +22,15 @@ recreated. The original sensitivity slider is hidden by `cSU` in the archived
 ordinary build and the threshold override is separately gated by `afV/cST`;
 neither is exposed as an ordinary volume or sensitivity control.
 
-Only an explicit, qualified L3 binding can arm this input. After an actual
-visible TextureView update, Home installs one UI-owned sensor pair tied to
-the current presentation/window. Leaving the page, pausing, losing the native
+Only an explicit, qualified L3 binding can arm this input. The original
+[Home bind service](../../reference/source/com/mimikko/servant/service/ServantBindViewService.java)
+resumes the same presenter and Live2D view as the Assistant page. After 200 ms
+of uptime from native resume, the first actual visible TextureView update
+can install one UI-owned sensor pair tied to
+the current presentation/window. Home greeting, charging and connectivity do
+not wait on this motion-only deadline. The 199/200 ms Home boundary is
+covered by the host return-order probe; Android and paired-reference timing
+are **NOT_RUN**. Leaving the page, pausing, losing the native
 window or replacing the model drops the registration and all samples. Missing
 sensors and registration errors leave the figure usable. Each displayed
 update can consume at most one threshold crossing; there is no guessed

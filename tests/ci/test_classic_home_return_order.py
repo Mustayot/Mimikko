@@ -24,6 +24,13 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
         manager = (reference / "def/ServantManager.java").read_text(encoding="utf-8")
         view = (reference / "com/mimikko/live2d/view/a.java").read_text(encoding="utf-8")
         service = (servant / "service/ServantControllerService.java").read_text(encoding="utf-8")
+        proxy = (reference / "def/ServantViewProxy.java").read_text(encoding="utf-8")
+        bound = (servant / "service/ServantBindViewService.java").read_text(encoding="utf-8")
+        self.assertIn("this.ctC.run();", method(proxy, "public void onResume("))
+        self.assertIn("ctt.onResume();", proxy)
+        self.assertIn("this.diG.onResume();", method(bound, "public void onResume("))
+        self.assertIn("this.diG = new bkz(context);", bound)
+        self.assertIn("this.bQv.onResume();", method(view, "public void onResume("))
         self.assertIn("this.dhH.jI(1);", page)
         self.assertIn("ServantPageActivity.this.dhH.onResume();", page)
         self.assertIn("this.dia.b(this.dif);", method(presenter, "public void onResume("))
@@ -57,7 +64,7 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
         self.assertIn("void activityFrame(BooleanSupplier window, boolean unmasked)",
                       smoke.read_text(encoding="utf-8"))
         field = "\n".join(next(line for line in playback.splitlines() if marker in line)
-                          for marker in ("PAGE_MOTION_SETTLE_MS =", "long pageMotionAfter",
+                          for marker in ("MOTION_SETTLE_MS =", "long motionAfter",
                                          "boolean idleFrameReady", "BooleanSupplier pageIdleWindow",
                                          "Runnable pageOutfitCue;"))
         ctor = method(playback, "private ClassicHomePlayback(")

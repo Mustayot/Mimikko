@@ -52,9 +52,15 @@ not enabled in an account-free Home.
    original overnight greeting interval. A changed qualified period
    prepares a fresh greeting for the next settled entry; it can update a
    currently visible greeting without extending the current timeout.
-3. Scrolling the row out of sight stops its timer, animation and clock
-   listener. If the RecyclerView detaches that same heading, even after
-   first clipping it, reattaching before five elapsed seconds can return
+3. Scrolling the row out of sight stops its presentation callback, animation
+   and clock listener. The archive's [UserCard attach/detach callbacks](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCard.smali#L73-L106)
+   do not retire the presenter on scroll clipping; its [explicit return](../../archived/decoded/smali/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.smali#L740-L764)
+   keeps its original deadline. Re-exposing the same attached heading in the
+   same Services visit resumes the native face without another fold or a new
+   five-second delay. Manual selection without a presenter deadline stays
+   untimed. A presenter deadline still elapses while clipped, even if the
+   Date face is selected. If the RecyclerView detaches that same heading,
+   even after first clipping it, reattaching before five elapsed seconds can return
    to the same greeting. The return delay is five seconds minus detached
    time, counted from attachment, not from the first visible frame. A
    retained face uses the existing selection without restarting the fold
@@ -63,8 +69,8 @@ not enabled in an account-free Home.
    the latest detached interval; an expired face does not revive.
    The Services deck observes the existing settled page independently
    of its recycled child: a real page exit retires the old face even
-   when the heading was detached throughout the exit and return. Clipping
-   alone, focus-only return and a replacement heading do not replay a
+   when the heading was detached throughout the exit and return. An expired
+   face, a focus-only return and a replacement heading do not revive a
    retired face. A new qualified period still follows the existing
    fresh entry rule. Only a newly displayed qualified greeting writes its
    period's nonrepeat index; no card setting or order changes.
@@ -75,7 +81,10 @@ not enabled in an account-free Home.
 pure state and actual heading owner/animator callbacks against host
 doubles, and runs under repository integrity. It reproduces the old date
 reset, a stale replay after a logical page exit, and lost deferred
-greetings on a second detach. It covers both panel hinges across size
+greetings on a second detach. The same host path also reproduces the
+previous Date jump after a clipped row returns without detaching; it
+checks the original timed deadline, untimed swipes, expiry, focus loss
+and a genuinely new Services visit. It covers both panel hinges across size
 changes, deadline/retirement, selection and resource wiring. Pass `--original` to test all 24 hours against the seven records
 from the already available exact repository input. No greeting text or
 Android state is printed. Scoped compilation of the real heading sources

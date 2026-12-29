@@ -200,9 +200,7 @@ final class ServiceEditor extends Dialog {
         TextView title = holder.itemView.findViewById(R.id.service_edit_item_title);
         title.setText(row.card.route == null ? name : context.getString(R.string.service_grid_quick, name));
         TextView status = holder.itemView.findViewById(R.id.service_edit_item_desc);
-        status.setText(row.card == Card.USER ? R.string.service_grid_desc_user
-                : row.card == Card.SCHEDULE ? R.string.service_grid_desc_schedule
-                : R.string.service_grid_desc_offline);
+        status.setText(cardDescription(row.card));
         View line = holder.itemView.findViewById(R.id.service_edit_divider);
         LinearLayout.LayoutParams rule = (LinearLayout.LayoutParams) line.getLayoutParams();
         rule.setMarginStart(dp(row.added ? 96 : 60));
@@ -224,6 +222,19 @@ final class ServiceEditor extends Dialog {
             if (follow) requestRowFocus(next, false, v);
         } : null);
         holder.toggle = editable ? toggle : null;
+    }
+
+    private static int cardDescription(Card card) {
+        switch (card) {
+            case USER: return R.string.service_grid_desc_user;
+            case DAILY: return R.string.service_grid_desc_daily;
+            case NEWS: return R.string.service_grid_desc_news;
+            case WALLPAPER: return R.string.service_grid_desc_wallpaper;
+            case BANGUMI: return R.string.service_grid_desc_bangumi;
+            case SCHEDULE: return R.string.service_grid_desc_schedule;
+            case GAMES: return R.string.service_grid_desc_offline;
+            default: throw new AssertionError(card);
+        }
     }
 
     private int editorIcon(Card card) {

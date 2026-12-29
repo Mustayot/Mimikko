@@ -134,16 +134,17 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         }
     }
 
-    private static final class LookRecovery {
+    private static final class ProfileRecovery {
         final ClassicReadiness.Snapshot base;
         final ClassicWardrobeEntry.Owner origin;
-
         final ClassicWardrobeEntry.Row row;
+        final ClassicReadiness.Trial voiceTrial;
 
-        LookRecovery(Selection rejected) {
+        ProfileRecovery(Selection rejected) {
             base = rejected.base;
             origin = rejected.origin;
             row = rejected.appliedRow;
+            voiceTrial = voiceRow(row) ? rejected.trial : null;
         }
     }
 
@@ -162,7 +163,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private AlertDialog choiceDialog;
     private ClassicWardrobeEntry.Owner chooserOwner;
     private Selection selection;
-    private LookRecovery lookRecovery;
+    private ProfileRecovery profileRecovery;
     private boolean started, resumed, focused, closed, failed;
     private final SharedPreferences.OnSharedPreferenceChangeListener policy = (prefs, key) -> {
         update();
@@ -353,7 +354,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private boolean beginSelection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin,
             int announcement, WaitingChoice waiting, ClassicWardrobeEntry.Row appliedRow,
             BiFunction<Consumer<ClassicReadiness.Trial>, Runnable, ClassicReadiness.Request> stage) {
-        lookRecovery = null;
+        profileRecovery = null;
         Selection requested = new Selection(base, origin, announcement, waiting, appliedRow);
         selection = requested;
         ClassicReadiness.Request began = stage.apply(trial -> stageSelection(requested, trial),
@@ -439,6 +440,11 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         boolean retry = ownsPreparation(pending);
         boolean feedback = report && (pending.waiting == null || pending.returned
                 || (retry && pending.waiting.canLeave.getAsBoolean()));
+        // The selection deadline starts before the frame deadline and can reach
+        // this callback first. Do not turn a cancellation or supersession into a return.
+        if (report && voiceRow(pending.appliedRow) && pending.trial != null && pending.trial.abortedForDeadline()) {
+            rememberFailedProfile(slot, pending);
+        }
         cancelSelection(pending, feedback);
         if (retry && ownsPreparation(pending)) pending.waiting.retry.run();
     }
@@ -614,7 +620,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private void retireAdmission() {
         if (admitted != null) admissionEpoch++;
         admitted = null;
-        lookRecovery = null;
+        profileRecovery = null;
     }
 
     private void update() {
@@ -630,7 +636,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             cancelSelection(selection, false);
             stopSlot();
         } else if (!window()) {
-            lookRecovery = null;
+            profileRecovery = null;
             if (slot != null && slot.change != null) cancelSelection(slot.change, false);
             if (!mayKeepPassiveBackdrop()) {
                 clearPassiveBackdrop();
@@ -765,7 +771,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         candidate.playback.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         unavailable.setVisibility(View.GONE);
         if (change != null) mount.announceForAccessibility(activity.getString(change.announcement));
-        else returnAfterLookFailure(candidate, proof);
+        else returnAfterSelectionFailure(candidate, proof);
         if (change != null && (change.appliedRow == ClassicWardrobeEntry.Row.COLOR
                 || change.appliedRow == ClassicWardrobeEntry.Row.ASSISTANT || voiceRow(change.appliedRow))) {
             ClassicReadiness.Snapshot applied = source.snapshot;
@@ -796,30 +802,39 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         });
     }
 
-    private void returnAfterLookFailure(Slot candidate, BooleanSupplier proof) {
-        LookRecovery recovery = lookRecovery;
-        lookRecovery = null;
+    private void returnAfterSelectionFailure(Slot candidate, BooleanSupplier proof) {
+        ProfileRecovery recovery = profileRecovery;
+        profileRecovery = null;
         if (recovery == null || source.snapshot != recovery.base) return;
         mount.post(() -> {
             if (owns(candidate) && selection == null && source.snapshot == recovery.base
+                    && (recovery.voiceTrial == null || recovery.voiceTrial.isLatestSelection())
                     && candidate.frame == proof && proof.getAsBoolean()) {
-                if (recovery.row == ClassicWardrobeEntry.Row.COLOR) recovery.origin.colorApplyFailed(positionResetAction());
-                else recovery.origin.outfitApplyFailed(positionResetAction());
+                BooleanSupplier reset = positionResetAction();
+                if (recovery.row == ClassicWardrobeEntry.Row.COLOR) recovery.origin.colorApplyFailed(reset);
+                else if (voiceRow(recovery.row)) recovery.origin.voiceApplyFailed(reset);
+                else recovery.origin.outfitApplyFailed(reset);
             }
         });
+    }
+
+    private void rememberFailedProfile(Slot candidate, Selection rejected) {
+        if (candidate != null && owns(candidate) && candidate.change == rejected
+                && rejected == selection && rejected.returned && source.snapshot == rejected.base
+                && (rejected.appliedRow == ClassicWardrobeEntry.Row.OUTFIT
+                    || rejected.appliedRow == ClassicWardrobeEntry.Row.COLOR
+                    || (voiceRow(rejected.appliedRow) && rejected.trial != null
+                        && rejected.trial.canRecoverFailure()))) {
+            // Retain the profile visit and its voice transaction fence, never the rejected renderer.
+            profileRecovery = new ProfileRecovery(rejected);
+        }
     }
 
     private void fail(Slot candidate) {
         if (slot != candidate) return;
         if (candidate.change != null) {
             Selection rejected = candidate.change;
-            if (owns(candidate) && rejected == selection && rejected.returned
-                    && (rejected.appliedRow == ClassicWardrobeEntry.Row.OUTFIT
-                        || rejected.appliedRow == ClassicWardrobeEntry.Row.COLOR)
-                    && source.snapshot == rejected.base) {
-                // Retain only the original profile visit, never the rejected trial or its renderer.
-                lookRecovery = new LookRecovery(rejected);
-            }
+            rememberFailedProfile(candidate, rejected);
             cancelSelection(rejected, true);
             return;
         }

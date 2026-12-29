@@ -12,9 +12,23 @@ final class ServiceGreetingPolicy {
     private boolean welcoming;
     private boolean original;
     private long deadline;
-    private long clippedUntil;
+    private Clipped clipped;
     private long detachedAt = -1;
     private long returnDeadline;
+
+    private static final class Clipped {
+        final boolean welcoming;
+        final long deadline;
+
+        Clipped(boolean welcoming, long deadline) {
+            this.welcoming = welcoming;
+            this.deadline = deadline;
+        }
+
+        boolean expired(long now) {
+            return deadline != 0 && now >= deadline;
+        }
+    }
 
     static int periodAt(int hour) {
         if (hour < 0 || hour > 23) throw new IllegalArgumentException("Hour outside local clock");
@@ -42,11 +56,20 @@ final class ServiceGreetingPolicy {
     boolean enter(int hour, boolean original, long now) {
         if (active) return false;
         active = true;
+        Clipped sameFace = clipped;
         discardClipped();
         this.original = original;
         updateHour(hour);
         long resumeUntil = returnDeadline;
         returnDeadline = 0;
+        if (sameFace != null) {
+            // Clipping an attached row is not a new Services visit.
+            if (!sameFace.expired(now)) {
+                welcoming = sameFace.welcoming;
+                deadline = sameFace.deadline;
+            }
+            return false;
+        }
         if (original && pending) {
             show(now);
             return true;
@@ -98,21 +121,22 @@ final class ServiceGreetingPolicy {
         returnDeadline = 0;
     }
 
-    void clip(long now) {
-        long until = welcoming ? (deadline == 0 ? Long.MAX_VALUE : deadline) : 0;
+    void clip() {
+        Clipped sameFace = new Clipped(welcoming, deadline);
         leave();
-        clippedUntil = until;
+        clipped = sameFace;
     }
 
     void discardClipped() {
-        clippedUntil = 0;
+        clipped = null;
     }
 
     void detach(long now, long elapsed) {
         // A second RecyclerView detach can occur before the retained face has
         // ever drawn. It is still the same face until its first return expires.
         boolean returnToGreeting = (active && welcoming && (deadline == 0 || now < deadline))
-                || now < clippedUntil || now < returnDeadline;
+                || (clipped != null && clipped.welcoming && !clipped.expired(now))
+                || now < returnDeadline;
         leave();
         if (returnToGreeting) detachedAt = elapsed;
     }

@@ -1,0 +1,100 @@
+package org.mimikko.launcher.assistant;
+
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
+import org.mimikko.launcher.assistant.ServiceGrid.Card;
+import org.mimikko.launcher.assistant.ServiceEditSession.Row;
+
+final class ServiceEditDescriptionsProbe {
+    private static final int[] DESCRIPTIONS = {
+        R.string.service_grid_desc_user, R.string.service_grid_desc_daily,
+        R.string.service_grid_desc_news, R.string.service_grid_desc_wallpaper,
+        R.string.service_grid_desc_bangumi, R.string.service_grid_desc_schedule,
+        R.string.service_grid_desc_offline,
+    };
+
+    private static class Context {
+        String getString(int id, Object... ignored) { return "text:" + id; }
+    }
+    private static class LinearLayout {
+        static class LayoutParams { void setMarginStart(int value) {} }
+    }
+    private static class View {
+        static final int GONE = 8, VISIBLE = 0, INVISIBLE = 4;
+        void setVisibility(int value) {}
+        void setContentDescription(String text) {}
+        void setOnClickListener(java.util.function.Consumer<View> listener) {}
+        void setLayoutParams(LinearLayout.LayoutParams value) {}
+        Object getLayoutParams() { return new LinearLayout.LayoutParams(); }
+        boolean isAttachedToWindow() { return true; }
+        boolean hasFocus() { return false; }
+    }
+    private static class TextView extends View {
+        int text;
+        void setText(int id) { text = id; }
+        void setText(String title) {}
+    }
+    private static class ImageView extends View { void setImageResource(int res) {} }
+    private static class ImageButton extends ImageView {}
+    private static class Item extends View {
+        final Map<Integer, View> children = new HashMap<>();
+        Item() {
+            children.put(R.id.service_edit_handle, new ImageButton());
+            children.put(R.id.service_edit_toggle, new ImageButton());
+            children.put(R.id.service_edit_icon, new ImageView());
+            children.put(R.id.service_edit_item_title, new TextView());
+            children.put(R.id.service_edit_item_desc, new TextView());
+            children.put(R.id.service_edit_divider, new View());
+        }
+        @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) {
+            return (T) children.get(id);
+        }
+    }
+    private static class Holder {
+        final Item itemView = new Item();
+        View handle, toggle;
+    }
+    private static class Rows { void replace() { throw new AssertionError("unexpected edit"); } }
+    private static class ServicePage { static int label(Card card) { return card.ordinal(); } }
+
+    private final Rows rows = new Rows();
+    private final ServiceEditSession session;
+
+    private ServiceEditDescriptionsProbe(ServiceEditSession session) { this.session = session; }
+    private Context getContext() { return new Context(); }
+    private int editorIcon(Card card) { return card.ordinal(); }
+    private int dp(int value) { return value; }
+    private Row focusedRow(Holder holder) { throw new AssertionError("binding took input"); }
+    private void moveByButton(Row row, View origin) { throw new AssertionError("unexpected move"); }
+    private void requestRowFocus(Row row, boolean handle, View origin) { throw new AssertionError("unexpected focus"); }
+
+    /* OWNER_METHODS */
+
+    private static void replay(boolean added) {
+        EnumSet<Card> catalog = EnumSet.allOf(Card.class);
+        String saved = added ? "0-0,1-0,2-0,2-1,2-2,2-3,2-4" : "99-99";
+        ServiceEditSession session = new ServiceEditSession(new ServiceGrid(saved, catalog),
+                order -> { throw new AssertionError("binding persisted " + order); }, () -> true);
+        ServiceEditDescriptionsProbe editor = new ServiceEditDescriptionsProbe(session);
+        Holder recycled = new Holder();
+        int count = 0;
+        StringBuilder mismatches = new StringBuilder();
+        for (Row row : session.rows()) {
+            if (row.card == null) continue;
+            editor.bindCard(recycled, row);
+            TextView caption = recycled.itemView.findViewById(R.id.service_edit_item_desc);
+            if (caption.text != DESCRIPTIONS[row.card.ordinal()]) {
+                mismatches.append(row.card).append(caption.text == R.string.service_grid_desc_offline
+                        ? " was marked unavailable; " : " did not bind its description; ");
+            }
+            if (row.added != added) throw new AssertionError("wrong list section");
+            count++;
+        }
+        if (count != DESCRIPTIONS.length) throw new AssertionError("catalog coverage " + count);
+        if (mismatches.length() != 0) throw new AssertionError(mismatches.toString());
+    }
+
+    public static void main(String[] args) { replay(Boolean.parseBoolean(args[0])); }
+    /* RESOURCES */
+}

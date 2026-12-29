@@ -41,6 +41,9 @@ public interface ClassicWardrobeEntry {
         /** The dedicated page's exact voice trial committed; only its closed profile may return. */
         default void voiceApplied(BooleanSupplier reset) {}
 
+        /** A failed dedicated voice trial proved the previous committed role again. */
+        default void voiceApplyFailed(BooleanSupplier reset) {}
+
         /** A committed dedicated outfit returns after its shown frame finds the dress-up cue disabled. */
         default void outfitApplied(BooleanSupplier reset) {}
 

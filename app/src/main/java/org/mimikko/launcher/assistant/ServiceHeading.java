@@ -30,7 +30,7 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
     private final Random random = new Random();
     private final Runnable returnToDate = this::expire;
     private final ViewTreeObserver.OnPreDrawListener frame = this::drawFrame;
-    private final ViewTreeObserver.OnWindowFocusChangeListener focus = ignored -> inspectVisibility();
+    private final ViewTreeObserver.OnWindowFocusChangeListener focus = this::onWindowFocusChanged;
     private final BroadcastReceiver time = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { onClock(); }
     };
@@ -73,15 +73,27 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
     private void retireInvisible() {
         if (ownsWindow()) {
             if (cycle.active()) {
-                // RecyclerView can clip the card before its native detach. Keep
-                // only the unexpired face, not its animation/timer, until then.
-                cycle.clip(SystemClock.uptimeMillis());
+                // Keep the face and absolute deadline, not its animation or
+                // callback, while this attached card is clipped.
+                cycle.clip();
                 retirePresentation();
             }
         } else if (cycle.active()) {
             leave();
         } else {
             cycle.discardClipped();
+        }
+    }
+
+    private void onWindowFocusChanged(boolean focused) {
+        if (focused) {
+            inspectVisibility();
+        } else if (cycle.active()) {
+            leave();
+        } else {
+            // Unlike pre-draw while awaiting focus, a real loss retires any
+            // pending RecyclerView reattachment as well as a clipped face.
+            cycle.leave();
         }
     }
 
@@ -102,7 +114,7 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
         }
         beginClock();
         boolean animate = cycle.enter(hour(), source != null, SystemClock.uptimeMillis());
-        if (cycle.welcoming()) render(animate);
+        if (cycle.welcoming() || cycle.timed()) render(animate);
     }
 
     private void tap() {
@@ -178,10 +190,8 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
 
     private void render(boolean animate) {
         heading.removeCallbacks(returnToDate);
-        if (cycle.welcoming()) {
-            refreshGreeting();
-            if (cycle.timed()) heading.postDelayed(returnToDate, cycle.remaining(SystemClock.uptimeMillis()));
-        }
+        if (cycle.welcoming()) refreshGreeting();
+        if (cycle.timed()) heading.postDelayed(returnToDate, cycle.remaining(SystemClock.uptimeMillis()));
         showPanels(cycle.welcoming(), animate);
     }
 

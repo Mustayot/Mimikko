@@ -72,6 +72,7 @@ final class ClassicForegroundPageProbe {
             ClassicReadiness.initial = null;
             ClassicReadiness.loadRequests = 0;
             ClassicReadiness.actualWorker = null;
+            ClassicReadiness.voiceHarness = null;
             SystemClock.elapsed = 50_000;
             ClassicReadiness.configured = false;
             ClassicReadiness.lastColor = null;
@@ -822,7 +823,12 @@ final class ClassicForegroundPageProbe {
         boolean current = true;
         int departures, colorReturns, voiceReturns, roleReturns, outfitFailures, outfitReturns;
         BooleanSupplier colorReset, voiceReset, roleReset, outfitFailureReset, outfitReset;
-        int colorFailures;
+        int colorFailures, voiceFailures;
+        BooleanSupplier voiceFailureReset;
+        @Override public void voiceApplyFailed(BooleanSupplier reset) {
+            voiceFailures++;
+            voiceFailureReset = reset;
+        }
         public void colorApplyFailed(BooleanSupplier reset) { colorFailures++; colorReset = reset; }
         int roleScroll;
         Runnable duringLeave = () -> {};
@@ -1143,6 +1149,101 @@ final class ClassicForegroundPageProbe {
                     "the voice committed but dropped the exact profile return or new reset");
         } else {
             check(parent.voiceReturns == 0, "retired voice reopened the profile after " + outcome);
+        }
+        f.done();
+    }
+
+    private static void voiceFailureReturn(ClassicWardrobeEntry.Row row, String mode) {
+        Fixture f = new Fixture();
+        f.binding.voiceRow = row;
+        f.binding.voiceLabel = "Known original voice";
+        Binding replacement = new Binding();
+        replacement.voiceRow = row;
+        replacement.voiceLabel = "Rejected voice";
+        ClassicReadiness.VoiceHarness authority = new ClassicReadiness.VoiceHarness(f.mount, f.binding);
+        f.binding.stagedVoice = replacement;
+        ClassicReadiness.voiceHarness = authority;
+        f.ready.accept(authority.state.current());
+        f.open(true); f.present();
+        ClassicHomePlayback previous = ClassicHomePlayback.last;
+        previous.presented.accept(() -> true);
+        ClassicWardrobeEntry profile = f.visit.profileEntry();
+        f.page.focus = false; f.visit.focus(false);
+        Origin parent = new Origin();
+        check(profile.openAppearance(row, parent), "foreground voice picker did not open: " + row);
+        AlertDialog picker = AlertDialog.last;
+        check(picker.chooseVoice(f.binding.nextVoice), "foreground voice choice was refused");
+        parent.duringLeave = () -> {
+            profile.closeAppearance(parent);
+            f.page.focus = true; f.visit.focus(true);
+        };
+        ClassicReadiness.Snapshot old = ClassicReadiness.current();
+        authority.deliver();
+        ClassicHomePlayback trial = ClassicHomePlayback.last;
+        check(trial != previous && parent.departures == 1 && !picker.isShowing()
+                && ClassicReadiness.current() == old && ClassicReadiness.writes == 0,
+                "voice failure control did not reach an exact held trial");
+        List<ClassicReadiness.Transaction> successors = new ArrayList<>();
+        if (mode.endsWith("-native")) trial.surface.failure.accept(() -> true);
+        if (mode.endsWith("-frame") && !mode.equals("lost-frame")) {
+            f.mount.post(() -> trial.presented.accept(() -> true));
+        }
+        if (mode.equals("timeout")) f.mount.expire();
+        else if (mode.startsWith("trial-deadline")) {
+            authority.clock.expire();
+            f.mount.flush();
+        } else if (mode.startsWith("superseded-") && !mode.equals("superseded-after-proof")) {
+            if (mode.endsWith("-native")) authority.clock.elapseWithoutNotice();
+            authority.successor(old, f.binding.nextVoice, successors);
+            f.mount.flush();
+        } else if (mode.equals("surface-failure")) {
+            trial.surface.failure.accept(() -> true);
+            f.mount.flush();
+        } else {
+            ClassicReadiness.refuseWrite = true;
+            trial.presented.accept(() -> true);
+        }
+        f.visit.onPreDraw();
+        ClassicHomePlayback recovered = ClassicHomePlayback.last;
+        check(recovered != trial && recovered != previous && trial.surface.released == 1
+                && ClassicReadiness.current() == old && ClassicReadiness.writes == 0
+                && "Known original voice".equals(profile.currentLabel(row))
+                && parent.voiceReturns == 0 && Toast.shown == 1,
+                "failed voice did not retain only the previous known package and report once");
+        recovered.presented.accept(() -> false);
+        f.mount.flush();
+        check(parent.voiceFailures == 0, "failure reopened a profile without a live role frame");
+        boolean[] live = {true};
+        recovered.presented.accept(() -> live[0]);
+        check(parent.voiceFailures == 0, "failure reopened inside the held-frame callback");
+        if (mode.equals("cover")) {
+            f.page.focus = false; f.visit.focus(false);
+        } else if (mode.equals("stale-binding")) {
+            authority.state.failed(old);
+        } else if (mode.equals("superseded-after-proof")) {
+            authority.successor(old, f.binding.nextVoice, successors);
+        } else if (mode.equals("lost-frame")) {
+            live[0] = false;
+        }
+        f.mount.flush();
+        recovered.presented.accept(() -> true);
+        f.mount.flush();
+        boolean returns = mode.equals("refused") || mode.equals("timeout")
+                || mode.startsWith("trial-deadline") || mode.equals("surface-failure");
+        if (mode.startsWith("superseded-")) {
+            authority.deliver();
+            check(successors.size() == 1 && successors.get(0).prepared() == replacement
+                    && ClassicReadiness.current() == old, "the stale owner changed or canceled the successor");
+        }
+        System.out.println("M128_VOICE_FAILURE " + row + " " + mode + " writes="
+                + ClassicReadiness.writes + " returns=" + parent.voiceFailures);
+        check(parent.voiceFailures == (returns ? 1 : 0) && parent.voiceReturns == 0
+                && ClassicReadiness.writes == 0 && Toast.shown == 1,
+                "failed voice dropped or replayed its exact profile return");
+        if (returns) {
+            check(parent.voiceFailureReset != null && parent.voiceFailureReset.getAsBoolean()
+                    && recovered.surface.resetWrites == 1 && trial.surface.resetWrites == 0,
+                    "failed voice gave the profile an invalid or rejected reset owner");
         }
         f.done();
     }
@@ -1583,6 +1684,17 @@ final class ClassicForegroundPageProbe {
     }
 
     public static void main(String... args) {
+        if (args.length >= 1 && args[0].equals("voice-failure")) {
+            for (ClassicWardrobeEntry.Row row : List.of(ClassicWardrobeEntry.Row.LANGUAGE,
+                    ClassicWardrobeEntry.Row.LEVEL, ClassicWardrobeEntry.Row.SALUTATION)) {
+                for (String mode : List.of("refused", "timeout", "trial-deadline", "trial-deadline-native",
+                        "trial-deadline-frame", "surface-failure", "superseded-trial", "superseded-native",
+                        "superseded-frame", "superseded-after-proof", "cover", "stale-binding", "lost-frame")) {
+                    if (args.length == 1 || mode.equals(args[1])) voiceFailureReturn(row, mode);
+                }
+            }
+            return;
+        }
         if (args.length == 1 && args[0].equals("quiet-outfits")) {
             for (String mode : List.of("off", "off-to-on", "on-to-off", "malformed", "cover", "stale", "lost-frame")) {
                 quietOutfitReturn(mode);
@@ -1744,10 +1856,56 @@ class FrameLayout extends View {
 }
 class ClassicReadiness {
     static Snapshot current;
-    static Snapshot current(){ return actualWorker == null ? current : actualWorker.global.current(); }
+    static Snapshot current(){
+        if (voiceHarness != null) return voiceHarness.state.current();
+        return actualWorker == null ? current : actualWorker.global.current();
+    }
     interface Callback { void onResult(Snapshot snapshot); }
     interface Loader { Prepared load() throws IOException; }
-    // ACTUAL STATE
+    // ACTUAL TRANSACTION STATE
+    static VoiceHarness voiceHarness;
+    static final class VoiceHarness {
+        final Queue<Runnable> work = new ArrayDeque<>();
+        final View ui;
+        final State state;
+        final TrialClock clock = new TrialClock();
+
+        VoiceHarness(View ui, Prepared existing) {
+            this.ui = ui;
+            state = new State(work::add, ui::post);
+            state.prepare(() -> existing, ignored -> {});
+            deliver();
+        }
+
+        void deliver() {
+            work.remove().run();
+            ui.flush();
+        }
+
+        void successor(Snapshot base, ClassicWardrobe.Voice voice, List<Transaction> staged) {
+            state.switchVoice(base, voice, staged::add, clock,
+                    () -> { throw new AssertionError("superseded owner retired the successor"); });
+        }
+    }
+    static final class TrialClock implements ClassicSession.Timer {
+        private long now;
+        private Runnable timer;
+        public long now() { return now; }
+        public boolean schedule(Runnable callback, long delay) {
+            if (timer != null || delay != WARDROBE_TIMEOUT_MS) throw new AssertionError("wrong trial timer");
+            timer = callback;
+            return true;
+        }
+        public void cancel(Runnable callback) { if (timer == callback) timer = null; }
+        void elapseWithoutNotice() { now += WARDROBE_TIMEOUT_MS; }
+        void expire() {
+            elapseWithoutNotice();
+            Runnable callback = timer;
+            if (callback == null) throw new AssertionError("missing trial deadline");
+            timer = null;
+            callback.run();
+        }
+    }
     static StartupHarness actualWorker;
     static class StartupHarness {
         final Queue<Runnable> work = new ArrayDeque<>(), ui = new ArrayDeque<>();
@@ -1786,9 +1944,17 @@ class ClassicReadiness {
         Runnable abort = () -> {};
         Prepared prepared;
         boolean cancelled;
+        Transaction actual;
+        boolean abortedForDeadline() { return actual != null && actual.abortedForDeadline(); }
+        boolean isLatestSelection() { return actual == null ? base == current : actual.isLatestSelection(); }
+        boolean canRecoverFailure() { return actual == null ? base == current : actual.canRecoverFailure(); }
         Trial(Snapshot base, Consumer<Trial> loaded){ this.base=base;this.loaded=loaded; }
-        public void cancel(){ cancelled=true; if(pending==this)pending=null; }
-        Prepared prepared(){ return prepared; }
+        public void cancel(){
+            cancelled=true;
+            if (actual != null) actual.cancel();
+            if (pending == this) pending = null;
+        }
+        Prepared prepared(){ return actual == null ? prepared : actual.prepared(); }
     }
     static Request switchRole(Snapshot base, ClassicWardrobe.Role role, Consumer<Trial> ready, Runnable aborted) {
         if (pending != null || base != current || !base.wardrobe().canSwitch(role)) throw new AssertionError();
@@ -1802,6 +1968,14 @@ class ClassicReadiness {
     }
     static ClassicWardrobe.Voice lastVoice;
     static Request switchVoice(Snapshot base, ClassicWardrobe.Voice voice, Consumer<Trial> ready, Runnable aborted) {
+        if (voiceHarness != null) {
+            Trial wrapper = new Trial(base, ready);
+            Request request = voiceHarness.state.switchVoice(base, voice,
+                    loaded -> ready.accept(loaded == null ? null : wrapper), voiceHarness.clock, aborted);
+            if (!(request instanceof Transaction)) return request;
+            wrapper.actual = (Transaction) request;
+            return wrapper;
+        }
         if (pending != null || base != current || !base.wardrobe().canUseVoice(voice)) throw new AssertionError();
         lastVoice=voice;
         Trial voiceTrial = pending = new Trial(base,ready);
@@ -1840,6 +2014,7 @@ class ClassicReadiness {
         delivered.loaded.accept(prepared == null ? null : delivered);
     }
     static Snapshot commit(Trial trial, BooleanSupplier live) {
+        if (trial.actual != null) return voiceHarness.state.commit(trial.actual, live);
         if(pending!=trial || trial.base!=current || trial.prepared()==null || !live.getAsBoolean()) return null;
         pending=null;
         if (refuseWrite) return null;
@@ -1878,6 +2053,10 @@ class ClassicWardrobe {
             public Choice get(int index){return index==0?original:alternative;}
             public int size(){return hasAlternative?2:1;}
         };
+        Choice option(String look) {
+            for (Choice choice : List.of(original, tint, alternative)) if (choice.look.equals(look)) return choice;
+            return null;
+        }
         List<Choice> colors(String look) {
             if (!offered) return Collections.emptyList();
             return includeTint ? Arrays.asList(original,tint) : Collections.singletonList(original);
@@ -1908,6 +2087,15 @@ class ClassicWardrobe {
         String name="Qualified role", voiceLabel;
         ClassicWardrobeEntry.Row voiceRow;
         final Voice nextVoice=new Voice(), baseVoice=new Voice();
+        Binding stagedVoice;
+        Binding switchVoice(Voice voice) throws IOException { return canUseVoice(voice) ? stagedVoice : null; }
+        Binding switchRole(Role role) { throw new AssertionError("unexpected role load"); }
+        Binding stage(Choice choice) { throw new AssertionError("unexpected look load"); }
+        boolean persist(Binding staged) throws IOException {
+            if (ClassicReadiness.refuseWrite) return false;
+            ClassicReadiness.writes++;
+            return true;
+        }
         List<Voice> voices(ClassicWardrobeEntry.Row row){
             return row==voiceRow?Arrays.asList(baseVoice,nextVoice):Collections.emptyList();
         }
@@ -2165,6 +2353,11 @@ class ClassicHomePlayback {
     Runnable foregroundPositionReset(){return () -> surface.resetWrites++;}
 }
 class ClassicSession {
+    interface Timer {
+        long now();
+        boolean schedule(Runnable callback, long delay);
+        void cancel(Runnable callback);
+    }
     final FakeSurface surface;
     final Runnable dropped;
     boolean active;

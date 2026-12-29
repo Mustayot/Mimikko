@@ -294,6 +294,20 @@ public final class ClassicWardrobeTest {
                 "Replacement could not finish through its own first frame");
     }
 
+    @Test public void supersededTrialAfterElapsedDeadlineIsNotADeadlineAbort() {
+        Probe p = new Probe();
+        ClassicReadiness.Trial superseded = p.trial(p.b);
+        p.deadline.time += ClassicReadiness.WARDROBE_TIMEOUT_MS;
+        check(superseded.expired(), "Fixture did not outlive its original deadline");
+        ClassicReadiness.Trial replacement = p.trial(p.c);
+        check(!superseded.abortedForDeadline() && p.aborts == 1 && p.store.writes == 0,
+                "Supersession was mislabeled as timeout simply because time elapsed");
+        p.deadline.expire();
+        p.flush();
+        check(replacement.abortedForDeadline() && p.aborts == 2 && p.store.writes == 0,
+                "The replacement's real deadline was not recorded or wrote a selection");
+    }
+
     @Test public void malformedAndStaleColorRequestsCannotExtendAnActiveTrialDeadline() {
         Probe p = new Probe();
         ClassicReadiness.Snapshot next = p.state.commit(p.trial(p.b), () -> true);
@@ -423,7 +437,7 @@ public final class ClassicWardrobeTest {
         check(p.state.commit(waiting, () -> true) == null && p.state.current() == p.initial
                 && p.store.writes == 0, "First-swap notification ignored elapsed timeout");
         p.flush();
-        check(p.aborts == 1, "Abort was not delivered exactly once");
+        check(waiting.abortedForDeadline() && p.aborts == 1, "Elapsed first swap did not record one deadline abort");
         ClassicReadiness.Trial replacement = p.trial(p.c);
         staleExpiry.run();
         p.flush();

@@ -6,7 +6,10 @@ import android.media.MediaDataSource;
 import android.media.MediaPlayer;
 
 import java.time.LocalTime;
+import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 /** Read-only original voice for an explicitly opened Duty Roster occurrence. */
@@ -36,14 +39,31 @@ public final class ClassicAlarmVoice {
     static final class Source {
         private final ClassicPack pack;
         private final ClassicActionTiming timing;
+        private final EnumSet<Cue> awakeCues = EnumSet.noneOf(Cue.class);
 
         Source(ClassicPack pack, List<ClassicActionTiming.Band> schedule) {
             this.pack = pack;
-            // Named time bands are data; do not read or modify Home's nighttime history.
+            // Calculate once for this prepared, immutable profile. TimeCodeFinder
+            // resolves by minute, including strict endpoints and first-band precedence.
+            // Only genuinely reachable awake categories can enable the picker.
             timing = new ClassicActionTiming(schedule);
+            Set<String> awakeCodes = new HashSet<>();
+            for (int minute = 0; minute < 24 * 60; minute++) {
+                LocalTime time = LocalTime.of(minute / 60, minute % 60);
+                if (!ClassicActionTiming.sleeping(time)) awakeCodes.add(timing.timeCode(time));
+            }
+            for (Cue cue : Cue.values()) {
+                for (String code : awakeCodes) {
+                    if (!pack.actions.hasVoicedFor(cue.action, code)) continue;
+                    awakeCues.add(cue);
+                    break;
+                }
+            }
         }
 
-        boolean supports(Cue cue) { return pack.actions.hasVoicedBase(cue.action); }
+        boolean supports(Cue cue) { return awakeCues.contains(cue); }
+
+        boolean supportsNightDefault(Cue cue) { return pack.actions.hasVoicedBase(cue.action); }
 
         ClassicSession.Order choose(Cue cue, LocalTime now) {
             return pack.actions.choose(cue.action, false, timing.timeCode(now), priority -> true);
@@ -112,8 +132,9 @@ public final class ClassicAlarmVoice {
         if (cue == null || !ClassicActionTiming.sleeping(now)) return null;
         ClassicReadiness.Snapshot snapshot = ClassicReadiness.current();
         Source source = source(snapshot);
-        // This is not a fallback for an unqualified role or a missing awake recording.
-        if (source == null || !source.supports(cue)) return null;
+        // Keep the separate base-voice qualification for the nighttime default.
+        // A timed-only awake row grants no new default alarm.
+        if (source == null || !source.supportsNightDefault(cue)) return null;
         BooleanSupplier permitted = () -> ClassicReadiness.current() == snapshot
                 && permitsAudibleCue(context) && ClassicReadiness.current() == snapshot;
         return permitted.getAsBoolean() ? permitted : null;

@@ -1,0 +1,185 @@
+final class ClassicShakeCadenceProbe {
+    private static final float G = 9.80665f;
+
+    record Sensor(int type) {
+        static final int TYPE_ACCELEROMETER = 1;
+        static final int TYPE_MAGNETIC_FIELD = 2;
+        int getType() { return type; }
+    }
+
+    record Context(SensorManager sensors) {
+        Context getApplicationContext() { return this; }
+        <T> T getSystemService(Class<T> type) { return type.cast(sensors); }
+    }
+
+    static final class Looper { static Looper getMainLooper() { return new Looper(); } }
+    record Handler(Looper looper) {}
+    record Display(int rotation) { int getRotation() { return rotation; } }
+
+    static final class View {
+        int rotation;
+        Display getDisplay() { return new Display(rotation); }
+    }
+
+    interface SensorEventListener {
+        void onSensorChanged(SensorEvent event);
+        void onAccuracyChanged(Sensor sensor, int accuracy);
+    }
+
+    static final class SensorEvent {
+        final Sensor sensor;
+        final float[] values;
+        SensorEvent(int type, float x, float y, float z) {
+            sensor = new Sensor(type);
+            values = new float[] {x, y, z};
+        }
+    }
+
+    static final class SensorManager {
+        static final int SENSOR_DELAY_NORMAL = 3;
+        SensorEventListener listener;
+        List<Sensor> getSensorList(int type) { return List.of(new Sensor(type)); }
+        boolean registerListener(SensorEventListener owner, Sensor sensor, int delay, Handler callback) {
+            if (listener != null && owner != listener) throw new AssertionError("multiple sensor owners");
+            listener = owner;
+            return true;
+        }
+        void unregisterListener(SensorEventListener owner) {
+            if (listener != owner) throw new AssertionError("retired a different sensor owner");
+            listener = null;
+        }
+        void send(SensorEvent event) { listener.onSensorChanged(event); }
+        static boolean getRotationMatrix(float[] rotation, float[] inclination, float[] gravity, float[] field) {
+            return false; // The preserved listener does not use this return or either matrix.
+        }
+    }
+
+    static final class L3 {
+        private long now;
+        private int rotation;
+        // L3_FIELDS
+        // L3_MATH
+        final class Listener {
+            // L3_RAW_LISTENER
+        }
+    }
+
+    // CURRENT_INPUT
+
+    static final class Trace {
+        final String mode;
+        final L3 donor = new L3();
+        final L3.Listener listener = donor.new Listener();
+        final SensorManager sensors = new SensorManager();
+        final View view = new View();
+        final ClassicShakeInput current = new ClassicShakeInput(new Context(sensors), view);
+        int triggers;
+
+        Trace(String mode) {
+            this.mode = mode;
+            current.frame(() -> true, this::shake);
+        }
+
+        void shake() { triggers++; }
+
+        void acceleration(float x, float y, float z) { send(new SensorEvent(1, x, y, z)); }
+        void magnetic() { send(new SensorEvent(2, 0, 1, 0)); }
+
+        void send(SensorEvent event) {
+            view.rotation = donor.rotation;
+            listener.onSensorChanged(event);
+            sensors.send(event);
+        }
+
+        void frame(String at, long time, boolean realPair, boolean shake) {
+            donor.now = time;
+            donor.update();
+            float expected = 90f * donor.Yx();
+            ClassicShake.Tilt tilt = current.tilt();
+            float observed = tilt.degrees(time);
+            boolean originalShake = donor.Yv() > 2f;
+            if (originalShake) donor.Yw();
+            int before = triggers;
+            current.frame(() -> true, this::shake);
+            boolean actualShake = triggers != before;
+            if (at.equals("before next magnetic") || at.equals("first real pair")) {
+                System.out.printf("%s %s: L3 %.4f°/%b, maintained %.4f°/%b%n",
+                        mode, at, expected, originalShake, observed, actualShake);
+            }
+            if (Math.abs(expected - observed) > .00001f || originalShake != actualShake
+                    || actualShake != shake || tilt.hasSample() != realPair) {
+                throw new AssertionError(mode + " " + at + ": donor roll=" + expected
+                        + " shake=" + originalShake + ", current roll=" + observed
+                        + " shake=" + actualShake + ", published=" + tilt.hasSample());
+            }
+        }
+    }
+
+    private static void compare(String mode) {
+        Trace trace = new Trace(mode);
+        if (mode.equals("accelerometer-first")) {
+            trace.acceleration(-G, 0, 0);
+            trace.acceleration(0, 2 * G, 0);
+            trace.frame("acceleration-only", 100, false, false);
+            trace.donor.rotation = 1; // The pair uses the display orientation when the magnetic callback arrives.
+            trace.magnetic();
+            trace.frame("first pair", 116, true, false);
+            trace.magnetic();
+            trace.magnetic();
+            trace.frame("repeated magnetic callbacks", 132, true, false);
+            trace.acceleration(8 * G, 0, 0);
+            trace.acceleration(0, -G, 0);
+            trace.frame("later acceleration-only", 148, true, false);
+            trace.magnetic();
+            trace.frame("later latest acceleration", 164, true, false);
+        } else if (mode.equals("repeated-magnetic")) {
+            trace.acceleration(6 * G, 0, 0);
+            trace.magnetic();
+            trace.frame("first subthreshold pair", 100, true, false);
+            trace.magnetic();
+            trace.magnetic();
+            trace.frame("unchanged acceleration still decays the score", 116, true, false);
+            trace.acceleration(2 * G, 0, 0);
+            trace.frame("no fresh field", 132, true, false);
+            trace.magnetic();
+            trace.frame("lower score prevents a false shake", 148, true, false);
+            trace.acceleration(-8 * G, 0, 0);
+            trace.magnetic();
+            trace.frame("subsequent larger motion still shakes", 164, true, true);
+        } else {
+            boolean shake = mode.equals("shake");
+            trace.magnetic();
+            trace.magnetic();
+            trace.frame("magnetic-only startup", 100, false, false);
+            trace.acceleration(shake ? 8 * G : -G, 0, 0);
+            trace.frame("before next magnetic", 116, false, false);
+            trace.magnetic();
+            trace.frame("first real pair", 132, true, shake);
+            trace.frame("same pair cannot repeat", 148, true, false);
+            trace.magnetic();
+            trace.frame("magnetic-only repeat after consumption", 164, true, false);
+            trace.acceleration(shake ? -8 * G : G, 0, 0);
+            trace.frame("later acceleration alone", 180, true, false);
+            trace.magnetic();
+            trace.frame("later real pair", 196, true, shake);
+        }
+        trace.current.stop();
+        if (trace.sensors.listener != null || trace.current.tilt() != null) {
+            throw new AssertionError("stopped window retained sensor ownership");
+        }
+        System.out.println("RAW_SHAKE_CADENCE " + mode + " matched");
+    }
+
+    public static void main(String[] args) {
+        int differences = 0;
+        for (String mode : new String[] {"normal-tilt", "shake", "accelerometer-first", "repeated-magnetic"}) {
+            try {
+                compare(mode);
+            } catch (AssertionError different) {
+                System.err.println(different.getMessage());
+                differences++;
+            }
+        }
+        if (differences != 0) throw new AssertionError(differences + " raw sensor traces differed");
+    }
+}

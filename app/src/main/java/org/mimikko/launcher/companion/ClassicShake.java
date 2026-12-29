@@ -70,28 +70,21 @@ final class ClassicShake {
     }
 
     private boolean hasAcceleration;
-    private boolean freshMagnetic;
     private float x, y, z, previousX, previousY, previousZ, energy;
 
-    void acceleration(float ax, float ay, float az, int rotation) {
+    void acceleration(float ax, float ay, float az) {
         if (!finite(ax, ay, az)) return;
         x = ax;
         y = ay;
         z = az;
         hasAcceleration = true;
-        pair(rotation);
     }
 
     void magnetic(float mx, float my, float mz, int rotation) {
-        if (!finite(mx, my, mz)) return;
-        // In L3 the rotation-matrix result is not used for the shake score.
-        freshMagnetic = true;
-        pair(rotation);
-    }
-
-    private void pair(int rotation) {
-        if (!hasAcceleration || !freshMagnetic) return;
-        freshMagnetic = false;
+        // L3 consumes each magnetic callback at arrival, even when its
+        // accelerometer array is still the initial zero buffer. Do not
+        // publish that placeholder as a real replacement-window tilt.
+        if (!hasAcceleration || !finite(mx, my, mz)) return;
         float currentX;
         float currentY;
         switch (rotation) {

@@ -280,24 +280,34 @@ final class HomeTintSettings {
     private final class Slider implements SeekBar.OnSeekBarChangeListener {
         final String key;
         final String name;
-        final TextView title;
+        final TextView summary;
         final SeekBar bar;
 
         Slider(String key, int text) {
             this.key = key;
             name = owner.getString(text);
-            title = label(text, false);
-            bar = new SeekBar(owner);
+            // M268 uses the same kf preference row as M163. This panel already supplies its inset.
+            View row = owner.getLayoutInflater().inflate(R.layout.desktop_sizing_slider, body, false);
+            row.setPaddingRelative(0, 0, 0, 0);
+            TextView caption = row.findViewById(R.id.desktop_sizing_label);
+            caption.setText(text);
+            summary = row.findViewById(R.id.desktop_sizing_value);
+            bar = row.findViewById(R.id.desktop_sizing_seekbar);
+            bar.setSaveEnabled(false);
             bar.setMax(100);
             bar.setMinimumHeight(dp(48));
-            bar.setContentDescription(name);
             bar.setOnSeekBarChangeListener(this);
-            body.addView(bar);
+            body.addView(row);
         }
 
         void display(int progress) {
             bar.setProgress(progress);
-            title.setText(owner.getString(R.string.tint_percent, name, progress));
+            updateSummary(progress);
+        }
+
+        private void updateSummary(int progress) {
+            summary.setText(owner.getString(R.string.desktop_sizing_percent, progress));
+            bar.setContentDescription(owner.getString(R.string.tint_percent, name, progress));
         }
 
         @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
@@ -309,10 +319,11 @@ final class HomeTintSettings {
                 }
                 return;
             }
-            title.setText(owner.getString(R.string.tint_percent, name, progress));
+            updateSummary(progress);
             prefs.edit().putFloat(key, HomeTint.fraction(progress)).apply();
             renderPreview(true);
         }
+
         @Override public void onStartTrackingTouch(SeekBar bar) {}
         @Override public void onStopTrackingTouch(SeekBar bar) {}
     }

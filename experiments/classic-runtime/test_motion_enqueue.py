@@ -142,6 +142,8 @@ class MotionEnqueueTest(unittest.TestCase):
         resize = surface[surface.index("    @Override public void onSurfaceTextureSizeChanged("):
                          surface.index("    @Override public boolean onSurfaceTextureDestroyed(")]
         resize = resize.replace("@Override ", "").replace("Graphics.LOOP", "loop")
+        recovery = surface[surface.index("    private boolean recoverContext("):
+                           surface.index("    private void stop()")]
         bridge = (ROOT / "app/src/main/java/org/mimikko/launcher/companion/ClassicHomePlayback.java").read_text()
         resize_owner = next(line for line in bridge.splitlines() if "boolean ownsResize(" in line)
         model = surface[surface.index("    interface Model {"):surface.index("    interface Factory ")]
@@ -183,7 +185,8 @@ public final class bvi { public static void n(String format, Object... args) {} 
                 "Probe.java": (PROBE.replace("IMPORTS", "\n".join(imports)).replace("COMMANDS", commands)
                                .replace("EXACT_RESIZE_OWNER", resize_owner)
                                .replace("EXACT_ACCEL_ROLL", donor_roll)
-                               .replace("EXACT_RESIZE", resize).replace("EXACT_MODEL", model).replace("EXACT_SCENE", scene)
+                               .replace("EXACT_RESIZE", resize).replace("EXACT_RECOVERY", recovery)
+                               .replace("EXACT_MODEL", model).replace("EXACT_SCENE", scene)
                                .replace("EXACT_LOOK", look)
                                .replace("EXACT_PHYSICS_DRAW", physics_draw)
                                .replace("EXACT_PHYSICS_FRAME", physics_frame)
@@ -777,6 +780,8 @@ public final class Probe {
         float hairInput;
         boolean holdPresentation;
         boolean loseSwap;
+        boolean allowContextRecovery, contextRetried, released, attached = true;
+        Consumer<BooleanSupplier> workspaceWindow;
         Runnable beforePose, beforeSwap;
         int errors, speech, stops;
         int speechDuration = 800;
@@ -817,11 +822,20 @@ public final class Probe {
             boolean isForegroundPage() { return foreground; }
             EXACT_RESIZE_OWNER
             boolean canTrackPose() { return performer.canDispatch(); }
+            void stopActivities() {
+                if (trackingScene != null && trackingScene.tilt != null) trackingScene.tilt.retire();
+            }
         }
 
         void open(boolean replacement, ClassicShake.Roll shown, ClassicPose.Drawn pose, ResizedLook look) {
-            check(!replacement, "resize used context retry");
-            open(SystemClock.time, holdPresentation, width, height, shown, pose, look);
+            open(SystemClock.time, holdPresentation, width, height, shown, pose, look, replacement);
+        }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isAvailable() { return attached && texture == surface; }
+        SurfaceTexture getSurfaceTexture() { return texture; }
+        void cancelGesture() {
+            if (stroke != null) stroke.cancel();
+            stroke = null;
         }
         interface Factory { Model create(); }
         EXACT_PHYSICS_FRAME
@@ -948,12 +962,19 @@ public final class Probe {
         }
         void open(long at, boolean held, int width, int height, ClassicShake.Roll shown, ClassicPose.Drawn pose,
                 ResizedLook look) {
+            open(at, held, width, height, shown, pose, look, false);
+        }
+        void open(long at, boolean held, int width, int height, ClassicShake.Roll shown, ClassicPose.Drawn pose,
+                ResizedLook look, boolean replacement) {
             SystemClock.time = at;
             holdPresentation = held;
             latest = trackingScene = new Scene(surface, width, height, shown, pose);
             latest.resizedLook = look;
-            loop.start(target, latest, motion.restore(SystemClock::elapsedRealtime),
-                    current -> { if (current.getAsBoolean()) errors++; }, held);
+            Scene opened = latest;
+            ClassicPerformer.Presentation currentTarget = target;
+            loop.start(currentTarget, opened, motion.restore(SystemClock::elapsedRealtime),
+                    current -> { if (current.getAsBoolean()) errors++; }, held, replacement,
+                    exact -> allowContextRecovery && recoverContext(opened, currentTarget, exact));
         }
         void body(String key, long at) { loop.command(target, motion.body(key, 0, 400, at, 800)); }
         void lip(String key, long at) { loop.command(target, motion.lip(key, at, 800)); }
@@ -966,6 +987,7 @@ public final class Probe {
         }
         void drainUi() { while (!ui.isEmpty()) ui.remove().run(); }
         EXACT_RESIZE
+        EXACT_RECOVERY
         EXACT_SURFACE_OMISSION
         EXACT_SURFACE_ORDER
         EXACT_MODEL
@@ -2385,6 +2407,41 @@ public final class Probe {
         }
     }
 
+    private static void contextRecoveryKeepsOnlySuccessfulPoseAndRoll() {
+        for (boolean foreground : new boolean[]{false, true}) {
+            TextureRun live = displayedPose(), recovered = displayedPose();
+            recovered.playback.foreground = foreground;
+            recovered.allowContextRecovery = true;
+            ClassicShake sensor = new ClassicShake();
+            sensor.acceleration(-9.80665f, 0, 0);
+            sensor.magnetic(1, 2, 3, 0);
+            recovered.latest.tilt = sensor.tilt;
+            recovered.draw(1235);
+            float roll = recovered.modelRoll;
+            check(roll > 0f, "did not swap an actual tilted frame");
+            recovered.delayUi = true;
+            recovered.loseSwap = true;
+            recovered.draw(1250); // A different advanced pose and roll never swap.
+            float failedRoll = recovered.modelRoll;
+            check(failedRoll > roll, "failed swap did not sample a different roll");
+            check(!recovered.target.lease().getAsBoolean(), "loss kept its old input lease");
+            recovered.drainUi();
+            check(recovered.contextRetried && recovered.errors == 0, "exact EGL loss did not restart");
+            recovered.flush();
+            live.draw(1250);
+            System.out.println("EGL_PAINT expected=" + Arrays.toString(live.opacities)
+                    + " recovered=" + Arrays.toString(recovered.opacities)
+                    + " roll=" + roll + "/" + recovered.modelRoll + " failed=" + failedRoll);
+            sameDeclaredPose(recovered, live, "context restoration of selected authored parts");
+            near(recovered.modelRoll, roll, "context restoration of last swapped roll");
+            check(recovered.latest.point == null && recovered.latest.resizedLook == null
+                    && recovered.latest.tilt == null, "retry borrowed its predecessor's input");
+            check(recovered.loop.inputWindow(recovered.target) == null, "restored paint stood in for a fresh pose");
+            recovered.drainUi();
+            check(recovered.loop.inputWindow(recovered.target) != null, "fresh context could not take input");
+        }
+    }
+
     private static void sameDeclaredPose(TextureRun actual, TextureRun expected, String context) {
         for (int part = 0; part < 3; part++) {
             near(actual.opacities[part], expected.opacities[part], context + ": part " + part);
@@ -2544,6 +2601,7 @@ public final class Probe {
         heldForegroundLookSurvivesNativeResize();
         hairSurvivesNativeSceneReplacement();
         declaredPoseSurvivesNativeResize();
+        contextRecoveryKeepsOnlySuccessfulPoseAndRoll();
         coalescedNativeResizePreservesOnlyOwnedDeclaredPose();
         rollSurvivesNativeResize();
         rollSurvivesCoalescedNativeSizes();

@@ -161,7 +161,14 @@ def main(native):
     guard = "        if (ClassicShortcutPinDrag.attach(launcher)) return true;"
     assert guard in method(pin, "public static boolean handleDragRequest(Launcher launcher, Intent intent)")
     manual = Path(__file__).with_name("ManualShortcutPinProbe.java.in").read_text()
+    topology = (SOURCE / "CompanionTopologyRuntime.java").read_text()
+    binding_start = topology.index("    public static final class Binding {")
+    binding_end = topology.index("        public boolean matchesOrder(", binding_start)
+    binding = topology[binding_start:binding_end] + "    }"
+    owner_check = "public static boolean ownsManualPlacement(Binding model, Binding owner)"
     for k, v in {
+        "$NATIVE_BINDING": binding,
+        "$OWNED_TICKET": method(topology, owner_check) if owner_check in topology else "",
         "$ACCEPT": accept.split("\n")[2],
         "$NATIVE_MAP": mapping,
         "$NATIVE_WORKSPACE_NEAREST": nearest,

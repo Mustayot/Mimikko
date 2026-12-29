@@ -158,6 +158,11 @@ public final class CompanionTopologyRuntime {
         }
     }
 
+    /** A manual drop carries the current UI ticket, not the model root. */
+    public static boolean ownsManualPlacement(Binding model, Binding owner) {
+        return model == null ? owner == null : owner != null && owner.source == model && owner.active();
+    }
+
     /** The legacy caller publishes this same mutable rank list after allocating overflow screens.
      * A typed caller instead places into a separate list so the durable parked role stays intact. */
     public static ArrayList<Long> ordinaryPlacementOrder(Binding binding, ArrayList<Long> modelOrder) {

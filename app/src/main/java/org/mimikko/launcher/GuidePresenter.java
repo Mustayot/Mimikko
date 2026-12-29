@@ -102,8 +102,12 @@ final class GuidePresenter {
     // No Android picker launched. Returning to the question may try again.
     void pickerAborted() { pickerPending = false; }
 
+    boolean canGoBack() {
+        return !disposed && !pickerPending && page != Page.WELCOME && page != Page.LAST;
+    }
+
     boolean back() {
-        if (disposed || pickerPending || page == Page.WELCOME || page == Page.LAST) return false;
+        if (!canGoBack()) return false;
         if (page == Page.CONFIRM) enterDefault();
         else page = Page.values()[page.ordinal() - 1];
         return true;

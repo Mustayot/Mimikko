@@ -357,6 +357,11 @@ DOUBLES = {
             public ViewTreeObserver getViewTreeObserver() { return tree; }
             public boolean hasWindowFocus() { return focused; }
             public Consumer<View> click;
+            private boolean pendingTap;
+            public void postTap() { pendingTap = true; }
+            public void deliverPostedTap() { if (pendingTap) { pendingTap = false; tap(); } }
+            public void cancelPendingInputEvents() { pendingTap = false; }
+            public void setPressed(boolean pressed) {}
             public View(Context context) { this.context = context; }
             public static View inflate(Context context, int id, ViewGroup parent) {
                 return com.android.launcher3.PhotoReviewProbe.inflate(context, id);

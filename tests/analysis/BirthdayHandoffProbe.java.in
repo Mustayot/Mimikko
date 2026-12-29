@@ -589,8 +589,7 @@ final class BirthdayHandoffProbe {
         edit.gender.click.accept(edit.gender);
         AlertDialog untouched = edit.prompt;
         check(untouched.selected == -1, "unset gender was preselected");
-        untouched.ok.accept(untouched, 1);
-        untouched.dismiss();
+        untouched.clickDisposition(AlertDialog.BUTTON_POSITIVE);
         edit.save();
         check(prefs.commits == 0 && !prefs.fields.containsKey(LauncherInfo.GENDER),
                 "untouched OK made a write");
@@ -621,8 +620,7 @@ final class BirthdayHandoffProbe {
                 "rotation lost Region or confirmed Gender");
         check(resumed.prompt.isShowing() && resumed.prompt.selected == 1,
                 "rotation did not restore pending Gender");
-        resumed.prompt.ok.accept(resumed.prompt, 1);
-        resumed.prompt.dismiss();
+        resumed.prompt.clickDisposition(AlertDialog.BUTTON_POSITIVE);
         check(prefs.commits == 0, "chooser confirmation wrote to preferences");
         resumed.back();
         resumed.prompt.clickDisposition(AlertDialog.BUTTON_NEGATIVE);
@@ -635,8 +633,7 @@ final class BirthdayHandoffProbe {
         edit.prompt.dismiss();
         edit.gender.click.accept(edit.gender);
         edit.prompt.selected = 1;
-        edit.prompt.ok.accept(edit.prompt, 1);
-        edit.prompt.dismiss();
+        edit.prompt.clickDisposition(AlertDialog.BUTTON_POSITIVE);
         prefs.failures = 1;
         edit.save();
         check(edit.isShowing() && prefs.commits == 2 && !prefs.fields.containsKey(LauncherInfo.REGION)
@@ -817,7 +814,89 @@ final class BirthdayHandoffProbe {
         }
     }
 
+    private static void profileChoiceRequiresFocus(String picker) {
+        LauncherInfoEditor edit = owner();
+        SharedPreferences prefs = edit.context.prefs;
+        prefs.allowWrites = true;
+        LocalDate initialDay = edit.selectedDay.date;
+        LocalDate pickedDay = LocalDate.of(2004, 2, 29);
+        Runnable open = picker.equals("day") ? edit::chooseDay : picker.equals("career") ?
+                edit::chooseRole : () -> edit.gender.click.accept(edit.gender);
+        open.run();
+        AlertDialog choice = edit.prompt;
+        if (picker.equals("day")) choice.view.wheel.select(pickedDay);
+        else choice.selected = picker.equals("career") ? 2 : 1;
+        Runnable unchanged = () -> check(edit.role == GuidePresenter.Career.OFFICE
+                && edit.selectedDay.date.equals(initialDay) && edit.genderChoice == 0
+                && prefs.commits == 0, "unowned " + picker + " choice changed the draft or store");
+        choice.window.decor.focused = false;
+        choice.clickDisposition(AlertDialog.BUTTON_POSITIVE);
+        unchanged.run();
+        check(choice.isShowing(), "covered " + picker + " choice was automatically dismissed");
+        choice.clickDisposition(AlertDialog.BUTTON_NEGATIVE);
+        unchanged.run();
+        check(choice.isShowing(), "covered " + picker + " choice was canceled");
+        choice.window.decor.focused = true;
+        choice.positive.attached = false;
+        choice.clickDisposition(AlertDialog.BUTTON_POSITIVE);
+        unchanged.run();
+        check(choice.isShowing(), "detached " + picker + " button dismissed current choice");
+        choice.positive.attached = true;
+        choice.positive.focused = false;
+        choice.clickDisposition(AlertDialog.BUTTON_POSITIVE);
+        unchanged.run();
+        check(choice.isShowing(), "unfocused " + picker + " button dismissed current choice");
+        choice.positive.focused = true;
+        choice.clickDisposition(AlertDialog.BUTTON_POSITIVE);
+        check(!choice.isShowing() && prefs.commits == 0, "current picker did not close without writing");
+        if (picker.equals("day")) check(edit.selectedDay.date.equals(pickedDay), "live leap day was lost");
+        else if (picker.equals("career")) check(edit.role == GuidePresenter.Career.SOHO, "live career was lost");
+        else check(edit.genderChoice == 2, "live gender was lost");
+        open.run();
+        AlertDialog cancel = edit.prompt;
+        if (picker.equals("day")) cancel.view.wheel.select(LocalDate.of(2001, 1, 1));
+        else cancel.selected = 0;
+        choice.clickDisposition(AlertDialog.BUTTON_POSITIVE);
+        check(cancel.isShowing(), "retired button closed its replacement");
+        cancel.clickDisposition(AlertDialog.BUTTON_NEGATIVE);
+        check(!cancel.isShowing() && prefs.commits == 0, "valid Cancel wrote or kept picker open");
+        edit.save();
+        check(prefs.commits == 1, "the parent Save did not write exactly once");
+        LauncherInfo saved = LauncherInfo.read(prefs, Year.now().getValue());
+        if (picker.equals("day")) check(saved.date.equals(pickedDay), "Cancel replaced the confirmed day");
+        else if (picker.equals("career")) check(saved.career == GuidePresenter.Career.SOHO,
+                "Cancel replaced the confirmed career");
+        else check(saved.gender() == 2, "Cancel replaced the confirmed gender");
+        staleProfileChoiceCanCancel(picker);
+    }
+
+    private static void staleProfileChoiceCanCancel(String picker) {
+        LauncherInfoEditor stale = owner();
+        SharedPreferences prefs = stale.context.prefs;
+        LocalDate day = stale.selectedDay.date;
+        if (picker.equals("day")) {
+            stale.chooseDay();
+            stale.prompt.view.wheel.select(LocalDate.of(2004, 2, 29));
+        } else {
+            if (picker.equals("career")) stale.chooseRole();
+            else stale.gender.click.accept(stale.gender);
+            stale.prompt.selected = picker.equals("career") ? 2 : 1;
+        }
+        AlertDialog choice = stale.prompt;
+        prefs.fields.put(GuideProfile.NAME, "A different committed profile");
+        choice.clickDisposition(AlertDialog.BUTTON_POSITIVE);
+        check(stale.role == GuidePresenter.Career.OFFICE && stale.selectedDay.date.equals(day)
+                && stale.genderChoice == 0 && choice.isShowing() && prefs.commits == 0,
+                "a stale profile accepted or dismissed a field choice");
+        choice.clickDisposition(AlertDialog.BUTTON_NEGATIVE);
+        check(!choice.isShowing() && prefs.commits == 0, "a stale profile could not cancel safely");
+    }
+
     public static void main(String[] args) {
+        if (args.length == 1 && args[0].startsWith("profile-choice-")) {
+            profileChoiceRequiresFocus(args[0].substring("profile-choice-".length()));
+            return;
+        }
         if (args.length == 1 && (args[0].equals("birthday-button-back") || args[0].equals("birthday-system-back"))) {
             birthdayBack(args[0].equals("birthday-system-back"));
             return;
@@ -873,7 +952,7 @@ final class BirthdayHandoffProbe {
             check(spinner.seed.equals(LocalDate.of(2000, 2, 29)) && p.padding == 0, "modal draft lost");
             spinner.listener.changed(spinner, 2000, 2, 20);
             check(modal.selectedDay.label.equals("old"), "premature publish");
-            if (commit) modal.prompt.ok.accept(modal.prompt, 1);
+            if (commit) modal.prompt.clickDisposition(AlertDialog.BUTTON_POSITIVE);
             p.onDetachedFromWindow();
             check(modal.selectedDay.label.equals(commit ? "2000-03-20" : "old"), "OK or Cancel");
         }
@@ -884,13 +963,13 @@ final class BirthdayHandoffProbe {
         p.resize(209);
         p.drain();
         check(p.child instanceof DatePicker, "modal width alone did not switch");
-        dialog.prompt.ok.accept(dialog.prompt, 1);
-        check(dialog.selectedDay.label.equals("old"), "unchanged modal OK changed the label");
         AlertDialog retiredDay = dialog.prompt;
+        retiredDay.clickDisposition(AlertDialog.BUTTON_POSITIVE);
+        check(dialog.selectedDay.label.equals("old"), "unchanged modal OK changed the label");
         retiredDay.view.wheel.select(LocalDate.of(2002, 1, 2));
         retiredDay.dismiss();
         dialog.chooseRole();
-        retiredDay.ok.accept(retiredDay, 1);
+        retiredDay.clickDisposition(AlertDialog.BUTTON_POSITIVE);
         check(dialog.selectedDay.label.equals("old"), "retired birthday callback changed live draft");
 
         LauncherInfoEditor nativeFirst = owner();
@@ -975,21 +1054,19 @@ final class BirthdayHandoffProbe {
         check(spinner.seed.equals(LocalDate.of(2000, 2, 29)), "assisted restore changed date");
         spinner.listener.changed(spinner, 2001, 2, 5);
         again = LauncherInfoEditor.open(context, Runnable::run, again.saveDraft());
-        again.prompt.ok.accept(again.prompt, 1);
-        again.prompt.dismiss();
+        again.prompt.clickDisposition(AlertDialog.BUTTON_POSITIVE);
         check(again.selectedDay.label.equals("2001-03-05"), "restored OK lost date");
         again.chooseRole();
         again.prompt.selected = 2;
         AlertDialog oldRole = again.prompt;
         oldRole.dismiss();
         again.chooseRole();
-        oldRole.ok.accept(oldRole, 1);
+        oldRole.clickDisposition(AlertDialog.BUTTON_POSITIVE);
         check(again.role.ordinal() == 1, "retired occupation callback changed live draft");
         again.prompt.selected = 2;
         again = LauncherInfoEditor.open(context, Runnable::run, again.saveDraft());
         check(again.prompt.selected == 2 && again.role.ordinal() == 1, "pending occupation promoted");
-        again.prompt.ok.accept(again.prompt, 1);
-        again.prompt.dismiss();
+        again.prompt.clickDisposition(AlertDialog.BUTTON_POSITIVE);
         check(again.role.ordinal() == 2, "confirmed occupation lost");
         Bundle closed = again.saveDraft();
         check(LauncherInfoEditor.open(context, Runnable::run, closed).prompt == null, "OK reopened");

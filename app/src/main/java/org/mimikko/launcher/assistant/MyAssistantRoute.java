@@ -43,8 +43,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private AlertDialog roleChooserOnFocus;
     private int pendingRosterScroll;
     private boolean remindersPending;
+    private ResetReceipt resetReceipt;
     private int pendingReminderScroll;
-    private Runnable removeReminderObserver;
+    private Runnable removeSettingsChildObserver;
     private ScrollView settingsViewport;
     private int pendingSettingsScroll;
     private ViewTreeObserver settingsScrollTree;
@@ -56,6 +57,18 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private CompanionRandomNoticeControls randomNoticeControls;
     private AlertDialog resetNotice;
     private boolean disposed;
+
+    /** Navigation only. This never retains the capability to write a role's position. */
+    static final class ResetReceipt {
+        private final String selectedRole = ClassicReadiness.selectedHomeRole();
+
+        boolean stillApplies() {
+            // Missing published readiness is not evidence of a replacement. An independently
+            // prepared Assistant has no published Home selection; a new Home role supersedes it.
+            String current = ClassicReadiness.selectedHomeRole();
+            return current == null || current.equals(selectedRole);
+        }
+    }
 
     MyAssistantRoute(Context context, View servicePage) {
         this(context, servicePage, null);
@@ -74,15 +87,21 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         servicePage.addOnAttachStateChangeListener(this);
     }
 
-    void open() { open(ReturnPage.PROFILE, 0, 0, 0); }
+    void open() { open(ReturnPage.PROFILE, 0, 0, 0, null); }
 
-    void open(ReturnPage destination, int settingsScroll, int profileOffset, int reminderOffset) {
-        open(destination, settingsScroll, profileOffset, reminderOffset, -1);
+    void open(ReturnPage destination, int settingsScroll, int profileOffset, int reminderOffset, ResetReceipt receipt) {
+        open(destination, settingsScroll, profileOffset, reminderOffset, -1, receipt);
+    }
+
+    ResetReceipt resetReceiptForReturn() {
+        return resetReceipt != null && (resetNotice == null || resetNotice.isShowing())
+                && resetReceipt.stillApplies() ? resetReceipt : null;
     }
 
     private void open(ReturnPage destination, int settingsScroll, int profileOffset, int reminderOffset,
-            int rosterOffset) {
+            int rosterOffset, ResetReceipt receipt) {
         if (disposed || menu != null || !servicePage.isAttachedToWindow()) return;
+        resetReceipt = receipt;
         profileReturn = null;
         View content = LayoutInflater.from(context).inflate(R.layout.my_assistant, null);
         profileViewport = content.findViewById(R.id.my_assistant_screen_scroll);
@@ -434,7 +453,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
                 // Only M128's reset capability was retired with the replaced view.
                 if (foregroundReset != null) foregroundReset = reset == null ? () -> false : reset;
                 try {
-                    open(ReturnPage.PROFILE, 0, profileOffset, 0, scroll);
+                    open(ReturnPage.PROFILE, 0, profileOffset, 0, scroll, null);
                 } catch (RuntimeException unavailable) {
                     close(); // The commitment is unaffected if the dialog cannot be recreated.
                 }
@@ -528,7 +547,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         displayControls.attach();
         randomNoticeControls.attach();
         bindSettingsViewport(parent, prompt, content.findViewById(R.id.my_assistant_settings_body));
-        bindReminderReturn(parent, prompt, content);
+        bindSettingsChildReturn(parent, prompt, content);
     }
 
     private static void bindSettingDescription(View content, int controlId, int descriptionId,
@@ -545,21 +564,27 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         });
     }
 
-    private void bindReminderReturn(AlertDialog parent, AlertDialog child, View content) {
-        if (!remindersPending || !isCurrent(parent, child)) return;
+    private void bindSettingsChildReturn(AlertDialog parent, AlertDialog child, View content) {
+        if ((!remindersPending && resetReceipt == null) || !isCurrent(parent, child)) return;
         Runnable restore = () -> {
-            if (!remindersPending || !isCurrent(parent, child) || !content.isAttachedToWindow()
-                    || !content.hasWindowFocus()
-                    || !randomNoticeControls.reopenForReturn(pendingReminderScroll)) return;
-            remindersPending = false;
-            pendingReminderScroll = 0;
-            clearReminderObserver();
+            if (!isCurrent(parent, child) || !content.isAttachedToWindow() || !content.hasWindowFocus()) return;
+            if (resetReceipt != null && resetNotice == null) {
+                // Recheck when Settings gains focus; it may have waited after the route returned.
+                ResetReceipt receipt = resetReceipt;
+                resetReceipt = null;
+                if (receipt.stillApplies()) showResetReceipt(receipt);
+            } else {
+                if (!remindersPending || !randomNoticeControls.reopenForReturn(pendingReminderScroll)) return;
+                remindersPending = false;
+                pendingReminderScroll = 0;
+            }
+            clearSettingsChildObserver();
         };
         ViewTreeObserver tree = content.getViewTreeObserver();
         ViewTreeObserver.OnWindowFocusChangeListener observer = focused -> {
             if (focused) restore.run();
         };
-        removeReminderObserver = () -> {
+        removeSettingsChildObserver = () -> {
             ViewTreeObserver current = tree.isAlive() ? tree : content.getViewTreeObserver();
             if (current.isAlive()) current.removeOnWindowFocusChangeListener(observer);
         };
@@ -567,9 +592,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         restore.run(); // Dialog focus can precede listener registration.
     }
 
-    private void clearReminderObserver() {
-        Runnable remove = removeReminderObserver;
-        removeReminderObserver = null;
+    private void clearSettingsChildObserver() {
+        Runnable remove = removeSettingsChildObserver;
+        removeSettingsChildObserver = null;
         if (remove != null) remove.run();
     }
 
@@ -602,8 +627,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     }
 
     private void resetPosition(AlertDialog parent, AlertDialog prompt, String homeRole) {
-        if (!isCurrent(parent, prompt) || resetNotice != null
+        if (!isCurrent(parent, prompt) || resetReceipt != null || resetNotice != null
                 || (randomNoticeControls != null && randomNoticeControls.hasOpenDialog())) return;
+        ResetReceipt receipt = foregroundReset != null ? new ResetReceipt() : null;
         if (foregroundReset != null) {
             boolean applied;
             try {
@@ -621,12 +647,19 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
             displayControls.resetPosition(homeRole);
             if (!isCurrent(parent, prompt)) return;
         }
+        if (receipt == null || receipt.stillApplies()) showResetReceipt(receipt);
+    }
+
+    private void showResetReceipt(ResetReceipt receipt) {
         AlertDialog result = new AlertDialog.Builder(context)
                 .setMessage(R.string.my_assistant_position_reset_done)
                 .setNegativeButton(R.string.my_assistant_position_reset_ack, null).create();
+        resetReceipt = receipt;
         resetNotice = result;
         result.setOnDismissListener(v -> {
-            if (resetNotice == result) resetNotice = null;
+            if (resetNotice != result) return;
+            resetNotice = null;
+            resetReceipt = null;
         });
         result.show();
     }
@@ -640,8 +673,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private void clearSettings() {
         settings = null;
         remindersPending = false;
+        resetReceipt = null;
         pendingReminderScroll = 0;
-        clearReminderObserver();
+        clearSettingsChildObserver();
         clearSettingsScrollObserver();
         settingsViewport = null;
         pendingSettingsScroll = 0;

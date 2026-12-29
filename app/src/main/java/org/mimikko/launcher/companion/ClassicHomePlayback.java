@@ -46,6 +46,7 @@ final class ClassicHomePlayback {
     private long motionAfter = Long.MAX_VALUE;
     private BooleanSupplier pageIdleWindow;
     private Runnable pageOutfitCue;
+    private Consumer<BooleanSupplier> quietHomeOutfitReturn;
     final View view;
     final ClassicSession session;
 
@@ -139,6 +140,25 @@ final class ClassicHomePlayback {
     void outfitApplied(ClassicReadiness.Snapshot before, ClassicReadiness.Snapshot after,
             BooleanSupplier window) {
         applyOutfitCue(before, after, window, null);
+    }
+
+    void outfitApplied(ClassicReadiness.Snapshot before, ClassicReadiness.Snapshot after,
+            BooleanSupplier window, Consumer<BooleanSupplier> returnWhenShown) {
+        // The existing cue decision is final for this Save. A quiet profile may
+        // only return after a later, unmasked paint from this Home owner.
+        applyOutfitCue(before, after, window, () -> {
+            if (usesL3Activities()) quietHomeOutfitReturn = returnWhenShown;
+        });
+    }
+
+    void homeOutfitFrame(BooleanSupplier window) {
+        if (quietHomeOutfitReturn == null || window == null) return;
+        Consumer<BooleanSupplier> pending = quietHomeOutfitReturn;
+        quietHomeOutfitReturn = null;
+        // A real offered frame is one shot, even if its exact lease or owner
+        // was lost before this callback. Only the masked interval may wait.
+        if (!window.getAsBoolean() || !performer.canDispatch()) return;
+        pending.accept(() -> window.getAsBoolean() && performer.canDispatch());
     }
 
     private void applyOutfitCue(ClassicReadiness.Snapshot before, ClassicReadiness.Snapshot after,
@@ -274,6 +294,7 @@ final class ClassicHomePlayback {
     ClassicShake.Tilt tilt() { return shake == null ? null : shake.tilt(); }
 
     void stopActivities() {
+        quietHomeOutfitReturn = null;
         pageIdleWindow = null;
         pageOutfitCue = null;
         idleFrameReady = false;

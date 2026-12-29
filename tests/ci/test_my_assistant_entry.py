@@ -513,6 +513,25 @@ def daily_pager_methods():
 
 
 class MyAssistantEntryTest(unittest.TestCase):
+    def test_quick_card_open_animations_match_the_checked_in_donor(self):
+        legacy = ROOT / "archived/decoded/res"
+        ids = ElementTree.parse(legacy / "values/public.xml").getroot()
+        route = ROOT / ("reference/source/com/mimikko/mimikkoui/launcher_info_assistant/"
+                        "ui/quickmenu/QuickMenuCardProvider.java")
+        self.assertIn("bh(bak.a.activity_open_enter, bak.a.activity_open_exit)",
+                      route.read_text(encoding="utf-8"))
+
+        def shape(node):
+            return node.tag, node.attrib, [shape(child) for child in node]
+
+        for resource, animation in (("0x7f01000f", "enter"), ("0x7f010010", "exit")):
+            item = ids.find(f"public[@type='anim'][@id='{resource}']")
+            self.assertIsNotNone(item)
+            donor = legacy / "anim" / (item.get("name") + ".xml")
+            current = ROOT / "app/src/main/res/anim" / f"service_quick_open_{animation}.xml"
+            self.assertEqual(shape(ElementTree.parse(donor).getroot()),
+                             shape(ElementTree.parse(current).getroot()))
+
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_service_and_home_routes_against_production_methods(self):
         service = (ASSISTANT / "ServicePage.java").read_text(encoding="utf-8")
@@ -529,7 +548,8 @@ class MyAssistantEntryTest(unittest.TestCase):
 
         service_methods = "\n\n".join(method(service, name) for name in
             ("onCreateViewHolder", "onBindViewHolder", "onViewRecycled", "bindUserActions", "bindUserAction",
-             "applyAvatar", "applyPanelArt", "quickIcon", "editorOwnerReady", "stopEditor",
+             "applyAvatar", "applyPanelArt", "quickIcon", "openQuickTask", "quickOpenOptions",
+             "editorOwnerReady", "stopEditor",
              "clearReturnFocus", "removeFocusObserver", "dispose"))
         tools = (ROOT / "app/src/main/java/com/android/launcher3/DesktopTools.java").read_text(encoding="utf-8")
         theme_key = re.search(r'(?m)^    private static final String SETTINGS_THEME = "[^"]+";', tools)
@@ -549,6 +569,10 @@ class MyAssistantEntryTest(unittest.TestCase):
         assignment = re.search(r"(?m)^        voiceControls = new CompanionVoiceControls\([^;]+;", home)
         self.assertIsNotNone(assignment)
         template = (ROOT / "tests/analysis/P9OwnershipProbe.java.in").read_text(encoding="utf-8")
+        planner = (ASSISTANT.parent / "planner/PlannerActivity.java").read_text(encoding="utf-8")
+        roster = re.findall(r"(?ms)^    public static void openRoster\(Context context.*?^    }", planner)
+        self.assertTrue(roster)
+        template = template.replace("$ROSTER_ROUTE", "\n".join(roster))
         peer = (ROOT / "tests/analysis/P9DailyPagerPeer.java.in").read_text(encoding="utf-8")
         template = template.replace("$P9_PAGER_PEER", peer.replace("$P9_NATIVE_PAGER", daily_pager_methods()))
         native_patch = (ROOT / "app/launcher3.patch").read_text(encoding="utf-8")
@@ -573,7 +597,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             sources.append(re.sub(r"(?m)^(public )?final class ", r"\1static final class ", body))
         template = template.replace("$DAILY_SOURCES", "\n".join(sources))
         resource_classes = []
-        for kind in ("id", "string", "layout", "drawable"):
+        for kind in ("id", "string", "layout", "drawable", "anim"):
             names = sorted(set(re.findall(rf"R\.{kind}\.(\w+)", template + service_methods)))
             fields = " ".join(f"static final int {name} = {i + 1};" for i, name in enumerate(names))
             resource_classes.append(f"static final class {kind} {{ {fields} }}")

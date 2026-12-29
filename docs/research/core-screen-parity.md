@@ -348,6 +348,32 @@ Priority 2: P9 and M147, #13. [verified] The L3 service page binds a vertical re
 
 [unverified] L1 defaults and visual fidelity remain open. See [runtime probes and missing content](../../app/README.md#widget-and-card-runtime-record). The separate development controls are not P9 providers.
 
+### Open the local quick cards with the original window motion
+
+**PROVISIONAL P9.2–P9.3 (#13/#33).** The [L3 quick-card dispatcher](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/quickmenu/QuickMenuCardProvider.java#L54-L94)
+uses the same explicit animation pair for the Schedule, News, Wallpaper and
+Bangumi cards. The [native enter](../../archived/decoded/res/anim/p.xml)
+slides the new activity in from the physical right over 300 ms. The
+[exit](../../archived/decoded/res/anim/q.xml) shifts the caller a quarter
+width left and fades it to 0.6 over 350 ms. Both decelerate.
+
+**Services → Schedule** now requests that pair at its existing same-task
+launch; other roster entrances remain unchanged. News, Wallpaper and
+Bangumi keep their existing isolated task affinities and flags. They
+request the pair on Android 10 and earlier; on Android 11 and later
+they leave [cross-task animation to Android](https://developer.android.com/reference/android/app/Activity#overridePendingTransition(int,int)) rather than changing
+tasks or adding a custom overlay. Return/Back, non-quick cards and denied
+or stale launches do not gain new behavior. No permissions, account route,
+media, or persistent state is added.
+
+The [P9 production-callback probe](../../tests/ci/test_my_assistant_entry.py)
+first failed on a missing animation request. It now checks the exact
+two animation resources against their archived inputs, the four actual
+route calls, older and newer platform policy, current/retired card
+ownership, and the unchanged direct roster route. Android playback,
+system reduced-motion behavior, and paired L1 timing/geometry are
+**NOT_RUN**.
+
 ### Swipe between the date and greeting on the Services card (P9.0-0)
 
 [Verified, L3 static] [AnimationViewpager](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/AnimationViewpager.java)

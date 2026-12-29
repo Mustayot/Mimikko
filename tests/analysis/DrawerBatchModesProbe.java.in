@@ -111,6 +111,7 @@ $NATIVE
         void enter(int capacity, boolean makeFolder) {
             selecting = true;
             folderSelecting = makeFolder;
+            showRemaining(capacity, false);
             if (makeFolder) title = "Default folder";
         }
         void leave() { selecting = false; }
@@ -339,6 +340,17 @@ $BATCH
         app.classicPlacement = false;
         app.home.workspace.pins = Set.of();
         app.vacant = 0;
+        app.open(false);
+        check(app.active() && app.header.selecting && app.header.lastRemaining == 0
+                && !app.header.canConfirm && app.selectable(work),
+                "A full ordinary Home cannot show the original zero-space Add mode");
+        app.toggle(work);
+        app.confirm();
+        check(app.active() && !app.selection.hasSelection() && !app.header.canConfirm && app.submissions == 0,
+                "Zero-space Add must not mark, enable confirmation, or submit an app");
+        int priorReturns = app.drawerReturns;
+        check(app.cancelFromUser() && !app.active() && app.drawerReturns == priorReturns + 1
+                && app.submissions == 0, "Back from zero-space Add returns Home without writing");
         app.open(true);
         check(!app.active(), "No vacant folder cell must not enter selection");
         app.vacant = 1;
@@ -387,8 +399,17 @@ $BATCH
                 "Companion Folder returns the named ordered selection to the same screen");
 
         app.vacant = 0;
-        app.open(false); app.open(true);
-        check(!app.active(), "Full companion accepts neither placement");
+        app.open(false);
+        check(app.active() && app.header.lastRemaining == 0 && !app.header.canConfirm,
+                "Full Companion still opens the original zero-space Add mode");
+        int priorCompanionSubmissions = app.submissions;
+        app.toggle(work);
+        app.confirm();
+        check(!app.selection.hasSelection() && app.submissions == priorCompanionSubmissions,
+                "Full Companion rejects placement and preserves its owner");
+        app.dismiss();
+        app.open(true);
+        check(!app.active(), "Full Companion does not enter Create Folder");
         app.vacant = 1;
         app.home.current = HomePages.SERVICE;
         app.open(false); app.open(true);

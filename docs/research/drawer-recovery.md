@@ -166,6 +166,18 @@ admits already pinned apps in both modes. Confirm still rechecks the exact
 live catalog, original page and free cells. Other profiles and distinct
 activities remain separate. Drag and accessibility copies are unchanged.
 
+[provisional, #12/#18] L3 [ayg.bl](../../archived/decoded/smali/def/ayg.smali#L126)
+and [ayf.lo](../../archived/decoded/smali/def/ayf.smali#L196) enter Add Apps
+without checking vacancy first, then [ayg.ajN](../../archived/decoded/smali/def/ayg.smali#L83)
+shows the live count. [ayg.bm](../../archived/decoded/smali/def/ayg.smali#L202)
+instead refuses Create Folder at zero. A full, valid Home page now opens
+Add Apps with zero remaining; no app can be checked or placed, and Back
+returns to Home. Create Folder, a missing or detached destination, and empty
+catalog behavior are unchanged. The existing drawer modes probe reproduced
+the previous refusal and passed after the fix on both ordinary and bound
+Companion Home pages. Installed Android and paired official 2.7.6 are
+**NOT_RUN**; the full-page entry was checked on the host only.
+
 [verified, L1] On the same offline guest, tapping Create Folder allowed
 selection of Browser despite its dock pin. Back returned to Home. Add Apps
 offered 20 spaces. Selecting Browser showed 19 and confirming placed it

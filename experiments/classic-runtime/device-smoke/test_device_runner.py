@@ -47,10 +47,34 @@ case "$1:$2:$3" in
         esac ;;
     am:instrument:--user)
         [ "$*" = 'am instrument --user 0 -w -r org.mimikko.classic.smoke/org.mimikko.launcher.companion.SmokeRunner' ]
+        texture='CLASSIC_TEXTURE_EGL_MEDIA=PASS'
+        production='CLASSIC_PRODUCTION_VOICE=PASS'
+        header='INSTRUMENTATION_RESULT: stream='
+        terminal='INSTRUMENTATION_CODE: -1'
+        payload() { printf '%s\n' "$header" "$texture" "$production" ''; }
+        complete() { payload; printf '%s\n' "$terminal"; }
         case "$FAKE_ADB_BEHAVIOR" in
-            bad-result) printf 'INSTRUMENTATION_CODE: -1\n' ;;
-            contradictory) printf 'CLASSIC_TEXTURE_EGL_MEDIA=PASS\nCLASSIC_TEXTURE_EGL_MEDIA=FAIL\nINSTRUMENTATION_CODE: -1\n' ;;
-            *) printf 'INSTRUMENTATION_RESULT: stream=\nCLASSIC_TEXTURE_EGL_MEDIA=PASS\nINSTRUMENTATION_CODE: -1\n' ;;
+            ok) complete ;;
+            crlf) printf '%s\r\n' "$header" "$texture" "$production" '' "$terminal" ;;
+            bad-result) printf '%s\n' "$terminal" ;;
+            contradictory) complete; printf 'CLASSIC_TEXTURE_EGL_MEDIA=FAIL\n' ;;
+            missing-production) printf '%s\n' "$header" "$texture" '' "$terminal" ;;
+            contradictory-production) complete; printf 'CLASSIC_PRODUCTION_VOICE=FAIL\n' ;;
+            conflicting-terminal) complete; printf 'INSTRUMENTATION_CODE: 0\n' ;;
+            duplicate-terminal) complete; printf '%s\n' "$terminal" ;;
+            duplicate-production) printf '%s\n' "$header" "$texture" "$production" "$production" '' "$terminal" ;;
+            duplicate-texture) printf '%s\n' "$header" "$texture" "$texture" "$production" '' "$terminal" ;;
+            duplicate-stream) printf '%s\n' "$header"; complete ;;
+            naked-markers) printf '%s\n' "$texture" "$production" '' "$terminal" ;;
+            repeated-complete) complete; complete ;;
+            incomplete-then-complete) payload; complete ;;
+            missing-stream-break) printf '%s\n' "$header" "$texture" "$production" "$terminal" ;;
+            missing-final-newline) payload; printf '%s' "$terminal" ;;
+            mixed-line-endings) payload; printf '%s\r\n' "$terminal" ;;
+            reordered-payload) printf '%s\n' "$header" "$production" "$texture" '' "$terminal" ;;
+            embedded-nul) printf '%s\nCLASSIC_PRODUCTION_VOICE=PA\000SS\n\n%s\n' "$header" "$texture" "$terminal" ;;
+            failing-transport) complete; exit 1 ;;
+            *) exit 96 ;;
         esac ;;
     *) exit 98 ;;
 esac
@@ -89,7 +113,18 @@ esac
                 self.assertEqual([("cmd", "package", "list"), ("cmd", "package", "install")], calls)
 
     def test_instrumentation_needs_consistent_positive_evidence(self):
-        for behavior, should_pass in [("ok", True), ("bad-result", False), ("contradictory", False)]:
+        cases = {
+            "ok": True, "crlf": True, "bad-result": False, "contradictory": False,
+            "missing-production": False, "contradictory-production": False,
+            "conflicting-terminal": False, "duplicate-terminal": False,
+            "duplicate-production": False, "duplicate-texture": False,
+            "duplicate-stream": False, "naked-markers": False,
+            "repeated-complete": False, "incomplete-then-complete": False,
+            "missing-stream-break": False, "missing-final-newline": False,
+            "mixed-line-endings": False, "reordered-payload": False,
+            "embedded-nul": False, "failing-transport": False,
+        }
+        for behavior, should_pass in cases.items():
             with self.subTest(behavior=behavior):
                 status, calls = self.invoke(behavior)
                 self.assertEqual(should_pass, status == 0)

@@ -214,7 +214,8 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             @Override public boolean offersAppearanceActions(Row row) {
                 if (row == Row.COLOR) return canChooseColor();
                 if (row == Row.OUTFIT) return canChooseOutfit();
-                return row == Row.ASSISTANT ? canSwitchRole() : hasVoiceChoices(row);
+                // Inspecting the installed roster does not require a different role.
+                return row == Row.ASSISTANT ? admittedBinding() != null : hasVoiceChoices(row);
             }
 
             @Override public boolean hasVoiceChoices(Row row) {
@@ -242,15 +243,6 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private ClassicWardrobe.Binding admittedBinding() {
         ClassicWardrobe.Binding binding = profileBinding();
         return !failed && binding != null && !source.independent && admitted == source.snapshot ? binding : null;
-    }
-
-    private boolean canSwitchRole() {
-        ClassicWardrobe.Binding binding = admittedBinding();
-        if (binding == null) return false;
-        for (ClassicWardrobe.Role role : binding.roster.roles) {
-            if (binding.canSwitch(role)) return true;
-        }
-        return false;
     }
 
     private static boolean voiceRow(ClassicWardrobeEntry.Row row) {

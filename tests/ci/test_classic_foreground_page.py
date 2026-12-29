@@ -54,6 +54,36 @@ class ClassicForegroundPageTest(unittest.TestCase):
         self.assertIn("this.dfT.getAppearanceColors().size() > 1", rows)
         self.assertIn("bVar.m(colorName, z)", rows)
 
+    def test_original_current_assistant_enters_roster_without_counting_alternatives(self):
+        donor = ROOT / "reference/source/com/mimikko/servant/function"
+        page = (donor / "servant/ServantPageActivity.java").read_text(encoding="utf-8")
+        self.assertIn('.eA("/servant/my").cn(this)', method(page, "void aE(View view)"))
+        profile = (donor / "myservant/MyServantActivity.java").read_text(encoding="utf-8")
+        connections = method(profile, "void acf()")
+        self.assertIn("aX(this.dhe)", connections)
+        self.assertIn("MyServantActivity.this.aY(obj);", connections)
+        launch = method(profile, "void aY(Object obj)")
+        self.assertIn('.eA("/servant/choose").cn(this)', launch)
+        self.assertNotIn("if (", launch)
+        # The unchecked handler does not imply a clickable row when login is false.
+        self.assertIn("this.dhe.setClickable(z);", method(profile, "void k(String str, boolean z)"))
+        presenter = (donor / "myservant/b.java").read_text(encoding="utf-8")
+        self.assertIn(".k(getServantName(), com.mimikko.common.b.Xq());",
+                      method(presenter, "boolean ayc()"))
+        java_resolver = (ROOT / "reference/source/com/mimikko/common/b.java").read_text(encoding="utf-8")
+        self.assertIn('bHD = "is_login";', java_resolver)
+        self.assertIn('ep(bHD);', method(java_resolver, "boolean Xq()"))
+        self.assertIn('getBoolean("value", false)', method(java_resolver, "boolean Xq()"))
+        l3_resolver = (ROOT / "archived/decoded/smali/com/mimikko/common/b.smali").read_text(encoding="utf-8")
+        l3_login = l3_resolver.split(".method public static Xq()Z", 1)[1].split(".end method", 1)[0]
+        self.assertRegex(l3_login, r"const/4 v0, 0x1\s+return v0")
+        self.assertNotIn("invoke-", l3_login)
+        chooser = (donor / "choose/ServantChooseActivity.java").read_text(encoding="utf-8")
+        self.assertIn("servant_status_in_use", method(chooser, "String oG(int i)"))
+        status = method(chooser, "void l(BaseQuickAdapter baseQuickAdapter, View view, int i)")
+        self.assertIn("case 0:", status)
+        self.assertNotIn("case 1:", status)
+
     def test_original_installed_role_choice_refreshes_open_roster(self):
         donor = ROOT / "reference/source/com/mimikko/servant/function"
         ui = (donor / "myservant/MyServantActivity.java").read_text(encoding="utf-8")
@@ -195,7 +225,11 @@ class ClassicForegroundPageTest(unittest.TestCase):
                 cues = int(mode == "off-to-on")
                 self.assertIn(f"M128_M127_QUIET {mode} writes=1 returns={returns} cues={cues}", quiet.stdout)
             run = subprocess.run(["java", str(fixture)], capture_output=True, text=True, timeout=30)
-            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("M128_SINGLE_ROSTER offered=true opened=true writes=0", run.stdout)
+            for installed in (1, 2):
+                self.assertIn(f"M128_INDEPENDENT_ROSTER installed={installed} offered=false opened=false writes=0",
+                              run.stdout)
             self.assertIn("M128 foreground:", run.stdout)
             for axis in ("LANGUAGE", "LEVEL", "SALUTATION"):
                 self.assertIn(f"M128_VOICE_PROFILE {axis} writes=1 returns=1", run.stdout)

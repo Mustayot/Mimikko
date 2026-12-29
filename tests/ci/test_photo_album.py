@@ -143,30 +143,64 @@ public final class AlbumProbe {
 
     def test_crop_routes_keep_m304_toolbar_and_separate_screen_crop(self):
         crop = (JAVA / "SquareCropView.java").read_text(encoding="utf-8")
-        photo, theme = crop.split("// The settings-theme crop retains", 1)
+
+        def section(pattern, source=crop):
+            matches = re.findall(pattern, source, re.M | re.S)
+            self.assertEqual(len(matches), 1, pattern)
+            return matches[0]
+
+        def body(signature, source=crop):
+            return section(r"^    " + re.escape(signature) + r"\(.*?\) \{\n(.*?)^    \}", source)
+
+        square = body("static AlertDialog open")
+        self.assertIn("new SquareCrop(image.getWidth(), image.getHeight())", square)
+        self.assertIn("return show(owner, image, start, R.string.photo_square", square)
+        self.assertIn("copy(image, crop, crop.outputSize())", square)
+        self.assertIn("apply.accept(result);", square)
+
+        screen = body("static AlertDialog openScreen")
+        self.assertIn("getRealMetrics(metrics);", screen)
+        self.assertRegex(screen, r"SquareCrop\.screen\(image\.getWidth\(\), image\.getHeight\(\),\s+"
+                                 r"metrics\.widthPixels, metrics\.heightPixels\)")
+        self.assertIn("return show(owner, image, start, R.string.settings_theme_crop", screen)
+        self.assertIn("accept.accept(crop);", screen)
+        self.assertNotIn("copy(", screen)
+
+        dialog = body("private static AlertDialog show")
+        photo, theme = section(r"^        if \(title == R\.string\.photo_square\) \{\n"
+                               r"(.*?)^        \} else \{\n(.*?)^        \}$", dialog)
         self.assertIn("R.string.photo_crop_back", photo)
         self.assertIn("R.string.photo_crop_done", photo)
         self.assertIn("R.color.photo_crop_stage", photo)
         self.assertIn("back.setOnClickListener(v -> editor.dismiss())", photo)
         self.assertNotIn(".setNeutralButton", photo)
         self.assertIn(".setNeutralButton(R.string.photo_adjust", theme)
-        self.assertIn("new SquareCropView(owner, image, start, title == R.string.photo_square)", photo)
-        screen = photo.split("static AlertDialog openScreen(", 1)[1].split("private interface Confirm", 1)[0]
-        self.assertIn("SquareCrop.screen(image.getWidth(), image.getHeight(),", screen)
-        self.assertIn("return show(owner, image, start, R.string.settings_theme_crop", screen)
-        done = theme.split("accept.setOnClickListener(v -> {", 1)[1].split("});", 1)[0]
+        self.assertIn("new SquareCropView(owner, image, start);", dialog)
+
+        done = section(r"^        accept\.setOnClickListener\(v -> \{\n(.*?)^        \}\);$", dialog)
         self.assertRegex(
             done,
-            r"if \(!editor.isShowing\(\) \|\| owner.isFinishing\(\) \|\| owner.isDestroyed\(\)\) return;\s+"
-            r"if \(view.releaseBounds && \(!v.isAttachedToWindow\(\) \|\| !v.hasWindowFocus\(\)\)\) return;\s+"
-            r"if \(confirm.use\(view.coveredCrop\(\)\)\) editor.dismiss\(\);",
+            r"^\s*if \(!editor.isShowing\(\) \|\| owner.isFinishing\(\) \|\| owner.isDestroyed\(\)\) return;\s+"
+            r"if \(!v.isAttachedToWindow\(\) \|\| !v.hasWindowFocus\(\)\) return;\s+"
+            r"if \(confirm.use\(view.coveredCrop\(\)\)\) editor.dismiss\(\);\s*$",
         )
-        covered = crop.split("private SquareCrop coveredCrop() {", 1)[1].split("\n    }", 1)[0]
         self.assertRegex(
-            covered,
-            r"^\s+stopCorrection\(\);\s+if \(releaseBounds\) crop = crop.covered\(\);\s+"
-            r"invalidate\(\);\s+return crop;\s*$",
+            body("private SquareCrop coveredCrop"),
+            r"^\s*stopCorrection\(\);\s+crop = crop.covered\(\);\s+invalidate\(\);\s+return crop;\s*$",
         )
+
+        panel = (JAVA / "SettingsThemePanel.java").read_text(encoding="utf-8")
+        self.assertIn("selection -> acceptFrame(ticket, source, selection)",
+                      body("private void framePhoto", panel))
+        draft = body("private void acceptFrame", panel)
+        self.assertIn("SettingsThemeImage.importPhoto(source, selection)", draft)
+        self.assertIn("photo = bytes;", draft)
+        self.assertNotIn("commit(", draft)
+        self.assertIn("commit(SettingsTheme.Snapshot.custom(color, opacity, blur, photo));",
+                      body("private void applyCustom", panel))
+        image = (JAVA / "SettingsThemeImage.java").read_text(encoding="utf-8")
+        self.assertIn("private static final int IMAGE_SIDE = 640;", image)
+        self.assertIn("SquareCropView.copy(chosen, selection, IMAGE_SIDE)", image)
         colors = {n.get("name"): n.text for n in ET.parse(APP / "res/values/photo_crop.xml").getroot()
                   if n.tag == "color"}
         self.assertEqual(colors, {"photo_crop_toolbar": "#fff7657c", "photo_crop_stage": "#ff2b2b2b"})

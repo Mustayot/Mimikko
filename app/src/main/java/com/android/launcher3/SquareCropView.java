@@ -36,7 +36,6 @@ final class SquareCropView extends View {
     private final GestureDetector taps;
     private final int inset;
     private SquareCrop crop;
-    private final boolean releaseBounds;
     private final int touchSlop;
     private ValueAnimator correction;
     private boolean tapCorrection;
@@ -78,7 +77,7 @@ final class SquareCropView extends View {
 
     private static AlertDialog show(Activity owner, Bitmap image, SquareCrop start, int title,
             Confirm confirm, Consumer<AlertDialog> dismissed) {
-        SquareCropView view = new SquareCropView(owner, image, start, title == R.string.photo_square);
+        SquareCropView view = new SquareCropView(owner, image, start);
         final AlertDialog editor;
         final Button accept;
         if (title == R.string.photo_square) {
@@ -115,7 +114,7 @@ final class SquareCropView extends View {
             editor.getWindow().setBackgroundDrawable(new ColorDrawable(stageColor));
             editor.getWindow().setLayout(-1, -1);
         } else {
-            // The settings-theme crop retains its existing separate dialog and geometry.
+            // Settings theme still uses its separate dialog and display aspect.
             editor = new AlertDialog.Builder(owner).setTitle(title).setView(view)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setNeutralButton(R.string.photo_adjust, null)
@@ -141,7 +140,7 @@ final class SquareCropView extends View {
         });
         accept.setOnClickListener(v -> {
             if (!editor.isShowing() || owner.isFinishing() || owner.isDestroyed()) return;
-            if (view.releaseBounds && (!v.isAttachedToWindow() || !v.hasWindowFocus())) return;
+            if (!v.isAttachedToWindow() || !v.hasWindowFocus()) return;
             if (confirm.use(view.coveredCrop())) editor.dismiss();
         });
         return editor;
@@ -160,10 +159,9 @@ final class SquareCropView extends View {
         dialog.show();
     }
 
-    private SquareCropView(Activity activity, Bitmap image, SquareCrop start, boolean releaseBounds) {
+    private SquareCropView(Activity activity, Bitmap image, SquareCrop start) {
         super(activity);
         this.image = image;
-        this.releaseBounds = releaseBounds;
         touchSlop = ViewConfiguration.get(activity).getScaledTouchSlop();
         crop = start;
         setFocusable(true);
@@ -242,7 +240,7 @@ final class SquareCropView extends View {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (releaseBounds && !focused) cancelInput();
+        if (!focused) cancelInput();
     }
 
     private void stopCorrection() {
@@ -254,7 +252,7 @@ final class SquareCropView extends View {
 
     private SquareCrop coveredCrop() {
         stopCorrection();
-        if (releaseBounds) crop = crop.covered();
+        crop = crop.covered();
         invalidate();
         return crop;
     }
@@ -262,11 +260,6 @@ final class SquareCropView extends View {
     private boolean zoomAt(MotionEvent tap) {
         double x = (tap.getX() - getWidth() / 2f) / side();
         double y = (tap.getY() - getHeight() / 2f) / side();
-        if (!releaseBounds) {
-            crop = crop.doubleTap(x, y);
-            invalidate();
-            return true;
-        }
         if (!trackingInput) return true;
         stopCorrection();
         SquareCrop start = crop, target = start.zoomTap(x, y, 1);
@@ -283,7 +276,7 @@ final class SquareCropView extends View {
     }
 
     private void settle(boolean fromTap) {
-        if (!releaseBounds || tapCorrection) return;
+        if (tapCorrection) return;
         stopCorrection();
         SquareCrop start = crop, fit = start.covered();
         if (start == fit) return;
@@ -321,7 +314,7 @@ final class SquareCropView extends View {
     }
 
     private void cancelInput() {
-        if (releaseBounds) coveredCrop();
+        coveredCrop();
         // The crop lives in source coordinates; only the old viewport's gesture is invalid.
         trackingInput = false;
         drag.reset();
@@ -359,15 +352,15 @@ final class SquareCropView extends View {
                 || action == MotionEvent.ACTION_POINTER_UP || count < 1 || count > 2) {
             drag.reset();
             if (action == MotionEvent.ACTION_UP) settle(false);
-            if (releaseBounds && action == MotionEvent.ACTION_CANCEL) coveredCrop();
+            if (action == MotionEvent.ACTION_CANCEL) coveredCrop();
             return true;
         }
         float cx = getWidth() / 2f, cy = getHeight() / 2f, size = side();
         double x = (event.getX(0) - cx) / size, y = (event.getY(0) - cy) / size;
         int id = event.getPointerId(0);
-        crop = count == 1 ? drag.move(crop, id, x, y, !releaseBounds)
+        crop = count == 1 ? drag.move(crop, id, x, y, false)
                 : drag.move(crop, id, x, y, event.getPointerId(1),
-                        (event.getX(1) - cx) / size, (event.getY(1) - cy) / size, !releaseBounds);
+                        (event.getX(1) - cx) / size, (event.getY(1) - cy) / size, false);
         invalidate();
         return true;
     }
@@ -378,7 +371,7 @@ final class SquareCropView extends View {
 
     // Explicit alternative to touch gestures, not the hidden M213 controller row.
     private void adjust(int action) {
-        if (releaseBounds) coveredCrop();
+        coveredCrop();
         switch (action) {
             case 0: crop = crop.zoom(1); break;
             case 1: crop = crop.zoom(-1); break;

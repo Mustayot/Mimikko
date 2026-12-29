@@ -96,6 +96,37 @@ No global wallpaper, broader gallery/storage permission, remote account write,
 new provider, wardrobe or snapshot category. Local images are not
 included in the existing settings backup.
 
+### Release a drag and zoom the display-aspect crop
+
+[Verified, L3 static] The [skin presenter](../../reference/source/com/mimikko/user/function/skin/b.java#L162-L173)
+passes the real display dimensions and aspect to the
+[one-path crop overload](../../archived/decoded/smali_classes3/def/bec.smali#L20-L147).
+It selects the same Durban gesture mode as the square request.
+[GestureCropImageView](../../reference/source/com/mimikko/mimikkoui/photo_process/durban/view/GestureCropImageView.java#L65-L83)
+lets the image follow the live drag before correcting its coverage on UP;
+the [tap listener](../../reference/source/com/mimikko/mimikkoui/photo_process/durban/view/GestureCropImageView.java#L116-L121)
+zooms about the tap over 200 ms. The [crop view](../../reference/source/com/mimikko/mimikkoui/photo_process/durban/view/CropImageView.java)
+supplies the 500 ms return to coverage.
+
+[Provisional] **Settings theme → choose a photo → frame it** now uses the
+same gesture lifecycle as square crop, rather than clamping each drag
+sample or jumping on double tap. The image follows the finger, settles
+after release if needed, and retains its existing display-aspect frame.
+Double tap eases into the next zoom step around the tapped source pixel.
+A new gesture takes over the drawn frame; window loss or cancellation
+retires old animation callbacks. Reduced motion immediately uses the
+covered pose. Done accepts only a covered geometry for a temporary
+preview; the separate theme Apply remains the sole publication step.
+No chooser, UI layout, source access, output cap or storage changes.
+
+[Host](../../tests/ci/test_square_crop_release.py) runs the actual M202
+factory and gesture methods with a synthetic portrait image and clock.
+The prior route clamped a held drag and jumped to full zoom; the recovered
+path checks frame-by-frame return, tap anchoring, focus retirement, and
+covered Done at the same output aspect and limit. Existing square-crop and
+[theme owner tests](../../tests/ci/test_settings_theme.py) remain separate
+controls. Installed Android gestures and paired official 2.7.6 are **NOT_RUN**.
+
 ## Choose a theme photo from the album
 
 [GalleryPickerUtils](../../reference/source/def/GalleryPickerUtils.java) and

@@ -79,6 +79,11 @@ final class BackupShelfActionsProbe {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args[0].equals("delete-continuity")) {
+            deleteRetainsOtherRows(false);
+            deleteRetainsOtherRows(true);
+            return;
+        }
         if (!args[0].equals("full")) {
             retiredAction(args[0]);
             return;
@@ -191,6 +196,52 @@ final class BackupShelfActionsProbe {
         } catch (IOException refused) { }
         System.out.println("managed backup: restore, delete, share and cache controls passed");
     }
+    private static void deleteRetainsOtherRows(boolean replace) throws Exception {
+        Path root = Files.createTempDirectory(Paths.get("."), "keep-visible-shelf");
+        LocalBackupShelf shelf = new LocalBackupShelf(root.toFile());
+        save(shelf, "Remove me", DesktopSnapshot.HOME);
+        save(shelf, "Keep me", DesktopSnapshot.SETTINGS);
+        save(shelf, "Other", DesktopSnapshot.BOTH);
+        Activity a = newActivity(root);
+        ArrayDeque<Runnable> worker = new ArrayDeque<>();
+        LinearLayout parent = new LinearLayout(a);
+        List<LocalBackupShelf.Entry> opened = new ArrayList<>();
+        BackupShelfView view = new BackupShelfView(a, parent, opened::add, worker::add);
+        view.resume();
+        view.refresh();
+        flush(a, worker);
+        Button gone = row(parent, "Remove me.mmd");
+        Button keep = row(parent, "Keep me.mmd");
+        Button unchanged = row(parent, "Other.mmd");
+        Runnable queued = keep.queuedClick();
+        startDelete(a, parent, worker);
+        flush(a, worker); // Committed delete; the still-pending list read has not started.
+        require(worker.size() == 1, "successful Delete must read the new shelf exactly once");
+        require(keep.getParent() != null && unchanged.getParent() != null
+                && row(parent, "Keep me.mmd") == keep && row(parent, "Other.mmd") == unchanged,
+                "confirmed Delete took the surviving list off screen while reading");
+        queued.run();
+        keep.click();
+        require(opened.isEmpty() && !keep.isEnabled(), "old records acted during reconciliation");
+        if (replace) {
+            shelf.remove(entry(shelf, "Keep me.mmd"));
+            save(shelf, "Keep me", DesktopSnapshot.HOME);
+        }
+        flush(a, worker);
+        Button current = row(parent, "Keep me.mmd");
+        require((current == keep) == !replace && row(parent, "Other.mmd") == unchanged
+                && gone.getParent() == null && current.isEnabled(),
+                "reconciliation churned unrelated rows or retargeted the old button to a replacement");
+        queued.run();
+        gone.click();
+        if (replace) keep.click();
+        require(opened.isEmpty(), "an older callback opened a record after reconciliation");
+        current.click();
+        require(opened.size() == 1 && shelf.read(opened.get(0)).sections
+                == (replace ? DesktopSnapshot.HOME : DesktopSnapshot.SETTINGS),
+                "the live surviving row did not open its exact newly validated record");
+    }
+
     private static void retiredAction(String mode) throws Exception {
         Path root = Files.createTempDirectory(Paths.get("."), "sheet-owner");
         Activity a = newActivity(root);
@@ -258,6 +309,7 @@ final class BackupShelfActionsProbe {
         view.resume();
         view.refresh();
         flush(activity, worker);
+        Button survivor = row(parent, "Keep me.mmd");
         startDelete(activity, parent, worker);
         view.pause();
         worker.remove().run();
@@ -273,8 +325,8 @@ final class BackupShelfActionsProbe {
         require(worker.size() == 1, "same shelf did not schedule exactly one refresh after paused Delete");
         flush(activity, worker);
         LinearLayout rows = (LinearLayout) parent.children.get(1);
-        require(rows.children.size() == 1 && rows.children.get(0) == row(parent, "Keep me.mmd"),
-                "committed deletion still visible after resume");
+        require(rows.children.size() == 1 && rows.children.get(0) == survivor && survivor.isEnabled(),
+                "committed deletion kept the removed row or replaced the surviving button on resume");
         view.pause();
         view.resume();
         require(worker.isEmpty() && activity.launches == 0 && shelf.list().size() == 1,

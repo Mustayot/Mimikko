@@ -228,6 +228,30 @@ installation with two synthetic copies, cancel deletion, remove only one copy,
 and verify the other still opens the restore confirmation. Repeat on a corrupt
 managed copy and after stale/changed storage. Never use real backups as test data.
 
+#### Keep the shelf mounted after deleting a copy
+
+[Verified, L3 static] [BackupListActivity.removeItem](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/BackupListActivity.java#L397-L403)
+updates the current list after a successful removal; [the adapter](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/adapters/a.java#L96-L100)
+removes only the affected record.
+
+[Provisional, M159] The managed shelf no longer blanks all visible rows
+while reading the list after a confirmed removal. Existing buttons stay
+mounted while the list is checked, but cannot act using their stale record
+revision. The fresh list rebinds unchanged buttons to their fresh entries,
+removes only absent rows, and creates a different button for a same-name
+replacement. Initial loading, an empty shelf, and an unreadable list keep
+their distinct notices. Exact Delete confirmation, Restore, Share, pause
+and resume, store validation, and all file formats are unchanged.
+
+The [host probe](../../tests/ci/test_backup_shelf_actions.py) uses real
+temporary backup files and production view callbacks. It reproduces the
+old detached-neighbor state before the read finishes and checks the same
+buttons survive, actions stay inert during the read, a changed record does
+not inherit the old button, and the newly bound button reads the right
+record. Paused deletion and replacement Settings visits are covered
+separately. Android scroll position, focus/TalkBack and paired 2.7.6 are
+**NOT_RUN**.
+
 ### Share a managed backup
 
 [verified, L3 static] [M159 actions](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/BackupListActivity.java#L366)

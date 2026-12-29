@@ -210,6 +210,7 @@ DOUBLES = {
             private OnClickListener click;
             private OnLongClickListener hold;
             private int visibility;
+            private boolean enabled = true;
             public View(Activity a) { owner = a; }
             public void reparentWindow(AlertDialog dialog) {
                 window = dialog;
@@ -220,13 +221,18 @@ DOUBLES = {
             }
             public boolean isAttachedToWindow() { return parent != null || window != null; }
             public boolean isShown() { return visibility == VISIBLE; }
-            public boolean isEnabled() { return true; }
+            public boolean isEnabled() { return enabled; }
+            public void setEnabled(boolean value) { enabled = value; }
             public boolean hasWindowFocus() { return window == null ? owner.focused : window.focused; }
             public Object getParent() { return parent; }
             public void setVisibility(int mode) { visibility = mode; }
             public void setOnClickListener(OnClickListener l) { click = l; }
             public void setOnLongClickListener(OnLongClickListener l) { hold = l; }
             public boolean hasClick() { return click != null; }
+            public Runnable queuedClick() {
+                OnClickListener event = click;
+                return () -> { if (event != null) event.onClick(this); };
+            }
             public void click() { if (click != null) click.onClick(this); }
             public boolean longClick() { return hold != null && hold.onLongClick(this); }
         }""",
@@ -264,7 +270,15 @@ DOUBLES = {
             public final ArrayList<View> children = new ArrayList<>();
             public LinearLayout(Activity a) { super(a); }
             public void setOrientation(int mode) { }
-            public void addView(View child) { children.add(child); child.parent = this; }
+            public void addView(View child) { addView(child, children.size()); }
+            public void addView(View child, int at) {
+                if (child.parent != null) throw new IllegalStateException("already attached");
+                children.add(at, child); child.parent = this;
+            }
+            public int indexOfChild(View child) { return children.indexOf(child); }
+            public void removeView(View child) {
+                if (children.remove(child)) child.parent = null;
+            }
             public void removeAllViews() {
                 for (View child : children) child.parent = null;
                 children.clear();
@@ -274,8 +288,9 @@ DOUBLES = {
         import android.app.Activity;
         import android.view.View;
         public class TextView extends View {
-            public CharSequence text;
+            public CharSequence text = "";
             public TextView(Activity a) { super(a); }
+            public CharSequence getText() { return text; }
             public void setText(int id) { setText(String.valueOf(id)); }
             public void setText(CharSequence label) { text = label; }
         }""",
@@ -326,7 +341,7 @@ class BackupShelfActions(unittest.TestCase):
             compiled = recovery.compile_probe(java, directory, inputs)
             self.assertEqual(compiled.returncode, 0, compiled.stderr.decode())
             for case in ("covered-results", "covered-action", "covered-confirmation",
-                         "queued-cancel", "queued-share-cancel", "late-dismiss", "full"):
+                         "queued-cancel", "queued-share-cancel", "late-dismiss", "delete-continuity", "full"):
                 with self.subTest(case=case):
                     result = subprocess.run(
                         [java, "-cp", ".", "com.android.launcher3.BackupShelfActionsProbe", case],

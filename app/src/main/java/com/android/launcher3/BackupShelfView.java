@@ -14,7 +14,9 @@ import android.widget.Toast;
 
 import java.io.IOException;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
 import java.util.function.Consumer;
@@ -24,6 +26,7 @@ import java.util.function.IntConsumer;
 final class BackupShelfView {
     private final Activity owner;
     private final LinearLayout rows;
+    private final Map<String, RecordRow> displayed = new LinkedHashMap<>();
     private final LocalBackupShelf shelf;
     private final Consumer<LocalBackupShelf.Entry> open;
     private final Executor worker;
@@ -32,6 +35,16 @@ final class BackupShelfView {
     private AlertDialog actions;
     private int generation;
     private int action;
+
+    private static final class RecordRow {
+        final LocalBackupShelf.Entry entry;
+        final Button button;
+
+        RecordRow(LocalBackupShelf.Entry entry, Button button) {
+            this.entry = entry;
+            this.button = button;
+        }
+    }
 
     BackupShelfView(Activity owner, LinearLayout parent, Consumer<LocalBackupShelf.Entry> open) {
         this(owner, parent, open, ForkJoinPool.commonPool());
@@ -67,8 +80,13 @@ final class BackupShelfView {
         refreshOnResume = false;
         dismissActions();
         final int display = ++generation;
-        rows.removeAllViews();
-        notice(R.string.snapshot_device_loading);
+        if (displayed.isEmpty()) {
+            rows.removeAllViews();
+            notice(R.string.snapshot_device_loading);
+        } else {
+            // Keep the mounted shelf and its geometry, but retire its now-stale records.
+            for (RecordRow row : displayed.values()) row.button.setEnabled(false);
+        }
         worker.execute(() -> {
             List<LocalBackupShelf.Entry> records;
             int status;
@@ -87,29 +105,58 @@ final class BackupShelfView {
 
     private void populate(int display, List<LocalBackupShelf.Entry> entries, int empty) {
         if (!current(display)) return;
-        rows.removeAllViews();
-        if (entries.isEmpty()) notice(empty);
-        for (LocalBackupShelf.Entry entry : entries) {
-            Button row = new Button(owner);
-            StringBuilder label = new StringBuilder(entry.name);
-            int categories = entry.declaredSections;
-            if ((categories & DesktopSnapshot.HOME) != 0) label.append("\n").append(owner.getText(R.string.snapshot_home));
-            if ((categories & DesktopSnapshot.SETTINGS) != 0) label.append("\n").append(owner.getText(R.string.snapshot_settings));
-            if ((categories & DesktopSnapshot.WALLPAPER) != 0) label.append("\n").append(owner.getText(R.string.snapshot_wallpaper));
-            row.setText(label.toString());
-            row.setAllCaps(false);
-            row.setOnClickListener(v -> {
-                if (v == row && ownsRow(display, row)) {
-                    action++;
-                    open.accept(entry);
-                }
-            });
-            row.setOnLongClickListener(v -> {
-                if (v == row && ownsRow(display, row)) inspectActions(display, row, entry);
-                return true;
-            });
-            rows.addView(row);
+        if (entries.isEmpty()) {
+            displayed.clear();
+            rows.removeAllViews();
+            notice(empty);
+            return;
         }
+        // Drop only the previous loading/empty notice on the first successful bind.
+        if (displayed.isEmpty()) rows.removeAllViews();
+        Map<String, RecordRow> next = new LinkedHashMap<>();
+        for (LocalBackupShelf.Entry entry : entries) {
+            RecordRow previous = displayed.get(entry.name);
+            Button row = previous != null && previous.entry.sameListedFile(entry)
+                    ? previous.button : new Button(owner);
+            next.put(entry.name, new RecordRow(entry, row));
+        }
+        for (RecordRow previous : displayed.values()) {
+            RecordRow current = next.get(previous.entry.name);
+            if (current == null || previous.button != current.button) rows.removeView(previous.button);
+        }
+        int index = 0;
+        for (RecordRow row : next.values()) {
+            int currentIndex = rows.indexOfChild(row.button);
+            if (currentIndex != index) {
+                if (currentIndex >= 0) rows.removeView(row.button);
+                rows.addView(row.button, index);
+            }
+            bind(display, row.button, row.entry);
+            index++;
+        }
+        displayed.clear();
+        displayed.putAll(next);
+    }
+
+    private void bind(int display, Button row, LocalBackupShelf.Entry entry) {
+        StringBuilder label = new StringBuilder(entry.name);
+        int categories = entry.declaredSections;
+        if ((categories & DesktopSnapshot.HOME) != 0) label.append("\n").append(owner.getText(R.string.snapshot_home));
+        if ((categories & DesktopSnapshot.SETTINGS) != 0) label.append("\n").append(owner.getText(R.string.snapshot_settings));
+        if ((categories & DesktopSnapshot.WALLPAPER) != 0) label.append("\n").append(owner.getText(R.string.snapshot_wallpaper));
+        if (!label.toString().contentEquals(row.getText())) row.setText(label);
+        row.setAllCaps(false);
+        row.setOnClickListener(v -> {
+            if (v == row && ownsRow(display, row)) {
+                action++;
+                open.accept(entry);
+            }
+        });
+        row.setOnLongClickListener(v -> {
+            if (v == row && ownsRow(display, row)) inspectActions(display, row, entry);
+            return true;
+        });
+        row.setEnabled(true);
     }
 
     private boolean current(int display) {

@@ -363,7 +363,11 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
                 if (foregroundReset == null && voiceRow(choice)) returnAfterApply(null);
             }
 
-            @Override public void homeQuietOutfitApplied() {
+            @Override public void homeQuietOutfitApplied() { returnAfterHomeOutfit(); }
+
+            @Override public void homeOutfitApplyFailed() { returnAfterHomeOutfit(); }
+
+            private void returnAfterHomeOutfit() {
                 if (foregroundReset == null && choice == ClassicWardrobeEntry.Row.OUTFIT) returnAfterApply(null);
             }
 

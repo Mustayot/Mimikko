@@ -117,6 +117,7 @@ class ClassicRoleChooserTest(unittest.TestCase):
                 "private void openOutfits(", "private boolean openColors(", "private boolean selectClassic(", "private void presented(",
                 "private boolean startSelection(", "private void cancelWardrobe(", "public void closeAppearance(",
                 "private boolean owns(ClassicAttachment", "private void failAttachment(",
+                "private void failAttachment(ClassicAttachment owner, boolean genuineOutfitFailure)",
                 "private void stop()", "public boolean onPreDraw(",
                 "\n    public void onWindowFocusChanged("))
             marker = "private boolean startSelection(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option,"
@@ -124,8 +125,8 @@ class ClassicRoleChooserTest(unittest.TestCase):
             later = home.find(marker, first + len(marker))
             if later >= 0:
                 switch += "\n" + method(home[later:], marker)
-            if "private boolean canReportHomeVoiceFailure(" in home:
-                switch += "\n" + method(home, "private boolean canReportHomeVoiceFailure(")
+            if "private boolean ownsCommittedHome(" in home:
+                switch += "\n" + method(home, "private boolean ownsCommittedHome(")
             if "private final class VoiceHandoff " in home:
                 switch += "\n" + method(home, "private final class VoiceHandoff ")
                 switch += "\n" + method(home, "private void clearVoiceHandoff(")
@@ -136,7 +137,8 @@ class ClassicRoleChooserTest(unittest.TestCase):
             switch = re.sub(r"(?<!\.)\bRow\b", "ClassicWardrobeEntry.Row", switch)
             playback = (SOURCE / "ClassicHomePlayback.java").read_text(encoding="utf-8")
             decision = "\n".join(method(playback, fn) for fn in (
-                "void outfitApplied(", "private void applyOutfitCue(", "void stopActivities("))
+                "void outfitApplied(", "private void applyOutfitCue(", "void stopActivities(",
+                "void awaitHomeOutfitFrame(", "void cancelHomeOutfitReturn("))
             first_outfit = playback.index("void outfitApplied(")
             second_outfit = playback.find("void outfitApplied(", first_outfit + 1)
             if second_outfit >= 0:
@@ -146,7 +148,15 @@ class ClassicRoleChooserTest(unittest.TestCase):
                 probe = probe.replace("$HOME_SHOWN", "homeOutfitFrame(window);")
             else:
                 probe = probe.replace("$HOME_SHOWN", "")
-            program = probe.replace("$OWNERS", "\n".join(map(nested, actors))).replace("$HOME_SWITCH", switch)
+            readiness = (SOURCE / "ClassicReadiness.java").read_text(encoding="utf-8")
+            disposition = "\n".join(method(readiness, name) for name in
+                                    ("boolean abortedForDeadline(", "boolean failedToCommit(",
+                                     "boolean isLatestSelection(", "boolean canRecoverFailure("))
+            disposition = (disposition.replace("state.selectionEpoch", "last.epoch")
+                           .replace("state.current", "current()")
+                           .replace("state.trial == this", "(!last.cancelled && last.trial == this)"))
+            program = (probe.replace("$OWNERS", "\n".join(map(nested, actors))).replace("$HOME_SWITCH", switch)
+                       .replace("// EXACT_TRIAL_DISPOSITION", disposition))
             program = program.replace("$HOME_OUTFIT_DECISION", decision)
             source.write_text(program, encoding="utf-8")
             quiet = subprocess.run(["java", str(source), "quiet-outfits"], capture_output=True, text=True, timeout=30)
@@ -154,4 +164,11 @@ class ClassicRoleChooserTest(unittest.TestCase):
             self.assertIn("M127_HOME_QUIET quiet writes=1 returns=1 cues=0", quiet.stdout)
             self.assertEqual(quiet.stdout.count("M127_HOME_QUIET "), 16)
             print(quiet.stdout.strip())
+            failed = subprocess.run(["java", str(source), "failed-outfits"], capture_output=True, text=True,
+                                    timeout=30)
+            self.assertEqual(failed.returncode, 0, failed.stdout + failed.stderr)
+            self.assertEqual(failed.stdout.count("M127_HOME_FAILED "), 16)
+            for mode in ("native", "refused", "deadline", "deadline-on-frame"):
+                self.assertIn("M127_HOME_FAILED " + mode + " writes=0 returns=1 cues=0", failed.stdout)
+            print(failed.stdout.strip())
             subprocess.run(["java", str(source)], check=True, timeout=30)

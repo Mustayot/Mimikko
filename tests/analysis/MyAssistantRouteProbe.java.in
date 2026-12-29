@@ -1457,6 +1457,11 @@ public final class MyAssistantRouteProbe {
     }
 
     private static void homeAppearanceReturn(String mode, ClassicWardrobeEntry.Row axis, int viewId) {
+        homeAppearanceReturn(mode, axis, viewId, false);
+    }
+
+    private static void homeAppearanceReturn(String mode, ClassicWardrobeEntry.Row axis, int viewId,
+            boolean applyFailed) {
         Context context = new Context();
         View source = new View();
         ClassicReadiness.configured = true;
@@ -1494,7 +1499,7 @@ public final class MyAssistantRouteProbe {
         if (mode.equals("covered")) source.focused = false;
         if (mode.equals("newer")) owner.open();
         if (mode.equals("provider-retired")) admitted[0] = false;
-        currentSelection[0] = "committed";
+        if (!applyFailed) currentSelection[0] = "committed";
         AlertDialog prior = AlertDialog.latest;
         boolean valid = mode.equals("valid");
         check(color.homeProfileReturnSource() == (valid ? source : null), "wrong original Services return source");
@@ -1505,12 +1510,13 @@ public final class MyAssistantRouteProbe {
         } else if (outfit) {
             color.outfitApplied(null); // The dedicated Assistant cannot reopen the ordinary Home route.
             check(AlertDialog.latest == prior, "outfit borrowed the dedicated return channel");
-            color.homeQuietOutfitApplied();
+            if (applyFailed) color.homeOutfitApplyFailed();
+            else color.homeQuietOutfitApplied();
         } else color.colorApplied(null);
         if (valid) {
             AlertDialog profile = AlertDialog.latest;
             check(profile != prior && profile.isShowing()
-                    && "committed".contentEquals(profile.content.<View>findViewById(viewId)
+                    && (applyFailed ? "before" : "committed").contentEquals(profile.content.<View>findViewById(viewId)
                             .<TextView>findViewById(R.id.my_assistant_data_value).getText())
                     && context.prefs.writes == 0, "ordinary M122 did not read only the new committed label");
             ScrollView after = profile.content.findViewById(R.id.my_assistant_screen_scroll);
@@ -1534,6 +1540,7 @@ public final class MyAssistantRouteProbe {
         AlertDialog last = AlertDialog.latest;
         source.focused = true;
         if (voice) color.homeVoiceApplied();
+        else if (outfit && applyFailed) color.homeOutfitApplyFailed();
         else if (outfit) color.homeQuietOutfitApplied();
         else color.colorApplied(null);
         check(AlertDialog.latest == last && color.homeProfileReturnSource() == null,
@@ -2106,12 +2113,14 @@ public final class MyAssistantRouteProbe {
         for (String mode : new String[] {"valid", "detached", "covered", "newer", "provider-retired"}) {
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.COLOR, R.id.my_assistant_color);
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.OUTFIT, R.id.my_assistant_outfit);
+            homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.OUTFIT, R.id.my_assistant_outfit, true);
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.LANGUAGE, R.id.my_assistant_language);
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.LEVEL, R.id.my_assistant_level);
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.SALUTATION, R.id.my_assistant_salutation);
         }
         System.out.println("Assistant Home committed color return: 5 native route controls passed");
         System.out.println("Assistant Home quiet outfit return: 5 native route controls passed");
+        System.out.println("Assistant Home failed outfit return: 5 native route controls passed");
         System.out.println("Assistant Home committed voice return: 15 native route controls passed");
         m128BackgroundNavigation();
         m128ReminderNavigation();

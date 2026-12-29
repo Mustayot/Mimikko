@@ -288,10 +288,11 @@ means dress-up is off, not just muted speech. The enabled cue keeps its
 existing Home opportunity. The choice is not resampled while waiting
 for paint; a malformed setting does not qualify as quiet.
 An unchanged Save still closes only the grid without writing. Cancel,
-failed persistence, a new selection, a covered or retired window and a
-replaced profile do not auto-return. An offered frame that lost its lease
-or Home eligibility consumes the return; a later frame cannot revive it.
-The dedicated M128 path is unchanged.
+a new selection, a covered or retired window and a replaced profile do
+not auto-return. A genuine apply failure after handoff has its
+[separate previous-role return](#return-to-the-ordinary-profile-after-a-failed-outfit-change).
+An offered frame that lost its lease or Home eligibility consumes the
+return; a later frame cannot revive it. The dedicated M128 path is unchanged.
 
 The [ordinary Home host route](../../tests/ci/test_classic_role_chooser.py)
 runs the real selection and commit against native and storage peers.
@@ -300,6 +301,40 @@ quiet outfit once but did not return. The [native-profile controls](../../tests/
 also cover value refresh, clamped reading position, Back and Home reset.
 Installed role visuals, audio, Android window scheduling and paired
 2.7.6 comparison remain **NOT_RUN**.
+
+### Return to the ordinary profile after a failed outfit change
+
+**PROVISIONAL #11/#33; P9 → M122 → M127.** The L3 [changed Save
+handler](../../reference/source/com/mimikko/servant/function/appearance/b.java#L110-L119)
+closes the outfit child whether or not apply succeeds. It only requests
+dress-up on success. The [pre-apply refusal
+branch](../../reference/source/com/mimikko/servant/utils/g.java#L574-L586)
+can decline before changing the existing outfit. The original [profile
+parent](../../reference/source/com/mimikko/servant/function/myservant/b.java#L249-L259)
+is not closed by this child.
+
+On qualified ordinary Home the staged role takes a held-renderer trip,
+so the modern port temporarily closes the profile. If that exact trial
+genuinely fails after departure, its previous committed role resumes.
+Only an eligible unmasked frame from that role may return to the same
+Services profile with the old outfit and reading position. The existing
+Home reset and Back routes remain active. This continuation adds no
+selection write, dress-up action or response from the failed renderer.
+Failure before departure already leaves the parent mounted. A covered
+or retired Home, stale/disqualified frame, changed profile or a newer
+trial does not reopen it; native refusal, a failed durable save and
+an actual deadline are distinct from cancellation or supersession.
+
+On exact parent `b9e18a1d1f84b9dfcd3682cbf788a176ecf97b93`, the
+[Home picker-to-renderer host](../../tests/ci/test_classic_role_chooser.py)
+records zero profile returns after native failure and storage refusal.
+Both now return once with zero successful writes and zero dress-up
+requests. The suite also exercises deadlines, early callbacks after
+supersession, the interval before the previous renderer resumes and
+the exact offered-frame fence. [Native route controls](../../tests/ci/test_my_assistant_entry.py)
+check the original label, clamped scroll, Home reset and Back.
+Installed Android focus and role rendering, actual audio and paired
+official 2.7.6 remain **NOT_RUN**.
 
 ## Native Home app-launch voice
 

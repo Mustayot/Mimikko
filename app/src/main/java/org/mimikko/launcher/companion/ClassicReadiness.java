@@ -137,9 +137,11 @@ public final class ClassicReadiness {
         private final Runnable aborted;
         private final Runnable timeout;
         private final long deadline;
+        private final long selectionEpoch;
         private volatile boolean cancelled;
         private boolean armed;
         private boolean abortedForDeadline;
+        private boolean persistenceFailed;
         private ClassicWardrobe.Binding staged;
 
         Trial(State state, Snapshot base, ClassicSession.Timer clock, Runnable aborted) {
@@ -147,6 +149,7 @@ public final class ClassicReadiness {
             this.base = base;
             this.clock = clock;
             this.aborted = aborted;
+            selectionEpoch = ++state.selectionEpoch;
             deadline = clock.now() + WARDROBE_TIMEOUT_MS;
             timeout = () -> state.abort(this, true);
         }
@@ -157,6 +160,15 @@ public final class ClassicReadiness {
 
         /** Only the actual abort cause, not whether a superseded trial's clock has since elapsed. */
         boolean abortedForDeadline() { return abortedForDeadline; }
+
+        // UI thread. A successor retires this authority before the posted abort can run.
+        boolean isLatestSelection() {
+            return state.selectionEpoch == selectionEpoch && state.current == base;
+        }
+
+        boolean canRecoverFailure() {
+            return isLatestSelection() && (state.trial == this || abortedForDeadline || persistenceFailed);
+        }
 
         @Override public void cancel() {
             if (cancelled) return;
@@ -174,6 +186,7 @@ public final class ClassicReadiness {
         private Batch pending;
         private Trial trial;
         private long sequence;
+        private long selectionEpoch;
 
         State(Executor worker, Executor ui) {
             this.worker = worker;
@@ -304,9 +317,14 @@ public final class ClassicReadiness {
             }
             if (!presented.getAsBoolean()) return null;
             request.cancel();
+            boolean persisted;
             try {
-                if (!request.base.wardrobe().persist(request.staged)) return null;
+                persisted = request.base.wardrobe().persist(request.staged);
             } catch (IOException | RuntimeException failure) {
+                persisted = false;
+            }
+            if (!persisted) {
+                request.persistenceFailed = true;
                 return null;
             }
             current = new Snapshot(++sequence, request.staged, "ready");

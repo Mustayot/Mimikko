@@ -547,13 +547,17 @@ and gets Reset from the recovered role window, not the failed trial. This
 does not write again, report success, retry the choice, or reopen a picker.
 Cancel and failures before handoff retain their existing picker paths.
 Only a transaction aborted by its actual deadline can return through that
-path; a superseded transaction cannot reopen an old profile just because
-its clock has elapsed. Covered, replaced and retired visits cannot reopen.
+path. Readiness retires a superseded transaction synchronously, even if a
+held-frame or renderer-failure callback runs before its posted abort notice.
+A successor also invalidates an already queued profile return. Covered,
+replaced and retired visits cannot reopen.
 
 The [foreground owner replay](../../tests/ci/test_classic_foreground_page.py)
 reproduced zero writes but also zero profile returns after refusing a voice
-save. It now checks all three voice axes, four post-handoff failure paths
-and late proof, cover, supersession and replaced binding. The [M122 route host](../../tests/ci/test_my_assistant_entry.py)
+save. Its 39 cases use the real Readiness state for all three voice axes,
+including native failure and held-frame delivery before the abort notice,
+a successor after fresh proof, genuine deadline and refusal, cover and stale
+bindings. The [M122 route host](../../tests/ci/test_my_assistant_entry.py)
 checks the actual profile's old labels, clamped scroll, fresh Reset, Back
 and stale ownership. Installed audio, pixels and paired official 2.7.6
 remain **NOT_RUN**.

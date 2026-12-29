@@ -137,13 +137,14 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private static final class ProfileRecovery {
         final ClassicReadiness.Snapshot base;
         final ClassicWardrobeEntry.Owner origin;
-
         final ClassicWardrobeEntry.Row row;
+        final ClassicReadiness.Trial voiceTrial;
 
         ProfileRecovery(Selection rejected) {
             base = rejected.base;
             origin = rejected.origin;
             row = rejected.appliedRow;
+            voiceTrial = voiceRow(row) ? rejected.trial : null;
         }
     }
 
@@ -807,6 +808,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         if (recovery == null || source.snapshot != recovery.base) return;
         mount.post(() -> {
             if (owns(candidate) && selection == null && source.snapshot == recovery.base
+                    && (recovery.voiceTrial == null || recovery.voiceTrial.isLatestSelection())
                     && candidate.frame == proof && proof.getAsBoolean()) {
                 BooleanSupplier reset = positionResetAction();
                 if (recovery.row == ClassicWardrobeEntry.Row.COLOR) recovery.origin.colorApplyFailed(reset);
@@ -821,8 +823,9 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                 && rejected == selection && rejected.returned && source.snapshot == rejected.base
                 && (rejected.appliedRow == ClassicWardrobeEntry.Row.OUTFIT
                     || rejected.appliedRow == ClassicWardrobeEntry.Row.COLOR
-                    || voiceRow(rejected.appliedRow))) {
-            // Retain only the original profile visit, never the rejected trial or its renderer.
+                    || (voiceRow(rejected.appliedRow) && rejected.trial != null
+                        && rejected.trial.canRecoverFailure()))) {
+            // Retain the profile visit and its voice transaction fence, never the rejected renderer.
             profileRecovery = new ProfileRecovery(rejected);
         }
     }

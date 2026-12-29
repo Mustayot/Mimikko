@@ -9,6 +9,7 @@ import android.content.res.Resources;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.ViewConfiguration;
+import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -31,8 +32,12 @@ public final class DailyPostcardCard extends FrameLayout {
     private Catalog.Page revealed;
     private ValueAnimator flip;
     private BooleanSupplier owner;
+    private BooleanSupplier servicesSettled;
     private long faceGeneration;
     private Press press;
+    private ViewTreeObserver servicesObserver;
+    private ViewTreeObserver.OnPreDrawListener servicesFrame;
+    private boolean showingOnServices;
 
     private static final class Press {
         final int pointerId;
@@ -66,18 +71,21 @@ public final class DailyPostcardCard extends FrameLayout {
         reset();
     }
 
-    public void bind(BooleanSupplier owns) {
+    public void bind(BooleanSupplier owns, BooleanSupplier settled) {
         reset();
         owner = owns;
+        servicesSettled = settled;
     }
 
     public void unbind() {
         owner = null;
+        servicesSettled = null;
         reset();
     }
 
     private void reset() {
         faceGeneration++;
+        showingOnServices = false;
         retirePress();
         ValueAnimator previous = flip;
         flip = null; // Android may deliver an end callback from inside cancel().
@@ -238,9 +246,24 @@ public final class DailyPostcardCard extends FrameLayout {
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         refreshDay();
+        if (servicesObserver != null) return;
+        servicesObserver = getViewTreeObserver();
+        servicesFrame = new ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                if (servicesFrame == this) inspectServicesEntry();
+                return true;
+            }
+        };
+        servicesObserver.addOnPreDrawListener(servicesFrame);
     }
 
     @Override protected void onDetachedFromWindow() {
+        ViewTreeObserver observer = servicesObserver;
+        ViewTreeObserver.OnPreDrawListener frame = servicesFrame;
+        servicesObserver = null;
+        servicesFrame = null;
+        showingOnServices = false;
+        if (observer != null && observer.isAlive()) observer.removeOnPreDrawListener(frame);
         retirePress();
         if (flip != null) reset();
         super.onDetachedFromWindow();
@@ -254,6 +277,14 @@ public final class DailyPostcardCard extends FrameLayout {
             retirePress();
             if (flip != null) reset();
         }
+    }
+
+    private void inspectServicesEntry() {
+        // The workspace pager can leave and return within the same focused window.
+        // Sample the date on the first eligible frame, not on every draw.
+        boolean showing = revealedDay != null && isCurrent() && servicesSettled.getAsBoolean();
+        if (showing && !showingOnServices) refreshDay();
+        showingOnServices = showing && revealedDay != null;
     }
 
     private void refreshDay() {

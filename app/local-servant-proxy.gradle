@@ -8,25 +8,39 @@ if (option != 'true' || start.taskNames != [':app:assembleDebug'] || !start.offl
         || System.getenv('CI') != null || System.getenv('GITHUB_ACTIONS') != null) {
     throw new GradleException('Local servant art requires the isolated offline debug command.')
 }
-def inputName = start.projectProperties['servantProxyIdle']
-if (!inputName) throw new GradleException('Provide the verified local idle.webp.')
-def input = new File(inputName)
 def repo = rootProject.projectDir.canonicalFile
-if (!input.absolute || !input.isFile() || input.canonicalFile != input.absoluteFile
-        || input.length() != 5794 || input.toPath().startsWith(repo.toPath())) {
-    throw new GradleException('Use the exact generated idle asset outside the repository.')
-}
-byte[] webp = input.bytes
-def expected = '9b441872124897f508129aab1ca263cf18301e2908a3fabf51b9917f0e958d6e'
-if (MessageDigest.getInstance('SHA-256').digest(webp).encodeHex().toString() != expected) {
-    throw new GradleException('Unexpected original M266 animation output.')
+def clips = [
+        'idle.webp': ['servantProxyIdle', 5794, '9b441872124897f508129aab1ca263cf18301e2908a3fabf51b9917f0e958d6e'],
+        'sleep.webp': ['servantProxySleep', 34822, '1ea2633a734e7e5273392d44b5c8521c3f24ebb11f08ca390eabafedd49a4254'],
+]
+def verifiedClips = [:]
+clips.each { filename, spec ->
+    def inputName = start.projectProperties[spec[0]]
+    if (!inputName) throw new GradleException('Provide the verified local ' + filename + '.')
+    def input = new File(inputName)
+    if (!input.absolute || !input.isFile() || input.canonicalFile != input.absoluteFile
+            || input.length() != spec[1] || input.toPath().startsWith(repo.toPath())) {
+        throw new GradleException('Use the exact generated ' + filename + ' outside the repository.')
+    }
+    byte[] pixels = input.bytes
+    if (MessageDigest.getInstance('SHA-256').digest(pixels).encodeHex().toString() != spec[2]) {
+        throw new GradleException('Unexpected original M266 animation output: ' + filename)
+    }
+    verifiedClips[filename] = pixels
 }
 // Isolate the entire Android build, including merged manifest, intermediates and APK.
 // Gradle reapplies the ordinary app/build convention on a later non-opt-in invocation.
 def localBuild = new File(repo, 'build/private-servant-proxy-preview')
 def output = new File(localBuild, 'generated/local-m266/assets')
-def target = new File(output, 'local-m266/idle.webp')
-if (localBuild.canonicalFile != localBuild || target.canonicalFile != target) {
+def clipTargets = [:]
+verifiedClips.each { filename, pixels ->
+    def target = new File(output, 'local-m266/' + filename)
+    if (target.canonicalFile != target) {
+        throw new GradleException('Local servant preview output cannot use a redirected directory.')
+    }
+    clipTargets[target] = pixels
+}
+if (localBuild.canonicalFile != localBuild) {
     throw new GradleException('Local servant preview output cannot use a redirected directory.')
 }
 // Stage only the two exact original voice-proxy status vectors in this same private build.
@@ -50,8 +64,10 @@ originalVectors.each { name, spec ->
     verifiedVectors[destination] = vector
 }
 layout.buildDirectory.set(localBuild)
-target.parentFile.mkdirs()
-target.bytes = webp
+clipTargets.each { target, pixels ->
+    target.parentFile.mkdirs()
+    target.bytes = pixels
+}
 verifiedVectors.each { destination, vector ->
     destination.parentFile.mkdirs()
     destination.bytes = vector

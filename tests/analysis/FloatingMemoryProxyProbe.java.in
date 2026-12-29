@@ -52,7 +52,8 @@ final class FloatingMemoryProxyProbe {
     }
     static final class Launcher extends Context {
         final SharedPreferences config = new SharedPreferences(), voice = new SharedPreferences();
-        Assets getAssets() { return new Assets(); }
+        final Assets assets = new Assets();
+        Assets getAssets() { return assets; }
         boolean finishing, destroyed, resumed=true, ready=true;
         boolean canOpenHomeMenu() { return isHomeWorkspaceReady(); }
         boolean isHomeWorkspaceReady() { return resumed && ready; }
@@ -65,7 +66,22 @@ final class FloatingMemoryProxyProbe {
     static class ActivityNotFoundException extends RuntimeException {}
     static class Build { static class VERSION { static int SDK_INT = 35; } }
     static class BuildConfig { static boolean DEBUG = false; }
-    static class Assets { String[] list(String path) throws IOException { return new String[0]; } }
+    static class Assets {
+        final Set<String> clips = new HashSet<>();
+        final List<String> decoded = new ArrayList<>();
+        boolean broken;
+        int lists;
+        String[] list(String path) throws IOException {
+            check(path.equals("local-m266"), "an unapproved asset directory was read");
+            lists++;
+            return clips.toArray(new String[0]);
+        }
+    }
+    static class LocalTime {
+        static int hour;
+        static LocalTime now() { return new LocalTime(); }
+        int getHour() { return hour; }
+    }
     static class Drawable {
         int name, width, height;
         void setBounds(int l,int t,int r,int b){width=r-l;height=b-t;}
@@ -118,9 +134,23 @@ final class FloatingMemoryProxyProbe {
         void show(){}
     }
     interface Animatable { void start(); void stop(); boolean isRunning(); }
+    static final class PreviewArt extends Drawable implements Animatable {
+        final String path;
+        int starts, stops;
+        boolean running;
+        PreviewArt(String path) { this.path=path; }
+        public void start() { running=true; starts++; }
+        public void stop() { running=false; stops++; }
+        public boolean isRunning() { return running; }
+    }
     static class ImageDecoder {
-        static Object createSource(Assets assets, String path) { return null; }
-        static Drawable decodeDrawable(Object source) throws IOException { return null; }
+        static record Source(Assets assets, String path) {}
+        static Source createSource(Assets assets, String path) { return new Source(assets, path); }
+        static Drawable decodeDrawable(Source source) throws IOException {
+            source.assets.decoded.add(source.path);
+            if (source.assets.broken) throw new IOException("corrupt preview");
+            return new PreviewArt(source.path);
+        }
     }
     static class Log { static void w(String tag, String message) {} }
     static class TypedValue { static final int COMPLEX_UNIT_SP = 2; }
@@ -682,7 +712,66 @@ $NATIVE
         System.out.println("M164 preview: "+checks+" real settings/menu controls");
     }
 
+    private static void privatePreviewAtLocalTime() {
+        BuildConfig.DEBUG = true;
+        for (int hour : new int[]{22, 23, 0, 5, 6, 12}) {
+            LocalTime.hour = hour;
+            Launcher home = new Launcher();
+            home.style.data.put(FloatingControlAppearance.ASSISTANT_ACTIONS, true);
+            home.assets.clips.addAll(List.of("idle.webp", "sleep.webp"));
+            HomeFloatingButton control = mount(home);
+            String expected = "local-m266/" + (hour < 6 || hour >= 23 ? "sleep.webp" : "idle.webp");
+            check(home.assets.decoded.equals(List.of(expected)),
+                    "M266 local hour " + hour + ": expected " + expected + ", decoded " + home.assets.decoded);
+            PreviewArt art = (PreviewArt) control.servant.getDrawable();
+            check(art.path.equals(expected) && art.running && art.starts == 1,
+                    "selected historical clip was not started by the visible owner");
+            focus(control, false);
+            check(!art.running && art.stops == 1, "hidden preview kept playing");
+            LocalTime.hour = hour < 6 || hour >= 23 ? 12 : 23;
+            focus(control, true);
+            check(art.running && art.starts == 2 && home.assets.decoded.equals(List.of(expected)),
+                    "existing view resampled or replaced its clip without a donor event");
+            control.onDetachedFromWindow();
+            check(!art.running, "detached preview kept playing");
+        }
+
+        LocalTime.hour = 23;
+        Launcher missing = new Launcher();
+        missing.style.data.put(FloatingControlAppearance.ASSISTANT_ACTIONS, true);
+        missing.assets.clips.add("idle.webp");
+        HomeFloatingButton fallback = mount(missing);
+        check(fallback.servant == null && missing.assets.decoded.isEmpty()
+                && fallback.label.text.equals(missing.getString(R.string.floating_proxy_assistant)),
+                "night clip missing: decoded a different state or lost the ordinary Assistant label");
+        fallback.performClick();
+        check(ServantProxyActivity.opens == 1, "unavailable art blocked the existing Assistant route");
+        fallback.onDetachedFromWindow();
+
+        Launcher broken = new Launcher();
+        broken.assets.clips.addAll(List.of("idle.webp", "sleep.webp"));
+        broken.assets.broken = true;
+        fallback=mount(broken);
+        check(fallback.servant == null && broken.assets.decoded.equals(List.of("local-m266/sleep.webp")),
+                "failed decoder loaded another state or lost ordinary fallback");
+        fallback.onDetachedFromWindow();
+
+        Launcher ordinary = new Launcher();
+        ordinary.assets.clips.addAll(List.of("idle.webp", "sleep.webp"));
+        BuildConfig.DEBUG = false;
+        fallback=mount(ordinary);
+        check(fallback.servant == null && ordinary.assets.lists == 0, "non-debug looked for private art");
+        fallback.onDetachedFromWindow();
+        BuildConfig.DEBUG = true;
+        Build.VERSION.SDK_INT = 27;
+        fallback=mount(ordinary);
+        check(fallback.servant == null && ordinary.assets.lists == 0, "API 27 attempted unsupported decoding");
+        fallback.onDetachedFromWindow();
+        System.out.println("M266 private mini: " + checks + " day/night and lifecycle controls");
+    }
+
     public static void main(String[] args) {
+        if(args.length>0 && args[0].equals("private-mini")){privatePreviewAtLocalTime();return;}
         if(args.length>0 && args[0].equals("preview")){settingsPreview();return;}
         if(args.length>0 && args[0].equals("tint")){allSwatches();return;}
         pauseAndReopenChooser();

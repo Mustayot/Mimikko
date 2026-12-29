@@ -22,6 +22,7 @@ import android.widget.TextView;
 
 import com.android.launcher3.R;
 
+import java.time.LocalDate;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.function.Supplier;
@@ -179,6 +180,9 @@ final class BirthdayPicker extends HorizontalScrollView {
         private int down;
         private int previous;
         private boolean dragged;
+        private boolean interruptedSettle;
+        private LocalDate settleBase;
+        private long settleRevision;
 
         Drum(Context context, int field) {
             super(context);
@@ -267,6 +271,8 @@ final class BirthdayPicker extends HorizontalScrollView {
 
         private void reset() {
             scroll.forceFinished(true);
+            interruptedSettle = false;
+            settleBase = null;
             origin = wheel.value(field);
             offset = 0;
             invalidate();
@@ -278,6 +284,8 @@ final class BirthdayPicker extends HorizontalScrollView {
             int y = (int) event.getY();
             if (action == MotionEvent.ACTION_DOWN) {
                 getParent().requestDisallowInterceptTouchEvent(true);
+                interruptedSettle = !scroll.isFinished();
+                if (!interruptedSettle) settleBase = null;
                 scroll.forceFinished(true);
                 down = previous = y;
                 dragged = false;
@@ -296,15 +304,15 @@ final class BirthdayPicker extends HorizontalScrollView {
             } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
                     || action == MotionEvent.ACTION_POINTER_DOWN) {
                 getParent().requestDisallowInterceptTouchEvent(false);
-                boolean tap = action == MotionEvent.ACTION_UP && !dragged;
-                if (action == MotionEvent.ACTION_UP && dragged) {
+                boolean resettle = dragged || interruptedSettle;
+                if (action == MotionEvent.ACTION_UP && resettle) {
                     tracker.computeCurrentVelocity(1000, input.getScaledMaximumFlingVelocity());
                     settle((int) tracker.getYVelocity());
                 } else {
                     reset();
                 }
                 recycleTracker();
-                if (tap) performClick();
+                if (action == MotionEvent.ACTION_UP && !resettle) performClick();
             }
             return true;
         }
@@ -324,8 +332,14 @@ final class BirthdayPicker extends HorizontalScrollView {
                 int target = BirthdayWheel.snap(offset, offset, step, low, high);
                 scroll.startScroll(0, offset, 0, target - offset);
             }
-            // Commit the bounded target before navigation can remove the view.
-            wheel.release(field, origin, scroll.getFinalY(), step);
+            // Keep immediate draft handoff, but an interruption may revise this
+            // still-moving target. Reuse its original civil date only if no
+            // other input has changed the draft since this drum published it.
+            if (!interruptedSettle || settleBase == null || settleRevision != wheel.revision()) {
+                settleBase = wheel.date();
+            }
+            wheel.release(field, origin, scroll.getFinalY(), step, settleBase);
+            settleRevision = wheel.revision();
             if (field != Calendar.DAY_OF_MONTH) day.reset();
             postInvalidateOnAnimation();
         }

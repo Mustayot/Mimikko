@@ -1470,7 +1470,7 @@ public final class MyAssistantRouteProbe {
             @Override public boolean offersAppearanceActions(Row row) { return row == axis; }
             @Override public boolean hasVoiceChoices(Row row) { return row == axis; }
             @Override public boolean openAppearance(Row row, Owner owner) {
-                check(row == axis && owner.current(), "palette lost the ordinary Home profile");
+                check(row == axis && owner.current(), "selection lost the ordinary Home profile");
                 exact[0] = owner;
                 return true;
             }
@@ -1478,7 +1478,8 @@ public final class MyAssistantRouteProbe {
                 check(owner == exact[0], "closed the wrong ordinary selection");
             }
         };
-        boolean voice = axis != ClassicWardrobeEntry.Row.COLOR;
+        boolean outfit = axis == ClassicWardrobeEntry.Row.OUTFIT;
+        boolean voice = !outfit && axis != ClassicWardrobeEntry.Row.COLOR;
         MyAssistantRoute owner = new MyAssistantRoute(context, source, projection);
         owner.open();
         AlertDialog original = AlertDialog.latest;
@@ -1501,6 +1502,10 @@ public final class MyAssistantRouteProbe {
             color.voiceApplied(null); // The M128 callback must not take over an ordinary profile.
             check(AlertDialog.latest == prior, "wrong voice return channel");
             color.homeVoiceApplied();
+        } else if (outfit) {
+            color.outfitApplied(null); // The dedicated Assistant cannot reopen the ordinary Home route.
+            check(AlertDialog.latest == prior, "outfit borrowed the dedicated return channel");
+            color.homeQuietOutfitApplied();
         } else color.colorApplied(null);
         if (valid) {
             AlertDialog profile = AlertDialog.latest;
@@ -1529,6 +1534,7 @@ public final class MyAssistantRouteProbe {
         AlertDialog last = AlertDialog.latest;
         source.focused = true;
         if (voice) color.homeVoiceApplied();
+        else if (outfit) color.homeQuietOutfitApplied();
         else color.colorApplied(null);
         check(AlertDialog.latest == last && color.homeProfileReturnSource() == null,
                 "retired ordinary Home appearance callback reopened itself");
@@ -2099,11 +2105,13 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 failed voice return: 24 native route controls passed");
         for (String mode : new String[] {"valid", "detached", "covered", "newer", "provider-retired"}) {
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.COLOR, R.id.my_assistant_color);
+            homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.OUTFIT, R.id.my_assistant_outfit);
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.LANGUAGE, R.id.my_assistant_language);
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.LEVEL, R.id.my_assistant_level);
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.SALUTATION, R.id.my_assistant_salutation);
         }
         System.out.println("Assistant Home committed color return: 5 native route controls passed");
+        System.out.println("Assistant Home quiet outfit return: 5 native route controls passed");
         System.out.println("Assistant Home committed voice return: 15 native route controls passed");
         m128BackgroundNavigation();
         m128ReminderNavigation();

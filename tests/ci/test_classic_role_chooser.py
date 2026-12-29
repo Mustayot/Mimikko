@@ -79,6 +79,21 @@ class ClassicRoleChooserTest(unittest.TestCase):
                         light, dark = sorted((luminance(foreground), luminance(background)), reverse=True)
                         self.assertGreaterEqual((light + 0.05) / (dark + 0.05), 4.5)
 
+    def test_original_outfit_save_finishes_its_child_with_a_conditional_cue(self):
+        donors = ROOT / "reference/source/com/mimikko/servant/function"
+        parent = (donors / "myservant/b.java").read_text(encoding="utf-8")
+        open_outfit = method(parent, "public void axX(")
+        self.assertIn("AppearanceListActivity.class", open_outfit)
+        self.assertIn("context.startActivity(intent);", open_outfit)
+        self.assertNotIn("finish(", open_outfit)
+        child = (donors / "appearance/AppearanceListActivity.java").read_text(encoding="utf-8")
+        self.assertIn("finish();", method(child, "public void onFinish("))
+        presenter = (donors / "appearance/b.java").read_text(encoding="utf-8")
+        save = method(presenter, "public void axu(")
+        self.assertIn("&& f.ayX().azi()", save)
+        self.assertIn("beo.cMY", save)
+        self.assertTrue(save.rstrip().endswith("((a.b) this.cWJ).onFinish();\n    }"))
+
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_installed_owner_and_private_selection(self):
         probe = (ROOT / "tests/analysis/ClassicRoleChooserProbe.java.in").read_text(encoding="utf-8")
@@ -99,7 +114,7 @@ class ClassicRoleChooserTest(unittest.TestCase):
             home = (SOURCE / "HomeCompanion.java").read_text(encoding="utf-8")
             switch = "\n".join(method(home, f) for f in (
                 "private void openAssistants(", "private boolean openVoices(", "private void showWardrobeDialog(",
-                "private boolean openColors(", "private boolean selectClassic(", "private void presented(",
+                "private void openOutfits(", "private boolean openColors(", "private boolean selectClassic(", "private void presented(",
                 "private boolean startSelection(", "private void cancelWardrobe(", "public void closeAppearance(",
                 "private boolean owns(ClassicAttachment", "private void failAttachment(",
                 "private void stop()", "public boolean onPreDraw(",
@@ -119,6 +134,24 @@ class ClassicRoleChooserTest(unittest.TestCase):
             if "private void returnToHomeProfile(" in home:
                 switch += "\n" + method(home, "private void returnToHomeProfile(")
             switch = re.sub(r"(?<!\.)\bRow\b", "ClassicWardrobeEntry.Row", switch)
+            playback = (SOURCE / "ClassicHomePlayback.java").read_text(encoding="utf-8")
+            decision = "\n".join(method(playback, fn) for fn in (
+                "void outfitApplied(", "private void applyOutfitCue(", "void stopActivities("))
+            first_outfit = playback.index("void outfitApplied(")
+            second_outfit = playback.find("void outfitApplied(", first_outfit + 1)
+            if second_outfit >= 0:
+                decision += "\n" + method(playback[second_outfit:], "void outfitApplied(")
+            if "void homeOutfitFrame(" in playback:
+                decision += "\n" + method(playback, "void homeOutfitFrame(")
+                probe = probe.replace("$HOME_SHOWN", "homeOutfitFrame(window);")
+            else:
+                probe = probe.replace("$HOME_SHOWN", "")
             program = probe.replace("$OWNERS", "\n".join(map(nested, actors))).replace("$HOME_SWITCH", switch)
+            program = program.replace("$HOME_OUTFIT_DECISION", decision)
             source.write_text(program, encoding="utf-8")
+            quiet = subprocess.run(["java", str(source), "quiet-outfits"], capture_output=True, text=True, timeout=30)
+            self.assertEqual(quiet.returncode, 0, quiet.stdout + quiet.stderr)
+            self.assertIn("M127_HOME_QUIET quiet writes=1 returns=1 cues=0", quiet.stdout)
+            self.assertEqual(quiet.stdout.count("M127_HOME_QUIET "), 16)
+            print(quiet.stdout.strip())
             subprocess.run(["java", str(source)], check=True, timeout=30)

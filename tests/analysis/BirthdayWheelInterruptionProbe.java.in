@@ -1,0 +1,264 @@
+import java.time.LocalDate;
+import java.util.Calendar;
+import java.util.GregorianCalendar;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+final class BirthdayWheelInterruptionProbe {
+    static final int DISABLED=0, SELECTED=1;
+    static final class Preparation { static final int VERSION=6; }
+    static final class Context {}
+    static final class R {
+        static final class dimen { static final int guide_birthday_number=0; }
+    }
+    static final class Resources { int getDimensionPixelSize(int id) { return 16; } }
+    static final class Color { static final int WHITE=1; }
+    static final class Paint {
+        static final int ANTI_ALIAS_FLAG=1, DITHER_FLAG=2, LINEAR_TEXT_FLAG=4;
+        enum Align { CENTER }
+        static final class FontMetrics { float top, bottom; }
+        Paint(int flags) {}
+        void setTextSize(int size) {}
+        void setTextAlign(Align value) {}
+        void setColor(int color) {}
+        void setAlpha(int alpha) {}
+        FontMetrics getFontMetrics() { return new FontMetrics(); }
+        float measureText(String value) { return 10; }
+        float ascent() { return -5; }
+        float descent() { return 5; }
+    }
+    static final class Camera {
+        void save() {}
+        void restore() {}
+        void rotateX(float angle) {}
+        void getMatrix(Matrix target) {}
+        void translate(int x, int y, int z) {}
+    }
+    static final class Matrix {
+        void postConcat(Matrix other) {}
+        void preTranslate(int x,int y) {}
+        void postTranslate(int x,int y) {}
+    }
+    static final class Canvas {
+        void save() {}
+        void restore() {}
+        void clipRect(int a,int b,int c,int d) {}
+        void clipOutRect(int a,int b,int c,int d) {}
+        void concat(Matrix matrix) {}
+        void drawText(String text,int x,int y,Paint paint) {}
+    }
+    static class View {
+        boolean intercepted;
+        Consumer<View> click;
+        View(Context c) {}
+        View getParent() { return this; }
+        Resources getResources() { return new Resources(); }
+        void setPadding(int a,int b,int c,int d) {}
+        int getPaddingLeft() { return 0; }
+        int getPaddingRight() { return 0; }
+        int getWidth() { return 80; }
+        int getHeight() { return 100; }
+        static int resolveSize(int value,int spec) { return value; }
+        void setMeasuredDimension(int width,int height) {}
+        void setOnClickListener(Consumer<View> listener) { click=listener; }
+        void requestDisallowInterceptTouchEvent(boolean disallow) { intercepted=disallow; }
+        boolean isEnabled() { return true; }
+        void invalidate() {}
+        void postInvalidateOnAnimation() {}
+        boolean post(Runnable task) { task.run(); return true; }
+        public boolean performClick() { if (click != null) click.accept(this); return click != null; }
+        public boolean onTouchEvent(MotionEvent event) { return false; }
+        public void computeScroll() {}
+        protected void onMeasure(int width,int height) {}
+        protected void onDraw(Canvas canvas) {}
+        protected void onDetachedFromWindow() {}
+    }
+    static final class ViewConfiguration {
+        static ViewConfiguration get(Context context) { return new ViewConfiguration(); }
+        int getScaledTouchSlop() { return 8; }
+        int getScaledMinimumFlingVelocity() { return 50; }
+        int getScaledMaximumFlingVelocity() { return 3000; }
+    }
+    static final class MotionEvent {
+        static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3,
+                ACTION_POINTER_DOWN=5;
+        final int action, y;
+        MotionEvent(int action,int y) { this.action=action;this.y=y; }
+        int getActionMasked() { return action; }
+        float getY() { return y; }
+    }
+    static final class VelocityTracker {
+        static int speed;
+        static VelocityTracker obtain() { return new VelocityTracker(); }
+        void addMovement(MotionEvent event) {}
+        void computeCurrentVelocity(int units,int max) {}
+        float getYVelocity() { return speed; }
+        void recycle() {}
+    }
+    static final class Scroller {
+        static int projected;
+        boolean finished = true;
+        int target, current;
+        Scroller(Context context) {}
+        void forceFinished(boolean state) { finished=state; }
+        boolean isFinished() { return finished; }
+        boolean computeScrollOffset() { return !finished; }
+        void fling(int x,int y,int vx,int vy,int loX,int hiX,int lo,int hi) {
+            current=y;
+            target=Math.max(lo,Math.min(hi,projected));
+            finished=false;
+        }
+        void startScroll(int x,int y,int dx,int dy) { current=y; target=y+dy; finished=false; }
+        void setFinalY(int value) { target=value; }
+        int getFinalY() { return target; }
+        int getCurrY() { return current; }
+    }
+
+$GUIDE
+$WHEEL
+
+    static final class BirthdayPicker extends View {
+        final BirthdayWheel wheel;
+        final Drum year, month, day;
+        int nativeEditorRequests;
+        final Runnable editRequested=() -> nativeEditorRequests++;
+
+        BirthdayPicker(GuidePresenter guide) {
+            super(new Context());
+            wheel=new BirthdayWheel(guide, 2026);
+            year=new Drum(new Context(),Calendar.YEAR);
+            month=new Drum(new Context(),Calendar.MONTH);
+            day=new Drum(new Context(),Calendar.DAY_OF_MONTH);
+        }
+        int dp(int px) { return px; }
+$DRUM
+    }
+
+    static final class Visit {
+        final GuidePresenter guide;
+        final BirthdayPicker picker;
+        Visit(LocalDate date) {
+            Calendar civil = new GregorianCalendar(TimeZone.getTimeZone("UTC"), Locale.ROOT);
+            civil.clear();
+            civil.set(date.getYear(), date.getMonthValue()-1, date.getDayOfMonth());
+            guide=new GuidePresenter(civil,"Guide");
+            picker=new BirthdayPicker(guide);
+        }
+        String date() {
+            Calendar day=guide.birthday();
+            return LocalDate.of(day.get(Calendar.YEAR), day.get(Calendar.MONTH)+1,
+                    day.get(Calendar.DAY_OF_MONTH)).toString();
+        }
+    }
+
+    static void check(boolean condition,String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    static void input(BirthdayPicker.Drum drum,int action,int y) {
+        check(drum.onTouchEvent(new MotionEvent(action,y)),"native wheel dropped an owned sample");
+    }
+
+    static void fling(BirthdayPicker.Drum drum,int projection) {
+        VelocityTracker.speed=-640;
+        Scroller.projected=projection;
+        input(drum,MotionEvent.ACTION_DOWN,100);
+        input(drum,MotionEvent.ACTION_MOVE,84);
+        input(drum,MotionEvent.ACTION_UP,84);
+        check(!drum.intercepted&&!drum.scroll.isFinished(),"initial wheel did not hand off to a fling");
+    }
+
+    static void draw(BirthdayPicker.Drum drum,int offset) {
+        drum.scroll.current=offset;
+        drum.computeScroll();
+        check(drum.offset==offset,"Scroller double did not draw the designated intermediate row");
+    }
+
+    static void touchStop(BirthdayPicker.Drum drum,int end) {
+        VelocityTracker.speed=0;
+        input(drum,MotionEvent.ACTION_DOWN,84);
+        input(drum,end,84);
+        check(!drum.intercepted,"finished contacts must release parent interception");
+    }
+
+    public static void main(String[] args) {
+        Visit day = new Visit(LocalDate.of(2000,1,20));
+        fling(day.picker.day,-60);
+        check(day.date().equals("2000-01-23"),"first release must preserve the immediate Guide draft");
+        draw(day.picker.day,-19);
+        touchStop(day.picker.day,MotionEvent.ACTION_UP);
+        check(day.picker.nativeEditorRequests==0,
+                "a tap intended to stop the moving birthday wheel opened the separate native editor");
+        check(day.date().equals("2000-01-21")&&day.picker.day.scroll.getFinalY()==-20,
+                "stop release did not publish the last drawn row into the current Guide draft");
+
+        Visit shortStop = new Visit(LocalDate.of(2000,1,20));
+        fling(shortStop.picker.day,-60);
+        draw(shortStop.picker.day,-19);
+        VelocityTracker.speed=-200; // Above the fling minimum, but only 4 px of new travel.
+        Scroller.projected=-40;
+        input(shortStop.picker.day,MotionEvent.ACTION_DOWN,84);
+        input(shortStop.picker.day,MotionEvent.ACTION_MOVE,80);
+        input(shortStop.picker.day,MotionEvent.ACTION_UP,80);
+        check(shortStop.date().equals("2000-01-21") && shortStop.picker.day.scroll.getFinalY()==-20
+                        && shortStop.picker.nativeEditorRequests==0,
+                "a high-velocity below-slop stop flung away from the drawn row: "+shortStop.date());
+
+        Visit newDrag = new Visit(LocalDate.of(2000,1,20));
+        fling(newDrag.picker.day,-60);
+        draw(newDrag.picker.day,-19);
+        VelocityTracker.speed=-200;
+        Scroller.projected=-80;
+        input(newDrag.picker.day,MotionEvent.ACTION_DOWN,84);
+        input(newDrag.picker.day,MotionEvent.ACTION_MOVE,68);
+        input(newDrag.picker.day,MotionEvent.ACTION_UP,68);
+        check(newDrag.date().equals("2000-01-24") && newDrag.picker.day.scroll.getFinalY()==-80
+                        && newDrag.picker.nativeEditorRequests==0,
+                "an accepted drag during interruption lost its normal fling: "+newDrag.date());
+
+        Visit month = new Visit(LocalDate.of(2000,1,31));
+        fling(month.picker.month,-20);
+        check(month.date().equals("2000-02-29"),"the initial target did not clamp leap-day safely");
+        draw(month.picker.month,-8);
+        touchStop(month.picker.month,MotionEvent.ACTION_UP);
+        check(month.date().equals("2000-01-31")&&month.picker.nativeEditorRequests==0,
+                "interrupted month target permanently truncated the retained 31st");
+        touchStop(month.picker.month,MotionEvent.ACTION_UP);
+        check(month.date().equals("2000-01-31")&&month.picker.nativeEditorRequests==0,
+                "a rapid second stop replaced the retained date or opened the editor");
+
+        Visit year = new Visit(LocalDate.of(2000,2,29));
+        fling(year.picker.year,-20);
+        check(year.date().equals("2001-02-28"),"provisional year target did not clamp leap day");
+        draw(year.picker.year,-8);
+        touchStop(year.picker.year,MotionEvent.ACTION_UP);
+        check(year.date().equals("2000-02-29")&&year.picker.nativeEditorRequests==0,
+                "interrupted year target permanently truncated February 29");
+
+        Visit changed = new Visit(LocalDate.of(2000,1,31));
+        fling(changed.picker.month,-20);
+        draw(changed.picker.month,-8);
+        VelocityTracker.speed=0;
+        input(changed.picker.day,MotionEvent.ACTION_DOWN,100);
+        input(changed.picker.day,MotionEvent.ACTION_MOVE,200);
+        input(changed.picker.day,MotionEvent.ACTION_UP,200);
+        check(changed.date().equals("2000-02-24"),"independent day edit did not take effect");
+        touchStop(changed.picker.month,MotionEvent.ACTION_UP);
+        check(changed.date().equals("2000-01-24"),"month interruption overwrote a later day edit");
+
+        Visit canceled=new Visit(LocalDate.of(2000,1,31));
+        fling(canceled.picker.month,-20);
+        draw(canceled.picker.month,-8);
+        touchStop(canceled.picker.month,MotionEvent.ACTION_CANCEL);
+        check(canceled.date().equals("2000-02-29")&&canceled.picker.nativeEditorRequests==0,
+                "canceled stop overwrote the already published draft");
+        touchStop(canceled.picker.month,MotionEvent.ACTION_UP);
+        check(canceled.picker.nativeEditorRequests==1,
+                "a new idle physical tap no longer opens the accessible/native editor");
+        canceled.picker.month.performClick();
+        check(canceled.picker.nativeEditorRequests==2,"non-touch native editor entry changed");
+        System.out.println("Birthday interruption: live Drum routes and Guide draft PASS");
+    }
+}

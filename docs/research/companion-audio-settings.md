@@ -271,6 +271,36 @@ write with zero returns on the previous implementation. The [M122 host](../../te
 checks refreshed labels, prior scroll, Back, and the original Home reset owner.
 Installed Android windows, playback and the official 2.7.6 paired journey are **NOT_RUN**.
 
+### Return to the ordinary profile after a quiet outfit change
+
+**PROVISIONAL #11/#33; P9 → M122 → M127.** The [L3 profile presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java#L249-L259)
+starts the outfit Activity over the same profile. The [installed Save branch](../../reference/source/com/mimikko/servant/function/appearance/b.java#L110-L119)
+finishes its child and requests dress-up only after a successful changed
+selection with that preference enabled. This is source evidence, not an
+observed official 2.7.6 transition.
+
+The ordinary Services profile borrows the existing held Home frame for a
+durable outfit change. If the existing cue decision is quiet, the return
+waits for the committed role's own unmasked renderer window. It restores
+the same Services page and M122 reading position, reads the newly
+committed outfit and retains Home's original reset path. Here quiet
+means dress-up is off, not just muted speech. The enabled cue keeps its
+existing Home opportunity. The choice is not resampled while waiting
+for paint; a malformed setting does not qualify as quiet.
+An unchanged Save still closes only the grid without writing. Cancel,
+failed persistence, a new selection, a covered or retired window and a
+replaced profile do not auto-return. An offered frame that lost its lease
+or Home eligibility consumes the return; a later frame cannot revive it.
+The dedicated M128 path is unchanged.
+
+The [ordinary Home host route](../../tests/ci/test_classic_role_chooser.py)
+runs the real selection and commit against native and storage peers.
+Exact parent `d5a9191a779f045493038fe26c6704791b12790b` wrote the changed
+quiet outfit once but did not return. The [native-profile controls](../../tests/ci/test_my_assistant_entry.py)
+also cover value refresh, clamped reading position, Back and Home reset.
+Installed role visuals, audio, Android window scheduling and paired
+2.7.6 comparison remain **NOT_RUN**.
+
 ## Native Home app-launch voice
 
 **PROVISIONAL M123 → P1, #11.** The original

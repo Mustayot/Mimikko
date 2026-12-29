@@ -26,7 +26,7 @@ public interface ClassicWardrobeEntry {
         boolean current();
         boolean leaveForApply();
 
-        /** The ordinary profile's still-owned Services view after leaving for a color or voice trial. */
+        /** The ordinary profile's still-owned Services view after leaving for an appearance or voice trial. */
         default View homeProfileReturnSource() { return null; }
 
         /** The exact Color trial committed and its closed profile may return. Home supplies no reset. */
@@ -37,6 +37,9 @@ public interface ClassicWardrobeEntry {
 
         /** The ordinary Home trial committed; reopen only the original owned Services profile. */
         default void homeVoiceApplied() {}
+
+        /** The ordinary outfit committed without a cue and its own Home frame was shown. */
+        default void homeQuietOutfitApplied() {}
 
         /** The dedicated page's exact voice trial committed; only its closed profile may return. */
         default void voiceApplied(BooleanSupplier reset) {}

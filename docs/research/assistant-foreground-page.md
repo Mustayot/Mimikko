@@ -309,9 +309,11 @@ official 2.7.6 are **NOT_RUN**.
 **PROVISIONAL #11/#33; M128 → M122 → M127.** The
 [L3 Save branch](../../archived/decoded/smali_classes2/com/mimikko/servant/function/appearance/b.smali#L390-L527)
 finishes its child; the `dressup` request is conditional on its setting.
-On the maintained route a successfully committed outfit whose first
-current unmasked frame finds dress-up off now returns to that same My
-Assistant profile. It shows the newly committed outfit, retains its
+On the maintained route a successfully committed outfit returns to that
+same My Assistant profile when the first current unmasked frame finds
+dress-up off or the enabled request is not admitted. Missing action rows
+and an occupied higher-priority order do not strand the user on the stage.
+It shows the newly committed outfit, retains its
 reading position and receives only the new frame's position-reset action.
 Held, covered, lost, replaced or superseded frames cannot reopen it. No
 additional preference write, callback from a retired profile or substitute
@@ -322,8 +324,9 @@ Save time or on a later Back.
 
 The existing foreground and profile host drivers check a changed Save,
 one accepted write, quiet return with both toggle directions at first
-live frame, the enabled cue, rejection after owner or frame loss, the
-profile's updated outfit label and its own reset capability. The L3
+live frame, an admitted cue, a declined cue with a live or later lost
+frame, the profile's updated outfit label and its own reset capability.
+The L3
 archive includes a separately annotated local-save patch; this result
 does not promote its persistence to L1 or establish installed Android,
 audible or official 2.7.6 behavior. All remain **NOT_RUN**.

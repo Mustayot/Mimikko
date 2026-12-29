@@ -45,6 +45,7 @@ final class SettingsThemeProbe {
         boolean openable, local, multiple;
         Uri data;
         List<Uri> sources;
+        final Bundle extras = new Bundle();
         Intent(String action) { this.action = action; }
         Intent(Activity owner, Class<?> component) { this.action = null; this.component = component; }
         Intent addFlags(int value) { flags |= value; return this; }
@@ -53,6 +54,8 @@ final class SettingsThemeProbe {
         Intent putExtra(String key, boolean value) { if (EXTRA_LOCAL_ONLY.equals(key)) local = value;
             if (EXTRA_ALLOW_MULTIPLE.equals(key)) multiple = value;
             return this; }
+        Intent putExtra(String key, int value) { extras.putInt(key, value); return this; }
+        int getIntExtra(String key, int fallback) { return extras.getInt(key, fallback); }
         Uri getData() { return data; }
     }
     static final class Bitmap {
@@ -75,6 +78,8 @@ final class SettingsThemeProbe {
         void runOnUiThread(Runnable callback) { main.post(callback); }
         boolean destroyed, finished, denied;
         Intent launched;
+        Intent received = new Intent((String) null);
+        Intent getIntent() { return received; }
         final Window window = new Window();
         String getPackageName() { return "org.mimikko.synthetic"; }
         boolean isFinishing() { return finished; }

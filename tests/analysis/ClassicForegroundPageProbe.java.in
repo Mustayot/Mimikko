@@ -1694,7 +1694,9 @@ final class ClassicForegroundPageProbe {
         check(trial.outfitCues == 0 && parent.outfitReturns == 0,
                 "masked admission played a cue or reopened a child");
 
-        if ("off-to-on".equals(mode)) f.page.preferences.dressUp = true;
+        boolean declined = mode.startsWith("enabled-no-cue");
+        if ("off-to-on".equals(mode) || declined) f.page.preferences.dressUp = true;
+        trial.performer.outfitAdmitted = !declined;
         if ("on-to-off".equals(mode)) f.page.preferences.dressUp = false;
         if ("malformed".equals(mode)) f.page.preferences.badDressUp = true;
         trial.presentPageOutfitCue(() -> true);
@@ -1704,11 +1706,12 @@ final class ClassicForegroundPageProbe {
             f.visit.focus(false);
         }
         if ("stale".equals(mode)) ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
-        if ("lost-frame".equals(mode)) liveFrame[0] = false;
+        if ("lost-frame".equals(mode) || "enabled-no-cue-lost-frame".equals(mode)) liveFrame[0] = false;
         f.mount.flush();
         trial.presentPageOutfitCue(() -> true);
         f.mount.flush();
-        boolean mayReturn = "off".equals(mode) || "on-to-off".equals(mode);
+        boolean mayReturn = "off".equals(mode) || "on-to-off".equals(mode) || "enabled-no-cue".equals(mode);
+        if (declined) check(trial.performer.outfitAttempts == 1, "deferred profile retried a refused action");
         if (mayReturn) {
             check(parent.outfitReturns == 1 && parent.outfitReset != null
                     && trial.outfitCues == 0 && "Approved outfit".equals(
@@ -1781,7 +1784,8 @@ final class ClassicForegroundPageProbe {
             return;
         }
         if (args.length == 1 && args[0].equals("quiet-outfits")) {
-            for (String mode : List.of("off", "off-to-on", "on-to-off", "malformed", "cover", "stale", "lost-frame")) {
+            for (String mode : List.of("off", "off-to-on", "on-to-off", "malformed", "cover", "stale", "lost-frame",
+                    "enabled-no-cue", "enabled-no-cue-lost-frame")) {
                 quietOutfitReturn(mode);
             }
             return;
@@ -2402,13 +2406,17 @@ class ClassicHomePlayback {
 
     boolean isForegroundPage() { return true; }
     final class CuePerformer {
-        int refreshes;
+        int refreshes, outfitAttempts;
+        boolean outfitAdmitted = true;
         void refreshPresentation() { refreshes++; }
-        void outfitChanged(String before, String after) {
+        boolean outfitChanged(String before, String after) {
             if (!after.equals(ClassicReadiness.current.wardrobe().appearance())) {
                 throw new AssertionError("wrong outfit snapshot");
             }
+            outfitAttempts++;
+            if (!outfitAdmitted) return false;
             outfitCues++;
+            return true;
         }
     }
 

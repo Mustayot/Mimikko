@@ -26,8 +26,19 @@ public final class LauncherHelpActivity extends Activity {
         if (!(context instanceof Activity)) return false;
         Activity owner = (Activity) context;
         if (owner.isFinishing() || owner.isDestroyed() || !owner.hasWindowFocus()) return false;
+        return open(owner, INDEX);
+    }
+
+    /** An explicit click in the owned Home-role dialog leads directly to this topic. */
+    public static boolean openDefaultHome(Activity owner) {
+        if (owner.isFinishing() || owner.isDestroyed()) return false;
+        return open(owner, DEFAULT);
+    }
+
+    private static boolean open(Activity owner, int topic) {
         try {
             owner.startActivity(new Intent(owner, LauncherHelpActivity.class)
+                    .putExtra(TOPIC, topic)
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP));
             return true;
         } catch (ActivityNotFoundException | SecurityException unavailable) {
@@ -59,7 +70,7 @@ public final class LauncherHelpActivity extends Activity {
                 R.string.tool_unavailable));
         homeSettings.setOnClickListener(v -> act(v, DEFAULT,
                 () -> startActivity(new Intent(Settings.ACTION_HOME_SETTINGS)), R.string.home_unavailable));
-        showTopic(saved == null ? INDEX : saved.getInt(TOPIC, INDEX));
+        showTopic(saved == null ? getIntent().getIntExtra(TOPIC, INDEX) : saved.getInt(TOPIC, INDEX));
     }
 
     @Override protected void onResume() {

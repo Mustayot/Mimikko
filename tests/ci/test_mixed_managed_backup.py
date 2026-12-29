@@ -50,14 +50,17 @@ class MixedManagedBackupTest(unittest.TestCase):
         launcher = added("Launcher")
         model = added("LauncherModel")
         begin = launcher.index("    DesktopIconSizing desktopIconSizing() {")
-        end = launcher.index("        mClassicHomeReturn.pause();", begin)
+        refresh = launcher.index("    private void refreshDesktopIconSizing() {", begin)
+        end = launcher.index("\n        });", refresh) + len("\n        });")
+        # A zero-context patch can retain the upstream closing brace outside its added lines.
+        sizing_methods = launcher[begin:end] + "\n    }"
         load = launcher.index("            // A confirmed resize while Home was away")
         load_end = launcher.index("            }", load) + len("            }")
         model_begin = model.index("    void reloadAfterDesktopRestore(")
         model_end = model.index("            if (mApp.desktopGridChange().isPending())", model_begin)
         template = (ROOT / "tests/analysis/DesktopRestoreSizingLifecycleProbe.java.in").read_text(encoding="utf-8")
         source = (template.replace("/* DEFERRED_LOAD */", launcher[load:load_end])
-                  .replace("/* LAUNCHER_METHODS */", launcher[begin:end])
+                  .replace("/* LAUNCHER_METHODS */", sizing_methods)
                   .replace("/* MODEL_METHODS */", model[model_begin:model_end]))
         with tempfile.TemporaryDirectory() as work:
             probe = Path(work) / "DesktopRestoreSizingLifecycleProbe.java"

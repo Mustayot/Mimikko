@@ -35,8 +35,10 @@ class GuideViewportTest(unittest.TestCase):
         self.assertIn("agreementScroll = reader;", source)
         self.assertIn("case SHOW:\n                showPage(1);", source)
         self.assertIn("showPage(-1);", source)
-        self.assertIn("public void dispose() {\n        navigationTiming.clear();\n        clearViewport();",
-                      source)
+        dispose_begin = source.index("    public void dispose() {")
+        dispose_end = source.index("\n    }", dispose_begin)
+        self.assertIn("        navigationTiming.clear();\n        clearViewport();",
+                      source[dispose_begin:dispose_end])
         self.assertIn("private void prepare() {\n        navigationTiming.clear();\n        clearViewport();",
                       source)
 

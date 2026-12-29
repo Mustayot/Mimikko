@@ -115,7 +115,11 @@ public class GuideDurableCompletionProbe {
         }
         void show() { seen++; }
     }
+    static final class HomeRoleReminder {
+        void retire() { throw new AssertionError("no role reminder is mounted during Guide"); }
+    }
     static class FirstRun {
+        HomeRoleReminder homeRoleReminder;
         final Host home = new Host();
         final GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2024,1,29),"Mimi");
         final GuideProfile profile;

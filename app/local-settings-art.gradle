@@ -132,6 +132,19 @@ new File(raw, 'launcher_dock_icons.bin').bytes = bundle
 def density = new File(res, 'drawable-xxhdpi')
 density.mkdir()
 cards.each { name, data -> new File(density, 'tint_card_' + name + '.png').bytes = data }
+
+// ed's original default-Home dialog panel stays in the same opt-in art profile.
+def roleCard = rootProject.file('archived/decoded/res/drawable-xxhdpi/wm.png')
+if (!roleCard.isFile() || roleCard.canonicalFile != roleCard.absoluteFile || roleCard.length() != 130710) {
+    throw new GradleException('Original Home-role panel unavailable.')
+}
+byte[] roleCardBytes = roleCard.bytes
+if (MessageDigest.getInstance('SHA-256').digest(roleCardBytes).encodeHex().toString()
+        != '7015d418d5fb2534f13e7cd8b8421b8c1428c2fa99d3b183736570e92378b8d9') {
+    throw new GradleException('Unexpected original Home-role panel.')
+}
+new File(density, 'home_role_card.png').bytes = roleCardBytes
+
 def symbols = [d1: 'launcher_settings_up', m7: 'launcher_dock_checked', m9: 'launcher_dock_unchecked',
                hq: 'scroll_effect_icon', hr: 'scroll_companion_icon',
                al: 'tint_frame', fk: 'tint_help_icon']

@@ -52,4 +52,9 @@
     <string name="launcher_home_notice_close">Don’t show the default launcher reminder again</string>
     <item type="drawable" name="ic_launcher_setting_tip_28dp">@android:color/transparent</item>
     <item type="drawable" name="ic_launcher_tip_btn_delete_14dp">@android:drawable/ic_menu_close_clear_cancel</item>
+    <item type="drawable" name="home_role_card">@android:color/white</item>
+    <string name="home_role_prompt">Make Mimikko your default launcher,\nso we can serve you better!</string>
+    <string name="home_role_set">Set now</string>
+    <string name="home_role_never">Don’t ask again</string>
+    <string name="home_role_help">Tried setting it without success?\nLook here</string>
 </resources>

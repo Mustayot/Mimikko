@@ -220,8 +220,9 @@ class ClassicForegroundPageTest(unittest.TestCase):
             quiet = subprocess.run(["java", str(fixture), "quiet-outfits"],
                                    capture_output=True, text=True, timeout=30)
             self.assertEqual(quiet.returncode, 0, quiet.stderr)
-            for mode in ("off", "off-to-on", "on-to-off", "malformed", "cover", "stale", "lost-frame"):
-                returns = int(mode in ("off", "on-to-off"))
+            for mode in ("off", "off-to-on", "on-to-off", "malformed", "cover", "stale", "lost-frame",
+                         "enabled-no-cue", "enabled-no-cue-lost-frame"):
+                returns = int(mode in ("off", "on-to-off", "enabled-no-cue"))
                 cues = int(mode == "off-to-on")
                 self.assertIn(f"M128_M127_QUIET {mode} writes=1 returns={returns} cues={cues}", quiet.stdout)
             run = subprocess.run(["java", str(fixture)], capture_output=True, text=True, timeout=30)

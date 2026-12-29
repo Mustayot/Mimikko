@@ -12,6 +12,10 @@ final class GuideHandoffProbe {
     private final Callbacks callbacks = new Callbacks();
     private final Object ownerLifecycle = new Object();
     private Dialog dialog, homeRecovery;
+    private HomeRoleReminder homeRoleReminder;
+    static final class HomeRoleReminder {
+        void retire() { throw new AssertionError("no role reminder is mounted during Guide"); }
+    }
     private Object next, offline;
     private BirthdayPicker birthdayPicker;
     interface BirthdayPicker { void commitEditorInput(); }

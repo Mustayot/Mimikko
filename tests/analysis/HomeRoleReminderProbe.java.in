@@ -1,0 +1,353 @@
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+class HomeRoleReminderProbe {
+    static final int SET = R.id.home_role_set, NEVER = R.id.home_role_never, HELP = R.id.home_role_help;
+    static final String DAY = "set_def_launcher_time", ALLOW = "not_check_def_launcher";
+    private static int checks;
+    static void check(boolean test, String message) {
+        if (!test) throw new AssertionError(message);
+        checks++;
+    }
+
+    static void invalidateAction(String action) {
+        Fixture invalidated = new Fixture();
+        invalidated.offer();
+        Dialog old = invalidated.home.latest;
+        check(old != null && old.isShowing() && old.window.decor.hasWindowFocus(),
+                "native Home and the prepared sheet started with valid ownership");
+        invalidated.guide.source.verified = false;
+        act(old, action);
+        check(invalidated.home.prefs.values.isEmpty() && invalidated.home.requests == 0
+                && invalidated.home.help == 0, action + " from revoked readiness changed day, account role or Help");
+        check(!old.isShowing(), "revoked sheet still showing after " + action);
+
+        invalidated.guide.source.verified = true;
+        invalidated.offer();
+        Dialog successor = invalidated.home.latest;
+        check(successor != old && successor.isShowing(), "new verified foreground can offer again");
+        act(old, action);
+        check(successor.isShowing() && invalidated.home.prefs.values.isEmpty()
+                && invalidated.home.requests == 0 && invalidated.home.help == 0,
+                "old " + action + " cannot act after a new sheet opens");
+    }
+
+    private static void act(Dialog dialog, String action) {
+        switch (action) {
+            case "Set" -> dialog.findViewById(SET).click();
+            case "Never" -> dialog.findViewById(NEVER).click();
+            case "Help" -> dialog.findViewById(HELP).click();
+            case "Back" -> dialog.cancel();
+            default -> throw new AssertionError(action);
+        }
+    }
+
+    public static void main(String[] args) {
+        if (args.length != 0) {
+            invalidateAction(args[0]);
+            System.out.println(args[0] + " readiness revocation: " + checks + " controls PASS");
+            return;
+        }
+
+        Fixture first = new Fixture();
+        first.guide.started = false;
+        first.offer();
+        check(first.home.latest == null, "uninitialized Activity did not offer");
+        first.guide.started = true;
+        first.guide.profile.profile = false;
+        first.offer();
+        check(first.home.latest == null, "no offer after a declined or uninitialized profile");
+        first.guide.profile.profile = true;
+        first.guide.profile.receipt = false;
+        first.offer();
+        check(first.home.latest == null, "no offer for an unrecorded package or offline exit");
+        first.guide.profile.receipt = true;
+        first.guide.source.verified = false;
+        first.offer();
+        check(first.home.latest == null, "a stored receipt alone is not a qualified original");
+        first.guide.source.verified = true;
+        first.guide.dialog = new Dialog(first.home);
+        first.offer();
+        check(first.home.latest == first.guide.dialog && !first.home.latest.isShowing(),
+                "mounted guide or preparation always takes priority");
+        first.guide.dialog = null;
+        first.home.latest = null;
+        first.home.held = true;
+        first.offer();
+        check(first.home.latest == null, "held Home role suppresses the automatic sheet");
+        first.home.held = false;
+        first.home.focus = false;
+        first.offer();
+        check(first.home.latest == null, "unfocused Home cannot mount the sheet");
+        first.home.focus = true;
+        first.ownership = false;
+        first.offer();
+        check(first.home.latest == null, "unowned desktop cannot mount the sheet");
+        first.ownership = true;
+
+        first.offer();
+        Dialog daily = first.home.latest;
+        check(daily.isShowing() && !daily.outside && daily.window.width == 750
+                && daily.window.gravity == Gravity.BOTTOM, "one original bottom-aligned app dialog");
+        check(first.home.requests == 0 && first.home.prefs.values.isEmpty(), "offering is not a role request or a choice");
+        first.offer();
+        check(first.home.latest == daily, "repeat native callbacks cannot relaunch the same sheet");
+        daily.findViewById(HELP).click();
+        check(first.home.help == 1 && first.home.requests == 0 && first.home.prefs.values.isEmpty(),
+                "Help offers the existing direct guide; no role or reminder mutation");
+        daily.cancel();
+        check(!daily.isShowing() && first.home.prefs.getString(DAY, "").equals(LocalDate.now().toString()),
+                "native Back records the current day");
+        first.offer();
+        check(first.home.latest == daily && !daily.isShowing(), "Back suppresses the remainder of the day");
+        first.home.prefs.values.put(DAY, LocalDate.now().minusDays(1).toString());
+        first.offer();
+        check(first.home.latest != daily && first.home.latest.isShowing(), "next-day visit reoffers");
+        daily.findViewById(SET).click();
+        check(first.home.requests == 0, "a stale action cannot launch the system picker");
+        first.home.latest.findViewById(NEVER).click();
+        first.home.prefs.values.put(DAY, LocalDate.now().minusDays(1).toString());
+        Dialog never = first.home.latest;
+        first.offer();
+        check(first.home.latest == never && !never.isShowing()
+                && !first.home.prefs.getBoolean(ALLOW, true), "explicit Never survives the next day");
+        check(first.home.requests == 0, "dismiss refusals do not change Android Home");
+        Fixture set = new Fixture();
+        set.offer();
+        Dialog accepted = set.home.latest;
+        accepted.findViewById(SET).click();
+        check(!accepted.isShowing() && !set.home.held && set.home.requests == 1,
+                "Set calls the real-choice boundary once without assuming Android consent");
+        set.offer();
+        check(set.home.latest == accepted && set.home.requests == 1, "return from refusal does not ask again today");
+
+        Fixture renewedGuide = new Fixture();
+        renewedGuide.offer();
+        Dialog beforeGuide = renewedGuide.home.latest;
+        renewedGuide.guide.dialog = new Dialog(renewedGuide.home);
+        beforeGuide.findViewById(SET).click();
+        check(!beforeGuide.isShowing() && renewedGuide.home.requests == 0
+                && renewedGuide.home.prefs.values.isEmpty(), "newly mounted guide retires prior role actions");
+
+        Fixture unavailable = new Fixture();
+        unavailable.home.requestAvailable = false;
+        unavailable.offer();
+        unavailable.home.latest.findViewById(SET).click();
+        check(unavailable.home.requests == 1 && unavailable.home.help == 1,
+                "when both Android dispatches fail, hand off to native instructions");
+        Fixture interrupted = new Fixture();
+        interrupted.offer();
+        Dialog old = interrupted.home.latest;
+        old.window.decor.focused = false;
+        old.findViewById(SET).click();
+        check(interrupted.home.requests == 0 && interrupted.home.prefs.values.isEmpty(),
+                "covered click does not act");
+        interrupted.guide.retireHomeRoleReminder();
+        check(!old.isShowing() && interrupted.home.prefs.values.isEmpty(), "pause is not a user's Back");
+        interrupted.offer();
+        old.cancel();
+        check(interrupted.home.latest != old && interrupted.home.latest.isShowing()
+                && interrupted.home.prefs.values.isEmpty(), "retired Back cannot affect a new owner");
+        interrupted.home.held = true;
+        interrupted.home.latest.findViewById(SET).click();
+        check(!interrupted.home.latest.isShowing() && interrupted.home.prefs.values.isEmpty()
+                && interrupted.home.requests == 0, "newly granted role closes without a redundant request");
+
+        Fixture repeatedOffer = new Fixture();
+        repeatedOffer.offer();
+        Dialog beforeFailure = repeatedOffer.home.latest;
+        repeatedOffer.guide.source.verified = false;
+        repeatedOffer.offer();
+        check(!beforeFailure.isShowing() && repeatedOffer.home.prefs.values.isEmpty(),
+                "later native callback retires an unqualified mounted sheet without treating it as Back");
+
+        Fixture dismissing = new Fixture();
+        dismissing.offer();
+        Dialog detached = dismissing.home.latest;
+        detached.showing = false; // Android's dismiss listener has not been delivered yet.
+        detached.cancel();
+        check(dismissing.home.prefs.values.isEmpty(), "late Back after native dismissal is not a visit");
+
+        Fixture art = new Fixture();
+        art.home.resources.qualified = true;
+        art.home.window.decor.width = 200;
+        art.offer();
+        check(art.home.latest.findViewById(R.id.home_role_panel).minimum == 112
+                && art.home.latest.findViewById(R.id.home_role_panel).background == R.drawable.home_role_card,
+                "qualified artwork sets the exact ratio");
+        check(art.home.latest.findViewById(R.id.home_role_controls).params.width == 150,
+                "narrow Home keeps both role choices in the same card");
+
+        Fixture unavailableWindow = new Fixture();
+        unavailableWindow.home.badWindow = true;
+        unavailableWindow.offer();
+        check(unavailableWindow.home.prefs.values.isEmpty() && unavailableWindow.home.requests == 0,
+                "bad-token window cannot record choice");
+        unavailableWindow.home.badWindow = false;
+        unavailableWindow.offer();
+        check(unavailableWindow.home.latest.isShowing(), "a later valid foreground can retry mounting");
+        System.out.println("Home-role reminder: " + checks + " controls PASS");
+    }
+
+    static class Fixture {
+        final Activity home = new Activity();
+        final FirstRun guide = new FirstRun(home);
+        boolean ownership = true;
+        void offer() { guide.offerHomeRoleReminder(() -> ownership); }
+    }
+    static class GuidePresenter { enum Entry { GUIDE, PREPARATION, HOME } }
+    static class FirstRun {
+        final Activity home;
+        final Profile profile = new Profile();
+        final PreparationSource source = new PreparationSource();
+        boolean started = true;
+        Dialog dialog;
+        HomeRoleReminder homeRoleReminder;
+        FirstRun(Activity home) { this.home = home; }
+$GUIDE
+    }
+    static class Profile {
+        boolean profile = true, receipt = true;
+        GuidePresenter.Entry entry(BooleanSupplier checked) {
+            if (!profile) return GuidePresenter.Entry.GUIDE;
+            return receipt && checked.getAsBoolean() ? GuidePresenter.Entry.HOME : GuidePresenter.Entry.PREPARATION;
+        }
+    }
+    static class PreparationSource {
+        boolean verified = true;
+        boolean verified() {return verified;}
+    }
+    static class Context {
+        static final int MODE_PRIVATE = 0;
+    }
+    static class Activity extends Context {
+        boolean focus = true, held, requestAvailable = true, badWindow;
+        int requests, help;
+        Dialog latest;
+        final Window window = new Window();
+        final SharedPreferences prefs = new SharedPreferences();
+        final Resources resources = new Resources();
+        boolean isFinishing() { return false; }
+        boolean isDestroyed() { return false; }
+        boolean hasWindowFocus() { return focus; }
+        SharedPreferences getSharedPreferences(String name, int mode) { return prefs; }
+        Window getWindow() { return window; }
+        Resources getResources() { return resources; }
+        Object getTheme() { return this; }
+    }
+    static class Resources {
+        boolean qualified;
+        boolean getBoolean(int flag) {return qualified;}
+        DisplayMetrics getDisplayMetrics() {return new DisplayMetrics();}
+        int getDrawableForDensity(int id, int density, Object theme) {
+            if (density != DisplayMetrics.DENSITY_XXHIGH || theme == null) throw new AssertionError();
+            return id;
+        }
+    }
+    static class DisplayMetrics {
+        static final int DENSITY_XXHIGH = 480;
+        final float density = 1;
+    }
+    static class SharedPreferences {
+        final Map<String,Object> values = new HashMap<>();
+        boolean getBoolean(String key, boolean fallback) {return (boolean)values.getOrDefault(key, fallback);}
+        String getString(String key, String fallback) {return (String)values.getOrDefault(key, fallback);}
+        Editor edit() {return new Editor();}
+        class Editor {
+            final Map<String,Object> pending = new HashMap<>();
+            Editor putString(String key, String value) {pending.put(key, value);return this;}
+            Editor putBoolean(String key, boolean value) {pending.put(key, value);return this;}
+            void apply() {values.putAll(pending);}
+        }
+    }
+    static class Dialog {
+        final Activity activity;
+        final Window window = new Window();
+        final Map<Integer, View> views = new HashMap<>();
+        boolean showing, outside = true;
+        Consumer<Dialog> dismiss;
+        Dialog(Activity activity) {
+            this.activity = activity;
+            activity.latest = this;
+        }
+        void setContentView(int id) {}
+        void setCanceledOnTouchOutside(boolean outside) {this.outside = outside;}
+        void setOnDismissListener(Consumer<Dialog> dismiss) {this.dismiss = dismiss;}
+        View findViewById(int id) {return views.computeIfAbsent(id, x -> new View(this));}
+        void show() {
+            if (activity.badWindow) throw new WindowManager.BadTokenException();
+            activity.focus = false;
+            showing = true;
+        }
+        Window getWindow() {return window;}
+        boolean isShowing() {return showing;}
+        void cancel() {dismiss();}
+        void dismiss() {
+            if (!showing) return;
+            showing = false;
+            activity.focus = true;
+            if (dismiss != null) dismiss.accept(this);
+        }
+    }
+    static class View {
+        final Dialog dialog;
+        final ViewGroup.LayoutParams params = new ViewGroup.LayoutParams();
+        int width = 1000, minimum, background;
+        boolean focused = true;
+        Consumer<View> click;
+        View(Dialog dialog) {this.dialog = dialog;}
+        int getWidth() {return width;}
+        void setMinimumHeight(int value) {minimum = value;}
+        void setBackground(int value) {background = value;}
+        ViewGroup.LayoutParams getLayoutParams() {return params;}
+        boolean isAttachedToWindow() {return dialog != null && dialog.showing;}
+        boolean isShown() {return isAttachedToWindow();}
+        boolean hasWindowFocus() {return dialog == null ? focused : dialog.window.decor.focused;}
+        void setOnClickListener(Consumer<View> click) {this.click = click;}
+        void click() {if (click != null) click.accept(this);}
+    }
+    static class ViewGroup { static class LayoutParams {static final int WRAP_CONTENT = -2; int width;} }
+    static class Window {
+        final View decor = new View(null);
+        int width, gravity;
+        View getDecorView() {return decor;}
+        void setBackgroundDrawable(ColorDrawable drawable) {}
+        void setGravity(int gravity) {this.gravity = gravity;}
+        void setLayout(int width, int height) {this.width = width;}
+    }
+    static class Gravity {static final int BOTTOM = 80;}
+    static class WindowManager {static class BadTokenException extends RuntimeException {}}
+    static class Color {static final int TRANSPARENT = 0;}
+    static class ColorDrawable {ColorDrawable(int color) {}}
+    static class Toast {
+        static final int LENGTH_SHORT = 0;
+        static Toast makeText(Context owner, int text, int length) {return new Toast();}
+        void show() {}
+    }
+    static class LauncherHelpActivity {
+        static boolean openDefaultHome(Activity owner) {owner.help++;return true;}
+    }
+    static class HomeChoice {
+        static boolean held(Activity owner) {return owner.held;}
+        static boolean open(Activity owner, boolean request) {
+            if (!request || owner.held) throw new AssertionError("wrong role request");
+            owner.requests++;
+            return owner.requestAvailable;
+        }
+    }
+    static class R {
+        static class layout {static final int home_role_reminder = 7;}
+        static class bool {static final int launcher_settings_original_art = 8;}
+        static class drawable {static final int home_role_card = 9;}
+        static class string {static final int home_unavailable = 10;}
+        static class id {
+            static final int home_role_panel = 1, home_role_controls = 2, home_role_set = 3,
+                    home_role_never = 4, home_role_help = 5;
+        }
+    }
+
+$REMINDER
+}

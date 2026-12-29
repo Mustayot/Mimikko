@@ -64,8 +64,10 @@ requests a no-replacement install, and runs instrumentation **only** after that
 fresh install explicitly succeeds. It never replaces, retries without the
 guard, uninstalls or resets anything. Discard the dedicated device snapshot
 after saving results. The script requires
-`CLASSIC_TEXTURE_EGL_MEDIA=PASS`, `CLASSIC_PRODUCTION_VOICE=PASS`, and
-successful instrumentation completion, not just the ADB exit code. It asserts:
+one complete raw Android stream receipt with `CLASSIC_TEXTURE_EGL_MEDIA=PASS`,
+`CLASSIC_PRODUCTION_VOICE=PASS`, and the single terminal success code.
+A partial, contradictory, duplicated, or reordered report is not evidence,
+even when ADB exits successfully. The probe asserts:
 
 1. The foreground session is resumed and its GL thread has drawn, but a
    test-only latch keeps the first swap paused. During this interval action

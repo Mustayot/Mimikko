@@ -166,8 +166,10 @@ public final class ClassicReadiness {
             return state.selectionEpoch == selectionEpoch && state.current == base;
         }
 
+        boolean failedToCommit() { return abortedForDeadline || persistenceFailed; }
+
         boolean canRecoverFailure() {
-            return isLatestSelection() && (state.trial == this || abortedForDeadline || persistenceFailed);
+            return isLatestSelection() && (state.trial == this || failedToCommit());
         }
 
         @Override public void cancel() {

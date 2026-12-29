@@ -68,7 +68,7 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
         field = "\n".join(next(line for line in playback.splitlines() if marker in line)
                           for marker in ("MOTION_SETTLE_MS =", "long motionAfter",
                                          "boolean idleFrameReady", "BooleanSupplier pageIdleWindow",
-                                         "Runnable pageOutfitCue;", "Consumer<BooleanSupplier> quietHomeOutfitReturn;"))
+                                         "Runnable pageOutfitCue;", "Consumer<BooleanSupplier> homeOutfitReturn;"))
         ctor = method(playback, "private ClassicHomePlayback(")
         input_init = ctor[ctor.index("shake ="):ctor.rindex("}")]
         self.assertIn("create(null, context, surface, timing, l3Activities,", playback)

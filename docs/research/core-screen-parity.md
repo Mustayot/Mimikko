@@ -904,6 +904,39 @@ the surviving dock hold, exact-once release in both directions and dock layouts,
 native app/folder taps, page replacement and cancellation. Installed gesture
 routing with a real Companion, device UI and paired official 2.7.6 are **NOT_RUN**.
 
+#### Open the selected P6 menu from a native Companion desktop cell
+
+[Verified, L3 static] The [Companion workspace entry](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/workspace/MimikkoWorkspace.java#L533-L544)
+binds a desktop, not the Services surface. [DragLayer's native controller
+order](../../reference/source/com/android/launcher3/dragndrop/DragLayer.java#L172-L203)
+offers its input after native resize and drag. The [L3 vertical controller](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/core/a.smali#L264-L459)
+excludes Services (−1001) rather than the Companion (1000). There is no
+occupied-cell exception in that controller. This is static evidence, not a
+device observation.
+
+[Provisional] A real installed app icon or closed folder on the settled
+Companion desktop can lend its native finger DOWN to the same selected
+Quick Menu as on ordinary Home. This is the occupied desktop cell, not
+the dock or the role figure. The exact item, cell and bound desktop must
+survive until release, including whether that desktop currently owns the
+Companion. Taps still launch or open the same item; slow drawer motion,
+drag, Notes, competing views and canceled input retain their existing
+priority. This does not add a role input route, admit an arbitrary view
+or widget as a launcher icon, or write a placement or preference.
+
+[Verified, host] The [existing P6 probe](../../tests/ci/test_home_menu_icon_touch.py)
+runs the applied pinned Launcher3 BubbleTextView, FolderIcon, DragLayer,
+Hotseat and Workspace binding methods. Exact main `82f53982` loses the
+Companion cell's upward hold to a recording drawer competitor; with no
+competing drawer, it never arms the downward P6 move. The candidate
+opens in both directions from exact native app and folder bindings,
+including current Home ID 0 and a separate ID 1000. The probe also
+checks a tap, slow drawer handoff, native drag priority, an occupied
+widget cell, changed page or role ownership, and canceled release.
+The companion observer, actual Android dispatch and paired official
+2.7.6 are not measured here. The existing Classic replay does not
+fling from a bound Companion desktop cell.
+
 ## Settings routes
 
 Priority 3: #14 with #12 for desktop effects. [verified] Distinguish package-scoped application preferences (M63), the panel’s `/launcher_settings/main` (M150), and Android system settings. Candidate workspace settings route to private Launcher3 settings with a setup preference. System settings > Backup and restore opens the local snapshot tools; the separate Desktop tools page offers style flags, Planner, Photo studio and application management. The [M150 launcher settings slice](launcher-settings-recovery.md) restores the original section order and supported routes, including [local icon packs](icon-pack-recovery.md) and [M162 drawer layout](drawer-recovery.md), but not every row or the historical skin.

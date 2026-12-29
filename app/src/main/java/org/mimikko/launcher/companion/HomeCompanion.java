@@ -871,6 +871,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         Owner origin = wardrobeOrigin;
         AlertDialog picker = wardrobeDialog;
         if (voice != null && (origin == null || !ownsWardrobeDialog(picker))) return false;
+        classic.playback.cancelHomeOutfitReturn();
         Object owner = new Object();
         wardrobeOwner = owner;
         wardrobeApplyOrigin = origin;
@@ -880,7 +881,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         // Before departure, feedback belongs to the exact chooser/profile, not to Home.
         BooleanSupplier reportsFailure = () -> {
             if (wardrobeOwner != owner) return false;
-            if (handedOff[0]) return voiceVisit == null || (candidate != null && canReportHomeVoiceFailure(base));
+            if (handedOff[0]) return voiceVisit == null || (candidate != null && ownsCommittedHome(base));
             return voiceVisit != null ? voiceVisit.canReport()
                     : waiting == null || (origin != null && origin == wardrobeOrigin
                     && workspace.getCurrentPage() == wardrobeOriginPage
@@ -890,7 +891,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         Runnable showFailure = () -> {
             // Release can reenter the UI; do not publish a retired voice's cue over a successor.
             if (voiceVisit == null || !handedOff[0]
-                    || (wardrobeOwner == null && canReportHomeVoiceFailure(base))) wardrobeFailed();
+                    || (wardrobeOwner == null && ownsCommittedHome(base))) wardrobeFailed();
         };
         java.util.function.Consumer<ClassicReadiness.Trial> install = trial -> {
             if (wardrobeOwner != owner) return;
@@ -962,6 +963,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         };
         Runnable abort = () -> {
             if (wardrobeOwner != owner) return;
+            if (handedOff[0] && candidate != null && candidate.outfitProfileSelection) {
+                failAttachment(candidate, candidate.trial.abortedForDeadline());
+                return;
+            }
             boolean report = reportsFailure.getAsBoolean();
             rolePreparationFailed(waiting);
             invalidate();
@@ -1121,7 +1126,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         ClassicReadiness.Snapshot accepted = ClassicReadiness.commit(owner.trial, live);
         if (accepted == null) {
             // A stale, rejected or failed durable write must not move the visible selection.
-            failAttachment(owner);
+            failAttachment(owner, owner.trial.failedToCommit());
             return;
         }
         ClassicAttachment previous = classic;
@@ -1141,7 +1146,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             if (classic == owner && canDispatchClassic(owner.view())) {
                 if (owner.outfitProfileSelection && profileReturn != null) {
                     owner.playback.outfitApplied(previous.snapshot, accepted, live,
-                            shown -> post(() -> returnToHomeProfile(owner, profileReturn, accepted, shown)));
+                            shown -> post(() -> returnToHomeProfile(owner, profileReturn, accepted, shown, null)));
                 } else {
                     owner.playback.outfitApplied(previous.snapshot, accepted, live);
                 }
@@ -1154,15 +1159,16 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         announceForAccessibility(getContext().getString(switched ? R.string.classic_role_changed
                 : changedVoice ? R.string.classic_voice_changed : R.string.classic_wardrobe_applied));
         if (profileReturn != null && !owner.outfitProfileSelection) {
-            post(() -> returnToHomeProfile(owner, profileReturn, accepted, live));
+            post(() -> returnToHomeProfile(owner, profileReturn, accepted, live, null));
         }
         invalidate();
     }
 
     private void returnToHomeProfile(ClassicAttachment owner, Owner origin, ClassicReadiness.Snapshot accepted,
-            BooleanSupplier live) {
+            BooleanSupplier live, ClassicReadiness.Trial rejected) {
         if (classic != owner || owner.snapshot != accepted || !owner.resumed || wardrobeOwner != null
-                || wardrobeDialog != null || !canDispatchClassic(owner.view()) || !live.getAsBoolean()) return;
+                || wardrobeDialog != null || !canDispatchClassic(owner.view()) || !live.getAsBoolean()
+                || (rejected != null && !rejected.isLatestSelection())) return;
         View source = origin.homeProfileReturnSource();
         int index = workspace.getPageIndexForScreenId(HomePages.SERVICE);
         CellLayout service = workspace.getScreenWithId(HomePages.SERVICE);
@@ -1171,25 +1177,29 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         while (parent instanceof View && parent != service) parent = parent.getParent();
         if (parent != service) return;
 
-        // The original only dismisses the child prompt. Our visible Home held-frame trip
-        // has already committed, so restore the same Services page before reopening M122.
+        // The original only dismisses the child prompt. Once Home has resolved
+        // its held-frame trip, restore the same Services page before reopening M122.
         workspace.setCurrentPage(index);
         if (workspace.getCurrentPage() == index && workspace.getNextPage() == index
                 && workspace.getScreenWithId(HomePages.SERVICE) == service
                 && ownsHomePresentation() && classic == owner && owner.snapshot == accepted
                 && accepted == ClassicReadiness.current() && wardrobeOwner == null && wardrobeDialog == null
-                && origin.homeProfileReturnSource() == source) {
-            if (owner.outfitProfileSelection) origin.homeQuietOutfitApplied();
+                && origin.homeProfileReturnSource() == source
+                && (rejected == null || rejected.isLatestSelection())) {
+            if (rejected != null) origin.homeOutfitApplyFailed();
+            else if (owner.outfitProfileSelection) origin.homeQuietOutfitApplied();
             else if (owner.voiceReplacement) origin.homeVoiceApplied();
             else origin.colorApplied(null);
         }
     }
 
-    private boolean canReportHomeVoiceFailure(ClassicReadiness.Snapshot base) {
+    private boolean ownsCommittedHome(ClassicReadiness.Snapshot base) {
         return base != null && hasClassicWardrobe() && classic.snapshot == base && canPresentCharacter();
     }
 
-    private void failAttachment(ClassicAttachment owner) {
+    private void failAttachment(ClassicAttachment owner) { failAttachment(owner, true); }
+
+    private void failAttachment(ClassicAttachment owner, boolean genuineOutfitFailure) {
         if (disposed || !owns(owner)) return;
         if (owner == startup) {
             cancelStartup();
@@ -1200,12 +1210,28 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             refreshWardrobeStatus();
             invalidate();
         } else if (owner == candidate) {
-            ClassicReadiness.Snapshot base = owner.trial == null ? null : owner.trial.base;
-            boolean reportVoice = owner.voiceReplacement && canReportHomeVoiceFailure(base);
+            ClassicReadiness.Trial trial = owner.trial;
+            ClassicReadiness.Snapshot base = trial == null ? null : trial.base;
+            boolean reportVoice = owner.voiceReplacement && ownsCommittedHome(base);
+            Owner failedOutfit = owner.outfitProfileSelection && genuineOutfitFailure
+                    && trial != null && trial.canRecoverFailure() && ownsCommittedHome(base)
+                    ? wardrobeProfileReturn : null;
+            ClassicAttachment previous = classic;
             cancelWardrobe();
             invalidate();
-            if (!owner.voiceReplacement || (reportVoice && wardrobeOwner == null
-                    && canReportHomeVoiceFailure(base))) wardrobeFailed();
+            if (owner.outfitProfileSelection) {
+                // The failed renderer cannot certify return. Rebind it to the
+                // exact previously committed owner and its next unmasked frame.
+                if (failedOutfit != null && classic == previous && wardrobeOwner == null
+                        && trial.isLatestSelection() && ownsCommittedHome(base)) {
+                    previous.playback.awaitHomeOutfitFrame(shown ->
+                            post(() -> returnToHomeProfile(previous, failedOutfit, base, shown, trial)));
+                    wardrobeFailed();
+                }
+            } else if (!owner.voiceReplacement || (reportVoice && wardrobeOwner == null
+                    && ownsCommittedHome(base))) {
+                wardrobeFailed();
+            }
         } else {
             cancelWardrobe();
             if (owner.snapshot == ClassicReadiness.current()) {
@@ -1515,6 +1541,9 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             candidate.pause(true);
         }
         if (classic != null) {
+            // A rejected trial can enqueue recovery while the old model is
+            // still paused. A cover must revoke that visit before its resume.
+            classic.playback.cancelHomeOutfitReturn();
             active = false;
             classic.pause(true);
         } else {

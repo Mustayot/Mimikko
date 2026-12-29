@@ -18,6 +18,7 @@ public final class HomeMenuTouch implements TouchController {
     private final Consumer<Decision> show;
     private CellLayout page;
     private boolean deferDrawer;
+    private boolean sourceCompanionCell;
     private View sourceIcon;
     private ItemInfo sourceItem;
     private Folder sourceFolder;
@@ -103,6 +104,9 @@ public final class HomeMenuTouch implements TouchController {
         sourceContainer = container;
         sourceScreen = screen;
         sourcePageScreen = pageScreen;
+        // A real shortcut keeps its own cell even when a role is attached beneath the grid.
+        sourceCompanionCell = container == Favorites.CONTAINER_DESKTOP
+                && home.ownsCompanionDesktopCell(owner);
         sourceCellX = x;
         sourceCellY = y;
         source.addOnAttachStateChangeListener(iconAttachment);
@@ -129,8 +133,7 @@ public final class HomeMenuTouch implements TouchController {
                 || x < 0 || y < 0 || x >= layout.getCountX() || y >= layout.getCountY()
                 || layout.getChildAt(x, y) != source) return false;
         if (container == Favorites.CONTAINER_DESKTOP) {
-            return !home.ownsCompanionDesktopCell(owner) && layout == owner
-                    && pageScreen == screen && item.cellX == x && item.cellY == y;
+            return layout == owner && pageScreen == screen && item.cellX == x && item.cellY == y;
         }
         if (container != Favorites.CONTAINER_HOTSEAT) return false;
         Hotseat dock = liveHotseat();
@@ -153,9 +156,12 @@ public final class HomeMenuTouch implements TouchController {
     }
 
     private boolean ownsStream() {
-        return page != null && page == currentPage()
-                && (sourceIcon == null || ownsIcon(page, sourcePageScreen, sourceIcon, sourceItem, sourceFolder, sourceLayout,
-                        sourceContainer, sourceScreen, sourceCellX, sourceCellY));
+        if (page == null || page != currentPage()) return false;
+        if (sourceIcon == null) return true;
+        if (sourceContainer == Favorites.CONTAINER_DESKTOP
+                && sourceCompanionCell != home.ownsCompanionDesktopCell(page)) return false;
+        return ownsIcon(page, sourcePageScreen, sourceIcon, sourceItem, sourceFolder, sourceLayout,
+                sourceContainer, sourceScreen, sourceCellX, sourceCellY);
     }
 
     private CellLayout currentPage() {

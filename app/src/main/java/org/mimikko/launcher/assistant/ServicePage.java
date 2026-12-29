@@ -1,9 +1,12 @@
 package org.mimikko.launcher.assistant;
 
+import android.app.ActivityOptions;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Rect;
+import android.os.Build;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.support.v7.widget.GridLayoutManager;
 import android.support.v7.widget.RecyclerView;
@@ -267,34 +270,36 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
                     Toast.makeText(launcher, R.string.service_daily_unavailable,
                             Toast.LENGTH_SHORT).show();
                 }
-            } else if (schedule) PlannerActivity.openRoster(launcher);
-            else if (card == Card.WALLPAPER) {
-                try {
-                    launcher.startActivity(new Intent(launcher, ServiceWallpaperActivity.class)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
-                } catch (ActivityNotFoundException | SecurityException missing) {
-                    unavailable(title);
-                }
-            }
-            else if (card == Card.NEWS) {
-                // L3 P9.2-0: clear only the News task, never Home or another service.
-                try {
-                    launcher.startActivity(new Intent(launcher, LocalNewsActivity.class)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
-                } catch (ActivityNotFoundException | SecurityException missing) {
-                    unavailable(title);
-                }
-            }
-            else if (card == Card.BANGUMI) {
-                // L3 P9.2-2: fresh Bangumi task; never clear the Home or settings task.
-                try {
-                    launcher.startActivity(new Intent(launcher, BangumiCenterActivity.class)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
-                } catch (ActivityNotFoundException | SecurityException missing) {
-                    unavailable(title);
-                }
+            } else if (schedule) {
+                PlannerActivity.openRoster(launcher, quickOpenOptions(false));
+            } else if (card == Card.WALLPAPER) {
+                openQuickTask(ServiceWallpaperActivity.class, title);
+            } else if (card == Card.NEWS) {
+                openQuickTask(LocalNewsActivity.class, title);
+            } else if (card == Card.BANGUMI) {
+                openQuickTask(BangumiCenterActivity.class, title);
             } else unavailable(title);
         });
+    }
+
+    private void openQuickTask(Class<?> target, CharSequence title) {
+        try {
+            // Clear only the existing private destination task, never Home.
+            Intent request = new Intent(launcher, target)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            Bundle options = quickOpenOptions(true);
+            if (options == null) launcher.startActivity(request);
+            else launcher.startActivity(request, options);
+        } catch (ActivityNotFoundException | SecurityException missing) {
+            unavailable(title);
+        }
+    }
+
+    private Bundle quickOpenOptions(boolean independentTask) {
+        // Preserve separate task affinity on Android versions that own cross-task motion.
+        if (independentTask && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) return null;
+        return ActivityOptions.makeCustomAnimation(launcher, R.anim.service_quick_open_enter,
+                R.anim.service_quick_open_exit).toBundle();
     }
 
     @Override public void onViewRecycled(Holder holder) {

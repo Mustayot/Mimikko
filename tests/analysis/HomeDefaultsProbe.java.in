@@ -1,0 +1,213 @@
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+
+final class HomeDefaultsProbe {
+    static class Context {
+        static final String OWNER_PACKAGE = "example.launcher";
+        final List<LauncherActivityInfo> catalog = new ArrayList<>();
+        final PackageManager packages = new PackageManager();
+        final UserManager users = new UserManager();
+        final LauncherApps apps = new LauncherApps(catalog);
+
+        <T> T getSystemService(Class<T> type) {
+            return type.cast(type == UserManager.class ? users : apps);
+        }
+        String getPackageName() { return OWNER_PACKAGE; }
+        PackageManager getPackageManager() { return packages; }
+
+        String add(String pkg, String name, boolean system) {
+            ComponentName component = new ComponentName(pkg, name);
+            catalog.add(new LauncherActivityInfo(component, application(system)));
+            packages.launch.put(pkg, new Intent(Intent.ACTION_MAIN).setComponent(component));
+            return component.flattenToString();
+        }
+    }
+
+    record UserHandle(int id) {}
+    static class Process {
+        static UserHandle myUserHandle() { return new UserHandle(1); }
+    }
+    static class UserManager {
+        boolean unlocked = true;
+        UserHandle getUserForSerialNumber(long serial) { return new UserHandle((int) serial); }
+        boolean isUserUnlocked(UserHandle user) { return unlocked; }
+        boolean isQuietModeEnabled(UserHandle user) { return false; }
+    }
+    record LauncherApps(List<LauncherActivityInfo> list) {
+        List<LauncherActivityInfo> getActivityList(String pkg, UserHandle user) { return list; }
+        boolean isActivityEnabled(ComponentName component, UserHandle user) { return true; }
+    }
+
+    record ComponentName(String packageName, String name) {
+        String getPackageName() { return packageName; }
+        String flattenToString() { return packageName + "/" + name; }
+        static ComponentName unflattenFromString(String flat) {
+            String[] parts = flat.split("/", 2);
+            return new ComponentName(parts[0], parts[1]);
+        }
+    }
+    static class ApplicationInfo {
+        static final int FLAG_SYSTEM = 1;
+        int flags;
+    }
+    static ApplicationInfo application(boolean system) {
+        ApplicationInfo app = new ApplicationInfo();
+        app.flags = system ? ApplicationInfo.FLAG_SYSTEM : 0;
+        return app;
+    }
+    record LauncherActivityInfo(ComponentName component, ApplicationInfo app) {
+        UserHandle getUser() { return Process.myUserHandle(); }
+        ComponentName getComponentName() { return component; }
+        ApplicationInfo getApplicationInfo() { return app; }
+    }
+    static class ActivityInfo {
+        String packageName, name;
+        ApplicationInfo applicationInfo;
+    }
+    static class ResolveInfo {
+        ActivityInfo activityInfo = new ActivityInfo();
+        ResolveInfo(String pkg, String name, boolean system) {
+            activityInfo.packageName = pkg;
+            activityInfo.name = name;
+            activityInfo.applicationInfo = application(system);
+        }
+    }
+
+    record Uri(String text) {
+        static Uri parse(String text) { return new Uri(text); }
+    }
+    static class Intent {
+        static final String ACTION_MAIN = "main", ACTION_VIEW = "view", ACTION_DIAL = "dial",
+                ACTION_CALL_BUTTON = "call", ACTION_CAMERA_BUTTON = "camera-button";
+        static final String CATEGORY_APP_MESSAGING = "messaging", CATEGORY_APP_BROWSER = "browser",
+                CATEGORY_APP_EMAIL = "email", CATEGORY_APP_MUSIC = "music", CATEGORY_APP_GALLERY = "gallery";
+        final String action;
+        Uri uri;
+        String category, type;
+        ComponentName component;
+        Intent(String action) { this.action = action; }
+        Intent(String action, Uri uri) { this(action); this.uri = uri; }
+        Intent addCategory(String value) { category = value; return this; }
+        Intent setType(String value) { type = value; return this; }
+        Intent setComponent(ComponentName value) { component = value; return this; }
+        ComponentName getComponent() { return component; }
+        Object key() { return uri != null ? uri.text : category != null ? category : type != null ? type : action; }
+    }
+    static class MediaStore { static final String INTENT_ACTION_STILL_IMAGE_CAMERA = "camera"; }
+
+    record Handler(ResolveInfo activity, boolean canBeDefault) {}
+    static class PackageManager {
+        static final int MATCH_DEFAULT_ONLY = 0x10000;
+        final Map<String, Intent> launch = new HashMap<>();
+        final Map<Object, List<Handler>> handlers = new HashMap<>();
+        final List<Object> queries = new ArrayList<>();
+        final Set<Integer> resolveFlags = new HashSet<>(), queryFlags = new HashSet<>();
+
+        void add(Object key, String pkg, String name, boolean system, boolean canBeDefault) {
+            handlers.computeIfAbsent(key, ignored -> new ArrayList<>())
+                    .add(new Handler(new ResolveInfo(pkg, name, system), canBeDefault));
+        }
+
+        String[] currentToCanonicalPackageNames(String[] packages) { return packages; }
+        Intent getLaunchIntentForPackage(String pkg) { return launch.get(pkg); }
+
+        List<ResolveInfo> matching(Intent intent, int flags) {
+            return handlers.getOrDefault(intent.key(), List.of()).stream()
+                    .filter(h -> h.canBeDefault || (flags & MATCH_DEFAULT_ONLY) == 0)
+                    .map(Handler::activity).toList();
+        }
+
+        List<ResolveInfo> queryIntentActivities(Intent intent, int flags) {
+            queryFlags.add(flags);
+            queries.add(intent.key());
+            return matching(intent, flags);
+        }
+        ResolveInfo resolveActivity(Intent intent, int flags) {
+            resolveFlags.add(flags);
+            List<ResolveInfo> list = matching(intent, flags);
+            if (list.isEmpty()) return null;
+            return list.size() == 1 ? list.get(0) : new ResolveInfo("android", "Chooser", true);
+        }
+    }
+    record InvariantDeviceProfile(int numHotseatIcons, int drawerRank) {
+        int getAllAppsButtonRank() { return drawerRank; }
+    }
+
+    static void check(boolean ok, String failure) {
+        if (!ok) throw new AssertionError(failure);
+    }
+
+    static void phoneDock() {
+        Context home = new Context();
+        String camera = home.add("example.camera", "CameraMain", true);
+        String other = home.add("example.internal", "VisibleInternal", true);
+        home.packages.add("camera", "example.camera", "TakePicture", true, true);
+        home.packages.add("camera", "example.internal", "PreviewOnly", true, false);
+        StarterLayout layout = HomeDefaults.load(home, 1, new InvariantDeviceProfile(5, 2));
+        check(camera.equals(layout.dock.get(4)), "non-DEFAULT handler prevented Camera pin: " + layout.dock);
+        check(!layout.dock.containsKey(2) && layout.system.members.contains(other),
+                "reserved drawer rank or residual system apps changed");
+        check(!home.packages.queries.contains("camera-button"),
+                "a successful probe did not stop its fallback chain");
+        check(home.packages.queryFlags.equals(Set.of(PackageManager.MATCH_DEFAULT_ONLY))
+                && home.packages.resolveFlags.equals(Set.of(PackageManager.MATCH_DEFAULT_ONLY)),
+                "PackageManager calls must use the same DEFAULT-only scope");
+    }
+
+    static void dialFallback() {
+        Context home = new Context();
+        String dialer = home.add("example.dial", "VisibleDialer", true);
+        home.packages.add("tel:123", "example.dial", "DialNumber", true, true);
+        StarterLayout layout = HomeDefaults.load(home, 1, new InvariantDeviceProfile(5, 2));
+        check(dialer.equals(layout.dock.get(0)), "number-specific Dial fallback not honored: " + layout.dock);
+        check(!home.packages.queries.contains("call"), "Dial fallback did not stop on success");
+    }
+
+    static void browserFallback() {
+        Context home = new Context();
+        String browser = home.add("example.browser", "BrowserMain", false);
+        home.packages.add("browser", "example.no.launcher", "DefaultBrowserRole", true, true);
+        home.packages.add("http://www.example.com/", "example.browser", "ViewUrl", false, true);
+        StarterLayout layout = HomeDefaults.load(home, 1, new InvariantDeviceProfile(7, 3));
+        check(browser.equals(layout.dock.get(2)), "original browser URL fallback lost: " + layout.dock);
+        check(!layout.dock.containsKey(3), "tablet drawer rank was populated");
+        List<Object> queries = home.packages.queries;
+        check(queries.indexOf("browser") >= 0 && queries.indexOf("browser") < queries.indexOf("http://www.example.com/"),
+                "browser probe order changed");
+    }
+
+    static void ambiguousAndUnavailable() {
+        Context home = new Context();
+        home.add("example.first", "Main", true);
+        home.add("example.second", "Main", true);
+        home.packages.add("dial", "example.first", "Dial", true, true);
+        home.packages.add("dial", "example.second", "Dial", true, true);
+        home.packages.add("camera", "example.first", "PrivateAction", true, false);
+        check(HomeDefaults.load(home, 1, new InvariantDeviceProfile(5, 2)).dock.isEmpty(),
+                "two genuine system defaults or a non-DEFAULT handler filled the dock");
+        home.users.unlocked = false;
+        home.packages.queries.clear();
+        check(HomeDefaults.load(home, 1, new InvariantDeviceProfile(5, 2)).dock.isEmpty()
+                && home.packages.queries.isEmpty(), "locked profile reached PackageManager");
+    }
+
+    public static void main(String[] args) {
+        switch (args[0]) {
+            case "phone" -> phoneDock();
+            case "dial" -> dialFallback();
+            case "browser" -> browserFallback();
+            case "controls" -> ambiguousAndUnavailable();
+            default -> throw new IllegalArgumentException(args[0]);
+        }
+    }
+
+    static $HOME_DEFAULTS
+    static $STARTER_LAYOUT
+    static $CLASSIC_PRESETS
+}

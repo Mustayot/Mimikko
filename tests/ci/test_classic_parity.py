@@ -115,6 +115,9 @@ class Synthetic:
     def act(self, package, step):
         self.actions.append(step)
 
+    def cold_hierarchy(self, deadline):
+        return synthetic_cold_hierarchy(self.track, ready=True)
+
     def snapshot(self, directory, index):
         from PIL import Image
 
@@ -128,6 +131,13 @@ class Synthetic:
                f'text="fixture" enabled="{enabled}" bounds="[0,0][1,1]"/></hierarchy>')
         (directory / f"{index}.xml").write_text(xml, encoding="utf-8")
 
+
+
+def synthetic_cold_hierarchy(track, ready, *, owner=None):
+    package = owner if owner is not None else parity.PACKAGES[track]
+    text = "readiness probe only" if ready else ""
+    return (f'<hierarchy rotation="0"><node package="{package}" class="View" '
+            f'text="{text}" bounds="[0,0][4,4]"/></hierarchy>').encode("utf-8")
 
 
 # Synthetic markers, not Android observations or copied UI dumps.
@@ -262,6 +272,152 @@ class StageEvidence(unittest.TestCase):
                                      for i in range(4)])
             self.assertNotIn("PRIVATE_SYNTHETIC", result)
             self.assertIn("0 new", result)
+
+class ColdReadiness(unittest.TestCase):
+    class Device(Synthetic):
+        def __init__(self, probes, *, changed=False):
+            super().__init__(False)
+            self.cold_changed = changed
+            self.probes = iter(probes)
+            self.events = []
+            self.deadlines = []
+            self.ready = False
+            self.clock = 0.0
+
+        def sleep(self, seconds):
+            self.clock += seconds
+
+        def cold_hierarchy(self, deadline):
+            self.deadlines.append(deadline)
+            self.events.append("preflight")
+            self.clock += 1
+            ready, owner = next(self.probes)
+            if isinstance(ready, Exception):
+                raise ready
+            if ready == "invalid":
+                return b"<hierarchy"
+            if ready == "incomplete":
+                return synthetic_cold_hierarchy(self.track, False).replace(b' class="View"', b'')
+            self.ready = bool(ready) and owner is None
+            return synthetic_cold_hierarchy(self.track, ready, owner=owner)
+
+        def snapshot(self, directory, index):
+            self.events.append(f"capture {index}")
+            if index == 1 and not self.ready:
+                raise AssertionError("checkpoint captured before cold readiness")
+            super().snapshot(directory, index)
+            if index == 1 and self.cold_changed:
+                from PIL import Image
+
+                image = Image.new("RGB", parity.SIZE)
+                image.putpixel((1, 2), (0, 0, 1))
+                image.save(directory / f"{index}.png")
+                xml = directory / f"{index}.xml"
+                xml.write_bytes(xml.read_bytes().replace(b'enabled="true"', b'enabled="false"'))
+
+    def capture(self, device, track, out, plan, apk=None):
+        with patch.object(parity.time, "monotonic", side_effect=lambda: device.clock), \
+                patch.object(parity.time, "sleep", side_effect=device.sleep), redirect_stdout(StringIO()):
+            return parity.capture(device, track, apk, out, plan)
+
+    @patch.object(parity, "SIZE", (4, 4))
+    def test_delayed_ready_captures_once_and_keeps_real_cold_differences(self):
+        plan = dict(steps=[["icon"], ["cold"]], reference=None)
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            apk = root / "fixture.apk"
+            apk.write_bytes(b"synthetic")
+            for track, directory, changed in (("l1", "official", False), ("candidate", "base", False),
+                                                ("candidate", "candidate", True)):
+                with self.subTest(directory=directory):
+                    device = self.Device([(False, None), (True, None)], changed=changed)
+                    out = root / directory
+                    self.assertEqual(self.capture(device, track, out, plan, apk if track == "candidate" else None), 0)
+                    self.assertEqual(device.events, ["capture 0", "preflight", "preflight", "capture 1"])
+                    self.assertEqual(device.actions, plan["steps"])
+                    self.assertEqual(device.deadlines, [11.0, 11.0])
+                    self.assertEqual({p.name for p in out.iterdir()},
+                                     {"0.png", "0.xml", "1.png", "1.xml", "record.json"})
+                    self.assertNotIn(b"readiness probe only", (out / "1.xml").read_bytes())
+            official = json.loads((root / "official/record.json").read_bytes())
+            candidate = json.loads((root / "candidate/record.json").read_bytes())
+            self.assertEqual(parity.compare_records(official, candidate, plan["steps"]),
+                             [(1, "pixels"), (1, "ui")])
+            with redirect_stdout(StringIO()) as log:
+                self.assertEqual(parity.gate(root, plan), 1)
+            self.assertIn("REGRESSION step 1 ui", log.getvalue())
+            self.assertIn("REGRESSION step 1 pixels", log.getvalue())
+
+    @patch.object(parity, "SIZE", (4, 4))
+    @patch.object(parity, "COLD_READY_MS", 2500)
+    def test_never_ready_cannot_publish_a_checkpoint(self):
+        plan = dict(steps=[["icon"], ["cold"]], reference=None)
+        for track in ("l1", "candidate"):
+            with self.subTest(track=track), TemporaryDirectory() as temp:
+                root = Path(temp)
+                apk = root / "fixture.apk"
+                apk.write_bytes(b"synthetic")
+                device = self.Device([(False, None)] * 5 + [(True, None)])
+                out = root / "track"
+                with self.assertRaisesRegex(ValueError, "^Cold readiness timed out$"):
+                    self.capture(device, track, out, plan, apk if track == "candidate" else None)
+                self.assertEqual(device.events, ["capture 0", "preflight", "preflight"])
+                self.assertEqual(device.actions, plan["steps"])
+                self.assertFalse((out / "1.xml").exists())
+                self.assertFalse((out / "record.json").exists())
+
+    @patch.object(parity, "SIZE", (4, 4))
+    @patch.object(parity, "COLD_READY_MS", 1000)
+    def test_controls_arriving_at_the_deadline_do_not_enter_the_record(self):
+        with TemporaryDirectory() as temp:
+            device = self.Device([(True, None)])
+            out = Path(temp) / "track"
+            plan = dict(steps=[["icon"], ["cold"]], reference=None)
+            with self.assertRaisesRegex(ValueError, "^Cold readiness timed out$"):
+                self.capture(device, "l1", out, plan)
+            self.assertEqual(device.events, ["capture 0", "preflight"])
+            self.assertFalse((out / "1.xml").exists())
+            self.assertFalse((out / "record.json").exists())
+
+    @patch.object(parity, "SIZE", (4, 4))
+    def test_wrong_owner_incomplete_xml_and_transport_are_not_polled(self):
+        plan = dict(steps=[["icon"], ["cold"]], reference=None)
+        samples = ((True, "android", ValueError, "Unexpected cold readiness foreground"),
+                   (True, "private.fixture", ValueError, "Unexpected cold readiness foreground"),
+                   ("incomplete", None, ValueError, "Incomplete cold readiness UI node"),
+                   ("invalid", None, ET.ParseError, "unclosed"),
+                   (subprocess.TimeoutExpired("private command", 1), None, ValueError,
+                    "Cold readiness observation timed out"),
+                   (OSError("fixture transport"), None, OSError, "fixture transport"))
+        for ready, owner, error, message in samples:
+            with self.subTest(error=message), TemporaryDirectory() as temp:
+                device = self.Device([(ready, owner), (True, None)])
+                out = Path(temp) / "track"
+                with self.assertRaisesRegex(error, message):
+                    self.capture(device, "l1", out, plan)
+                self.assertEqual(device.events, ["capture 0", "preflight"])
+                self.assertFalse((out / "1.xml").exists())
+                self.assertFalse((out / "record.json").exists())
+
+    def test_readiness_policy_is_part_of_the_plan_fingerprint(self):
+        steps = [["icon"], ["cold"]]
+        digest = parity.plan_hash(steps)
+        with patch.object(parity, "COLD_READY_MS", parity.COLD_READY_MS + 1):
+            self.assertNotEqual(digest, parity.plan_hash(steps))
+
+    def test_readiness_transport_shares_deadline_and_cleans_private_dump(self):
+        device = parity.Emulator("emulator-5554")
+        with patch.object(parity.time, "monotonic", side_effect=[2.0, 4.0]), \
+                patch.object(device, "run", side_effect=[b"", b"probe only", b""]) as run:
+            self.assertEqual(device.cold_hierarchy(8.0), b"probe only")
+        dump, cat, clean = run.call_args_list
+        self.assertEqual(dump.args[:3], ("shell", "uiautomator", "dump"))
+        remote = dump.args[-1]
+        self.assertTrue(remote.startswith("/data/local/tmp/mimikko-ready-"))
+        self.assertEqual(cat.args, ("exec-out", "cat", remote))
+        self.assertEqual(clean.args, ("shell", "rm", "-f", remote))
+        self.assertEqual([call.kwargs["timeout"] for call in (dump, cat, clean)], [6.0, 4.0, 2])
+
 
 class Replay(unittest.TestCase):
     @patch.object(parity, "SIZE", (4, 4))

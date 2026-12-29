@@ -35,6 +35,9 @@ FIELDS = ("class", "text", "content-desc", "bounds", "enabled", "clickable",
           "long-clickable", "checkable", "checked", "selected", "focused",
           "focusable", "scrollable", "password")
 SETTLE_MS = 1500
+COLD_READY_MS = 8000
+COLD_POLL_MS = 250
+COLD_CLEANUP_TIMEOUT = 2
 
 
 def require(condition, message):
@@ -85,7 +88,8 @@ def validate_record(record, track, steps):
 
 
 def plan_hash(steps):
-    return digest(encode([1, steps, SIZE, SETTLE_MS, FIELDS]))
+    return digest(encode([1, steps, SIZE, SETTLE_MS, FIELDS,
+                          ["cold-readiness", COLD_READY_MS, COLD_POLL_MS]]))
 
 
 def unchanged(old, new):
@@ -111,6 +115,11 @@ def projection(xml, track, op):
     return project_hierarchy(ET.fromstring(xml), track, op)
 
 
+def has_observable_controls(root):
+    return any(node.get("text") or node.get("content-desc") or node.get("clickable") == "true"
+               for node in root.iter("node"))
+
+
 def project_hierarchy(root, track, op):
     require(root.tag == "hierarchy" and root.get("rotation") == "0" and len(root) == 1,
             "Missing or rotated UI")
@@ -121,8 +130,7 @@ def project_hierarchy(root, track, op):
             "Unexpected foreground")
     if foreground in system:
         print("System dialog visible. Underlying application state BLOCKED.")
-    if not any(node.get("text") or node.get("content-desc") or node.get("clickable") == "true"
-               for node in root.iter("node")):
+    if not has_observable_controls(root):
         if foreground == package and op == "cold":
             raise EmptyColdWindow("No observable controls")
         raise ValueError("No observable controls")
@@ -207,13 +215,13 @@ class Emulator:
         require(re.fullmatch(r"emulator-[0-9]+", serial), "Use a disposable Android emulator")
         self.serial = serial
 
-    def run(self, *args):
+    def run(self, *args, timeout=60):
         proc = subprocess.run(["adb", "-s", self.serial, *args], capture_output=True,
-                              stdin=subprocess.DEVNULL, timeout=60, check=True)
+                              stdin=subprocess.DEVNULL, timeout=timeout, check=True)
         return proc.stdout
 
-    def shell(self, *args):
-        return self.run("shell", *args).decode().strip()
+    def shell(self, *args, timeout=60):
+        return self.run("shell", *args, timeout=timeout).decode().strip()
 
     def profile(self):
         require(self.shell("getprop", "ro.kernel.qemu") == "1", "Not an emulator")
@@ -264,6 +272,16 @@ class Emulator:
         else:
             self.shell("input", op, *map(str, args))
 
+    def cold_hierarchy(self, deadline):
+        # Readiness has its own XML. Never write a checkpoint, take a screenshot, or reuse a dump.
+        remote = f"/data/local/tmp/mimikko-ready-{time.time_ns()}.xml"
+        try:
+            self.shell("uiautomator", "dump", remote, timeout=cold_time_left(deadline))
+            return self.run("exec-out", "cat", remote, timeout=cold_time_left(deadline))
+        finally:
+            # Allow only a short cleanup after the readiness deadline, not another probe.
+            self.shell("rm", "-f", remote, timeout=COLD_CLEANUP_TIMEOUT)
+
     def snapshot(self, out, index):
         # Never reuse a previous XML dump if the accessibility service timed out.
         remote = f"/data/local/tmp/mimikko-{time.time_ns()}.xml"
@@ -275,6 +293,33 @@ class Emulator:
             self.shell("rm", "-f", remote)
         (out / f"{index}.xml").write_bytes(xml)
         (out / f"{index}.png").write_bytes(png)
+
+
+def cold_time_left(deadline):
+    remaining = deadline - time.monotonic()
+    require(remaining > 0, "Cold readiness timed out")
+    return remaining
+
+
+def wait_for_cold_ready(device, track):
+    # Same condition and deadline on official, base and candidate; no stage or pixel match is sought.
+    deadline = time.monotonic() + COLD_READY_MS / 1000
+    while True:
+        cold_time_left(deadline)
+        try:
+            root = ET.fromstring(device.cold_hierarchy(deadline))
+        except subprocess.TimeoutExpired:
+            raise ValueError("Cold readiness observation timed out") from None
+        cold_time_left(deadline)
+        require(root.tag == "hierarchy" and root.get("rotation") == "0" and len(root) == 1,
+                "Missing or rotated cold readiness hierarchy")
+        window = root[0]
+        require(window.get("package") == PACKAGES[track], "Unexpected cold readiness foreground")
+        require(all(node.tag == "node" and node.get("package") and node.get("class")
+                    and node.get("bounds") for node in window.iter()), "Incomplete cold readiness UI node")
+        if has_observable_controls(root):
+            return
+        time.sleep(min(COLD_POLL_MS / 1000, cold_time_left(deadline)))
 
 
 def diagnose_empty_cold_window(device, out, index):
@@ -313,6 +358,8 @@ def capture(device, track, apk, out, plan):
         print(f"Replaying {track} step {index} ({step[0]})", flush=True)
         device.act(PACKAGES[track], step)
         time.sleep(SETTLE_MS / 1000)
+        if step[0] == "cold":
+            wait_for_cold_ready(device, track)
         device.snapshot(out, index)
         try:
             frame, _ = inspect_frame(out, index, track, step[0])

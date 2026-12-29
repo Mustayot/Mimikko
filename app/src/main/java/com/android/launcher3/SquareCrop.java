@@ -6,7 +6,7 @@ final class SquareCrop {
     final double x, y, span;
     // Axes relative to the frame's longer edge; span is that edge in source pixels.
     final double frameX, frameY;
-    private final double angle, cos, sin;
+    private final double angle, cos, sin, zoomFloor;
 
     private enum Bounds { RAW, ADJUST, SETTLE }
 
@@ -29,6 +29,9 @@ final class SquareCrop {
         this.height = height;
         this.frameX = frameX;
         this.frameY = frameY;
+        // Durban caps at ten times the smallest frame/image axis ratio.
+        // In source-span units this is the longer image edge over ten shorter frame edges.
+        zoomFloor = Math.max(width, height) / (10 * Math.min(frameX, frameY));
         this.angle = angle % 360;
         cos = Math.cos(Math.toRadians(this.angle));
         sin = Math.sin(Math.toRadians(this.angle));
@@ -38,7 +41,7 @@ final class SquareCrop {
         double cover = Math.min(width / extentX, height / extentY);
         // The adjustment floor limits zoom controls, not release/export of a valid gesture.
         double wantedSpan = bounds == Bounds.ADJUST
-                ? Math.max(Math.max(width, height) / 10.0, requested) : requested;
+                ? Math.max(zoomFloor, requested) : requested;
         span = bounds == Bounds.RAW ? wantedSpan : Math.min(cover, wantedSpan);
         double mx = span * extentX / 2, my = span * extentY / 2;
         double wantedX = focusX - span * (cos * anchorX + sin * anchorY);
@@ -68,7 +71,7 @@ final class SquareCrop {
         double longest = Math.max(width, height);
         // A portrait panorama may start tighter than the scale floor. A pan
         // must never change scale merely because its source was already tighter.
-        double nextSpan = clamp(span / zoom, Math.min(span, longest / 10.0), longest);
+        double nextSpan = clamp(span / zoom, Math.min(span, zoomFloor), longest);
         SquareCrop pose = new SquareCrop(width, height, frameX, frameY, focusX, focusY,
                 nextSpan, angle + turn, toX, toY, Bounds.RAW);
         return new SquareCrop(width, height, frameX, frameY,
@@ -108,7 +111,7 @@ final class SquareCrop {
     /** One square-crop zoom step at the tapped source pixel, before bounds settlement. */
     SquareCrop zoomTap(double u, double v, float time) {
         if (time <= 0 || !Float.isFinite(time)) return this;
-        double targetFactor = Math.min(Math.pow(10, .2), span / (Math.max(width, height) / 10.0));
+        double targetFactor = Math.min(Math.pow(10, .2), span / zoomFloor);
         if (targetFactor <= 1) return this; // A rotated panorama can already be tighter than the floor.
         double scale = time < 1 ? scaleProgress(time) : 1;
         return change(u, v, u, v, 1 + (targetFactor - 1) * scale, 0, false);

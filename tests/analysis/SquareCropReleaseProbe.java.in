@@ -53,9 +53,17 @@ public final class SquareCropReleaseProbe {
         int widthPixels = 300, heightPixels = 500;
     }
     static class Activity {
+        final boolean landscape;
+        Activity() { this(false); }
+        Activity(boolean landscape) { this.landscape = landscape; }
         Activity getWindowManager() { return this; }
         Activity getDefaultDisplay() { return this; }
-        void getRealMetrics(DisplayMetrics metrics) {}
+        void getRealMetrics(DisplayMetrics metrics) {
+            if (landscape) {
+                metrics.widthPixels = 500;
+                metrics.heightPixels = 300;
+            }
+        }
     }
     record Bitmap(int width, int height) {
         int getWidth() { return width; }
@@ -382,6 +390,80 @@ public final class SquareCropReleaseProbe {
         check(result[0] == null, "reduced-motion zoom bypassed crop confirmation");
     }
 
+    static void tapCenter(SquareCropReleaseProbe view) {
+        float x = view.getWidth() / 2f, y = view.getHeight() / 2f;
+        view.doubleDown(x, y);
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, x, y));
+        if (view.correction != null) view.correction.finish();
+    }
+
+    static void themeTapLimit(boolean landscape) {
+        SquareCrop[] result = {null};
+        AlertDialog stage = openScreen(new Activity(landscape), new Bitmap(1000, 900),
+                crop -> result[0] = crop, ignored -> { });
+        SquareCropReleaseProbe view = stage.view();
+        double start = view.crop.span;
+        check(view.crop.frameX == (landscape ? 1 : .6)
+                && view.crop.frameY == (landscape ? .6 : 1), "wrong real display frame");
+        tapCenter(view);
+        check(Math.abs(view.crop.span - start / Math.pow(10, .2)) < .001,
+                "the first tap must still zoom by one of the donor's five scale steps");
+        for (int i = 0; i < 7; i++) tapCenter(view);
+        double limit = 1000.0 / 6; // Short edge 0.6 × 10; the source long edge is 1000.
+        check(Math.abs(view.crop.span - limit) < .001,
+                "M202 tap maximum must use the shorter frame axis: " + view.crop.span);
+        check(result[0] == null, "the zoom controls published before Done");
+        stage.done();
+        check(Math.abs(result[0].span - limit) < .001
+                && result[0].outputWidth(640) == (landscape ? 167 : 100)
+                && result[0].outputHeight(640) == (landscape ? 100 : 167),
+                "Done did not preserve the covered crop or unchanged output rounding");
+
+        SquareCropReleaseProbe square = new SquareCropReleaseProbe(new SquareCrop(1000, 900));
+        for (int i = 0; i < 8; i++) tapCenter(square);
+        check(Math.abs(square.crop.span - 100) < .001,
+                "the rectangular bound changed the existing M304 square");
+    }
+
+    static void themeAdjustmentLimit() {
+        AlertDialog stage = openScreen(new Activity(), new Bitmap(1000, 900),
+                ignored -> { }, ignored -> { });
+        SquareCropReleaseProbe view = stage.view();
+        for (int i = 0; i < 28; i++) view.adjust(0);
+        check(Math.abs(view.crop.span - 1000.0 / 6) < .001,
+                "M202's alternate Zoom In ignored the shorter-axis ceiling: " + view.crop.span);
+        view.adjust(1);
+        check(view.crop.span > 1000.0 / 6 && view.crop == view.crop.covered(),
+                "the next explicit Zoom Out did not leave the ceiling under coverage");
+    }
+
+    static void themePinchLimit() {
+        AlertDialog stage = openScreen(new Activity(), new Bitmap(1000, 900),
+                ignored -> { }, ignored -> { });
+        SquareCropReleaseProbe view = stage.view();
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 100, 160));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 100, 160, 140, 160));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 40, 160, 200, 160));
+        check(Math.abs(view.crop.span - 225) < .001, "a legal pinch stopped too soon");
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 0, 160, 240, 160));
+        check(Math.abs(view.crop.span - 1000.0 / 6) < .001,
+                "M202 pinch exceeded the shorter-axis ceiling: " + view.crop.span);
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 120, 160));
+        check(view.crop == view.crop.covered(), "a limited pinch settled to an uncovered frame");
+
+        AlertDialog strip = openScreen(new Activity(), new Bitmap(1000, 110),
+                ignored -> { }, ignored -> { });
+        view = strip.view();
+        SquareCrop initial = view.crop;
+        tapCenter(view);
+        check(view.crop == initial && view.correction == null,
+                "an already-tight fit must not zoom into a narrower strip or start a correction");
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 120, 160));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 140, 160));
+        check(view.crop.span == initial.span && view.crop.x < initial.x,
+                "an already-tight fit must still pan without changing scale");
+    }
+
     public static void main(String[] args) {
         if (args.length == 1) {
             switch (args[0]) {
@@ -390,6 +472,10 @@ public final class SquareCropReleaseProbe {
                 case "wrap-up": upDuringTapWrap(); return;
                 case "theme": themeScreenRoute(); return;
                 case "theme-zoom": themeTapRoute(); return;
+                case "theme-tap-limit": themeTapLimit(false); return;
+                case "theme-tap-limit-land": themeTapLimit(true); return;
+                case "theme-pinch-limit": themePinchLimit(); return;
+                case "theme-adjust-limit": themeAdjustmentLimit(); return;
             }
         }
         if (args.length == 1 && "zoom".equals(args[0])) {

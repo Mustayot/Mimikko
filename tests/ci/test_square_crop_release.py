@@ -1,4 +1,4 @@
-"""Run M304's production touch and release callbacks with a recorded animation clock."""
+"""Run the M202 and M304 crop callbacks with a recorded animation clock."""
 import re
 import subprocess
 import tempfile
@@ -20,13 +20,24 @@ class SquareCropReleaseTest(unittest.TestCase):
             self.assertRegex(branch, r"const/4 p1, 0x3\s+\.line \d+\s+invoke-virtual \{p0, p1\}, .*->mY\(I\)")
             self.assertIn("->E(FF)", branch)
 
+    def test_theme_donor_scale_ceiling_uses_both_frame_axes(self):
+        donor = ROOT / "archived/decoded/smali_classes2/com/mimikko/mimikkoui/photo_process/durban/view"
+        crop = (donor / "CropImageView.smali").read_text(encoding="utf-8")
+        limits = crop.split(".method private H(FF)V", 1)[1].split(".end method", 1)[0]
+        self.assertEqual(limits.count("->width()F"), 2)
+        self.assertEqual(limits.count("->height()F"), 2)
+        self.assertEqual(limits.count("div-float/2addr"), 4)
+        self.assertEqual(limits.count("->min(FF)F"), 3)
+        self.assertRegex(limits, r"->cJA:F\s+mul-float p1, p1, p2\s+iput p1, p0, .*->aSr:F")
+        self.assertRegex(crop, r"const/high16 p1, 0x41200000.*\n\s*\.line \d+\s+iput p1, p0, .*->cJA:F")
+
     def test_square_and_display_aspect_gestures_and_safe_done(self):
         view = (JAVA / "SquareCropView.java").read_text(encoding="utf-8")
         self.assertIn("confirm.use(view.coveredCrop())", view)
         self.assertIn("selection = selection.covered();", view)
         methods = re.findall(
             r"^    ((?:@Override )?(?:public|private) (?:boolean|void|SquareCrop) "
-            r"(?:onTouchEvent|onWindowFocusChanged|cancelInput|stopCorrection|settle|coveredCrop|zoomAt|animateCrop)[(].*?\n    })",
+            r"(?:onTouchEvent|onWindowFocusChanged|cancelInput|stopCorrection|settle|coveredCrop|zoomAt|animateCrop|adjust)[(].*?\n    })",
             view, re.S | re.M,
         )
         self.assertTrue(any("onTouchEvent(" in method for method in methods))
@@ -54,7 +65,8 @@ class SquareCropReleaseTest(unittest.TestCase):
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp,
                             JAVA / "SquareCrop.java", file], check=True)
             for case in ((), ("center",), ("translate",), ("zoom",), ("cover-zoom",),
-                         ("wrap-drag",), ("wrap-pinch",), ("wrap-up",), ("theme",), ("theme-zoom",)):
+                         ("wrap-drag",), ("wrap-pinch",), ("wrap-up",), ("theme",), ("theme-zoom",),
+                         ("theme-tap-limit",), ("theme-tap-limit-land",), ("theme-pinch-limit",), ("theme-adjust-limit",)):
                 with self.subTest(case=case):
                     subprocess.run(["java", "-cp", tmp, "com.android.launcher3.SquareCropReleaseProbe",
                                     *case], check=True)

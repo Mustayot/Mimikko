@@ -21,6 +21,7 @@ final class P9OwnershipProbe {
 $RESOURCES
 
     static class Context {
+        static final String ACCESSIBILITY_SERVICE = "accessibility";
         String getString(int label) { return String.valueOf(label); }
         String getString(int label, String text) { return label + ":" + text; }
         Drawable getDrawable(int label) { return null; }
@@ -80,7 +81,7 @@ $DAILY_SOURCES
 
     static class MotionEvent {
         static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3;
-        static final int ACTION_POINTER_DOWN=5;
+        static final int ACTION_POINTER_DOWN=5, ACTION_POINTER_UP=6, ACTION_MASK=255;
         int action;
         final int count, pointerId;
         final float x,y;
@@ -188,6 +189,7 @@ $DAILY_SOURCES
         boolean isAttachedToWindow() { return attached; }
         boolean hasWindowFocus() { return focus; }
         boolean isShown() { return shown; }
+        boolean isLaidOut() { return true; }
         int getHeight() { return height; }
         boolean getGlobalVisibleRect(Rect rect) {
             rect.measuredHeight = visibleHeight;
@@ -265,10 +267,25 @@ $DAILY_SOURCES
             return panel;
         }
     }
+$P9_PAGER_PEER
     static final class Workspace {
+        private enum State { NORMAL }
+        private static final long CUSTOM_CONTENT_SCREEN_ID = -301;
         int currentPage = 1, nextPage = 1;
-        int getCurrentPage() { return currentPage; }
-        int getNextPage() { return nextPage; }
+        final State mState = State.NORMAL;
+        boolean mIsSwitchingState;
+        final View service = new View();
+        PagerWitness pager;
+        int getCurrentPage() { return pager == null ? currentPage : pager.getCurrentPage(); }
+        int getNextPage() { return pager == null ? nextPage : pager.getNextPage(); }
+        boolean isPageInTransition() { return pager != null && pager.isPageInTransition(); }
+        boolean isTouchActive() { return pager != null && pager.mTouchState != PagerWitness.TOUCH_STATE_REST; }
+        boolean isLaidOut() { return true; }
+        View getScreenWithId(long id) { return id == CUSTOM_CONTENT_SCREEN_ID ? service : null; }
+        View getChildAt(int index) { return index == 1 ? service : null; }
+        int getScrollX() { return pager == null ? 400 : pager.getScrollX(); }
+        int getScrollForPage(int page) { return pager == null ? page * 400 : pager.getScrollForPage(page); }
+$P9_SETTLED
     }
     static class Activity extends Context {
         final Map<Integer, View> screen = new HashMap<>();
@@ -761,6 +778,62 @@ $HOME
                 "fresh eligible Daily Share did not take its touch");
         check(view.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_UP)),
                 "Daily Share lost the eligible release");
+    }
+
+    private static void dailyInterruptedPager() {
+        String selected = System.getenv("MIMIKKO_DAILY_MIDNIGHT_CASE");
+        for (boolean before : new boolean[]{true, false}) {
+            if (selected != null && !selected.equals(before ? "before" : "during")) continue;
+            for (boolean art : new boolean[]{false, true}) {
+                for (boolean heldAtAnchor : new boolean[]{false, true}) {
+                    Service service = new Service(art);
+                    service.card = Card.DAILY;
+                    Holder holder = service.onCreateViewHolder(new ViewGroup(), Card.DAILY.type);
+                    service.onBindViewHolder(holder, 0);
+                    DailyPostcardCard card = (DailyPostcardCard) holder.itemView;
+                    TextView back = card.findViewById(R.id.service_daily_back);
+                    MutableClock clock = (MutableClock) card.clock;
+                    ValueAnimator.enabled = false;
+                    card.onAttachedToWindow();
+                    physicalDailyTap(card);
+                    card.getViewTreeObserver().drawFrame();
+                    service.launcher.onServices = false;
+                    service.launcher.workspace.pager = new PagerWitness();
+                    card.getViewTreeObserver().drawFrame();
+                    if (before) clock.time = Instant.parse("2025-01-01T16:00:00Z");
+                    service.launcher.workspace.pager.interruptInbound(heldAtAnchor);
+                    service.launcher.onServices = true; // Native active index already published.
+                    card.getViewTreeObserver().drawFrame();
+                    check(back.getVisibility() == View.VISIBLE,
+                            "the midnight refresh ran at the premature page index while the finger held the swipe");
+                    if (!before) clock.time = Instant.parse("2025-01-01T16:00:00Z");
+                    card.getViewTreeObserver().drawFrame();
+                    check(back.getVisibility() == View.VISIBLE && service.launcher.postcards == 0,
+                            "a held Services swipe changed the back or opened the reader");
+                    if (!heldAtAnchor) {
+                        service.launcher.workspace.pager.finishTouchBeforeViewportArrives();
+                        card.getViewTreeObserver().drawFrame();
+                        check(back.getVisibility() == View.VISIBLE,
+                                "idle pager indices refreshed while the viewport was still off the Services anchor");
+                    }
+                    service.launcher.workspace.pager.finishInbound();
+                    card.getViewTreeObserver().drawFrame();
+                    check(back.getVisibility() == View.INVISIBLE && back.getText().isEmpty()
+                                    && service.launcher.postcards == 0,
+                            "midnight during a held swipe missed Daily Share refresh at the true Services settle");
+                    card.getViewTreeObserver().drawFrame();
+                    physicalDailyTap(card);
+                    card.getViewTreeObserver().drawFrame();
+                    check(back.getVisibility() == View.VISIBLE && service.launcher.postcards == 0,
+                            "extra settled frame or entry refresh consumed the deliberate reveal");
+                    service.onViewRecycled(holder);
+                    card.getViewTreeObserver().drawFrame();
+                    check(back.getVisibility() == View.INVISIBLE && service.launcher.postcards == 0,
+                            "recycled row regained the old Daily Share entry");
+                    card.detach();
+                }
+            }
+        }
     }
 
     private static void dailyServiceReentry() {
@@ -1381,6 +1454,7 @@ $HOME
         dailyCard();
         dailyPhysicalReceipts();
         dailyServiceReentry();
+        dailyInterruptedPager();
         service();
         editorTeardown();
         home();

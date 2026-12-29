@@ -1,4 +1,5 @@
 """Focused no-device contracts for the provisional P9 → M123 route."""
+import os
 from pathlib import Path
 import re
 import shutil
@@ -8,6 +9,8 @@ import unittest
 from xml.etree import ElementTree
 
 from test_classic_foreground_input import method
+
+extract_native_method = method
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -463,6 +466,52 @@ DOUBLES = {
     """,
 }
 
+def daily_pager_methods():
+    configured = os.environ.get("MIMIKKO_PINNED_DAILY_PAGER")
+    if configured:
+        native = Path(configured).read_text(encoding="utf-8")
+        full_touch = method(native, "public boolean onTouchEvent(MotionEvent ev)")
+        start = full_touch.index("case MotionEvent.ACTION_DOWN:")
+        stop = full_touch.index("case MotionEvent.ACTION_MOVE:", start)
+        down = "void handleTouchDown(MotionEvent ev) { switch (ev.getAction()) {\n"
+        down += full_touch[start:stop] + "} }"
+        markers = ("public int getCurrentPage()", "public int getNextPage()",
+                   "public int getScrollForPage(int index)", "protected void pageBeginTransition()",
+                   "protected void pageEndTransition()", "protected boolean isPageInTransition()",
+                   "private void resetTouchState()", "private void abortScrollerAnimation(boolean resetNextPage)",
+                   "private static int viewportScrollX(", "public boolean onInterceptTouchEvent(MotionEvent ev)",
+                   "protected boolean computeScrollHelper(boolean shouldInvalidate)")
+        return "\n".join(method(native, marker) for marker in markers) + "\n" + down
+
+    # The regular CI host has no materialized upstream tree. Keep the same witnessed
+    # states here; the opt-in native route above executes the actual patched methods.
+    return """
+        int getCurrentPage() { return mCurrentPage; }
+        int getNextPage() { return mNextPage != INVALID_PAGE ? mNextPage : mCurrentPage; }
+        int getScrollForPage(int index) { return mPageScrolls[index]; }
+        void pageBeginTransition() { mIsPageInTransition = true; }
+        void pageEndTransition() { mIsPageInTransition = false; }
+        boolean isPageInTransition() { return mIsPageInTransition; }
+        void resetTouchState() { mTouchState = TOUCH_STATE_REST; }
+        boolean onInterceptTouchEvent(MotionEvent ev) {
+            if (ev.getAction() == MotionEvent.ACTION_DOWN && !mScroller.isFinished()) {
+                mTouchState = TOUCH_STATE_SCROLLING;
+            }
+            return mTouchState != TOUCH_STATE_REST;
+        }
+        void handleTouchDown(MotionEvent ev) {
+            if (!mScroller.isFinished()) mScroller.abortAnimation();
+        }
+        boolean computeScrollHelper(boolean publish) {
+            if (mScroller.computeScrollOffset() || mNextPage == INVALID_PAGE || !publish) return false;
+            mCurrentPage = mNextPage;
+            mNextPage = INVALID_PAGE;
+            if (mTouchState == TOUCH_STATE_REST) pageEndTransition();
+            return true;
+        }
+    """
+
+
 class MyAssistantEntryTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_service_and_home_routes_against_production_methods(self):
@@ -500,6 +549,19 @@ class MyAssistantEntryTest(unittest.TestCase):
         assignment = re.search(r"(?m)^        voiceControls = new CompanionVoiceControls\([^;]+;", home)
         self.assertIsNotNone(assignment)
         template = (ROOT / "tests/analysis/P9OwnershipProbe.java.in").read_text(encoding="utf-8")
+        peer = (ROOT / "tests/analysis/P9DailyPagerPeer.java.in").read_text(encoding="utf-8")
+        template = template.replace("$P9_PAGER_PEER", peer.replace("$P9_NATIVE_PAGER", daily_pager_methods()))
+        native_patch = (ROOT / "app/launcher3.patch").read_text(encoding="utf-8")
+        settled = re.search(r"(?ms)^\+    public boolean isDailySharePageSettled\(\) \{.*?^\+    \}", native_patch)
+        check = "\n".join(line[1:] for line in settled.group().splitlines()) if settled else ""
+        installed_pager = os.environ.get("MIMIKKO_PINNED_DAILY_PAGER")
+        if installed_pager and settled:
+            workspace_source = Path(installed_pager).with_name("Workspace.java").read_text(encoding="utf-8")
+            # The executable method must also be present in the strictly applied native patch.
+            installed_check = extract_native_method(workspace_source, "public boolean isDailySharePageSettled()")
+            self.assertEqual(installed_check.strip(), check.strip())
+            check = installed_check
+        template = template.replace("$P9_SETTLED", check)
         # Use the actual card, selected-text catalog and reader, not a route-only stub.
         daily = ASSISTANT.parent / "discover"
         sources = []

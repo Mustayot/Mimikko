@@ -259,7 +259,7 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
                     && controls.hasWindowFocus() && !launcher.isWorkspaceLocked()
                     && tile.isAttachedToWindow() && tile.isShown();
         };
-        if (daily != null) daily.bind(owns);
+        if (daily != null) daily.bind(owns, () -> launcher.getWorkspace().isDailySharePageSettled());
         tile.setOnClickListener(v -> {
             if (v != tile || !owns.getAsBoolean()) return;
             if (daily != null) {

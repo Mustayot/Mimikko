@@ -32,6 +32,7 @@ public final class DailyPostcardCard extends FrameLayout {
     private Catalog.Page revealed;
     private ValueAnimator flip;
     private BooleanSupplier owner;
+    private BooleanSupplier servicesSettled;
     private long faceGeneration;
     private Press press;
     private ViewTreeObserver servicesObserver;
@@ -70,13 +71,15 @@ public final class DailyPostcardCard extends FrameLayout {
         reset();
     }
 
-    public void bind(BooleanSupplier owns) {
+    public void bind(BooleanSupplier owns, BooleanSupplier settled) {
         reset();
         owner = owns;
+        servicesSettled = settled;
     }
 
     public void unbind() {
         owner = null;
+        servicesSettled = null;
         reset();
     }
 
@@ -279,7 +282,7 @@ public final class DailyPostcardCard extends FrameLayout {
     private void inspectServicesEntry() {
         // The workspace pager can leave and return within the same focused window.
         // Sample the date on the first eligible frame, not on every draw.
-        boolean showing = revealedDay != null && isCurrent();
+        boolean showing = revealedDay != null && isCurrent() && servicesSettled.getAsBoolean();
         if (showing && !showingOnServices) refreshDay();
         showingOnServices = showing && revealedDay != null;
     }

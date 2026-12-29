@@ -18,7 +18,7 @@ class GuideSystemBackTest(unittest.TestCase):
         self.assertIn("public void onBackPressed() { systemPrevious(); }", source,
                       "ordinary system Back still drops navigation during visual travel")
         self.assertIn("onViewDetachedFromWindow(View view) { pagerDetached(view); }", source)
-        self.assertIn("if (!busy() && attempt == null && guide.back()) showPage(-1);", source)
+        self.assertIn("if (!busy() && attempt == null) goBack();", source)
 
     def test_both_name_editors_leave_back_dispatch_to_the_dialog_and_ime(self):
         # Android 13+ Dialog.onStart supplies the application fallback itself. AOSP's

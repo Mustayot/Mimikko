@@ -17,6 +17,8 @@ final class GuideSystemBackProbe {
     private final FrameLayout pager = new FrameLayout();
     private final Dialog dialog = new Dialog();
     private Object attempt, sky;
+    interface BirthdayPicker { void commitEditorInput(); }
+    private BirthdayPicker birthdayPicker;
     private boolean revealing, coldPreparationFocused;
     private Dialog coldPreparationOwner, guideSaveRetryOwner;
     private View guideSaveRetryPager;

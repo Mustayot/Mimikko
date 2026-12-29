@@ -2052,15 +2052,43 @@ public final class MyAssistantRouteProbe {
         View retiredReset = retiredSettings.content.findViewById(R.id.my_assistant_position_reset);
         retiredReset.performClick();
         AlertDialog retiredAck = AlertDialog.latest;
+        int originalAlerts = Toast.shown;
         check(retiredAck.message == R.string.my_assistant_position_reset_done && resets[0] == 1
                 && context.prefs.getBoolean(homeMarker, false) && context.prefs.writes == baselineWrites,
                 "proved M128 reset wrote to Home or did not show its own acknowledgement");
         retiredAck.deferDismiss = true;
         check(entry.pauseForReturn() == MyAssistantWorkspaceEntry.ReturnPage.SETTINGS
                 && !retiredAck.isShowing() && !retiredSettings.isShowing(), "cover retained an old acknowledgement");
+        AlertDialog.delayNextFocus = true;
         check(entry.reopenForeground(surface, null, null, MyAssistantWorkspaceEntry.ReturnPage.SETTINGS),
                 "late-frame restoration did not reopen");
+        AlertDialog pendingParent = AlertDialog.latest;
+        AlertDialog.delayNextFocus = true;
+        pendingParent.content.getViewTreeObserver().focus(true);
+        AlertDialog pendingSettings = AlertDialog.latest;
+        check(entry.pauseForReturn() == MyAssistantWorkspaceEntry.ReturnPage.SETTINGS,
+                "cover during late Settings focus lost the route");
+        pendingSettings.content.getViewTreeObserver().focus(true);
+        check(!pendingSettings.isShowing() && AlertDialog.latest == pendingSettings,
+                "retired Settings focus showed a receipt");
+        AlertDialog.delayNextFocus = true;
+        check(entry.reopenForeground(surface, null, null, MyAssistantWorkspaceEntry.ReturnPage.SETTINGS),
+                "second cover lost the receipt route");
+        AlertDialog waitingParent = AlertDialog.latest;
+        AlertDialog.delayNextFocus = true;
+        waitingParent.content.getViewTreeObserver().focus(true);
         AlertDialog restoredSettings = AlertDialog.latest;
+        restoredSettings.content.getViewTreeObserver().focus(true);
+        AlertDialog restoredAck = AlertDialog.latest;
+        check(restoredAck != retiredAck && restoredAck != restoredSettings && restoredAck.isShowing()
+                && restoredAck.message == R.string.my_assistant_position_reset_done
+                && resets[0] == 1 && context.prefs.writes == baselineWrites,
+                "same Activity cover discarded the completed reset receipt or executed reset again");
+        retiredAck.deliverDismiss();
+        restoredSettings.content.<View>findViewById(R.id.my_assistant_position_reset).performClick();
+        check(restoredAck.isShowing() && Toast.shown == originalAlerts && resets[0] == 1,
+                "stale dismissal or covered reset changed the restored receipt");
+        restoredAck.dismiss();
         check(restoredSettings != retiredSettings
                 && ("Text " + R.string.my_assistant_settings)
                         .contentEquals(restoredSettings.content.<TextView>findViewById(R.id.assistant_page_title).getText()),
@@ -2068,7 +2096,7 @@ public final class MyAssistantRouteProbe {
         int alerts = Toast.shown;
         retiredReset.performClick();
         restoredSettings.content.<View>findViewById(R.id.my_assistant_position_reset).performClick();
-        check(AlertDialog.latest == restoredSettings && Toast.shown == alerts + 1
+        check(!restoredAck.isShowing() && restoredSettings.isShowing() && Toast.shown == alerts + 1
                 && Toast.last == R.string.my_assistant_position_reset_unavailable && resets[0] == 1
                 && context.prefs.getBoolean(homeMarker, false) && context.prefs.getBoolean(oldMarker, false)
                 && context.prefs.writes == baselineWrites,
@@ -2108,6 +2136,27 @@ public final class MyAssistantRouteProbe {
         freshSettings.content.<View>findViewById(R.id.my_assistant_screen_back).performClick();
         check(!freshSettings.isShowing() && freshParent.isShowing(), "current reset broke the fresh Settings Back");
         entry.dispose();
+
+        for (boolean recreate : new boolean[] {false, true}) {
+            MyAssistantWorkspaceEntry original = new MyAssistantWorkspaceEntry(context);
+            check(original.openForeground(surface, null, () -> { resets[0]++; return true; }),
+                    "cannot enter for owner rejection control");
+            settingsRow(AlertDialog.latest).performClick();
+            AlertDialog.latest.content.<View>findViewById(R.id.my_assistant_position_reset).performClick();
+            AlertDialog oldNotice = AlertDialog.latest;
+            MyAssistantWorkspaceEntry.ReturnPage destination = original.pauseForReturn();
+            MyAssistantWorkspaceEntry receiver = recreate ? new MyAssistantWorkspaceEntry(context) : original;
+            View target = recreate ? surface : new View();
+            int committed = resets[0];
+            check(receiver.reopenForeground(target, null, null, destination), "cannot return to Settings");
+            AlertDialog child = AlertDialog.latest;
+            check(child != oldNotice && child.content != null
+                    && child.content.findViewById(R.id.my_assistant_position_reset) != null
+                    && resets[0] == committed && context.prefs.writes == baselineWrites,
+                    "receipt or execution escaped its existing surface and workspace entry");
+            receiver.dispose();
+            original.dispose();
+        }
         ClassicReadiness.role = null;
         System.out.println("Assistant M128 exact reset after cover: " + (checks - before) + " assertions passed");
     }

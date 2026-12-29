@@ -21,7 +21,7 @@ public final class MyAssistantWorkspaceEntry {
     private final Context home;
     private MyAssistantRoute route;
     private View coveredSurface;
-    private boolean coveredRules;
+    private boolean coveredRules, coveredResetReceipt;
     private int coveredSettingsScroll, coveredProfileScroll, coveredReminderScroll;
 
     public MyAssistantWorkspaceEntry(Context home) {
@@ -56,10 +56,12 @@ public final class MyAssistantWorkspaceEntry {
             ReturnPage destination, int scroll, int profileScroll, int reminderScroll) {
         if (destination == null || page == null || !page.isAttachedToWindow() || !page.isShown()
                 || !page.hasWindowFocus()) return false;
+        boolean restoreReceipt = destination == ReturnPage.SETTINGS && page == coveredSurface && coveredResetReceipt
+                && foregroundReset != null;
         dispose();
         route = new MyAssistantRoute(home, page, profile, foregroundReset);
         try {
-            route.open(destination, scroll, profileScroll, reminderScroll);
+            route.open(destination, scroll, profileScroll, reminderScroll, restoreReceipt);
             return true;
         } catch (RuntimeException unavailable) {
             dispose();
@@ -74,10 +76,12 @@ public final class MyAssistantWorkspaceEntry {
         int profileScroll = destination != null ? route.profileScrollForReturn() : 0;
         int reminders = destination == ReturnPage.REMINDERS ? route.reminderScrollForReturn() : 0;
         boolean rules = destination == ReturnPage.RULES;
-        View origin = rules || scroll > 0 || profileScroll > 0 || reminders > 0 ? route.source() : null;
+        boolean receipt = destination == ReturnPage.SETTINGS && route.hasResetReceiptForReturn();
+        View origin = rules || receipt || scroll > 0 || profileScroll > 0 || reminders > 0 ? route.source() : null;
         dispose();
         coveredSurface = origin;
         coveredRules = rules;
+        coveredResetReceipt = receipt;
         coveredSettingsScroll = scroll;
         coveredProfileScroll = profileScroll;
         coveredReminderScroll = reminders;
@@ -86,7 +90,7 @@ public final class MyAssistantWorkspaceEntry {
 
     public void dispose() {
         coveredSurface = null;
-        coveredRules = false;
+        coveredRules = coveredResetReceipt = false;
         coveredSettingsScroll = coveredProfileScroll = coveredReminderScroll = 0;
         MyAssistantRoute previous = route;
         route = null;

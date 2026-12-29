@@ -855,7 +855,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant M128 background return: 16 assertions passed", result.stdout)
             self.assertIn("Assistant M128 Exchange rules return:", result.stdout)
             self.assertIn("Assistant M128 nested M126 return:", result.stdout)
-            self.assertIn("Assistant M128 exact reset after cover: 13 assertions passed", result.stdout)
+            self.assertIn("Assistant M128 exact reset after cover: 24 assertions passed", result.stdout)
             self.assertIn("Assistant M128 Settings viewport controls passed", result.stdout)
 
 

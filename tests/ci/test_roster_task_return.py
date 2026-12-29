@@ -104,6 +104,7 @@ class RosterTaskReturnTest(unittest.TestCase):
                                  capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("33 host checks passed", run.stdout)
+            self.assertIn("M219 per-date reading position controls passed", run.stdout)
             self.assertIn("M217 actions and M220 template checks passed", run.stdout)
             wire = subprocess.run(["java", "-cp", root, "org.mimikko.launcher.planner.RosterEntryBindingProbe"],
                                   capture_output=True, text=True, timeout=30)

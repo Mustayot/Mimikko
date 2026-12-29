@@ -11,11 +11,57 @@ STUBS = {
     "Activity.java": """package android.app;
         public class Activity { }""",
     "Bundle.java": """package android.os; public class Bundle { }""",
+    "Build.java": """package android.os;
+        public final class Build { public static final class VERSION { public static int SDK_INT = 35; } }""",
+    "Context.java": """package android.content;
+        public class Context { public static final int RECEIVER_NOT_EXPORTED = 4; }""",
+    "Intent.java": """package android.content;
+        public final class Intent {
+            public static final String ACTION_TIME_TICK = "android.intent.action.TIME_TICK";
+            public static final String ACTION_TIME_CHANGED = "android.intent.action.TIME_SET";
+            private final String action;
+            public Intent(String action) { this.action = action; }
+            public String getAction() { return action; }
+        }""",
+    "IntentFilter.java": """package android.content;
+        public final class IntentFilter {
+            private final java.util.Set<String> actions = new java.util.HashSet<>();
+            public void addAction(String action) { actions.add(action); }
+            public boolean hasAction(String action) { return actions.contains(action); }
+        }""",
+    "BroadcastReceiver.java": """package android.content;
+        public abstract class BroadcastReceiver {
+            public abstract void onReceive(Context context, Intent intent);
+        }""",
     "Application.java": """package android.app;
         import android.os.Bundle;
-        public class Application {
+        import android.content.*;
+        public class Application extends Context {
             public final KeyguardManager lock = new KeyguardManager();
             public ActivityLifecycleCallbacks registered;
+            public BroadcastReceiver clock;
+            public IntentFilter clockFilter;
+            public int flags;
+            public Runnable duringUnregister = () -> {};
+            public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter) {
+                return registerReceiver(receiver, filter, 0);
+            }
+            public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter, int flags) {
+                if (clock != null) throw new AssertionError("duplicate clock receiver");
+                clock = receiver;
+                clockFilter = filter;
+                this.flags = flags;
+                return null;
+            }
+            public void unregisterReceiver(BroadcastReceiver receiver) {
+                if (clock != receiver) throw new AssertionError("wrong receiver");
+                duringUnregister.run();
+                clock = null;
+                clockFilter = null;
+            }
+            public void time(String action) {
+                if (clock != null && clockFilter.hasAction(action)) clock.onReceive(this, new Intent(action));
+            }
             public <T> T getSystemService(Class<T> type) { return type.cast(lock); }
             public void registerActivityLifecycleCallbacks(ActivityLifecycleCallbacks c) { registered = c; }
             public void unregisterActivityLifecycleCallbacks(ActivityLifecycleCallbacks c) {
@@ -118,31 +164,37 @@ STUBS = {
             static final class Interrupted extends IOException { }
             interface MutationFence { void check() throws IOException; }
             interface ScheduledHomeEffect { int apply(byte[] jpeg, MutationFence fence) throws IOException; }
+            static volatile boolean weeklyAllowed = true, rotatingAllowed = true;
             static final class Attempt {
                 final CountDownLatch atEdge = new CountDownLatch(1);
                 final CountDownLatch move = new CountDownLatch(1);
                 final CountDownLatch returned = new CountDownLatch(1);
                 final boolean rotating;
+                final Instant selectedAt;
                 boolean written;
-                Attempt(boolean rotating) { this.rotating = rotating; }
+                Attempt(boolean rotating, Instant selectedAt) {
+                    this.rotating = rotating;
+                    this.selectedAt = selectedAt;
+                }
             }
             WallpaperSlotStore(Path root) { }
             boolean applyWeekly(Supplier<Instant> now, MutationFence fence, ScheduledHomeEffect effect)
                     throws IOException {
-                return attempt(false, fence, effect);
+                return attempt(false, now.get(), fence, effect);
             }
             boolean applyRotating(MutationFence fence, ScheduledHomeEffect effect) throws IOException {
-                return attempt(true, fence, effect);
+                return attempt(true, null, fence, effect);
             }
-            private boolean attempt(boolean rotating, MutationFence fence, ScheduledHomeEffect effect)
-                    throws IOException {
-                Attempt attempt = new Attempt(rotating);
+            private boolean attempt(boolean rotating, Instant selectedAt, MutationFence fence,
+                    ScheduledHomeEffect effect) throws IOException {
+                Attempt attempt = new Attempt(rotating, selectedAt);
                 attempts.add(attempt);
                 try {
                     fence.check();
                     attempt.atEdge.countDown();
                     if (!attempt.move.await(3, TimeUnit.SECONDS)) throw new AssertionError("test never released edge");
-                    attempt.written = effect.apply(new byte[]{1}, fence) > 0;
+                    attempt.written = (rotating ? rotatingAllowed : weeklyAllowed)
+                            && effect.apply(new byte[]{1}, fence) > 0;
                     return attempt.written;
                 } catch (InterruptedException interruption) {
                     throw new IOException(interruption);
@@ -174,7 +226,9 @@ class WeeklyWallpaperHomeTest(unittest.TestCase):
     def test_focus_pause_lock_and_detach_cancel_the_native_owner(self):
         java = shutil.which("java")
         sources = STUBS | {
-            "WallpaperWeeklyHome.java": (APP / "WallpaperWeeklyHome.java").read_text(encoding="utf-8"),
+            "WallpaperWeeklyHome.java": (APP / "WallpaperWeeklyHome.java").read_text(encoding="utf-8")
+                                        .replace("Instant::now", "WallpaperWeeklyHomeProbe::clockNow"),
+            "WallpaperSlots.java": (APP / "WallpaperSlots.java").read_text(encoding="utf-8"),
             "WallpaperPageTurn.java": (APP / "WallpaperPageTurn.java").read_text(encoding="utf-8"),
             "WallpaperWeeklyHomeProbe.java": (ROOT / "tests/analysis/WallpaperWeeklyHomeProbe.java.in")
                                           .read_text(encoding="utf-8"),
@@ -190,3 +244,6 @@ class WeeklyWallpaperHomeTest(unittest.TestCase):
                                  cwd=path, capture_output=True, timeout=25)
             self.assertEqual(ran.returncode, 0, ran.stderr.decode())
             self.assertIn("only live settled Home writes and all owners retired", ran.stdout.decode())
+            self.assertIn("Shanghai day rollover and owned clock delivery passed", ran.stdout.decode())
+            self.assertIn("a rejected day is retried only by a clock signal", ran.stdout.decode())
+            self.assertIn("weekly and rotating leases retire before clock unregistration", ran.stdout.decode())

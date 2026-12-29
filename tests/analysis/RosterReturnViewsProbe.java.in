@@ -31,10 +31,13 @@ final class RosterReturnViewsProbe {
         final DayAdapter dayPages = new DayAdapter();
         AlertDialog dialog = new AlertDialog(activity);
         String snapshot = "old";
+        int rowCount = 1;
         final BiConsumer<LinearLayout, LocalDate> rows = (container, date) -> {
-            TextView row = new TextView(activity);
-            row.setText(snapshot + " " + date);
-            container.addView(row);
+            for (int i = 0; i < rowCount; i++) {
+                TextView row = new TextView(activity);
+                row.setText(snapshot + " " + date);
+                container.addView(row);
+            }
         };
         Calendaring() { NotebookActions.secure(dialog); dialog.show(); }
         String displayedRow() {
@@ -61,6 +64,7 @@ $CALENDAR
         int current = -1;
         PagerAdapter adapter;
         Object currentPage;
+        boolean layoutPages = true;
         SimpleOnPageChangeListener listener;
         static class SimpleOnPageChangeListener { public void onPageSelected(int index) { } }
         void setAdapter(PagerAdapter adapter) { this.adapter = adapter; }
@@ -72,10 +76,12 @@ $CALENDAR
             if (currentPage != null) adapter.destroyItem(this, current, currentPage);
             current = index;
             currentPage = adapter.instantiateItem(this, index);
+            if (layoutPages) scroll().layout();
             if (children.size() != 1 || !adapter.isViewFromObject(children.get(0), currentPage))
                 throw new AssertionError("wrong page identity");
             if (listener != null) listener.onPageSelected(index);
         }
+        ScrollView scroll() { return (ScrollView) currentPage; }
     }
 
     static final class Editor implements RosterTaskPicker.Editor {
@@ -127,6 +133,7 @@ $CALENDAR
         Locale.setDefault(Locale.CHINA);
         templateDocuments();
         surface();
+        calendarReadingPositions();
         Activity activity = new Activity();
         Editor editor = new Editor();
         RosterTaskPicker picker = new RosterTaskPicker(activity, editor, () -> editor.commits++);
@@ -215,6 +222,61 @@ $CALENDAR
         cal.days.setCurrentItem(10, true);
         require(cal.pages.selected() == 8 && cal.day.text.equals("21"));
         System.out.println("Roster picker and linked date controls: " + assertions + " host checks passed");
+    }
+
+    private static void calendarReadingPositions() {
+        Calendaring cal = new Calendaring();
+        cal.rowCount = 14;
+        cal.bindDays();
+        ScrollView tuesday = cal.days.scroll();
+        tuesday.scrollTo(0, 173);
+        // The far page evicts the old viewport; an adjacent page need not do so on Android.
+        cal.days.setCurrentItem(9, true);
+        ScrollView nextTuesday = cal.days.scroll();
+        if (nextTuesday.getScrollY() != 0) throw new AssertionError("new day used another date's offset");
+        nextTuesday.scrollTo(0, 95);
+        cal.today();
+        ScrollView returned = cal.days.scroll();
+        if (returned == tuesday || returned.getScrollY() != 173) {
+            throw new AssertionError("M219 revisited day lost 173px reading position: " + returned.getScrollY());
+        }
+        cal.days.setCurrentItem(9, true);
+        if (cal.days.scroll().getScrollY() != 95) throw new AssertionError("second date lost its own position");
+
+        // A page may be mounted in a pre-layout population and evicted by another selection.
+        cal.days.layoutPages = false;
+        cal.today();
+        ScrollView neverLaidOut = cal.days.scroll();
+        if (neverLaidOut.getScrollY() != 0) throw new AssertionError("restore ran before layout");
+        cal.days.setCurrentItem(16, true);
+        neverLaidOut.layout();
+        cal.days.layoutPages = true;
+        cal.today();
+        if (cal.days.scroll().getScrollY() != 173) throw new AssertionError("pre-layout zero overwrote the day");
+
+        cal.days.setCurrentItem(9, true);
+        ScrollView current = cal.days.scroll();
+        current.scrollTo(0, 224);
+        cal.days.setCurrentItem(16, true);
+        cal.days.adapter.destroyItem(cal.days, 9, nextTuesday);
+        cal.days.setCurrentItem(9, true);
+        if (cal.days.scroll().getScrollY() != 224) throw new AssertionError("retired viewport overwrote the day");
+
+        // A journal refresh while the date is away can shorten its task list.
+        cal.days.setCurrentItem(16, true);
+        cal.rowCount = 6;
+        cal.refresh();
+        cal.days.setCurrentItem(9, true);
+        if (cal.days.scroll().getScrollY() != 80) throw new AssertionError("return must clamp to actual rows");
+        cal.days.scroll().scrollTo(0, 0);
+        cal.days.setCurrentItem(16, true);
+        cal.days.setCurrentItem(9, true);
+        if (cal.days.scroll().getScrollY() != 0) throw new AssertionError("explicit return to top wasn't saved");
+        Calendaring fresh = new Calendaring();
+        fresh.rowCount = 14;
+        fresh.bindDays();
+        if (fresh.days.scroll().getScrollY() != 0) throw new AssertionError("previous Calendar visit leaked");
+        System.out.println("M219 per-date reading position controls passed");
     }
 
     private static void surface() {
@@ -417,7 +479,15 @@ class LinearLayout extends ViewGroup {
     void addView(View view) { children.add(view); }
     void addView(View view, LayoutParams size) { view.layout = size; addView(view); }
 }
-final class ScrollView extends LinearLayout {
+class ScrollView extends LinearLayout {
+    private int scrollY, range;
+    void layout() { onLayout(true, 0, 0, 240, 160); }
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        range = Math.max(0, getContent().getChildCount() * 40 - (bottom - top));
+        scrollTo(0, scrollY);
+    }
+    int getScrollY() { return scrollY; }
+    void scrollTo(int x, int y) { scrollY = Math.max(0, Math.min(y, range)); }
     void setFillViewport(boolean fill) { }
     ScrollView(Activity activity) { super(activity); }
     LinearLayout getContent() { return (LinearLayout) getChildAt(0); }

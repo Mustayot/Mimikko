@@ -155,6 +155,42 @@ verify the native day widget versus the still independent week strip. Android
 focus/animation, physical gestures, TalkBack and paired official 2.7.6 are
 **NOT_RUN**.
 
+## Keep the reading position of each day (M219)
+
+**PROVISIONAL #14/#33.** After scrolling through a long day in
+**Services → Duty roster → Calendar**, browse to a distant date and return
+to the first day. In L3, [ScheduleActivity.awJ and its inner
+adapter](../../archived/decoded/smali_classes2/com/mimikko/schedule/activity/ScheduleActivity%241.smali)
+use a 28-page FragmentPagerAdapter. The [adapter](../../reference/source/android/support/v4/app/FragmentPagerAdapter.java#L46-L72)
+detaches offscreen fragments and reattaches the same tag. The
+[fragment manager](../../reference/source/android/support/v4/app/FragmentManagerImpl.java#L851-L866)
+saves the view hierarchy before destroying its views, then
+[the fragment](../../reference/source/android/support/v4/app/Fragment.java#L291-L305)
+restores it. Each [day layout f6](../../archived/decoded/res/layout/f6.xml)
+has its own identified RecyclerView; its
+[LinearLayoutManager](../../reference/source/android/support/v7/widget/LinearLayoutManager.java#L120-L152)
+saves the visible row and edge offset. This is static L3 continuity
+evidence, not a paired observation of the archived or official app.
+
+The maintained pager keeps each day's vertical reading position within
+one Calendar visit, even if reaching another week removes that day's view.
+Restoration happens after the new day's task list is laid out and clamps
+to its actual range. A view retired before layout keeps its pending
+position, and an obsolete view cannot replace the current date's position.
+This retains the vertical pixel position in the maintained ScrollView,
+not the donor RecyclerView's item anchor when the row content changes.
+Opening a new Calendar still starts fresh. The selected day, week
+strip, Today, and read-only task projection keep their existing owners.
+No reminder, alarm, settings or storage work is triggered by navigation.
+
+[Host](../../tests/ci/test_roster_task_return.py) executes the production
+day adapter and pager callbacks with viewport doubles and synthetic rows.
+On the previous revision a 173 px reading position returned at 0 after a
+distant day and back. The candidate checks both dates independently,
+return before first layout, retired views, a shortened list, returning
+to top and a separate Calendar visit. Actual Android scroll physics,
+TalkBack and paired official 2.7.6 remain **NOT_RUN**.
+
 ## Verification and replay
 
 The focused [M220 result suite](../../tests/ci/test_roster_task_return.py)

@@ -3,16 +3,23 @@ package com.android.launcher3;
 import android.app.Activity;
 import android.app.Application;
 import android.app.KeyguardManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewTreeObserver;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /** Owns M234 foreground wallpaper automation on one resumed, settled Home. */
 final class WallpaperWeeklyHome implements Application.ActivityLifecycleCallbacks,
@@ -26,10 +33,13 @@ final class WallpaperWeeklyHome implements Application.ActivityLifecycleCallback
     private final Launcher home;
     private final Application application;
     private final WallpaperSlotStore files;
+    private final Supplier<Instant> now = Instant::now;
     private View frame;
     private ViewTreeObserver tree;
     private boolean resumed;
     private Visit visit, rotation;
+    private LocalDate weeklyDate;
+    private BroadcastReceiver clock;
     final WallpaperPageTurn pageTurn = new WallpaperPageTurn(this::retireRotation);
     private long lastTurn = -1;
 
@@ -116,20 +126,62 @@ final class WallpaperWeeklyHome implements Application.ActivityLifecycleCallback
             retireVisits();
             return;
         }
-        if (visit != null) return;
+        if (visit == null) startWeeklyDay(WallpaperSlots.shanghaiDate(now.get()));
+    }
+
+    private void startWeeklyDay(LocalDate date) {
+        if (visit != null) visit.revoke();
         Visit next = new Visit();
         visit = next;
+        weeklyDate = date;
+        listenForClock();
         try {
-            IO.execute(() -> checkWeekly(next));
+            IO.execute(() -> checkWeekly(next, date));
         } catch (RejectedExecutionException busy) {
-            // No piling up stale checks and no retry storm on the current Home visit.
+            // A later protected clock tick can retry, but pre-draw never queues retries.
+            weeklyDate = null;
         }
     }
 
-    private void checkWeekly(Visit owner) {
+    private void listenForClock() {
+        if (clock != null) return;
+        BroadcastReceiver next = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent event) {
+                if (clock != this || event == null) return;
+                String action = event.getAction();
+                if (!Intent.ACTION_TIME_TICK.equals(action) && !Intent.ACTION_TIME_CHANGED.equals(action)) return;
+                if (!eligible()) {
+                    retireVisits();
+                    return;
+                }
+                LocalDate date = WallpaperSlots.shanghaiDate(now.get());
+                if (!date.equals(weeklyDate)) startWeeklyDay(date);
+            }
+        };
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(Intent.ACTION_TIME_TICK);
+        filter.addAction(Intent.ACTION_TIME_CHANGED);
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                application.registerReceiver(next, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                application.registerReceiver(next, filter); // Both actions are protected system broadcasts.
+            }
+            clock = next;
+        } catch (IllegalStateException | SecurityException unavailable) {
+            // The existing return-to-Home check still works if clock delivery is unavailable.
+        }
+    }
+
+    private void checkWeekly(Visit owner, LocalDate date) {
         try {
             owner.check();
-            files.applyWeekly(Instant::now, () -> requireUnlocked(owner),
+            files.applyWeekly(now, () -> {
+                requireUnlocked(owner);
+                if (!date.equals(WallpaperSlots.shanghaiDate(now.get()))) {
+                    throw new WallpaperSlotStore.Interrupted();
+                }
+            },
                     (jpeg, fence) -> WallpaperSlotsPlatform.applyHome(application, jpeg, fence));
         } catch (IOException | RuntimeException unavailable) {
             // Empty, denied, stale or interrupted is never treated as accepted.
@@ -177,9 +229,14 @@ final class WallpaperWeeklyHome implements Application.ActivityLifecycleCallback
     }
 
     private void retireVisits() {
+        BroadcastReceiver old = clock;
+        clock = null;
+        // The platform call may block; neither setter can keep a lease while it runs.
         if (visit != null) visit.revoke();
         visit = null;
+        weeklyDate = null;
         retireRotation();
+        if (old != null) application.unregisterReceiver(old);
     }
 
     void retire() {

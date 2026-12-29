@@ -48,10 +48,14 @@ public class IconPackMappingTest {
         for (int day = 1; day <= 31; day++) assertEquals(100 + day, complete.calendarIcon(KEY, day));
         assertEquals(0, complete.calendarIcon(KEY, 32));
         assertTrue(complete.hasCalendars());
+        assertEquals(java.util.Collections.singleton(KEY), complete.calendarComponents());
+        complete.calendarComponents().clear();
+        assertTrue(complete.calendarComponents().contains(KEY));
         images.remove("day_29");
         IconPackMapping incomplete = parse(wrap(ITEM + CALENDAR));
         assertEquals(14, incomplete.staticIcon(KEY));
         assertFalse(incomplete.hasCalendars());
+        assertTrue(incomplete.calendarComponents().isEmpty());
         assertEquals(0, incomplete.calendarIcon(KEY, 1));
     }
 
@@ -81,6 +85,8 @@ public class IconPackMappingTest {
         }
         String calendar = calendar(onePlus, "custom_") + calendar(stock, "stock_");
         IconPackMapping mapping = parse(wrap(calendar));
+        assertEquals(new java.util.HashSet<>(java.util.Arrays.asList(stock, onePlus, home)),
+                mapping.calendarComponents());
         assertEquals(131, mapping.calendarIcon(home, 31));
         assertEquals(231, mapping.calendarIcon(onePlus, 31));
         assertEquals(101, mapping.calendarIcon(stock, 1));

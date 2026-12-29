@@ -123,3 +123,31 @@ Home owners. The [foreground input host](../../tests/ci/test_classic_foreground_
 exercises the real touch sampling and separates the carried look, release
 and fresh touch paths. Installed Android touch and pixels, original role
 and paired 2.7.6 are **NOT_RUN**.
+
+
+## Release ordinary M128 input when Android retargets a touch
+
+**PROVISIONAL L3 / #11; M128 direct input.**
+On a new DOWN, [AOSP ViewGroup](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/view/ViewGroup.java#L2638-L2645)
+clears its old touch targets. It can [send that same event to the previous child](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/view/ViewGroup.java#L2921-L2936)
+with [only the action changed to CANCEL](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/view/ViewGroup.java#L3081-L3096).
+Its down time and pointer can therefore belong to the new target.
+The [L3 direct view](../../reference/source/com/mimikko/live2d/view/Live2dView.java#L114-L148)
+ends gaze on CANCEL without selecting a hit or saving placement.
+
+Without a resize, the maintained direct page ignored that newer CANCEL.
+It could leave the character looking at a lost finger, keep a canceled
+zoom on screen, or suppress the accessible face action. An ordinary
+active direct stroke now releases on current-or-newer framework CANCEL.
+It does not take the new pointer, run a reaction, or save the canceled
+placement. A zoom already saved at a genuine pair lift stays saved.
+An older CANCEL or a foreign MOVE/UP still cannot end the current stroke.
+The existing held-resize path and passive Home Workspace rules are not
+changed.
+
+The [focused host replay](../../tests/ci/test_classic_foreground_input.py)
+compares the exact donor touch/end callbacks and maintained sampling,
+placement and accessibility methods. It exercises a solo gaze, an
+unsaved placement, an already saved placement, and a covered owner.
+The retagged event is modeled from AOSP source. Actual framework delivery,
+rendered reactions, audio and paired official 2.7.6 remain **NOT_RUN**.

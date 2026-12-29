@@ -50,6 +50,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private ViewTreeObserver settingsScrollTree;
     private ViewTreeObserver.OnPreDrawListener restoreSettingsScroll;
     private AlertDialog rules;
+    private AlertDialog rulesOnFocus;
     private CompanionVoiceControls voiceControls;
     private CompanionDisplayControls displayControls;
     private CompanionRandomNoticeControls randomNoticeControls;
@@ -88,6 +89,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         AlertDialog prompt = new AlertDialog.Builder(context).setView(content).create();
         menu = prompt;
         settingsOnFocus = destination.includesSettings() ? prompt : null;
+        rulesOnFocus = destination == ReturnPage.RULES ? prompt : null;
         roleChooserOnFocus = rosterOffset >= 0 ? prompt : null;
         pendingRosterScroll = Math.max(0, rosterOffset);
         remindersPending = destination == ReturnPage.REMINDERS;
@@ -109,8 +111,10 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         prompt.setOnDismissListener(v -> {
             if (menu == prompt) close();
         });
-        content.findViewById(R.id.my_assistant_exchange_rules)
-                .setOnClickListener(v -> { if (v.hasWindowFocus()) openRules(prompt); });
+        View rulesRow = content.findViewById(R.id.my_assistant_exchange_rules);
+        rulesRow.setOnClickListener(v -> {
+            if (v.isAttachedToWindow() && v.isShown() && v.isEnabled() && v.hasWindowFocus()) openRules(prompt);
+        });
         content.findViewById(R.id.my_assistant_exchange)
                 .setOnClickListener(v -> { if (v.hasWindowFocus()) requestExchange(prompt); });
         Runnable[] fields = {
@@ -134,6 +138,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
             renderProfile(content);
             for (Runnable field : fields) field.run();
             openBookmarkedSettings(prompt, content);
+            openBookmarkedRules(prompt, content, rulesRow);
             openCommittedRoleChooser(prompt, content);
         };
         refreshMenu = refreshIfFocused;
@@ -150,6 +155,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
             restoreProfileViewport(prompt, profileViewport, profileOffset);
             // The initial dialog-focus notification can precede listener registration.
             openBookmarkedSettings(prompt, content);
+            openBookmarkedRules(prompt, content, rulesRow);
             openCommittedRoleChooser(prompt, content);
         }
     }
@@ -181,9 +187,14 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
     ReturnPage returnPage() {
         if (menu == null || !ownsParent(menu)) return null;
-        if (settingsOnFocus != menu && (settings == null || !settings.isShowing())) return ReturnPage.PROFILE;
-        return remindersPending || randomNoticeControls != null && randomNoticeControls.hasOpenDialog()
-                ? ReturnPage.REMINDERS : ReturnPage.SETTINGS;
+        if (settingsOnFocus == menu || settings != null && settings.isShowing()) {
+            return remindersPending || randomNoticeControls != null && randomNoticeControls.hasOpenDialog()
+                    ? ReturnPage.REMINDERS : ReturnPage.SETTINGS;
+        }
+        if (foregroundReset != null && (rulesOnFocus == menu || rules != null && rules.isShowing())) {
+            return ReturnPage.RULES;
+        }
+        return ReturnPage.PROFILE;
     }
 
     View source() { return servicePage; }
@@ -209,6 +220,13 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         if (settingsOnFocus != parent || !interactiveParent(parent)
                 || !content.isAttachedToWindow() || !content.hasWindowFocus()) return;
         openSettings(parent);
+    }
+
+    private void openBookmarkedRules(AlertDialog parent, View content, View row) {
+        if (rulesOnFocus != parent || !interactiveParent(parent)
+                || !content.isAttachedToWindow() || !content.hasWindowFocus()
+                || !row.isAttachedToWindow() || !row.isShown() || !row.isEnabled() || !row.hasWindowFocus()) return;
+        openRules(parent);
     }
 
     private void openCommittedRoleChooser(AlertDialog parent, View content) {
@@ -270,6 +288,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
     private void openRules(AlertDialog parent) {
         if (!interactiveParent(parent)) return;
+        rulesOnFocus = null;
         AlertDialog prompt = new AlertDialog.Builder(context)
                 .setTitle(R.string.my_assistant_exchange_rules_title)
                 .setMessage(R.string.my_assistant_exchange_rules_body)
@@ -423,14 +442,17 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         };
         if (owner.current() && row.hasWindowFocus()
                 && route.openAppearance(choice, owner)) {
-            if (owner.current()) appearance = owner;
-            else route.closeAppearance(owner);
+            if (owner.current()) {
+                rulesOnFocus = null;
+                appearance = owner;
+            } else route.closeAppearance(owner);
         }
     }
 
     private void openSettings(AlertDialog parent) {
         if (!interactiveParent(parent)) return;
         if (settingsOnFocus == parent) settingsOnFocus = null;
+        rulesOnFocus = null;
         AlertDialog.Builder page = new AlertDialog.Builder(context, R.style.ClassicAssistantPage);
         View content = LayoutInflater.from(page.getContext()).inflate(R.layout.my_assistant_settings_screen, null);
         CompoundButton master = content.findViewById(R.id.my_assistant_voice_master);
@@ -650,6 +672,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         AlertDialog child = settings, help = rules, parent = menu;
         menu = null;
         settingsOnFocus = null;
+        rulesOnFocus = null;
         roleChooserOnFocus = null;
         pendingRosterScroll = 0;
         rules = null;

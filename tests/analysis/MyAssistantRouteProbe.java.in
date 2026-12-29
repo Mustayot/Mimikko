@@ -1626,6 +1626,124 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 background return: " + (checks - before) + " assertions passed");
     }
 
+    private static AlertDialog showExchangeRules(AlertDialog profile) {
+        profile.content.<View>findViewById(R.id.my_assistant_exchange_rules).performClick();
+        AlertDialog next = AlertDialog.latest;
+        check(next != profile && next.isShowing() && profile.isShowing()
+                && next.title == R.string.my_assistant_exchange_rules_title
+                && next.message == R.string.my_assistant_exchange_rules_body, "M122 Rules not shown");
+        return next;
+    }
+
+    private static void m128RulesNavigation() {
+        int before = checks;
+        Context context = new Context();
+        View surface = new View();
+        MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
+        check(entry.openForeground(surface, null, null), "ordinary M128 profile did not open");
+        AlertDialog originalProfile = AlertDialog.latest;
+        ScrollView originalBody = originalProfile.content.findViewById(R.id.my_assistant_screen_scroll);
+        originalBody.maxScroll = 360;
+        originalBody.scrollTo(0, 230);
+        AlertDialog originalRules = showExchangeRules(originalProfile);
+        originalRules.deferDismiss = true;
+
+        MyAssistantWorkspaceEntry.ReturnPage bookmark = entry.pauseForReturn();
+        System.out.println("M128_RULES_COVER destination=" + bookmark
+                + " originalRulesShowing=" + originalRules.isShowing() + " writes=" + context.prefs.writes);
+        check(bookmark != null && "RULES".equals(bookmark.name()), "M128 Rules cover collapsed to " + bookmark);
+        check(!originalProfile.isShowing() && !originalRules.isShowing()
+                && context.prefs.observers() == 0 && context.prefs.writes == 0,
+                "cover retained a native dialog or changed companion state");
+        surface.focused = false;
+        check(!entry.reopenForeground(surface, null, null, bookmark) && AlertDialog.latest == originalRules,
+                "unfocused surface restored Rules");
+        surface.focused = true;
+
+        AlertDialog.delayNextFocus = true;
+        check(entry.reopenForeground(surface, null, null, bookmark), "covered Rules could not mount its profile");
+        AlertDialog waiting = AlertDialog.latest;
+        check(waiting.title != R.string.my_assistant_exchange_rules_title && !waiting.content.hasWindowFocus(),
+                "the restored Rules appeared before fresh profile focus");
+        check(entry.pauseForReturn() == bookmark, "second cover before parent focus lost Rules");
+        waiting.content.getViewTreeObserver().focus(true);
+        check(AlertDialog.latest == waiting && !waiting.isShowing(), "retired profile reopened Rules");
+
+        AlertDialog.delayNextFocus = true;
+        check(entry.reopenForeground(surface, null, null, bookmark), "second same-visit Rules return failed");
+        AlertDialog parent = AlertDialog.latest;
+        parent.content.getViewTreeObserver().focus(true);
+        AlertDialog restoredRules = AlertDialog.latest;
+        System.out.println("M128_RULES_RETURN fresh=" + (restoredRules != originalRules && restoredRules != parent)
+                + " current=" + restoredRules.isShowing() + " writes=" + context.prefs.writes);
+        check(restoredRules != originalRules && restoredRules != parent && restoredRules.isShowing()
+                && restoredRules.title == originalRules.title && restoredRules.message == originalRules.message,
+                "focused same visit did not rebuild the read-only Rules child");
+        originalRules.deliverDismiss();
+        parent.content.getViewTreeObserver().focus(true);
+        originalProfile.content.<View>findViewById(R.id.my_assistant_exchange_rules).performClick();
+        check(AlertDialog.latest == restoredRules && restoredRules.isShowing(),
+                "old callback or repeated focus replaced the freshly shown Rules");
+        ScrollView body = parent.content.findViewById(R.id.my_assistant_screen_scroll);
+        body.maxScroll = 170;
+        body.getViewTreeObserver().draw();
+        check(body.getScrollY() == 170 && body.calls == 1, "Rules return lost the underlying profile viewport");
+
+        restoredRules.deferDismiss = true;
+        restoredRules.dismiss(); // Platform Back closes the child before OnDismiss delivery.
+        check(parent.isShowing() && !restoredRules.isShowing(), "Back closed more than Rules");
+        check(entry.pauseForReturn() == MyAssistantWorkspaceEntry.ReturnPage.PROFILE,
+                "a cover resurrected Rules already dismissed by the user");
+        restoredRules.deliverDismiss();
+        check(entry.reopenForeground(surface, null, null, MyAssistantWorkspaceEntry.ReturnPage.PROFILE),
+                "profile did not reopen alone after Rules Back");
+        parent = AlertDialog.latest;
+        check(parent.title != originalRules.title && parent.isShowing(), "profile return replayed Rules");
+        showExchangeRules(parent);
+        check(entry.pauseForReturn() == bookmark, "freshly opened Rules failed before foreign-surface control");
+        check(entry.reopenForeground(new View(), null, null, bookmark) &&
+                AlertDialog.latest.title != originalRules.title, "a different surface borrowed Rules");
+        entry.dispose();
+
+        check(entry.openForeground(surface, null, null), "fresh M128 profile did not open");
+        showExchangeRules(AlertDialog.latest);
+        check(entry.pauseForReturn() == bookmark, "zero-offset profile lost its Rules step");
+        AlertDialog.delayNextFocus = true;
+        check(entry.reopenForeground(surface, null, null, bookmark), "zero-offset profile did not remount");
+        AlertDialog manual = AlertDialog.latest;
+        manual.content.focused = true; // A new explicit interaction precedes focus-listener delivery.
+        settingsRow(manual).performClick();
+        check(AlertDialog.latest != manual && AlertDialog.latest.content.findViewById(R.id.my_assistant_settings_body) != null,
+                "fresh Settings did not supersede a pending Rules return");
+        AlertDialog.latest.dismiss();
+        manual.content.getViewTreeObserver().focus(true);
+        check(entry.pauseForReturn() == MyAssistantWorkspaceEntry.ReturnPage.PROFILE,
+                "a retired Rules bookmark interrupted the explicit Settings round trip");
+
+        check(entry.open(surface), "ordinary Home My Assistant did not open");
+        showExchangeRules(AlertDialog.latest);
+        check(entry.pauseForReturn() == MyAssistantWorkspaceEntry.ReturnPage.PROFILE,
+                "ordinary Home inherited the dedicated Assistant cover behavior");
+        entry.dispose();
+
+        MyAssistantWorkspaceEntry recreated = new MyAssistantWorkspaceEntry(context);
+        check(recreated.reopenForeground(new View(), null, null, bookmark) &&
+                AlertDialog.latest.title != originalRules.title, "configuration handoff replayed old Rules");
+        recreated.dispose();
+        View newVisit = new View();
+        check(recreated.openForeground(newVisit, null, null) && AlertDialog.latest.title != originalRules.title,
+                "fresh visit replayed old Rules");
+        showExchangeRules(AlertDialog.latest);
+        check(recreated.pauseForReturn() == bookmark, "top-of-profile Rules did not retain its step");
+        recreated.dispose();
+        check(recreated.reopenForeground(newVisit, null, null, bookmark) &&
+                AlertDialog.latest.title != originalRules.title, "explicit disposal left Rules eligible");
+        check(context.prefs.writes == 0 && context.prefs.observers() == 0,
+                "Rules navigation wrote rewards/preferences or enrolled listeners");
+        recreated.dispose();
+        System.out.println("Assistant M128 Exchange rules return: " + (checks - before) + " assertions passed");
+    }
+
     private static void m128ReminderNavigation() {
         int before = checks;
         Context context = new Context();
@@ -2149,6 +2267,7 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant Home failed outfit return: 5 native route controls passed");
         System.out.println("Assistant Home committed voice return: 15 native route controls passed");
         m128BackgroundNavigation();
+        m128RulesNavigation();
         m128ReminderNavigation();
         restoredResetOwnership();
         m128SettingsViewport();

@@ -177,6 +177,7 @@ class ClassicForegroundInputProbe {
         placementFollowThrough();
         lockedPlacementFollowThrough();
         resizedLookObservesButCannotReact();
+        ordinaryFrameworkCancellation();
         resizedLookToolAndFrameworkCancellation();
         extraContactsKeepOriginalPair();
         managedHomePlacement();
@@ -427,6 +428,99 @@ class ClassicForegroundInputProbe {
                     "a retired pair survived " + interruption);
         }
         System.out.println("M128 original pair survives extra contacts");
+    }
+
+    private static MotionEvent directEvent(int action, long down, float x, int count) {
+        return new MotionEvent(action, x, count, 0, down);
+    }
+
+    private static void ordinaryFrameworkCancellation() {
+        final long first = 30, sibling = 70;
+        // AOSP retags the new sibling DOWN as CANCEL for the previous native child.
+        MotionEvent framework = new MotionEvent(MotionEvent.ACTION_CANCEL, 380, 1, 0, sibling) {
+            @Override int getPointerId(int which) { return 17; }
+        };
+        boolean all = true;
+        for (String mode : new String[] {"solo", "pair", "saved-pair", "covered"}) {
+            Surface page = open(true, true);
+            page.trackingScene = new Scene();
+            page.target.frame = faceAt(220);
+            page.faceAccessibilityWindow = page.target.lease();
+            page.position = new Position();
+            boolean paired = mode.equals("pair") || mode.equals("saved-pair");
+            boolean saved = mode.equals("saved-pair");
+            boolean covered = mode.equals("covered");
+
+            LegacyDirect legacy = new LegacyDirect();
+            for (MotionEvent event : List.of(directEvent(MotionEvent.ACTION_DOWN, first, 200, 1),
+                    directEvent(MotionEvent.ACTION_MOVE, first, 220, 1))) {
+                legacy.onTouchEvent(event);
+                check(page.onTouchEvent(event), "ordinary native direct stream was unavailable");
+            }
+            check(page.trackingScene.point != null && page.trackingScene.point.x == 220,
+                    "real MOVE did not supply the ordinary gaze target");
+            if (paired) {
+                for (MotionEvent event : List.of(directEvent(MotionEvent.ACTION_POINTER_DOWN, first, 200, 2),
+                        directEvent(MotionEvent.ACTION_MOVE, first, 210, 2),
+                        directEvent(MotionEvent.ACTION_MOVE, first, 235, 2))) {
+                    legacy.onTouchEvent(event);
+                    check(page.onTouchEvent(event), "ordinary native placement stream was unavailable");
+                }
+                check(page.position.moving() && page.position.actual.frame().offsetX > .1f,
+                        "placement control did not visibly move off its original position");
+                if (saved) {
+                    MotionEvent up = directEvent(MotionEvent.ACTION_POINTER_UP, first, 235, 2);
+                    legacy.onTouchEvent(up);
+                    check(page.onTouchEvent(up) && !page.position.moving(), "test did not save the real pair lift");
+                }
+            }
+
+            int writes = page.position.prefs.writes;
+            int changes = page.contentChanges;
+            float keptX = saved ? page.position.actual.frame().offsetX : 0f;
+            check(writes == (saved ? 1 : 0), "wrong pre-cancellation placement storage");
+            AccessibilityNodeInfo hidden = new AccessibilityNodeInfo();
+            page.onInitializeAccessibilityNodeInfo(hidden);
+            check(hidden.action == 0, "active direct input competed with accessible activation");
+            check(!page.onTouchEvent(directEvent(MotionEvent.ACTION_CANCEL, first - 1, 380, 1))
+                    && !page.onTouchEvent(directEvent(MotionEvent.ACTION_MOVE, sibling, 380, 1))
+                    && !page.onTouchEvent(directEvent(MotionEvent.ACTION_UP, sibling, 380, 1))
+                    && (paired ? page.position.ownsStream() : page.stroke != null),
+                    "foreign MOVE/UP or older CANCEL changed the exact direct stream");
+            legacy.bQK.set(1, 2);
+            legacy.onTouchEvent(framework);
+            check(legacy.bQB.ends == 1 && legacy.bQK.x == 0f && legacy.bQK.y == 0f
+                    && legacy.bQB.saves == writes, "original CANCEL did not release its look without a save");
+            if (covered) page.playback.performer.active = false;
+            boolean returned = page.onTouchEvent(framework);
+            boolean retired = page.stroke == null && page.trackingScene.point == null && !page.position.ownsStream()
+                    && page.singleTap == null && page.placementFlick == null;
+            page.playback.performer.active = true;
+            AccessibilityNodeInfo again = new AccessibilityNodeInfo();
+            page.onInitializeAccessibilityNodeInfo(again);
+            boolean face = again.action == R.id.classic_foreground_face_action;
+            boolean late = page.onTouchEvent(directEvent(MotionEvent.ACTION_UP, first, 235, 1));
+            System.out.println("M128_DIRECT_CANCEL " + mode + " returned=" + returned + " retired="
+                    + retired + " face=" + face + " lateLift=" + late + " writes=" + page.position.prefs.writes);
+            all &= returned && retired && face && !late && page.position.prefs.writes == writes
+                    && page.position.actual.frame().offsetX == keptX && page.playback.count == 0
+                    && page.contentChanges - changes == (covered ? 0 : 1);
+            if (retired && face && mode.equals("solo")) {
+                check(page.performAccessibilityAction(R.id.classic_foreground_face_action, null)
+                        && !page.performAccessibilityAction(R.id.classic_foreground_face_action, null)
+                        && page.playback.count == 1, "fresh accessible face action was unavailable or repeated");
+            }
+        }
+
+        Surface home = open(false, true);
+        home.setWorkspaceTouchObserved(true);
+        home.observeWorkspaceTouch(directEvent(MotionEvent.ACTION_DOWN, first, 200, 1));
+        check(!home.onTouchEvent(framework) && home.stroke != null, "direct cancel escaped into passive Home");
+        home.observeWorkspaceTouch(framework);
+        check(home.stroke != null && home.playback.count == 0, "newer raw cancellation retired the Home observer");
+        home.observeWorkspaceTouch(directEvent(MotionEvent.ACTION_CANCEL, first, 380, 1));
+        check(home.stroke == null && home.playback.count == 0, "matching Home cancellation changed");
+        check(all, "framework-retagged CANCEL did not retire the normal direct M128 stream exactly once");
     }
 
     private static MotionEvent stylus(int action, float x) {
@@ -805,7 +899,6 @@ class Surface extends AccessibleView {
     ClassicGesture.Hit singleTap, directTapSample;
     void removeCallbacks(Runnable run) { holdPosted = false; }
     void postDelayed(Runnable run, long delay) { holdPosted = true; }
-    void trackStroke() {}
     void seedResizeLook() {
         trackingScene = new Scene();
         trackingScene.resizedLook = new ResizedLook(1, 4, new ClassicPositionInput.LookPoint(300, -20), 280, 310);
@@ -830,11 +923,14 @@ class Surface extends AccessibleView {
 class LegacyDirect {
     static final String TAG = "donor-input";
     static final class bgl { static void d(String tag, String msg) {} }
+    static final class Log { static void v(String tag, String msg) {} }
+    static final class aub { static final boolean bOV = false; }
     static final class Manager {
         boolean bQt = true;
-        int saves;
+        int saves, ends;
         boolean isLocked() { return false; }
         void Zq() { saves++; }
+        void Zs() { ends++; }
     }
     final Manager bQB = new Manager();
     final Detector aPt = new Detector(event -> {}, event -> {});
@@ -850,7 +946,12 @@ class LegacyDirect {
         offsetX *= touch.getScale();
         offsetX += touch.YT() * 2f / 400f;
     }
-    void Zw() {}
+    static final class TargetPoint {
+        float x, y;
+        void set(float x, float y) { this.x = x; this.y = y; }
+    }
+    final TargetPoint bQK = new TargetPoint();
+    // EXACT_DONOR_VIEW_END
     // EXACT_DONOR_VIEW_TOUCH
 }
 

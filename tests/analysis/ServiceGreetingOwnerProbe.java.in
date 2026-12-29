@@ -307,6 +307,88 @@ $VISIT
         return p;
     }
 
+
+    private static void clip(ServiceGreetingOwnerProbe owner, long now) {
+        SystemClock.now = now;
+        owner.heading.exposed = 20;
+        owner.heading.observer.render();
+        expect(owner.heading.attached && !owner.cycle.active() && owner.heading.queued == 0,
+                "clipping an attached heading must retire hidden rendering and the callback");
+    }
+
+    private static void expose(ServiceGreetingOwnerProbe owner, long now) {
+        SystemClock.now = now;
+        owner.heading.exposed = 75;
+        owner.heading.observer.render();
+    }
+
+    private static void checkAttachedClipReturn() {
+        var timed = mount(false, 1000, 1000);
+        timed.tap();
+        clip(timed, 1600);
+        expose(timed, 2800);
+        expect(timed.pager.page == 1 && !timed.pager.smooth
+                && timed.heading.queued == 1 && timed.heading.delay == 3200,
+                "the same still-attached heading lost its unexpired face, or restarted the fold/deadline");
+        SystemClock.now = 6000;
+        timed.expire();
+        expect(timed.pager.page == 0 && timed.heading.queued == 0,
+                "the resumed face did not retire at the original deadline");
+
+        var manual = mount(false, 1500, 1500);
+        manual.pager.nativeSettled(1);
+        clip(manual, 1700);
+        expose(manual, 9000);
+        expect(manual.pager.page == 1 && !manual.pager.smooth && manual.heading.queued == 0,
+                "clipping the same native face invented a timeout or lost the manual page");
+
+        var old = mount(false, 3000, 3000);
+        old.tap();
+        clip(old, 3100);
+        expose(old, 8000);
+        expect(old.pager.page == 0 && old.heading.queued == 0,
+                "an expired face briefly returned before date");
+
+        var covered = mount(false, 4000, 4000);
+        covered.tap();
+        clip(covered, 4200);
+        covered.heading.focused = false;
+        covered.heading.observer.render();
+        covered.heading.focused = true;
+        expose(covered, 4500);
+        expect(covered.pager.page == 0 && covered.heading.queued == 0,
+                "a clipped greeting crossed a window focus loss");
+
+        var date = mount(false, 5000, 5000);
+        date.tap();
+        date.pager.nativeSettled(0);
+        clip(date, 5500);
+        expose(date, 6000);
+        expect(date.pager.page == 0 && date.heading.queued == 1 && date.heading.delay == 4000,
+                "date clipping lost the presenter's outstanding return");
+        date.pager.nativeSettled(1);
+        expect(date.pager.page == 1 && date.heading.delay == 4000,
+                "manual page selection changed the retained return deadline");
+        SystemClock.now = 10000;
+        date.expire();
+        expect(date.pager.page == 0 && date.heading.queued == 0, "retained return did not expire");
+
+        var original = mount(true, 5000, 5000);
+        original.tap(); // Return to Date, then scroll out before a clock-period change.
+        int writes = original.heading.context.prefs.writes;
+        clip(original, 5400);
+        original.currentHour = 6;
+        expose(original, 6100);
+        expect(original.pager.page == 0 && original.heading.context.prefs.writes == writes,
+                "re-exposing Date was mistaken for a new Services visit");
+        original.settled = false;
+        original.heading.observer.render();
+        original.settled = true;
+        expose(original, 6400);
+        expect(original.pager.page == 1 && original.heading.context.prefs.writes == writes + 1
+                && original.heading.delay == 5000, "a real Services re-entry lost its pending period");
+    }
+
     private static void checkNativeHeadingReturn() {
         var p = mount(false, 100, 10_000);
         p.tap();
@@ -388,7 +470,8 @@ $VISIT
         slow.heading.observer.render();
         slow.heading.exposed = 75;
         slow.heading.observer.render();
-        expect(!slow.cycle.welcoming(), "clipped-only return without actual detach does not replay");
+        expect(slow.cycle.welcoming() && !slow.pager.smooth && slow.heading.delay == 4000,
+                "re-exposing a still-attached face did not preserve its reattachment deadline");
 
         var departed = mount(false, 8000, 29_100);
         departed.tap();
@@ -702,6 +785,7 @@ $VISIT
         expect(fallback.cycle.welcoming() && "fallback-5".equals(fallback.greeting.shown)
                 && fallback.heading.context.prefs.writes == 0 && fallback.heading.delay == 5000,
                 "ordinary tap renders fallback without writing a selection");
+        checkAttachedClipReturn();
         checkNativeHeadingReturn();
         checkObservedPageExitDuringReturn();
         checkPageExitWhileRowDetached();

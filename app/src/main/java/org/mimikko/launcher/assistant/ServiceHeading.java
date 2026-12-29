@@ -73,9 +73,9 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
     private void retireInvisible() {
         if (ownsWindow()) {
             if (cycle.active()) {
-                // RecyclerView can clip the card before its native detach. Keep
-                // only the unexpired face, not its animation/timer, until then.
-                cycle.clip(SystemClock.uptimeMillis());
+                // Keep the face and absolute deadline, not its animation or
+                // callback, while this attached card is clipped.
+                cycle.clip();
                 retirePresentation();
             }
         } else if (cycle.active()) {
@@ -102,7 +102,7 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
         }
         beginClock();
         boolean animate = cycle.enter(hour(), source != null, SystemClock.uptimeMillis());
-        if (cycle.welcoming()) render(animate);
+        if (cycle.welcoming() || cycle.timed()) render(animate);
     }
 
     private void tap() {
@@ -178,10 +178,8 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
 
     private void render(boolean animate) {
         heading.removeCallbacks(returnToDate);
-        if (cycle.welcoming()) {
-            refreshGreeting();
-            if (cycle.timed()) heading.postDelayed(returnToDate, cycle.remaining(SystemClock.uptimeMillis()));
-        }
+        if (cycle.welcoming()) refreshGreeting();
+        if (cycle.timed()) heading.postDelayed(returnToDate, cycle.remaining(SystemClock.uptimeMillis()));
         showPanels(cycle.welcoming(), animate);
     }
 

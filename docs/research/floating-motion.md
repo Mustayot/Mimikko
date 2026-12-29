@@ -171,9 +171,13 @@ maintained layout against both resource sets, resolving four framework aliases
 in the ordinary package and four original vector resources plus the original
 backing in the isolated resource package. That verifies selection and
 compilation, not installed drawing or paired 2.7.6 parity.
-The optional historical idle clip remains unchanged in the separate private
-M266 art build; it is not the missing full-size model. No additional
-permissions, Input Method access or account are needed.
+The [separate private M266 art build](../../experiments/servant-proxy/README.md#optional-android-companion-proxy-comparison)
+selects original sleep art for a fresh miniature view from 23:00 to before
+06:00 local time, idle otherwise. The exact original clips are verified locally
+and remain outside the ordinary package. An unavailable clip does not open a
+different state or change page routing. This is not the missing full-size
+model or a replacement for it; no additional permissions, Input Method access
+or account are needed.
 
 [verified, host] The [focused control](../../tests/ci/test_floating_assistant_entry.py)
 checks ordinary manifest and opt-in wiring, native source against platform signatures, lower-end

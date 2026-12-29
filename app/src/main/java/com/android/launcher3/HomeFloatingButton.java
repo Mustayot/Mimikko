@@ -26,6 +26,7 @@ import org.mimikko.launcher.companion.CompanionVoicePreference;
 import org.mimikko.launcher.proxy.ServantProxyActivity;
 
 import java.io.IOException;
+import java.time.LocalTime;
 import java.util.Arrays;
 
 /** M266 motion inside the existing Home frame, not a system window. */
@@ -48,7 +49,7 @@ final class HomeFloatingButton extends FrameLayout {
     private final Button label;
     private final ImageView servant;
     private final Animatable servantPlayback;
-    private final Drawable idleArt;
+    private final Drawable miniatureArt;
     private final SharedPreferences companionVoice;
     private final FloatingMemory memory;
     private FloatingProxyMode proxyMode;
@@ -116,7 +117,7 @@ final class HomeFloatingButton extends FrameLayout {
         applyAppearance();
         addView(label, new LayoutParams(ball, ball, Gravity.TOP | Gravity.START));
 
-        // The ordinary APK uses a label; historical idle artwork remains strictly opt-in.
+        // The ordinary APK uses a label; historical miniature artwork remains strictly opt-in.
         Drawable mini = localServant(home);
         if (mini instanceof Animatable) {
             servant = new ImageView(home);
@@ -128,11 +129,11 @@ final class HomeFloatingButton extends FrameLayout {
             label.setText("");
             addView(servant, new LayoutParams(ball, ball, Gravity.TOP | Gravity.START));
             servantPlayback = (Animatable) mini;
-            idleArt = mini;
+            miniatureArt = mini;
         } else {
             servant = null;
             servantPlayback = null;
-            idleArt = null;
+            miniatureArt = null;
         }
         companionVoice = CompanionVoicePreference.open(home);
         memory = new FloatingMemory(() -> !home.isFinishing() && !home.isDestroyed()
@@ -284,7 +285,7 @@ final class HomeFloatingButton extends FrameLayout {
             } else {
                 label.setText("");
                 servant.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                if (servant.getDrawable() != idleArt) servant.setImageDrawable(idleArt);
+                if (servant.getDrawable() != miniatureArt) servant.setImageDrawable(miniatureArt);
             }
             setContentDescription(getContext().getString(R.string.floating_servant_page));
             updateServantPlayback();
@@ -293,13 +294,13 @@ final class HomeFloatingButton extends FrameLayout {
 
     private static Drawable localServant(Launcher home) {
         if (Build.VERSION.SDK_INT < 28 || !BuildConfig.DEBUG) return null;
-        final String asset = "local-m266/idle.webp";
+        // ServantBallProxy selects the local time clip when it creates its view.
+        int hour = LocalTime.now().getHour();
+        String clip = hour < 6 || hour >= 23 ? "sleep.webp" : "idle.webp";
         try {
             String[] names = home.getAssets().list("local-m266");
-            if (names == null || !Arrays.asList(names).contains("idle.webp")) {
-                return null;
-            }
-            return ImageDecoder.decodeDrawable(ImageDecoder.createSource(home.getAssets(), asset));
+            if (names == null || !Arrays.asList(names).contains(clip)) return null;
+            return ImageDecoder.decodeDrawable(ImageDecoder.createSource(home.getAssets(), "local-m266/" + clip));
         } catch (IOException failure) {
             Log.w("HomeFloatingButton", "Local servant preview unavailable");
             return null;

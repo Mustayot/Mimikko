@@ -840,7 +840,12 @@ fingers are down. Placement and gaze targets stay unchanged, with no save or new
 during that interval. After those fingers lift, the same pair can move from its
 last valid samples or save once on its ordinary two-to-one lift. A
 replacement of either original contact, cancellation, an unsupported or
-changed tool, a policy change or a retired view still cancels placement. Home's
+changed tool, a policy change or a retired view still cancels placement.
+A stylus explicitly pressed beside two already owned fingers is also
+ignored until that same pen lifts. It never joins the pair or changes
+the preview, and a substituted pen, missing lift, additional stylus or
+palm-canceled sample retires the gesture. A normal two-to-one lift of the
+original fingers can still save the restored pose once after the pen leaves. Home's
 native workspace routing and the existing locked-page follow-through
 are unchanged.
 
@@ -848,8 +853,8 @@ The [focused host comparison](../../tests/ci/test_classic_foreground_input.py)
 runs the L3 touch callback and TouchManager alongside the actual maintained
 input and placement paths. It reproduced a rollback from scale 1.0618706 to
 1.0 on the old candidate, and checks ordered and reordered contacts,
-three and four fingers, no-MOVE lift, lock, exact touch ownership and the
-existing one-write saved placement. Installed Android touch, displayed
+three and four fingers, an explicitly ignored spare stylus, no-MOVE
+lift, lock, exact touch ownership and the existing one-write placement. Installed Android touch, displayed
 role and paired official 2.7.6 remain **NOT_RUN**.
 
 ### Place the dedicated role with a stylus and a finger
@@ -871,8 +876,9 @@ valid lift, the identified surviving contact can keep looking and reach
 the existing one-shot flick; it cannot earn a tap or hold. Each owned
 contact retains its reported tool and pointer ID. A canceled lift or
 lost/changed contact cannot save an uncommitted preview. Additional
-fingers leave the owned pair at its last sample; an unrelated tool, a
-different window, or a revoked input owner cannot inherit it. Android's
+fingers leave the owned pair at its last sample; another stylus cannot
+enter a mixed pair's already occupied tool role. A different window or
+revoked input owner cannot inherit it. Android's
 [palm cancellation](https://developer.android.com/develop/ui/views/touch-and-input/stylus-input/advanced-stylus-features)
 still retires the stream. Home remains finger-only for Workspace placement.
 No new input permission, position slot, renderer, or action is introduced.

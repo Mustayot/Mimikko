@@ -32,6 +32,7 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     private ClassicPosition drag;
     private boolean paired, trackingOnly;
     private int a, b, aTool, bTool;
+    private int spareStylus = -1;
     private int width, height;
     // The donor's touch manager retains both last two-finger samples until a solo MOVE.
     private ClassicPosition liftedPair;
@@ -87,6 +88,7 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
         drag = null;
         paired = false;
         trackingOnly = false;
+        spareStylus = -1;
         liftedPair = null;
         pose = new Pose(saved, null);
     }
@@ -215,20 +217,37 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
         } else if (action != MotionEvent.ACTION_MOVE) {
             return false;
         }
-        boolean first = false, second = false;
+        int finger = MotionEvent.TOOL_TYPE_FINGER, stylus = MotionEvent.TOOL_TYPE_STYLUS;
+        int pen = spareStylus;
+        boolean first = false, second = false, sawPen = false, penLifted = false;
         for (int i = 0; i < count; i++) {
-            int id = event.getPointerId(i);
+            int id = event.getPointerId(i), tool = event.getToolType(i);
             if (id == a) {
-                if (first || i == changed || event.getToolType(i) != aTool) return false;
+                if (first || i == changed || tool != aTool) return false;
                 first = true;
             } else if (id == b) {
-                if (second || i == changed || event.getToolType(i) != bTool) return false;
+                if (second || i == changed || tool != bTool) return false;
                 second = true;
-            } else if (event.getToolType(i) != MotionEvent.TOOL_TYPE_FINGER) {
-                return false; // An unrelated third tool cannot join an owned pair.
+            } else if (id == pen && pen >= 0) {
+                if (sawPen || tool != stylus || (i == changed && action != MotionEvent.ACTION_POINTER_UP)) {
+                    return false;
+                }
+                sawPen = true;
+                penLifted = i == changed;
+            } else if (tool != finger) {
+                // A pen explicitly placed beside two owned fingers is ignored. It cannot
+                // enter the pair or take over an existing extra finger on a MOVE.
+                if (pen >= 0 || tool != stylus || aTool != finger || bTool != finger
+                        || action != MotionEvent.ACTION_POINTER_DOWN || i != changed || id < 0) {
+                    return false;
+                }
+                pen = id;
+                sawPen = true;
             }
         }
-        return first && second;
+        if (!first || !second || (pen >= 0 && !sawPen)) return false;
+        spareStylus = penLifted ? -1 : pen;
+        return true;
     }
 
     void sample(MotionEvent event) {
@@ -255,6 +274,10 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
         }
         if (event.getPointerCount() != 2) {
             if (!foreground || !keepsPairWithExtraContacts(event, action)) cancel();
+            return;
+        }
+        if (spareStylus >= 0) {
+            cancel(); // The explicitly tracked spare did not produce its own lift.
             return;
         }
         int i = event.getPointerId(0) == a ? 0 : 1;

@@ -180,6 +180,7 @@ class ClassicForegroundInputProbe {
         ordinaryFrameworkCancellation();
         resizedLookToolAndFrameworkCancellation();
         extraContactsKeepOriginalPair();
+        spareStylusNeverInheritsTheFingerPair();
         directStylusFingerPlacement();
         mixedToolsKeepExactPlacementAuthority();
         managedHomePlacement();
@@ -619,6 +620,97 @@ class ClassicForegroundInputProbe {
                     "a retired pair survived " + interruption);
         }
         System.out.println("M128 original pair survives extra contacts");
+    }
+
+    private static void spareStylusNeverInheritsTheFingerPair() {
+        int finger = MotionEvent.TOOL_TYPE_FINGER, stylus = MotionEvent.TOOL_TYPE_STYLUS;
+        int[] pairTools = {finger, finger}, crowdedTools = {finger, stylus, finger};
+        Surface page = open(true, true);
+        page.position = new Position(true);
+        LegacyDirect donor = new LegacyDirect();
+        beginPair(page, donor);
+        ClassicGaze.View preview = page.position.actual.frame();
+        float donorBefore = donor.scale;
+        MotionEvent admit = tools(MotionEvent.ACTION_POINTER_DOWN, 1, 0,
+                tripleIds, crowdedTools, 125, 186, 255);
+        MotionEvent crowd = tools(MotionEvent.ACTION_MOVE, 0, 0,
+                tripleIds, crowdedTools, 130, 203, 270);
+        MotionEvent penAway = tools(MotionEvent.ACTION_POINTER_UP, 1, 0,
+                tripleIds, crowdedTools, 134, 216, 276);
+        MotionEvent fingersMove = tools(MotionEvent.ACTION_MOVE, 0, 0,
+                pairIds, pairTools, 134, 276);
+        MotionEvent fingerAway = tools(MotionEvent.ACTION_POINTER_UP, 1, 0,
+                pairIds, pairTools, 134, 276);
+        for (MotionEvent ignored : new MotionEvent[]{admit, crowd, penAway}) {
+            donor.onTouchEvent(ignored);
+            page.onTouchEvent(ignored);
+            check(donor.scale == donorBefore && donor.bQB.saves == 0,
+                    "archived callback applied a spare stylus event");
+            check(page.position.moving() && page.position.actual.frame() == preview
+                    && page.position.prefs.writes == 0 && page.playback.count == 0,
+                    "explicit spare stylus revoked the two-finger placement");
+        }
+        donor.onTouchEvent(fingersMove);
+        page.onTouchEvent(fingersMove);
+        ClassicGaze.View end = page.position.actual.frame();
+        check(Math.abs(end.scaleX - donor.scale) < 1e-5f && end.scaleX > preview.scaleX,
+                "after pen lift, the fingers must resume from their untouched earlier samples");
+        donor.onTouchEvent(fingerAway);
+        page.onTouchEvent(fingerAway);
+        check(donor.bQB.saves == 1 && page.position.prefs.writes == 1
+                && page.position.actual.frame() == end && page.playback.count == 0,
+                "only a genuine surviving pair lift may save");
+        System.out.println("M128 spare stylus scale=" + end.scaleX + " donor=" + donor.scale
+                + " pair saves=" + page.position.prefs.writes);
+
+        for (String rejection : new String[]{"missing-up", "finger-lift", "canceled-pen", "different-pen-id",
+                "changed-pen-tool", "retired-window", "locked-during-pair", "second-spare"}) {
+            Surface guarded = open(true, true);
+            guarded.position = new Position(true);
+            beginPair(guarded, new LegacyDirect());
+            guarded.onTouchEvent(admit);
+            check(guarded.position.moving(), "spare pen did not pause the pair before " + rejection);
+            switch (rejection) {
+                case "missing-up": guarded.onTouchEvent(fingersMove); break;
+                case "finger-lift":
+                    guarded.onTouchEvent(tools(MotionEvent.ACTION_POINTER_UP, 0, 0,
+                            tripleIds, crowdedTools, 130, 203, 270));
+                    break;
+                case "canceled-pen":
+                    guarded.onTouchEvent(tools(MotionEvent.ACTION_POINTER_UP, 1, MotionEvent.FLAG_CANCELED,
+                            tripleIds, crowdedTools, 130, 203, 270));
+                    break;
+                case "different-pen-id":
+                    guarded.onTouchEvent(tools(MotionEvent.ACTION_MOVE, 0, 0,
+                            new int[]{4, 23, 9}, crowdedTools, 130, 203, 270));
+                    break;
+                case "changed-pen-tool":
+                    guarded.onTouchEvent(contacts(MotionEvent.ACTION_MOVE, 0, 0,
+                            tripleIds, 130, 203, 270));
+                    break;
+                case "retired-window":
+                    guarded.target.windowTag = new Object();
+                    guarded.onTouchEvent(penAway);
+                    break;
+                case "locked-during-pair":
+                    guarded.position.prefs.edit().putBoolean(CompanionDisplayControls.LOCK, true).apply();
+                    guarded.onTouchEvent(penAway);
+                    break;
+                default:
+                    guarded.onTouchEvent(tools(MotionEvent.ACTION_POINTER_DOWN, 3, 0,
+                            new int[]{4, 20, 9, 21}, new int[]{finger, stylus, finger, stylus},
+                            130, 203, 270, 320));
+                    break;
+            }
+            int writes = guarded.position.prefs.writes;
+            guarded.onTouchEvent(penAway);
+            guarded.onTouchEvent(fingersMove);
+            guarded.onTouchEvent(fingerAway);
+            check(!guarded.position.ownsStream() && guarded.position.actual.frame().scaleX == 1f
+                    && guarded.position.prefs.writes == writes && guarded.playback.count == 0,
+                    "extra pen improperly retained placement/action authority despite " + rejection);
+        }
+        System.out.println("M128 spare stylus never inherits placement authority");
     }
 
     private static MotionEvent directEvent(int action, long down, float x, int count) {

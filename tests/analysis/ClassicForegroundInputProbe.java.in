@@ -177,6 +177,7 @@ class ClassicForegroundInputProbe {
         placementFollowThrough();
         lockedPlacementFollowThrough();
         resizedLookObservesButCannotReact();
+        resizedLookToolAndFrameworkCancellation();
         extraContactsKeepOriginalPair();
         managedHomePlacement();
         shortHomePlacement();
@@ -426,6 +427,65 @@ class ClassicForegroundInputProbe {
                     "a retired pair survived " + interruption);
         }
         System.out.println("M128 original pair survives extra contacts");
+    }
+
+    private static MotionEvent stylus(int action, float x) {
+        return new MotionEvent(action, x) {
+            @Override int getToolType(int pointer) { return 2; } // Android TOOL_TYPE_STYLUS.
+        };
+    }
+
+    private static void resizedLookToolAndFrameworkCancellation() {
+        LegacyDirect donor = new LegacyDirect();
+        donor.onTouchEvent(stylus(MotionEvent.ACTION_DOWN, 300));
+        donor.onTouchEvent(stylus(MotionEvent.ACTION_MOVE, 120));
+        check(donor.touch.getX() == 120, "L3 direct MOVE rejected a stylus");
+
+        Surface page = open(true, true);
+        page.target.frame = faceAt(220);
+        page.position = new Position();
+        page.seedResizeLook();
+        Surface.Graphics.LOOP.admitted = false;
+        boolean before = page.onTouchEvent(stylus(MotionEvent.ACTION_MOVE, 126))
+                && page.trackingScene.resizedLook != null && page.trackingScene.resizedLook.point.x == 300;
+        page.seedResizeLook();
+        Surface.Graphics.LOOP.admitted = true;
+        boolean updated = page.onTouchEvent(stylus(MotionEvent.ACTION_MOVE, 120))
+                && page.trackingScene.resizedLook != null && page.trackingScene.resizedLook.point.x == 120;
+        System.out.println("M128_RESIZE_TOOL before=" + before + " stylus=" + updated + " reactions=" + page.playback.count);
+
+        boolean canceled = true;
+        for (boolean proven : new boolean[] {false, true}) {
+            page.seedResizeLook();
+            Surface.Graphics.LOOP.admitted = proven;
+            page.playback.performer.active = proven;
+            page.faceAccessibilityWindow = proven ? page.target.lease() : null;
+            int oldChanges = page.contentChanges;
+            check(!page.onTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL, 100, 1, 0, 0))
+                    && page.trackingScene.resizedLook != null, "older CANCEL retired the visual carry");
+            check(!page.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 120, 1, 0, 2))
+                    && !page.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 120, 1, 0, 2))
+                    && !page.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 120, 1,
+                            MotionEvent.FLAG_CANCELED, 2))
+                    && page.trackingScene.resizedLook != null, "foreign non-CANCEL modified the visual carry");
+            // AOSP starts a sibling DOWN by sending its unmodified timestamp and pointer
+            // properties to the old target with only ACTION changed to CANCEL.
+            MotionEvent framework = new MotionEvent(MotionEvent.ACTION_CANCEL, 390, 1, 0, 2) {
+                @Override int getPointerId(int pointer) { return 17; }
+            };
+            boolean retired = page.onTouchEvent(framework) && page.trackingScene.resizedLook == null;
+            page.playback.performer.active = true;
+            Surface.Graphics.LOOP.admitted = true;
+            AccessibilityNodeInfo node = new AccessibilityNodeInfo();
+            page.onInitializeAccessibilityNodeInfo(node);
+            boolean face = node.action == R.id.classic_foreground_face_action;
+            int invalidations = page.contentChanges - oldChanges;
+            System.out.println("M128_RESIZE_FRAMEWORK_CANCEL proven=" + proven + " retired=" + retired
+                    + " face=" + face + " invalidations=" + invalidations);
+            canceled &= retired && face && invalidations == (proven ? 1 : 0);
+        }
+        check(before && updated && canceled && page.playback.count == 0 && page.position.begins == 0
+                && page.stroke == null && page.singleTap == null, "stylus continuity or parent CANCEL failed");
     }
 
     private static void resizedLookObservesButCannotReact() {
@@ -762,6 +822,7 @@ class Surface extends AccessibleView {
     // RESIZED_LOOK
     boolean performClick() { click = true; return true; }
     private ClassicGesture.Hit faceAccessibilityOffer;
+    BooleanSupplier faceAccessibilityWindow;
     // SURFACE_METHODS
     // ACCESSIBILITY_METHODS
 }
@@ -942,7 +1003,14 @@ class SharedPreferences {
     }
 }
 
+class AccessibilityEvent {
+    static final int TYPE_WINDOW_CONTENT_CHANGED = 2048;
+}
 class AccessibleView {
+    int contentChanges;
+    void sendAccessibilityEvent(int type) {
+        if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) contentChanges++;
+    }
     String description;
     boolean showing = true;
     boolean isShown() { return showing; }

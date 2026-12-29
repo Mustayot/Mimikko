@@ -99,11 +99,19 @@ Only an already presented M128 stage can carry a single held look across
 a size change of its exact same native texture. It uses the previous
 pixel basis until a matching MOVE in the new window has a fresh unmasked
 frame. The old tap, flick, long-press and placement recognizers are still
-retired on resize. The carried look can be cleared by its matching release
-or cancellation before proof, cannot activate a reaction or save position,
-and cannot outlive a covered, failed, changed or released window. A genuinely
-new touch starts normally. Home pager gestures, new surfaces, rehearsal
-and masked preparation do not inherit the target.
+retired on resize. Like the original single-contact path, a matching MOVE
+can come from a stylus as well as a finger. Matching release and current or
+newer framework cancellation clear the look even before proof.
+[Android ViewGroup](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/view/ViewGroup.java#L2437-L2443)
+can cancel its previous target by
+[changing only the action of the new DOWN](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/view/ViewGroup.java#L2852-L2861)
+before a sibling receives it. An older cancellation and a foreign MOVE/UP
+stay fenced. Ending a carried look on a currently proved view refreshes its
+face action; otherwise the next eligible frame refreshes it normally.
+The look cannot activate a reaction, save position or outlive a covered,
+failed, changed or released window. A genuinely new touch starts normally.
+Home pager gestures, new surfaces, rehearsal and masked preparation do not
+inherit the target.
 
 The [staged renderer test](test_motion_enqueue.py) uses the real size
 callback and scene drawing. A held point in a 100 × 160 viewport settles

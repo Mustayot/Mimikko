@@ -74,8 +74,13 @@ class ClassicForegroundInputTest(unittest.TestCase):
             path = Path(folder) / "ClassicForegroundInputProbe.java"
             path.write_text(probe, encoding="utf-8")
             result = subprocess.run(["java", str(path)], capture_output=True, text=True, timeout=30)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("foreground/Home gesture controls passed", result.stdout)
             self.assertIn("M128 locked placement follow-through passed", result.stdout)
             self.assertIn("M128 carried gaze has no action authority", result.stdout)
+            self.assertIn("M128_RESIZE_TOOL before=true stylus=true reactions=0", result.stdout)
+            self.assertIn("M128_RESIZE_FRAMEWORK_CANCEL proven=false retired=true face=true invalidations=0",
+                          result.stdout)
+            self.assertIn("M128_RESIZE_FRAMEWORK_CANCEL proven=true retired=true face=true invalidations=1",
+                          result.stdout)
             self.assertIn("M128 original pair survives extra contacts", result.stdout)

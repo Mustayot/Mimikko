@@ -414,7 +414,8 @@ class PreparationEntryTest(unittest.TestCase):
         methods = []
         for method in ("private void commitBirthdayInput()", "public void saveState(Bundle out)", "public void resume()", "private void pause()", "public void dispose()",
                        "private void finish()", "private void handoffGuide()", "private void retryGuideSave()",
-                       "private void retireGuideSaveRetry()", "private void retireColdPreparation()"):
+                       "private void retireGuideSaveRetry()", "private void retireColdPreparation()",
+                       "public void retireHomeRoleReminder()"):
             start = first_run.index("    " + method)
             end = first_run.index("\n    }", start) + len("\n    }")
             methods.append(first_run[start:end])

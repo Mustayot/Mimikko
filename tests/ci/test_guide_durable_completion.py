@@ -17,7 +17,7 @@ class GuideDurableCompletionTest(unittest.TestCase):
         for signature in ("private void finish()", "private void handoffGuide()", "public void resume()",
                           "private void retryGuideSave()", "private void retireGuideSaveRetry()",
                           "private void pagerDetached(View owner)", "public void dispose()",
-                          "private void retireColdPreparation()"):
+                          "private void retireColdPreparation()", "public void retireHomeRoleReminder()"):
             if signature not in source:
                 continue
             start = source.index("    " + signature)

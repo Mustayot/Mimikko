@@ -36,8 +36,8 @@ final class ClassicOutfitGrid extends BaseAdapter {
         grid.setSelector(R.drawable.classic_outfit_action_feedback);
         grid.setDrawSelectorOnTop(true);
         grid.setAdapter(new ClassicOutfitGrid(pick));
+        // The donor marks the committed outfit without moving the opening viewport.
         grid.setItemChecked(pick.checked(), true);
-        grid.setSelection(pick.checked());
         grid.setOnItemClickListener((parent, cell, position, id) -> pick.checkRow(position));
         return grid;
     }

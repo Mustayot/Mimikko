@@ -304,6 +304,24 @@ completion, covered result, focused timeout, explicit retry and held-frame
 commit. Actual original outfits, installed focus/accessibility and paired
 official 2.7.6 are **NOT_RUN**.
 
+### Fresh outfit grids start in catalog order
+
+The [M127 activity](../../reference/source/com/mimikko/servant/function/appearance/AppearanceListActivity.java)
+attaches a three-column list without requesting a position. Its
+[presenter](../../reference/source/com/mimikko/servant/function/appearance/b.java)
+keeps the supplied order and marks the selected outfit separately. The maintained grid once
+used [Android's explicit grid selection](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/widget/GridView.java#L1599-L1616)
+to position the checked card on opening. With a late committed outfit, that could leave
+earlier rows out of sight.
+
+Fresh Home and dedicated Assistant outfit grids now leave the initial viewport and keyboard
+focus to the native grid. The committed card keeps its checked and accessible state, even
+when it is farther down. A row activation still changes the draft only; Back cancels it and
+Save keeps its existing trial ownership. The [focused JVM probe](../../tests/ci/test_classic_outfit_chooser.py)
+runs the exact grid setup for first and late committed cards and exercises ordering, card
+accessibility state, explicit activation, stale input and reopening. Installed Android scroll,
+keyboard and accessibility behavior, and paired 2.7.6 are **NOT_RUN**.
+
 ### Return to My Assistant after a quiet outfit change
 
 **PROVISIONAL #11/#33; M128 → M122 → M127.** The

@@ -155,6 +155,42 @@ verify the native day widget versus the still independent week strip. Android
 focus/animation, physical gestures, TalkBack and paired official 2.7.6 are
 **NOT_RUN**.
 
+## Return to the open Calendar after Activity recreation (M219)
+
+**PROVISIONAL #14/#33.** The original
+[Calendar layout](../../archived/decoded/res/layout/bc.xml#L12-L14)
+gives the week RecyclerView and day ViewPager separate saved-state identities.
+[ScheduleActivity](../../reference/source/com/mimikko/schedule/activity/ScheduleActivity.java#L123-L172)
+binds the adapters at Today before the hierarchy is restored.
+[RecyclerView](../../reference/source/android/support/v7/widget/RecyclerView.java#L836-L861)
+restores its pending layout anchor, then the
+[ViewPager](../../reference/source/android/support/v4/view/ViewPager.java#L1009-L1033)
+restores the current page. The installed listener calls
+[`ot(i)`](../../reference/source/com/mimikko/schedule/activity/ScheduleActivity.java#L312-L329):
+a later-week page jumps the strip and invalidates its pending anchor in the
+[layout manager](../../reference/source/android/support/v7/widget/LinearLayoutManager.java#L599-L607).
+A current-week selection does not force that jump. This is a source trace,
+not an installed observation of the event order.
+
+The maintained Calendar is a separate window owned by the Roster Activity,
+so its selected date and settled strip need explicit instance state. A
+replacement Activity opens it once after the resumed, shown and attached
+Roster regains focus and has rendered its rows. Keep the independently
+parked strip when the selected date is in the current week; align to the
+selected week for a later-week date. Date identity is bounded to the current
+28-day grid; a stale date is not reinterpreted as a new one after rollover.
+Back still returns to the list, a fresh open starts at Today, and a pending
+restore never writes guide acknowledgment, a draft, journal data or alarms.
+Day-list reading offsets remain scoped to a mounted Calendar visit.
+
+[Host](../../tests/ci/test_roster_calendar_recreation.py) compiles the real
+Activity state/focus hooks, Roster ownership callbacks and Calendar
+window/strip behavior with synthetic Android windows. The exact parent
+failed to save open Calendar date/strip state. Verify rotation while browsing
+an independent week, after selecting a later-week day, and on both sides of
+the restore/focus ordering in an authorized Android comparison. Android
+recreation, TalkBack, process death and paired official 2.7.6 are **NOT_RUN**.
+
 ## Keep the reading position of each day (M219)
 
 **PROVISIONAL #14/#33.** After scrolling through a long day in

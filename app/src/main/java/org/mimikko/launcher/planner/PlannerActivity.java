@@ -40,6 +40,7 @@ public final class PlannerActivity extends Activity {
     private static final String DUTY_ROSTER = "duty_roster";
     private static final String NOTES_BACKUP = "notes_backup";
     private static final String BACKUP_PENDING = "notes_backup_pending";
+    private static final String ROSTER_CALENDAR = "roster_calendar";
     private LinearLayout list;
     private ScrollView plannerPage;
     private boolean roster;
@@ -130,6 +131,7 @@ public final class PlannerActivity extends Activity {
             rosterView = new RosterView(this, this::newTask, this::editRosterTask,
                     actions::confirmRosterDelete, this::toggle, this::openAlert, () -> guard(this::render));
             rosterView.bind(findViewById(R.id.roster_open_calendar), findViewById(R.id.roster_create));
+            if (saved != null) rosterView.restoreCalendarWhenReady(saved.getLongArray(ROSTER_CALENDAR));
             return;
         }
         scroll.addView(list);
@@ -143,6 +145,7 @@ public final class PlannerActivity extends Activity {
             notesBackup.resume();
             return;
         }
+        if (rosterView != null) rosterView.resume();
         actions.resumeNotebookQuestions();
         planner.observe(journalChanged);
         if (alarmScreen != null) {
@@ -167,7 +170,7 @@ public final class PlannerActivity extends Activity {
         planner.unobserve(journalChanged);
         main.removeCallbacks(refresh);
         if (alarmScreen != null) alarmScreen.pause();
-        if (rosterView != null) rosterView.suspendRows();
+        if (rosterView != null) rosterView.pause();
         cancelBirthdayRearm();
         dismissRosterRepeatChoice();
         actions.save();
@@ -179,6 +182,7 @@ public final class PlannerActivity extends Activity {
         super.onWindowFocusChanged(hasFocus);
         if (notesBackup != null) notesBackup.focusChanged(hasFocus);
         if (alarmScreen != null) alarmScreen.focusChanged(hasFocus);
+        if (hasFocus && rosterView != null) rosterView.resumeCalendar();
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -194,6 +198,10 @@ public final class PlannerActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         if (notesBackup != null) state.putBoolean(BACKUP_PENDING, notesBackup.inProgress());
+        if (rosterView != null) {
+            long[] calendar = rosterView.saveCalendar();
+            if (calendar != null) state.putLongArray(ROSTER_CALENDAR, calendar);
+        }
     }
 
     @Override protected void onDestroy() {

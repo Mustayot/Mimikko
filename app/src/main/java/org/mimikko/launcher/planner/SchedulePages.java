@@ -39,6 +39,23 @@ final class SchedulePages {
         week = page;
     }
 
+    long[] save() {
+        return new long[]{date().toEpochDay(), date(week * 7).toEpochDay()};
+    }
+
+    boolean restore(long[] saved) {
+        if (saved.length != 2) return false;
+        long start = first.toEpochDay();
+        long end = start + Roster.DAYS;
+        if (saved[0] < start || saved[0] >= end || saved[1] < start || saved[1] >= end
+                || (saved[1] - start) % 7 != 0) return false;
+        selected = (int) (saved[0] - start);
+        // Donor ViewPager restores after the strip. A later-week page callback
+        // moves its strip to that week; a current-week day leaves its anchor alone.
+        week = selected < 7 ? (int) (saved[1] - start) / 7 : selected / 7;
+        return true;
+    }
+
     int today() {
         return today;
     }

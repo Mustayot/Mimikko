@@ -52,7 +52,7 @@ class RosterTaskReturnTest(unittest.TestCase):
 
             dispatch = "\n".join(owner_method(signature) for signature in (
                 "    void bind(", "    private boolean canOpen(", "    private void newTask(",
-                "    void suspendRows(", "    void dismiss("))
+                "    void pause(", "    private void suspendRows(", "    void dismiss("))
 
             def method(signature):
                 start = calendar.index(signature)

@@ -29,9 +29,10 @@ final class RosterView {
     private List<Reminder> items;
     private ZoneId zone;
     private ScheduleCalendar calendar;
+    private long[] pendingCalendar;
     private RosterTaskPicker picker;
     private View calendarButton, addButton;
-    private boolean active;
+    private boolean active, resumed;
     private RosterTaskRow openRow;
     private int rowsVersion;
     private final DateTimeFormatter clock = DateTimeFormatter.ofPattern("HH:mm");
@@ -58,7 +59,10 @@ final class RosterView {
         calendarButton = calendarAction;
         addButton = createAction;
         calendarAction.setOnClickListener(v -> {
-            if (v == calendarButton && canOpen(v)) calendar();
+            if (v == calendarButton && canOpen(v)) {
+                pendingCalendar = null;
+                calendar(null);
+            }
         });
         createAction.setOnClickListener(v -> {
             if (v == addButton && canOpen(v)) newTask();
@@ -78,6 +82,7 @@ final class RosterView {
         rows(list, null);
         if (calendar != null) calendar.refresh();
         active = true;
+        resumeCalendar();
     }
 
     private void rows(LinearLayout container, LocalDate selected) {
@@ -190,13 +195,23 @@ final class RosterView {
         return true;
     }
 
-    void suspendRows() {
+    void resume() {
+        resumed = true;
+    }
+
+    void pause() {
+        resumed = false;
+        suspendRows();
+    }
+
+    private void suspendRows() {
         active = false;
         rowsVersion++;
         closeOpenRow();
     }
 
     private void newTask() {
+        pendingCalendar = null;
         closeOpenRow();
         RosterTaskPicker opened = new RosterTaskPicker(activity, create, refresh);
         picker = opened;
@@ -212,13 +227,33 @@ final class RosterView {
         }
     }
 
-    private void calendar() {
+    long[] saveCalendar() {
+        if (activity.isFinishing() || activity.isDestroyed()) return null;
+        if (calendar != null) return calendar.save();
+        // A second recreation may happen before the first restored window has focus.
+        return pendingCalendar == null ? null : pendingCalendar.clone();
+    }
+
+    void restoreCalendarWhenReady(long[] saved) {
+        pendingCalendar = saved == null ? null : saved.clone();
+    }
+
+    void resumeCalendar() {
+        if (!resumed || pendingCalendar == null || calendarButton == null || !canOpen(calendarButton)) return;
+        long[] saved = pendingCalendar;
+        pendingCalendar = null;
+        calendar(saved);
+    }
+
+    private void calendar(long[] saved) {
+        SchedulePages pages = new SchedulePages(LocalDate.now(zone));
+        if (saved != null && !pages.restore(saved)) return;
         closeOpenRow();
-        ScheduleCalendar opened = new ScheduleCalendar(activity, LocalDate.now(zone),
+        ScheduleCalendar opened = new ScheduleCalendar(activity, pages,
                 day -> !Roster.entries(items, day, zone).isEmpty(), this::rows);
         calendar = opened;
         try {
-            opened.show(() -> {
+            opened.show(saved == null, () -> {
                 if (calendar != opened) return;
                 calendar = null;
                 if (calendarButton != null && !activity.isFinishing() && !activity.isDestroyed()) {
@@ -238,11 +273,12 @@ final class RosterView {
     }
 
     void dismiss() {
+        pendingCalendar = null;
         if (picker != null) picker.close();
         if (calendar != null) calendar.close();
         picker = null;
         calendar = null;
-        suspendRows();
+        pause();
     }
 
     private Button button(String label, Runnable click) {

@@ -46,6 +46,8 @@ class RosterScrollStateProbe {
     }
 
     static class PlannerActivity extends Activity {
+        static final String ROSTER_CALENDAR = "roster_calendar";
+        RosterView rosterView;
         static final String BACKUP_PENDING = "backup pending";
         NotebookBackupFlow notesBackup;
         PlannerActivity(int id) { super(id); }
@@ -58,6 +60,10 @@ $OWNER
     static class Bundle {
         final SparseArray<Parcelable> hierarchy = new SparseArray<>();
         void putBoolean(String key, boolean value) { throw new AssertionError("roster wrote backup state"); }
+        void putLongArray(String key, long[] value) { throw new AssertionError("plain roster has no Calendar"); }
+    }
+    static class RosterView {
+        long[] saveCalendar() { throw new AssertionError("Calendar not mounted in list-scroll probe"); }
     }
     static class NotebookBackupFlow {
         boolean inProgress() { throw new AssertionError("roster touched backup workflow"); }

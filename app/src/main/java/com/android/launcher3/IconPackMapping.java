@@ -5,7 +5,9 @@ import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.ToIntFunction;
 
 /** Bounded appfilter interpretation of pack-local drawable names. */
@@ -76,6 +78,10 @@ final class IconPackMapping {
 
     boolean hasCalendars() {
         return !calendars.isEmpty();
+    }
+
+    Set<String> calendarComponents() {
+        return new HashSet<>(calendars.keySet());
     }
 
     private static String component(String input) {

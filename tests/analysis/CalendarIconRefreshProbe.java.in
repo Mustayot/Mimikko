@@ -1,0 +1,296 @@
+import java.util.*;
+
+class CalendarIconRefreshProbe {
+    static void check(boolean passed, String detail) {
+        if (!passed) throw new AssertionError(detail);
+    }
+
+    public static void main(String[] args) {
+        LauncherAppState app = new LauncherAppState();
+        LauncherAppState.current = app;
+        IconCache cache = app.cache;
+        LauncherModel model = app.model;
+        UserHandle personal = Process.myUserHandle();
+        UserHandle other = new UserHandle(10);
+        ComponentName calendar = ComponentName.unflattenFromString("demo.calendar/demo.calendar.Main");
+        ComponentName second = ComponentName.unflattenFromString("demo.calendar/demo.calendar.OtherCalendar");
+        ComponentName sibling = ComponentName.unflattenFromString("demo.calendar/demo.calendar.NotCalendar");
+        ComponentName independent = ComponentName.unflattenFromString("demo.second/demo.second.Calendar");
+        ComponentName unrelated = ComponentName.unflattenFromString("demo.normal/demo.normal.Main");
+        for (ComponentName component : List.of(calendar, second, sibling, independent, unrelated)) {
+            cache.mCache.put(new ComponentKey(component, personal), "personal");
+            cache.mCache.put(new ComponentKey(component, other), "other");
+        }
+        cache.mLocalIconPacks.calendar.addAll(List.of(calendar.flat, second.flat, independent.flat));
+        ShortcutInfo fromFolder = new ShortcutInfo(calendar, personal);
+        ShortcutInfo otherProfileFolder = new ShortcutInfo(calendar, other);
+        ShortcutInfo otherApp = new ShortcutInfo(unrelated, personal);
+        model.items.itemsIdMap.addAll(List.of(fromFolder, otherProfileFolder, otherApp));
+        AppInfo fromDrawer = new AppInfo(independent, personal);
+        model.apps.visible.add(fromDrawer);
+
+        model.onReceive(new Context(), new Intent(Intent.ACTION_DATE_CHANGED));
+        check(cache.mWorkerHandler.tasks.size() == 1, "date was not delivered to the native icon worker");
+        cache.mWorkerHandler.drain();
+        cache.mMainThreadExecutor.drain();
+        check(model.home.folderOpen && model.home.mWorkspace.removals == 0 && model.reloads == 0,
+                "calendar midnight closed the open native folder and rebound the workspace");
+        check(model.updates.size() == 1, "date change did not publish one sized native update");
+        CacheDataUpdatedTask update = model.updates.get(0);
+        check(update.mOp == CacheDataUpdatedTask.OP_CACHE_UPDATE && update.mUser.equals(personal)
+                && update.mPackages.equals(Set.of("demo.calendar", "demo.second")),
+                "cache update did not use just deduplicated personal calendar packages");
+        check(model.home.visibleShortcuts.equals(List.of(fromFolder)) && fromFolder.art.equals("day-21")
+                && model.home.visibleApps.equals(List.of(fromDrawer)) && fromDrawer.art.equals("day-21"),
+                "native cache update did not reach the existing folder and drawer rows");
+        check(otherProfileFolder.art.equals("old") && otherApp.art.equals("old"),
+                "unrelated installed rows were rebound");
+        for (ComponentName mapped : List.of(calendar, second, independent)) {
+            check(!cache.mCache.containsKey(new ComponentKey(mapped, personal)), "mapped date remained cached");
+            check(cache.mCache.containsKey(new ComponentKey(mapped, other)), "other profile touched");
+        }
+        for (ComponentName unmapped : List.of(sibling, unrelated)) {
+            check(cache.mCache.containsKey(new ComponentKey(unmapped, personal)), "unrelated cache entry retired");
+        }
+
+        model.onReceive(new Context(), new Intent(Intent.ACTION_TIME_CHANGED));
+        cache.mWorkerHandler.drain();
+        cache.mMainThreadExecutor.drain();
+        check(model.updates.size() == 1, "same day caused a duplicate update");
+
+        cache.mLocalIconPacks.today = 22;
+        model.onReceive(new Context(), new Intent(Intent.ACTION_TIMEZONE_CHANGED));
+        cache.mWorkerHandler.drain();
+        cache.mMainThreadExecutor.drain();
+        check(model.updates.size() == 2, "day changed by time zone did not update exact packages");
+
+        cache.mLocalIconPacks.today = 23;
+        model.onReceive(new Context(), new Intent(Intent.ACTION_DATE_CHANGED));
+        LauncherAppState.current = new LauncherAppState();
+        cache.mWorkerHandler.drain();
+        cache.mMainThreadExecutor.drain();
+        check(model.updates.size() == 2 && LauncherAppState.current.model.updates.isEmpty(),
+                "queued update claimed a replaced owner");
+
+        LauncherAppState.current = app;
+        cache.mLocalIconPacks.calendar.clear();
+        cache.mLocalIconPacks.today = 24;
+        model.onReceive(new Context(), new Intent(Intent.ACTION_DATE_CHANGED));
+        cache.mWorkerHandler.drain();
+        cache.mMainThreadExecutor.drain();
+        check(model.updates.size() == 2, "static-only pack caused a calendar update");
+        cache.mLocalIconPacks.selected = "";
+        model.onReceive(new Context(), new Intent(Intent.ACTION_DATE_CHANGED));
+        check(cache.mWorkerHandler.tasks.isEmpty(), "Default queued an unnecessary icon update");
+
+        model.onReceive(new Context(), new Intent(Intent.ACTION_LOCALE_CHANGED));
+        check(!model.home.folderOpen && model.home.mWorkspace.removals == 1 && model.reloads == 1,
+                "independent force-reload control did not exercise real startBinding teardown");
+        System.out.println("Calendar dates update the personal icon packages without rebinding the workspace.");
+    }
+
+    static class IconCache {
+        static final String EMPTY_CLASS_NAME = "";
+        final IconPackSession mLocalIconPacks = new IconPackSession();
+        final QueueExecutor mWorkerHandler = new QueueExecutor();
+        final QueueExecutor mMainThreadExecutor = new QueueExecutor();
+        final Map<ComponentKey, String> mCache = new HashMap<>();
+        void getTitleAndIcon(ShortcutInfo shortcut, boolean lowRes) {
+            shortcut.art = art(shortcut.component, shortcut.user);
+        }
+        String art(ComponentName component, UserHandle user) {
+            return mCache.getOrDefault(new ComponentKey(component, user), "day-" + mLocalIconPacks.day);
+        }
+
+$CACHE
+    }
+
+    static class IconPackSession {
+        String selected = "fixture.pack";
+        int day = 20, today = 21;
+        Set<String> calendar = new LinkedHashSet<>();
+        String selection() { return selected; }
+        boolean refreshDate() {
+            if (calendar.isEmpty() || day == today) return false;
+            day = today;
+            return true;
+        }
+        Set<String> calendarComponents() { return calendar; }
+    }
+
+    static class LauncherAppState {
+        static LauncherAppState current;
+        static final boolean PROFILE_STARTUP = false;
+        final IconCache cache = new IconCache();
+        final LauncherModel model = new LauncherModel(this);
+        static LauncherAppState getInstanceNoCreate() { return current; }
+        IconCache getIconCache() { return cache; }
+        LauncherModel getModel() { return model; }
+    }
+
+    static class LauncherModel {
+        static final boolean DEBUG_RECEIVER = false;
+        static final String TAG = "Launcher.Model";
+        final LauncherAppState mApp;
+        final Object mLock = new Object();
+        final Launcher home = new Launcher();
+        final List<CacheDataUpdatedTask> updates = new ArrayList<>();
+        final BgDataModel items = new BgDataModel();
+        final AllAppsList apps = new AllAppsList();
+        boolean mModelLoaded = true;
+        int reloads;
+
+        LauncherModel(LauncherAppState app) { mApp = app; apps.cache = app.cache; }
+        void stopLoader() { reloads++; }
+        Launcher getCallback() { return home; }
+        void startLoader(int page) { home.startBinding(); }
+        void enqueueModelUpdateTask(CacheDataUpdatedTask task) {
+            updates.add(task);
+            task.home = home;
+            task.execute(mApp, items, apps);
+        }
+
+$MODEL
+    }
+
+    static class Launcher extends Callbacks {
+        boolean folderOpen = true;
+        final Workspace mWorkspace = new Workspace();
+        final Menu mWorkspaceMenu = new Menu();
+        final Touch mCompanionTouch = new Touch();
+        Object mBoundCompanionTopology, mCompanionMembership;
+        BindingOwner mCompanionBindOwner;
+        Services mHomeServices;
+        Hotseat mHotseat;
+        long mHomePageId;
+        List<ShortcutInfo> visibleShortcuts = List.of();
+        List<AppInfo> visibleApps = List.of();
+
+        @Override void bindAppsAddedOrUpdated(ArrayList<AppInfo> apps) { visibleApps = apps; }
+        boolean setLoadOnResume() { return false; }
+        int getCurrentWorkspaceScreen() { return 2; }
+        void setWorkspaceLoading(boolean loading) {}
+        void interruptOverviewPageDrop() {}
+        void closeNotesDrawer() {}
+        void retireOptionalCompanion() {}
+        void updateOptionalCompanionAction() {}
+
+$BINDING
+    }
+
+    static class Callbacks {
+        boolean setLoadOnResume() { return false; }
+        int getCurrentWorkspaceScreen() { return 0; }
+        void bindAppsAddedOrUpdated(ArrayList<AppInfo> apps) {}
+    }
+    static class Workspace {
+        int removals;
+        void clearDropTargets() {}
+        long getScreenIdForPageIndex(int page) { return 19; }
+        int getNextPage() { return 2; }
+        void removeAllWorkspaceScreens() { removals++; }
+    }
+    static class AbstractFloatingView {
+        static void closeAllOpenViews(Launcher owner) { owner.folderOpen = false; }
+    }
+    static class Trace {
+        static void beginSection(String ignored) {}
+        static void endSection() {}
+    }
+    static class Menu {
+        final Touch touch = new Touch();
+        void closeBottomPanel() {}
+        Menu drawerBatchAdd() { return this; }
+        void dismiss() {}
+    }
+    static class Touch {
+        void setObserver(Object a, Object b) {}
+        void cancel() {}
+    }
+    static class BindingOwner { boolean active() { return true; } }
+    static class Services { void dispose() {} }
+    static class Hotseat { void resetLayout() {} }
+    static class Log { static void d(String tag, String message) {} }
+    static class Context {}
+    static class UserManagerCompat {
+        static UserManagerCompat getInstance(Context ignored) { return new UserManagerCompat(); }
+        void enableAndResetCache() {}
+    }
+    record Intent(String source) {
+        static final String ACTION_DATE_CHANGED = "date", ACTION_TIME_CHANGED = "time",
+                ACTION_TIMEZONE_CHANGED = "zone", ACTION_LOCALE_CHANGED = "locale",
+                ACTION_MANAGED_PROFILE_ADDED = "profile_added", ACTION_MANAGED_PROFILE_REMOVED = "profile_removed",
+                ACTION_MANAGED_PROFILE_AVAILABLE = "profile_available",
+                ACTION_MANAGED_PROFILE_UNAVAILABLE = "profile_unavailable",
+                ACTION_MANAGED_PROFILE_UNLOCKED = "profile_unlocked";
+        String getAction() { return source; }
+    }
+    record ComponentName(String flat) {
+        static ComponentName unflattenFromString(String flat) { return new ComponentName(flat); }
+        String getPackageName() { return flat.substring(0, flat.indexOf('/')); }
+        String getClassName() { return flat.substring(flat.indexOf('/') + 1); }
+        String flattenToString() { return flat; }
+    }
+    record UserHandle(int id) {}
+    record ComponentKey(ComponentName componentName, UserHandle user) {}
+    static class Process {
+        static UserHandle myUserHandle() { return new UserHandle(0); }
+    }
+    static class QueueExecutor {
+        final ArrayDeque<Runnable> tasks = new ArrayDeque<>();
+        boolean post(Runnable task) { tasks.addLast(task); return true; }
+        void execute(Runnable task) { post(task); }
+        void drain() { while (!tasks.isEmpty()) tasks.removeFirst().run(); }
+    }
+    static class LauncherSettings { static class Favorites {
+        static final int ITEM_TYPE_APPLICATION = 0;
+    } }
+    static class ItemInfo {
+        final UserHandle user;
+        final int itemType = LauncherSettings.Favorites.ITEM_TYPE_APPLICATION;
+        ItemInfo(UserHandle user) { this.user = user; }
+    }
+    static class ShortcutInfo extends ItemInfo {
+        final ComponentName component;
+        final boolean usingLowResIcon = false;
+        String art = "old";
+        ShortcutInfo(ComponentName component, UserHandle user) { super(user); this.component = component; }
+        ComponentName getTargetComponent() { return component; }
+        boolean hasPromiseIconUi() { return false; }
+    }
+    static class AppInfo extends ItemInfo {
+        final ComponentName component;
+        String art = "old";
+        AppInfo(ComponentName component, UserHandle user) { super(user); this.component = component; }
+    }
+    static class BgDataModel {
+        final ArrayList<ItemInfo> itemsIdMap = new ArrayList<>();
+    }
+    static class AllAppsList {
+        final List<AppInfo> visible = new ArrayList<>();
+        IconCache cache;
+        void updateIconsAndLabels(HashSet<String> packages, UserHandle user, ArrayList<AppInfo> out) {
+            for (AppInfo app : visible) {
+                if (user.equals(app.user) && packages.contains(app.component.getPackageName())) {
+                    app.art = cache.art(app.component, app.user);
+                    out.add(app);
+                }
+            }
+        }
+    }
+    interface CallbackTask { void execute(Callbacks callbacks); }
+    static class CacheDataUpdatedTask {
+        static final int OP_CACHE_UPDATE = 1, OP_SESSION_UPDATE = 2;
+        final int mOp;
+        final UserHandle mUser;
+        final HashSet<String> mPackages;
+        Launcher home;
+        CacheDataUpdatedTask(int op, UserHandle user, HashSet<String> packages) {
+            mOp = op; mUser = user; mPackages = packages;
+        }
+        void bindUpdatedShortcuts(ArrayList<ShortcutInfo> updated, UserHandle user) { home.visibleShortcuts = updated; }
+        void scheduleCallbackTask(CallbackTask task) { task.execute(home); }
+
+$TASK
+    }
+}

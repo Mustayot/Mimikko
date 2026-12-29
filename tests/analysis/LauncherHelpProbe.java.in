@@ -83,9 +83,12 @@ final class LauncherHelpProbe {
         final Class<?> target;
         final String action;
         int flags;
+        final Bundle extras = new Bundle();
         Intent(Activity owner, Class<?> target) { this.target = target; this.action = null; }
         Intent(String action) { this.target = null; this.action = action; }
         Intent addFlags(int value) { flags |= value; return this; }
+        Intent putExtra(String key, int value) { extras.putInt(key, value); return this; }
+        int getIntExtra(String key, int fallback) { return extras.getInt(key, fallback); }
     }
     static class Activity extends Context {
         final View[] views = {new TextView(), new View(), new TextView(), new ScrollView(),
@@ -95,6 +98,8 @@ final class LauncherHelpProbe {
         int opened;
         Class<?> target;
         String lastAction;
+        Intent inbound = new Intent((String) null), outbound;
+        Intent getIntent() { return inbound; }
         int toolsOpened;
         boolean isFinishing() { return finishing; }
         boolean isDestroyed() { return destroyed; }
@@ -113,6 +118,7 @@ final class LauncherHelpProbe {
         void startActivity(Intent intent) {
             if (denied) throw new SecurityException();
             check(intent.action == null ? intent.flags == Intent.FLAG_ACTIVITY_SINGLE_TOP : intent.flags == 0);
+            outbound = intent;
             target = intent.target;
             lastAction = intent.action;
             opened++;
@@ -217,6 +223,15 @@ $PANEL
 
     static void check(boolean ok) { if (!ok) throw new AssertionError(); }
     static void topics() {
+        Activity guide = new Activity();
+        check(LauncherHelpActivity.openDefaultHome(guide) && guide.target == LauncherHelpActivity.class);
+        LauncherHelpActivity direct = new LauncherHelpActivity();
+        direct.inbound = guide.outbound;
+        direct.onCreate(null);
+        TextView topic = direct.findViewById(R.id.launcher_help_title);
+        check(topic.text == R.string.discover_default_home);
+        direct.onBackPressed();
+        check(topic.text == R.string.desktop_bottom_help && !direct.finishing);
         LauncherHelpActivity screen = new LauncherHelpActivity();
         screen.onCreate(null);
         ScrollView home = screen.findViewById(R.id.launcher_help_home);

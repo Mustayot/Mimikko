@@ -461,6 +461,44 @@ so an eligible foreground Next can still open Settings or advance. Installed
 Default apps, OEM activity results, foreground and focus timing, TalkBack
 and paired official 2.7.6 remain NOT_RUN.
 
+### Post-preparation default-Home reminder
+
+**PROVISIONAL #40/#17, M56 → default-Home guide.** The archived
+[MimikkoLauncher.onStart](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher.java#L169-L175)
+runs its startup delegates only after initialization and the package-version gate.
+[The original role sheet service](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/service/SetDefLauncherDialogService.java#L48-L126)
+asks only if another app holds Home, the user has not selected Never, and the
+current local day has not been recorded. Its [ed layout](../../archived/decoded/res/layout/ed.xml)
+has the prompt, Set, Never and direct instructions at the bottom of the original
+card. Back records the current day; Help is not a refusal. The parked launcher
+returns through the app-owned sheet, not a background platform role request.
+The [paired startup record](recovery-status.md#welcome-on-offline-mumu) observed
+the official Home prompt after M144; it does not establish date or refusal behavior.
+
+The maintained Launcher checks this after resume, native focus and the model bind,
+only on an owned, ready desktop after the existing package and live preparation
+checks. Initialization, a still-mounted guide, a declined agreement, a previous
+receipt without a live qualified original, and the offline exit are not evidence
+that preparation finished. Only explicit Set calls the existing Android Home
+role/settings route; a cancellation is not a role grant. Back suppresses today's
+visit, Never suppresses future visits, and Help opens the existing local topic.
+A covered or retired window cannot launch a picker. Programmatic dismissal does
+not record a user choice. The M150 Settings banner remains separate. There is
+no notification access request, silent role assignment or package/profile write.
+
+The existing isolated settings-art profile stages exact archived `wm.png` by
+digest; ordinary builds present the same choices without reproduced art. The
+localized labels use the source resources, with adaptive width, readable ink
+and larger native action targets. Do not infer pixel parity.
+
+The exact parent `b336bc8` exposed no daily offer at prepared native Home.
+`python3 -B tests/analysis/run-home-role-reminder-probe.py app/.launcher3`
+exercises the native resume, focus and bind paths after the pinned patch.
+`python3 -B tests/ci/test_home_role_reminder.py` checks the maintained prepared
+gate, original choices, local date, stale actions, failed windows and resources.
+Android role picker/refusal, configuration changes and paired official 2.7.6
+behavior are **NOT_RUN**.
+
 ### First-run request with Home already held
 
 **PROVISIONAL M143.5–6, #40.** [Code](https://github.com/Mustayot/Mimikko/commit/d88915145bcf2f4e30b56b9e91c25fbb5d61937d) on [237a443](https://github.com/Mustayot/Mimikko/commit/237a44378e83a0343be9b0fedc50805a0bf5b117). [verified] L3: [awp.au(Object)](../../archived/decoded/smali_classes3/def/awp.smali#L80) dispatches and returns before page 6, with no held-role condition; [cZ(Z)](../../archived/decoded/smali_classes3/def/awp.smali#L227) marks the callback regardless of its value. [The resolver manager](../../archived/decoded/smali/com/mimikko/mimikkoui/desktopresolver/b.smali#L88) passes through to [avq.a(Context,c)](../../archived/decoded/smali_classes3/def/avq.smali#L109), whose OEM checks and [generic resolver route](../../archived/decoded/smali_classes3/def/avq.smali#L556) attempt system UI without a held-role shortcut. The callback follows dispatch, not a grant. Only [awl.ZQ()](../../archived/decoded/smali_classes3/def/awl.smali#L37) samples actual Home for confirmation.

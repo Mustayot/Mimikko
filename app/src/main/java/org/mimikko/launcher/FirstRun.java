@@ -49,6 +49,7 @@ import com.android.launcher3.R;
 
 import java.util.Calendar;
 import java.util.GregorianCalendar;
+import java.util.function.BooleanSupplier;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -113,6 +114,7 @@ public final class FirstRun {
     private Dialog coldPreparationOwner;
     private boolean coldPreparationFocused;
     private boolean revealing;
+    private HomeRoleReminder homeRoleReminder;
 
     public FirstRun(Activity home) {
         this(home, null);
@@ -295,6 +297,17 @@ public final class FirstRun {
                 && !home.isFinishing() && !home.isDestroyed();
     }
 
+    /** A real prepared Home visit is separate from a guide, declined agreement or offline exit. */
+    public void offerHomeRoleReminder(BooleanSupplier ownsHome) {
+        if (!started || dialog != null || profile.entry(source::verified) != GuidePresenter.Entry.HOME) return;
+        if (homeRoleReminder == null) homeRoleReminder = new HomeRoleReminder(home);
+        homeRoleReminder.offer(ownsHome);
+    }
+
+    public void retireHomeRoleReminder() {
+        if (homeRoleReminder != null) homeRoleReminder.retire();
+    }
+
     /** Consume only our own result before Launcher3 changes any pending widget/shortcut state. */
     public boolean onActivityResult(int requestCode) {
         if (!HomeChoice.handles(requestCode)) return false;
@@ -307,6 +320,7 @@ public final class FirstRun {
     }
 
     public void dispose() {
+        retireHomeRoleReminder();
         navigationTiming.clear();
         clearViewport();
         resumed = false;

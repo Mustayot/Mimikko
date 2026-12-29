@@ -37,6 +37,24 @@ exercise the actual gesture rules. Android touch dispatch, TalkBack and paired
 L1 screenshots, timings and gesture playback remain NOT_RUN. Compare them on an isolated
 installation with two synthetic profiles before claiming L1 fidelity.
 
+### Restore without losing the list position
+
+[L3 M76](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/apphider/AppHiderActivity.smali#L118)
+removes the selected item from its existing adapter.
+[The adapter](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/apphider/AppHiderActivity%24a.smali#L195)
+notifies item removal and updates the remaining range. The maintained
+manager now also keeps the current list and toolbar mounted. It removes
+only the confirmed row and divider after the existing exact-app write
+succeeds, and shows the same empty state after the final row. Failed or
+stale actions do not remove rows; if publication replaces the manager,
+the completed action never edits that replacement.
+
+The [host replay](../../tests/ci/test_hidden_manager_window.py) failed on
+the previous scrolled Restore and now preserves the remaining row
+instances and viewport, with no launcher, profile or credential changes.
+Android focus and natural scroll clamping, installed behavior and paired
+official 2.7.6 are **NOT_RUN**.
+
 ### One revealed action owns the first outside list press
 
 [Verified, L3 static] The [manager](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/apphider/AppHiderActivity.java#L80-L131)

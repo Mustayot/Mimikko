@@ -360,15 +360,25 @@ final class HiddenAppsUi {
                             if (shown != surface) return;
                             if (currentRow != null && currentRow.hasAction()) closeRow();
                             else launch(key);
-                        }, () -> {
-                            if (shown != surface) return;
-                            guarded(() -> {
-                                if (apply(java.util.Collections.singleton(key), false)) manage();
-                            });
-                        });
+                        }, restored -> restoreFromManager(restored, shown, key));
                 body.addView(row);
                 divider();
             }
+        });
+    }
+
+    private void restoreFromManager(HiddenAppSwipeRow row, int shown, String key) {
+        if (shown != surface || row != currentRow || row.getParent() != body) return;
+        guarded(() -> {
+            if (!apply(java.util.Collections.singleton(key), false)
+                    || shown != surface || row.getParent() != body) return;
+            // M76 removes a row from the current list rather than rebinding the manager.
+            // This body pairs each managed row with its following divider.
+            int index = body.indexOfChild(row);
+            if (currentRow == row) currentRow = null;
+            body.removeViewAt(index + 1);
+            body.removeViewAt(index);
+            if (body.getChildCount() == 0) info(R.string.hider_empty);
         });
     }
 

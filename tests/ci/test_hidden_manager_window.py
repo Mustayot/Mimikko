@@ -22,7 +22,10 @@ class HiddenManagerWindowTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_actual_mount_back_order_and_retired_window(self):
         ui = JAVA.read_text(encoding="utf-8")
-        signatures = ["void show()", "void dismiss()", "private void closeRow()", "private void newSurface()"]
+        signatures = ["void show()", "void dismiss()", "private void closeRow()", "private void newSurface()",
+                      "private void manage()"]
+        if "private void restoreFromManager(" in ui:
+            signatures.append("private void restoreFromManager(")
         if "private final class ManagerScroll extends ScrollView" in ui:
             signatures.append("private final class ManagerScroll extends ScrollView")
         if "private static WindowInsets fitSystemBars(" in ui:

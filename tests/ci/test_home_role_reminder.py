@@ -10,8 +10,8 @@ SOURCE = ROOT / "app/src/main/java/org/mimikko/launcher"
 FIXTURE = ROOT / "tests/analysis/HomeRoleReminderProbe.java.in"
 
 
-def method(source, name):
-    start = source.index("    public void " + name + "(")
+def method(source, declaration):
+    start = source.index("    " + declaration + "(")
     return source[start:source.index("\n    }", start) + len("\n    }")]
 
 
@@ -21,11 +21,16 @@ class HomeRoleReminderTest(unittest.TestCase):
         guide = (SOURCE / "FirstRun.java").read_text()
         fixture = FIXTURE.read_text().replace("$REMINDER", "static " + code[code.index("final class "):])
         fixture = fixture.replace("$GUIDE", "\n".join(method(guide, name)
-                                  for name in ("offerHomeRoleReminder", "retireHomeRoleReminder")))
+                                  for name in ("public void offerHomeRoleReminder", "public void retireHomeRoleReminder",
+                                               "private boolean preparedHomeForRoleReminder")))
         with TemporaryDirectory(prefix="mimikko-home-role-") as directory:
             file = Path(directory, "HomeRoleReminderProbe.java")
             file.write_text(fixture)
             subprocess.run(["java", str(file)], check=True, timeout=30)
+            for action in ("Set", "Never", "Help", "Back"):
+                with self.subTest(action=action):
+                    subprocess.run(["java", str(file), action], check=True, timeout=30)
+
 
     def test_single_layout_has_original_actions_and_separate_topics(self):
         res = ROOT / "app/src/main/res"

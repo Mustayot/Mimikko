@@ -482,8 +482,11 @@ receipt without a live qualified original, and the offline exit are not evidence
 that preparation finished. Only explicit Set calls the existing Android Home
 role/settings route; a cancellation is not a role grant. Back suppresses today's
 visit, Never suppresses future visits, and Help opens the existing local topic.
-A covered or retired window cannot launch a picker. Programmatic dismissal does
-not record a user choice. The M150 Settings banner remains separate. There is
+A covered or retired window cannot launch a picker. Every action, including
+Back, rechecks the same prepared FirstRun visit even when renderer failure has
+left the sheet focused. Lost preparation retires that sheet without a date,
+preference change, or external navigation. Programmatic dismissal does not
+record a user choice. The M150 Settings banner remains separate. There is
 no notification access request, silent role assignment or package/profile write.
 
 The existing isolated settings-art profile stages exact archived `wm.png` by

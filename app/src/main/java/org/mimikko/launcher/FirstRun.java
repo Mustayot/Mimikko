@@ -299,9 +299,16 @@ public final class FirstRun {
 
     /** A real prepared Home visit is separate from a guide, declined agreement or offline exit. */
     public void offerHomeRoleReminder(BooleanSupplier ownsHome) {
-        if (!started || dialog != null || profile.entry(source::verified) != GuidePresenter.Entry.HOME) return;
+        if (!preparedHomeForRoleReminder()) {
+            retireHomeRoleReminder();
+            return;
+        }
         if (homeRoleReminder == null) homeRoleReminder = new HomeRoleReminder(home);
-        homeRoleReminder.offer(ownsHome);
+        homeRoleReminder.offer(ownsHome, this::preparedHomeForRoleReminder);
+    }
+
+    private boolean preparedHomeForRoleReminder() {
+        return started && dialog == null && profile.entry(source::verified) == GuidePresenter.Entry.HOME;
     }
 
     public void retireHomeRoleReminder() {

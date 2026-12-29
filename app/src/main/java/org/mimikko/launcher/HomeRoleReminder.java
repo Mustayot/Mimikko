@@ -34,18 +34,18 @@ final class HomeRoleReminder {
         settings = home.getSharedPreferences("launcher_home_role", Context.MODE_PRIVATE);
     }
 
-    void offer(BooleanSupplier ownsHome) {
+    void offer(BooleanSupplier ownsHome, BooleanSupplier preparedHome) {
         if (dialog != null || !alive() || !home.hasWindowFocus() || !ownsHome.getAsBoolean()
-                || !eligible()) return;
+                || !eligible() || !preparedHome.getAsBoolean()) return;
         int width = home.getWindow().getDecorView().getWidth() * 3 / 4;
         if (width <= 0) return;
 
         Dialog window = new Dialog(home) {
             @Override public void cancel() {
-                if (dialog != this) return;
+                if (dialog != this || !isShowing()) return;
                 // Native Back cancels the current sheet. Lifecycle dismissal never records a day.
-                if (ownsHome.getAsBoolean() && getWindow().getDecorView().hasWindowFocus()
-                        && eligible()) remember(false);
+                if (alive() && ownsHome.getAsBoolean() && getWindow().getDecorView().hasWindowFocus()
+                        && eligible() && preparedHome.getAsBoolean()) remember(false);
                 dialog = null;
                 super.cancel();
             }
@@ -62,21 +62,19 @@ final class HomeRoleReminder {
         float density = home.getResources().getDisplayMetrics().density;
         controls.getLayoutParams().width = Math.min(width, Math.round(180 * density));
         window.findViewById(R.id.home_role_set).setOnClickListener(view -> {
-            if (!current(window, ownsHome, view)) return;
-            boolean requested = eligible();
-            if (requested) remember(false);
+            if (!canChoose(window, view, ownsHome, preparedHome)) return;
+            remember(false);
             retire();
-            if (requested && !HomeChoice.held(home) && !HomeChoice.open(home, true)) openHelp();
+            if (HomeChoice.held(home) || !liveHome(ownsHome, preparedHome)) return;
+            if (!HomeChoice.open(home, true) && liveHome(ownsHome, preparedHome)) openHelp();
         });
         window.findViewById(R.id.home_role_never).setOnClickListener(view -> {
-            if (!current(window, ownsHome, view)) return;
-            if (eligible()) remember(true);
+            if (!canChoose(window, view, ownsHome, preparedHome)) return;
+            remember(true);
             retire();
         });
         window.findViewById(R.id.home_role_help).setOnClickListener(view -> {
-            if (!current(window, ownsHome, view)) return;
-            if (eligible()) openHelp(); // Not a choice to suppress the reminder.
-            else retire();
+            if (canChoose(window, view, ownsHome, preparedHome)) openHelp();
         });
         window.setOnDismissListener(ignored -> {
             if (dialog == window) dialog = null;
@@ -102,9 +100,21 @@ final class HomeRoleReminder {
         return !home.isFinishing() && !home.isDestroyed();
     }
 
-    private boolean current(Dialog owner, BooleanSupplier ownsHome, View source) {
-        return dialog == owner && owner.isShowing() && alive() && ownsHome.getAsBoolean()
-                && source.isAttachedToWindow() && source.isShown() && source.hasWindowFocus();
+    private boolean canChoose(Dialog owner, View source, BooleanSupplier ownsHome,
+            BooleanSupplier preparedHome) {
+        if (dialog != owner || !owner.isShowing()) return false;
+        boolean ownsControl = ownsHome.getAsBoolean() && source.isAttachedToWindow()
+                && source.isShown() && source.hasWindowFocus();
+        // Rendering can revoke preparation without any change to Android focus or the Home window.
+        if (!alive() || !eligible() || !preparedHome.getAsBoolean()) {
+            retire();
+            return false;
+        }
+        return ownsControl;
+    }
+
+    private boolean liveHome(BooleanSupplier ownsHome, BooleanSupplier preparedHome) {
+        return alive() && ownsHome.getAsBoolean() && preparedHome.getAsBoolean();
     }
 
     private void remember(boolean never) {

@@ -13,7 +13,45 @@ class HomeRoleReminderProbe {
         checks++;
     }
 
+    static void invalidateAction(String action) {
+        Fixture invalidated = new Fixture();
+        invalidated.offer();
+        Dialog old = invalidated.home.latest;
+        check(old != null && old.isShowing() && old.window.decor.hasWindowFocus(),
+                "native Home and the prepared sheet started with valid ownership");
+        invalidated.guide.source.verified = false;
+        act(old, action);
+        check(invalidated.home.prefs.values.isEmpty() && invalidated.home.requests == 0
+                && invalidated.home.help == 0, action + " from revoked readiness changed day, account role or Help");
+        check(!old.isShowing(), "revoked sheet still showing after " + action);
+
+        invalidated.guide.source.verified = true;
+        invalidated.offer();
+        Dialog successor = invalidated.home.latest;
+        check(successor != old && successor.isShowing(), "new verified foreground can offer again");
+        act(old, action);
+        check(successor.isShowing() && invalidated.home.prefs.values.isEmpty()
+                && invalidated.home.requests == 0 && invalidated.home.help == 0,
+                "old " + action + " cannot act after a new sheet opens");
+    }
+
+    private static void act(Dialog dialog, String action) {
+        switch (action) {
+            case "Set" -> dialog.findViewById(SET).click();
+            case "Never" -> dialog.findViewById(NEVER).click();
+            case "Help" -> dialog.findViewById(HELP).click();
+            case "Back" -> dialog.cancel();
+            default -> throw new AssertionError(action);
+        }
+    }
+
     public static void main(String[] args) {
+        if (args.length != 0) {
+            invalidateAction(args[0]);
+            System.out.println(args[0] + " readiness revocation: " + checks + " controls PASS");
+            return;
+        }
+
         Fixture first = new Fixture();
         first.guide.started = false;
         first.offer();
@@ -86,6 +124,14 @@ class HomeRoleReminderProbe {
         set.offer();
         check(set.home.latest == accepted && set.home.requests == 1, "return from refusal does not ask again today");
 
+        Fixture renewedGuide = new Fixture();
+        renewedGuide.offer();
+        Dialog beforeGuide = renewedGuide.home.latest;
+        renewedGuide.guide.dialog = new Dialog(renewedGuide.home);
+        beforeGuide.findViewById(SET).click();
+        check(!beforeGuide.isShowing() && renewedGuide.home.requests == 0
+                && renewedGuide.home.prefs.values.isEmpty(), "newly mounted guide retires prior role actions");
+
         Fixture unavailable = new Fixture();
         unavailable.home.requestAvailable = false;
         unavailable.offer();
@@ -109,6 +155,21 @@ class HomeRoleReminderProbe {
         interrupted.home.latest.findViewById(SET).click();
         check(!interrupted.home.latest.isShowing() && interrupted.home.prefs.values.isEmpty()
                 && interrupted.home.requests == 0, "newly granted role closes without a redundant request");
+
+        Fixture repeatedOffer = new Fixture();
+        repeatedOffer.offer();
+        Dialog beforeFailure = repeatedOffer.home.latest;
+        repeatedOffer.guide.source.verified = false;
+        repeatedOffer.offer();
+        check(!beforeFailure.isShowing() && repeatedOffer.home.prefs.values.isEmpty(),
+                "later native callback retires an unqualified mounted sheet without treating it as Back");
+
+        Fixture dismissing = new Fixture();
+        dismissing.offer();
+        Dialog detached = dismissing.home.latest;
+        detached.showing = false; // Android's dismiss listener has not been delivered yet.
+        detached.cancel();
+        check(dismissing.home.prefs.values.isEmpty(), "late Back after native dismissal is not a visit");
 
         Fixture art = new Fixture();
         art.home.resources.qualified = true;

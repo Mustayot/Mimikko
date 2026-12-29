@@ -83,6 +83,14 @@ page padding, spare pixels and clipping; it never snaps an outside point
 to an edge cell. If Android already accepted the pin and the late placement check fails,
 there is no fallback placement.
 
+With typed workspace topology, the screen owner carried by the native drop
+is the current ticket issued to Launcher, not the background model root.
+The parent `56c5a707` compared the two objects for equality, so Android
+accepted an ordinary desktop drop but the worker did not place it. The
+worker now requires the latest active ticket issued by its current model.
+Reissued, retired or unrelated tickets cannot place; an untyped model still
+requires no ticket. The ordinary transaction remains the only writer.
+
 Run `python -B tests/analysis/run-native-m115-manual-probe.py
 app/.launcher3/src/com/android/launcher3` after applying the pinned native patch.
 The host probe calls the real Activity preview, native drag admission,

@@ -139,11 +139,7 @@ public final class FirstRun {
             }
             return; // Never save readiness, progress or an old guide draft from M144.
         }
-        // The native birthday spinner publishes typed input on focus loss. An
-        // Activity save can precede that event, just as an explicit Next can.
-        if (guide.page() == GuidePresenter.Page.BIRTHDAY && birthdayPicker != null) {
-            birthdayPicker.commitEditorInput();
-        }
+        commitBirthdayInput();
         int[] state = guide.draft(homeRecovery == null);
         if (state == null) return;
         Bundle draft = new Bundle();
@@ -349,12 +345,26 @@ public final class FirstRun {
     }
 
     private void previous() {
-        if (!busy() && attempt == null && guide.back()) showPage(-1);
+        if (!busy() && attempt == null) goBack();
     }
 
     private void systemPrevious() {
         if (dialog != null && dialog.isShowing() && pager != null && pager.isAttachedToWindow()
-                && !revealing && attempt == null && guide.back()) showPage(-1);
+                && !revealing && attempt == null) goBack();
+    }
+
+    private void goBack() {
+        if (!guide.canGoBack()) return;
+        commitBirthdayInput();
+        if (guide.back()) showPage(-1);
+    }
+
+    private void commitBirthdayInput() {
+        // The native spinner publishes on focus loss. Keep the last edit in the Guide's
+        // draft while Birthday still owns the editor, before leaving it in either direction.
+        if (guide.page() == GuidePresenter.Page.BIRTHDAY && birthdayPicker != null) {
+            birthdayPicker.commitEditorInput();
+        }
     }
 
     private void cancelEmptyNameToast() {
@@ -365,9 +375,7 @@ public final class FirstRun {
 
     private void advance() {
         if (busy() || attempt != null) return;
-        if (guide.page() == GuidePresenter.Page.BIRTHDAY && birthdayPicker != null) {
-            birthdayPicker.commitEditorInput();
-        }
+        commitBirthdayInput();
         boolean held = guide.page() == GuidePresenter.Page.DEFAULT && HomeChoice.held(home);
         GuidePresenter.Action action = guide.next(name == null ? "" : name.getText().toString(),
                 held, SystemClock.uptimeMillis());

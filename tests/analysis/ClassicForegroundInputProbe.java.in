@@ -178,6 +178,7 @@ class ClassicForegroundInputProbe {
         lockedPlacementFollowThrough();
         extraContactsKeepOriginalPair();
         managedHomePlacement();
+        shortHomePlacement();
         accessibleFace();
         System.out.println("foreground/Home gesture controls passed");
     }
@@ -523,6 +524,33 @@ class ClassicForegroundInputProbe {
         return page;
     }
 
+    private static void shortHomePlacement() {
+        for (boolean cancel : new boolean[]{false, true}) {
+            Surface home = open(false, false);
+            home.workspaceWindow = new Object();
+            // At 0.6x this saved Y fits a 2:1 desktop, but not this square viewport.
+            ClassicGaze.View before = new ClassicGaze.View(.6f, .6f, 0, 4.1f);
+            home.position = new Position(false, before);
+            home.setWorkspaceTouchObserved(true);
+            MotionEvent pair = new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 40, 2);
+            home.observeWorkspaceTouch(new MotionEvent(MotionEvent.ACTION_DOWN, 40));
+            check(home.beginWorkspacePlacement(pair) && home.position.actual.frame() == before,
+                    "Home paired DOWN moved a role");
+            home.observeWorkspaceTouch(new MotionEvent(MotionEvent.ACTION_MOVE, 40, 2));
+            check(Math.abs(home.position.actual.frame().offsetY - 3.8f) < .00001f
+                    && home.position.prefs.writes == 0, "Home deferred the first accepted MOVE");
+            home.observeWorkspaceTouch(new MotionEvent(cancel ? MotionEvent.ACTION_CANCEL
+                    : MotionEvent.ACTION_POINTER_UP, 40, 2));
+            home.setWorkspaceTouchObserved(false);
+            home.position.actual.stop();
+            home.position.actual.start();
+            check(Math.abs(home.position.actual.frame().offsetY - (cancel ? 4.1f : 3.8f)) < .00001f
+                    && home.position.prefs.writes == (cancel ? 0 : 1)
+                    && home.playback.count == 0 && !home.click,
+                    "short placement crossed the release, storage or reaction boundary");
+        }
+    }
+
     private static void managedHomePlacement() {
         Surface home = open(false, false);
         home.workspaceWindow = new Object();
@@ -789,8 +817,8 @@ class Position {
     int begins, samples;
     boolean available = true;
     Position() { this(true); }
-    Position(boolean foreground) {
-        ClassicGaze.View original = new ClassicGaze.View(1, 1, 0, 0);
+    Position(boolean foreground) { this(foreground, new ClassicGaze.View(1, 1, 0, 0)); }
+    Position(boolean foreground, ClassicGaze.View original) {
         actual = foreground ? ClassicPositionInput.foreground(prefs, original, "test-role")
                 : ClassicPositionInput.home(prefs, original, "test-role");
         actual.start();

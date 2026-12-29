@@ -36,6 +36,7 @@ class BirthdayHandoffTest(unittest.TestCase):
             "$MODAL": section("LauncherInfoEditor", "private void chooseRole()", "private void save()"),
             "$SAVE": section("LauncherInfoEditor", "private void save()").rsplit("}", 1)[0],
             "$INSTANCE_STATE": section("FirstRun", "public void saveState(", "public void resume()"),
+            "$BACK": section("FirstRun", "private void previous()", "private void cancelEmptyNameToast()"),
             "$ADVANCE": section("FirstRun", "private void advance()", "private void showPage("),
             "$INLINE": section("FirstRun", "private BirthdayPicker datePicker(", "private void styleField("),
         }
@@ -48,6 +49,12 @@ class BirthdayHandoffTest(unittest.TestCase):
 
     def test_assisted_edit_uses_the_current_owner(self):
         self.run_replay()
+
+    def test_guide_button_back_keeps_typed_date_through_confirmation(self):
+        self.run_replay("birthday-button-back")
+
+    def test_guide_system_back_keeps_typed_date_through_confirmation(self):
+        self.run_replay("birthday-system-back")
 
     def test_guide_recreation_keeps_the_live_typed_birthday_through_confirmation(self):
         self.run_replay("birthday-recreation")

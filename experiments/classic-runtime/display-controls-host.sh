@@ -222,12 +222,14 @@ public final class Probe {
         for (int flags = 0; flags < 16; flags++) immediateRegrip(flags);
         ordinaryPair(false);
         ordinaryPair(true);
-        foregroundFirstPairBounds(240, 3.2f, true);
-        foregroundFirstPairBounds(240, -3.2f, true);
-        foregroundFirstPairBounds(240, 3.2f, false);
-        foregroundFirstPairBounds(240, .5f, false);
-        foregroundFirstPairBounds(550, 0, false);
-        System.out.println("M128 first paired MOVE: original matrix bounds, preview and retained writes passed");
+        for (boolean foreground : new boolean[]{true, false}) {
+            firstPairBounds(foreground, 240, 3.2f, true);
+            firstPairBounds(foreground, 240, -3.2f, true);
+            firstPairBounds(foreground, 240, 3.2f, false);
+            firstPairBounds(foreground, 240, .5f, true);
+            firstPairBounds(foreground, 550, 0, false);
+        }
+        System.out.println("Home/M128 first paired MOVE: original matrix bounds, preview and retained writes passed");
         System.out.println("M123 placement: 9 follow-through + 16 regrip + 2 ordinary original TouchManager streams passed");
         System.out.println("M123 display/input: 6 focused host control groups passed");
     }
@@ -379,10 +381,11 @@ public final class Probe {
         finishCompared(input, store, two(MotionEvent.ACTION_POINTER_UP, 1, 8, 44, 12, 66), 8, 1);
     }
 
-    private static void foregroundFirstPairBounds(int height, float priorY, boolean save) {
+    private static void firstPairBounds(boolean foreground, int height, float priorY, boolean save) {
         Store store = new Store();
         ClassicGaze.View before = new ClassicGaze.View(.6f, .6f, 0, priorY);
-        ClassicPositionInput position = ClassicPositionInput.foreground(store, before, "role_A");
+        ClassicPositionInput position = foreground ? ClassicPositionInput.foreground(store, before, "role_A")
+                : ClassicPositionInput.home(store, before, "role_A");
         position.start();
 
         def.TouchManager donor = new def.TouchManager();
@@ -397,7 +400,7 @@ public final class Probe {
         donor.z(40, 35);
 
         check(position.begin(two(MotionEvent.ACTION_POINTER_DOWN, 1, 8, 40, 12, 60),
-                8, 100, height, () -> true, null), "foreground pair not admitted");
+                8, 100, height, () -> true, null), "pair not admitted");
         check(position.frame() == before && store.writes == 0, "pointer down moved or wrote the role");
 
         // Live2dView.h always applies adjustScale then adjustTranslate. On the
@@ -409,21 +412,21 @@ public final class Probe {
         position.sample(two(MotionEvent.ACTION_MOVE, 0, 8, 40, 12, 60));
         ClassicGaze.View shown = position.frame();
         float expected = matrix.getArray()[13];
-        System.out.println("M128 first paired MOVE h=" + height + " y=" + priorY
+        System.out.println((foreground ? "M128" : "Home") + " first paired MOVE h=" + height + " y=" + priorY
                 + " donor=" + expected + " maintained=" + shown.offsetY);
         check(Math.abs(shown.offsetY - expected) < .00001f && shown.offsetX == matrix.getArray()[12]
                 && shown.scaleX == matrix.getScaleX() && store.writes == 0
                 && position.pose().point.x == donor.getX() && position.pose().point.y == donor.getY(),
-                "foreground first paired MOVE deferred the original edge bound");
+                "first paired MOVE deferred the original edge bound");
 
         MotionEvent exit = two(save ? MotionEvent.ACTION_POINTER_UP : MotionEvent.ACTION_CANCEL,
                 1, 8, 40, 12, 60);
         position.sample(exit);
-        check(store.writes == (save ? 1 : 0), "preview wrote outside the accepted pointer lift");
+        check(store.writes == (save && shown != before ? 1 : 0), "preview wrote outside the accepted pointer lift");
         position.stop();
         position.start();
         check(position.frame().offsetY == (save ? shown.offsetY : before.offsetY),
-                "saved or canceled foreground position did not reopen correctly");
+                "saved or canceled position did not reopen correctly");
         position.stop();
     }
 

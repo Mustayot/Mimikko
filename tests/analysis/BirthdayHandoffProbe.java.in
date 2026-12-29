@@ -409,9 +409,14 @@ final class BirthdayHandoffProbe {
         static final String DRAFT = "guide", PREPARATION_CARD = "card";
         static final class Panel { Carousel carousel; }
         interface Carousel { int currentPage(); }
-        Object dialog = new Object(), homeRecovery;
+        final LauncherInfoEditor dialog = this;
+        final View pager = new View(null);
+        { pager.attached = true; }
+        Object homeRecovery;
+        boolean revealing;
         Panel preparationPanel;
         $INSTANCE_STATE
+        $BACK
         $ADVANCE
         $INLINE
     }
@@ -476,6 +481,49 @@ final class BirthdayHandoffProbe {
             check(owner.guide.finish(5000, (name, role, date) ->
                     check(date.equals("2000年02月29日"), "persisted " + date)), "finish did not save");
         }
+    }
+
+
+    private static void birthdayBack(boolean system) {
+        LauncherInfoEditor owner = owner();
+        owner.context.services.set(true);
+        BirthdayPicker first = inline(owner);
+        DatePicker input = (DatePicker) first.child;
+        input.pending = LocalDate.of(2004, 2, 29);
+
+        owner.attempt = new Object();
+        if (system) owner.systemPrevious(); else owner.previous();
+        owner.attempt = null;
+        if (system) {
+            owner.revealing = true;
+            owner.systemPrevious();
+            owner.revealing = false;
+        } else {
+            owner.blocked = true;
+            owner.previous();
+            owner.blocked = false;
+        }
+        check(input.flushes == 0 && owner.guide.page() == GuidePresenter.Page.BIRTHDAY,
+                "refused Back consumed the in-progress date");
+        if (system) owner.systemPrevious(); else owner.previous();
+        check(owner.guide.page() == GuidePresenter.Page.CAREER && owner.shown == 1
+                && owner.preferences.commits == 0, "Back must return to Career without saving");
+
+        owner.advance();
+        DatePicker returned = (DatePicker) inline(owner).child;
+        check(LocalDate.of(2004, 2, 29).equals(returned.seed),
+                "Birthday reopened with " + returned.seed + " after " + (system ? "system" : "visible") + " Back");
+        check(input.flushes == 1, "live birthday editor must flush only once");
+        input.listener.changed(input, 2002, 5, 1);
+        owner.advance();
+        owner.guide.next("Guest", false, 0);
+        owner.guide.select(false);
+        owner.guide.next("", false, 0);
+        check(owner.guide.page() == GuidePresenter.Page.CONFIRM, "missing confirmation");
+        owner.guide.next("", false, 0);
+        check(owner.guide.finish(5000, (name, career, date) ->
+                check("2004年02月29日".equals(date), "confirmed profile lost birthday: " + date)),
+                "explicit confirmation did not complete");
     }
 
     private static void birthdayRecreation() {
@@ -770,6 +818,10 @@ final class BirthdayHandoffProbe {
     }
 
     public static void main(String[] args) {
+        if (args.length == 1 && (args[0].equals("birthday-button-back") || args[0].equals("birthday-system-back"))) {
+            birthdayBack(args[0].equals("birthday-system-back"));
+            return;
+        }
         if (args.length == 1 && args[0].equals("introduction-selection")) {
             introductionSelectionRecreation();
             return;

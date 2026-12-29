@@ -338,3 +338,24 @@ TouchManager and view-matrix methods beside the maintained placement route. A
 2.4; the negative edge, interior no-op, very tall overlap, canceled preview,
 committed lift and reopening are covered. Installed Android input, displayed
 pixels, original assets and paired official 2.7.6 remain **NOT_RUN**.
+
+## A short Home pinch after the viewport changes
+
+The [Home bind service](../../reference/source/com/mimikko/servant/service/ServantBindViewService.java)
+returns its [presenter's actual Live2dView](../../archived/decoded/smali_classes3/def/bkz.smali#L125-L146).
+It uses the same two-finger MOVE and viewport-edge adjustment described above; the adjustment
+is not specific to the type-1 Assistant page. Previously, if an old Home placement no longer
+fit the viewport, releasing immediately after the first paired MOVE left it outside the edge.
+
+**PROVISIONAL P1 / #11.** After the workspace actually admits the pair on the companion
+desktop, that first MOVE now previews the bounded pose without waiting for another MOVE.
+The existing two-to-one lift commits a changed position once; cancellation discards it.
+Pointer-down, an already fitting role, and ordinary workspace gestures do not move or save it.
+
+The [donor comparison](display-controls-host.sh) reproduces Y=3.2 on the previous Home
+implementation where the original matrix gives 2.4 at 100×240. Both Home and M128 now match
+the positive and negative edges, an unchanged interior point and the overlapping edges of a
+tall viewport. The [Home observer replay](../../tests/ci/test_classic_foreground_input.py)
+also drives the production placement handoff through a single MOVE, lift or cancellation,
+and reopen with touch reactions disabled. These are host checks, not installed touch,
+visible original role pixels or a paired official 2.7.6 comparison (all **NOT_RUN**).

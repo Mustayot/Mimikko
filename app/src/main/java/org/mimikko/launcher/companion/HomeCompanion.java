@@ -221,6 +221,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         ClassicReadiness.Trial trial;
         boolean voiceReplacement;
         boolean outfitProfileSelection;
+        int roleRosterScroll = -1;
         ClassicHomePlayback playback;
         boolean resumed;
         Runnable startupTimeout;
@@ -700,9 +701,11 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     private void openAssistants(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding) {
-        showWardrobeDialog(ClassicRoleChooser.showPreparation(getContext(), binding, (shown, target) -> {
+        Owner origin = wardrobeOrigin;
+        int scroll = origin == null ? 0 : origin.roleChooserScroll();
+        showWardrobeDialog(ClassicRoleChooser.showPreparation(getContext(), binding, scroll, (shown, target) -> {
             if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe() || base != classic.snapshot
-                    || wardrobeOrigin == null || workspace.getCurrentPage() != wardrobeOriginPage
+                    || origin == null || wardrobeOrigin != origin || workspace.getCurrentPage() != wardrobeOriginPage
                     || !binding.canSwitch(target)) return false;
             return startSelection(base, null, target, null, shown, false);
         }));
@@ -920,6 +923,9 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 }
                 staged.voiceReplacement = voiceVisit != null;
                 staged.outfitProfileSelection = option != null && !returnColor && origin != null;
+                if (target != null && waiting != null && origin != null) {
+                    staged.roleRosterScroll = waiting.scrollForReturn();
+                }
                 candidate = staged;
                 // A native modal above Home prevents the candidate's first-frame admission.
                 // Only an admitted staged result can close its exact My Assistant parent.
@@ -932,7 +938,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                     return;
                 }
                 wardrobeProfileReturn = returnColor || voiceVisit != null || staged.outfitProfileSelection
-                        ? origin : null;
+                        || staged.roleRosterScroll >= 0 ? origin : null;
                 handedOff[0] = true;
                 showPage(launcher.companionScreenId());
                 invalidate();
@@ -1158,7 +1164,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 && !previous.snapshot.wardrobe().voiceProfile().equals(accepted.wardrobe().voiceProfile());
         announceForAccessibility(getContext().getString(switched ? R.string.classic_role_changed
                 : changedVoice ? R.string.classic_voice_changed : R.string.classic_wardrobe_applied));
-        if (profileReturn != null && !owner.outfitProfileSelection) {
+        if (profileReturn != null && !owner.outfitProfileSelection && (owner.roleRosterScroll < 0 || switched)) {
             post(() -> returnToHomeProfile(owner, profileReturn, accepted, live, null));
         }
         invalidate();
@@ -1187,6 +1193,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 && origin.homeProfileReturnSource() == source
                 && (rejected == null || rejected.isLatestSelection())) {
             if (rejected != null) origin.homeOutfitApplyFailed();
+            else if (owner.roleRosterScroll >= 0) origin.homeRoleApplied(owner.roleRosterScroll);
             else if (owner.outfitProfileSelection) origin.homeQuietOutfitApplied();
             else if (owner.voiceReplacement) origin.homeVoiceApplied();
             else origin.colorApplied(null);

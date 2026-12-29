@@ -317,9 +317,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         if (owner.isForegroundPage()) setContentDescription(getContext().getText(R.string.classic_foreground_figure));
     }
 
-    private void open() { open(false); }
-
-    private void open(boolean replacement) { open(replacement, null, null, null); }
+    private void open() { open(false, null, null, null); }
 
     private void open(boolean replacement, ClassicShake.Roll resizedRoll, ClassicPose.Drawn resizedPose,
             ResizedLook resizedLook) {
@@ -344,9 +342,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         owner.stopActivities();
         if (workspaceWindow != null) workspaceWindow.accept(null);
         if (!ownsFailedScene(lost, expected, exact)) return false;
-        // Keep the elapsed order clock and restore the last swapped body plus
-        // the next command. The replacement still needs a valid new unmasked pose.
-        open(true);
+        // Keep the elapsed order clock and the exact scene's last successful
+        // CPU paint. The failed draw cannot seed it, and the replacement still
+        // needs a fresh unmasked pose. No finger or sensor listener crosses.
+        open(true, lost.rollForReplacement(), lost.poseForReplacement(), null);
         return true;
     }
 
@@ -456,8 +455,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             stopInputs();
             if (Graphics.LOOP.stopForResize(expected, previous)
                     && owner == playback && owner.ownsResize(expected)) {
-                if (admitted || previous.resizedRoll != null) shown = previous.rollForResize();
-                if (admitted || previous.resizedPose != null) pose = previous.poseForResize();
+                if (admitted || previous.resizedRoll != null) shown = previous.rollForReplacement();
+                if (admitted || previous.resizedPose != null) pose = previous.poseForReplacement();
                 look = held;
             }
         } else {
@@ -852,7 +851,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         private final ClassicShake.Roll resizedRoll;
         private final ClassicPose.Drawn resizedPose;
         // Guarded by shownRoll's swap lock. Scratch is GL-owned. Only the
-        // retired scene's successful CPU paint can cross a native resize.
+        // retired scene's successful CPU paint can cross a native replacement.
         private ClassicPose.Drawn shownPose, scratchPose;
         private boolean swappedPose;
         private boolean bridgingRoll, firstRoll;
@@ -952,7 +951,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             return resizedLook;
         }
 
-        private ClassicShake.Roll rollForResize() {
+        private ClassicShake.Roll rollForReplacement() {
             synchronized (shownRoll) {
                 if (!swappedRoll) return resizedRoll;
                 if (!shownRoll.painted()) return null;
@@ -962,7 +961,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             }
         }
 
-        private ClassicPose.Drawn poseForResize() {
+        private ClassicPose.Drawn poseForReplacement() {
             synchronized (shownRoll) {
                 return swappedPose ? shownPose : resizedPose;
             }

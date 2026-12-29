@@ -152,9 +152,11 @@ final class ClassicSurfaceContextProbe {
         final List<String> motion=new ArrayList<>();
         Scene(SurfaceTexture surface,int width,int height, ClassicShake.Roll resizedRoll,
                 ClassicPose.Drawn resizedPose){
-            check(resizedRoll==null && resizedPose==null,"ordinary context recovery is not a native resize");
+            check(resizedRoll==null && resizedPose==null,"unpainted EGL peer received a snapshot");
             this.surface=surface;scenes.add(this);
         }
+        ClassicShake.Roll rollForReplacement(){return null;} // No sensor paint in this EGL peer.
+        ClassicPose.Drawn poseForReplacement(){return null;} // Covered by the staged authored model.
         public void open(){opens++;egl.open(surface);}
         public ClassicFrame draw(){egl.swap();return missingPose ? null : new ClassicFrame();}
         public void close(){closes++;egl.close();}
@@ -446,7 +448,7 @@ class ClassicContextReturnTest(unittest.TestCase):
     def test_current_texture_rebuild_from_native_swap_error(self):
         base = (SRC / "ClassicSurface.java").read_text()
         performer = (SRC / "ClassicPerformer.java").read_text()
-        signatures = ("private void open()", "private void open(boolean replacement)",
+        signatures = ("private void open()",
                       "private void open(boolean replacement, ClassicShake.Roll resizedRoll,",
                       "public void resume(", "public void body(",
                       "public void lip(", "private boolean recoverContext(", "private boolean ownsFailedScene(",

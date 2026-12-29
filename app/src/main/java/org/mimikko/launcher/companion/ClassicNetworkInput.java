@@ -48,6 +48,7 @@ final class ClassicNetworkInput {
         current = null;
         if (old == null) return;
         ui.removeCallbacks(old);
+        old.pending = null;
         if (old.registered) {
             try { app.unregisterReceiver(old); }
             catch (RuntimeException unsupported) { unavailable = true; }
@@ -58,7 +59,7 @@ final class ClassicNetworkInput {
         final BooleanSupplier live;
         final Consumer<ClassicConnectivity.Action> trigger;
         ConnectivityManager manager;
-        ClassicConnectivity previous;
+        ClassicConnectivity previous, pending;
         boolean registered;
 
         Subscription(BooleanSupplier live, Consumer<ClassicConnectivity.Action> trigger) {
@@ -81,16 +82,19 @@ final class ClassicNetworkInput {
         @Override public void onReceive(Context context, Intent intent) {
             if (current != this || intent == null || !live.getAsBoolean()
                     || !ConnectivityManager.CONNECTIVITY_ACTION.equals(intent.getAction())) return;
-            // Use the notification only as an invalidation. Never trust extras for route identity.
+            // L3 observes the route on delivery, then settles that observation.
+            // The system's coarse state, not broadcast extras, supplies the sample.
+            try { pending = sample(); }
+            catch (RuntimeException unsupported) { unavailable = true; stop(); return; }
             ui.removeCallbacks(this);
-            ui.postDelayed(this, 500);
+            if (!ui.postDelayed(this, 500)) pending = null;
         }
 
         @Override public void run() {
             if (current != this || !live.getAsBoolean()) return;
-            ClassicConnectivity now;
-            try { now = sample(); }
-            catch (RuntimeException unsupported) { unavailable = true; stop(); return; }
+            ClassicConnectivity now = pending;
+            pending = null;
+            if (now == null) return;
             ClassicConnectivity.Action action = previous == null ? null : now.enteringFrom(previous);
             previous = now;
             if (action != null && current == this && live.getAsBoolean()) trigger.accept(action);

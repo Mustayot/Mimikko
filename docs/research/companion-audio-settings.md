@@ -602,6 +602,40 @@ The [focused host probe](../../tests/ci/test_my_assistant_entry.py) checks both 
 
 The normal Android `ACCESS_NETWORK_STATE` permission reads only coarse active transport. There is no Internet permission, outgoing request, SSID or address lookup, persistent connectivity record, global receiver, service or location permission. VPN/unknown transitions stay silent. This does **not** implement the old named home-Wi-Fi cue. Targeted host tests exercise production receiver/debounce ownership, settings and the action scheduler with synthetic platform signatures. Actual Android broadcast delivery, movement, audibility and paired 2.7.6 behavior are **NOT_RUN**; ordinary builds still require an original binding for this character journey.
 
+### Settle the last delivered network observation
+
+**PROVISIONAL #11; Home and M128.** The original
+[NetworkReceiver](../../reference/source/com/mimikko/servant/receivers/NetworkReceiver.java#L81-L92)
+observes the route inside each accepted receive callback. Its
+[delayed dispatcher](../../reference/source/com/mimikko/servant/receivers/NetworkReceiver.java#L137-L183)
+compares that stored sample with the previously settled route rather than
+querying again at the 500 ms deadline.
+
+Both maintained foreground presentations now settle the coarse sample
+from the most recent delivered network change. A later network state
+cannot silently replace that sample before Android delivers its own
+event. If two events reach the receiver within the debounce period, only
+the final delivered sample settles. Registration still establishes a
+quiet baseline. Stop, a retired window and a denied transport read
+discard pending work; an unknown/VPN sample still cannot trigger a
+reaction. The same action table and existing system-notices/network-voice
+policy decide whether an eligible cue runs. No SSID, new permission,
+network request, background receiver or media is introduced.
+
+The [host replay](../../tests/ci/test_classic_network_input.py) compiles
+the archived receiver and the maintained receiver against synthetic
+platform signatures. With mobile as the baseline, when a delivered Wi-Fi
+event is followed by an offline state whose event arrives late, the old
+port produced only mobile disconnect. It now produces the original
+Wi-Fi connect and then Wi-Fi disconnect, at separate deadlines. With a
+late mobile event it produces Wi-Fi connect then mobile connect where
+the old port stayed silent. Two events already delivered before the
+deadline still collapse to the final route. The [Home and M128
+action-owner probes](../../tests/ci/test_classic_home_return_order.py)
+check the continued foreground and sound-policy boundaries. Installed
+Android broadcast order, animation, audio and paired 2.7.6 remain
+**NOT_RUN**.
+
 ## System notices on the dedicated Assistant
 
 **PROVISIONAL #11, M128.** The original

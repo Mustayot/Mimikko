@@ -57,7 +57,8 @@ def run():
     ]
     methods.extend(method for method in ("private void retirePresentation()", "private boolean drawFrame()",
                                   "private boolean ownsWindow()",
-                                  "private void retireInvisible()")
+                                  "private void retireInvisible()",
+                                  "private void onWindowFocusChanged(boolean focused)")
                    if "    " + method + " {" in actual)
     methods.append("private void refreshVisit()")
     content = "\n\n".join(extract(actual, method) for method in methods)
@@ -68,6 +69,8 @@ def run():
                               "        rendered++; if (!welcome && !animate) resetDate++;")
     frame = next(line for line in actual.splitlines()
                  if "ViewTreeObserver.OnPreDrawListener frame =" in line)
+    focus = next(line for line in actual.splitlines()
+                 if "ViewTreeObserver.OnWindowFocusChangeListener focus =" in line)
     visit = extract(actual, "static final class Visit implements View.OnAttachStateChangeListener")
     pager = (ASSISTANT / "ServiceHeadingPager.java").read_text()
     pager = pager[pager.index("public final class ServiceHeadingPager"):].replace(
@@ -78,7 +81,8 @@ def run():
         owner = folder / "ServiceGreetingOwnerProbe.java"
         state.write_text((here / "ServiceGreetingProbe.java.in").read_text())
         owner.write_text((here / "ServiceGreetingOwnerProbe.java.in").read_text().replace(
-            "$METHODS", content).replace("$FRAME", frame).replace("$VISIT", visit).replace("$PAGER", pager))
+            "$METHODS", content).replace("$FRAME", frame).replace("$FOCUS", focus)
+            .replace("$VISIT", visit).replace("$PAGER", pager))
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp,
                         str(ASSISTANT / "WelcomeTime.java"), str(ASSISTANT / "ServiceGreetingPolicy.java"),
                         str(state), str(owner)], check=True)

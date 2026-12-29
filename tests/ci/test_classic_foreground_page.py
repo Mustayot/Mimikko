@@ -1,5 +1,6 @@
 """Exercise actual M128 foreground owner and view composition with synthetic renderer seams."""
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -89,9 +90,17 @@ class ClassicForegroundPageTest(unittest.TestCase):
         self.assertNotIn("finish(", picked)
         presenter = (donor / "b.java").read_text(encoding="utf-8")
         profile = method(presenter, "void d(VoicePackageInfo voicePackageInfo)")
+        self.assertLess(profile.index("if (voicePackageInfo.isProcessing())"),
+                        profile.index("this.dhr.setServantLevel("))
+        self.assertLess(profile.index("if (voicePackageInfo.needDownload())"),
+                        profile.index("this.dhr.setServantLevel("))
+        self.assertNotIn("finish(", profile)
         self.assertIn("aye();", profile)
         self.assertIn("ayf();", profile)
         salutation = method(presenter, "void e(VoicePackageInfo voicePackageInfo)")
+        self.assertLess(salutation.index("if (voicePackageInfo.needDownload())"),
+                        salutation.index("this.dhr.jT(voicePackageInfo.getNickName());"))
+        self.assertNotIn("finish(", salutation)
         self.assertIn("this.dhr.jT(voicePackageInfo.getNickName());", salutation)
         self.assertIn("ayg();", salutation)
 
@@ -115,11 +124,11 @@ class ClassicForegroundPageTest(unittest.TestCase):
     def test_exact_synthetic_foreground_owner_and_matrix(self):
         probe = (ROOT / "tests/analysis/ClassicForegroundPageProbe.java.in").read_text(encoding="utf-8")
         state_source = (COM / "ClassicReadiness.java").read_text(encoding="utf-8")
-        prefix = state_source[state_source.index("static final class State {"):
-                              state_source.index("        Request select(Snapshot")]
-        prefix = prefix.replace("        private Trial trial;\n", "")
-        tails = state_source[state_source.index("        private final class Batch"):]
-        probe = probe.replace("// ACTUAL STATE", prefix + tails[:tails.rindex("\n}")])
+        trial_start = state_source.index("    static final class Trial implements")
+        state_end = state_source.rindex("\n}")
+        actual = re.sub(r"\bTrial\b", "Transaction", state_source[trial_start:state_end])
+        deadline = next(line for line in state_source.splitlines() if "long WARDROBE_TIMEOUT_MS =" in line)
+        probe = probe.replace("// ACTUAL TRANSACTION STATE", deadline + "\n" + actual)
         probe = probe.replace("// PAGE PREPARER", method(
             state_source, "static Request prepareForeground(Executor"))
         for name in ("ClassicForeground", "ClassicPagePlacement", "ClassicGaze", "ClassicPosition", "ClassicWindowFailure",
@@ -167,6 +176,17 @@ class ClassicForegroundPageTest(unittest.TestCase):
                 with self.subTest(regression=regression):
                     result = subprocess.run(["java", str(fixture), regression], capture_output=True, text=True, timeout=30)
                     self.assertEqual(result.returncode, 0, result.stderr)
+            failed_voices = subprocess.run(["java", str(fixture), "voice-failure"],
+                                           capture_output=True, text=True, timeout=30)
+            self.assertEqual(failed_voices.returncode, 0, failed_voices.stdout + failed_voices.stderr)
+            for axis in ("LANGUAGE", "LEVEL", "SALUTATION"):
+                for mode in ("refused", "timeout", "trial-deadline", "trial-deadline-native",
+                             "trial-deadline-frame", "surface-failure", "superseded-trial",
+                             "superseded-native", "superseded-frame", "superseded-after-proof",
+                             "cover", "stale-binding", "lost-frame"):
+                    returns = int(mode.startswith("trial-deadline") or mode in ("refused", "timeout", "surface-failure"))
+                    self.assertIn(f"M128_VOICE_FAILURE {axis} {mode} writes=0 returns={returns}",
+                                  failed_voices.stdout)
             quiet = subprocess.run(["java", str(fixture), "quiet-outfits"],
                                    capture_output=True, text=True, timeout=30)
             self.assertEqual(quiet.returncode, 0, quiet.stderr)

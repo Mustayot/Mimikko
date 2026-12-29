@@ -34,6 +34,10 @@
     <string name="service_grid_remove">移除%1$s</string>
     <string name="service_grid_move">调整%1$s的顺序</string>
     <string name="service_grid_desc_user">兽耳桌面核心设置快捷面板</string>
+    <string name="service_grid_desc_daily">翻开并阅读离线明信片</string>
+    <string name="service_grid_desc_news">打开本地新闻中心</string>
+    <string name="service_grid_desc_wallpaper">打开壁纸书架</string>
+    <string name="service_grid_desc_bangumi">打开番剧中心</string>
     <string name="service_grid_desc_schedule">打开本地执勤表</string>
     <string name="service_grid_desc_offline">此版本暂不可用</string>
     <string-array name="service_grid_greetings">

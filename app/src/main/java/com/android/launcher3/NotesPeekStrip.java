@@ -16,7 +16,7 @@ final class NotesPeekStrip implements NotesDrawerTouch.Preview {
 
     @Override public void show(float offset, boolean rtl) {
         int width = anchor.getWidth();
-        int shown = Math.round(offset * width);
+        int shown = NotesEdgeGesture.openingPixels(offset, width);
         if (shown <= 0) {
             clear();
             return;

@@ -75,7 +75,7 @@ final class NotesEdgeSession {
         // L3 releases the captured drawer from its current drawn position.
         // UP contributes velocity and validates the owner; it does not draw another move.
         boolean committed = phase == Phase.DRAGGING && valid(id, x, y, eligible)
-                && NotesEdgeGesture.settleOpen(offset, velocity, density, rtl);
+                && NotesEdgeGesture.settleOpening(offset, width, velocity, density, rtl);
         cancel();
         return committed;
     }

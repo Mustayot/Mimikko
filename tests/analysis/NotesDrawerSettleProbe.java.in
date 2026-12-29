@@ -86,6 +86,18 @@ public final class NotesDrawerSettleProbe {
             onStop();
         }
     }
+    static class ColorDrawable {
+        int left, top, right, bottom;
+        ColorDrawable(int color) {}
+        void setBounds(int left, int top, int right, int bottom) {
+            this.left = left; this.top = top; this.right = right; this.bottom = bottom;
+        }
+    }
+    static class ViewOverlay {
+        ColorDrawable shape;
+        void add(ColorDrawable drawable) { shape = drawable; }
+        void remove(ColorDrawable drawable) { if (shape == drawable) shape = null; }
+    }
     static class View {
         interface OnAttachStateChangeListener {
             void onViewAttachedToWindow(View view);
@@ -95,6 +107,9 @@ public final class NotesDrawerSettleProbe {
         int direction;
         final Context context=new Context();
         Runnable deferred;
+        final ViewOverlay overlay = new ViewOverlay();
+        ViewOverlay getOverlay() { return overlay; }
+        int getHeight() { return 600; }
         Context getContext() { return context; }
         Resources getResources() { return context.getResources(); }
         int getLayoutDirection() { return direction; }
@@ -190,6 +205,7 @@ public final class NotesDrawerSettleProbe {
 // DRAWER
 // SESSION
 // TOUCH
+// STRIP
 
     static class Fixture {
         final Activity owner=new Activity();
@@ -395,11 +411,10 @@ public final class NotesDrawerSettleProbe {
         check(!f.drawer.isOpen(),"more-than-half RTL drawer did not close");
     }
 
-    static class EdgeFixture implements NotesDrawerTouch.Preview {
+    static class EdgeFixture {
         final Activity owner = new Activity();
         final View anchor = new View();
         View page = new View();
-        float offset;
         int mounts;
         final SecureNotesDrawer drawer = new SecureNotesDrawer(owner, (host, window, close) -> {
             check((window.attrs.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0,
@@ -412,27 +427,37 @@ public final class NotesDrawerSettleProbe {
                 public void close() {}
             };
         });
-        final NotesDrawerTouch touch = new NotesDrawerTouch(anchor, () -> page, this, drawer);
+        final NotesDrawerTouch touch = new NotesDrawerTouch(
+                anchor, () -> page, new NotesPeekStrip(anchor, 0), drawer);
+        final boolean rtl;
+        final int edge;
 
-        EdgeFixture(boolean rtl) {
+        EdgeFixture(boolean rtl) { this(rtl, 400); }
+
+        EdgeFixture(boolean rtl, int width) {
+            this.rtl = rtl;
+            anchor.width = width;
             anchor.direction = rtl ? View.LAYOUT_DIRECTION_RTL : 0;
             VelocityTracker.speed = 0;
-            float edge = rtl ? 394 : 6;
+            edge = rtl ? width - 6 : 6;
             MotionEvent down = new MotionEvent(MotionEvent.ACTION_DOWN, edge, 80);
             check(!touch.onControllerInterceptTouchEvent(down), "edge adapter consumed native DOWN");
             touch.confirmBackground(page, down.getEventTime());
         }
-        public void show(float progress, boolean rtl) { offset = progress; }
-        public void clear() { offset = 0f; }
         void move(float x, int expectedPixels) {
             check(touch.onControllerInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, x, 80)),
                     "supported inward move did not acquire the open stream");
-            check(Math.abs(offset * 400 - expectedPixels) < .001f && mounts == 0 && !drawer.isOpen(),
-                    "opening progress did not draw the exact neutral strip");
+            ColorDrawable strip = anchor.overlay.shape;
+            check(strip != null && strip.left == (rtl ? anchor.width - expectedPixels : 0)
+                            && strip.right == (rtl ? anchor.width : expectedPixels)
+                            && strip.top == 0 && strip.bottom == anchor.getHeight()
+                            && mounts == 0 && !drawer.isOpen(),
+                    "opening progress did not draw the expected real strip bounds");
         }
         void release(float x, boolean opens, String label) {
             touch.onControllerTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, x, 80));
-            check(drawer.isOpen() == opens && mounts == (opens ? 1 : 0) && offset == 0f, label);
+            check(drawer.isOpen() == opens && mounts == (opens ? 1 : 0)
+                    && anchor.overlay.shape == null, label);
             drawer.close();
         }
     }
@@ -474,11 +499,28 @@ public final class NotesDrawerSettleProbe {
         EdgeFixture neutral = new EdgeFixture(false);
         SystemClock.now += NotesEdgeGesture.PEEK_DELAY_MS;
         neutral.anchor.deferred.run();
-        check(neutral.offset > 0 && neutral.mounts == 0, "the neutral peek mounted Notes");
+        check(neutral.anchor.overlay.shape != null && neutral.mounts == 0,
+                "the neutral peek mounted Notes or did not draw");
         neutral.release(250, false, "an uncaptured peek opened Notes on UP");
     }
 
+    private static void openingUsesIntegerStripBounds() {
+        float[] raw = {200f, 200.25f, 200.49f, 200.51f};
+        for (boolean rtl : new boolean[]{false, true}) {
+            for (int width : new int[]{400, 401}) {
+                for (int i = 0; i < raw.length; i++) {
+                    EdgeFixture f = new EdgeFixture(rtl, width);
+                    float lastMove = f.edge + (rtl ? -raw[i] : raw[i]);
+                    f.move(lastMove, i == 3 ? 201 : 200);
+                    f.release(lastMove, i == 3, "slow release disagreed with the integer strip: width "
+                            + width + ", rtl=" + rtl + ", offset=" + raw[i]);
+                }
+            }
+        }
+    }
+
     public static void main(String[] args) {
+        openingUsesIntegerStripBounds();
         openingUsesVisibleHalfBeforeFinalUp();
         capturedCancellationOwnsTheEntirePointerStream();
         noFlingUsesDrawnHalfInEitherDirection();

@@ -15,7 +15,7 @@ class NotesDrawerSettle(unittest.TestCase):
         probe = (ROOT / "tests/analysis/NotesDrawerSettleProbe.java.in").read_text()
         for token, name in (("GESTURE", "NotesEdgeGesture"), ("SURFACE", "NotesDrawerSurface"),
                             ("DRAWER", "SecureNotesDrawer"), ("SESSION", "NotesEdgeSession"),
-                            ("TOUCH", "NotesDrawerTouch")):
+                            ("TOUCH", "NotesDrawerTouch"), ("STRIP", "NotesPeekStrip")):
             source = (SOURCE / (name + ".java")).read_text()
             marker = "final class " + name
             probe = probe.replace("// " + token, "static " + source[source.index(marker):])

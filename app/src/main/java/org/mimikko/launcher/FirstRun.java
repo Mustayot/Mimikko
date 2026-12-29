@@ -673,8 +673,14 @@ public final class FirstRun {
     }
 
     private Button navigation(Context context, boolean back, GuideClickGate.Pager.Binding binding) {
-        Runnable action = back ? this::previous : this::advance;
-        int text = back ? R.string.guide_back : R.string.guide_next;
+        // If the packaged historical reader uses native views, its explicit
+        // Disagree action must not turn into generic Back. Next is still navigation,
+        // not a consent receipt. An ordinary build without that reader is unchanged.
+        boolean refusal = back && guide.page() == GuidePresenter.Page.AGREEMENT
+                && context.getResources().getBoolean(R.bool.shell_original_scene);
+        Runnable action = refusal ? this::declineAgreement : back ? this::previous : this::advance;
+        int text = refusal ? R.string.guide_terms_disagree_action
+                : back ? R.string.guide_back : R.string.guide_next;
         GuideNavArtwork.Label art = GuideNavArtwork.label(guide.page(), back);
         boolean historical = context.getResources().getBoolean(R.bool.guide_original_welcome);
         boolean ordinaryForm = art != null && guide.page() != GuidePresenter.Page.WELCOME;

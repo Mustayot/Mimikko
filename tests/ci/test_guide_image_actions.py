@@ -26,8 +26,9 @@ class GuideImageActions(unittest.TestCase):
         start = source.index("    private void bindImageControl(")
         end = source.index("    // AgreementFragment", start)
         pager = source[source.index("    private final class GuidePager"):source.index("    private void beginColdPreparation")]
+        nav = source[source.index("    private Button navigation("):source.index("    private int hitPadding(")]
         probe = template.replace("$NATIVE", source[start:end]).replace("$PAGER", pager).replace(
-            "$IMAGE", "static " + image[image.index("final class GuideImageAction"):])
+            "$NAVIGATION", nav).replace("$IMAGE", "static " + image[image.index("final class GuideImageAction"):])
         for binding in ("bindImageControl(back, true, R.drawable.guide_disagree, binding)",
                         "bindImageControl(forward, false, R.drawable.guide_agree, binding)"):
             self.assertIn(binding, source)

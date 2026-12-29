@@ -91,7 +91,7 @@ final class DrawerBatchAdd {
                 : new DrawerBatchSelection(capacity);
         header.enter(capacity, folder);
         if (previous != null && previous.restore(target, current, visible, entryKeys, selection)) {
-            header.showRemaining(selection.remaining(), selection.hasSelection());
+            header.showRemaining(selection.remaining());
         }
         refreshRows();
     }
@@ -116,7 +116,7 @@ final class DrawerBatchAdd {
             return;
         }
         if (selection.toggle(entryKeys.get(app))) {
-            header.showRemaining(selection.remaining(), selection.hasSelection());
+            header.showRemaining(selection.remaining());
             refreshRows();
         }
     }
@@ -154,9 +154,17 @@ final class DrawerBatchAdd {
     }
 
     private void confirm() {
-        if (!active() || !selection.hasSelection()) return;
+        if (!active()) return;
         long target = screen;
         CellLayout current = page;
+        if (!selection.hasSelection()) {
+            // L3 ayf.a returns to Home before testing the selection. An empty
+            // confirmation consumes this mode but has no placement authority.
+            boolean owned = ownsPage(target, current);
+            dismiss();
+            if (owned && !active() && ownsPage(target, current)) closeDrawer.run();
+            return;
+        }
         List<String> chosen = selection.ordered();
         String title = selection.folderTitle(header.folderTitle(),
                 home.getString(R.string.desktop_folder_default));

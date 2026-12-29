@@ -768,7 +768,18 @@ agreeing** there. Android Back alone returns to the original Welcome; fresh
 Welcome and the reader keep their visual layout. The new action dismisses
 only this launcher instance's gate. No consent, selected role, initialized
 profile or package receipt is written. Leaving that visit invalidates its
-exit listener. The no-WebView native fallback retains its existing exit.
+exit listener.
+
+[Provisional, M143.1] The historical document's native fallback now exposes
+the same explicit **Disagree → Welcome → Use Home without agreeing** route,
+rather than generic Back. The archived [two callbacks](../../archived/decoded/smali_classes3/def/awh.smali#L62-L95)
+go directly to index 0 or 2. System Back still does not record a refusal;
+native Next means navigation, not consent. The ordinary build without the
+historical document keeps its existing controls. The host probe calls the
+actual fallback Button listener and failed against the old label and route.
+It covers the current covered/retired click, the owned offline exit, no
+profile save, and normal Next. The existing WebView path and replay are
+unchanged; device/WebView fallback and paired 2.7.6 are **NOT_RUN**.
 
 Agreement and form image composites expose one named Button (including
 distinct Agree, Disagree, Review choices and Confirm actions). The child

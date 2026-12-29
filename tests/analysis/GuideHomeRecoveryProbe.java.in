@@ -31,6 +31,7 @@ final class GuideHomeRecoveryProbe {
     void cancelEmptyNameToast() { throw new AssertionError("wrong page"); }
     void showPage(int direction) { frames++; }
     void previous() { throw new AssertionError("fixture tapped Next"); }
+    void declineAgreement() { throw new AssertionError("not the agreement reader"); }
     Button currentNext() { return navigation(new Context(), false, timing.show(guide.page())); }
     int dp(int v) { return v; }
     int hitPadding(int v) { return 0; }
@@ -290,7 +291,7 @@ $CHOICE
         void show() {}
     }
     static final class R {
-        static final class bool { static final int guide_original_welcome = 1; }
+        static final class bool { static final int guide_original_welcome = 1, shell_original_scene = 2; }
         static final class string {
 $STRINGS
         }

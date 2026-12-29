@@ -1,0 +1,381 @@
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+
+public class QuickMenuCatalogVisitProbe {
+    static class android {
+        static class util { static class DisplayMetrics {
+            float density = 1;
+            int widthPixels = 360, heightPixels = 620;
+        } }
+        static class R {
+            static class string { static final int ok = 0, cancel = 1; }
+            static class color { static final int transparent = 0; }
+        }
+    }
+    static class R {
+        static class string {
+            static final int home_menu_app_labels = 2, home_menu_old = 3, home_menu_new = 4,
+                    home_menu_speed_default = 5, home_menu_speed_middle = 6, home_menu_speed_high = 7,
+                    home_menu_version = 8, home_menu_speed = 9, home_menu_settings_title = 10;
+        }
+        static class id {
+            static final int launcher_setting_title = 1, launcher_setting_summary = 2,
+                    launcher_choice_title = 3, launcher_choice_items = 4, launcher_choice_cancel = 5;
+        }
+        static class layout {
+            static final int launcher_setting_row = 1, launcher_choice_panel = 2, launcher_choice_item = 3;
+        }
+    }
+    interface SharedPreferences {
+        int getInt(String key, int fallback);
+        boolean getBoolean(String key, boolean fallback);
+        Editor edit();
+        interface Editor {
+            Editor putInt(String key, int value);
+            Editor putBoolean(String key, boolean value);
+            void apply();
+        }
+    }
+    static class Prefs implements SharedPreferences, SharedPreferences.Editor {
+        final java.util.Map<String, Object> data = new java.util.HashMap<>();
+        int writes;
+        public int getInt(String key, int fallback) { return (int) data.getOrDefault(key, fallback); }
+        public boolean getBoolean(String key, boolean fallback) {
+            return (boolean) data.getOrDefault(key, fallback);
+        }
+        public Editor edit() { return this; }
+        public Editor putInt(String key, int value) { data.put(key, value); return this; }
+        public Editor putBoolean(String key, boolean value) { data.put(key, value); return this; }
+        public void apply() { writes++; }
+    }
+    static class Utilities {
+        static SharedPreferences getPrefs(Context context) { return context.prefs; }
+    }
+    static class Resources {
+        android.util.DisplayMetrics getDisplayMetrics() { return new android.util.DisplayMetrics(); }
+    }
+    static class Context {
+        final Prefs prefs = new Prefs();
+        String getString(int id) { return "label-" + id; }
+        Resources getResources() { return new Resources(); }
+    }
+    static class Intent {
+        final java.util.Map<String, Object> extras = new java.util.HashMap<>();
+        Intent(Context owner, Class<?> type) {}
+        Intent putExtra(String key, String value) { extras.put(key, value); return this; }
+        Intent putExtra(String key, boolean value) { extras.put(key, value); return this; }
+        String getStringExtra(String key) { return (String) extras.get(key); }
+        boolean getBooleanExtra(String key, boolean fallback) {
+            return (boolean) extras.getOrDefault(key, fallback);
+        }
+    }
+    static class Activity extends Context {
+        Intent intent = new Intent(this, getClass()), started;
+        boolean isFinishing() { return false; }
+        boolean isDestroyed() { return false; }
+        Intent getIntent() { return intent; }
+        void startActivity(Intent launched) { started = launched; }
+        protected void onStart() {}
+        protected void onStop() {}
+    }
+    static class View {
+        static final int VISIBLE = 0, GONE = 8;
+        boolean attached = true, focused = true;
+        int visibility = VISIBLE;
+        View parent;
+        final java.util.Map<Integer, View> ids = new java.util.HashMap<>();
+        java.util.function.Consumer<View> click;
+        final List<OnAttachStateChangeListener> attach = new ArrayList<>();
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View view);
+            void onViewDetachedFromWindow(View view);
+        }
+        boolean isAttachedToWindow() { return attached && (parent == null || parent.isAttachedToWindow()); }
+        boolean isShown() { return visibility == VISIBLE && (parent == null || parent.isShown()); }
+        boolean hasWindowFocus() { return focused; }
+        void setVisibility(int value) { visibility = value; }
+        void setOnClickListener(java.util.function.Consumer<View> listener) { click = listener; }
+        void press() { click.accept(this); }
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener observer) { attach.add(observer); }
+        @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) { return (T) ids.get(id); }
+        void setBackgroundColor(int color) {}
+    }
+    static class ViewGroup extends View {
+        static class LayoutParams {
+            static final int MATCH_PARENT = -1, WRAP_CONTENT = -2;
+            LayoutParams(int width, int height) {}
+        }
+        final List<View> children = new ArrayList<>();
+        void addView(View view) { addView(view, null); }
+        void addView(View view, LayoutParams params) {
+            view.parent = this;
+            view.attached = true;
+            children.add(view);
+            for (var observer : view.attach) observer.onViewAttachedToWindow(view);
+        }
+        void removeAllViews() {
+            for (View view : children) {
+                view.parent = null;
+                view.attached = false;
+                for (var observer : view.attach) observer.onViewDetachedFromWindow(view);
+            }
+            children.clear();
+        }
+    }
+    static class FrameLayout extends ViewGroup { FrameLayout(Context context) {} }
+    static class LinearLayout extends ViewGroup {
+        static final int VERTICAL = 1;
+        LinearLayout(Context context) {}
+        void setOrientation(int direction) {}
+        void setPadding(int left, int top, int right, int bottom) {}
+    }
+    static class TextView extends View {
+        String text;
+        void setText(int label) { setText("label-" + label); }
+        void setText(String label) { text = label; }
+    }
+    static class Switch extends TextView {
+        interface Listener { void checked(Switch button, boolean value); }
+        boolean checked;
+        Listener listener;
+        Switch(Context context) {}
+        void setMinHeight(int height) {}
+        void setPaddingRelative(int left, int top, int right, int bottom) {}
+        void setOnCheckedChangeListener(Listener observer) { listener = observer; }
+        void setChecked(boolean value) {
+            if (value == checked) return;
+            checked = value;
+            if (listener != null) listener.checked(this, value);
+        }
+    }
+    static class BaseAdapter {
+        final List<String> rows;
+        BaseAdapter(List<String> values) { rows = List.copyOf(values); }
+    }
+    static class ArrayAdapter<T> extends BaseAdapter {
+        ArrayAdapter(Context context, int layout, String[] values) { super(List.of(values)); }
+    }
+    static class ListView extends View {
+        static final int CHOICE_MODE_SINGLE = 1;
+        interface Item { void click(Object parent, View item, int index, long id); }
+        Item listener;
+        void setChoiceMode(int mode) {}
+        void setAdapter(BaseAdapter adapter) {}
+        void setItemChecked(int index, boolean checked) {}
+        void setSelection(int index) {}
+        void setOnItemClickListener(Item selected) { listener = selected; }
+        void select(int index) { listener.click(this, new View(), index, index); }
+    }
+    static class LayoutInflater {
+        static LayoutInflater from(Context context) { return new LayoutInflater(); }
+        View inflate(int layout, Object parent) { return inflate(layout, parent, false); }
+        View inflate(int layout, Object parent, boolean attach) {
+            View view = new View();
+            if (layout == R.layout.launcher_setting_row) {
+                view.ids.put(R.id.launcher_setting_title, new TextView());
+                view.ids.put(R.id.launcher_setting_summary, new TextView());
+            } else {
+                view.ids.put(R.id.launcher_choice_title, new TextView());
+                view.ids.put(R.id.launcher_choice_items, new ListView());
+                view.ids.put(R.id.launcher_choice_cancel, new View());
+            }
+            return view;
+        }
+    }
+    static class Window {
+        final View decor = new View();
+        View getDecorView() { return decor; }
+        void setBackgroundDrawableResource(int resource) {}
+        void setLayout(int width, int height) {}
+    }
+    static class AlertDialog {
+        interface Choice { void choose(AlertDialog dialog, int index); }
+        static class Builder {
+            final AlertDialog dialog = new AlertDialog();
+            Builder(Context context) {}
+            Builder setView(View root) { dialog.root = root; return this; }
+            Builder setTitle(int resource) { return this; }
+            Builder setPositiveButton(int resource, Choice choice) { return this; }
+            Builder setNegativeButton(int resource, Choice choice) { return this; }
+            Builder setSingleChoiceItems(String[] names, int current, Choice choice) { return this; }
+            AlertDialog create() { return dialog; }
+            AlertDialog show() { dialog.show(); return dialog; }
+        }
+        static AlertDialog latest;
+        final Window window = new Window();
+        boolean showing;
+        View root;
+        java.util.function.Consumer<AlertDialog> dismissed;
+        void setCanceledOnTouchOutside(boolean outside) {}
+        void setOnDismissListener(java.util.function.Consumer<AlertDialog> listener) { dismissed = listener; }
+        boolean isShowing() { return showing; }
+        Window getWindow() { return window; }
+        void show() { showing = true; latest = this; }
+        void dismiss() { showing = false; if (dismissed != null) dismissed.accept(this); }
+        void select(int index) { root.<ListView>findViewById(R.id.launcher_choice_items).select(index); }
+    }
+    static class LayoutPreference {
+        static void markAction(View row) {}
+        static void describe(View row, String title, String value) {}
+    }
+    // The read-only painter is independent of the settings owner; record the data mounted into it.
+    static class HomeMenuPreview extends View {
+        final Function<HomeMenuVersion, BaseAdapter> source;
+        List<String> rows = List.of();
+        HomeMenuPreview(Context context, Function<HomeMenuVersion, BaseAdapter> source) {
+            this.source = source;
+        }
+        void bind(HomeMenuVersion version, boolean labels) { rows = source.apply(version).rows; }
+    }
+    static class Shelf {
+        void start() {}
+        void stop() {}
+        void refresh() {}
+    }
+    static class DesktopTools extends Activity {
+        static final String QUICK_MENU = "quick_menu";
+        HomeMenuSettings quickMenu;
+        final LinearLayout body = new LinearLayout(this);
+        Shelf backupShelf, newBackup;
+        Object restorePanel;
+
+        void openQuickMenuFromM150() {
+$ENTRY
+        }
+$DESKTOP
+    }
+    static class Catalog {
+        List<String> rows = List.of();
+        List<String> visible() { return rows; }
+    }
+    static class AppsView {
+        List<String> rows;
+        void setApps(List<String> apps) { rows = List.copyOf(apps); }
+    }
+    static class Launcher extends Activity {
+        final AppsView apps = new AppsView();
+        AppsView getAppsView() { return apps; }
+    }
+    static class HomeMenuDialog {
+        static BaseAdapter previewRows(HomeMenuVersion version, boolean labels, Catalog old, Catalog shortcuts) {
+            return new BaseAdapter((version == HomeMenuVersion.QUICK ? old : shortcuts).visible());
+        }
+    }
+    static class WorkspaceMenu {
+        static final String PREVIEW = "preview";
+        static WeakReference<WorkspaceMenu> current = new WeakReference<>(null);
+        WeakReference<DesktopTools> preview = new WeakReference<>(null);
+        final Launcher home = new Launcher();
+        final String session;
+        final Catalog catalog = new Catalog(), oldMenu = catalog, shortcuts = catalog;
+        boolean bound;
+        WorkspaceMenu(String token, boolean bound, String... names) {
+            session = token;
+            this.bound = bound;
+            catalog.rows = List.of(names);
+            WorkspaceMenu prior = current.get();
+            current = new WeakReference<>(this);
+            if (prior != null) prior.refreshPreview();
+        }
+$WORKSPACE
+    }
+
+$CONTROLS
+
+    static void check(boolean passed, String reason) {
+        if (!passed) throw new AssertionError(reason);
+    }
+
+    static HomeMenuPreview preview(View root) {
+        if (root instanceof HomeMenuPreview && root.isShown()) return (HomeMenuPreview) root;
+        if (root instanceof ViewGroup) for (View child : ((ViewGroup) root).children) {
+            HomeMenuPreview found = preview(child);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    static View row(View root, int label) {
+        TextView name = root.findViewById(R.id.launcher_setting_title);
+        if (name != null && ("label-" + label).equals(name.text)) return root;
+        if (root instanceof ViewGroup) for (View child : ((ViewGroup) root).children) {
+            View found = row(child, label);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    static DesktopTools enter(WorkspaceMenu menu) {
+        DesktopTools main = new DesktopTools();
+        WorkspaceMenu.attachPreview(menu.home, main.intent);
+        main.openQuickMenuFromM150();
+        check(main.started != null && main.started.getBooleanExtra(DesktopTools.QUICK_MENU, false),
+                "M150 must open the native M167 pane");
+        DesktopTools tools = new DesktopTools();
+        tools.intent = main.started;
+        tools.onStart();
+        return tools;
+    }
+
+    public static void main(String[] args) {
+        WorkspaceMenu owner = new WorkspaceMenu("original", true, "Alpha", "Beta");
+        DesktopTools tools = enter(owner);
+        HomeMenuPreview before = preview(tools.body);
+        check(before != null && before.rows.equals(List.of("Alpha", "Beta")), "initial bound preview");
+        View speed = row(tools.body, R.string.home_menu_speed);
+        speed.press();
+        AlertDialog choice = AlertDialog.latest;
+        check(choice != null && choice.showing, "native Speed choice opened");
+        owner.catalog.rows = List.of("Beta");
+        owner.publish();
+        check(choice.showing, "a Home catalog publication dismissed the active Speed choice");
+        check(row(tools.body, R.string.home_menu_speed) == speed && speed.isAttachedToWindow(),
+                "a Home catalog publication replaced the mounted preference row");
+        check(!before.isAttachedToWindow() && preview(tools.body).rows.equals(List.of("Beta")),
+                "the old catalog preview is removed and the same page paints the new list");
+        check(owner.home.apps.rows.equals(List.of("Beta")), "the ordinary drawer still updates");
+        owner.catalog.rows = List.of("Beta", "Delta");
+        owner.publish();
+        check(choice.showing && preview(tools.body).rows.equals(List.of("Beta", "Delta")),
+                "each publication refreshes the preview without consuming the pending choice");
+        choice.select(2);
+        check(tools.prefs.writes == 1 && new HomeMenuPreferences(tools.prefs).speed() == 2,
+                "the same native picker commits Speed exactly once after the refresh");
+        choice.select(1);
+        check(tools.prefs.writes == 1, "retired picker cannot write again");
+
+        WorkspaceMenu replacing = new WorkspaceMenu("replacement", false, "Gamma");
+        check(preview(tools.body) == null && speed.isAttachedToWindow(),
+                "a replaced Home cannot lend rows to the old M167 visit");
+        owner.catalog.rows = List.of("Must not reappear");
+        owner.publish();
+        check(preview(tools.body) == null, "an old publication cannot revive the preview");
+        DesktopTools late = enter(replacing);
+        check(preview(late.body) == null, "Settings works without a currently bound Home preview");
+        View version = row(late.body, R.string.home_menu_version);
+        version.press();
+        AlertDialog restored = AlertDialog.latest;
+        replacing.bound = true;
+        replacing.publish();
+        check(restored.showing && row(late.body, R.string.home_menu_version) == version
+                && preview(late.body).rows.equals(List.of("Gamma")),
+                "first valid catalog arrives without closing the current Version choice");
+        restored.select(0);
+        check(new HomeMenuPreferences(late.prefs).version() == HomeMenuVersion.QUICK
+                && late.prefs.writes == 1 && !row(late.body, R.string.home_menu_speed).isShown(),
+                "a current Version selection still updates the same native New-only row");
+        replacing.catalog.rows = List.of("Delta");
+        replacing.publish();
+        check(preview(late.body).rows.equals(List.of("Delta")), "the Old preview also updates");
+        version.press();
+        AlertDialog stopped = AlertDialog.latest;
+        late.onStop();
+        check(!stopped.showing && preview(late.body) == null,
+                "an actual M167 stop still releases the popup and borrowed preview");
+        stopped.select(1);
+        check(late.prefs.writes == 1, "callbacks from a stopped visit may not write");
+        System.out.println("M167 catalog update, active choices, late/replaced Home and genuine stop passed");
+    }
+}

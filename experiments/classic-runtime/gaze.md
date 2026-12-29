@@ -80,3 +80,46 @@ Android rendering and paired official 2.7.6 comparison are **NOT_RUN**.
 Compare both drag axes and release-to-center, then repeat with pager
 capture, touch disabled, editing and window recreation. Check the original
 tap response without an extra action.
+
+
+## Keep looking at a held finger through a same-surface resize
+
+**PROVISIONAL #11/#32; dedicated Assistant (M128).** The L3
+[Live2dManager size callback](../../reference/source/com/mimikko/live2d/view/a.java#L223-L230)
+updates only the view transforms in
+[`setupView`](../../reference/source/com/mimikko/live2d/view/Live2dView.java#L195-L205).
+The same target point keeps the normalized coordinates set on
+[single-finger down or move](../../reference/source/com/mimikko/live2d/view/Live2dView.java#L248-L270)
+until [up or cancellation](../../reference/source/com/mimikko/live2d/view/Live2dView.java#L294-L300).
+Previously, the maintained page kept the last displayed look and its velocity
+but drifted back to center as soon as the native buffer changed size, even
+with the original finger still down.
+
+Only an already presented M128 stage can carry a single held look across
+a size change of its exact same native texture. It uses the previous
+pixel basis until a matching MOVE in the new window has a fresh unmasked
+frame. The old tap, flick, long-press and placement recognizers are still
+retired on resize. Like the original single-contact path, a matching MOVE
+can come from a stylus as well as a finger. Matching release and current or
+newer framework cancellation clear the look even before proof.
+[Android ViewGroup](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/view/ViewGroup.java#L2437-L2443)
+can cancel its previous target by
+[changing only the action of the new DOWN](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/view/ViewGroup.java#L2852-L2861)
+before a sibling receives it. An older cancellation and a foreign MOVE/UP
+stay fenced. Ending a carried look on a currently proved view refreshes its
+face action; otherwise the next eligible frame refreshes it normally.
+The look cannot activate a reaction, save position or outlive a covered,
+failed, changed or released window. A genuinely new touch starts normally.
+Home pager gestures, new surfaces, rehearsal and masked preparation do not
+inherit the target.
+
+The [staged renderer test](test_motion_enqueue.py) uses the real size
+callback and scene drawing. A held point in a 100 × 160 viewport settles
+at the source-derived normalized 0.6 / 0.8; resizing to 140 × 260 used to
+send both axes to zero, and now reaches the same target as continuing
+without a resize. It also checks coalesced size callbacks with and without
+an intervening swap and rejects covered, failed, changed, released and
+Home owners. The [foreground input host](../../tests/ci/test_classic_foreground_input.py)
+exercises the real touch sampling and separates the carried look, release
+and fresh touch paths. Installed Android touch and pixels, original role
+and paired 2.7.6 are **NOT_RUN**.

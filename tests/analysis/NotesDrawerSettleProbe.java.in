@@ -1,6 +1,7 @@
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 public final class NotesDrawerSettleProbe {
     static int tested, paneOpens, paneCloses;
@@ -11,7 +12,31 @@ public final class NotesDrawerSettleProbe {
 
     static class DisplayMetrics { float density=1f; }
     static class Resources { DisplayMetrics getDisplayMetrics() { return new DisplayMetrics(); } }
-    static class Context { Resources getResources() { return new Resources(); } }
+    static class Context {
+        final SharedPreferences preferences=new SharedPreferences();
+        Resources getResources() { return new Resources(); }
+    }
+    interface TouchController {
+        boolean onControllerInterceptTouchEvent(MotionEvent event);
+        boolean onControllerTouchEvent(MotionEvent event);
+    }
+    static class SharedPreferences {
+        interface OnSharedPreferenceChangeListener {
+            void onSharedPreferenceChanged(SharedPreferences prefs, String key);
+        }
+        boolean enabled=true;
+        void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener listener) {}
+        void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener listener) {}
+    }
+    static class NotesEdgeSettings {
+        static final String KEY="settings_key_enable_left_drawer";
+        static SharedPreferences preferences(Context context) { return context.preferences; }
+        static boolean enabled(SharedPreferences preferences) { return preferences.enabled; }
+    }
+    static class SystemClock {
+        static long now=100;
+        static long uptimeMillis() { return now; }
+    }
     static class Activity extends Context {
         boolean finishing, destroyed;
         boolean isFinishing() { return finishing; }
@@ -61,7 +86,36 @@ public final class NotesDrawerSettleProbe {
             onStop();
         }
     }
+    static class ColorDrawable {
+        int left, top, right, bottom;
+        ColorDrawable(int color) {}
+        void setBounds(int left, int top, int right, int bottom) {
+            this.left = left; this.top = top; this.right = right; this.bottom = bottom;
+        }
+    }
+    static class ViewOverlay {
+        ColorDrawable shape;
+        void add(ColorDrawable drawable) { shape = drawable; }
+        void remove(ColorDrawable drawable) { if (shape == drawable) shape = null; }
+    }
     static class View {
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View view);
+            void onViewDetachedFromWindow(View view);
+        }
+        static final int LAYOUT_DIRECTION_RTL=1;
+        int direction;
+        final Context context=new Context();
+        Runnable deferred;
+        final ViewOverlay overlay = new ViewOverlay();
+        ViewOverlay getOverlay() { return overlay; }
+        int getHeight() { return 600; }
+        Context getContext() { return context; }
+        Resources getResources() { return context.getResources(); }
+        int getLayoutDirection() { return direction; }
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener listener) {}
+        void postDelayed(Runnable action, int delay) { deferred=action; }
+        void removeCallbacks(Runnable action) { if(deferred==action)deferred=null; }
         Object parent;
         int width=400;
         float translation;
@@ -106,6 +160,7 @@ public final class NotesDrawerSettleProbe {
         int getToolType(int index){return TOOL_TYPE_FINGER;}
         float getX(){return x;}
         float getY(){return y;}
+        long getEventTime(){return SystemClock.uptimeMillis();}
     }
     static class VelocityTracker {
         static float speed;
@@ -148,6 +203,9 @@ public final class NotesDrawerSettleProbe {
 // GESTURE
 // SURFACE
 // DRAWER
+// SESSION
+// TOUCH
+// STRIP
 
     static class Fixture {
         final Activity owner=new Activity();
@@ -353,7 +411,117 @@ public final class NotesDrawerSettleProbe {
         check(!f.drawer.isOpen(),"more-than-half RTL drawer did not close");
     }
 
+    static class EdgeFixture {
+        final Activity owner = new Activity();
+        final View anchor = new View();
+        View page = new View();
+        int mounts;
+        final SecureNotesDrawer drawer = new SecureNotesDrawer(owner, (host, window, close) -> {
+            check((window.attrs.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0,
+                    "edge release mounted Notes outside a secure window");
+            mounts++;
+            return new SecureNotesDrawer.Pane() {
+                final View notebook = new View();
+                public View view() { return notebook; }
+                public boolean handleBack() { return false; }
+                public void close() {}
+            };
+        });
+        final NotesDrawerTouch touch = new NotesDrawerTouch(
+                anchor, () -> page, new NotesPeekStrip(anchor, 0), drawer);
+        final boolean rtl;
+        final int edge;
+
+        EdgeFixture(boolean rtl) { this(rtl, 400); }
+
+        EdgeFixture(boolean rtl, int width) {
+            this.rtl = rtl;
+            anchor.width = width;
+            anchor.direction = rtl ? View.LAYOUT_DIRECTION_RTL : 0;
+            VelocityTracker.speed = 0;
+            edge = rtl ? width - 6 : 6;
+            MotionEvent down = new MotionEvent(MotionEvent.ACTION_DOWN, edge, 80);
+            check(!touch.onControllerInterceptTouchEvent(down), "edge adapter consumed native DOWN");
+            touch.confirmBackground(page, down.getEventTime());
+        }
+        void move(float x, int expectedPixels) {
+            check(touch.onControllerInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, x, 80)),
+                    "supported inward move did not acquire the open stream");
+            ColorDrawable strip = anchor.overlay.shape;
+            check(strip != null && strip.left == (rtl ? anchor.width - expectedPixels : 0)
+                            && strip.right == (rtl ? anchor.width : expectedPixels)
+                            && strip.top == 0 && strip.bottom == anchor.getHeight()
+                            && mounts == 0 && !drawer.isOpen(),
+                    "opening progress did not draw the expected real strip bounds");
+        }
+        void release(float x, boolean opens, String label) {
+            touch.onControllerTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, x, 80));
+            check(drawer.isOpen() == opens && mounts == (opens ? 1 : 0)
+                    && anchor.overlay.shape == null, label);
+            drawer.close();
+        }
+    }
+
+    private static void openingUsesVisibleHalfBeforeFinalUp() {
+        for (boolean rtl : new boolean[]{false, true}) {
+            int start = rtl ? 394 : 6;
+            int sign = rtl ? -1 : 1;
+            EdgeFixture sub = new EdgeFixture(rtl);
+            sub.move(start + sign * 199, 199);
+            sub.release(start + sign * 201, false,
+                    "slow UP opened Notes when the visible strip was still below halfway");
+
+            EdgeFixture equal = new EdgeFixture(rtl);
+            equal.move(start + sign * 200, 200);
+            equal.release(start + sign * 201, false,
+                    "slow UP opened Notes at the exact visible halfway boundary");
+
+            EdgeFixture above = new EdgeFixture(rtl);
+            above.move(start + sign * 201, 201);
+            above.release(start + sign * 199, true,
+                    "slow UP closed Notes after its visible strip exceeded halfway");
+
+            EdgeFixture flingOpen = new EdgeFixture(rtl);
+            flingOpen.move(start + sign * 35, 35);
+            VelocityTracker.speed = sign * 400;
+            flingOpen.release(start + sign * 30, true, "qualified inward fling no longer opens");
+
+            EdgeFixture flingClose = new EdgeFixture(rtl);
+            flingClose.move(start + sign * 230, 230);
+            VelocityTracker.speed = -sign * 400;
+            flingClose.release(start + sign * 232, false, "qualified outward fling no longer closes");
+
+            EdgeFixture replaced = new EdgeFixture(rtl);
+            replaced.move(start + sign * 230, 230);
+            replaced.page = new View();
+            replaced.release(start + sign * 235, false, "a replaced desktop mounted Notes");
+        }
+        EdgeFixture neutral = new EdgeFixture(false);
+        SystemClock.now += NotesEdgeGesture.PEEK_DELAY_MS;
+        neutral.anchor.deferred.run();
+        check(neutral.anchor.overlay.shape != null && neutral.mounts == 0,
+                "the neutral peek mounted Notes or did not draw");
+        neutral.release(250, false, "an uncaptured peek opened Notes on UP");
+    }
+
+    private static void openingUsesIntegerStripBounds() {
+        float[] raw = {200f, 200.25f, 200.49f, 200.51f};
+        for (boolean rtl : new boolean[]{false, true}) {
+            for (int width : new int[]{400, 401}) {
+                for (int i = 0; i < raw.length; i++) {
+                    EdgeFixture f = new EdgeFixture(rtl, width);
+                    float lastMove = f.edge + (rtl ? -raw[i] : raw[i]);
+                    f.move(lastMove, i == 3 ? 201 : 200);
+                    f.release(lastMove, i == 3, "slow release disagreed with the integer strip: width "
+                            + width + ", rtl=" + rtl + ", offset=" + raw[i]);
+                }
+            }
+        }
+    }
+
     public static void main(String[] args) {
+        openingUsesIntegerStripBounds();
+        openingUsesVisibleHalfBeforeFinalUp();
         capturedCancellationOwnsTheEntirePointerStream();
         noFlingUsesDrawnHalfInEitherDirection();
         closeFromVisibleProgress();

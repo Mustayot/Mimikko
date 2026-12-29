@@ -54,6 +54,31 @@ slow and fling releases, both directions, rotation and touch exploration
 on authorized Android. Device motion, Android rendering and paired L1
 remain **NOT_RUN**.
 
+## Release from the drawn opening strip
+
+[Verified, L3 static] [DrawerLayout's release callback](../../reference/source/com/mimikko/mimikkoui/launcher3/views/DrawerLayout.java#L1402-L1418)
+reads the captured drawer's current offset. Without a qualified velocity,
+it opens only above half in both layout directions. The drag helper's
+[`ACTION_UP` branch](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/views/b.smali#L3067-L3078)
+releases the captured view without drawing another move. The maintained
+closed-to-open edge stream now uses the same distinction: UP participates
+in velocity and owner validation, but not in the visible fraction. Opening
+settles on the same integer pixel extent that the preview draws, not its
+raw fractional offset. A neutral peek still cannot open Notes. The secure
+mount, settings gate and already open drawer are unchanged.
+
+[Verified, host] The [P5 shell probe](../../tests/ci/test_notes_drawer_settle.py)
+drives the real edge dispatcher, session and secure drawer with disposable
+window doubles. A slow release drawn at 199 of 400 px previously opened
+if only the UP coordinate reached 201 px. It now stays closed. A visibly
+201 px strip still opens when the last coordinate moves back, exactly half
+closes, and a qualified fling still wins in either direction. The real strip
+draws 200 px from 200.00, 200.25 and 200.49 px and keeps Notes closed. It draws
+201 px from 200.51 px and opens, for both 400 and 401 px viewports and both
+directions. The pane factory remains untouched before commitment and requires
+the secure window flag. Installed Android input and official paired 2.7.6
+are **NOT_RUN**.
+
 ## Floating editor chooser
 
 [verified, L3 static] Under `reference/source/com/mimikko/mimikkoui/`, the drawer plug-in (`fetaure_note/b.java`) mounts `NoteMainFragment`, a `NoteListFragment`. The list installs `layout_fab_menu`, listens for editor choice and collapses the menu on row interactions. See the [shared selector evidence](../../app/README.md#ordinary-notebook-floating-editor-chooser) for Note and To-do routes and timing.

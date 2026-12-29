@@ -30,10 +30,23 @@ final class NotesEdgeGesture {
                 ? Math.min(1f, Math.max(0f, logical(dx, rtl) / width)) : 0f;
     }
 
+    static int openingPixels(float offset, int width) {
+        return Math.round(offset * width);
+    }
+
+    static boolean settleOpening(float offset, int width, float xVelocity, float density, boolean rtl) {
+        return Float.isFinite(offset) && width > 0
+                && settleOpen(openingPixels(offset, width) > width / 2, xVelocity, density, rtl);
+    }
+
     static boolean settleOpen(float offset, float xVelocity, float density, boolean rtl) {
-        if (!Float.isFinite(offset) || !Float.isFinite(xVelocity) || !(density > 0)) return false;
+        return Float.isFinite(offset) && settleOpen(offset > .5f, xVelocity, density, rtl);
+    }
+
+    private static boolean settleOpen(boolean beyondHalf, float xVelocity, float density, boolean rtl) {
+        if (!Float.isFinite(xVelocity) || !(density > 0)) return false;
         return Math.abs(xVelocity) >= MIN_FLING_DP_PER_SECOND * density
-                ? logical(xVelocity, rtl) > 0 : offset > .5f;
+                ? logical(xVelocity, rtl) > 0 : beyondHalf;
     }
 
     /** L3 drag helper's horizontal-axis duration, independent of list scroll velocity. */

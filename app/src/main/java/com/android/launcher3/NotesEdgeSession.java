@@ -72,8 +72,10 @@ final class NotesEdgeSession {
     }
 
     boolean release(int id, float x, float y, float velocity, boolean eligible) {
-        boolean committed = phase == Phase.DRAGGING && move(id, x, y, eligible)
-                && NotesEdgeGesture.settleOpen(offset, velocity, density, rtl);
+        // L3 releases the captured drawer from its current drawn position.
+        // UP contributes velocity and validates the owner; it does not draw another move.
+        boolean committed = phase == Phase.DRAGGING && valid(id, x, y, eligible)
+                && NotesEdgeGesture.settleOpening(offset, width, velocity, density, rtl);
         cancel();
         return committed;
     }

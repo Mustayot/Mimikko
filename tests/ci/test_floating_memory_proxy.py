@@ -25,6 +25,22 @@ class FloatingMemoryProxyTest(unittest.TestCase):
     def test_private_original_miniature_uses_the_donor_local_hour(self):
         self.run_probe("private-mini")
 
+    def test_reselecting_private_assistant_creates_a_fresh_timed_miniature(self):
+        donor = ROOT / "reference/source"
+        manager = (donor / "com/mimikko/mimikkoui/float_ball/d.java").read_text(encoding="utf-8")
+        choose = manager.split("public void w(", 1)[1].split("public void v(", 1)[0]
+        self.assertLess(choose.index("floatBallProxy.getType() == i"), choose.index("new axw(context)"))
+        self.assertIn("setFloatBallProxy(eVar)", choose)
+        ball = (donor / "com/mimikko/mimikkoui/float_ball/ball/FloatBallView.java").read_text(encoding="utf-8")
+        bind = ball.split("public void setFloatBallProxy(", 1)[1].split("public e getFloatBallProxy(", 1)[0]
+        self.assertLess(bind.index("this.cgs.agU();"), bind.index("this.cgs.i(this);"))
+        self.assertIn("this.cgn.addView(i, layoutParams);", bind)
+        proxy = (donor / "def/ServantBallProxy.java").read_text(encoding="utf-8")
+        self.assertIn("!com.mimikko.mimikkoui.servant_library.utils.d.asF() ? axw.che : axw.chf", proxy)
+        create = proxy.split("public View i(", 1)[1].split("public void agT()", 1)[0]
+        self.assertLess(create.index("inflate("), create.index("this.chr.run();"))
+        self.run_probe("private-reentry")
+
     def run_probe(self, mode):
         names = ("HomeFloatingButton", "FloatingModeMenu", "FloatingProxyMode",
                  "FloatingBounds", "FloatingMemory", "FloatingControlSettings",
@@ -49,5 +65,5 @@ class FloatingMemoryProxyTest(unittest.TestCase):
             path = Path(tmp) / "FloatingMemoryProxyProbe.java"
             path.write_text(body, encoding="utf-8")
             result = subprocess.run(["java", str(path), mode], capture_output=True, text=True, timeout=35)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         print(result.stdout.strip())

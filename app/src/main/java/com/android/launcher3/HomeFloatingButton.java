@@ -48,8 +48,8 @@ final class HomeFloatingButton extends FrameLayout {
             };
     private final Button label;
     private final ImageView servant;
-    private final Animatable servantPlayback;
-    private final Drawable miniatureArt;
+    private Animatable servantPlayback;
+    private Drawable miniatureArt;
     private final SharedPreferences companionVoice;
     private final FloatingMemory memory;
     private FloatingProxyMode proxyMode;
@@ -214,6 +214,7 @@ final class HomeFloatingButton extends FrameLayout {
                     write.remove(FloatingProxyMode.MEMORY_SELECTED);
                 }
                 write.apply();
+                if (selected == FloatingProxyMode.SERVANT) renewServantArt(home);
                 refreshProxy();
             }
             menu.dismiss();
@@ -261,7 +262,11 @@ final class HomeFloatingButton extends FrameLayout {
             setContentDescription(getContext().getString(R.string.desktop_tools));
             return;
         }
-        if (servant != null) servant.setVisibility(proxyMode == FloatingProxyMode.MEMORY ? INVISIBLE : VISIBLE);
+        if (servant != null) {
+            boolean display = proxyMode == FloatingProxyMode.MUTE
+                    || (proxyMode == FloatingProxyMode.SERVANT && miniatureArt != null);
+            servant.setVisibility(display ? VISIBLE : INVISIBLE);
+        }
         if (proxyMode == FloatingProxyMode.MEMORY) {
             stopServantPlayback();
             if (!memory.active()) showMemory(FloatingMemory.UNAVAILABLE);
@@ -280,16 +285,24 @@ final class HomeFloatingButton extends FrameLayout {
             setContentDescription(getContext().getString(muted ? R.string.floating_proxy_unmute
                     : R.string.floating_proxy_mute));
         } else {
-            if (servant == null) {
-                label.setText(R.string.floating_proxy_assistant);
-            } else {
-                label.setText("");
+            label.setText(miniatureArt == null ? getContext().getString(R.string.floating_proxy_assistant) : "");
+            if (servant != null) {
                 servant.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 if (servant.getDrawable() != miniatureArt) servant.setImageDrawable(miniatureArt);
             }
             setContentDescription(getContext().getString(R.string.floating_servant_page));
             updateServantPlayback();
         }
+    }
+
+    private void renewServantArt(Launcher home) {
+        // A distinct Assistant mode inflates a new donor miniature. An existing
+        // visit keeps its clock-selected clip through ordinary focus changes.
+        if (servant == null) return; // No private artwork capability on this control.
+        stopServantPlayback();
+        Drawable fresh = localServant(home);
+        servantPlayback = fresh instanceof Animatable ? (Animatable) fresh : null;
+        miniatureArt = servantPlayback == null ? null : fresh;
     }
 
     private static Drawable localServant(Launcher home) {

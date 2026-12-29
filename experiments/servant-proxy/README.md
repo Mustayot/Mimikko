@@ -80,6 +80,31 @@ comparison with `localClassic`, `localSettingsArt` or `deviceFixture`.
 Audit the private APK before switching back; a normal build can remove its
 stale APK output. Never upload or publish a private copy.
 
+### Re-enter the Assistant miniature from another mode
+
+The [original mode manager](../../reference/source/com/mimikko/mimikkoui/float_ball/d.java#L212-L237)
+keeps a same-type selection, but constructs a new Assistant proxy when
+switching back from another mode. The [floating view](../../reference/source/com/mimikko/mimikkoui/float_ball/ball/FloatBallView.java#L466-L478)
+retires the old proxy and inflates the new one. Only that new Assistant
+view reads the local hour. Existing views still keep their current clip
+across an ordinary focus change.
+
+In the private art build, hold the floating control, select Mute or
+Memory, and later select Assistant. Previously this reused the clip from
+Home construction, leaving the figure awake after 23:00 or asleep after
+06:00. A changed, owned mode selection now reads the same existing clip
+paths for the new visit. It stops earlier artwork, plays the new drawable
+only when Home regains ownership, and uses the normal Assistant label and
+route if the selected art is missing or unreadable. The same mode, a
+dismissed chooser, ordinary builds and transient focus changes do not
+request another clip. No private build rule, media, background timer,
+route, mode ID, tint or voice preference changes.
+
+The [native-signature host](../../tests/ci/test_floating_memory_proxy.py)
+exercises the actual menu, selected mode, asset lookup, drawable ownership
+and resulting Assistant entry. It does not decode the real art on Android;
+installed pixels, mode delivery and paired official 2.7.6 are **NOT_RUN**.
+
 ### Build and host evidence
 
 On isolated Linux x86-64, Gradle 8.11.1, JDK 21 and Android SDK 35, the strict

@@ -300,6 +300,37 @@ toolbar return, and no write on an unchanged read. This does not measure
 Android cursor scrolling, IME, displayed stationery, TalkBack, physical
 navigation or official 2.7.6 visual parity; those remain NOT_RUN.
 
+### Start typing in a blank Memo (M252)
+
+[Verified, L3 static] The [empty document branch](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/note/ui/edit/NoteEditFragment.smali#L369-L411)
+calls [bbc.apE](../../archived/decoded/smali_classes3/def/bbc.smali#L362-L371).
+The bundled [initialFocus](../../archived/decoded/assets/note_edit/app.js#L968-L972)
+focuses the editor and calls the Android bridge, which makes an explicit
+[soft-keyboard request](../../archived/decoded/smali_classes3/def/bgx.smali#L20-L42).
+A populated Memo instead loads its document with the outer view focusable.
+
+[Provisional] **Home Notes or Planner → Add → Memo** now requests the
+keyboard once when the blank editor's own secure window and field are
+attached, visible and focused. It handles a dialog that attaches on the
+first Android traversal rather than during `show()`, and posts the request
+after Android's [window focus callback](https://developer.android.com/develop/ui/views/touch-and-input/keyboard-input/visibility#ShowReliably).
+The previous native path focused the field but left opening to the
+unspecified keyboard state. A populated Memo still opens for reading.
+Pause, detach, Back and Cancel retire a pending request; a posted request is
+never reused after a cover. The request also checks the field still owns
+focus and is visible at dispatch. Android can decline it, for example with
+a hardware keyboard. System Back keeps its existing behavior. No clipboard,
+note content, storage, lock or write behavior changes.
+
+[Host](../../tests/ci/test_note_editor_format.py) runs the actual shared
+editor and dialog with synthetic Android focus and keyboard callbacks.
+The baseline made no request after a focused blank opening. Candidate
+controls cover delayed attachment/focus, an already focused window,
+a single exact-field request, pause, detach, Back/Cancel, hidden or
+redirected focus, late callbacks, no writes and populated reading entry.
+Installed IME behavior (including Back while the keyboard is visible)
+and paired official 2.7.6 are **NOT_RUN**.
+
 ## Note formatting dock (M252)
 
 **PROVISIONAL #14/#33.** [L3 f0](../../archived/decoded/res/layout/f0.xml)

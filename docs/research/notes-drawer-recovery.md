@@ -460,6 +460,34 @@ current draft/save/reopen and protected visit controls. Real Android
 IME composition states, focus delivery, scrolling/TalkBack and comparison
 against official 2.7.6 are **NOT_RUN**.
 
+### Recognize and edit the original M258 checklist row controls
+
+[Verified, L3 static] The [checklist script](../../archived/decoded/assets/note_todo_edit/app.js)
+renders the empty rounded outline (`ro`), completed mark (`Vu`) and
+focused-row remove glyph (`Xu`) at 16 layout units. The form's
+[CSS](../../archived/decoded/assets/note_todo_edit/app.css) centers those
+marks beside multiline entries and shows the remove mark while editing.
+
+[Provisional] Both ordinary Home Notes and Planner checklists now draw
+those three silhouettes through their existing native CheckBox and a
+native image button, in place of the stock check and typographic “×”.
+The 16 dp marks occupy the same 48 dp touch targets, with the existing
+announced row numbers, accessible remove action and stray callback
+rejections. The colors retain a darker candidate contrast treatment
+instead of reproducing the original low-contrast paint. No change to
+edit focus, row identity, IME, stored checklist schema, retention or
+protected-window scope.
+
+The [source and callback replay](../../tests/ci/test_checklist_entry.py)
+checks the donor paths and native selector states. The exact
+`87601c17` parent uses the stock checkbox; the candidate drives the
+actual row binding, original glyph slots, check/uncheck, hidden-remove
+refusal, surviving IME rows, save and reopen against synthetic views and
+journal. Official Build Tools 35.0.0 AAPT2 compiles both XML resources.
+Android raster output, large text, accessibility and paired official
+2.7.6 observations are **NOT_RUN**. Check a long row and a
+completed row under both ordinary and large text from each entry point.
+
 ## Search and return to the file list (P5)
 
 **PROVISIONAL.** In L3 [NoteListFragment](../../reference/source/com/mimikko/mimikkoui/note/ui/list/NoteListFragment.java),

@@ -13,6 +13,7 @@ import android.widget.Toast;
 
 import java.io.IOException;
 import java.util.concurrent.ForkJoinPool;
+import java.util.function.Consumer;
 
 /** Revision-bound private paint for Settings and its supported app-owned windows. */
 final class SettingsThemeSurface {
@@ -30,6 +31,7 @@ final class SettingsThemeSurface {
     private final Handler main = new Handler(Looper.getMainLooper());
     private Drawable basePaper, baseToolbar, ownedPaper, ownedToolbar;
     private Runnable change;
+    private Consumer<Boolean> backgroundChanged;
     private int generation;
     private long paintedRevision = -1L, requestedRevision;
     private boolean resumed, loading, ownsSecure, reportedFailure;
@@ -63,6 +65,12 @@ final class SettingsThemeSurface {
         store = new SettingsTheme(owner.getFilesDir());
         paper.addOnAttachStateChangeListener(attachment);
         toolbar.addOnAttachStateChangeListener(attachment);
+    }
+
+    /** Observe only the background owned by this window, never its source or bytes. */
+    void onBackgroundChanged(Consumer<Boolean> listener) {
+        backgroundChanged = listener;
+        listener.accept(ownedPaper != null && paper.getBackground() == ownedPaper);
     }
 
     void resume() {
@@ -126,6 +134,7 @@ final class SettingsThemeSurface {
 
     void close() {
         invalidate();
+        backgroundChanged = null;
         paper.removeOnAttachStateChangeListener(attachment);
         toolbar.removeOnAttachStateChangeListener(attachment);
     }
@@ -168,15 +177,18 @@ final class SettingsThemeSurface {
             ownedToolbar = new ColorDrawable(chrome == null ? SettingsThemeImage.headingColor(value.accent())
                     : chrome.heading(value.accent()));
             if (chrome != null) chrome.color(value.accent());
+            boolean wasVisible = paintedRevision >= 0;
             paper.setBackground(ownedPaper);
             toolbar.setBackground(ownedToolbar);
             paintedRevision = revision;
+            if (!wasVisible && backgroundChanged != null) backgroundChanged.accept(true);
         } else {
             clearOwnedTheme();
         }
     }
 
     private void clearOwnedTheme() {
+        boolean wasVisible = paintedRevision >= 0;
         if (chrome != null && ownedPaper != null) chrome.reset();
         if (ownedPaper != null && paper.getBackground() == ownedPaper) paper.setBackground(basePaper);
         if (ownedToolbar != null && toolbar.getBackground() == ownedToolbar) toolbar.setBackground(baseToolbar);
@@ -186,5 +198,6 @@ final class SettingsThemeSurface {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
             ownsSecure = false;
         }
+        if (wasVisible && backgroundChanged != null) backgroundChanged.accept(false);
     }
 }

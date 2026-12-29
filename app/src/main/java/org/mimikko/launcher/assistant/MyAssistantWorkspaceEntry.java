@@ -5,6 +5,7 @@ import android.view.View;
 
 import java.util.function.BooleanSupplier;
 
+import org.mimikko.launcher.assistant.MyAssistantRoute.ResetReceipt;
 import org.mimikko.launcher.companion.ClassicWardrobeEntry;
 
 /** Opens the existing offline Assistant on the originating local page, not off-screen P9. */
@@ -22,6 +23,7 @@ public final class MyAssistantWorkspaceEntry {
     private MyAssistantRoute route;
     private View coveredSurface;
     private boolean coveredRules;
+    private ResetReceipt coveredResetReceipt;
     private int coveredSettingsScroll, coveredProfileScroll, coveredReminderScroll;
 
     public MyAssistantWorkspaceEntry(Context home) {
@@ -56,10 +58,13 @@ public final class MyAssistantWorkspaceEntry {
             ReturnPage destination, int scroll, int profileScroll, int reminderScroll) {
         if (destination == null || page == null || !page.isAttachedToWindow() || !page.isShown()
                 || !page.hasWindowFocus()) return false;
+        ResetReceipt restoreReceipt = destination == ReturnPage.SETTINGS && page == coveredSurface
+                && foregroundReset != null && coveredResetReceipt != null && coveredResetReceipt.stillApplies()
+                        ? coveredResetReceipt : null;
         dispose();
         route = new MyAssistantRoute(home, page, profile, foregroundReset);
         try {
-            route.open(destination, scroll, profileScroll, reminderScroll);
+            route.open(destination, scroll, profileScroll, reminderScroll, restoreReceipt);
             return true;
         } catch (RuntimeException unavailable) {
             dispose();
@@ -74,10 +79,12 @@ public final class MyAssistantWorkspaceEntry {
         int profileScroll = destination != null ? route.profileScrollForReturn() : 0;
         int reminders = destination == ReturnPage.REMINDERS ? route.reminderScrollForReturn() : 0;
         boolean rules = destination == ReturnPage.RULES;
-        View origin = rules || scroll > 0 || profileScroll > 0 || reminders > 0 ? route.source() : null;
+        ResetReceipt receipt = destination == ReturnPage.SETTINGS ? route.resetReceiptForReturn() : null;
+        View origin = rules || receipt != null || scroll > 0 || profileScroll > 0 || reminders > 0 ? route.source() : null;
         dispose();
         coveredSurface = origin;
         coveredRules = rules;
+        coveredResetReceipt = receipt;
         coveredSettingsScroll = scroll;
         coveredProfileScroll = profileScroll;
         coveredReminderScroll = reminders;
@@ -87,6 +94,7 @@ public final class MyAssistantWorkspaceEntry {
     public void dispose() {
         coveredSurface = null;
         coveredRules = false;
+        coveredResetReceipt = null;
         coveredSettingsScroll = coveredProfileScroll = coveredReminderScroll = 0;
         MyAssistantRoute previous = route;
         route = null;

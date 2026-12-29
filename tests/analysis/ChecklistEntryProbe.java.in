@@ -113,6 +113,7 @@ class ChecklistEntryProbe {
             static int todo_reply_limit = 1, todo_limit = 2;
         }
         static class array { static int todo_enter_rules; }
+        static class drawable { static final int todo_row_check = 21, todo_row_remove = 22; }
         static class layout { static final int todo_editor_toolbar = 10; }
         static class id { static final int todo_editor_back = 11, todo_editor_heading = 12; }
     }
@@ -148,7 +149,7 @@ class ChecklistEntryProbe {
         static View focused;
         Runnable click;
         BiConsumer<View, Boolean> focus;
-        int visibility, id;
+        int visibility, id, boundWidth, boundHeight;
         String description;
         boolean focusableInTouchMode;
         View(Activity context) {}
@@ -183,6 +184,10 @@ class ChecklistEntryProbe {
         void setGravity(int gravity) {}
         void addView(View child, Object... params) { children.add(child); }
         void addView(View child, int index) { children.add(index, child); }
+        void addView(View child, int width, int height) {
+            child.boundWidth = width; child.boundHeight = height;
+            children.add(child);
+        }
         void removeView(View child) { children.remove(child); }
         void removeAllViews() { children.clear(); }
         @Override <T extends View> T findViewById(int target) {
@@ -213,8 +218,19 @@ class ChecklistEntryProbe {
         void setTextColor(int color) {}
     }
     static class Button extends TextView { Button(Activity owner) { super(owner); } }
+    static class ImageView extends View {
+        enum ScaleType { CENTER }
+        int imageResource;
+        ScaleType mode;
+        ImageView(Activity a) { super(a); }
+        void setImageResource(int value) { imageResource = value; }
+        void setScaleType(ScaleType value) { mode = value; }
+    }
+    static class ImageButton extends ImageView { ImageButton(Activity a) { super(a); } }
     static class CheckBox extends Button {
         boolean checked;
+        int buttonResource;
+        void setButtonDrawable(int res) { buttonResource = res; }
         BiConsumer<View, Boolean> change;
         CheckBox(Activity owner) { super(owner); }
         void setButtonTintList(ColorStateList color) {}
@@ -296,6 +312,15 @@ class ChecklistEntryProbe {
         check(remove.visibility == View.VISIBLE);
         first.setText("set");
         CheckBox checkBox = (CheckBox) control(e, 0, 0);
+        if (checkBox.buttonResource != R.drawable.todo_row_check)
+            throw new AssertionError("M258 checklist row still mounts the stock checkbox instead of its source-backed marks");
+        if (!(remove instanceof ImageButton)
+                || ((ImageButton) remove).imageResource != R.drawable.todo_row_remove
+                || ((ImageButton) remove).mode != ImageView.ScaleType.CENTER)
+            throw new AssertionError("M258 checklist row lacks the source-backed remove glyph");
+        check(checkBox.description != null && remove.description != null);
+        check(checkBox.boundWidth == 48 && checkBox.boundHeight == 48
+                && remove.boundWidth == 48 && remove.boundHeight == 48);
         checkBox.setChecked(true);
         check(first.flags == 16);
         LinearLayout panel = (LinearLayout) e.dialog.body;
@@ -400,7 +425,7 @@ class ChecklistEntryProbe {
         check(editor.fields.get(3).hasFocus() && editor.fields.get(3).text.isEmpty());
         EditText removed = editor.fields.get(3);
         InputConnection retired = removed.onCreateInputConnection(new EditorInfo());
-        Button removedAction = (Button) control(editor, 3, 2);
+        View removedAction = control(editor, 3, 2);
         removedAction.click.run();
         check(later.hasFocus() && later.selection == 3);
         removed.requestFocus(); // A queued detached callback cannot become a new row.

@@ -736,6 +736,53 @@ $HELP
         surface.close();
     }
 
+    static void shellBackdropListener(Path root) throws Exception {
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        SettingsTheme.Snapshot custom = SettingsTheme.Snapshot.custom(9, 20, 40, new byte[]{6});
+        Surface shell = new Surface(root);
+        List<Boolean> backgrounds = new ArrayList<>();
+        shell.actual.onBackgroundChanged(active -> {
+            boolean secured = (shell.owner.window.flags.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0;
+            check(active == (shell.paper.drawable != shell.originalPaper) && secured == active,
+                    "a preview received theme state before its private background was safely settled");
+            backgrounds.add(active);
+        });
+        shell.resume();
+        shell.drain();
+        check(backgrounds.equals(Arrays.asList(false)), "Default was sent again without a change");
+
+        store.apply(store.read(), custom);
+        runUi(); // Listener sees the active theme only after its private paint commits.
+        check(backgrounds.equals(Arrays.asList(false)), "a queued decode looked painted early");
+        shell.drain();
+        check(backgrounds.equals(Arrays.asList(false, true)), "committed Custom must be reported once");
+
+        store.apply(custom, custom.useDefault());
+        runUi();
+        check(backgrounds.equals(Arrays.asList(false, true, false)),
+                "acknowledged Default must withdraw the former backdrop before the next decode");
+        shell.drain();
+
+        SettingsThemeImage.refuseOpen = true;
+        store.apply(custom.useDefault(), custom);
+        shell.drain();
+        check(backgrounds.equals(Arrays.asList(false, true, false)),
+                "an unreadable Custom theme is not a mounted background");
+        SettingsThemeImage.refuseOpen = false;
+        shell.refresh();
+        runWorker(); // Worker delivered a successful frame, but not yet to its window.
+        shell.invalidate();
+        shell.drain();
+        check(backgrounds.equals(Arrays.asList(false, true, false)),
+                "a retired background notified while the owner was stopped");
+
+        shell.resume();
+        shell.drain();
+        shell.close();
+        check(backgrounds.equals(Arrays.asList(false, true, false, true, false)),
+                "same-owner resume did not repaint and then restore Default on close");
+    }
+
     static void allocationInPicker(Path root) throws Exception {
         SettingsTheme store = new SettingsTheme(root.toFile());
         Panel panel = new Panel(store);
@@ -1835,6 +1882,7 @@ $HELP
             case "blur": allocationInPreview(root); break;
             case "roster_shell": rosterSkin(root); break;
             case "shell": allocationInShell(root); break;
+            case "shell_backdrop_listener": shellBackdropListener(root); break;
             case "shell_ack_remove": shellClearsBeforeAck(root, true); break;
             case "shell_ack_default": shellClearsBeforeAck(root, false); break;
             case "shell_observers": independentShellObservers(root); break;

@@ -923,6 +923,22 @@ chooser or renderer. Host controls verify the actual callback path, covered and
 stale owners, authored numeric-matrix controls and cold readback. Installed
 Android windows, frame output and official 2.7.6 parity remain **NOT_RUN**.
 
+### Returning to the completed reset acknowledgement
+
+The [M123 settings fragment](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java)
+runs the explicit reset before showing its acknowledgement. It clears the dialog on dismissal
+and dismisses it on destruction, not on pause (L3). The maintained M128 route previously
+reopened only Settings after an ordinary cover, even when the user had not dismissed that message.
+
+On return to the same M128 surface, the focused Settings window now presents a fresh copy of
+the receipt for that completed action. No reset capability, placement data or dialog is retained.
+Back dismisses the message. A replacement surface, recreated Activity or a newly selected original
+role returns only to Settings. The selection check uses the existing committed role, not a fresh
+frame or a new reset callback; a temporary loss of readiness does not count as a replacement.
+The [host route probe](../../tests/ci/test_my_assistant_entry.py) covers repeated cover and delayed
+window focus, a new selection before and after mounting Settings, old callbacks, a refused later
+reset and replacement owners. No additional reset or preference write occurred. Installed Android and paired official 2.7.6 are **NOT_RUN**.
+
 ## Initial idle belongs to the first shown page frame
 
 [Verified, L3 static] [ServantPageActivity](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java)

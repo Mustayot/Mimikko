@@ -103,23 +103,6 @@ final class PhotoReviewDialog {
             next.setOnClickListener(v -> {
                 if (ownsAlbumControl(v)) turn(1);
             });
-            checked.setOnClickListener(v -> {
-                Uri source = sources.get(position);
-                if (!ownsAlbumControl(v)) {
-                    checked.setChecked(canReview() && selection.checked(source));
-                    return;
-                }
-                if (candidate != null && selection.toggle(source)) {
-                    refreshSelectionControls();
-                } else if (candidate != null && selection.available(source)
-                        && selection.count() >= selection.limit()) {
-                    refreshSelectionControls();
-                    Toast.makeText(owner, owner.getString(R.string.photo_album_review_limit, selection.limit()),
-                            Toast.LENGTH_SHORT).show();
-                } else {
-                    load();
-                }
-            });
             // AlertDialog's custom panel is wrap-content even with a full-size window.
             int match = ViewGroup.LayoutParams.MATCH_PARENT;
             dialog.setContentView(page, new ViewGroup.LayoutParams(match, match));
@@ -219,17 +202,35 @@ final class PhotoReviewDialog {
         candidate = null;
         preview.display(null);
         if (checked != null) {
+            checked.cancelPendingInputEvents();
+            checked.setPressed(false);
             checked.setChecked(false);
             checked.setEnabled(false);
             albumFinish.setEnabled(false);
         }
     }
 
+    private void toggleChecked(View view, Uri source, int token) {
+        if (token != generation || !ownsAlbumControl(view)) {
+            checked.setChecked(canReview() && selection.checked(sources.get(position)));
+            return;
+        }
+        if (!selection.available(source)) {
+            clearPage();
+            status.setText(R.string.photo_album_revoked);
+            status.setVisibility(View.VISIBLE);
+        } else if (!selection.toggle(source) && selection.count() >= selection.limit()) {
+            Toast.makeText(owner, owner.getString(R.string.photo_album_review_limit, selection.limit()),
+                    Toast.LENGTH_SHORT).show();
+        }
+        refreshSelectionControls();
+    }
+
     private void refreshSelectionControls() {
         if (selection == null) return;
         Uri source = sources.get(position);
         checked.setChecked(selection.checked(source));
-        checked.setEnabled(candidate != null && selection.available(source));
+        checked.setEnabled((loading != null || candidate != null) && selection.available(source));
         albumFinish.setText(owner.getString(R.string.photo_album_review_done, selection.count(), selection.limit()));
         // Original preview Finish remains actionable at zero; the album owns that feedback.
         albumFinish.setEnabled(true);
@@ -243,6 +244,9 @@ final class PhotoReviewDialog {
         preview.display(null);
         status.setText(owner.getString(R.string.photo_review_loading, position + 1, sources.size()));
         if (selection != null) {
+            checked.cancelPendingInputEvents();
+            checked.setPressed(false);
+            checked.setOnClickListener(v -> toggleChecked(v, source, token));
             ordinal.setText(owner.getString(R.string.photo_album_review_position, position + 1, sources.size()));
             status.setVisibility(View.VISIBLE);
             albumBack.setEnabled(true);
@@ -250,9 +254,9 @@ final class PhotoReviewDialog {
         previous.setEnabled(position > 0);
         next.setEnabled(position + 1 < sources.size());
         finishButton().setEnabled(false);
-        refreshSelectionControls();
         PhotoReviewLoad load = new PhotoReviewLoad();
         loading = load;
+        refreshSelectionControls();
         task = new FutureTask<>(() -> {
             Bitmap result;
             try {

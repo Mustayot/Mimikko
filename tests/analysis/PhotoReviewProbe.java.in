@@ -800,7 +800,109 @@ public final class PhotoReviewProbe {
         preview.close();
     }
 
+    private static void editAlbumWhilePreviewLoads() throws Exception {
+        PhotoActivity editor = editor();
+        commitSingleAndEdit(editor);
+        Object[] prior = snapshot(editor);
+        editor.resolver.slow = B;
+        PhotoAlbumSelection<Uri> album = new PhotoAlbumSelection<>(Arrays.asList(A, B, C));
+        album.toggle(C);
+        Set<Uri> grants = new HashSet<>(Arrays.asList(A, B, C));
+        int[] accepted = {0};
+        PhotoReviewDialog review = new PhotoReviewDialog(editor,
+                album.previewFolder(Arrays.asList(A, B), B, grants::contains),
+                closed -> { if (closed.accepted()) accepted[0]++; });
+        review.show();
+        Dialog window = Dialog.latest;
+        CheckBox mark = window.root.findViewById(R.id.photo_album_review_checked);
+        try {
+            require(editor.resolver.entered.await(5, TimeUnit.SECONDS), "full-size image not pending");
+            require(mark.enabled && !mark.checked, "admitted folder row unavailable while preview is loading");
+            mark.tap();
+            require(mark.checked && album.order(B) == 2 && album.order(C) == 1, "pending check lost its order");
+            mark.tap();
+            require(!mark.checked && album.order(B) == 0 && album.count() == 1, "pending uncheck ignored");
+            mark.tap();
+            require(mark.checked && album.order(B) == 2, "pending recheck did not append");
+            // A posted native tap resolves the View's listener at delivery, not registration.
+            mark.postTap();
+            java.util.function.Consumer<View> oldPage = mark.click;
+            button(window.root, R.string.photo_review_previous).tap();
+            mark.deliverPostedTap();
+            require(album.order(A) == 0 && album.order(B) == 2 && !mark.checked,
+                    "pending native checkbox tap selected the replacement page");
+            oldPage.accept(mark);
+            require(album.order(A) == 0 && album.order(B) == 2 && !mark.checked,
+                    "old page checkbox selected its replacement");
+            grants.remove(B);
+            finish(window).tap();
+            require(window.isShowing() && album.order(B) == 0 && accepted[0] == 0,
+                    "late revoked pending choice silently accepted a subset");
+            finish(window).tap();
+            require(!window.isShowing() && accepted[0] == 1 && album.order(C) == 1,
+                    "fresh Finish did not retain the original off-folder choice");
+            require(Arrays.equals(prior, snapshot(editor)) && editor.resolver.writes.isEmpty(),
+                    "pending selection committed pixels or wrote to provider");
+        } finally {
+            review.close();
+        }
+    }
+
+    private static void revokedBeforePendingCheck() throws Exception {
+        PhotoActivity editor = editor();
+        Object[] prior = snapshot(editor);
+        editor.resolver.slow = B;
+        Set<Uri> grants = new HashSet<>(Arrays.asList(A, B));
+        PhotoAlbumSelection<Uri> album = new PhotoAlbumSelection<>(Arrays.asList(A, B));
+        album.toggle(A);
+        PhotoReviewDialog review = new PhotoReviewDialog(editor,
+                album.previewFolder(Arrays.asList(B), B, grants::contains), ignored -> {});
+        review.show();
+        CheckBox mark = Dialog.latest.root.findViewById(R.id.photo_album_review_checked);
+        try {
+            require(editor.resolver.entered.await(5, TimeUnit.SECONDS) && mark.enabled,
+                    "revocation fixture did not enter an admitted, pending page");
+            grants.remove(B);
+            mark.tap();
+            require(!mark.checked && !mark.enabled && album.order(B) == 0 && album.order(A) == 1,
+                    "revoked page selected itself from the pending checkbox");
+            editor.drain();
+            require(!mark.enabled && !mark.checked && Arrays.equals(prior, snapshot(editor))
+                    && editor.resolver.writes.isEmpty(), "late revoked completion restored state");
+        } finally {
+            review.close();
+        }
+    }
+
+    private static void failedPreviewAndPendingLimit() throws Exception {
+        PhotoActivity editor = editor();
+        editor.resolver.slow = B;
+        PhotoAlbumSelection<Uri> album = new PhotoAlbumSelection<>(Arrays.asList(A, B), true);
+        album.toggle(A);
+        PhotoReviewDialog review = new PhotoReviewDialog(editor,
+                album.previewFolder(Arrays.asList(B), B, item -> true), ignored -> {});
+        review.show();
+        CheckBox mark = Dialog.latest.root.findViewById(R.id.photo_album_review_checked);
+        try {
+            require(editor.resolver.entered.await(5, TimeUnit.SECONDS), "pending limit fixture not held");
+            mark.tap();
+            require(mark.enabled && !mark.checked && album.order(A) == 1 && album.order(B) == 0
+                    && editor.getString(R.string.photo_album_review_limit, 1).equals(Toast.lastText),
+                    "pending checkbox did not honor single-photo limit");
+            editor.resolver.closedStream.countDown(); // same page reports an unavailable read
+            editor.drain();
+            require(!mark.enabled && !mark.checked, "confirmed decode failure enabled selection");
+            mark.click.accept(mark);
+            require(album.order(A) == 1 && album.order(B) == 0, "failed preview changed the selection");
+        } finally {
+            review.close();
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        editAlbumWhilePreviewLoads();
+        failedPreviewAndPendingLimit();
+        revokedBeforePendingCheck();
         mountedAlbumUsesFullAvailableHeight();
         cancelAndFail();
         pagingAndConfirm();

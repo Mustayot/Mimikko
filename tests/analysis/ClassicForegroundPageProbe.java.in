@@ -1248,6 +1248,91 @@ final class ClassicForegroundPageProbe {
         f.done();
     }
 
+    private static void inspectSingleInstalledRole() {
+        Fixture f = new Fixture();
+        f.binding.roster.roles.remove(1);
+        f.open(true);
+        f.present();
+        ClassicWardrobeEntry profile = f.visit.profileEntry();
+        ClassicWardrobeEntry.Row row = ClassicWardrobeEntry.Row.ASSISTANT;
+        Origin parent = new Origin();
+        check(!profile.offersAppearanceActions(row) && !profile.openAppearance(row, parent),
+                "single-role roster bypassed the first-frame admission gate");
+        ClassicHomePlayback painted = ClassicHomePlayback.last;
+        painted.presented.accept(() -> true);
+        f.page.focus = false;
+        f.visit.focus(false);
+        ClassicReadiness.Snapshot exact = ClassicReadiness.current;
+        int renders = f.binding.calls;
+        check(f.binding.roster.roles.size() == 1 && "Qualified role".equals(profile.currentLabel(row)),
+                "fixture did not present a named, single-role profile");
+
+        boolean offered = profile.offersAppearanceActions(row);
+        parent.row.focus = false;
+        check(!profile.openAppearance(row, parent), "unfocused single-role origin opened a roster");
+        parent.row.focus = true;
+        boolean opened = profile.openAppearance(row, parent);
+        System.out.println("M128_SINGLE_ROSTER offered=" + offered + " opened=" + opened
+                + " writes=" + ClassicReadiness.writes);
+        check(offered && opened, "one installed active role should allow read-only roster inspection");
+        ClassicRoleChooser.Preparation roster = (ClassicRoleChooser.Preparation) AlertDialog.last;
+        check(roster.isShowing() && roster.binding == f.binding && roster.binding.roster.roles.size() == 1,
+                "single-role inspection did not show the exact qualified catalog");
+        check(!roster.choose(f.binding.active) && !roster.choose(new ClassicWardrobe.Role())
+                && !roster.preparingRole() && roster.isShowing()
+                && ClassicReadiness.pending == null && ClassicReadiness.current == exact,
+                "active or unknown role staged work or left the roster");
+        roster.dismiss(); // Back to the existing M122 parent, not an apply callback.
+        check(parent.current && parent.departures == 0 && parent.roleReturns == 0
+                && profile.openAppearance(row, parent), "Back replaced the profile or could not reopen");
+        AlertDialog reopened = AlertDialog.last;
+        check(reopened != roster && !roster.choose(f.binding.active),
+                "retired roster reused the new dialog or its authority");
+        ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
+        check(!profile.offersAppearanceActions(row) && !reopened.choose(f.binding.active),
+                "retired binding kept a live role action");
+        profile.closeAppearance(parent);
+        check(!reopened.isShowing() && ClassicReadiness.pending == null && ClassicReadiness.writes == 0
+                && f.binding.calls == renders && painted.surface.resetWrites == 0,
+                "inspection started loading, saved a role, or changed placement");
+        f.done();
+    }
+
+    private static void independentRoleCannotInspectRoster(int installed) {
+        Fixture f = coldHidden();
+        if (installed == 1) f.binding.roster.roles.remove(1);
+        f.open(true);
+        f.present();
+        ClassicReadiness.Snapshot global = ClassicReadiness.current;
+        ClassicReadiness.InitialLoad load = ClassicReadiness.initial;
+        check(load != null && f.binding.calls == 0 && f.binding.roster.roles.size() == installed,
+                "independent role did not begin with the expected local preparation");
+        load.deliver(f.binding);
+        ClassicHomePlayback painted = ClassicHomePlayback.last;
+        painted.presented.accept(() -> true);
+        ClassicWardrobeEntry profile = f.visit.profileEntry();
+        ClassicWardrobeEntry.Row row = ClassicWardrobeEntry.Row.ASSISTANT;
+        check(f.fallback.visibility == View.GONE && painted.view.accessible() && f.binding.calls == 1
+                && ClassicReadiness.current == global && !f.ready.hasClassicWardrobe()
+                && profile.currentProfile() != null,
+                "control did not prove an independent display-only role");
+        f.page.focus = false;
+        f.visit.focus(false);
+        Origin parent = new Origin();
+        check(parent.current() && parent.row.hasWindowFocus()
+                && f.binding.name.equals(profile.currentLabel(row)),
+                "control must be a current profile with its independently displayed role");
+        AlertDialog previous = AlertDialog.last;
+        boolean offered = profile.offersAppearanceActions(row);
+        boolean opened = profile.openAppearance(row, parent);
+        System.out.println("M128_INDEPENDENT_ROSTER installed=" + installed + " offered=" + offered
+                + " opened=" + opened + " writes=" + ClassicReadiness.writes);
+        check(!offered && !opened && AlertDialog.last == previous && ClassicReadiness.pending == null
+                && ClassicReadiness.current == global && ClassicReadiness.writes == 0 && parent.departures == 0,
+                "a display-only role with a proved frame gained installed-roster authority");
+        f.done();
+    }
+
     private static void singleLookAllowsInspectionOnly() {
         Fixture f = new Fixture();
         f.binding.catalog.offered = true;
@@ -1729,6 +1814,9 @@ final class ClassicForegroundPageProbe {
         for (String outcome : List.of("committed", "refused", "covered", "stale")) roleSwitch(outcome);
         abandonRoleSwitch();
         ownedForegroundPreparation();
+        inspectSingleInstalledRole();
+        independentRoleCannotInspectRoster(1);
+        independentRoleCannotInspectRoster(2);
         singleLookAllowsInspectionOnly();
         for(int outcome=0; outcome<10; outcome++) colorChoice(outcome);
         outfitChoice(0);
@@ -2076,7 +2164,7 @@ class ClassicWardrobe {
     }
     static class Voice {}
     static class Roster {
-        final List<Role> roles=Arrays.asList(new Role(), new Role());
+        final List<Role> roles=new ArrayList<>(Arrays.asList(new Role(), new Role()));
     }
     abstract static class Binding implements ClassicReadiness.Prepared {
         final Roster roster=new Roster();
@@ -2168,6 +2256,7 @@ class AlertDialog implements DialogInterface {
 class ClassicRoleChooser {
     static final class Preparation extends AlertDialog {
         BiPredicate<Preparation,ClassicWardrobe.Role> requested;
+        ClassicWardrobe.Binding binding;
         boolean busy;
         int offset;
         int scrollForReturn() { return offset; }
@@ -2186,6 +2275,7 @@ class ClassicRoleChooser {
             int scroll, BiPredicate<Preparation,ClassicWardrobe.Role> selected) {
         Preparation dialog = new Preparation();
         dialog.offset = scroll;
+        dialog.binding = binding;
         dialog.requested = selected;
         return dialog;
     }

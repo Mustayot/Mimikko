@@ -14,7 +14,7 @@
 
 Select a local image in Photo studio, then **Square crop**. Move the image, pinch and twist around the midpoint, or double tap. The dedicated secure crop uses the original [ei.xml structure](../../archived/decoded/res/layout/ei.xml): a pink album toolbar above the charcoal crop viewport, with Back, crop title, and Done. The palette comes from `ek` and `eo`/`el`. Android text controls are a provisional accessibility presentation, not a claim of identical icons or system bars. The M213 caller disables the permanent controller row; a tap on the crop surface still opens the labeled accessible alternatives (zoom, quarter-turn and directional movement). Back or Cancel leaves the current preview alone; Done creates a new temporary square bitmap. The separate settings-theme crop still uses its previous adjustable dialog. Filters now use that accepted result as their base; Reset returns to the originally decoded preview. Save a separate PNG through the existing document picker. No new media permission, broad storage path, persistent grant or account write.
 
-[Geometry](../../app/src/main/java/com/android/launcher3/SquareCrop.java): map the gesture anchor into source space before applying scale and rotation. Order each pair by contact ID, not the event's mutable pointer index. Rebase on ID changes, pointer departure, a third contact or cancellation. Bound all four inverse-projected corners, keeping coverage even on panoramas where a strict scale ceiling would expose blank corners. [Rendering](../../app/src/main/java/com/android/launcher3/SquareCropView.java) uses the same transform for the preview and the copy but never exports the grid. Unlike the historical animation and two-stage resampling, the output is resampled once. The square view now corrects live drag bounds on release;
+[Geometry](../../app/src/main/java/com/android/launcher3/SquareCrop.java): map the gesture anchor into source space before applying scale and rotation. Order each pair by contact ID, not the event's mutable pointer index. Rebase on ID changes, pointer departure, a third contact or cancellation. Bound all four inverse-projected corners, keeping coverage even on panoramas where a strict scale ceiling would expose blank corners. [Rendering](../../app/src/main/java/com/android/launcher3/SquareCropView.java) uses the same transform for the preview and the copy but never exports the grid. Unlike the historical two-stage resampling, the output is resampled once. The crop view corrects live drag bounds on release;
 see [the square release contract](#square-drag-release-and-done). Compare interpolation, angle, edge pixels and gesture timing separately. Existing input caps and provider behavior still apply. On relayout within the retained Photo activity, the frame follows the new viewport while the same bitmap and selected source geometry remain. An unfinished touch stream or pending tap is canceled on relayout or a handled configuration update even at the same dimensions; the view waits for a fresh touch. A detached view also discards its pending input. The same-process relayout and fixed export geometry passed on Android doubles; actual rotation, multi-window, activity recreation and official runtime remain NOT_RUN.
 
 - [Host tests](../../app/src/test/java/com/android/launcher3/SquareCropTest.java): all nine exact geometry tests passed after the toolbar change. The SDK 35 crop class and localized AAPT2 resources compile. The focused host route checks preserve Back/Done and keep the settings-theme controls separate. Cover centered dimensions, scale controls, quarter turns, pivot movement, swapped indices, identity changes, rebase and 10,000 deterministic projected corner checks including extreme aspect ratios. These do not measure Android's renderer.
@@ -62,9 +62,10 @@ small it centers both axes before scaling. A new contact continues from
 the last drawn frame and retires the old animation. Android's disabled-motion mode, canceled touch,
 lost focus and viewport retirement settle immediately. Done samples only
 the fully covered projection even during motion. The distinct M202
-screen-aspect crop retains its existing clamped gesture behavior. No
-change to source files, photo access, the output limit or the avatar editor's
-explicit Save.
+[display-aspect crop](settings-theme-recovery.md#release-a-drag-and-zoom-the-display-aspect-crop)
+uses that same gesture behavior with its existing frame and confirmation.
+No change to source files, photo access, output limits or the avatar
+editor's explicit Save.
 
 The native port keeps its existing corner-projection arithmetic, adds a
 finite drag envelope, and does not claim the donor's exact intermediate
@@ -72,7 +73,7 @@ translation/scale, texture sampling, drawing or frame timing.
 [Host callback checks](../../tests/ci/test_square_crop_release.py) distinguish
 the old continuous clamp, correction, new-touch takeover, retired frames,
 immediate covered Done, reduced motion, twist coverage, both centered and
-off-center panorama untwist, and the unchanged screen crop. Android
+off-center panorama untwist, and M202's separate display-aspect route. Android
 gesture/animation frames, accessibility and paired official 2.7.6 are **NOT_RUN**.
 
 ## Double-tap to frame a square crop
@@ -97,8 +98,8 @@ drawn, covered pose. Reduced motion immediately chooses the covered
 target; cancellation, focus loss and viewport retirement ignore queued
 frames. The maintained code applies its exact target on the final frame;
 this is not a recording of the donor's frame scheduling. **M202**
-screen-aspect crop keeps its immediate zoom, and no source file, access,
-output limit or separate Save is changed.
+uses the same anchored zoom without changing its display aspect, source
+file, access, output limit or separate Apply.
 
 [Host callbacks](../../tests/ci/test_square_crop_release.py) replay the
 native double-tap listener and real touch/crop methods using a synthetic

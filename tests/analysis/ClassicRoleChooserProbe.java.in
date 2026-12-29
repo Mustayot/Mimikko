@@ -1709,6 +1709,22 @@ final class ClassicRoleChooserProbe {
         single.show();
         check(rows(single).rows.size()==1 && name(rows(single).rows.get(0)).equals("Current assistant")
                 && !choose(single,0).enabled, "legacy role invented a label or selectable second row");
+        Disk singleDisk = new Disk();
+        ClassicWardrobe.Roster sole = new ClassicWardrobe.Roster(Collections.singletonList(active));
+        ClassicRoleChooser.Preparation inspection = ClassicRoleChooser.showPreparation(ctx,
+                sole.loadSelected(singleDisk), (owner, target) -> {
+                    throw new AssertionError("installed-only inspection asked for a role change");
+                });
+        inspection.show();
+        Button soleStatus = choose(inspection, 0);
+        check(rows(inspection).rows.size() == 1 && soleStatus.description.equals("Zeta, In use")
+                && !soleStatus.enabled && !inspection.preparing(),
+                "M128's regular chooser cannot show its one named active role as informational");
+        soleStatus.tap();
+        inspection.panel.findViewById(R.id.classic_role_back).tap();
+        check(!inspection.showing && singleDisk.writes == 0 && sole.loadSelected(singleDisk).active == active,
+                "inspection or Back affected the original selection");
+        System.out.println("M124 sole installed status: active only, inert, Back without writes");
         System.out.println("M124 native scope, exact choice, Back, failed compare and cold reopen passed");
     }
 }

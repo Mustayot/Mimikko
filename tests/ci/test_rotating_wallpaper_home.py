@@ -65,7 +65,7 @@ class RotatingWallpaperHomeTest(unittest.TestCase):
     def test_page_identity_and_foreground_owner(self):
         sources = STUBS | {
             name: (APP / name).read_text(encoding="utf-8")
-            for name in ("WallpaperWeeklyHome.java", "WallpaperPageTurn.java")
+            for name in ("WallpaperWeeklyHome.java", "WallpaperPageTurn.java", "WallpaperSlots.java")
         }
         names = ("WallpaperPageTurnProbe", "WallpaperRotatingHomeProbe")
         for name in names:

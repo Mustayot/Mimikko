@@ -2,6 +2,7 @@ package com.android.launcher3;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Objects;
 import java.util.function.Predicate;
@@ -91,8 +92,12 @@ final class WallpaperSlots {
         return new WallpaperSlots(Math.incrementExact(generation), mode, cursor, slots, enabled);
     }
 
+    static LocalDate shanghaiDate(Instant now) {
+        return now.atZone(ORIGINAL_WEEK).toLocalDate();
+    }
+
     static int weekday(Instant now) {
-        return now.atZone(ORIGINAL_WEEK).getDayOfWeek().getValue() - 1;
+        return shanghaiDate(now).getDayOfWeek().getValue() - 1;
     }
 
     int next(Instant now, Predicate<String> readable) {

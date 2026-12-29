@@ -246,7 +246,8 @@ final class ScheduleCalendar {
     }
 
     private final class DayAdapter extends PagerAdapter {
-        private final Map<Integer, LinearLayout> mounted = new HashMap<>();
+        private final Map<Integer, DayScroll> mounted = new HashMap<>();
+        private final int[] readingPositions = new int[Roster.DAYS];
 
         @Override public int getCount() { return Roster.DAYS; }
 
@@ -255,25 +256,53 @@ final class ScheduleCalendar {
         @Override public Object instantiateItem(ViewGroup container, int position) {
             LinearLayout content = new LinearLayout(activity);
             content.setOrientation(LinearLayout.VERTICAL);
-            ScrollView scroll = new ScrollView(activity);
-            scroll.addView(content);
+            DayScroll scroll = new DayScroll(content, readingPositions[position]);
             container.addView(scroll);
-            mounted.put(position, content);
+            mounted.put(position, scroll);
             rows.accept(content, pages.date(position));
             return scroll;
         }
 
         @Override public void destroyItem(ViewGroup container, int position, Object page) {
-            ScrollView scroll = (ScrollView) page;
-            if (mounted.get(position) == scroll.getChildAt(0)) mounted.remove(position);
+            DayScroll scroll = (DayScroll) page;
+            if (mounted.get(position) == scroll) {
+                readingPositions[position] = scroll.readingPosition();
+                mounted.remove(position);
+            }
             container.removeView(scroll);
         }
 
         void refresh() {
-            for (Map.Entry<Integer, LinearLayout> page : mounted.entrySet()) {
-                LinearLayout content = page.getValue();
+            for (Map.Entry<Integer, DayScroll> page : mounted.entrySet()) {
+                LinearLayout content = page.getValue().content;
                 content.removeAllViews();
                 rows.accept(content, pages.date(page.getKey()));
+            }
+        }
+
+        private final class DayScroll extends ScrollView {
+            final LinearLayout content;
+            private int pendingPosition;
+
+            DayScroll(LinearLayout content, int position) {
+                super(activity);
+                this.content = content;
+                pendingPosition = position;
+                addView(content);
+            }
+
+            int readingPosition() {
+                // Pager population can retire the new view before it gets its first layout.
+                return pendingPosition >= 0 ? pendingPosition : Math.max(0, getScrollY());
+            }
+
+            @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                super.onLayout(changed, left, top, right, bottom);
+                if (pendingPosition < 0) return;
+                int position = pendingPosition;
+                pendingPosition = -1;
+                // The actual populated child bounds clamp the position after the list changes.
+                scrollTo(0, position);
             }
         }
     }

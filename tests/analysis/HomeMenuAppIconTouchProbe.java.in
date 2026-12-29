@@ -393,7 +393,7 @@ class HomeMenuAppIconTouchProbe {
                 case 3: s.info.promise = true; break;
                 case 4: s.info.screenId = -1; break;
                 case 5: s.info.screenId = (long)Integer.MAX_VALUE + 1; break;
-                case 6: s.home.role = true; break;
+                case 6: s.home.role = true; s.home.services = true; break;
                 case 7: s.home.dock.attach(false); break;
                 case 8: s.icon.handles = false; break;
                 case 9: s.info.screenId = 12; break; // Not a real cell in this dock.
@@ -561,12 +561,79 @@ class HomeMenuAppIconTouchProbe {
             check(!f.move(-1) && f.home.shown.isEmpty(), "unavailable folder became gesture source: " + i);
         }
     }
+    static void companionDockRoutes() {
+        for (boolean vertical : new boolean[]{false, true}) {
+            for (int sign : new int[]{-1, 1}) {
+                HomeMenuGesture.Decision direction = sign < 0
+                        ? HomeMenuGesture.Decision.UP : HomeMenuGesture.Decision.DOWN;
+                Stream app = new Stream();
+                app.home.role = true;
+                app.bindDock(vertical);
+                app.layer.mAllAppsController.active = true;
+                app.down();
+                check(!app.move(16, 64 + sign * 12, sign * 500),
+                        "Companion dock app handed its native DOWN to the competing drawer");
+                check(app.move(16, 64 + sign * 33, sign * 530)
+                                && app.layer.mActiveController == app.home.menu,
+                        "Companion dock app did not acquire its native P6 gesture");
+                app.finish(MotionEvent.ACTION_UP, 16, 64 + sign * 41);
+                check(app.home.shown.equals(List.of(direction))
+                                && app.icon.clicks == 0 && app.icon.cancels == 1 && app.icon.listeners.isEmpty(),
+                        "Companion dock app release failed to open exactly one menu without a launch");
+
+                FolderStream folder = new FolderStream(vertical ? 2 : 1);
+                folder.home.role = true;
+                folder.layer.mAllAppsController.active = true;
+                folder.down();
+                check(!folder.layer.onInterceptTouchEvent(
+                                folder.frame(MotionEvent.ACTION_MOVE, 64 + sign * 12, sign * 500)),
+                        "Companion dock folder handed its native DOWN to the competing drawer");
+                check(folder.move(sign), "Companion dock folder did not acquire its native P6 gesture");
+                folder.end(MotionEvent.ACTION_UP, 64 + sign * 41);
+                check(folder.home.shown.equals(List.of(direction))
+                                && folder.icon.clicks == 0 && folder.icon.cancels == 1
+                                && folder.icon.listeners.isEmpty(),
+                        "Companion dock folder release opened the folder or leaked its gesture owner");
+            }
+        }
+        Stream tap = new Stream();
+        tap.home.role = true;
+        tap.bindDock(false);
+        tap.down();
+        tap.finish(MotionEvent.ACTION_UP, 16, 64);
+        check(tap.icon.clicks == 1 && tap.home.shown.isEmpty(), "Companion dock app tap changed");
+        FolderStream folderTap = new FolderStream(1);
+        folderTap.home.role = true;
+        folderTap.down();
+        folderTap.end(MotionEvent.ACTION_UP, 64);
+        check(folderTap.icon.clicks == 1 && folderTap.home.shown.isEmpty(), "Companion dock folder tap changed");
+
+        Stream lostPage = new Stream();
+        lostPage.home.role = true;
+        lostPage.bindDock(false);
+        lostPage.down();
+        lostPage.acquire();
+        lostPage.home.workspace.page = new CellLayout();
+        lostPage.finish(MotionEvent.ACTION_UP, 16, 23);
+        check(lostPage.home.shown.isEmpty() && lostPage.icon.listeners.isEmpty(),
+                "replacement desktop inherited a Companion dock stream");
+
+        FolderStream canceled = new FolderStream(2);
+        canceled.home.role = true;
+        canceled.down();
+        check(canceled.move(-1), "setup: Companion dock folder did not acquire");
+        canceled.end(MotionEvent.ACTION_CANCEL, 23);
+        check(canceled.home.shown.isEmpty() && canceled.icon.listeners.isEmpty(),
+                "canceled Companion dock folder opened a menu");
+    }
+
     public static void main(String[] args) {
         ordinary();
         dockRoutes();
         competingAndStale();
         wrongSources();
         folderRoutes();
+        companionDockRoutes();
         System.out.println("Home app icon gestures PASS");
     }
 }

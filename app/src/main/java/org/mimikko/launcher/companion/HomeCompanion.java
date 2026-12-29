@@ -220,6 +220,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         ClassicReadiness.Snapshot snapshot;
         ClassicReadiness.Trial trial;
         boolean voiceReplacement;
+        boolean outfitProfileSelection;
         ClassicHomePlayback playback;
         boolean resumed;
         Runnable startupTimeout;
@@ -917,6 +918,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                     return;
                 }
                 staged.voiceReplacement = voiceVisit != null;
+                staged.outfitProfileSelection = option != null && !returnColor && origin != null;
                 candidate = staged;
                 // A native modal above Home prevents the candidate's first-frame admission.
                 // Only an admitted staged result can close its exact My Assistant parent.
@@ -928,7 +930,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                     cancelWardrobe();
                     return;
                 }
-                wardrobeProfileReturn = returnColor || voiceVisit != null ? origin : null;
+                wardrobeProfileReturn = returnColor || voiceVisit != null || staged.outfitProfileSelection
+                        ? origin : null;
                 handedOff[0] = true;
                 showPage(launcher.companionScreenId());
                 invalidate();
@@ -1136,7 +1139,12 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         if (previous != null) {
             previous.release();
             if (classic == owner && canDispatchClassic(owner.view())) {
-                owner.playback.outfitApplied(previous.snapshot, accepted, live);
+                if (owner.outfitProfileSelection && profileReturn != null) {
+                    owner.playback.outfitApplied(previous.snapshot, accepted, live,
+                            shown -> post(() -> returnToHomeProfile(owner, profileReturn, accepted, shown)));
+                } else {
+                    owner.playback.outfitApplied(previous.snapshot, accepted, live);
+                }
             }
         }
         owner.view().setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_AUTO);
@@ -1145,14 +1153,14 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 && !previous.snapshot.wardrobe().voiceProfile().equals(accepted.wardrobe().voiceProfile());
         announceForAccessibility(getContext().getString(switched ? R.string.classic_role_changed
                 : changedVoice ? R.string.classic_voice_changed : R.string.classic_wardrobe_applied));
-        if (profileReturn != null) {
-            post(() -> returnToHomeProfile(owner, profileReturn, accepted, live, owner.voiceReplacement));
+        if (profileReturn != null && !owner.outfitProfileSelection) {
+            post(() -> returnToHomeProfile(owner, profileReturn, accepted, live));
         }
         invalidate();
     }
 
     private void returnToHomeProfile(ClassicAttachment owner, Owner origin, ClassicReadiness.Snapshot accepted,
-            BooleanSupplier live, boolean voice) {
+            BooleanSupplier live) {
         if (classic != owner || owner.snapshot != accepted || !owner.resumed || wardrobeOwner != null
                 || wardrobeDialog != null || !canDispatchClassic(owner.view()) || !live.getAsBoolean()) return;
         View source = origin.homeProfileReturnSource();
@@ -1171,7 +1179,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 && ownsHomePresentation() && classic == owner && owner.snapshot == accepted
                 && accepted == ClassicReadiness.current() && wardrobeOwner == null && wardrobeDialog == null
                 && origin.homeProfileReturnSource() == source) {
-            if (voice) origin.homeVoiceApplied();
+            if (owner.outfitProfileSelection) origin.homeQuietOutfitApplied();
+            else if (owner.voiceReplacement) origin.homeVoiceApplied();
             else origin.colorApplied(null);
         }
     }
@@ -1501,7 +1510,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         if (candidate != null) {
             // The initial profile dismissal and role-page snap precede resume.
             // Once its held window starts, leaving that visit retires only the
-            // automatic profile return. The still-current color trial can retry.
+            // automatic profile return. A still-current appearance trial can retry.
             if (candidate.resumed) wardrobeProfileReturn = null;
             candidate.pause(true);
         }

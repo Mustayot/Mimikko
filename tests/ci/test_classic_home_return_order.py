@@ -55,6 +55,8 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
         update = method(surface, "public void onSurfaceTextureUpdated(")
         self.assertIn("BooleanSupplier inputWindow = Graphics.LOOP.inputWindow(target);", update)
         self.assertIn("playback.activityFrame(target.lease(), inputWindow != null);", update)
+        self.assertIn("owner.homeOutfitFrame(inputWindow);", update)
+        self.assertNotIn("homeOutfitFrame(target.lease())", update)
         resume = method(surface, "public void resume(ClassicPerformer.Presentation")
         self.assertIn("if (playback != null) playback.nativeViewResumed();",
                       method(resume, "if (target != presentation)"))
@@ -66,7 +68,7 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
         field = "\n".join(next(line for line in playback.splitlines() if marker in line)
                           for marker in ("MOTION_SETTLE_MS =", "long motionAfter",
                                          "boolean idleFrameReady", "BooleanSupplier pageIdleWindow",
-                                         "Runnable pageOutfitCue;"))
+                                         "Runnable pageOutfitCue;", "Consumer<BooleanSupplier> quietHomeOutfitReturn;"))
         ctor = method(playback, "private ClassicHomePlayback(")
         input_init = ctor[ctor.index("shake ="):ctor.rindex("}")]
         self.assertIn("create(null, context, surface, timing, l3Activities,", playback)

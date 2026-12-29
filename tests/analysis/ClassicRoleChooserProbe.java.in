@@ -159,6 +159,17 @@ final class ClassicRoleChooserProbe {
     }
     static class CellLayout extends View {}
     static final class HomePages { static final long SERVICE=-301; }
+    static class ClassicOutfitChooser {
+        static AlertDialog create(Context context, ClassicWardrobe.OutfitPick draft,
+                Predicate<DialogInterface> save) {
+            AlertDialog dialog = new AlertDialog(context);
+            dialog.choose = (owner, checked) -> draft.checkRow(checked);
+            dialog.positive.setOnClickListener(button -> {
+                if (dialog.isShowing() && save.test(dialog)) dialog.dismiss();
+            });
+            return dialog;
+        }
+    }
     static class ClassicWardrobeColorSheet {
         static class Row<T> {
             final T choice;
@@ -352,13 +363,41 @@ final class ClassicRoleChooserProbe {
         static final class Attempt {}
         void markError() { throw new AssertionError("error reached admitted attachment"); }
     }
+    static final class NoticeInput { void stop() {} }
+    static final class OutfitPreferences {
+        boolean dressUp = true, malformed;
+    }
+    static final class CompanionVoiceControls {
+        static boolean dressUpEnabled(OutfitPreferences preferences) {
+            if (preferences.malformed) throw new ClassCastException("dress-up preference");
+            return preferences.dressUp;
+        }
+    }
     static final class Playback {
         static final class Session { boolean closed() { return false; } }
+        static final class Performer {
+            int outfitCues;
+            BooleanSupplier eligible = () -> true;
+            boolean canDispatch() { return eligible.getAsBoolean(); }
+            void outfitChanged(ClassicAppearance before, ClassicAppearance after) {
+                if (!before.skin.equals(after.skin)) outfitCues++;
+            }
+        }
         final Session session=new Session();
+        final Performer performer=new Performer();
+        OutfitPreferences settings=new OutfitPreferences();
+        NoticeInput shake=new NoticeInput(), power, network;
+        BooleanSupplier pageIdleWindow;
+        Runnable pageOutfitCue;
+        Consumer<BooleanSupplier> quietHomeOutfitReturn;
+        boolean idleFrameReady;
         void refreshPresentation() {}
         void acceptPresentation(BooleanSupplier receipt) { check(receipt.getAsBoolean(), "unproved frame"); }
-        void outfitApplied(ClassicReadiness.Snapshot previous, ClassicReadiness.Snapshot next,
-                BooleanSupplier live) {}
+        boolean usesL3Activities() { return shake != null; }
+        void shown(BooleanSupplier window) {
+            $HOME_SHOWN
+        }
+        $HOME_OUTFIT_DECISION
     }
     static final class Figure {
         void setVisibility(int value) {}
@@ -376,12 +415,12 @@ final class ClassicRoleChooserProbe {
         final Playback playback=new Playback();
         final View surface=new View();
         View view() { return surface; }
-        boolean released, resumed, voiceReplacement;
+        boolean released, resumed, voiceReplacement, outfitProfileSelection;
         Runnable afterRelease=() -> {};
         int pauses, resumes;
         ClassicAttachment(ClassicReadiness.Snapshot snapshot) { this.snapshot = snapshot; }
         void release() { released = true; afterRelease.run(); }
-        void pause(boolean hidden) { resumed=false; pauses++; }
+        void pause(boolean hidden) { resumed=false; pauses++; playback.stopActivities(); }
         void resume() { if (!resumed) { resumed=true; resumes++; } }
         BooleanSupplier heldWindow() {
             int current = resumes;
@@ -394,6 +433,7 @@ final class ClassicRoleChooserProbe {
     }
     static final class HomeSwitch extends HomeWindow {
         final Context context = new Context();
+        final OutfitPreferences outfitPreferences = new OutfitPreferences();
         ClassicAttachment classic;
         final PlaybackControls voiceControls = new PlaybackControls();
         final ArrayList<Runnable> posts=new ArrayList<>();
@@ -501,6 +541,8 @@ final class ClassicRoleChooserProbe {
             duringAttach.run();
             ClassicAttachment result=new ClassicAttachment(null);
             result.trial=trial;
+            result.playback.settings=outfitPreferences;
+            result.playback.performer.eligible=() -> canDispatchClassic(result.view());
             return result;
         }
         void open() {
@@ -631,6 +673,101 @@ final class ClassicRoleChooserProbe {
                     "interrupted palette committed anything other than its exact staged color");
             System.out.println("M122 Home palette " + mode + ": one write, zero automatic returns");
         }
+    }
+
+    static void ownedQuietHomeOutfit(String mode) throws IOException {
+        ClassicVoiceProfile voice=new ClassicVoiceProfile("local",1,"local");
+        List<ClassicWardrobe.Choice> outfits=new ArrayList<>();
+        for (String costume : List.of("existing", "changed")) {
+            ClassicAppearance look=new ClassicAppearance("role",costume,"plain");
+            outfits.add(new ClassicWardrobe.Choice(look,costume,"Plain",() -> new ClassicReadiness.Prepared() {
+                public ClassicAppearance appearance() { return look; }
+                public ClassicVoiceProfile voiceProfile() { return voice; }
+            }));
+        }
+        Disk disk=new Disk();
+        ClassicWardrobe catalog=new ClassicWardrobe("local",outfits,outfits.get(0).look);
+        ClassicWardrobe.Binding binding=new ClassicWardrobe.Roster(List.of(new ClassicWardrobe.Role("Selected",catalog)))
+                .loadSelected(disk);
+        HomeSwitch home=new HomeSwitch(binding);
+        home.outfitPreferences.dressUp=mode.equals("enabled") || mode.equals("enabled-then-off");
+        home.outfitPreferences.malformed=mode.equals("malformed");
+        View profilePage=new View();
+        profilePage.parent=home.workspace.service;
+        boolean[] bookmark={true}, live={true};
+        int[] returns={0};
+        Owner origin=home.new Origin() {
+            @Override public View homeProfileReturnSource() {
+                return !current && bookmark[0] && profilePage.isAttachedToWindow() ? profilePage : null;
+            }
+            public void homeQuietOutfitApplied() {
+                check(home.workspace.current==2 && home.workspace.next==2 && !current
+                        && disk.writes==1 && home.classic.snapshot.wardrobe().appearance().equals(outfits.get(1).look),
+                        "quiet outfit reopened the wrong visit or read the old outfit");
+                returns[0]++;
+                bookmark[0]=false;
+            }
+            @Override public void colorApplied(BooleanSupplier reset) {
+                throw new AssertionError("outfit used the palette route");
+            }
+            @Override public void outfitApplied(BooleanSupplier reset) {
+                throw new AssertionError("ordinary outfit borrowed the dedicated Assistant's reset route");
+            }
+        };
+        home.wardrobeOrigin=mode.equals("standalone") ? null : origin;
+        ClassicReadiness.last=null;
+        home.openOutfits(home.base,binding);
+        AlertDialog picker=home.wardrobeDialog;
+        if (!mode.equals("unchanged")) picker.checkRow(1);
+        picker.positive.tap();
+        if (mode.equals("unchanged")) {
+            check(!picker.isShowing() && origin.current() && ClassicReadiness.last==null && disk.writes==0,
+                    "unchanged Save was not a child-only dismissal");
+            return;
+        }
+        ClassicReadiness.Request selection=ClassicReadiness.last;
+        selection.succeed(binding.stage(outfits.get(1)));
+        ClassicAttachment staged=home.candidate;
+        check(staged!=null && !picker.isShowing() && home.navigations==1 && disk.writes==0,
+                "changed outfit skipped its own held Home trial");
+        home.workspace.current=home.workspace.next=1;
+        home.onPreDraw();
+        check(staged.resumed && home.workspace.returns==0, "held owner was not mounted on the role page");
+        home.deferPosts=true;
+        if (mode.equals("write-refused")) disk.deny=true;
+        home.presented(staged,staged.heldWindow());
+        home.deliverPosts();
+        check(returns[0]==0 && home.workspace.returns==0,
+                "quiet outfit left the role on a transparent held swap");
+        if (mode.equals("enabled-then-off")) home.outfitPreferences.dressUp=false;
+        if (mode.equals("off-then-enabled")) home.outfitPreferences.dressUp=true;
+        if (mode.equals("cover-before-proof")) { home.focusHome(false); home.focusHome(true); home.onPreDraw(); }
+        staged.playback.shown(null);
+        home.deliverPosts();
+        check(returns[0]==0, "masked frame reopened a Home outfit");
+        // A native frame can report after pager/overlay ownership has already changed
+        // but before that owner's ordinary stop callback clears pending work.
+        if (mode.equals("ineligible-at-proof")) home.settled=false;
+        if (mode.equals("retired-proof")) live[0]=false;
+        if (!mode.equals("no-shown")) staged.playback.shown(() -> live[0]);
+        if (mode.equals("ineligible-at-proof")) home.settled=true;
+        if (mode.equals("retired-proof")) live[0]=true;
+        if (mode.equals("covered")) home.focusHome(false);
+        if (mode.equals("stale-frame")) live[0]=false;
+        if (mode.equals("newer-profile")) bookmark[0]=false;
+        if (mode.equals("successor")) home.wardrobeOwner=new Object();
+        if (mode.equals("left-services-owner")) profilePage.parent=null;
+        home.deliverPosts();
+        home.presented(staged,staged.heldWindow());
+        if (!mode.equals("no-shown")) staged.playback.shown(() -> true);
+        home.deliverPosts();
+        int expectedReturn=mode.equals("quiet") || mode.equals("off-then-enabled") ? 1 : 0;
+        int expectedCues=mode.equals("enabled") || mode.equals("enabled-then-off") ? 1 : 0;
+        int expectedWrites=mode.equals("write-refused") ? 0 : 1;
+        System.out.println("M127_HOME_QUIET " + mode + " writes=" + disk.writes
+                + " returns=" + returns[0] + " cues=" + staged.playback.performer.outfitCues);
+        check(disk.writes==expectedWrites && returns[0]==expectedReturn && home.workspace.returns==expectedReturn
+                && staged.playback.performer.outfitCues==expectedCues, "ordinary outfit lost its exact quiet continuation");
     }
 
     static void ownedHomeVoiceHandoff() throws IOException {
@@ -1203,6 +1340,17 @@ final class ClassicRoleChooserProbe {
     }
 
     public static void main(String[] args) throws IOException {
+        if (args.length==2 && args[0].equals("quiet-outfits")) {
+            ownedQuietHomeOutfit(args[1]);
+            return;
+        }
+        if (args.length==1 && args[0].equals("quiet-outfits")) {
+            for (String mode : List.of("quiet", "enabled", "malformed", "enabled-then-off", "off-then-enabled",
+                    "no-shown", "covered", "cover-before-proof", "ineligible-at-proof", "retired-proof",
+                    "stale-frame", "newer-profile", "successor", "left-services-owner", "write-refused",
+                    "unchanged", "standalone")) ownedQuietHomeOutfit(mode);
+            return;
+        }
         if (args.length==1) {
             ownedHomeColorReturn(args[0]);
             return;

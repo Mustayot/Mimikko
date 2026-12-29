@@ -513,6 +513,8 @@ Installed focus/rotation, RTL presentation and paired official 2.7.6 are NOT_RUN
 
 ### Birthday wheel
 
+For a new touch on a moving column, see [stop an in-flight birthday wheel](birthday-wheel-interruption.md).
+
 **PROVISIONAL #40.** L3 `def/awj.adi`, its padding helper and visibility callback configure and restore three one-based columns (calendar month + 1). See [layout es](../../archived/decoded/res/layout/es.xml), [inner row lw](../../archived/decoded/res/layout/lw.xml), [L3 setup](../../archived/decoded/smali_classes3/def/awj.smali) and [wheel operations](../../archived/decoded/smali/com/aigestudio/wheelpicker/WheelPicker.smali). The [SDK check](../../tests/ci/test_reference_resources.py) compares both layouts, transparent background, unit strings and dimension entries across L1 and v19. This does not establish the L1 listener or draw path.
 
 - [Candidate](../../app/src/main/java/org/mimikko/launcher/BirthdayPicker.java): 16 sp digits, 6 dp on each side, 8 dp label margins except the final end. Five rows; curved height is twice the text-plus-four-12-dp-gaps arc divided by π, capped by the 120 dp parent. The L3 white selected color equals the wheel's -1 sentinel. Its atmospheric alpha replaces the configured half-alpha, with no second selected band. The integer angle drives rise and depth; rotation uses the float.

@@ -471,6 +471,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         if (owner != playback || presentation != target) return;
         playback.activityFrame(target.lease(), inputWindow != null);
         if (owner != playback || presentation != target) return;
+        owner.homeOutfitFrame(inputWindow);
+        if (owner != playback || presentation != target) return;
         if (owner.isForegroundPage() && faceAccessibilityWindow != inputWindow) {
             faceAccessibilityOffer = null;
             faceAccessibilityWindow = inputWindow;

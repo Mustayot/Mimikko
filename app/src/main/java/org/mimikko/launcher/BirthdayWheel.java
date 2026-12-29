@@ -9,6 +9,7 @@ final class BirthdayWheel {
     private final Consumer<LocalDate> onSelection;
     private final int lastYear;
     private LocalDate date;
+    private long revision;
     final boolean modal;
 
     BirthdayWheel(GuidePresenter guide, int lastYear) {
@@ -32,6 +33,8 @@ final class BirthdayWheel {
         return date;
     }
 
+    long revision() { return revision; }
+
     int rows() {
         return modal ? 7 : 5;
     }
@@ -53,21 +56,30 @@ final class BirthdayWheel {
     }
 
     void release(int field, int origin, int target, int step) {
+        release(field, origin, target, step, date);
+    }
+
+    void release(int field, int origin, int target, int step, LocalDate base) {
         // A positive finger displacement scrolls toward a lower value.
-        select(field, origin - target / step);
+        select(base, field, origin - target / step);
     }
 
     void select(int field, int number) {
+        select(date, field, number);
+    }
+
+    private void select(LocalDate base, int field, int number) {
         number = Math.max(min(field), Math.min(max(field), number));
         // withYear/withMonth clamp the day to the last valid civil day without rollover.
-        if (field == Calendar.YEAR) select(date.withYear(number));
-        else if (field == Calendar.MONTH) select(date.withMonth(number));
-        else select(date.withDayOfMonth(number));
+        if (field == Calendar.YEAR) select(base.withYear(number));
+        else if (field == Calendar.MONTH) select(base.withMonth(number));
+        else select(base.withDayOfMonth(number));
     }
 
     void select(LocalDate day) {
         if (day.getYear() < min(Calendar.YEAR) || day.getYear() > lastYear) return;
         date = day;
+        revision++;
         onSelection.accept(date);
     }
 

@@ -39,6 +39,7 @@ final class ClassicHomePlayback {
 
     void nativeViewResumed() {}
 
+    void homeOutfitFrame(BooleanSupplier window) {}
     void activityFrame(BooleanSupplier window, boolean unmasked) {} // This smoke never installs Android activity inputs.
 
     ClassicShake.Tilt tilt() { return null; }

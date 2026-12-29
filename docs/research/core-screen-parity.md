@@ -878,6 +878,32 @@ sources remain distinct, with no action from an already open folder. On-device
 section hit testing, actual tap/open and long-press dispatch, gesture feel,
 accessibility and paired official 2.7.6 are **NOT_RUN**.
 
+#### Open the selected P6 menu from the dock on the Companion desktop
+
+[Verified, L3 static] [The Companion is a real bound page at ID 1000](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/workspace/MimikkoWorkspace.java#L533-L544).
+[The normal Hotseat admits native child touches](../../reference/source/com/android/launcher3/Hotseat.java#L73-L89)
+and [does not intercept them in normal Workspace](../../reference/source/com/android/launcher3/Hotseat.java#L129-L132).
+[DragLayer](../../reference/source/com/android/launcher3/dragndrop/DragLayer.java#L172-L203)
+offers the stream to the registered Quick Menu controller after resize and drag.
+[That controller](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/core/a.smali#L264-L459)
+excludes Services (−1001), non-normal Workspace, and open floating views when starting a menu;
+it does not exclude the bound Companion page beneath the dock.
+
+[Provisional] After a real app icon or closed folder icon in the dock handles a
+finger DOWN, the same fast upward or downward swipe works from the dock on
+the settled Companion desktop. The dock rank, exact icon and the same desktop
+must remain current until release. This does not admit icons or role input in
+the Companion desktop workspace itself, change the All Apps button, or give the
+menu priority over widgets, native drag or Notes. Taps, slow drawer travel,
+the selected menu version and workspace storage are unchanged.
+
+[Verified, host] The focused [P6 probe](../../tests/ci/test_home_menu_icon_touch.py)
+reproduces the previous handoff of the first move to the drawer, both with the
+stock-touch peers and with the exact applied pinned Launcher3 methods. It checks
+the surviving dock hold, exact-once release in both directions and dock layouts,
+native app/folder taps, page replacement and cancellation. Installed gesture
+routing with a real Companion, device UI and paired official 2.7.6 are **NOT_RUN**.
+
 ## Settings routes
 
 Priority 3: #14 with #12 for desktop effects. [verified] Distinguish package-scoped application preferences (M63), the panel’s `/launcher_settings/main` (M150), and Android system settings. Candidate workspace settings route to private Launcher3 settings with a setup preference. System settings > Backup and restore opens the local snapshot tools; the separate Desktop tools page offers style flags, Planner, Photo studio and application management. The [M150 launcher settings slice](launcher-settings-recovery.md) restores the original section order and supported routes, including [local icon packs](icon-pack-recovery.md) and [M162 drawer layout](drawer-recovery.md), but not every row or the historical skin.

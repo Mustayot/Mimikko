@@ -2,8 +2,8 @@
 
 Refs #11 and #33. This experiment renders the **existing** five 115×115
 Mengmengnai vectors from `archived/decoded/assets/lottie/mmn`. It does not
-touch the archived source, or bundle art in an ordinary build. The optional path below binds a single
-locally rendered idle animation for an Android engineering comparison.
+touch the archived source, or bundle art in an ordinary build. The optional path below binds the two
+locally rendered day/night animations for an Android engineering comparison.
 
 [Axw's initializer](../../archived/decoded/smali/def/axw.smali#L89) loads this
 directory into the original M266 Lottie view. [Its tap handler](../../archived/decoded/smali/def/axw.smali#L762)
@@ -42,48 +42,76 @@ Cubism.
 
 ## Optional Android companion-proxy comparison
 
-The animated preview is the original **idle** clip rasterized from the checked-in
-vector, not a redesigned icon. The other four original clips have host render
-evidence but are not fed new hypothetical app states. Use a full checkout with
-the ordinary offline build dependencies already populated, Node 22+, and Pillow
-13.0.0 with libwebp 1.6.0:
+The separate private build uses the original **idle** and **sleep** clips,
+rasterized from their checked-in vectors, not redesigned icons. [ServantBallProxy](../../reference/source/def/ServantBallProxy.java#L58-L87)
+takes its initial clip at view creation from [TimeCodeFinder](../../reference/source/com/mimikko/mimikkoui/servant_library/utils/d.java#L153-L165):
+sleep from 23:00 to before 06:00 local time, idle otherwise. An already attached
+view keeps its clip on focus changes. The original service can also return to
+the clock-selected default after an action; this comparison does not port that
+service or map the other three clips to invented actions.
+
+Use a full checkout with the ordinary offline build dependencies already
+populated, Node 22+, and Pillow 13.0.0 with libwebp 1.6.0:
 
 ```sh
-node experiments/servant-proxy/render.mjs /path/to/extracted/package /path/to/new/scratch-evidence --idle-sequence
-python3 -B experiments/servant-proxy/encode-idle.py /path/to/new/scratch-evidence/idle-sequence.rgba /path/to/new/scratch-evidence/idle.webp
+node experiments/servant-proxy/render.mjs /path/to/extracted/package /path/to/new/scratch-evidence --sequences
+python3 -B experiments/servant-proxy/encode-preview.py --clip idle /path/to/new/scratch-evidence/idle-sequence.rgba /path/to/new/scratch-evidence/idle.webp
+python3 -B experiments/servant-proxy/encode-preview.py --clip sleep /path/to/new/scratch-evidence/sleep-sequence.rgba /path/to/new/scratch-evidence/sleep.webp
 ./gradlew --offline --no-build-cache --no-configuration-cache -PlocalServantProxy=true \
-  -PservantProxyIdle=/path/to/new/scratch-evidence/idle.webp :app:assembleDebug
+  -PservantProxyIdle=/path/to/new/scratch-evidence/idle.webp \
+  -PservantProxySleep=/path/to/new/scratch-evidence/sleep.webp :app:assembleDebug
 ```
 
-The renderer spec is 120 RGBA frames at 60 frames/sec. The local WebP encoder
-rounds frame boundaries to milliseconds and verifies all decoded RGBA frames
-against the entire 2-second input including merged equal-frame durations.
-Observed: 17 encoded ranges, 5,794 bytes, SHA-256 `9b441872124897f508129aab1ca263cf18301e2908a3fabf51b9917f0e958d6e`.
-The source-controlled build guard permits only these exact local output bytes
-from outside the repository. No media or player binaries are committed by this
-experiment. Default, release, or CI builds do not use the option. The entire
-opt-in build uses `build/private-servant-proxy-preview`, including the APK,
-the merged manifest and all intermediates. The ordinary app keeps `app/build`.
-Do not combine this comparison with `localSettingsArt` or `deviceFixture`.
+Both sources are 115×115 RGBA at 60 fps. The encoder rounds frame boundaries
+to milliseconds and verifies all decoded pixels across the full original
+timing, including any merged equal-frame durations.
 
-On Android 28+, enable the existing optional floating control, then observe idle
-animation, focus loss while still visible, dock/drag, app exit and return. Tap the original-art control to open the maintained Assistant page. My Assistant opens the local profile/settings owner; Schedule opens the existing all-tasks route. Bangumi remains unavailable and no substitute full-size character is shown. Android execution, original icon/transition details, mode-dependent miniature art, menu interactions, L1 comparison and Cubism remain NOT_RUN.
+| Clip | Source frames | Verified encoded ranges | Duration | Bytes | SHA-256 |
+|---|---:|---:|---:|---:|---|
+| Idle | 120 | 17 | 2,000 ms | 5,794 | `9b441872124897f508129aab1ca263cf18301e2908a3fabf51b9917f0e958d6e` |
+| Sleep | 90 | 90 | 1,500 ms | 34,822 | `1ea2633a734e7e5273392d44b5c8521c3f24ebb11f08ca390eabafedd49a4254` |
+
+The source-controlled build guard requires both exact outputs from outside
+the repository. No media or player binaries are committed by this experiment.
+Default, release, or CI builds do not use the option. The entire opt-in build
+uses `build/private-servant-proxy-preview`, including the APK, merged manifest
+and intermediates. The ordinary app keeps `app/build`. Do not combine this
+comparison with `localClassic`, `localSettingsArt` or `deviceFixture`.
+Audit the private APK before switching back; a normal build can remove its
+stale APK output. Never upload or publish a private copy.
+
+### Build and host evidence
+
+On isolated Linux x86-64, Gradle 8.11.1, JDK 21 and Android SDK 35, the strict
+offline baseline private APK contained only the pinned idle clip. The
+candidate private APK verified its debug signature and contained exactly the
+two pinned WebPs, without their raw Lottie inputs. An ordinary build after
+the private build contained no `local-m266` assets; all five ordinary asset
+checksums matched the baseline. A missing sleep file, a same-length sleep
+file with the wrong digest, and a simulated CI request were all rejected
+before creating a private APK or changing previously staged bytes. The
+[host route](../../tests/ci/test_floating_memory_proxy.py) failed on idle at
+23:00 before the repair and checked both hour boundaries, missing-art fallback,
+ordinary routing and playback ownership afterward. This is build and host
+evidence, not installed Android rendering or a paired 2.7.6 comparison.
+
+On Android 28+, enable the existing optional floating control, then observe a fresh view before and after 23:00 and 06:00, focus loss while still visible, dock/drag, app exit and return. Tap the original-art control to open the maintained Assistant page. My Assistant opens the local profile/settings owner; Schedule opens the existing all-tasks route. Bangumi remains unavailable and no substitute full-size character is shown. Android execution, original icon/transition details, mode-dependent miniature art, menu interactions, L1 comparison and Cubism remain NOT_RUN.
 
 ## Local proxy selection and master voice
 
 [PROVISIONAL L3] [FloatBallView's hold handler](../../reference/source/com/mimikko/mimikkoui/float_ball/ball/FloatBallView.java#L323)
 opens the mode menu, and [the manager](../../reference/source/com/mimikko/mimikkoui/float_ball/d.java)
-chooses and persists the proxy ID. The maintained local build exposes the two
-implemented modes: Assistant (0) and one-tap mute (2). Long press selects the
+chooses and persists the proxy ID. The private artwork is used by Assistant
+(0) and one-tap mute (2); Memory stays the existing read-only text mode. Long press selects the
 proxy without executing it; the choice survives Home recreation. Tap on the
 voice proxy toggles the [ServantMuteProxy](../../archived/decoded/smali_classes3/def/axv.smali#L190)
 master voice preference, never media/system volume and never the separate
 interaction-voice choice. The Home switch and the optional proxy reflect each
-other. Switching to voice stops idle animation; switching to Assistant restores
+other. Switching to voice stops the selected miniature clip; switching to Assistant restores
 it only while the window is eligible for playback. With ordinary Assistant actions off, tap and hold remain tools and side-switching. Positioning is unchanged in both modes.
 
-The local build verifies and stages only the two original state vectors
-`fv.xml` and `fw.xml` (L3 resource IDs 0x7f0801a5 and 0x7f0801a6); no copy of
-artwork enters source control. Screenshot and memory proxies, the full original
-menu presentation, actual Android playback and original character remain
-unverified/unimplemented. No cross-app overlay or capture permission is added.
+In addition to the two preview clips, the local build verifies and stages the
+two original state vectors `fv.xml` and `fw.xml` (L3 resource IDs 0x7f0801a5 and 0x7f0801a6); no copy of
+artwork enters source control. The Screenshot proxy and original menu skin
+are outside this comparison; actual Android playback and the full Cubism
+character remain unverified. No cross-app overlay or capture permission is added.

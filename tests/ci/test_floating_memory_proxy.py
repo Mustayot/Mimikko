@@ -22,6 +22,9 @@ class FloatingMemoryProxyTest(unittest.TestCase):
     def test_all_settings_swatches_keep_original_rgb_and_home_contrast(self):
         self.run_probe("tint")
 
+    def test_private_original_miniature_uses_the_donor_local_hour(self):
+        self.run_probe("private-mini")
+
     def run_probe(self, mode):
         names = ("HomeFloatingButton", "FloatingModeMenu", "FloatingProxyMode",
                  "FloatingBounds", "FloatingMemory", "FloatingControlSettings",

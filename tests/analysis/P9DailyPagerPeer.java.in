@@ -1,0 +1,96 @@
+    // State witnesses stay separate from the widget/reader peers. With
+    // MIMIKKO_PINNED_DAILY_PAGER this runs the actual materialized PagedView branches.
+    static final class AccessibilityManager { boolean isEnabled() { return false; } }
+    static final class PagerContext extends Context {
+        Object getSystemService(String service) { return new AccessibilityManager(); }
+    }
+    static class PagerView extends View {
+        boolean onInterceptTouchEvent(MotionEvent ev) { return false; }
+    }
+    static final class ScrollerPeer {
+        boolean finished = true;
+        int currentX, finalX;
+        boolean isFinished() { return finished; }
+        int getFinalX() { return finalX; }
+        int getCurrX() { return currentX; }
+        int getCurrY() { return 0; }
+        void abortAnimation() { finished = true; currentX = finalX; }
+        boolean computeScrollOffset() { return !finished; }
+    }
+    static final class PagerWitness extends PagerView {
+        static final int INVALID_PAGE = -1, INVALID_POINTER = -1, TOUCH_STATE_REST = 0,
+                TOUCH_STATE_SCROLLING = 1;
+        final ScrollerPeer mScroller = new ScrollerPeer();
+        final int[] mPageScrolls = {0, 400, 800};
+        int mCurrentPage = 2, mNextPage = INVALID_PAGE, mTouchState = TOUCH_STATE_REST,
+                mActivePointerId = INVALID_POINTER, mTouchSlop = 8, mDownScrollX, mOverScrollX,
+                x = 800;
+        float mDownMotionX, mDownMotionY, mLastMotionX, mLastMotionY,
+                mParentDownMotionX, mParentDownMotionY, mLastMotionXRemainder, mTotalMotionX;
+        boolean mIsPageInTransition, mFreeScroll, mCancelTap;
+        BooleanSupplier mCommittedRemovalScrollOwner;
+        int getChildCount() { return mPageScrolls.length; }
+        int getY() { return 0; }
+        int getScrollX() { return x; }
+        int getScrollY() { return getY(); }
+        int getUnboundedScrollX() { return x; }
+        void scrollTo(int next, int y) { x = next; }
+        void setCurrentPage(int page) { mCurrentPage = page; }
+        float getScaleX() { return 1f; }
+        boolean isTouchPointInViewportWithBuffer(int x, int y) { return true; }
+        float[] mapPointFromViewToParent(PagerWitness pager, float x, float y) {
+            return new float[]{x,y};
+        }
+        void acquireVelocityTrackerAndAddMovement(MotionEvent ev) {}
+        void determineScrollingStart(MotionEvent ev) {}
+        void onSecondaryPointerUp(MotionEvent ev) {}
+        void releaseVelocityTracker() {}
+        void onScrollInteractionBegin() {}
+        void onPageBeginTransition() {}
+        void onPageEndTransition() {}
+        void endReordering() {}
+        void sendScrollAccessibilityEvent() {}
+        int validateNewPage(int page) { return page; }
+        void notifyPageSwitchListener(int page) {}
+        void onPostReorderingAnimationCompleted() {}
+        void announceForAccessibility(CharSequence description) {}
+        String getCurrentPageDescription() { return ""; }
+        boolean retainCommittedRemovalScroll() { return true; }
+        void invalidate() {}
+        @Override PagerContext getContext() { return new PagerContext(); }
+
+        void interruptInbound(boolean atAnchorWhileHeld) {
+            mNextPage = 1;
+            x = 608;
+            mScroller.currentX = x;
+            mScroller.finalX = getScrollForPage(1);
+            mScroller.finished = false;
+            pageBeginTransition();
+            MotionEvent down = new MotionEvent(MotionEvent.ACTION_DOWN);
+            check(onInterceptTouchEvent(down), "pinned pager did not intercept the in-flight DOWN");
+            handleTouchDown(down);
+            check(computeScrollHelper(true) && getCurrentPage() == getNextPage()
+                            && getCurrentPage() == 1 && mTouchState != TOUCH_STATE_REST
+                            && isPageInTransition() && x == 608,
+                    "pinned pager must publish the page index before geometry and lifecycle settle");
+            if (atAnchorWhileHeld) scrollTo(getScrollForPage(1), 0);
+        }
+
+        void finishTouchBeforeViewportArrives() {
+            resetTouchState();
+            check(x != getScrollForPage(1), "geometry witness lost its partial scroll");
+            mNextPage = 1;
+            check(computeScrollHelper(true) && !isPageInTransition()
+                            && x != getScrollForPage(1), "geometry witness must retain an off-anchor viewport");
+        }
+
+        void finishInbound() {
+            resetTouchState();
+            scrollTo(getScrollForPage(1), 0);
+            mNextPage = 1;
+            check(computeScrollHelper(true) && !isPageInTransition() && x == getScrollForPage(1),
+                    "pinned pager did not finish the Services anchor");
+        }
+
+$P9_NATIVE_PAGER
+    }

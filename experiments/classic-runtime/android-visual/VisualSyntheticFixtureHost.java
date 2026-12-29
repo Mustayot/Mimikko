@@ -1,6 +1,8 @@
 package org.mimikko.launcher.companion;
 
 import def.btw;
+import def.bur;
+import jp.live2d.ClassicSavedParameters;
 import jp.live2d.Live2D;
 
 import javax.imageio.ImageIO;
@@ -52,6 +54,7 @@ public final class VisualSyntheticFixtureHost {
                 model(btw.F(bytes), manifest.get(4).substring("placement=".length()));
             }
             nativePoseCopy();
+            nativeSavedParameterCopy();
             pixelControls();
         } finally {
             try (Stream<Path> paths = Files.walk(root)) {
@@ -144,6 +147,46 @@ public final class VisualSyntheticFixtureHost {
         live.aLh();
         rebuilt.aLh();
         System.out.println("PASS: exact real Cubism model replacement preserved saved visibility and part alpha");
+    }
+
+    private static void nativeSavedParameterCopy() throws IOException {
+        byte[] moc = VisualSyntheticFixture.model();
+        btw live = btw.F(new ByteArrayInputStream(moc));
+        btw rebuilt = btw.F(new ByteArrayInputStream(moc));
+        String authored = "HOST_AUTHORED";
+        String alias = "HOST_LATE_ALIAS";
+        // Both contexts get the same explicit parameter at the synthetic load boundary.
+        live.aLj().a(bur.mO(authored), 0f, -1f, 1f);
+        rebuilt.aLj().a(bur.mO(authored), 0f, -1f, 1f);
+        int count = ClassicSavedParameters.authoredCount(live);
+        check(count > 0 && count == ClassicSavedParameters.authoredCount(rebuilt), "authored count");
+
+        live.d(authored, .8f);
+        live.d(alias, .75f);
+        live.aLf();
+        live.d(authored, -.3f); // A post-save draw-only effect must not be copied.
+        ClassicSavedParameters snapshot = ClassicSavedParameters.capture(live, count, null);
+        check(snapshot != null, "real Cubism saved buffer was not captured");
+        rebuilt.d(alias, .2f);
+        rebuilt.aLf();
+        snapshot.restore(rebuilt, count + 1);
+        rebuilt.aLe();
+        check(rebuilt.mG(authored) == 0f, "foreign parameter count applied old values");
+        snapshot.restore(rebuilt, count);
+        rebuilt.aLe();
+        check(rebuilt.mG(authored) == .8f && rebuilt.mG(alias) == .2f,
+                "saved authored motion copied post-save effects or a late alias");
+
+        live.d(authored, .15f);
+        live.aLf();
+        check(ClassicSavedParameters.capture(live, count, snapshot) == snapshot, "buffer did not reuse storage");
+        snapshot.restore(rebuilt, count);
+        rebuilt.aLe();
+        check(rebuilt.mG(authored) == .15f, "older authored paint survived a newer capture");
+        check(ClassicSavedParameters.capture(live, 4097, null) == null, "unsupported capture width");
+        live.aLh();
+        rebuilt.aLh();
+        System.out.println("PASS: real Cubism saved authored parameters exclude post-save effects and late aliases");
     }
 
     private static ClassicPose bindPose(ClassicPose.Definition definition, btw model) {

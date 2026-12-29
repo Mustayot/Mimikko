@@ -8,6 +8,7 @@ import android.os.SystemClock;
 
 import def.btw;
 import def.bvl;
+import jp.live2d.ClassicSavedParameters;
 import jp.live2d.Live2D;
 import jp.live2d.motion.ClassicMotionStart;
 import jp.live2d.motion.b;
@@ -49,6 +50,7 @@ final class ClassicGles implements ClassicSurface.Model {
     private final List<Hit> hits = new ArrayList<>();
     private GL10 gl;
     private btw model;
+    private int authoredParameters;
     private ClassicPack pack;
     private ClassicVisualPack visual;
     private long physicsStarted;
@@ -147,6 +149,7 @@ final class ClassicGles implements ClassicSurface.Model {
         ClassicGeometry variant = visual.geometry;
         try (InputStream stream = visual.open(variant.model)) {
             model = btw.F(stream);
+            authoredParameters = ClassicSavedParameters.authoredCount(model);
             if (!dimension(model.getCanvasWidth()) || !dimension(model.getCanvasHeight())) {
                 throw new IllegalArgumentException("Empty canvas");
             }
@@ -492,6 +495,30 @@ final class ClassicGles implements ClassicSurface.Model {
         if (frame.strands.length != hair.size()) return;
         physicsStarted = frame.epoch;
         for (int i = 0; i < hair.size(); i++) frame.strands[i].restore(hair.get(i));
+    }
+
+    private static final class SettledFrame implements ClassicSurface.Model.SettledMotion {
+        final ClassicVisualPack source;
+        ClassicSavedParameters values;
+
+        SettledFrame(ClassicVisualPack source) { this.source = source; }
+    }
+
+    @Override public ClassicSurface.Model.SettledMotion sampleSettledMotion(
+            ClassicSurface.Model.SettledMotion reusable) {
+        // While either queue still runs, the existing exact track restore owns
+        // its blend. An accepted new motion supersedes any earlier settled base.
+        if (authoredParameters == 0 || !body.aLY().isEmpty() || !lip.aLY().isEmpty()) return null;
+        SettledFrame frame = reusable instanceof SettledFrame ? (SettledFrame) reusable : null;
+        if (frame == null || frame.source != visual) frame = new SettledFrame(visual);
+        frame.values = ClassicSavedParameters.capture(model, authoredParameters, frame.values);
+        return frame.values == null ? null : frame;
+    }
+
+    @Override public void restoreSettledMotion(ClassicSurface.Model.SettledMotion shown) {
+        if (!(shown instanceof SettledFrame)) return;
+        SettledFrame frame = (SettledFrame) shown;
+        if (frame.source == visual) frame.values.restore(model, authoredParameters);
     }
 
     @Override public ClassicPose.Drawn samplePose(ClassicPose.Drawn scratch) {

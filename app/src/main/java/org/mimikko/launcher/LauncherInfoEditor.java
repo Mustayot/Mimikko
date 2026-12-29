@@ -30,6 +30,7 @@ import java.time.Year;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 
 /** Local entry to the M188 launcher fields. No account or login here. */
 public final class LauncherInfoEditor extends AlertDialog {
@@ -379,16 +380,41 @@ public final class LauncherInfoEditor extends AlertDialog {
     private void chooseGender(int checked) {
         resetChoice();
         pickingGender = true;
-        prompt = new Builder(getContext()).setTitle(R.string.launcher_info_choose_gender)
-                .setSingleChoiceItems(genderLabels(), checked, null)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    if (!pickingGender || !ownsIdentityChoice(dialog)) return;
-                    int index = ((AlertDialog) dialog).getListView().getCheckedItemPosition();
+        showFieldChoice(new Builder(getContext()).setTitle(R.string.launcher_info_choose_gender)
+                .setSingleChoiceItems(genderLabels(), checked, null), choice -> {
+                    if (!pickingGender) return;
+                    int index = choice.getListView().getCheckedItemPosition();
                     // An unselected chooser must not infer a default.
                     if (index >= 0 && index < 2) genderChoice = index + 1;
                     render();
-                }).show();
+                });
+    }
+
+    private void showFieldChoice(Builder builder, Consumer<AlertDialog> accept) {
+        AlertDialog choice = builder
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, null).show();
+        prompt = choice;
+        // Android's builder buttons dismiss even when a callback declines the choice.
+        choice.getButton(BUTTON_POSITIVE).setOnClickListener(action ->
+                finishFieldChoice(choice, action, accept));
+        choice.getButton(BUTTON_NEGATIVE).setOnClickListener(action ->
+                finishFieldChoice(choice, action, null));
+    }
+
+    private void finishFieldChoice(AlertDialog choice, View action, Consumer<AlertDialog> accept) {
+        if (!ownsChoice(choice) || !backAction.isAttachedToWindow() || !action.isEnabled()
+                || !action.isAttachedToWindow() || !action.hasWindowFocus()) return;
+        Window window = choice.getWindow();
+        View decor = window == null ? null : window.peekDecorView();
+        if (decor == null || !decor.isAttachedToWindow() || !decor.hasWindowFocus()) return;
+        if (accept != null && !initial.matches(LauncherInfo.read(preferences, Year.now().getValue()))) {
+            return;
+        }
+        prompt = null;
+        if (accept != null) accept.accept(choice);
+        resetChoice();
+        choice.dismiss();
     }
 
     private boolean ownsIdentityChoice(DialogInterface dialog) {
@@ -404,17 +430,14 @@ public final class LauncherInfoEditor extends AlertDialog {
 
     private void chooseRole(int checked) {
         resetChoice();
-        prompt = new Builder(getContext()).setTitle(R.string.guide_identity)
-                .setSingleChoiceItems(roles(), checked, null)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    if (!ownsChoice(dialog)) return;
-                    int index = ((AlertDialog) dialog).getListView().getCheckedItemPosition();
+        showFieldChoice(new Builder(getContext()).setTitle(R.string.guide_identity)
+                .setSingleChoiceItems(roles(), checked, null), choice -> {
+                    int index = choice.getListView().getCheckedItemPosition();
                     if (index >= 0 && index < GuidePresenter.Career.values().length) {
                         role = GuidePresenter.Career.values()[index];
                     }
                     render();
-                }).show();
+                });
     }
 
     private void chooseDay() {
@@ -426,16 +449,13 @@ public final class LauncherInfoEditor extends AlertDialog {
         BirthdayWheel draft = new BirthdayWheel(day, Year.now().getValue());
         pendingDay = draft;
         BirthdayPicker picker = new BirthdayPicker(getContext(), draft, () -> nativeEditor(draft));
-        prompt = new Builder(getContext()).setTitle(R.string.guide_date)
-                .setView(picker)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    if (!ownsChoice(dialog)) return;
+        showFieldChoice(new Builder(getContext()).setTitle(R.string.guide_date)
+                .setView(picker), choice -> {
                     picker.clearFocus();
                     selectedDay = selectedDay.confirm(draft.date(),
                             getContext().getResources().getConfiguration().getLocales().get(0));
                     render();
-                }).show();
+                });
         // The wheel has no editable child at show time. A tap can install one later.
         prompt.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
     }

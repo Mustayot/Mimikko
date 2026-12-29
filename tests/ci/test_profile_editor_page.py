@@ -44,9 +44,14 @@ class ProfileEditorPageTest(unittest.TestCase):
         source = SRC.read_text()
         self.assertIn("super(context, R.style.ClassicAssistantPage);", source)
         self.assertIn("setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)", source)
-        # M188 itself uses the fixed header; only its separate dirty Back child uses dialog buttons.
-        self.assertEqual(["confirmation", "confirmation"],
-                         re.findall(r"(?m)^ *([^ .\n]*)\.?getButton\(BUTTON_", source))
+        # The fixed editor header is not a dialog button. Only its owned child
+        # confirmation and native field choices install guarded dialog controls.
+        buttons = r"(?m)^ *([^ .\n]*)\.?getButton\(BUTTON_"
+        dirty = member(source, "private void back()")
+        picker = member(source, "private void showFieldChoice(")
+        self.assertEqual(["confirmation", "confirmation"], re.findall(buttons, dirty))
+        self.assertEqual(["choice", "choice"], re.findall(buttons, picker))
+        self.assertNotRegex(source.replace(dirty, "").replace(picker, ""), buttons)
         donor = ET.parse(ROOT / "archived/decoded/res/layout/db.xml").getroot()
         for name, location in (("mi", "Start"), ("wu", "End")):
             item = donor.find(f".//*[@{A}id='@id/{name}']")

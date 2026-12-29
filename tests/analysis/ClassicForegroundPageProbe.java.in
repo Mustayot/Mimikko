@@ -1298,6 +1298,41 @@ final class ClassicForegroundPageProbe {
         f.done();
     }
 
+    private static void independentRoleCannotInspectRoster(int installed) {
+        Fixture f = coldHidden();
+        if (installed == 1) f.binding.roster.roles.remove(1);
+        f.open(true);
+        f.present();
+        ClassicReadiness.Snapshot global = ClassicReadiness.current;
+        ClassicReadiness.InitialLoad load = ClassicReadiness.initial;
+        check(load != null && f.binding.calls == 0 && f.binding.roster.roles.size() == installed,
+                "independent role did not begin with the expected local preparation");
+        load.deliver(f.binding);
+        ClassicHomePlayback painted = ClassicHomePlayback.last;
+        painted.presented.accept(() -> true);
+        ClassicWardrobeEntry profile = f.visit.profileEntry();
+        ClassicWardrobeEntry.Row row = ClassicWardrobeEntry.Row.ASSISTANT;
+        check(f.fallback.visibility == View.GONE && painted.view.accessible() && f.binding.calls == 1
+                && ClassicReadiness.current == global && !f.ready.hasClassicWardrobe()
+                && profile.currentProfile() != null,
+                "control did not prove an independent display-only role");
+        f.page.focus = false;
+        f.visit.focus(false);
+        Origin parent = new Origin();
+        check(parent.current() && parent.row.hasWindowFocus()
+                && f.binding.name.equals(profile.currentLabel(row)),
+                "control must be a current profile with its independently displayed role");
+        AlertDialog previous = AlertDialog.last;
+        boolean offered = profile.offersAppearanceActions(row);
+        boolean opened = profile.openAppearance(row, parent);
+        System.out.println("M128_INDEPENDENT_ROSTER installed=" + installed + " offered=" + offered
+                + " opened=" + opened + " writes=" + ClassicReadiness.writes);
+        check(!offered && !opened && AlertDialog.last == previous && ClassicReadiness.pending == null
+                && ClassicReadiness.current == global && ClassicReadiness.writes == 0 && parent.departures == 0,
+                "a display-only role with a proved frame gained installed-roster authority");
+        f.done();
+    }
+
     private static void singleLookAllowsInspectionOnly() {
         Fixture f = new Fixture();
         f.binding.catalog.offered = true;
@@ -1780,6 +1815,8 @@ final class ClassicForegroundPageProbe {
         abandonRoleSwitch();
         ownedForegroundPreparation();
         inspectSingleInstalledRole();
+        independentRoleCannotInspectRoster(1);
+        independentRoleCannotInspectRoster(2);
         singleLookAllowsInspectionOnly();
         for(int outcome=0; outcome<10; outcome++) colorChoice(outcome);
         outfitChoice(0);

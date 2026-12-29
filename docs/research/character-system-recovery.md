@@ -474,30 +474,39 @@ or consumed points. Test any independent rules as [replacement behavior](recover
 
 **PROVISIONAL #11/#33; M128 → M122 → M124.** The archived
 [Assistant tab](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java#L96)
-opens My Assistant. The [Current Assistant row](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L229-L234)
-is wired to [M124 directly](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L287-L290),
-without testing for a second character. The original
-[roster click handler](../../reference/source/com/mimikko/servant/function/choose/ServantChooseActivity.java#L67-L96)
-changes an installed role only from status 0. An active row displays
-[status 1](../../reference/source/com/mimikko/servant/function/choose/ServantChooseActivity.java#L226-L234)
-without a switching action. The archive does not establish how an
-official offline roster loaded its rows.
+opens My Assistant. In the Java reading aid, the
+[Current Assistant row](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L229-L234)
+routes to [M124](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L287-L290)
+when the row can be clicked. Its [binding sets clickability](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L345-L350)
+from `LocalResolver.Xq()` in the [presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java#L497-L505).
+The [Java resolver](../../reference/source/com/mimikko/common/b.java#L107-L110)
+reads the `is_login` value with a false default. The separate
+[v19 L3 Smali](../../archived/decoded/smali/com/mimikko/common/b.smali#L164-L170)
+is patched to return true. Neither path counts alternative roles; neither
+proves the official L1 logged-out route or its roster loading. The read-only
+[active status 1](../../reference/source/com/mimikko/servant/function/choose/ServantChooseActivity.java#L226-L234)
+is separate from the [status 0 switch action](../../reference/source/com/mimikko/servant/function/choose/ServantChooseActivity.java#L67-L96)
+in the archive.
 
-A qualified dedicated Assistant previously made Current Assistant read-only
-when the exact local roster contained one role. On the existing admitted
+The maintained offline route keeps its provisional, authentication-independent
+**local admitted-binding** policy. It does not read, imitate or change the
+vendor login result or claim parity for a logged-out official session. A
+qualified dedicated Assistant previously made Current Assistant read-only
+when that exact local roster contained one role. On the existing admitted
 M128 path the row now opens that roster, even with no alternative. Its sole
 named row shows the existing **In use** status and cannot start preparation.
 Back returns to the same profile. A refused, not-yet-proved, replaced or
 independently prepared display-only owner gains no new access. No new
-loader, artwork, server request, progress record, placement capability or
-selection write is introduced. Ordinary Home and the multi-role switch
-transaction are unchanged.
+loader, artwork, server request, account access, progress record,
+placement capability or selection write is introduced. Ordinary Home and
+the multi-role switch transaction are unchanged.
 
 [Foreground owner checks](../../tests/ci/test_classic_foreground_page.py)
 reproduced the disabled one-role entry on the parent commit, then verified
 the exact roster, active/foreign clicks, current focus, Back and reopening
-with zero writes or additional renderer creation. The
-[actual chooser host](../../tests/ci/test_classic_role_chooser.py) checks
+with zero writes or additional renderer creation. The same checks keep
+an independently prepared profile with a valid first frame display-only,
+with one or two installed roles. The [actual chooser host](../../tests/ci/test_classic_role_chooser.py) checks
 the one labeled installed row and its inert action in the regular
 preparation-capable dialog. The inputs are synthetic; installed Android
 navigation and paired official 2.7.6 remain **NOT_RUN**.

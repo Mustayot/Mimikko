@@ -65,6 +65,19 @@ class ClassicForegroundPageTest(unittest.TestCase):
         launch = method(profile, "void aY(Object obj)")
         self.assertIn('.eA("/servant/choose").cn(this)', launch)
         self.assertNotIn("if (", launch)
+        # The unchecked handler does not imply a clickable row when login is false.
+        self.assertIn("this.dhe.setClickable(z);", method(profile, "void k(String str, boolean z)"))
+        presenter = (donor / "myservant/b.java").read_text(encoding="utf-8")
+        self.assertIn(".k(getServantName(), com.mimikko.common.b.Xq());",
+                      method(presenter, "boolean ayc()"))
+        java_resolver = (ROOT / "reference/source/com/mimikko/common/b.java").read_text(encoding="utf-8")
+        self.assertIn('bHD = "is_login";', java_resolver)
+        self.assertIn('ep(bHD);', method(java_resolver, "boolean Xq()"))
+        self.assertIn('getBoolean("value", false)', method(java_resolver, "boolean Xq()"))
+        l3_resolver = (ROOT / "archived/decoded/smali/com/mimikko/common/b.smali").read_text(encoding="utf-8")
+        l3_login = l3_resolver.split(".method public static Xq()Z", 1)[1].split(".end method", 1)[0]
+        self.assertRegex(l3_login, r"const/4 v0, 0x1\s+return v0")
+        self.assertNotIn("invoke-", l3_login)
         chooser = (donor / "choose/ServantChooseActivity.java").read_text(encoding="utf-8")
         self.assertIn("servant_status_in_use", method(chooser, "String oG(int i)"))
         status = method(chooser, "void l(BaseQuickAdapter baseQuickAdapter, View view, int i)")
@@ -214,6 +227,9 @@ class ClassicForegroundPageTest(unittest.TestCase):
             run = subprocess.run(["java", str(fixture)], capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertIn("M128_SINGLE_ROSTER offered=true opened=true writes=0", run.stdout)
+            for installed in (1, 2):
+                self.assertIn(f"M128_INDEPENDENT_ROSTER installed={installed} offered=false opened=false writes=0",
+                              run.stdout)
             self.assertIn("M128 foreground:", run.stdout)
             for axis in ("LANGUAGE", "LEVEL", "SALUTATION"):
                 self.assertIn(f"M128_VOICE_PROFILE {axis} writes=1 returns=1", run.stdout)

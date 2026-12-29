@@ -146,7 +146,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private long tapDownTime;
     private long strokeDownTime;
     private boolean doubleTap;
-    private int pointer;
+    private int pointer, pointerTool;
     private final Runnable hold = () -> {
         if (stroke != null && stroke.mayHold() && playback != null && playback.touchable()) {
             stroke.cancel();
@@ -624,7 +624,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
                 placementFlick = null;
             } else if (placementFlick != null && !position.moving()
                     && action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
-                // Only the surviving finger's owned MOVE can resume the original
+                // Only the surviving pointer's owned MOVE can resume the original
                 // crossing. Neither paired motion nor either lift tests a hit.
                 placementFlick.move(event.getX(), event.getY());
                 ClassicGesture.Hit flick = placementFlick.takeFlick(target);
@@ -640,7 +640,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             if (followThrough != null) stroke = null;
             LookPoint previous = trackingScene == null ? null : trackingScene.point;
             cancelGesture();
-            if (position.begin(event, pointer, width, height, target.lease(), previous, followThrough != null)) {
+            if (position.begin(event, pointer, width, height, target.lease(), previous,
+                    followThrough != null, pointerTool)) {
                 placementFlick = followThrough;
             }
             return true;
@@ -661,6 +662,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
                 return false;
             }
             pointer = event.getPointerId(0);
+            pointerTool = event.getToolType(0);
             strokeDownTime = event.getDownTime();
             trackStroke();
             // The Workspace owns its normal blank-cell long press when it supplies passive input.

@@ -127,6 +127,43 @@ covered Done at the same output aspect and limit. Existing square-crop and
 [theme owner tests](../../tests/ci/test_settings_theme.py) remain separate
 controls. Installed Android gestures and paired official 2.7.6 are **NOT_RUN**.
 
+#### Stop zooming at the display-aspect scale ceiling
+
+[Verified, L3 static] [Durban's crop limits](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/photo_process/durban/view/CropImageView.smali#L121-L183)
+take the minimum of all four frame-edge/image-edge ratios and cap scale
+at ten times that minimum. The [tap scale step](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/photo_process/durban/view/GestureCropImageView.smali#L190)
+uses one fifth of that multiplicative range. In crop geometry, the
+maximum magnification corresponds to a minimum source span of the longer
+image edge divided by ten times the shorter normalized frame edge.
+The shorter edge is 1 for a square and less than 1 for a display rectangle.
+
+[Provisional] Repeated double taps, inward pinches and the existing Zoom
+In alternative no longer frame a smaller region than that rectangle allows. The tapped source pixel and
+the existing coverage correction are unchanged. A narrow source or a
+completed rotation can leave a covered frame already tighter than the
+ceiling. The adjustment buttons keep that span for Move and Rotate unless
+coverage requires tightening, leave Zoom In without a visual change, and
+let each Zoom Out widen by just its requested amount. The square range,
+640-pixel theme output cap,
+private JPEG admission, temporary preview and explicit Apply are unchanged.
+This restores the magnification limit, not Durban's exact per-event pinch
+rejection or every wider-end/rotation case.
+
+[Host](../../tests/ci/test_square_crop_release.py) opens M202 through the
+maintained display-aspect factory with 300 × 500 and 500 × 300 synthetic
+displays. On parent `0ea4906`, repeated taps reached a 100-pixel long crop
+span in both orientations and a crossing pinch reached 150 pixels; the
+same controls now stop at 166.67 pixels for a 1000 × 900 source. The probe
+also checks the unchanged first tap step, covered Done/rounding, an
+already-tight image, the Zoom In/Out alternatives and the existing square
+100-pixel limit. Rotating and untwisting transposed 110 × 1000 fixtures
+also exercises all four Move directions, both Rotate directions, and
+the Zoom adjustments: the earlier implementation jumped from 110 to
+166.67 pixels, while the corrected path holds at 110 for Move, Rotate
+and Zoom In and widens to 122.09 on the first Zoom Out. Rotation still
+tightens the wider crop when necessary to cover the frame. Installed
+gesture delivery and paired official 2.7.6: **NOT_RUN**.
+
 ## Choose a theme photo from the album
 
 [GalleryPickerUtils](../../reference/source/def/GalleryPickerUtils.java) and

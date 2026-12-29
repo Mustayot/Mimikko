@@ -52,7 +52,7 @@ cat > "$out/MotionEvent.java" <<'JAVA'
 package android.view;
 public final class MotionEvent {
     public static final int ACTION_UP = 1, ACTION_MOVE = 2, ACTION_CANCEL = 3, ACTION_POINTER_DOWN = 5,
-            ACTION_POINTER_UP = 6, TOOL_TYPE_FINGER = 1, FLAG_CANCELED = 32;
+            ACTION_POINTER_UP = 6, TOOL_TYPE_FINGER = 1, TOOL_TYPE_STYLUS = 2, FLAG_CANCELED = 32;
     private final int action, index, flags;
     private final boolean reverse;
     private final float x;

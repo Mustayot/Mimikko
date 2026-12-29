@@ -113,6 +113,8 @@ $DAILY_SOURCES
         int height = 48, visibleHeight = 48, headingDispatches, minimumHeight;
         int visibility = VISIBLE;
         float rotationX, cameraDistance;
+        final ViewTreeObserver viewTree = new ViewTreeObserver();
+        ViewTreeObserver getViewTreeObserver() { return viewTree; }
         CharSequence contentDescription;
         Resources getResources() { return new Resources(); }
         void setRotationX(float degrees) { rotationX = degrees; }
@@ -449,6 +451,13 @@ $HEADING_METHODS
         interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean focused); }
         final List<OnWindowFocusChangeListener> listeners = new ArrayList<>();
         boolean isAlive() { return true; }
+        interface OnPreDrawListener { boolean onPreDraw(); }
+        final List<OnPreDrawListener> preDraw = new ArrayList<>();
+        void addOnPreDrawListener(OnPreDrawListener listener) { preDraw.add(listener); }
+        void removeOnPreDrawListener(OnPreDrawListener listener) { preDraw.remove(listener); }
+        void drawFrame() {
+            for (OnPreDrawListener listener : new ArrayList<>(preDraw)) listener.onPreDraw();
+        }
         void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener listener) { listeners.remove(listener); }
     }
     static final class ServiceEditor {
@@ -752,6 +761,80 @@ $HOME
                 "fresh eligible Daily Share did not take its touch");
         check(view.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_UP)),
                 "Daily Share lost the eligible release");
+    }
+
+    private static void dailyServiceReentry() {
+        for (boolean art : new boolean[]{false, true}) {
+            Service service = new Service(art);
+            service.card = Card.DAILY;
+            Holder holder = service.onCreateViewHolder(new ViewGroup(), Card.DAILY.type);
+            service.onBindViewHolder(holder, 0);
+            DailyPostcardCard card = (DailyPostcardCard) holder.itemView;
+            TextView front = card.findViewById(R.id.service_daily_front);
+            TextView back = card.findViewById(R.id.service_daily_back);
+            MutableClock clock = (MutableClock) card.clock;
+            String cover = dailyFaceText(card);
+            ValueAnimator.enabled = false;
+            card.onAttachedToWindow();
+            card.getViewTreeObserver().drawFrame();
+            physicalDailyTap(card);
+            card.getViewTreeObserver().drawFrame();
+            String oldBack = dailyFaceText(card);
+            check(!cover.equals(oldBack) && back.getVisibility() == View.VISIBLE,
+                    "initial deliberate Daily Share reveal failed");
+
+            service.launcher.onServices = false;
+            service.launcher.workspace.currentPage = service.launcher.workspace.nextPage = 2;
+            card.getViewTreeObserver().drawFrame();
+            service.launcher.onServices = true;
+            service.launcher.workspace.currentPage = service.launcher.workspace.nextPage = 1;
+            card.getViewTreeObserver().drawFrame();
+            check(oldBack.equals(dailyFaceText(card)) && service.launcher.postcards == 0,
+                    "same-day Services return lost the already revealed attached card");
+
+            service.launcher.onServices = false;
+            service.launcher.workspace.currentPage = service.launcher.workspace.nextPage = 2;
+            card.getViewTreeObserver().drawFrame();
+            clock.time = Instant.parse("2025-01-01T16:00:00Z"); // Shanghai's next civil day.
+            card.getViewTreeObserver().drawFrame();
+            service.launcher.onServices = true;
+            service.launcher.workspace.nextPage = 1;
+            card.getViewTreeObserver().drawFrame();
+            check(oldBack.equals(dailyFaceText(card)) && card.isAttachedToWindow() && card.hasWindowFocus(),
+                    "an unsettled Home return refreshed the card early");
+
+            service.launcher.workspace.currentPage = 1;
+            card.getViewTreeObserver().drawFrame();
+            check(cover.equals(dailyFaceText(card)) && front.getVisibility() == View.VISIBLE
+                            && back.getVisibility() == View.INVISIBLE && back.getText().isEmpty()
+                            && service.launcher.postcards == 0,
+                    "settled same-window Services return still displayed yesterday's Daily Share back");
+            physicalDailyTap(card);
+            check(back.getVisibility() == View.VISIBLE && !oldBack.equals(dailyFaceText(card))
+                            && service.launcher.postcards == 0,
+                    "new-day return opened a reader instead of revealing the new card");
+            physicalDailyTap(card);
+            Catalog.Page today = new Edition(service.launcher).load().daily(LocalDate.of(2025, 1, 2));
+            check(service.launcher.postcards == 1
+                            && today.item.id.equals(service.launcher.reader.getStringExtra("local_postcard")),
+                    "reader route after Services return did not use today's exact local item");
+
+            ViewTreeObserver.OnPreDrawListener retired = card.getViewTreeObserver().preDraw.get(0);
+            card.detach();
+            check(card.getViewTreeObserver().preDraw.isEmpty(), "detached card retained its frame observer");
+            card.attached = true;
+            card.onAttachedToWindow();
+            card.getViewTreeObserver().drawFrame();
+            check(card.getViewTreeObserver().preDraw.size() == 1, "reattached card has duplicate observers");
+            service.launcher.onServices = false;
+            retired.onPreDraw(); // A callback queued by the previous attachment is not a real exit.
+            service.launcher.onServices = true;
+            clock.time = Instant.parse("2025-01-02T16:00:00Z");
+            card.getViewTreeObserver().drawFrame();
+            check(back.getVisibility() == View.VISIBLE,
+                    "a retired observer falsely created a new Services visit");
+            card.detach();
+        }
     }
 
     private static void dailyPhysicalReceipts() {
@@ -1297,6 +1380,7 @@ $HOME
         userActionTapOwnership();
         dailyCard();
         dailyPhysicalReceipts();
+        dailyServiceReentry();
         service();
         editorTeardown();
         home();

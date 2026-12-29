@@ -1,5 +1,6 @@
 import java.util.HashMap;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 public final class ClassicHomeSwipeFrameProbe {
     static int checks;
@@ -93,7 +94,12 @@ public final class ClassicHomeSwipeFrameProbe {
     static final class ClassicHomePlayback {
         final View view = new View();
         final Session session = new Session();
+        final Performer performer = new Performer();
         boolean observing;
+        static final class Performer {
+            BooleanSupplier visible = () -> false;
+            boolean canDispatch() { return visible.getAsBoolean(); }
+        }
         final class Session {
             int pauses, resumes;
             boolean closed;
@@ -104,6 +110,8 @@ public final class ClassicHomeSwipeFrameProbe {
             void release() { closed=true; }
         }
         void setWorkspaceTouchObserved(boolean value) { observing=value; }
+        boolean usesL3Activities() { return true; } // This peer is bound to an already admitted ordinary role.
+        // OUTFIT RETURN
         boolean canTrackPose() { return true; }
         void refreshPresentation() {}
     }
@@ -145,6 +153,7 @@ public final class ClassicHomeSwipeFrameProbe {
             ClassicReadiness.latest = new ClassicReadiness.Snapshot();
             ClassicAttachment attached = new ClassicAttachment(ClassicReadiness.current(), null);
             attached.playback=new ClassicHomePlayback();
+            attached.playback.performer.visible = () -> canDispatchClassic(attached.view());
             attached.view().parent=this;
             attached.playback.session.stopWindow = () -> updateInput(attached, null);
             attached.resume();
@@ -306,7 +315,40 @@ public final class ClassicHomeSwipeFrameProbe {
         check(!target.view().isShown(), "two notifications used the same one-shot pause receipt");
     }
 
+    static void coverRetiresAnAlreadyPausedOutfitReturn() {
+        for (boolean covered : new boolean[] {true, false}) {
+            HomeCompanion home = new HomeCompanion();
+            HomeCompanion.ClassicAttachment owner = home.classic;
+            owner.pause(false);
+            home.active = false;
+            ClassicHomePlayback playback = owner.playback;
+            int[] returns = {0};
+            playback.awaitHomeOutfitFrame(shown -> {
+                check(shown.getAsBoolean(), "outfit continuation received an unowned frame");
+                returns[0]++;
+            });
+            playback.homeOutfitFrame(null);
+            check(playback.homeOutfitReturn != null && returns[0] == 0,
+                    "pending outfit recovery did not wait for its previous role's unmasked frame");
+            if (covered) {
+                int pauses = playback.session.pauses;
+                home.onWindowFocusChanged(false);
+                check(playback.session.pauses == pauses && playback.homeOutfitReturn == null,
+                        "cover only cleared outfit recovery when pausing an active renderer");
+                home.onWindowFocusChanged(true);
+            }
+            home.onPreDraw();
+            home.freshFrame();
+            check(owner.resumed && home.canDispatchClassic(owner.view()),
+                    "the committed role did not resume for the new frame");
+            playback.homeOutfitFrame(() -> true);
+            playback.homeOutfitFrame(() -> true);
+            check(returns[0] == (covered ? 0 : 1), "covered recovery replayed or the live recovery was lost");
+        }
+    }
+
     public static void main(String[] args) {
+        coverRetiresAnAlreadyPausedOutfitReturn();
         expireBeforeFirstSwipe();
         retireAfterDeliberatePause();
         retireOutsideTheActualPauseCallback();

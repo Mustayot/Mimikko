@@ -15,9 +15,14 @@ COMPANION = ROOT / "app/src/main/java/org/mimikko/launcher/companion"
 class ClassicHomeSwipeFrameTest(unittest.TestCase):
     def test_only_exact_visible_role_keeps_its_paused_frame_through_a_partial_swipe(self):
         owner = (COMPANION / "HomeCompanion.java").read_text(encoding="utf-8")
+        playback = (COMPANION / "ClassicHomePlayback.java").read_text(encoding="utf-8")
         patch = (ROOT / "app/launcher3.patch").read_text(encoding="utf-8")
         workspace = "\n".join(line[1:] for line in patch.splitlines() if line.startswith("+"))
         src = (ROOT / "tests/analysis/ClassicHomeSwipeFrameProbe.java.in").read_text(encoding="utf-8")
+        outfit_field = next(line for line in playback.splitlines() if "Consumer<BooleanSupplier> homeOutfitReturn;" in line)
+        outfit_methods = "\n".join(method(playback, name) for name in
+                                   ("void awaitHomeOutfitFrame(", "void cancelHomeOutfitReturn(", "void homeOutfitFrame("))
+        src = src.replace("// OUTFIT RETURN", outfit_field + "\n" + outfit_methods)
         src = src.replace("// CELL", method(workspace, "boolean ownsUnderlay("))
         src = src.replace("// WORKSPACE", "\n".join(method(workspace, name) for name in (
             "public boolean isCompanionPageInHorizontalTravel(", "public boolean isCompanionPageSettled(")))

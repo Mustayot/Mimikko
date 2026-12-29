@@ -1,7 +1,6 @@
 package org.mimikko.launcher.planner;
 
 import android.app.Activity;
-import android.content.res.ColorStateList;
 import android.graphics.Paint;
 import android.text.InputType;
 import android.view.Gravity;
@@ -14,6 +13,8 @@ import android.view.inputmethod.InputConnectionWrapper;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -220,9 +221,9 @@ final class TodoEditor {
         final LinearLayout line;
         final CheckBox checked;
         final EditText field;
-        final Button remove;
+        final ImageButton remove;
 
-        RowView(LinearLayout line, CheckBox checked, EditText field, Button remove) {
+        RowView(LinearLayout line, CheckBox checked, EditText field, ImageButton remove) {
             this.line = line;
             this.checked = checked;
             this.field = field;
@@ -234,8 +235,9 @@ final class TodoEditor {
         LinearLayout line = new LinearLayout(activity);
         line.setGravity(Gravity.CENTER_VERTICAL);
         CheckBox checked = new CheckBox(activity);
-        checked.setButtonTintList(new ColorStateList(
-                new int[][]{{android.R.attr.state_checked}, {}}, new int[]{0xfff7657c, 0xff888888}));
+        // M258 draws a 16-unit mark; the native control retains its 48 dp target.
+        checked.setButtonTintList(null);
+        checked.setButtonDrawable(R.drawable.todo_row_check);
         checked.setChecked(row.completed);
         EditText field = new EditText(activity) {
             @Override public InputConnection onCreateInputConnection(EditorInfo info) {
@@ -276,10 +278,10 @@ final class TodoEditor {
             }
             return true;
         });
-        Button remove = new Button(activity);
-        remove.setText(R.string.todo_remove);
+        ImageButton remove = new ImageButton(activity);
+        remove.setImageResource(R.drawable.todo_row_remove);
+        remove.setScaleType(ImageView.ScaleType.CENTER);
         remove.setBackground(null);
-        remove.setTextColor(0xff666666);
         remove.setPadding(0, 0, 0, 0);
         // Keep a keyboard/accessibility path even when the soft keyboard is hidden.
         AccessibilityManager access = activity.getSystemService(AccessibilityManager.class);

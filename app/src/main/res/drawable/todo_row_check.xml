@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- M258 note_todo_edit/app.js: Vu and ro, centered inside the native 48 dp hit area. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true">
+        <vector android:width="48dp" android:height="16dp"
+            android:viewportWidth="108" android:viewportHeight="36">
+            <group android:translateX="36">
+                <path android:fillColor="#D14361"
+                    android:pathData="M9.5 0h17.1C31.7 0 36 4.3 36 9.5v17.1c0 5.2-4.3 9.5-9.5 9.5h-17A9.7 9.7 0 0 1 0 26.5v-17C0 4.3 4.3 0 9.5 0z" />
+                <path android:fillColor="#FFFFFF"
+                    android:pathData="M10.39 14.9l7.28 7.29c.7.7.7 1.98 0 2.69-.7.7-1.9.77-2.68 0L7.7 17.59a2 2 0 0 1 0-2.68 1.9 1.9 0 0 1 2.69 0z" />
+                <path android:fillColor="#FFFFFF"
+                    android:pathData="M28.35 14.06L17.6 24.8a1.9 1.9 0 1 1-2.69-2.7l10.75-10.74a1.9 1.9 0 1 1 2.69 2.69z" />
+            </group>
+        </vector>
+    </item>
+    <item>
+        <vector android:width="48dp" android:height="16dp"
+            android:viewportWidth="126" android:viewportHeight="42">
+            <group android:translateX="42">
+                <path android:strokeColor="#888888" android:strokeWidth="1"
+                    android:pathData="M10 2h22c4.4 0 8 3.6 8 8v22c0 4.4-3.6 8-8 8H10c-4.4 0-8-3.6-8-8V10c0-4.4 3.6-8 8-8z" />
+            </group>
+        </vector>
+    </item>
+</selector>

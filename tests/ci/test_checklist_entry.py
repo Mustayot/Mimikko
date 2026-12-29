@@ -26,6 +26,30 @@ class ChecklistEntryTest(unittest.TestCase):
         self.assertEqual(len(base.find("string-array[@name='todo_enter_rules']")), 0)
         self.assertIn("todoTable.group(2).eachMatch", script)
 
+    def test_native_row_glyphs_match_the_original_vector_geometry(self):
+        donor = (ROOT / "archived/decoded/assets/note_todo_edit/app.js").read_text()
+        folder = ROOT / "app/src/main/res/drawable"
+        android = "{http://schemas.android.com/apk/res/android}"
+        selector = ET.parse(folder / "todo_row_check.xml").getroot()
+        self.assertEqual(selector.tag, "selector")
+        self.assertEqual(selector[0].get(android + "state_checked"), "true")
+        self.assertIsNone(selector[1].get(android + "state_checked"))
+        sources = (donor.split('Vu=i(Hu,', 1)[1].split('Xu=i(Hu,', 1)[0],
+                   donor.split('ro=i(Hu,', 1)[1].split('to=Un(', 1)[0])
+        for item, source, path_count in zip(selector, sources, (3, 1)):
+            vector = item.find("vector")
+            self.assertEqual((vector.get(android + "width"), vector.get(android + "height")), ("48dp", "16dp"))
+            self.assertEqual(vector.find("group").get(android + "translateX"),
+                             vector.get(android + "viewportHeight"))
+            actual = [path.get(android + "pathData") for path in vector.find("group")]
+            expected = re.findall(r'Zu\("([^"]+)"\)', source)
+            self.assertEqual(len(actual), path_count)
+            self.assertEqual(actual, expected)
+        remove = ET.parse(folder / "todo_row_remove.xml").getroot()
+        self.assertEqual((remove.get(android + "width"), remove.get(android + "height")), ("16dp", "16dp"))
+        path = remove.find("path").get(android + "pathData")
+        self.assertIn(f'Zu("{path}")', donor.split('Xu=i(Hu,', 1)[1].split('no=Vn(', 1)[0])
+
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_entry_callbacks(self):
         code = (ROOT / "tests/analysis/ChecklistEntryProbe.java.in").read_text(encoding="utf-8")

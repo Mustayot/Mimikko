@@ -122,7 +122,6 @@ public final class HomeMenuTouch implements TouchController {
         Workspace workspace = home.getWorkspace();
         if (owner.getParent() != workspace || !owner.isAttachedToWindow()
                 || pageScreen < 0 || workspace.getIdForScreen(owner) != pageScreen
-                || home.ownsCompanionDesktopCell(owner)
                 || source.getParent() != layout.getShortcutsAndWidgets() || !layout.isAttachedToWindow()
                 || !source.isAttachedToWindow() || !source.isShown() || !source.isEnabled()
                 || source.getTag() != item || !ownsItem(source, item, folder)
@@ -130,7 +129,8 @@ public final class HomeMenuTouch implements TouchController {
                 || x < 0 || y < 0 || x >= layout.getCountX() || y >= layout.getCountY()
                 || layout.getChildAt(x, y) != source) return false;
         if (container == Favorites.CONTAINER_DESKTOP) {
-            return layout == owner && pageScreen == screen && item.cellX == x && item.cellY == y;
+            return !home.ownsCompanionDesktopCell(owner) && layout == owner
+                    && pageScreen == screen && item.cellX == x && item.cellY == y;
         }
         if (container != Favorites.CONTAINER_HOTSEAT) return false;
         Hotseat dock = liveHotseat();

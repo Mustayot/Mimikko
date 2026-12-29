@@ -932,10 +932,12 @@ reopened only Settings after an ordinary cover, even when the user had not dismi
 
 On return to the same M128 surface, the focused Settings window now presents a fresh copy of
 the receipt for that completed action. No reset capability, placement data or dialog is retained.
-Back dismisses the message; a replacement surface or a recreated Activity returns only to Settings.
-The [host route probe](../../tests/ci/test_my_assistant_entry.py) covers two interruptions including
-delayed window focus, old callbacks, a refused later reset, and replacement owners. No additional
-reset or preference write occurred. Installed Android and paired official 2.7.6 are **NOT_RUN**.
+Back dismisses the message. A replacement surface, recreated Activity or a newly selected original
+role returns only to Settings. The selection check uses the existing committed role, not a fresh
+frame or a new reset callback; a temporary loss of readiness does not count as a replacement.
+The [host route probe](../../tests/ci/test_my_assistant_entry.py) covers repeated cover and delayed
+window focus, a new selection before and after mounting Settings, old callbacks, a refused later
+reset and replacement owners. No additional reset or preference write occurred. Installed Android and paired official 2.7.6 are **NOT_RUN**.
 
 ## Initial idle belongs to the first shown page frame
 

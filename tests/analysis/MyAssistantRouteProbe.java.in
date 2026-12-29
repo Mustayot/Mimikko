@@ -2066,6 +2066,7 @@ public final class MyAssistantRouteProbe {
         AlertDialog.delayNextFocus = true;
         pendingParent.content.getViewTreeObserver().focus(true);
         AlertDialog pendingSettings = AlertDialog.latest;
+        ClassicReadiness.role = null; // Temporarily unknown; not evidence that alpha changed.
         check(entry.pauseForReturn() == MyAssistantWorkspaceEntry.ReturnPage.SETTINGS,
                 "cover during late Settings focus lost the route");
         pendingSettings.content.getViewTreeObserver().focus(true);
@@ -2077,6 +2078,7 @@ public final class MyAssistantRouteProbe {
         AlertDialog waitingParent = AlertDialog.latest;
         AlertDialog.delayNextFocus = true;
         waitingParent.content.getViewTreeObserver().focus(true);
+        ClassicReadiness.role = new String("alpha");
         AlertDialog restoredSettings = AlertDialog.latest;
         restoredSettings.content.getViewTreeObserver().focus(true);
         AlertDialog restoredAck = AlertDialog.latest;
@@ -2156,6 +2158,36 @@ public final class MyAssistantRouteProbe {
                     "receipt or execution escaped its existing surface and workspace entry");
             receiver.dispose();
             original.dispose();
+        }
+        for (boolean afterMount : new boolean[] {false, true}) {
+            ClassicReadiness.role = "alpha";
+            MyAssistantWorkspaceEntry sameActivity = new MyAssistantWorkspaceEntry(context);
+            check(sameActivity.openForeground(surface, null, () -> { resets[0]++; return true; }),
+                    "cannot enter for replaced role control");
+            settingsRow(AlertDialog.latest).performClick();
+            AlertDialog oldSettings = AlertDialog.latest;
+            oldSettings.content.<View>findViewById(R.id.my_assistant_position_reset).performClick();
+            AlertDialog oldNotice = AlertDialog.latest;
+            MyAssistantWorkspaceEntry.ReturnPage destination = sameActivity.pauseForReturn();
+            int completed = resets[0];
+            if (!afterMount) ClassicReadiness.role = "beta";
+            AlertDialog.delayNextFocus = afterMount;
+            // Like ClassicForeground before its first paint, no reset action is available.
+            check(sameActivity.reopenForeground(surface, null, null, destination), "Settings cannot return");
+            if (afterMount) {
+                AlertDialog parent = AlertDialog.latest;
+                AlertDialog.delayNextFocus = true;
+                parent.content.getViewTreeObserver().focus(true);
+                AlertDialog waiting = AlertDialog.latest;
+                ClassicReadiness.role = "beta";
+                waiting.content.getViewTreeObserver().focus(true);
+            }
+            AlertDialog returned = AlertDialog.latest;
+            check(!oldNotice.isShowing() && returned != oldSettings && returned.content != null
+                    && returned.content.findViewById(R.id.my_assistant_position_reset) != null
+                    && resets[0] == completed && context.prefs.writes == baselineWrites,
+                    "same surface showed a completed alpha receipt after beta had replaced alpha");
+            sameActivity.dispose();
         }
         ClassicReadiness.role = null;
         System.out.println("Assistant M128 exact reset after cover: " + (checks - before) + " assertions passed");

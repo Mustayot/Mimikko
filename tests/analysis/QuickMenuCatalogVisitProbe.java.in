@@ -83,7 +83,7 @@ public class QuickMenuCatalogVisitProbe {
     static class View {
         static final int VISIBLE = 0, GONE = 8;
         boolean attached = true, focused = true;
-        int visibility = VISIBLE;
+        int visibility = VISIBLE, background;
         View parent;
         final java.util.Map<Integer, View> ids = new java.util.HashMap<>();
         java.util.function.Consumer<View> click;
@@ -100,7 +100,7 @@ public class QuickMenuCatalogVisitProbe {
         void press() { click.accept(this); }
         void addOnAttachStateChangeListener(OnAttachStateChangeListener observer) { attach.add(observer); }
         @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) { return (T) ids.get(id); }
-        void setBackgroundColor(int color) {}
+        void setBackgroundColor(int color) { background = color; }
     }
     static class ViewGroup extends View {
         static class LayoutParams {
@@ -234,9 +234,22 @@ public class QuickMenuCatalogVisitProbe {
         void stop() {}
         void refresh() {}
     }
+    static class SettingsThemeSurface {
+        private java.util.function.Consumer<Boolean> backdrop;
+        boolean custom;
+        void onBackgroundChanged(java.util.function.Consumer<Boolean> listener) {
+            backdrop = listener;
+            listener.accept(custom);
+        }
+        void render(boolean value) {
+            custom = value;
+            if (backdrop != null) backdrop.accept(value);
+        }
+    }
     static class DesktopTools extends Activity {
         static final String QUICK_MENU = "quick_menu";
         HomeMenuSettings quickMenu;
+        final SettingsThemeSurface themeSurface = new SettingsThemeSurface();
         final LinearLayout body = new LinearLayout(this);
         Shelf backupShelf, newBackup;
         Object restorePanel;
@@ -319,7 +332,55 @@ $CONTROLS
         return tools;
     }
 
+    static void themeBackdrop() {
+        final int donorGray = 0xff919191;
+        WorkspaceMenu owner = new WorkspaceMenu("theme", true, "Alpha", "Beta");
+        DesktopTools tools = enter(owner);
+        HomeMenuPreview preview = preview(tools.body);
+        View frame = preview.parent;
+        check(frame.background == donorGray, "Default M167 preview must start with original gray");
+        View speed = row(tools.body, R.string.home_menu_speed);
+        speed.press();
+        AlertDialog choice = AlertDialog.latest;
+
+        tools.themeSurface.render(true);
+        check(frame.background == 0, "Custom M167 preview masks the active Settings background");
+        check(preview(tools.body) == preview && choice.showing,
+                "theme must update only the backdrop, not replace the preview or choice");
+        owner.catalog.rows = List.of("Beta");
+        owner.publish();
+        check(frame.background == 0 && preview(tools.body).rows.equals(List.of("Beta"))
+                        && choice.showing,
+                "catalog refresh lost the Custom background or the owned choice");
+        tools.themeSurface.render(false);
+        check(frame.background == donorGray && choice.showing && tools.prefs.writes == 0,
+                "Default restores gray without writing menu preferences or closing its choice");
+        choice.select(2);
+        check(tools.prefs.writes == 1, "theme change replaced the valid Speed picker");
+        View version = row(tools.body, R.string.home_menu_version);
+        version.press();
+        AlertDialog.latest.select(0);
+        check(frame.background == donorGray && !speed.isShown(),
+                "version switch changed the Default backdrop or New-only rows");
+        tools.themeSurface.render(true);
+        check(frame.background == 0 && preview(tools.body).rows.equals(List.of("Beta")),
+                "the same Custom treatment applies to the Old preview");
+        tools.themeSurface.render(false);
+        tools.onStop();
+        tools.themeSurface.render(true);
+        check(frame.background == donorGray && preview(tools.body) == null,
+                "a theme notification after stop changed the retired preview");
+        tools.onStart();
+        check(preview(tools.body).parent != frame && preview(tools.body).parent.background == 0,
+                "a fresh visit did not inherit the already painted Custom background");
+    }
+
     public static void main(String[] args) {
+        if (args.length > 0) {
+            themeBackdrop();
+            System.out.println("M167 Default and Custom preview backdrop checks passed");
+            return;
+        }
         WorkspaceMenu owner = new WorkspaceMenu("original", true, "Alpha", "Beta");
         DesktopTools tools = enter(owner);
         HomeMenuPreview before = preview(tools.body);

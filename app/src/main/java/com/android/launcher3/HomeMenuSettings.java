@@ -22,6 +22,7 @@ import java.util.function.Function;
 
 /** M167 controls shared by the runtime menu and Desktop tools. */
 final class HomeMenuSettings {
+    private static final int DEFAULT_PREVIEW_BACKGROUND = 0xff919191;
     private final Context context;
     private final Runnable changed;
     private final HomeMenuPreferences prefs;
@@ -72,7 +73,7 @@ final class HomeMenuSettings {
         int previewHeight = Math.round(400 * display.density);
         if (page) {
             pagePreview = new FrameLayout(context);
-            pagePreview.setBackgroundColor(0xff919191);
+            pagePreview.setBackgroundColor(DEFAULT_PREVIEW_BACKGROUND);
             pagePreview.setVisibility(View.GONE);
             body.addView(pagePreview, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, previewHeight));
@@ -113,6 +114,12 @@ final class HomeMenuSettings {
         });
         bind();
         return body;
+    }
+
+    void setPageBackground(boolean custom) {
+        if (!stopped && pagePreview != null) {
+            pagePreview.setBackgroundColor(custom ? 0 : DEFAULT_PREVIEW_BACKGROUND);
+        }
     }
 
     void replacePagePreview(Function<HomeMenuVersion, BaseAdapter> source) {

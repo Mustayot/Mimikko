@@ -23,6 +23,34 @@ Still provisional: Android dialog chrome and scrim, preview dimensions and skin,
 
 [verified, host only] The exact settings, preview and Home menu passed 17 synthetic Android API-double checks; the preceding settings lacked the preview and failed the entry control. Exercise opening and closing Settings from the active menu, current-version cancel and reselect, both versions, toggled names, empty rows, and an attempted preview tap/long press. Then tap the actual menu row to verify normal launch. Repeat on isolated Android for accessibility focus and clicks, scrolling in a narrow window, cold reopen, and the separate classic versions. Platform touch, visual parity and full Android build NOT_RUN locally.
 
+## Retain the Settings theme behind the read-only preview
+
+[Verified, L3 static] [M167 initialization](../../archived/decoded/smali_classes3/def/axj.smali#L912-L984)
+uses a transparent 400 dp frame when the active skin is Custom and the
+[original gray](../../archived/decoded/res/values/colors.xml) otherwise.
+The [skin type check](../../archived/decoded/smali_classes3/def/bjb.smali#L575-L595)
+matches type 5 in the [original Custom enum](../../reference/source/com/mimikko/user/enums/ThemeType.java).
+This is the settings preview frame, not the live Home menu's backdrop.
+
+[Provisional] **Desktop settings → Quick menu** now shows the current
+Settings background through the same inert Old or New preview instead of
+masking it with gray. The frame becomes transparent only when this
+Settings window has painted its existing approved private Custom theme.
+Default, a dormant Custom image, an unavailable theme and a stopped
+window use gray. Returning or refreshing the Home catalog does not
+rebuild the preference rows or consume an open choice. No new picture
+read, storage, private-data handoff, capture permission or Home action
+is introduced. The in-menu settings dialog is unchanged.
+
+[Host comparison](../../tests/ci/test_quick_menu_catalog_visit.py) uses
+the exact M150 entry, M167 controls and catalog visit: main `a6032433`
+retains gray on a painted Custom backdrop. The [Settings shell probe](../../tests/ci/test_settings_theme.py)
+also checks actual paint acknowledgement, withdrawal, decoder failure and
+stale results with synthetic Android windows. Installed layouts, scroll
+and matched official 2.7.6 appearance remain **NOT_RUN**. On a paired
+target enter Quick menu from a bound Home with Default and Custom; compare
+both version previews and return after a catalog update or recreation.
+
 ## Ordinary version and speed prompts
 
 **PROVISIONAL #12/#14/#33, M167.** The [L3 settings fragment](../../reference/source/def/QuickMenuSettingFragment.java)

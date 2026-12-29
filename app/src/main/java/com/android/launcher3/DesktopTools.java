@@ -175,6 +175,9 @@ public final class DesktopTools extends Activity {
     private void bindQuickMenu() {
         quickMenu = new HomeMenuSettings(this, () -> {}, null);
         body.addView(quickMenu.controls(true));
+        themeSurface.onBackgroundChanged(custom -> {
+            if (quickMenu != null) quickMenu.setPageBackground(custom);
+        });
         refreshQuickMenu();
     }
 

@@ -1,6 +1,7 @@
 package com.android.launcher3;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 
 final class ClassicBoardLocalPlacementProbe {
@@ -56,6 +57,32 @@ final class ClassicBoardLocalPlacementProbe {
         check(!ClassicBoardFavorite.insert(home, row, 4, 5, payload), "foreign Android ID");
         row.appWidgetId = -100;
         check(home.provider.calls == 1, "invalid rows invoked a local transaction");
+        java.util.List<Long> live = java.util.Arrays.asList(1000L, 17L);
+        check(ClassicBoardFavorite.recovers(home, row, 4, 5, live), "exact durable Board reload");
+        check(!ClassicBoardFavorite.recovers(home, row, 4, 5, java.util.Collections.emptyList()),
+                "deleted screen cannot reload the local Board");
+        check(!ClassicBoardFavorite.recovers(home, row, 6, 5, live),
+                "prior grid size cannot silently authorize a new footprint");
+        row.screenId = -301;
+        check(!ClassicBoardFavorite.recovers(home, row, 4, 5, java.util.Arrays.asList(-301L)),
+                "registered Services surface is not a desktop Board mount");
+        row.screenId = 1000;
+        row.user = "managed";
+        check(!ClassicBoardFavorite.recovers(home, row, 4, 5, live),
+                "a differently owned profile cannot reload a private Board");
+        row.user = Process.myUserHandle();
+        row.itemType = 4;
+        check(!ClassicBoardFavorite.recovers(home, row, 4, 5, live),
+                "matching name cannot retype Android-hosted reservations");
+        row.itemType = 5;
+        row.providerName = new ComponentName("mimikko", "com.android.launcher3.OtherLocalWidget");
+        check(!ClassicBoardFavorite.recovers(home, row, 4, 5, live),
+                "no neighboring custom widget row is re-enabled");
+        row.providerName = ClassicBoardFavorite.component(home);
+        row.restoreStatus = 32;
+        check(!ClassicBoardFavorite.recovers(home, row, 4, 5, live),
+                "Android provider options never authorize the local Board");
+        check(home.provider.calls == 1, "loading any typed row never inserts or allocates");
         System.out.println("typed local board slot controls PASS");
         System.out.println(screen.selection);
         System.out.println(footprint.selection);

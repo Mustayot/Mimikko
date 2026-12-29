@@ -171,6 +171,8 @@ public final class ClassicHomeSwipeFrameProbe {
         void post(Runnable next) {} // Do not execute a replacement during this frame.
         void postInvalidateDelayed(long duration) {}
         void removeView(View view) { view.parent=null; }
+        // This probe isolates rendered swipe-frame ownership, with no installed Board.
+        void updateSpeechBoards() {}
         void updateGeometryPreview() {}
         void updateGeometryInput() {}
         void stopGeometryPreview() {}

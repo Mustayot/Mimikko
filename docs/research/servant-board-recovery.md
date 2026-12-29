@@ -98,3 +98,50 @@ after attached committed mount on the real workspace, preserve placement
 on reload without Android binding and verify removal and stale callbacks.
 Installed Android, original art, host gesture routing and official 2.7.6
 parity remain NOT_RUN.
+
+## Native scoped continuation, WIP
+
+The [current Launcher3 delta](../../app/launcher3.patch) connects the exact
+P8 selector, native drag, durable local add, cold reload and attached view
+without registering a system provider. The picker considers only an
+eligible named original role on the Launcher UI and only the local Classic
+projected preview. Pending metadata carries the exact readiness snapshot;
+the drop requires the original full row on the current real desktop.
+A placeholder page, hotseat, stale layout/role, overlapping placement or
+active unrelated widget flow cannot acquire this local handoff. An
+accessibility announcement is emitted from the committed mounted result,
+not from the generic pending-item return. The widget's saved ID is a
+Launcher favorite; Android bind/allocate/configure are not called.
+
+The isolated [original-art projection](../../app/local-layout-art.gradle)
+maps L3 l6, l7, gw, a2j.png, the four original board surfaces, the
+clock and close marks and exact action icon table into local build
+resources, with frozen input checks. The original history row's source
+labels used for design preview are stripped; real text is offered only
+through the original admitted action. Its three ConstraintLayout anchors
+are represented in the existing Android layout framework without adding a
+dependency. Day/night palettes, the 14-sp reveal, local-time history rows,
+and the 7/8 overlay dimensions follow the archived source. The associated
+[view](../../app/src/main/java/org/mimikko/launcher/companion/ClassicSpeechBoard.java)
+is otherwise absent from the widget list and no static tile substitutes
+for unavailable original art or role.
+
+History is explicitly temporary in this implementation: a private
+visible Board may hold up to 32 lines of at most 2,048 characters each.
+It is not a reproduction of historical storage retention. A new role
+or Board attachment, or leaving the mounted Home scope, retires both
+current text and history. Accepted rendered orders only; no line generation,
+broadcast receiver, platform host, log, backup data, background subscription
+or persistent utterance store. The original presenter also supported system
+time notices; this retains the visible palette clock without registering
+that receiver.
+
+The staged fixture runs the actual native animation callback before and
+after the patch. On the parent every nominated local Board used the stock
+system-stage prune hold. The candidate admits the current local target
+once and refuses hotseat, retired, newly occupied and detached cases
+without that hold. Existing ordinary/typed pending drop and reload cases
+remain covered. The paired host and ownership tests use only synthetic
+text. They do not establish actual Android inflation, resource linking,
+presentation, tap/Back behavior or official installed parity. This remains
+a WIP until the exact Android compile and P8 installed/reload checks run.

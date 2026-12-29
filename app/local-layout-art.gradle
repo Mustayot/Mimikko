@@ -5,7 +5,8 @@ import java.security.MessageDigest
 def frozen = { String path, String digest ->
     def input = rootProject.file('archived/decoded/res/' + path)
     def exactImageLimits = ['drawable-xxhdpi/to.png': 4154, 'drawable-xxhdpi/tr.png': 12852,
-                            'drawable-xxhdpi/a2l.png': 26184, 'drawable-xxhdpi/a2m.png': 21937]
+                            'drawable-xxhdpi/a2l.png': 26184, 'drawable-xxhdpi/a2m.png': 21937,
+                            'drawable-xxhdpi/a2j.png': 7968, 'values/arrays.xml': 16319]
     def maxBytes = exactImageLimits.get(path, 4096)
     if (!input.isFile() || input.canonicalFile != input.absoluteFile || input.length() > maxBytes) {
         throw new GradleException('Original layout control resource unavailable: ' + path)
@@ -160,6 +161,118 @@ if (classic) {
                 rootProject.file('archived/decoded/res').absolutePath,
                 file('src/main/res').absolutePath, res.absolutePath
     }.result.get().assertNormalExitValue()
+}
+
+// P8 local companion Board. Use the original private Classic inputs, never a stock placeholder.
+if (classic) {
+    def layoutsBoard = [
+        l6: ['classic_board', '4d4938b48554a80d3eb000f7474656350244023257aac02007e5931b60dc764f'],
+        l7: ['classic_board_history', '26ca93ffbe7da5bb9a785108132bbc2db2fb57f1383274ae90d2e970a16732e1'],
+        gw: ['classic_board_history_line', '87f2f9916f5323a6c3c1c1fed098f66432e718616820c368ed14a9b3abee642a']
+    ]
+    def vectorsBoard = [
+        bo: ['classic_board_day', '93c9175d3686d9756667fe312369cd5d5891946c854e877973f160b1271bd420'],
+        bp: ['classic_board_night', '7213f71adfb10a894363094f4a0cacd9028286826098b04973696a387ee59e39'],
+        bq: ['classic_board_header_day', '73b030c5d423b3835e914b1874e994adee9721989b3b72e23756c69d73b19f72'],
+        br: ['classic_board_header_night', '06d868291d1b955fb5766e95184b2bd32943103a60e776a511d2db9f05ec3532'],
+        l5: ['classic_board_history_icon', '459327b56c0700525a0733bf9a94d7d6f0701e1a0a909a46402cafe5cab72310'],
+        fa: ['classic_board_close_icon', 'ffcf84b9020915e4c5d7b08043d8ad90f0e91d4f84fe85919ec5a43e763bca64'],
+        ly: ['classic_board_action_touch', '8b160aea3b3cee2a9a88b45736399692ba86c8e1141e4ad754a28c605aa2e2b4'],
+        du: ['classic_board_action_charge', '6747646b36c364dc39bc4825c85e343f52ef168f461ad40673aafaf3d42baaf6'],
+        gm: ['classic_board_action_work', '9875dcd6d9d5053a576fcdf133e327d5a91db8c45ff97de70bafa17cb78d821f'],
+        hm: ['classic_board_action_outfit', 'd11e1a270dcb730617f55721e9006c4739e44a0117e79e9e01cd3d516cd50140'],
+        gc: ['classic_board_action_home', 'c5edd0d9fb7cb4ae19f75daad8a9695209800cd7f9b327955d739496c7c1ee5f'],
+        ey: ['classic_board_action_notice', '65a7a44987438fac0054a162b703bd746923bc9773079e632a2934be697185c7'],
+        ii: ['classic_board_action_awake', '0e1a286de1c9b10835688ccc028b2429586ff0e096393a4b462afedc0a43c74b'],
+        d0: ['classic_board_action_network', 'e71a0e1d518ad6f61459b160609471adc1c62ff152b209564c9767c27ccb0568'],
+        nr: ['classic_board_action_arrival', 'be017ce5459a0d5d42de65d894cd3af47b0bbf180269f24ca84929c0cc152988'],
+        f5: ['classic_board_action_wake', 'f33b2985fa0bd9ac843c83a675105e9d289703e6ad5050eee13e004690476332']
+    ]
+    def paletteBoard = [
+        'do': 'classic_board_background_day', hq: 'classic_board_background_night',
+        'dq': 'classic_board_upper_day', hs: 'classic_board_upper_night',
+        'dp': 'classic_board_text_day', dr: 'classic_board_title_day'
+    ]
+    def rebaseBoard = { String text ->
+        vectorsBoard.each { key, spec -> text = text.replace('@drawable/' + key + '"', '@drawable/' + spec[0] + '"')
+                                              .replace('@drawable/' + key + '<', '@drawable/' + spec[0] + '<') }
+        paletteBoard.each { key, name -> text = text.replace('@color/' + key + '"', '@color/' + name + '"') }
+        text.replace('@dimen/mv', '@dimen/classic_board_corner')
+                .replace('@dimen/dt', '@dimen/classic_board_text_size')
+                .replace('@string/a1a', '@string/classic_board_history_title')
+    }
+    vectorsBoard.each { key, spec ->
+        byte[] bytes = frozen('drawable/' + key + '.xml', spec[1])
+        new File(drawables, spec[0] + '.xml').setText(rebaseBoard(new String(bytes, 'UTF-8')), 'UTF-8')
+    }
+    def imagesBoard = new File(res, 'drawable-xxhdpi')
+    imagesBoard.mkdirs()
+    new File(imagesBoard, 'classic_board_preview.png').bytes = frozen('drawable-xxhdpi/a2j.png',
+            'e9527a85a95a009c825846eeea4d00213529a527df5d3c54659392e139f365ae')
+    layoutsBoard.each { key, spec ->
+        String xml = rebaseBoard(new String(frozen('layout/' + key + '.xml', spec[1]), 'UTF-8'))
+                .replace('android.support.v7.widget.AppCompatTextView', 'TextView')
+                .replace('android.support.v7.widget.AppCompatImageView', 'ImageView')
+                .replace('app:tp=', 'android:src=')
+        if (key == 'l6') {
+            xml = xml.replace('com.mimikko.mimikkoui.servant_board_feature.widgets.ServantBoardContainer',
+                              'org.mimikko.launcher.companion.ClassicSpeechBoard')
+                    .replace('com.mimikko.mimikkoui.ui_toolkit_library.widget.FadeTextView',
+                             'org.mimikko.launcher.companion.ClassicBoardRevealText')
+                    .replace(' android:id="@id/a5_"', '')
+                    .replace('@id/a96', '@+id/classic_board_header')
+                    .replace('@id/a5j', '@+id/classic_board_role')
+                    .replace('@id/a5i', '@+id/classic_board_history_open')
+                    .replace('@id/a5a', '@+id/classic_board_line')
+                    .replace(' android:text="@string/classic_board_history_title"', '')
+                    .replace('app:aw="@dimen/classic_board_text_size" app:ax="5.0sp" app:az="1.0sp" app:b0="ade"',
+                            'android:textSize="@dimen/classic_board_text_size" android:lineSpacingExtra="1sp"')
+        } else if (key == 'l7') {
+            xml = xml.replace(' android:id="@id/ha"', '')
+                    .replace('@id/a96', '@+id/classic_board_history_header')
+                    .replace('@id/hd', '@+id/classic_board_history_label')
+                    .replace('@id/h9', '@+id/classic_board_history_close')
+                    .replace('@id/a1d', '@+id/classic_board_history_list')
+                    .replace(' app:l2="android.support.v7.widget.LinearLayoutManager"', '')
+        } else {
+            // The source constrains text under the name, with an end-aligned time.
+            // A RelativeLayout preserves the constraints without adding a runtime dependency.
+            xml = xml.replace('android.support.constraint.ConstraintLayout', 'RelativeLayout')
+                    .replaceAll(' android:text="[^"]*"', '')
+                    .replace('@id/a5j', '@+id/classic_board_record_role')
+                    .replace('@id/a1b', '@+id/classic_board_record_time')
+                    .replace('@id/a5h', '@+id/classic_board_record_text')
+                    .replace('app:m5="z4" app:m8="z4"', 'android:layout_alignParentStart="true"')
+                    .replace('app:lm="z4" app:m8="z4"', 'android:layout_alignParentEnd="true"')
+                    .replace('app:lm="@id/classic_board_record_time" app:m5="@id/classic_board_record_role" app:m7="@id/classic_board_record_role"',
+                            'android:layout_below="@id/classic_board_record_role" android:layout_alignParentStart="true" android:layout_alignParentEnd="true"')
+                    .replace('app:lm="@+id/classic_board_record_time" app:m5="@+id/classic_board_record_role" app:m7="@+id/classic_board_record_role"',
+                            'android:layout_below="@id/classic_board_record_role" android:layout_alignParentStart="true" android:layout_alignParentEnd="true"')
+                    .replace('android:layout_width="0.0dip"', 'android:layout_width="fill_parent"')
+        }
+        new File(layouts, spec[0] + '.xml').setText(xml, 'UTF-8')
+    }
+    def arrays = new String(frozen('values/arrays.xml',
+            '54dcb6c2f01043e1b59f662793704d9b0e7de65804ecdb0e871cbb652c32ff62'), 'UTF-8')
+    def mapping = (arrays =~ /(?s)<array name="u">.*?<\/array>/)
+    if (!mapping.find()) throw new GradleException('Missing original Board action icons')
+    String names = rebaseBoard(mapping.group(0)).replace('name="u"', 'name="classic_board_action_icons"')
+    def valuesBoard = new File(res, 'values')
+    valuesBoard.mkdirs()
+    new File(valuesBoard, 'classic-board.xml').setText('''<resources>
+        <color name="classic_board_background_day">#b2ffffff</color>
+        <color name="classic_board_background_night">#801b2759</color>
+        <color name="classic_board_upper_day">#4cffffff</color>
+        <color name="classic_board_upper_night">#661b2759</color>
+        <color name="classic_board_text_day">#ff666666</color>
+        <color name="classic_board_title_day">#fff7657c</color>
+        <dimen name="classic_board_corner">7dp</dimen>
+        <dimen name="classic_board_text_size">14sp</dimen>
+        <string name="classic_board_widget_name">助手语音</string>
+        <string name="classic_board_history_title">历史消息</string>
+        <string name="classic_board_working">（工作中……）</string>
+        <string name="classic_board_resting">（休息中……）</string>
+    ''' + names + '</resources>', 'UTF-8')
 }
 
 // The original P4 table is projected from already frozen Smali only in

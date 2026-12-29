@@ -15,6 +15,7 @@ import com.android.launcher3.LauncherSettings.WorkspaceScreens;
 import com.android.launcher3.compat.UserManagerCompat;
 
 import java.util.ArrayList;
+import java.util.Collection;
 
 /** A board favorite uses the launcher DB, with no AppWidgetManager authorization or ID. */
 public final class ClassicBoardFavorite {
@@ -30,6 +31,13 @@ public final class ClassicBoardFavorite {
                 board.restoreStatus, board.id, board.container, board.screenId);
     }
 
+    /** Reloads only the exact typed row on a retained real desktop, without host binding. */
+    public static boolean recovers(Context context, LauncherAppWidgetInfo board, int columns,
+            int rows, Collection<Long> desktopScreens) {
+        return ownsRow(context, board) && desktopScreens.contains(board.screenId)
+                && ClassicBoardSlot.fits(board.cellX, board.cellY, board.spanX, board.spanY, columns, rows);
+    }
+
     /** Use on the existing model worker after assigning the normal Launcher favorite ID. */
     public static boolean insert(Context context, LauncherAppWidgetInfo board, int columns, int rows,
             ContentValues values) throws OperationApplicationException, RemoteException {
@@ -41,7 +49,7 @@ public final class ClassicBoardFavorite {
         ContentResolver provider = context.getContentResolver();
         ContentProviderResult[] result = provider.applyBatch(LauncherProvider.AUTHORITY,
                 guardedInsert(board, serial));
-        if (result == null || result.length != 3 || result[2].uri == null) return false;
+        if (result == null || result.length != 3 || result[2] == null || result[2].uri == null) return false;
         return Long.toString(board.id).equals(result[2].uri.getLastPathSegment());
     }
 

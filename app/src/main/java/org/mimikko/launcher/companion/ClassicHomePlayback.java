@@ -238,6 +238,10 @@ final class ClassicHomePlayback {
 
     void voicePolicyChanged() { performer.voicePolicyChanged(); }
 
+    void onBoardLine(java.util.function.BiConsumer<String, ClassicSession.Order> consumer) {
+        performer.onBoardLine(consumer);
+    }
+
     void appLaunched(String packageName) {
         if (!usesL3Activities()) return;
         try {

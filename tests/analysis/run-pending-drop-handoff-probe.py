@@ -36,7 +36,18 @@ public final class PendingDropHandoffProbe {
     static class R { static class id { static final int search_container_workspace = 1; } }
     static class ItemInfo { int spanX = 1, spanY = 2; }
     static class PendingAddItemInfo extends ItemInfo {}
-    static class PendingAddWidgetInfo extends PendingAddItemInfo {}
+    static class PendingAddWidgetInfo extends PendingAddItemInfo {
+        boolean localBoard;
+    }
+    static class ClassicBoardWidget {
+        static boolean isBoardDrag(PendingAddWidgetInfo pending) { return pending.localBoard; }
+        // The exact geometry/profile/missing-screen adapter is separately exercised in its host test.
+        static boolean ownsDrop(Launcher launcher, PendingAddWidgetInfo pending, long screen,
+                CellLayout page, int[] cell, int width, int height) {
+            return screen >= 0 && page.attached && page.vacant && !launcher.boardRetired
+                    && cell[0] == 0 && width == 4 && height == 1;
+        }
+    }
     static class CompanionTopologyRuntime {
         static class Binding {
             boolean live = true;
@@ -47,9 +58,9 @@ public final class PendingDropHandoffProbe {
     }
     static class Launcher {
         static final int EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT = 0;
-        int opened, x, y, w, h, exit;
+        int opened, local, x, y, w, h, exit;
         long screen;
-        boolean closing, loading, locked;
+        boolean closing, loading, locked, boardRetired;
         Object waiting;
         CompanionTopologyRuntime.Binding topology;
         boolean isFinishing() { return closing; }
@@ -61,7 +72,11 @@ public final class PendingDropHandoffProbe {
         void addPendingItem(PendingAddItemInfo info, long container, long screen, int[] cell,
                 int w, int h) {
             opened++;
-            waiting = info; // Opening a stale system stage would replace the active receipt.
+            if (info instanceof PendingAddWidgetInfo && ((PendingAddWidgetInfo) info).localBoard) {
+                local++;
+            } else {
+                waiting = info; // Opening a stale system stage would replace the active receipt.
+            }
             this.screen = screen;
             this.x = cell[0]; this.y = cell[1]; this.w = w; this.h = h;
         }
@@ -78,6 +93,7 @@ public final class PendingDropHandoffProbe {
     final java.util.HashMap<Long, CellLayout> mWorkspaceScreens = new java.util.HashMap<>();
     Runnable duringClear;
     void retireWidgetResizeHandoff() {}
+    void resetClassicFolderHover(boolean retire) {}
     void disableLayoutTransitions() {}
     boolean hasCustomContent() { return false; }
     void removeCustomContentPage() {}
@@ -143,8 +159,33 @@ public final class PendingDropHandoffProbe {
                         + (typed ? "typed" : "legacy"));
     }
 
+    private static void localBoard(String variant) {
+        PendingDropHandoffProbe home = workspace(false);
+        PendingAddWidgetInfo board = new PendingAddWidgetInfo();
+        board.localBoard = true;
+        board.spanX = 4;
+        board.spanY = 1;
+        home.mTargetCell = new int[] {0, 2};
+        Runnable drop = home.arm(board, variant.equals("board-dock") ? -101 : DESKTOP,
+                home.pageId, home.page);
+        if (variant.equals("board-stale")) home.mLauncher.boardRetired = true;
+        if (variant.equals("board-covered")) home.page.vacant = false;
+        if (variant.equals("board-deleted")) home.page.attached = false;
+        drop.run();
+        drop.run();
+        check(home.deferred == 0 && home.mLauncher.waiting == null,
+                "a local Board never starts a system widget stage or its prune hold");
+        int expected = variant.equals("board-valid") ? 1 : 0;
+        check(home.mLauncher.opened == expected && home.mLauncher.local == expected,
+                "only an exact local Board target hands off once: " + variant);
+    }
+
     public static void main(String[] args) {
         if (args.length > 0) {
+            if (args[0].startsWith("board-")) {
+                localBoard(args[0]);
+                return;
+            }
             switch (args[0]) {
                 case "during-rebind": ordinaryRebind(true); return;
                 case "after-rebind": ordinaryRebind(false); return;
@@ -240,7 +281,8 @@ public final class PendingDropHandoffProbe {
                        check=True)
         failed = []
         for case in ("during-rebind", "after-rebind", "legacy-newer-wait", "typed-newer-wait",
-                     "legacy-loading", ""):
+                     "legacy-loading", "board-valid", "board-dock", "board-stale",
+                     "board-covered", "board-deleted", ""):
             result = subprocess.run(["java", "-cp", str(tmp), "Workspace", *([case] if case else [])],
                                     text=True, capture_output=True)
             if result.returncode:

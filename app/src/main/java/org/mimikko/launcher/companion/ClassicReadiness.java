@@ -36,6 +36,13 @@ public final class ClassicReadiness {
         /** First Run accepts only a prepared original catalog binding, never a visual or fixture. */
         public boolean isPreparedOriginal() { return wardrobe() != null; }
 
+        /** Original P8 picker requires a prepared local named role, not the fixture. */
+        public boolean hasNamedBoardRole() {
+            ClassicWardrobe.Binding original = wardrobe();
+            return original != null && original.l3Activities() && original.active.name != null;
+        }
+
+
         ClassicWardrobe.Binding wardrobe() {
             return prepared instanceof ClassicWardrobe.Binding ? (ClassicWardrobe.Binding) prepared : null;
         }

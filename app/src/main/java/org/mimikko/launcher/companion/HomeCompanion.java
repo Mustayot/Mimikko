@@ -16,12 +16,15 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.BuildConfig;
 import com.android.launcher3.CellLayout;
+import com.android.launcher3.ClassicBoardWidget;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
 import com.android.launcher3.Workspace;
@@ -42,6 +45,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private ClassicAttachment classic;
     private ClassicAttachment candidate;
     private ClassicAttachment startup;
+    private ClassicAttachment boardOwner;
+    private final Map<ClassicSpeechBoard, Object> activeBoards = new LinkedHashMap<>();
     private View geometryPreview;
     private boolean geometryUnavailable;
     private final ClassicWardrobeStatus wardrobeStatus = new ClassicWardrobeStatus(SystemClock::elapsedRealtime);
@@ -1283,6 +1288,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     private void detachClassic() {
+        clearSpeechBoards();
         if (classic == null) return;
         ClassicAttachment previous = classic;
         classic = null;
@@ -1418,6 +1424,54 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         return com.android.launcher3.DesktopStore.hideBird(launcher);
     }
 
+    private void updateSpeechBoards() {
+        if (boardOwner == null && !ClassicBoardWidget.available(launcher)) return;
+        ClassicAttachment owner = classic;
+        ClassicReadiness.Snapshot proven = resumed && !disposed ? admittedOriginalAttachment() : null;
+        Map<ClassicSpeechBoard, Object> visible = new LinkedHashMap<>();
+        if (proven != null && proven.hasNamedBoardRole() && candidate == null
+                && ClassicBoardWidget.available(launcher)) {
+            for (ClassicSpeechBoard board : ClassicBoardWidget.visible(launcher)) {
+                if (board.attachment() != null) visible.put(board, board.attachment());
+            }
+        }
+        if (visible.isEmpty()) owner = null;
+        if (boardOwner == owner && activeBoards.equals(visible)) {
+            for (ClassicSpeechBoard board : activeBoards.keySet()) board.refreshClock();
+            return;
+        }
+        // Changing a mount invalidates pending text even if other Boards stay visible.
+        if (boardOwner != null) boardOwner.playback.onBoardLine(null);
+        final ClassicAttachment admitted = owner;
+        for (Map.Entry<ClassicSpeechBoard, Object> previous : activeBoards.entrySet()) {
+            if (boardOwner != admitted || visible.get(previous.getKey()) != previous.getValue()) {
+                previous.getKey().bindLineOwner(null, null);
+            }
+        }
+        activeBoards.clear();
+        boardOwner = admitted;
+        if (admitted == null) return;
+        activeBoards.putAll(visible);
+        visible.forEach((board, mount) -> board.bindLineOwner(admitted.snapshot, mount));
+        admitted.playback.onBoardLine((icon, order) -> {
+            if (boardOwner != admitted || !canDispatchClassic(admitted.view())) return;
+            final Map<ClassicSpeechBoard, Object> snapshot = new LinkedHashMap<>(activeBoards);
+            for (ClassicSpeechBoard board : ClassicBoardWidget.visible(launcher)) {
+                Object mount = snapshot.get(board);
+                if (mount != null && mount == board.attachment()) {
+                    board.speech(admitted.snapshot, mount, icon, order);
+                }
+            }
+        });
+    }
+
+    private void clearSpeechBoards() {
+        if (boardOwner != null) boardOwner.playback.onBoardLine(null);
+        boardOwner = null;
+        activeBoards.keySet().forEach(board -> board.bindLineOwner(null, null));
+        activeBoards.clear();
+    }
+
     boolean canDispatchClassic(View view) {
         return active && classic != null && classic.view() == view && candidate == null
                 && classic.slide == null && !classic.playback.session.closed() && canPresentCharacter()
@@ -1459,6 +1513,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         resumed = value;
         if (value && geometryPreview != null && desktopHidesFigure()) stopGeometryPreview();
         if (!value) {
+            clearSpeechBoards();
             wardrobeDialogRevision++;
             wardrobeOrigin = null;
             cancelStartup();
@@ -1659,6 +1714,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     @Override
     public boolean onPreDraw() {
+        updateSpeechBoards();
         updateGeometryPreview();
         updateGeometryInput();
         // Re-evaluate before presentation, including scrolling, overview, drawer and drag.

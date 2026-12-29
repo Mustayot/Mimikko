@@ -97,8 +97,14 @@ occurrence selects Android's `TYPE_ALARM` default on the alarm stream, not a
 role clip. The legacy delivery service is not activated by this port.
 
 The M221 wheel can now stage **Companion voice** when the current qualified
-original role exposes a voiced base row for that exact roster type and
-profile. It stages the existing mode only; Save continues to own all durable
+original role exposes an effective voiced row for that exact roster type and
+profile in a reachable awake time band (or in the base category when it can
+win). The original controller tries the time-coded category before the
+base. Picker discovery does not roll an action or open media. A timed-only
+cue can play in its exact matching band; it plays nothing outside that band,
+and a silent matching timed row still does not fall back to base speech.
+A timed-only cue does not authorize the separately qualified nighttime
+system tone. It stages the existing mode only; Save continues to own all durable
 writes. A role retiring while the picker is open cannot authorize a stale tap.
 No language, level, nickname, or media is inferred. On an explicitly opened
 current M222 notification, an awake/open and focused screen may play one
@@ -130,7 +136,10 @@ a restored Activity cannot add a role selection or audible start, while a
 fresh explicit visit to the same occurrence can. The [owner test](../../tests/ci/test_alarm_tone_sheet.py) covers retired and
 exact scoped choices, and the [source test](../../tests/ci/test_classic_roster_alarm_voice.py)
 covers the exact cue/profile, one row selection, immutable bytes, local
-policy and replacing the binding before playback can start. The
+policy and replacing the binding before playback can start. It reproduces
+the missing Breakfast cue when the exact voice profile has only
+`breakfast_morning`, and verifies the fixed picker and awake selection,
+sleep-only and shadowed bands, mute, and no new nighttime fallback. The
 [player regression](../../tests/ci/test_classic_roster_alarm_playback.py)
 exercises the actual preparation worker and its start/focus fences, including
 a separate bedtime system source, absent configured tone, and mute, generation

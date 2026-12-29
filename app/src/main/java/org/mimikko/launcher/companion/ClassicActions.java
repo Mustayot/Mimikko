@@ -124,8 +124,16 @@ final class ClassicActions {
         return false;
     }
 
-    boolean hasVoicedBase(String name) {
-        Category category = categories.get(name);
+    boolean hasVoicedBase(String name) { return hasVoice(categories.get(name)); }
+
+    // Roster discovery must respect the same effective timed pool without rolling a row.
+    // A timed category that exists but is silent still takes precedence over the base.
+    boolean hasVoicedFor(String name, String timeCode) {
+        Category timed = timeCode.isEmpty() ? null : categories.get(name + "_" + timeCode);
+        return timed != null ? hasVoice(timed) : hasVoicedBase(name);
+    }
+
+    private static boolean hasVoice(Category category) {
         if (category == null) return false;
         for (ClassicSession.Order row : effective(category)) {
             if (row.voice != null && row.duration > 0) return true;

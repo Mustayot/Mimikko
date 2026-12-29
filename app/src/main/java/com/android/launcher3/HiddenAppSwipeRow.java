@@ -38,7 +38,8 @@ final class HiddenAppSwipeRow extends FrameLayout {
 
     @SuppressLint("RtlHardcoded") // The L3 wrapper attaches this action on the physical right.
     HiddenAppSwipeRow(Context context, CharSequence title, CharSequence description, Drawable icon,
-            Consumer<HiddenAppSwipeRow> claim, Runnable activate, Runnable restore) {
+            Consumer<HiddenAppSwipeRow> claim, Runnable activate,
+            Consumer<HiddenAppSwipeRow> restore) {
         super(context);
         this.claim = claim;
         configuration = ViewConfiguration.get(context);
@@ -107,7 +108,7 @@ final class HiddenAppSwipeRow extends FrameLayout {
         action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),
                 new ColorDrawable(0xffff4444), null));
         action.setOnClickListener(v -> {
-            if (open && !captured && isAttachedToWindow()) restore.run();
+            if (open && !captured && isAttachedToWindow()) restore.accept(this);
         });
         addView(action, new LayoutParams(actionWidth, LayoutParams.MATCH_PARENT, Gravity.RIGHT));
         addView(target, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));

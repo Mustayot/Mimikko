@@ -44,14 +44,24 @@ if [ "$install" != 'Success' ]; then
 fi
 
 # No automatic uninstall or reset. Discard the dedicated snapshot after recording evidence.
-result=$("$adb" -s "$serial" shell -T am instrument --user 0 -w -r \
-    "$pkg/org.mimikko.launcher.companion.SmokeRunner") || {
-    printf '%s\n' "$result" >&2
-    exit 1
-}
-printf '%s\n' "$result"
-printf '%s\n' "$result" | grep -qx 'CLASSIC_TEXTURE_EGL_MEDIA=PASS'
-printf '%s\n' "$result" | grep -qx 'INSTRUMENTATION_CODE: -1'
-if printf '%s\n' "$result" | grep -qE 'CLASSIC_TEXTURE_EGL_MEDIA=FAIL|INSTRUMENTATION_FAILED'; then
+receipt=$(mktemp "${TMPDIR:-/tmp}/mimikko-classic-result.XXXXXXXX")
+trap 'rm -f "$receipt"' EXIT
+if ! "$adb" -s "$serial" shell -T am instrument --user 0 -w -r \
+    "$pkg/org.mimikko.launcher.companion.SmokeRunner" > "$receipt"; then
+    echo 'Android instrumentation transport failed.' >&2
     exit 1
 fi
+
+# TextStatusReporter (-w -r) prints the one stream bundle and its terminal
+# result. SmokeRunner starts and ends the stream with a newline, so the
+# reporter leaves an empty line before the terminal code. A partial stream,
+# reordered or repeated marker, or a second receipt is not evidence.
+set -- 'INSTRUMENTATION_RESULT: stream=' \
+    'CLASSIC_TEXTURE_EGL_MEDIA=PASS' 'CLASSIC_PRODUCTION_VOICE=PASS' '' \
+    'INSTRUMENTATION_CODE: -1'
+if ! printf '%s\n' "$@" | cmp -s - "$receipt" &&
+    ! printf '%s\r\n' "$@" | cmp -s - "$receipt"; then
+    echo 'Incomplete or conflicting Android instrumentation result.' >&2
+    exit 1
+fi
+cat "$receipt"

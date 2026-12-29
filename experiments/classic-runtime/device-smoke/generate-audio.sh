@@ -2,7 +2,7 @@
 # Replace nothing; the sole input is a freshly generated sine wave, not a voice asset.
 set -euC
 out=${1:?Usage: sh generate-audio.sh NEW_FILE.ogg [NEW_PIN]}
-ffmpeg -v error -xerror -nostdin -f lavfi -i 'sine=frequency=440:sample_rate=44100:duration=0.40' \
+ffmpeg -v error -xerror -nostdin -f lavfi -i 'sine=frequency=440:sample_rate=44100:duration=1.20' \
     -af volume=0.08 -map_metadata -1 -c:a libvorbis -f ogg pipe:1 > "$out"
 if [ "$#" -gt 1 ]; then
     pin=$2

@@ -5,6 +5,8 @@ import android.content.pm.PackageManager;
 import android.content.res.Resources;
 import android.graphics.drawable.Drawable;
 
+import java.util.Collections;
+import java.util.Set;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
@@ -88,6 +90,11 @@ final class IconPackSession {
         if (before.day == day) return false;
         active = new State(before.pack, day);
         return true;
+    }
+
+    Set<String> calendarComponents() {
+        LocalIconPack pack = active.pack;
+        return pack == null ? Collections.emptySet() : pack.mapping.calendarComponents();
     }
 
     boolean affects(String component) {

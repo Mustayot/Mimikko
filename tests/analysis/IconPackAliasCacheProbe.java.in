@@ -5,7 +5,9 @@ import android.content.pm.PackageManager;
 import android.content.res.Resources;
 import android.graphics.drawable.Drawable;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 final class LocalIconPack {
@@ -45,6 +47,7 @@ final class LocalIconPack {
             return dates != null && day > 0 && day <= dates.length ? dates[day - 1] : 0;
         }
         boolean hasCalendars() { return !calendars.isEmpty(); }
+        Set<String> calendarComponents() { return new HashSet<>(calendars.keySet()); }
     }
 }
 
@@ -74,6 +77,9 @@ public final class IconPackAliasCacheProbe {
                 "same component in another profile retains native art");
         check(cold.stamp("native", phone, true).equals("native|local-iconpack:2:local.pack:3:12"),
                 "revised cache no longer accepts the preceding pack stamp");
+        check(cold.calendarComponents().contains(calendar)
+                && !cold.calendarComponents().contains("com.android.dialer/com.android.dialer.DialtactsActivity"),
+                "calendar subset did not include only actual date mappings");
         check(cold.stamp("native", calendar, true).endsWith(":3")
                 && cold.render(calendar, true, resources, stock).art == 202, "date for calendar alias");
         date[0] = 4;

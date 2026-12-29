@@ -660,6 +660,24 @@ class MyAssistantEntryTest(unittest.TestCase):
         self.assertEqual(toolbar[0].get(a + "contentDescription"), "@string/my_assistant_back")
         self.assertEqual(toolbar[1].get(a + "id"), "@+id/assistant_page_title")
 
+    def test_donor_rules_belong_to_the_existing_profile_activity(self):
+        folder = "com/mimikko/servant/function/myservant"
+        source = (ROOT / "reference/source" / folder / "MyServantActivity.java").read_text(encoding="utf-8")
+        smali = (ROOT / "archived/decoded/smali_classes2" / folder /
+                 "MyServantActivity.smali").read_text(encoding="utf-8")
+        self.assertIn("axT();", method(source, "void aZ(Object obj)"))
+        rules = smali.split(".method private axT()V", 1)[1].split(".end method", 1)[0]
+        self.assertIn("->servant_love_rule_label:I", rules)
+        self.assertIn("->servant_love_rule:I", rules)
+        self.assertIn("->know:I", rules)
+        self.assertIn("->mDialog:Landroid/app/Dialog;", rules)
+        self.assertNotIn("startActivity", rules)
+        paused = re.search(r"^\.method .* on(?:Pause|Stop)\(\)V", smali, re.MULTILINE)
+        self.assertIsNone(paused)
+        resume = smali.split(".method protected onResume()V", 1)[1].split(".end method", 1)[0]
+        self.assertIn("->onResume()V", resume)
+        self.assertNotIn("->dismissDialog()V", resume)
+
     def test_donor_m126_is_a_separate_assistant_settings_activity(self):
         a = "{http://schemas.android.com/apk/res/android}"
         manifest = ElementTree.parse(ROOT / "archived/decoded/AndroidManifest.xml").getroot()
@@ -781,7 +799,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             result = subprocess.run(
                 ["java", "-cp", work, "org.mimikko.launcher.assistant.MyAssistantRouteProbe"],
                 capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("29 Android-signature host assertions passed", result.stdout)
             self.assertIn("Assistant original-owner controls passed", result.stdout)
             self.assertIn("Assistant supported reminder controls passed", result.stdout)
@@ -811,6 +829,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant Home failed outfit return: 5 native route controls passed", result.stdout)
             self.assertIn("Home M124 role picker: five native profile/return owner paths", result.stdout)
             self.assertIn("Assistant M128 background return: 16 assertions passed", result.stdout)
+            self.assertIn("Assistant M128 Exchange rules return:", result.stdout)
             self.assertIn("Assistant M128 nested M126 return:", result.stdout)
             self.assertIn("Assistant M128 exact reset after cover: 13 assertions passed", result.stdout)
             self.assertIn("Assistant M128 Settings viewport controls passed", result.stdout)

@@ -488,11 +488,12 @@ is retired, and reopening reads the new profile and reset eligibility.
 The ordinary no-renderer page can still open this route, without role
 actions becoming available.
 
-Only these two navigation steps are carried: deeper reminder/rules
-dialogs, a reset acknowledgment, and outfit/voice drafts are not
-replayed. Exit, a different task, a cold launch or process restoration
-cannot replay a bookmark. Nothing in it carries a role, capability or
-provider token or admits a renderer. If Settings returns before its
+[M126](companion-audio-settings.md#returning-to-m126-inside-the-dedicated-assistant)
+has its own nested navigation step; [Exchange rules](#return-to-exchange-rules-after-cover)
+belongs only to the same existing surface. A reset acknowledgment and
+outfit or voice drafts are not replayed. Exit, a different task, a cold
+launch or process restoration cannot replay a bookmark. Nothing in these
+bookmarks carries a role, capability or provider token or admits a renderer. If Settings returns before its
 current M128 view has proved a frame, Reset reports that it is
 unavailable. Back through My Assistant to the tabs and an explicit
 reopen after a proved frame restores the qualified control. An M128
@@ -507,6 +508,35 @@ observer transfer on attachment and a fresh or different surface. The
 Activity probe exercises both child steps after an old-owner teardown and
 checks consumed, cross-task, exit and cold bookmarks. Installed Android
 configuration/focus dispatch and paired 2.7.6 remain **NOT_RUN**.
+
+### Return to Exchange rules after cover
+
+**PROVISIONAL #11/#33; M128 → M122 → Exchange rules.** The original
+[MyServantActivity Rules handler](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L690-L709)
+opens a local informational dialog with one acknowledgment in the existing
+profile Activity. The [raw dialog](../../archived/decoded/smali_classes2/com/mimikko/servant/function/myservant/MyServantActivity.smali#L376)
+is stored by that Activity. [Its normal resume](../../archived/decoded/smali_classes2/com/mimikko/servant/function/myservant/MyServantActivity.smali#L2952-L2966)
+refreshes the presenter rather than dismissing the Rules. This establishes
+the surviving local modal on an ordinary cover without destroying or
+relaunching the Activity, not restoration across Android recreation.
+
+Previously an ordinary cover of the dedicated Assistant reduced Rules to
+its underlying M122 profile. The maintained M128 visit now records only
+that Rules was open and the existing profile offset. Both old dialogs
+close on pause. The same attached surface restores one fresh Rules
+dialog after its fresh M122 parent gains focus. Another cover while
+waiting for parent focus keeps the step; Back dismisses only Rules, and
+a child already dismissed by the user is not reopened by a late callback
+or cover. Explicit disposal, a fresh visit, a different surface and
+configuration recreation do not carry the modal. This change also works
+without an admitted role; ordinary Home, exchange eligibility, displayed
+rules, preferences and reward accounting are unchanged.
+
+[Host route checks](../../tests/ci/test_my_assistant_entry.py) observe the
+old PROFILE result and the new RULES result on the same no-asset route,
+then exercise bounded profile scroll, exact focus, repeat cover, stale
+callbacks, newer navigation and no state writes. Installed Android
+window/navigation behavior and paired official 2.7.6 are **NOT_RUN**.
 
 ### Pending installed role change inside the dedicated Assistant
 

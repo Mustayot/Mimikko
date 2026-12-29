@@ -43,7 +43,8 @@ class ClassicForegroundInputTest(unittest.TestCase):
         probe = (ROOT / "tests/analysis/ClassicForegroundInputProbe.java.in").read_text(encoding="utf-8")
         probe = probe.replace("// SURFACE_METHODS", "\n".join(method(surface, start) for start in (
             "public void bind(", "public boolean onTouchEvent(", "private boolean sampleTouch(",
-            "private void cancelGesture(", "private void clearLook(", "private boolean sampleResizedLook(",
+            "private void cancelGesture(", "private void clearLook(", "private void trackStroke(",
+            "private boolean sampleResizedLook(",
             "private boolean dispatch(", "void bindRehearsalInput(", "private boolean rehearsalCanTrack(",
             "private boolean canSampleInput(", "private boolean acceptsInputReaction(", "private void offerDirectTap(", "private boolean confirmTap(",
             "public boolean permitsWorkspacePlacement(", "public boolean beginWorkspacePlacement(",
@@ -64,8 +65,9 @@ class ClassicForegroundInputTest(unittest.TestCase):
             probe += "\n" + source[source.index("final class "):]
         # Keep the donor's routing and motion state executable, not a second candidate formula.
         original_view = ROOT / "reference/source/com/mimikko/live2d/view/Live2dView.java"
-        touch = method(original_view.read_text(encoding="utf-8"), "public boolean onTouchEvent(")
-        probe = probe.replace("// EXACT_DONOR_VIEW_TOUCH", touch)
+        source = original_view.read_text(encoding="utf-8")
+        probe = probe.replace("// EXACT_DONOR_VIEW_TOUCH", method(source, "public boolean onTouchEvent("))
+        probe = probe.replace("// EXACT_DONOR_VIEW_END", method(source, "public void Zw("))
         # Replay the actual donor's state, not a second hand-coded distance check.
         donor = (ROOT / "reference/source/def/TouchManager.java").read_text(encoding="utf-8")
         probe += "\n" + donor[donor.index("public class TouchManager"):].replace(
@@ -84,3 +86,5 @@ class ClassicForegroundInputTest(unittest.TestCase):
             self.assertIn("M128_RESIZE_FRAMEWORK_CANCEL proven=true retired=true face=true invalidations=1",
                           result.stdout)
             self.assertIn("M128 original pair survives extra contacts", result.stdout)
+            for mode in ("solo", "pair", "saved-pair", "covered"):
+                self.assertIn("M128_DIRECT_CANCEL " + mode + " returned=true retired=true face=true", result.stdout)

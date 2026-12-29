@@ -144,4 +144,36 @@ art, visual fidelity and paired official 2.7.6 **NOT_RUN**.
 - Five host groups extracted actual methods from the pinned `IconCache` and `AllAppsList`. They cover warm and reopened cache, a target app updating while Home is closed, wrong component/profile/promise or removed app, pack update/removal, calendar refresh and cache clear with an injected write failure. Restoring the old `updateTitleAndIcon` fails both warm/cold and target-version refresh. Android APIs in these checks were isolated doubles, not a running Android system.
 - The whole overlay applied with `git apply --check --unidiff-zero --whitespace=error` to the canonical pinned AOSP tree; the P5 host and other unowned overlay blocks were retained. The tracked JVM tests run under `:app:testDebugUnitTest` in the Standalone Home quality job. No pack, archive, APK, or device data is published with this change.
 
+## Refresh a Calendar icon without leaving an open folder
+
+[Verified, L3 static] [ThemeImpl.fN](../../archived/decoded/smali_classes3/def/bfm.smali#L998-L1120)
+checks the day of the month and returns the Calendar packages when it changes.
+[LauncherModel.kY](../../archived/decoded/smali/com/android/launcher3/LauncherModel.smali#L758-L834)
+passes that set and the current user to the existing package update task.
+It does not request a full Home reload for this branch.
+
+[Provisional] Keep the maintained Android date/time/zone receiver and
+worker-owned pack snapshot. On a real day change, evict just the exact
+Calendar components from the current user's memory cache, including qualified
+aliases, then run Launcher3's existing icon-only update for those packages.
+Stale derived database entries are already rejected by the calendar stamp.
+An open folder and its workspace stay in place while the matching shortcut
+and drawer icons are refreshed. Default, a static-only pack, the same
+day and a replaced cache owner do not publish an update. Package selection,
+pack removal and explicit cache clearing keep their separate reload paths.
+This does not change the generic drawer catalog refresh or its selection
+policy, add a clock receiver, or write workspace settings or placements.
+
+[Verified, host] Run
+`python3 -B tests/analysis/run-calendar-icon-refresh-probe.py app/.launcher3/src/com/android/launcher3`
+after applying the pinned Launcher3 overlay. The old clock event reached
+the actual loader callback and closed a synthetic open folder. The candidate
+runs the native icon update task without that teardown; the exact personal
+Calendar shortcut and drawer row update, while other profile and unmapped
+cache entries remain unchanged. The probe exercises time-zone day changes,
+duplicate signals, Default, static-only and replaced owners, plus an
+independent locale-change full-reload control. All views, packs, icons and
+profiles in this probe are synthetic. Installed Android rollover, drawer
+transitions and paired official 2.7.6 remain **NOT_RUN**.
+
 For an isolated Android test, compare Default, a synthetic offline pack covering all four discovery intents, invalid mappings, pack uninstall/reinstall, date and time-zone changes, profile badging, shortcut/widget art, preference rebinding and repeated confirmed/canceled clear. Use no personal profile or art. Check the intentional fallbacks against authorized original 2.7.6 separately; Android NOT_RUN, 1:1 acceptance BLOCKED.

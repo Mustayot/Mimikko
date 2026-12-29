@@ -152,3 +152,24 @@ remain covered. The paired host and ownership tests use only synthetic
 text. They do not establish actual Android inflation, resource linking,
 presentation, tap/Back behavior or official installed parity. This remains
 a WIP until the exact Android compile and P8 installed/reload checks run.
+
+## Scoped toolchain receipt
+
+On main bf7d74cb with the Board changes staged separately, the pinned
+Launcher3 tree accepted all nine native file changes without replacing
+earlier desktop changes. Actual Android API 35 and the repository's
+checksum-verified Google Support 28 libraries exposed one compile
+error: the missing-screen or duplicate branch of the boolean mount
+entry point returned without a value. It now returns failure. The
+[host mount control](../../tests/analysis/ClassicBoardMountProbe.java.in)
+checks that only one current row mounts and that foreign, deleted,
+wrong-surface and overlapping rows do not create a view.
+
+The six Board adapter source files compiled against the real Android
+and Support libraries, with signature peers only for neighbouring
+launcher and role APIs. The isolated Groovy Board projection plus AAPT2
+35.0.0 linked both the ordinary omission (zero Board resources) and
+Classic opt-in (21 source resource files). This is not a build of the
+whole application: the pinned Gradle wrapper could not resolve
+services.gradle.org, and no Android install, replay or official paired
+parity was executed.

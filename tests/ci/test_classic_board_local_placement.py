@@ -72,3 +72,22 @@ class ClassicBoardLocalPlacementTest(unittest.TestCase):
             self.assertFalse(place(1000, 0, 10))  # Unreadable occupancy does not authorize a drop.
             self.assertEqual([1, 3, 4, 7, 8, 9],
                              [row[0] for row in db.execute("SELECT _id FROM favorites ORDER BY _id")])
+
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_mount_accepts_only_one_current_committed_local_row(self):
+        widget = (APP / "ClassicBoardWidget.java").read_text(encoding="utf-8")
+        bind = widget[widget.index("    static boolean bind("):
+                      widget.index("    /** Exact mounted objects")]
+        slot = (APP / "ClassicBoardSlot.java").read_text(encoding="utf-8").split("\n", 1)[1]
+        fixture = (ROOT / "tests/analysis/ClassicBoardMountProbe.java.in").read_text(encoding="utf-8")
+        adapter = ("final class ClassicBoardWidget {\n"
+                   "    static boolean available(Launcher home) { return home.art; }\n"
+                   "    static int layout(Launcher home) { return 41; }\n" + bind + "}\n")
+        with tempfile.TemporaryDirectory(prefix="board-mount-") as scratch:
+            java = Path(scratch) / "ClassicBoardMountProbe.java"
+            java.write_text(fixture + "\n" + adapter
+                            + slot.replace("public final class", "final class", 1), encoding="utf-8")
+            run = subprocess.run(["java", str(java)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertEqual(run.stdout.strip(), "Exact Board bind mounted only one current row")

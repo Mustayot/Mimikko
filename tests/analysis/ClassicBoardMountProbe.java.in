@@ -1,0 +1,106 @@
+public final class ClassicBoardMountProbe {
+    public static void main(String[] args) {
+        Launcher home = new Launcher();
+        LauncherAppWidgetInfo item = new LauncherAppWidgetInfo();
+
+        home.art = false;
+        check(!ClassicBoardWidget.bind(home, item), "ordinary build must not mount Board");
+        home.art = true;
+        item.ours = false;
+        check(!ClassicBoardWidget.bind(home, item), "foreign row");
+        item.ours = true;
+        home.model.current = false;
+        check(!ClassicBoardWidget.bind(home, item), "deleted model row");
+        home.model.current = true;
+        home.workspace.page.exists = false;
+        check(!ClassicBoardWidget.bind(home, item), "missing screen returns failure");
+        home.workspace.page.exists = true;
+        home.workspace.page.parent = new Object();
+        check(!ClassicBoardWidget.bind(home, item), "replaced screen");
+        home.workspace.page.parent = home.workspace;
+        home.workspace.existing = new View();
+        check(!ClassicBoardWidget.bind(home, item), "already-mounted row returns failure");
+        home.workspace.existing = null;
+        item.cellX = 1;
+        check(!ClassicBoardWidget.bind(home, item), "wrong exact footprint");
+        item.cellX = 0;
+        home.workspace.page.vacant = false;
+        check(!ClassicBoardWidget.bind(home, item), "overlapping owner");
+        check(home.workspace.mounts == 0, "mount side effects before authorization");
+
+        home.workspace.page.vacant = true;
+        check(ClassicBoardWidget.bind(home, item), "current committed row mounts");
+        check(home.workspace.mounts == 1 && home.workspace.existing.tag == item
+                && home.workspace.existing.parent == home.workspace.page.children,
+                "mount committed exact row once");
+        check(!ClassicBoardWidget.bind(home, item) && home.workspace.mounts == 1,
+                "duplicate bind returns failure and never adds another view");
+        System.out.println("Exact Board bind mounted only one current row");
+    }
+
+    private static void check(boolean value, String reason) {
+        if (!value) throw new AssertionError(reason);
+    }
+}
+
+class Launcher {
+    final Workspace workspace = new Workspace();
+    final Model model = new Model();
+    boolean art = true;
+    Workspace getWorkspace() { return workspace; }
+    Model getModelWriter() { return model; }
+}
+class Workspace {
+    final CellLayout page = new CellLayout(this);
+    View existing;
+    int mounts;
+    CellLayout getScreenWithId(long id) { return id == 17 && page.exists ? page : null; }
+    View getHomescreenIconByItemId(long id) { return id == 9 ? existing : null; }
+    void addInScreen(View child, LauncherAppWidgetInfo row) {
+        if (row.id != 9 || child.tag != row || child.parent != null) throw new AssertionError("wrong view");
+        child.parent = page.children;
+        existing = child;
+        mounts++;
+    }
+    void requestLayout() {}
+}
+class Model {
+    boolean current = true;
+    boolean ownsLocalBoard(LauncherAppWidgetInfo row) { return current && row.id == 9; }
+}
+class LauncherAppWidgetInfo {
+    long id = 9, screenId = 17;
+    int cellX, cellY = 1, spanX = 4, spanY = 1;
+    boolean ours = true;
+}
+class ClassicBoardFavorite {
+    static boolean ownsRow(Launcher launcher, LauncherAppWidgetInfo row) { return row.ours; }
+}
+class InvariantDeviceProfile { int numColumns = 4, numRows = 5; }
+class LauncherAppState {
+    static InvariantDeviceProfile getIDP(Launcher launcher) { return new InvariantDeviceProfile(); }
+}
+class CellLayout {
+    Layout children = new Layout();
+    Object parent;
+    boolean exists = true, vacant = true;
+    CellLayout(Object parent) { this.parent = parent; }
+    Object getParent() { return parent; }
+    boolean isRegionVacant(int x, int y, int width, int height) {
+        return vacant && x == 0 && y == 1 && width == 4 && height == 1;
+    }
+    Layout getShortcutsAndWidgets() { return children; }
+}
+class Layout {}
+class LayoutInflater {
+    static LayoutInflater from(Launcher launcher) { return new LayoutInflater(); }
+    View inflate(int layout, Layout parent, boolean attach) {
+        if (layout != 41 || parent == null || attach) throw new AssertionError("wrong local inflate");
+        return new View();
+    }
+}
+class View {
+    Object parent, tag;
+    void setTag(Object value) { tag = value; }
+    Object getParent() { return parent; }
+}

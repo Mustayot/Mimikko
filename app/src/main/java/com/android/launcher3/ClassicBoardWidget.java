@@ -129,7 +129,7 @@ public final class ClassicBoardWidget implements CustomAppWidget {
         Workspace workspace = launcher.getWorkspace();
         CellLayout page = workspace.getScreenWithId(row.screenId);
         if (page == null || page.getParent() != workspace
-                || workspace.getHomescreenIconByItemId(row.id) != null) return;
+                || workspace.getHomescreenIconByItemId(row.id) != null) return false;
         InvariantDeviceProfile grid = LauncherAppState.getIDP(launcher);
         if (!ClassicBoardSlot.fits(row.cellX, row.cellY, row.spanX, row.spanY, grid.numColumns, grid.numRows)
                 || !page.isRegionVacant(row.cellX, row.cellY, row.spanX, row.spanY)) return false;

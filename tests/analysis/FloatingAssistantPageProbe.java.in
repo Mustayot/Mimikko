@@ -390,6 +390,61 @@ public final class FloatingAssistantPageProbe {
         System.out.println("M128 same-task configuration return controls passed");
     }
 
+    private static void passiveRosterReturn() {
+        for (String mode : new String[]{"frame", "unavailable", "another-tab", "configuration"}) {
+            ServantProxyActivity page = openProfile();
+            MyAssistantWorkspaceEntry.active = MyAssistantWorkspaceEntry.ReturnPage.ROSTER;
+            int before = MyAssistantWorkspaceEntry.reopened;
+            if (mode.equals("configuration")) {
+                Object token = end(page, true);
+                ServantProxyActivity replacement = fresh(7, token, null);
+                replacement.onResume();
+                replacement.onWindowFocusChanged(true);
+                check(MyAssistantWorkspaceEntry.reopened == before + 1
+                        && MyAssistantWorkspaceEntry.restored == MyAssistantWorkspaceEntry.ReturnPage.PROFILE,
+                        "recreated Activity borrowed the passive roster");
+                replacement.onDestroy();
+                continue;
+            }
+            page.onWindowFocusChanged(false);
+            page.onPause();
+            page.onStop();
+            ClassicForeground.frameProved = false;
+            ClassicForeground.frameUnavailable = false;
+            page.onStart();
+            page.onResume();
+            page.onWindowFocusChanged(true);
+            check(MyAssistantWorkspaceEntry.reopened == before && ClassicForeground.rosterReady != null,
+                    "M122 covered the role before its awaited M124 frame");
+            Runnable delayed = ClassicForeground.rosterReady;
+            if (mode.equals("another-tab")) {
+                page.findViewById(R.id.floating_assistant_bangumi).dispatch();
+                page.onWindowFocusChanged(false);
+                page.onPause();
+                page.onStop();
+                page.onStart();
+                page.onResume();
+                page.onWindowFocusChanged(true);
+                ClassicForeground.frameProved = true;
+                delayed.run();
+                check(MyAssistantWorkspaceEntry.reopened == before,
+                        "roster supplanted an explicitly chosen Assistant tab");
+            } else {
+                ClassicForeground.frameProved = mode.equals("frame");
+                ClassicForeground.frameUnavailable = mode.equals("unavailable");
+                delayed.run(); delayed.run();
+                check(MyAssistantWorkspaceEntry.reopened == before + 1
+                        && MyAssistantWorkspaceEntry.restored == MyAssistantWorkspaceEntry.ReturnPage.ROSTER
+                        && (MyAssistantWorkspaceEntry.reset != null) == mode.equals("frame"),
+                        "current frame or definite unavailability did not hand off the roster bookmark once");
+            }
+            page.onDestroy();
+            ClassicForeground.frameProved = true;
+            ClassicForeground.frameUnavailable = false;
+        }
+        System.out.println("M128 same-Activity passive roster return passed");
+    }
+
     public static void main(String[] args) {
         roleStageViewport();
         wallpaperOnSupportedWindow(34);
@@ -480,6 +535,7 @@ public final class FloatingAssistantPageProbe {
         check(legacy.enter == R.anim.servant_page_close_enter && legacy.leave == R.anim.servant_page_close_exit,
                 "API27 closing transition");
         assistantReturn();
+        passiveRosterReturn();
         configurationReturn(MyAssistantWorkspaceEntry.ReturnPage.SETTINGS);
         configurationReturn(MyAssistantWorkspaceEntry.ReturnPage.REMINDERS);
         keepTheExplicitConfigurationGrant();

@@ -1033,6 +1033,89 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 Current assistant entry passed");
     }
 
+    private static void foregroundPassiveRosterCover() {
+        Context context = new Context();
+        View source = new View();
+        ClassicReadiness.configured = true;
+        ClassicWardrobeEntry.Owner[] opened = {null};
+        AlertDialog[] chooser = {null};
+        int[] opens = {0};
+        boolean[] admitted = {true};
+        ClassicWardrobeEntry projection = new ClassicWardrobeEntry() {
+            @Override public String currentLabel(Row row) { return "Committed " + row; }
+            @Override public boolean offersAppearanceActions(Row row) { return admitted[0] && row == Row.ASSISTANT; }
+            @Override public boolean openAppearance(Row row, Owner owner) {
+                check(row == Row.ASSISTANT && owner.current(), "wrong cover-return chooser authority");
+                opened[0] = owner;
+                chooser[0] = new AlertDialog.Builder(context).setView(new View()).create();
+                chooser[0].show();
+                opens[0]++;
+                return true;
+            }
+            @Override public int rosterScrollForReturn(Owner owner) {
+                return opened[0] == owner && chooser[0] != null && chooser[0].isShowing() ? 220 : -1;
+            }
+            @Override public void closeAppearance(Owner owner) {
+                if (opened[0] == owner) {
+                    opened[0] = null;
+                    chooser[0].dismiss();
+                }
+            }
+        };
+        MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
+        check(entry.openForeground(source, projection, null), "could not open M122");
+        AlertDialog parent = AlertDialog.latest;
+        parent.content.<View>findViewById(R.id.my_assistant_role).performClick();
+        AlertDialog original = chooser[0];
+        ClassicWardrobeEntry.Owner oldOwner = opened[0];
+        check(original != null && original.isShowing() && opens[0] == 1, "could not enter M124");
+        MyAssistantWorkspaceEntry.ReturnPage page = entry.pauseForReturn();
+        check(page != null && "ROSTER".equals(page.name()),
+                "M124 passive roster was replaced by " + page + " on ordinary Assistant cover");
+        check(!parent.isShowing() && !original.isShowing() && !oldOwner.current(),
+                "cover retained the old dialog or its apply owner");
+
+        AlertDialog.delayNextFocus = true;
+        check(entry.reopenForeground(source, projection, null, page), "could not reopen covered M124");
+        AlertDialog freshParent = AlertDialog.latest;
+        check(opens[0] == 1, "M124 reopened before fresh profile focus");
+        check(entry.pauseForReturn() == page, "second cover before profile focus lost the roster bookmark");
+        freshParent.content.getViewTreeObserver().focus(true);
+        check(opens[0] == 1, "retired profile focus reopened the roster");
+        AlertDialog.delayNextFocus = true;
+        check(entry.reopenForeground(source, projection, null, page), "second cover could not return");
+        freshParent = AlertDialog.latest;
+        freshParent.content.getViewTreeObserver().focus(true);
+        AlertDialog fresh = chooser[0];
+        check(opens[0] == 2 && fresh != original && fresh.isShowing() && freshParent.isShowing()
+                && opened[0].roleChooserScroll() == 220 && !oldOwner.leaveForApply()
+                && context.prefs.writes == 0, "M124 cover did not reopen only its fresh native viewport");
+        fresh.dismiss();
+        check(entry.pauseForReturn() == MyAssistantWorkspaceEntry.ReturnPage.PROFILE,
+                "Back from restored roster did not return to profile");
+        check(entry.reopenForeground(source, projection, null, MyAssistantWorkspaceEntry.ReturnPage.PROFILE),
+                "could not reenter profile");
+        AlertDialog.latest.content.<View>findViewById(R.id.my_assistant_role).performClick();
+        check(entry.pauseForReturn() == page && opens[0] == 3,
+                "new explicit roster visit could not bookmark while proof existed");
+        admitted[0] = false;
+        check(entry.reopenForeground(source, projection, null, page) && opens[0] == 3
+                && AlertDialog.latest.content.<View>findViewById(R.id.my_assistant_role) != null,
+                "unavailable role reopened M124 instead of falling back to M122");
+        check(entry.pauseForReturn() == MyAssistantWorkspaceEntry.ReturnPage.PROFILE,
+                "the fallback profile retained a dead roster bookmark");
+        admitted[0] = true;
+        check(entry.reopenForeground(source, projection, null, MyAssistantWorkspaceEntry.ReturnPage.PROFILE),
+                "could not prepare foreign-surface control");
+        AlertDialog.latest.content.<View>findViewById(R.id.my_assistant_role).performClick();
+        check(entry.pauseForReturn() == page && opens[0] == 4, "foreign-surface control lacked a valid bookmark");
+        check(entry.reopenForeground(new View(), projection, null, page) && opens[0] == 4,
+                "new surface borrowed a passive roster bookmark");
+        entry.dispose();
+        ClassicReadiness.configured = false;
+        System.out.println("M128 passive M124 roster cover return passed");
+    }
+
     private static void foregroundSettingsEntryOwnsClick() {
         Context context = new Context();
         View source = new View();
@@ -2303,6 +2386,7 @@ public final class MyAssistantRouteProbe {
         childInflationThemes();
         foregroundReadOnlyProfile();
         foregroundCurrentAssistantEntry();
+        foregroundPassiveRosterCover();
         foregroundSettingsEntryOwnsClick();
         foregroundVoiceEntry();
         foregroundOutfitEntry();

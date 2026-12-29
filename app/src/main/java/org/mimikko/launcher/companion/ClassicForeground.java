@@ -164,6 +164,8 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private ClassicWardrobeEntry.Owner chooserOwner;
     private Selection selection;
     private ProfileRecovery profileRecovery;
+    private Runnable rosterFrameReturn;
+    private long rosterReturnEpoch;
     private boolean started, resumed, focused, closed, failed;
     private final SharedPreferences.OnSharedPreferenceChangeListener policy = (prefs, key) -> {
         update();
@@ -228,6 +230,13 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                 if (row == Row.COLOR) return openColors(owner);
                 if (row == Row.OUTFIT) return openOutfits(owner);
                 return row == Row.ASSISTANT ? openRoles(owner) : openVoices(row, owner);
+            }
+
+            @Override public int rosterScrollForReturn(Owner owner) {
+                if (chooserOwner != owner || selection != null || admittedBinding() == null
+                        || !(choiceDialog instanceof ClassicRoleChooser.Preparation)) return -1;
+                ClassicRoleChooser.Preparation roster = (ClassicRoleChooser.Preparation) choiceDialog;
+                return roster.isShowing() && !roster.preparing() ? roster.scrollForReturn() : -1;
             }
 
             @Override public void closeAppearance(Owner owner) {
@@ -483,11 +492,37 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     public void start() { started = true; update(); }
     public void resume() { resumed = true; update(); }
     public void focus(boolean windowFocused) { focused = windowFocused; update(); }
-    public void pause() { resumed = false; update(); }
-    public void stop() { started = false; update(); }
+    public void pause() { resumed = false; cancelRosterWait(); update(); }
+    public void stop() { started = false; cancelRosterWait(); update(); }
+
+    /** A resumed M124 may wait for a frame without putting a dialog over its producer. */
+    public boolean awaitRosterWindow(Runnable resumeRoster) {
+        Slot exact = slot;
+        if (exact == null || !owns(exact) || source.independent || selection != null
+                || (exact.frame != null && exact.frame.getAsBoolean())) return false;
+        rosterReturnEpoch++;
+        rosterFrameReturn = resumeRoster;
+        return true;
+    }
+
+    private void cancelRosterWait() {
+        rosterReturnEpoch++;
+        rosterFrameReturn = null;
+    }
+
+    private void releaseRosterWait() {
+        Runnable next = rosterFrameReturn;
+        rosterFrameReturn = null;
+        if (next == null) return;
+        long epoch = rosterReturnEpoch;
+        // Give this visit another chance to find a qualified chooser, or go back to M122.
+        Runnable resume = () -> { if (rosterReturnEpoch == epoch) next.run(); };
+        if (!mount.post(resume)) resume.run();
+    }
 
     public void destroy() {
         closed = true;
+        cancelRosterWait();
         update();
         if (source != null && source.visit == this) {
             source.visit = null;
@@ -780,6 +815,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                 }
             });
         }
+        releaseRosterWait();
     }
 
     private void returnAfterQuietOutfit(Selection change, Slot candidate, BooleanSupplier proof,
@@ -863,13 +899,17 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         slot = null;
         unavailable.setVisibility(View.VISIBLE);
         clearDeadline(previous);
-        if (previous.playback == null) return;
+        if (previous.playback == null) {
+            releaseRosterWait();
+            return;
+        }
         View view = previous.playback.view;
         view.setVisibility(View.INVISIBLE);
         try {
             releasePlayback(previous);
         } finally {
             if (view.getParent() == mount) mount.removeView(view);
+            releaseRosterWait();
         }
     }
 

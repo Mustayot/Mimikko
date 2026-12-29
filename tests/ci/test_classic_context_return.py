@@ -124,9 +124,13 @@ final class ClassicSurfaceContextProbe {
     final ClassicHomePlayback playback=new ClassicHomePlayback();
     static class ViewPosition { void start(){} void stop(){} }
     ClassicGaze.Drawn gazeHistory;
-    interface Model { final class HairHistory {} }
+    interface Model {
+        final class HairHistory {}
+        final class MotionHistory {}
+    }
     static final class ResizedLook {}
     Model.HairHistory hairHistory;
+    Model.MotionHistory settledMotionHistory;
     boolean foregroundPage = true;
     long viewportVersion;
     Runnable duringSwap;
@@ -148,6 +152,7 @@ final class ClassicSurfaceContextProbe {
         ResizedLook resizedLook;
         final ClassicGaze.Drawn gaze = gazeHistory;
         final Model.HairHistory hair = hairHistory;
+        final Model.MotionHistory settledMotion = settledMotionHistory;
         final ClassicGlWindow egl=new ClassicGlWindow();
         final List<String> motion=new ArrayList<>();
         Scene(SurfaceTexture surface,int width,int height, ClassicShake.Roll resizedRoll,
@@ -217,6 +222,8 @@ final class ClassicSurfaceContextProbe {
                 "same-presentation EGL recovery abandoned the displayed-look holder");
         check(scenes.get(0).hair != null && scenes.get(1).hair == scenes.get(0).hair,
                 "same-presentation EGL recovery abandoned the hair history");
+        check(scenes.get(1).settledMotion != null && scenes.get(1).settledMotion == scenes.get(0).settledMotion,
+                "same-presentation EGL recovery abandoned the settled motion holder");
         check(motionResumes==1,"same-presentation EGL recovery rearmed the motion deadline");
         check(scenes.get(1).motion.equals(Arrays.asList("lip:speech:1000","body:tap:1000")),
                 "same owned action lost original body or lip start");
@@ -270,14 +277,19 @@ final class ClassicSurfaceContextProbe {
         start(ignored -> {});
         ClassicGaze.Drawn before = gazeHistory;
         Model.HairHistory hair = hairHistory;
+        Model.MotionHistory settled = settledMotionHistory;
         pause();
         check(before != null && gazeHistory == null && target == null,
                 "actual pause kept a stale displayed-look holder or presentation");
         check(hair != null && hairHistory == null, "actual pause kept a stale hair history");
+        check(settled != null && settledMotionHistory == null, "actual pause kept stale settled motion");
         deliver(gl);
         start(ignored -> {});
         check(gazeHistory != null && gazeHistory != before && trackingScene.gaze == gazeHistory,
                 "newly resumed view borrowed a paused role's displayed look");
+        check(settledMotionHistory != null && settledMotionHistory != settled
+                && trackingScene.settledMotion == settledMotionHistory,
+                "a new presentation inherited the retired motion holder");
         check(hairHistory != null && hairHistory != hair && trackingScene.hair == hairHistory,
                 "newly resumed view borrowed a paused role's hair history");
     }

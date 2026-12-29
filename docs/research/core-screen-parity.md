@@ -590,7 +590,19 @@ Android and paired official 2.7.6 remain **NOT_RUN**.
 
 [verified, source] [MimikkoWorkspace Smali](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/workspace/MimikkoWorkspace.smali) lines 1900–2038 and 2074–2206 are separate paths. Idle interception uses the strict absolute touch-slop boundary and excludes negative IDs and the companion ID 1000. Direct touch uses the Euclidean span captured at the second pointer down, strict ratio **below 0.7** for normal-to-overview off service, and **above 2.5** for overview-to-normal.
 
-[PROVISIONAL] The candidate disables the older Launcher3 interactive scale/velocity animation in the regular variant and uses the existing animated Overview and Home entry points from Workspace on the crossing move. A settled companion's child keeps its own gesture; Workspace itself can use the direct-touch branch. The candidate also rejects transient and service pages, stale or replaced pointers and competing gestures. Like the pinned stock path, it disables pinch whenever Android reports accessibility enabled, not only during touch exploration. Long-press Overview and Back remain available; compare actual accessibility behavior on matched profiles. No layout or preferences are written by the recognizer.
+[PROVISIONAL] The candidate disables the older Launcher3 interactive scale/velocity animation in the regular variant and uses the existing animated Overview and Home entry points from Workspace on the crossing move. A settled companion's child keeps its own gesture; Workspace itself can use the direct-touch branch. The candidate also rejects transient and service pages, stale or replaced pointers and competing gestures. The original Mimikko interception and ratio handlers run before stock
+Workspace handling and do not test whether any accessibility service is
+enabled. The maintained Workspace now yields to Android touch exploration
+and an active accessible drag, instead of disabling pinch for all enabled
+accessibility services. The same Home → Overview → Home gesture remains
+available when an enabled service does not take touch exploration.
+Long-press Overview and Back remain available. The
+[host probe](../../tests/analysis/run-overview-touch-exploration-probe.py)
+(run with the patched Workspace.java path) uses the real patched Workspace dispatch and recognizer to distinguish the
+two service states. It also checks a mid-stream exploration change, strict
+ratio endpoints, stale pages, companion child ownership and competing native
+owners. Compare Android delivery with each type of service before claiming
+matched accessibility behavior. No layout or preferences are written by the recognizer.
 
 [unverified] Android and paired official 2.7.6 NOT_RUN. Compare the strict boundaries, sub-slop direct touches, companion/blank cells, open floating surfaces, drag, Notes edge/peek, rotation, RTL, interrupted gestures and the transition frames on matched isolated profiles. Exact L1 defaults UNKNOWN. Classic replay M46 covers icon entry, Back, second launch and cold reopen; it does not send a two-finger Home gesture.
 

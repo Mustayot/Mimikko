@@ -134,9 +134,11 @@ class MotionEnqueueTest(unittest.TestCase):
         donor_roll = roll_fields + "\n" + "\n".join(original_method(signature) for signature in (
             "    private float aS(", "    public void k(", "    public void update()", "    public float Yx()"))
         donor_roll = donor_roll.replace("bvl.aMp()", "now")
-        pose_start = java.find("    @Override public ClassicPose.Drawn samplePose")
+        motion_start = java.index("    private static final class SettledFrame")
+        pose_start = java.index("    @Override public ClassicPose.Drawn samplePose")
         physics_transfer = java[java.index("    @Override public ClassicSurface.Model.HairState sampleHair"):
-                                end_look if pose_start < 0 else pose_start].replace("ClassicSurface.Model", "Model")
+                                motion_start].replace("ClassicSurface.Model", "Model")
+        settled_transfer = java[motion_start:pose_start].replace("ClassicSurface.Model", "Model")
         pose_transfer = java[pose_start:end_look]
         surface = (ROOT / "app/src/main/java/org/mimikko/launcher/companion/ClassicSurface.java").read_text()
         resize = surface[surface.index("    @Override public void onSurfaceTextureSizeChanged("):
@@ -176,6 +178,8 @@ class MotionEnqueueTest(unittest.TestCase):
                 "ALive2DModel.java": MODEL,
                 "b.java": """package jp.live2d;
 public class b {
+    int k = 2;
+    float[] q = new float[k];
     public float qY(int id) { return 1f; }
     public float qZ(int id) { return -1f; }
     public float qQ(int id) { return ALive2DModel.last(); }
@@ -191,6 +195,7 @@ public final class bvi { public static void n(String format, Object... args) {} 
                                .replace("EXACT_PHYSICS_DRAW", physics_draw)
                                .replace("EXACT_PHYSICS_FRAME", physics_frame)
                                .replace("EXACT_PHYSICS_TRANSFER", physics_transfer)
+                               .replace("EXACT_SETTLED_TRANSFER", settled_transfer)
                                .replace("EXACT_POSE_TRANSFER", pose_transfer)
                                .replace("EXACT_SURFACE_OMISSION", surface_omission)
                                .replace("EXACT_SURFACE_ORDER", surface_order)
@@ -209,6 +214,7 @@ class ClassicGles {
                 paths.append(path)
             paths.extend([
                 HERE / "android/jp/live2d/motion/ClassicMotionStart.java",
+                HERE / "android/jp/live2d/ClassicSavedParameters.java",
                 HERE / "android/jp/live2d/physics/ClassicHairState.java",
                 HERE / "android-visual/BodyBlendHost.java",
                 *[ROOT / "app/src/main/java/org/mimikko/launcher/companion" / (name + ".java")
@@ -232,10 +238,11 @@ public final class ALive2DModel {
     private static ALive2DModel target;
     private String last;
     private final Map<String, Float> live = new HashMap<>(), saved = new HashMap<>();
+    private final b context = new b();
     public int writes;
 
     public int mH(String key) { target = this; last = key; return 0; }
-    public static b aLj() { return new b(); }
+    public b aLj() { return context; }
     static float last() { return target.get(target.last); }
     public float get(String key) { return live.getOrDefault(key, 0f); }
     public float mG(String key) { return get(key); }
@@ -243,8 +250,18 @@ public final class ALive2DModel {
         live.put(key, get(key) * (1f - weight) + value * weight);
     }
     public void d(String key, float value) { writes++; live.put(key, value); }
-    public void aLe() { live.clear(); live.putAll(saved); }
-    public void aLf() { saved.clear(); saved.putAll(live); }
+    public void aLe() {
+        live.clear();
+        live.putAll(saved);
+        live.put("body", context.q[0]);
+        live.put("mouth", context.q[1]);
+    }
+    public void aLf() {
+        saved.clear();
+        saved.putAll(live);
+        context.q[0] = get("body");
+        context.q[1] = get("mouth");
+    }
 }
 """
 
@@ -266,6 +283,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import jp.live2d.ALive2DModel;
+import jp.live2d.ClassicSavedParameters;
 import jp.live2d.physics.ClassicHairState;
 import jp.live2d.physics.PhysicsHair;
 
@@ -736,6 +754,8 @@ public final class Probe {
             static long elapsedRealtime() { return time; }
         }
         static final class ClassicPack {}
+        static final class ClassicVisualPack {}
+        final ClassicVisualPack visual = new ClassicVisualPack();
         static final class LookPoint {
             final float x, y;
             LookPoint(float x, float y) { this.x = x; this.y = y; }
@@ -751,6 +771,7 @@ public final class Probe {
         boolean drawOrders;
         ClassicGaze.Drawn gazeHistory = new ClassicGaze.Drawn();
         Model.HairHistory hairHistory = new Model.HairHistory();
+        Model.MotionHistory settledMotionHistory = new Model.MotionHistory();
         ClassicPositionInput position;
         final ClassicPack pack = new ClassicPack();
         final ClassicMotionState motion = new ClassicMotionState();
@@ -851,6 +872,8 @@ public final class Probe {
             return new Model() {
                 final List<PhysicsHair> hair = new java.util.ArrayList<>();
                 final ALive2DModel model = renderer.model;
+                final int authoredParameters = ClassicSavedParameters.authoredCount(model);
+                final d body = renderer.body, lip = renderer.lip;
                 final ClassicPose pose = simulatePose ? new ClassicPose(POSE, new ClassicPose.Model() {
                     @Override public int parameterIndex(String id) {
                         return Arrays.asList(parts).indexOf(id.substring("VISIBLE:".length()));
@@ -907,6 +930,7 @@ public final class Probe {
                 final ClassicGaze gaze = renderer.gaze;
                 EXACT_LOOK
                 EXACT_PHYSICS_TRANSFER
+                EXACT_SETTLED_TRANSFER
                 EXACT_POSE_TRANSFER
                 @Override public void tilt(float degrees) { modelRoll = degrees; }
                 @Override public ClassicFrame draw(int w, int h) { return drawAt(w, h, SystemClock.time); }
@@ -1357,7 +1381,7 @@ public final class Probe {
         check(resized.speech == 1, "resize replayed the already expired catalogue speech");
 
         // A fresh model must not replay either ended MTN just to reconstruct
-        // its last sample. Persistent model parameters are a separate concern.
+        // its last sample. Restore only the previous saved parameter values.
         resized.draw(1940);
         resized.onSurfaceTextureSizeChanged(resized.surface, 140, 200);
         resized.flush();
@@ -2407,6 +2431,83 @@ public final class Probe {
         }
     }
 
+    private static TextureRun finishedAuthoredParameters() {
+        TextureRun run = wholeOrderTexture();
+        ClassicSession session = orders(run, true);
+        run.orderClock.time = 1130;
+        check(session.submit(0, new ClassicSession.Order(3, 100, "speech", "line-short", "tap", 1, 1), false),
+                "original body and lip were not admitted");
+        run.draw(1180);
+        run.orderClock.through(1320);
+        run.draw(1429);
+        run.draw(1830);
+        run.draw(1940);
+        check(!run.simulatePose && run.engine.body.aLY().isEmpty() && run.engine.lip.aLY().isEmpty(),
+                "the fixture needs both finished queues without a pose sidecar");
+        near(run.engine.model.get("body"), .8f, "settled old body");
+        near(run.engine.model.get("mouth"), .6f, "settled old mouth");
+        return run;
+    }
+
+    private static void finishedAuthoredParametersSurviveNativeResize() {
+        for (boolean page : new boolean[]{false, true}) {
+            TextureRun run = finishedAuthoredParameters();
+            run.playback.foreground = page;
+            run.onSurfaceTextureSizeChanged(run.surface, 140, 200);
+            run.flush();
+            System.out.println("FINISHED_NATIVE_MTN resized=" + run.engine.model.get("body")
+                    + "/" + run.engine.model.get("mouth") + " writes=" + run.engine.model.writes);
+            near(run.engine.model.get("body"), .8f, "resize discarded the saved finished body parameter");
+            near(run.engine.model.get("mouth"), .6f, "resize discarded the saved finished mouth parameter");
+            check(run.engine.model.writes == 0 && run.speech == 0, "restoring values replayed an ended queue");
+            run.body("idle", 2040);
+            run.lip("line", 2040);
+            run.draw(2140);
+            near(run.engine.model.get("body"), .2f, "saved body overrode the next animation");
+            near(run.engine.model.get("mouth"), .25f, "saved mouth overrode the next animation");
+        }
+    }
+
+    private static void unshownSettledParametersCannotReplaceVisiblePaint() {
+        for (String mode : List.of("failed", "masked", "new-owner")) {
+            TextureRun run = finishedAuthoredParameters();
+            run.beforePose = () -> {
+                // Model double: simulate a different saved buffer on this exact attempted draw.
+                run.engine.model.aLe();
+                run.engine.model.d("body", .93f);
+                run.engine.model.d("mouth", .43f);
+                run.engine.model.aLf();
+            };
+            if ("failed".equals(mode)) {
+                run.allowContextRecovery = true;
+                run.delayUi = true;
+                run.loseSwap = true;
+            } else {
+                run.holdPresentation = true;
+            }
+            run.draw(1950);
+            near(run.engine.model.get("body"), .93f, mode + " did not generate a competing body pose");
+            near(run.engine.model.get("mouth"), .43f, mode + " did not generate a competing mouth pose");
+            if ("failed".equals(mode)) {
+                run.drainUi();
+                check(run.contextRetried && run.errors == 0, "the exact failed frame did not start bounded recovery");
+            } else {
+                run.holdPresentation = false;
+                if ("new-owner".equals(mode)) {
+                    run.stop();
+                    run.target = new ClassicPerformer.Presentation((owner, available) -> {});
+                    run.settledMotionHistory = new TextureRun.Model.MotionHistory();
+                    run.open(1950, false);
+                } else run.onSurfaceTextureSizeChanged(run.surface, 150, 210);
+            }
+            run.flush();
+            boolean fresh = "new-owner".equals(mode);
+            near(run.engine.model.get("body"), fresh ? 0f : .8f, mode + " wrong saved body provenance");
+            near(run.engine.model.get("mouth"), fresh ? 0f : .6f, mode + " wrong saved mouth provenance");
+            check(run.engine.model.writes == 0 && run.speech == 0, mode + " replayed settled output");
+        }
+    }
+
     private static void contextRecoveryKeepsOnlySuccessfulPoseAndRoll() {
         for (boolean foreground : new boolean[]{false, true}) {
             TextureRun live = displayedPose(), recovered = displayedPose();
@@ -2601,6 +2702,8 @@ public final class Probe {
         heldForegroundLookSurvivesNativeResize();
         hairSurvivesNativeSceneReplacement();
         declaredPoseSurvivesNativeResize();
+        finishedAuthoredParametersSurviveNativeResize();
+        unshownSettledParametersCannotReplaceVisiblePaint();
         contextRecoveryKeepsOnlySuccessfulPoseAndRoll();
         coalescedNativeResizePreservesOnlyOwnedDeclaredPose();
         rollSurvivesNativeResize();

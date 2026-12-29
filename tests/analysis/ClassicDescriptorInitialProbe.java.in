@@ -200,6 +200,10 @@ public final class ClassicDescriptorInitialProbe {
 
     private btw model;
     private ClassicPose pose;
+    private int authoredParameters;
+    private static final class ClassicSavedParameters {
+        static int authoredCount(btw model) { return 2; }
+    }
     private GL10 gl;
     private ClassicVisualPack visual;
     private long physicsStarted;

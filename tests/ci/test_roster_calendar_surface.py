@@ -137,7 +137,7 @@ class RosterCalendarSurfaceTest(unittest.TestCase):
         services = (source / "org/mimikko/launcher/assistant/ServicePage.java").read_text(encoding="utf-8")
         home = (source / "com/android/launcher3/HomeShortcutPool.java").read_text(encoding="utf-8")
         owner = (PLANNER / "PlannerActivity.java").read_text(encoding="utf-8")
-        self.assertIn("PlannerActivity.openRoster(launcher)", services)
+        self.assertIn("PlannerActivity.openRoster(launcher, quickOpenOptions(false))", services)
         self.assertIn("PlannerActivity.openRoster(home)", home)
         self.assertIn("public static void openRoster(Context context)", owner)
         self.assertIn("setContentView(R.layout.roster_home);", owner)

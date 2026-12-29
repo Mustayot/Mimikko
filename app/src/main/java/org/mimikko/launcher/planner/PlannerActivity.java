@@ -73,7 +73,13 @@ public final class PlannerActivity extends Activity {
     }
 
     public static void openRoster(Context context) {
-        context.startActivity(new Intent(context, PlannerActivity.class).putExtra(DUTY_ROSTER, true));
+        openRoster(context, null);
+    }
+
+    public static void openRoster(Context context, Bundle launchOptions) {
+        Intent request = new Intent(context, PlannerActivity.class).putExtra(DUTY_ROSTER, true);
+        if (launchOptions == null) context.startActivity(request);
+        else context.startActivity(request, launchOptions);
     }
 
     static boolean fromDelivery(Intent intent) {

@@ -21,6 +21,9 @@ final class P9OwnershipProbe {
 $RESOURCES
 
     static class Context {
+        void startActivity(Intent intent) { throw new AssertionError("No Activity owner"); }
+        void startActivity(Intent intent, Bundle options) { startActivity(intent); }
+
         static final String ACCESSIBILITY_SERVICE = "accessibility";
         String getString(int label) { return String.valueOf(label); }
         String getString(int label, String text) { return label + ":" + text; }
@@ -62,7 +65,27 @@ $RESOURCES
     }
     static final class Drawable {}
     static final class AttributeSet {}
-    static final class Bundle {}
+    static final class Bundle {
+        int enter, exit;
+    }
+    static final class Build {
+        static final class VERSION { static int SDK_INT = 35; }
+        static final class VERSION_CODES { static final int R = 30; }
+    }
+    static final class ActivityOptions {
+        static int requested;
+        final Bundle animations = new Bundle();
+        static ActivityOptions makeCustomAnimation(Context owner, int enter, int exit) {
+            check(owner instanceof Launcher, "transition requested without the launch owner");
+            requested++;
+            ActivityOptions options = new ActivityOptions();
+            options.animations.enter = enter;
+            options.animations.exit = exit;
+            return options;
+        }
+        Bundle toBundle() { return animations; }
+    }
+
 
     static final class MutableClock extends Clock {
         Instant time = Instant.parse("2025-01-01T15:59:59Z");
@@ -330,7 +353,19 @@ $P9_SETTLED
         int mine, settings, sign, roster, guest, wallpaper, themes, bangumi;
         int refusal, postcards, news;
         Intent reader;
+        Bundle launchOptions;
+        @Override void startActivity(Intent intent, Bundle options) {
+            startActivity(intent);
+            launchOptions = options;
+        }
         @Override void startActivity(Intent intent) {
+            if (intent.target == PlannerActivity.class) {
+                check(intent.owner == this && intent.flags == 0 && intent.action == null
+                        && intent.extras.equals(Collections.singletonMap("duty_roster", "true")),
+                        "Services roster must open in the existing task using only its roster selector");
+                roster++;
+                return;
+            }
             if (intent.target == DailyPostcardActivity.class) {
                 check(intent.owner == this && intent.flags == Intent.FLAG_ACTIVITY_SINGLE_TOP
                         && intent.extras.size() == 1 && intent.action == null,
@@ -384,7 +419,7 @@ $P9_SETTLED
     }
     static class ActivityNotFoundException extends RuntimeException {}
     static class Intent {
-        final Activity owner;
+        final Context owner;
         final Class<?> target;
         static final int FLAG_ACTIVITY_NEW_TASK = 0x10000000, FLAG_ACTIVITY_CLEAR_TASK = 0x00008000,
                 FLAG_ACTIVITY_SINGLE_TOP = 0x20000000;
@@ -395,7 +430,7 @@ $P9_SETTLED
         int flags;
         Intent addFlags(int value) { flags |= value; return this; }
         boolean theme;
-        Intent(Activity owner, Class<?> target) { this.owner = owner; this.target = target; }
+        Intent(Context owner, Class<?> target) { this.owner = owner; this.target = target; }
         Intent(String action) { this(null, null); this.action = action; }
         Intent setType(String next) { type = next; return this; }
         Intent putExtra(String key, String value) { extras.put(key, value); return this; }
@@ -406,6 +441,10 @@ $P9_SETTLED
             return chooser;
         }
         Intent putExtra(String key, boolean value) {
+            if (key.equals("duty_roster")) {
+                extras.put(key, String.valueOf(value));
+                return this;
+            }
             check("settings_theme".equals(key) && value && !theme, "unexpected Settings extra");
             theme = true;
             return this;
@@ -417,7 +456,10 @@ $THEME_ROUTE
     }
     static class BangumiCenterActivity {}
     static class LocalNewsActivity {}
-    static class PlannerActivity { static void openRoster(Launcher host) { host.roster++; } }
+    static class PlannerActivity {
+        private static final String DUTY_ROSTER = "duty_roster";
+$ROSTER_ROUTE
+    }
     static class ServiceWallpaperActivity {}
     static class WallpaperSlotsActivity { static void open(Launcher host) {
         throw new AssertionError("Services tile dispatched ordinary P6 wallpaper entry");
@@ -1182,6 +1224,42 @@ $HOME
         }
     }
 
+    private static void quickCardMotion() {
+        for (int sdk : new int[]{29, 30, 35}) {
+            Build.VERSION.SDK_INT = sdk;
+            for (Card card : new Card[]{Card.SCHEDULE, Card.NEWS, Card.WALLPAPER, Card.BANGUMI}) {
+                Service service = new Service(false);
+                Holder tile = service.onCreateViewHolder(new ViewGroup(), card.type);
+                service.card = card;
+                service.onBindViewHolder(tile, 0);
+                View.OnClickListener retired = tile.itemView.click;
+                service.onBindViewHolder(tile, 0);
+                int requests = ActivityOptions.requested;
+                retired.onClick(tile.itemView);
+                service.controls.focus = false;
+                tile.itemView.tap();
+                check(ActivityOptions.requested == requests, "retired/covered card requested transition");
+                service.controls.focus = true;
+                tile.itemView.tap();
+                boolean ownTask = card != Card.SCHEDULE;
+                boolean motion = !ownTask || sdk < 30;
+                check(service.launcher.roster + service.launcher.news + service.launcher.wallpaper
+                        + service.launcher.bangumi == 1, "quick card did not open once");
+                check(ActivityOptions.requested == requests + (motion ? 1 : 0),
+                        "missing native slide or unsupported task override: " + card + " SDK " + sdk);
+                Bundle bundle = service.launcher.launchOptions;
+                check(motion ? bundle != null && bundle.enter == R.anim.service_quick_open_enter
+                        && bundle.exit == R.anim.service_quick_open_exit : bundle == null,
+                        "wrong Android launch animation pair: " + card + " SDK " + sdk);
+            }
+        }
+        Build.VERSION.SDK_INT = 35;
+        Launcher direct = new Launcher();
+        PlannerActivity.openRoster(direct);
+        check(direct.roster == 1 && direct.launchOptions == null,
+                "ordinary Planner route changed animation policy");
+    }
+
     private static void service() {
         for (boolean art : new boolean[]{false, true}) {
             Service service = new Service(art);
@@ -1450,6 +1528,7 @@ $HOME
     }
 
     public static void main(String[] args) {
+        quickCardMotion();
         userActionTapOwnership();
         dailyCard();
         dailyPhysicalReceipts();

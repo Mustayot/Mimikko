@@ -3,12 +3,17 @@
 import argparse
 import json
 import math
+import os
+import stat
 import struct
 from pathlib import Path
 
 
 def f32(value):
-    number = struct.unpack(">f", struct.pack(">f", value))[0]
+    try:
+        number = struct.unpack(">f", struct.pack(">f", value))[0]
+    except (OverflowError, struct.error) as error:
+        raise ValueError("unsupported coefficient") from error
     if not math.isfinite(number):
         raise ValueError("non-finite coefficient")
     return number
@@ -62,7 +67,10 @@ def composed(canvas, descriptor, view):
     vx, vy, ox, oy = map(number, view)
     if vx <= 0 or vy <= 0:
         raise ValueError("unsupported viewport factor")
-    return (f32(vx * x), 0., 0., 0., 0., f32(vy * y), 0., 0.,
+    sx, sy = f32(vx * x), f32(vy * y)
+    if sx == 0.0 or sy == 0.0:
+        raise ValueError("singular composed placement")
+    return (sx, 0., 0., 0., 0., sy, 0., 0.,
             0., 0., 1., 0., f32(f32(vx * tx) + ox), f32(f32(vy * ty) + oy), 0., 1.)
 
 
@@ -75,6 +83,24 @@ def unique(items):
     return result
 
 
+def read_descriptor(path):
+    # Fail before reading a special file or following a descriptor symlink.
+    # Nonblocking open is needed even though only regular files can pass fstat.
+    if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_NONBLOCK"):
+        raise ValueError("safe descriptor open unavailable")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("descriptor must be a regular file")
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            data = stream.read(262145)
+    finally:
+        os.close(fd)
+    if len(data) > 262144:
+        raise ValueError("descriptor too large")
+    return json.loads(data, object_pairs_hook=unique)
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("descriptor", type=Path, help="already readable local model descriptor")
@@ -84,11 +110,7 @@ def main():
                      help="reviewed column-major placement before adapting the viewport")
     args = cli.parse_args()
     try:
-        with args.descriptor.open("rb") as fp:
-            source = fp.read(262145)
-        if len(source) > 262144:
-            raise ValueError("descriptor too large")
-        expected = composed(args.canvas, json.loads(source, object_pairs_hook=unique), args.view)
+        expected = composed(args.canvas, read_descriptor(args.descriptor), args.view)
         declared = tuple(map(number, args.placement))
     except (OSError, ValueError, OverflowError, RecursionError):
         print("BLOCKED unsupported descriptor, canvas, viewport, or placement")

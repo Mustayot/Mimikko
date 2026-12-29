@@ -71,6 +71,8 @@ centering. The maintained renderer receives an independently reviewed
 column-major placement; the optional check below verifies its `view × model`
 factor before Android's viewport correction. Supply canvas dimensions from
 the **same** locally decoded model and the selected view's scale and offset.
+Pass a readable regular descriptor file, not a symlink or a named pipe;
+the check requires a host with nonblocking no-follow file open support.
 Do not guess a canvas size from its atlases, use this check to mint a receipt,
 or replace a reviewed matrix on a mismatch.
 

@@ -1,5 +1,6 @@
 """Compare the offline matrix check to executable archived matrix operations."""
 import importlib.util
+import os
 import shutil
 import subprocess
 import sys
@@ -95,6 +96,51 @@ public final class LayoutProbe {
             blocked = subprocess.run(args + reviewed, capture_output=True, text=True, timeout=10)
             self.assertEqual(2, blocked.returncode, blocked.stderr)
             self.assertNotIn(str(descriptor), blocked.stdout + blocked.stderr)
+
+    def test_cli_blocks_degenerate_and_unbounded_input_quietly(self):
+        with tempfile.TemporaryDirectory() as out:
+            root = Path(out)
+            descriptor = root / "subject.json"
+            matrix = ["0"] * 16
+            matrix[10] = matrix[15] = "1"
+            args = ["--canvas", "16", "32", "--view", "1e-22", "1e-22", "0", "0",
+                    "--placement", *matrix]
+
+            def blocked(path):
+                run = subprocess.run([sys.executable, "-B", str(HERE / "check-placement.py"),
+                                      str(path), *args],
+                                     capture_output=True, text=True, timeout=3)
+                self.assertEqual(2, run.returncode, run.stdout + run.stderr)
+                self.assertTrue(run.stdout.startswith("BLOCKED "))
+                self.assertEqual("", run.stderr)
+                self.assertNotIn(str(path), run.stdout)
+
+            for body in ('{"layout":{"width":1e-22,"x":0,"y":0}}',
+                         '{"layout":{"x":' + "9" * 420 + '}}'):
+                with self.subTest(length=len(body)):
+                    descriptor.write_text(body)
+                    blocked(descriptor)
+            descriptor.write_text("{}")
+            regular = [".125", "0", "0", "0", "0", "-.125", "0", "0",
+                       "0", "0", "1", "0", "-1", "2", "0", "1"]
+            args = ["--canvas", "16", "32", "--view", "1", "1", "0", "0",
+                    "--placement", *regular]
+            control = subprocess.run([sys.executable, "-B", str(HERE / "check-placement.py"),
+                                      str(descriptor), *args],
+                                     capture_output=True, text=True, timeout=3)
+            self.assertEqual(0, control.returncode, control.stderr)
+            if hasattr(os, "mkfifo"):
+                with self.subTest(path="FIFO with no writer"):
+                    fifo = root / "pipe"
+                    os.mkfifo(fifo)
+                    blocked(fifo)
+            if hasattr(os, "O_NOFOLLOW"):
+                with self.subTest(path="symlink"):
+                    link = root / "link"
+                    link.symlink_to(descriptor)
+                    blocked(link)
+            with self.subTest(path="directory"):
+                blocked(root)
 
     def test_ambiguous_and_unsupported_input_is_not_a_readiness_result(self):
         with self.assertRaises(ValueError):

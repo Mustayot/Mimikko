@@ -88,6 +88,8 @@ class ClassicForegroundInputTest(unittest.TestCase):
             self.assertIn("M128_RESIZE_FRAMEWORK_CANCEL proven=true retired=true face=true invalidations=1",
                           result.stdout)
             self.assertIn("M128 original pair survives extra contacts", result.stdout)
+            self.assertRegex(result.stdout, r"M128 spare stylus scale=[0-9.]+ donor=[0-9.]+ pair saves=1")
+            self.assertIn("M128 spare stylus never inherits placement authority", result.stdout)
             for first in (1, 2):
                 for lifted in (0, 1):
                     self.assertRegex(result.stdout, rf"M128_MIXED_TOOL first={first} lifted={lifted} "

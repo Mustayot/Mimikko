@@ -329,6 +329,69 @@ public final class PhotoReviewProbe {
         }
     }
 
+    private static void scale(PhotoReviewImage image, float factor) {
+        android.view.ScaleGestureDetector.nextFactor = factor;
+        image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 110, 65, 2, 0, 190, 135));
+    }
+
+    private static void pinchBelowFitAndRebound() throws Exception {
+        for (int release : new int[]{MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL}) {
+            PhotoActivity editor = editor();
+            commitSingleAndEdit(editor);
+            Object[] before = snapshot(editor);
+            AlertDialog dialog = select(editor, many(B, C));
+            editor.drain();
+            PhotoReviewImage image = (PhotoReviewImage) field(field(editor, "pickerReview"), "preview");
+            PhotoReviewViewport viewport = (PhotoReviewViewport) field(image, "viewport");
+            float fit = viewport.scale();
+            int starts = android.widget.OverScroller.starts;
+            image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 150, 100, 1));
+            image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 110, 65, 2, 1, 190, 135));
+            scale(image, .75f);
+            require(viewport.zoom() == 1, "a pinch starting at fit shrank further");
+            scale(image, 1.5f);
+            scale(image, .5f);
+            require(viewport.zoom() == .75f && image.renderScale == fit * .75f,
+                    "M301 lost the last inward pinch step below fit: " + viewport.zoom());
+            scale(image, .5f);
+            require(viewport.zoom() == .75f, "inward pinch continued shrinking below fit");
+            image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_UP, 110, 65, 2, 1, 190, 135));
+            require(viewport.zoom() == .75f, "lifting just one pointer began rebound");
+            android.animation.ValueAnimator.holdNext = true;
+            image.onTouchEvent(new MotionEvent(release, 110, 65, 1));
+            android.animation.ValueAnimator rebound = android.animation.ValueAnimator.started;
+            require(rebound.duration == 200 && viewport.zoom() == .75f,
+                    "terminal pinch did not animate from the displayed scale");
+            rebound.step(.5f);
+            require(viewport.zoom() == .875f && image.renderScale == fit * .875f,
+                    "first rebound frame jumped to fit");
+            if (release == MotionEvent.ACTION_UP) {
+                rebound.step(1f);
+                require(viewport.zoom() == 1 && image.renderScale == fit, "pinch did not return to fit");
+            } else {
+                // A fresh touch retires the old animation and takes a fresh fitted viewport.
+                image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 150, 100, 1));
+                image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 110, 65, 2, 1, 190, 135));
+                scale(image, 1.5f);
+                rebound.step(1f);
+                require(viewport.zoom() == 1.5f, "queued rebound frame touched the new gesture");
+                image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL, 110, 65, 1));
+            }
+            require(android.widget.OverScroller.starts == starts && dialog.positive.enabled
+                    && editor.resolver.reads.equals(Arrays.asList(A, B))
+                    && Arrays.equals(before, snapshot(editor)),
+                    "pinch rebound flung, turned a page or committed an image");
+            if (release == MotionEvent.ACTION_UP) {
+                swipe(image, -100, false);
+                editor.drain();
+                require(editor.resolver.reads.equals(Arrays.asList(A, B, C)),
+                        "a fresh swipe could not page after the rebound");
+            }
+            dialog.dismiss();
+        }
+        System.out.println("M301 pinch from zoom through fit and rebound passed");
+    }
+
     private static void pageHandoff() throws Exception {
         PhotoActivity editor = editor();
         commitSingleAndEdit(editor);
@@ -743,6 +806,7 @@ public final class PhotoReviewProbe {
         pagingAndConfirm();
         pageHandoff();
         continuousPinchPan();
+        pinchBelowFitAndRebound();
         gatesAndRecreate();
         pendingCopyAndCamera();
         revokedPreviewCannotCommit();

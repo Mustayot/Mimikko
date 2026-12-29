@@ -61,7 +61,7 @@ final class PhotoReviewImage extends ImageView {
         taps.setIsLongpressEnabled(false);
         pinch = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override public boolean onScale(ScaleGestureDetector event) {
-                viewport.zoom(viewport.zoom() * event.getScaleFactor(), event.getFocusX(), event.getFocusY());
+                viewport.pinch(event.getScaleFactor(), event.getFocusX(), event.getFocusY());
                 render();
                 return true;
             }
@@ -146,7 +146,26 @@ final class PhotoReviewImage extends ImageView {
         tracking = false;
         stopGlide();
         stopZoom();
+        fitImmediately();
         super.onDetachedFromWindow();
+    }
+
+    private void fitImmediately() {
+        if (viewport == null || !viewport.belowFit()) return;
+        viewport.rebound(viewport.fitZoom());
+        render();
+    }
+
+    private void reboundToFit() {
+        stopZoom();
+        PhotoReviewViewport owner = viewport;
+        animator = ValueAnimator.ofFloat(owner.zoom(), owner.fitZoom()).setDuration(200);
+        animator.addUpdateListener(frame -> {
+            if (animator != frame || viewport != owner) return;
+            owner.rebound((float) frame.getAnimatedValue());
+            render();
+        });
+        animator.start();
     }
 
     private void cycle(float x, float y) {
@@ -170,6 +189,7 @@ final class PhotoReviewImage extends ImageView {
         if (action == MotionEvent.ACTION_DOWN) {
             stopGlide();
             stopZoom();
+            fitImmediately();
             singleDrag = true;
             tracking = true;
             viewport.begin();
@@ -203,6 +223,10 @@ final class PhotoReviewImage extends ImageView {
             getParent().requestDisallowInterceptTouchEvent(false);
             // A continued pinch may pan but never hands its accumulated overscroll to the pager.
             if (action == MotionEvent.ACTION_CANCEL || !singleDrag) viewport.cancel();
+            if (viewport.belowFit()) {
+                reboundToFit();
+                return true;
+            }
             int delta = viewport.release(Math.max(threshold, getWidth() / 6f));
             if (delta != 0) turn.accept(delta);
             else if (action == MotionEvent.ACTION_UP && singleDrag) glideAfterRelease();

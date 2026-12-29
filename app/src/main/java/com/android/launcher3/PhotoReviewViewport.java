@@ -28,9 +28,29 @@ final class PhotoReviewViewport {
     float nextZoom() { return zoom < 1.75f ? 1.75f : zoom < 3 ? 3 : minimum; }
 
     void zoom(float target, float x, float y) {
+        zoomTo(target, x, y, minimum);
+    }
+
+    void pinch(float factor, float x, float y) {
+        if (!Float.isFinite(factor) || factor <= 0 || (zoom <= minimum && factor <= 1)) return;
+        // L3 tests the scale before multiplying. A closing pinch can cross fit once,
+        // but cannot keep shrinking below it. Keep even an extreme sample drawable.
+        float minimumVisible = Math.min(minimum, 1f / (fit * Math.max(imageWidth, imageHeight)));
+        zoomTo(zoom * factor, x, y, minimumVisible);
+    }
+
+    boolean belowFit() { return zoom < minimum; }
+    float fitZoom() { return minimum; }
+
+    void rebound(float target) {
+        // Below-fit geometry is centered on both axes. Keep that center while settling.
+        zoomTo(target, width * .5f, height * .5f, zoom);
+    }
+
+    private void zoomTo(float target, float x, float y, float lower) {
         cancel();
         if (!Float.isFinite(target) || !Float.isFinite(x) || !Float.isFinite(y)) return;
-        float next = Math.min(3, Math.max(minimum, target));
+        float next = Math.min(3, Math.max(lower, target));
         left = x + (left - x) * (next / zoom);
         top = y + (top - y) * (next / zoom);
         zoom = next;

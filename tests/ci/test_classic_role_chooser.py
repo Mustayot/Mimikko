@@ -159,6 +159,12 @@ class ClassicRoleChooserTest(unittest.TestCase):
                        .replace("// EXACT_TRIAL_DISPOSITION", disposition))
             program = program.replace("$HOME_OUTFIT_DECISION", decision)
             source.write_text(program, encoding="utf-8")
+            roster = subprocess.run(["java", str(source), "home-role-roster"], capture_output=True, text=True,
+                                    timeout=30)
+            self.assertEqual(roster.returncode, 0, roster.stdout + roster.stderr)
+            self.assertEqual(roster.stdout.count("M124_HOME_ROSTER "), 9)
+            self.assertIn("M124_HOME_ROSTER success writes=1 returns=1", roster.stdout)
+            print(roster.stdout.strip())
             quiet = subprocess.run(["java", str(source), "quiet-outfits"], capture_output=True, text=True, timeout=30)
             self.assertEqual(quiet.returncode, 0, quiet.stdout + quiet.stderr)
             self.assertIn("M127_HOME_QUIET quiet writes=1 returns=1 cues=0", quiet.stdout)

@@ -89,6 +89,12 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         default void look(boolean tracking, float px, float py, int width, int height) {}
         default void rememberGaze(ClassicGaze.Drawn shown) {}
         default void restoreGaze(ClassicGaze.Drawn shown) {}
+        interface SettledMotion {}
+        default SettledMotion sampleSettledMotion(SettledMotion reusable) { return null; }
+        default void restoreSettledMotion(SettledMotion shown) {}
+        final class MotionHistory {
+            SettledMotion shown, scratch; // Only the current serial GL scene publishes.
+        }
         interface HairState {}
         default HairState sampleHair(HairState reusable) { return null; }
         default void restoreHair(HairState shown) {}
@@ -141,6 +147,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private ClassicPerformer.Presentation target;
     private ClassicGaze.Drawn gazeHistory;
     private Model.HairHistory hairHistory;
+    private Model.MotionHistory settledMotionHistory;
     private SurfaceTexture texture;
     private long viewportVersion;
     private Scene trackingScene;
@@ -378,6 +385,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             motion.clear();
             gazeHistory = new ClassicGaze.Drawn();
             hairHistory = new Model.HairHistory();
+            settledMotionHistory = new Model.MotionHistory();
         }
         target = presentation;
         open();
@@ -388,6 +396,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         target = null;
         gazeHistory = null;
         hairHistory = null;
+        settledMotionHistory = null;
         motion.clear();
     }
 
@@ -843,6 +852,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         private final int w, h;
         private final ClassicGaze.Drawn drawnGaze = gazeHistory;
         private final Model.HairHistory drawnHair = hairHistory;
+        private final Model.MotionHistory drawnSettledMotion = settledMotionHistory;
         private final ClassicShake.Roll frameRoll = new ClassicShake.Roll();
         private final ClassicShake.Roll shownRoll = new ClassicShake.Roll();
         private boolean swappedRoll; // Guarded by shownRoll; an accepted neutral differs from no swap.
@@ -886,6 +896,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             model.load(gl, pack);
             model.restoreGaze(drawnGaze);
             if (drawnHair != null) model.restoreHair(drawnHair.shown);
+            if (drawnSettledMotion != null) model.restoreSettledMotion(drawnSettledMotion.shown);
             if (resizedPose != null) model.restorePose(resizedPose);
             if (resizedRoll != null && resizedRoll.painted()) {
                 frameRoll.copy(resizedRoll);
@@ -1039,6 +1050,15 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
                     }
                 }
                 model.rememberGaze(drawnGaze);
+                if (drawnSettledMotion != null) {
+                    Model.SettledMotion captured = model.sampleSettledMotion(drawnSettledMotion.scratch);
+                    if (live.getAsBoolean()) {
+                        drawnSettledMotion.scratch = drawnSettledMotion.shown;
+                        drawnSettledMotion.shown = captured;
+                    } else {
+                        drawnSettledMotion.scratch = captured;
+                    }
+                }
                 if (drawnHair != null) {
                     Model.HairState captured = model.sampleHair(drawnHair.scratch);
                     if (live.getAsBoolean()) {

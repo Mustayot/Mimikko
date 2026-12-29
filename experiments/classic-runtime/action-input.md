@@ -82,6 +82,38 @@ the last tap sample on a missing sleeping row. The controls also include
 an inadmissible row and an accepted sleeping motion. No original media,
 installed Android output or official 2.7.6 comparison is established.
 
+## Keep the final authored pose after both motion queues settle
+
+**PROVISIONAL #11/#32, P1 and M128.** The original
+[viewport callback](../../reference/source/com/mimikko/live2d/view/a.java#L223-L230)
+changes the projection without constructing a different model.
+[Live2dModel.update](../../reference/source/def/Live2dModel.java#L152-L191)
+loads the saved parameters, applies both native queues, then saves the
+result before gaze, breath, roll, hair and optional pose effects.
+[The original Cubism buffer](../../reference/source/jp/live2d/b.java#L158-L172)
+therefore keeps the last authored values when both queues finish, even
+when no idle row replaces them.
+
+On the maintained same-presentation renderer rebuild, retain the bounded
+MOC-authored values from the last successful, unmasked frame if both
+queues had settled. A shown running queue clears that settled snapshot
+and keeps its existing native track/fade restoration. Failed, masked
+and released draws cannot publish values; an entirely new presentation
+has no inherited buffer. An exact binding and matching parameter count
+are required. No model texture, input lease, audio, extra idle or new
+asset is carried. This is separate from declared opacity groups and also
+applies without a pose sidecar.
+
+The staged [native motion comparison](test_motion_enqueue.py) reproduces
+authored body/mouth values of `0.8 / 0.6` snapping to zero on exact parent
+`074d903c`. Home and M128 now keep those values with zero repeated MTN
+writes, then take a fresh motion normally. The probe rejects a different
+failed or masked draw, a fresh owner, and any renewed speech.
+[Real staged model host checks](android-visual/VisualSyntheticFixtureHost.java)
+also execute the native parameter-buffer adapter against generated input,
+not the original assets. Android rendering, actual character appearance
+and paired official 2.7.6 remain **NOT_RUN**.
+
 ## Surface recreation
 
 **PROVISIONAL #11, P2 → C1–C9.** In L3 [Live2dModel.c and eS](../../reference/source/def/Live2dModel.java),

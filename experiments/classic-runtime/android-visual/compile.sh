@@ -38,6 +38,7 @@ java -m jdk.compiler/com.sun.tools.javac.Main -proc:none -source 8 -target 8 -Xl
     "$prod/ClassicSelectionStore.java" "$prod/ClassicWardrobe.java" "$prod/ClassicWardrobeEntry.java" \
     "$runtime/android/jp/live2d/motion/ClassicMotionStart.java" \
     "$runtime/android/jp/live2d/physics/ClassicHairState.java" \
+    "$runtime/android/jp/live2d/ClassicSavedParameters.java" \
     "$runtime/android/org/mimikko/launcher/companion/ClassicGles.java" \
     "$dir/ClassicAndroidVisualProbe.java" "$dir/VisualProbeSpec.java" \
     "$dir/VisualSurfaceLease.java" "$dir/VisualTrialPair.java" "$dir/VisualProbeActivity.java" "$dir/VisualProbeRunner.java" "$dir/VisualSyntheticFixture.java"

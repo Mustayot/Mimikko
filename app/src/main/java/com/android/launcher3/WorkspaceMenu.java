@@ -17,6 +17,7 @@ import android.provider.Settings;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.WindowManager;
+import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
@@ -35,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /** Shortcuts to existing launcher actions, available by button as well as long press. */
@@ -101,19 +103,18 @@ public final class WorkspaceMenu {
         if (session != null) target.putExtra(PREVIEW, session);
     }
 
-    static HomeMenuSettings settingsFor(DesktopTools tools) {
+    static Function<HomeMenuVersion, BaseAdapter> settingsPreviewFor(DesktopTools tools) {
         WorkspaceMenu owner = current.get();
         if (owner == null || owner.home.isFinishing() || owner.home.isDestroyed()
                 || !owner.session.equals(tools.getIntent().getStringExtra(PREVIEW))) {
             // A cold or restored Settings activity has no authoritative Home catalog.
-            return new HomeMenuSettings(tools, () -> {}, null);
+            return null;
         }
         owner.preview = new WeakReference<>(tools);
-        if (!owner.bound) return new HomeMenuSettings(tools, () -> {}, null);
+        if (!owner.bound) return null;
         HomeMenuPreferences settings = new HomeMenuPreferences(Utilities.getPrefs(tools));
-        return new HomeMenuSettings(tools, () -> {}, selected ->
-                HomeMenuDialog.previewRows(selected, settings.showsLabels(),
-                        owner.oldMenu, owner.shortcuts));
+        return selected -> HomeMenuDialog.previewRows(selected, settings.showsLabels(),
+                owner.oldMenu, owner.shortcuts);
     }
 
     private List<AppInfo> availableApps() {

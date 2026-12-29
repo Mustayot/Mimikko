@@ -9,6 +9,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.Switch;
@@ -29,7 +30,8 @@ final class HomeMenuSettings {
     private final Switch labels;
     private final String[] versionNames;
     private final String[] speedNames;
-    private final HomeMenuPreview preview;
+    private HomeMenuPreview preview;
+    private FrameLayout pagePreview;
     private View controls;
     private AlertDialog picker;
     private boolean stopped;
@@ -66,13 +68,18 @@ final class HomeMenuSettings {
         body.setOrientation(LinearLayout.VERTICAL);
         int pad = Math.round(16 * context.getResources().getDisplayMetrics().density);
         if (!page) body.setPadding(pad, pad, pad, pad);
-        if (preview != null) {
-            android.util.DisplayMetrics display = context.getResources().getDisplayMetrics();
-            int height = Math.round(400 * display.density);
-            if (page) preview.setBackgroundColor(0xff919191);
-            else height = Math.min(height, display.heightPixels / 3);
+        android.util.DisplayMetrics display = context.getResources().getDisplayMetrics();
+        int previewHeight = Math.round(400 * display.density);
+        if (page) {
+            pagePreview = new FrameLayout(context);
+            pagePreview.setBackgroundColor(0xff919191);
+            pagePreview.setVisibility(View.GONE);
+            body.addView(pagePreview, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, previewHeight));
+        } else if (preview != null) {
             body.addView(preview, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, height));
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    Math.min(previewHeight, display.heightPixels / 3)));
         }
         version = addRow(body, R.string.home_menu_version);
         speed = addRow(body, R.string.home_menu_speed);
@@ -106,6 +113,22 @@ final class HomeMenuSettings {
         });
         bind();
         return body;
+    }
+
+    void replacePagePreview(Function<HomeMenuVersion, BaseAdapter> source) {
+        if (stopped || pagePreview == null) return;
+        // A borrowed catalog can change without replacing any native preference or its picker.
+        preview = null;
+        pagePreview.removeAllViews();
+        if (source == null) {
+            pagePreview.setVisibility(View.GONE);
+            return;
+        }
+        preview = new HomeMenuPreview(context, source);
+        preview.bind(prefs.version(), prefs.showsLabels());
+        pagePreview.addView(preview, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        pagePreview.setVisibility(View.VISIBLE);
     }
 
     private View addRow(LinearLayout body, int title) {

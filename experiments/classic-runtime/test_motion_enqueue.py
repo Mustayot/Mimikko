@@ -145,7 +145,7 @@ class MotionEnqueueTest(unittest.TestCase):
         bridge = (ROOT / "app/src/main/java/org/mimikko/launcher/companion/ClassicHomePlayback.java").read_text()
         resize_owner = next(line for line in bridge.splitlines() if "boolean ownsResize(" in line)
         model = surface[surface.index("    interface Model {"):surface.index("    interface Factory ")]
-        scene = surface[surface.index("    private final class Scene implements "):surface.rindex("\n}")]
+        scene = surface[surface.index("    private static final class ResizedLook"):surface.rindex("\n}")]
         begin = surface.index("    @Override public void omitBody()")
         end = surface.index("    @Override public void lip", begin)
         surface_omission = surface[begin:end].replace("@Override ", "").replace("Graphics.LOOP", "loop")
@@ -784,6 +784,9 @@ public final class Probe {
         int width = 100, height = 160;
         private long viewportVersion;
         float modelRoll;
+        ClassicGesture stroke;
+        long strokeDownTime;
+        int pointer;
 
         void stop() {
             stopInputs();
@@ -791,6 +794,8 @@ public final class Probe {
         }
 
         void stopInputs() {
+            if (stroke != null) stroke.cancel();
+            stroke = null;
             if (trackingScene != null && trackingScene.tilt != null) trackingScene.tilt.retire();
             trackingScene = null;
         }
@@ -799,13 +804,15 @@ public final class Probe {
         final ClassicHomePlayback playback = new ClassicHomePlayback();
         final class ClassicHomePlayback {
             boolean focused = true;
+            boolean foreground;
+            boolean isForegroundPage() { return foreground; }
             EXACT_RESIZE_OWNER
             boolean canTrackPose() { return performer.canDispatch(); }
         }
 
-        void open(boolean replacement, ClassicShake.Roll shown, ClassicPose.Drawn pose) {
+        void open(boolean replacement, ClassicShake.Roll shown, ClassicPose.Drawn pose, ResizedLook look) {
             check(!replacement, "resize used context retry");
-            open(SystemClock.time, holdPresentation, width, height, shown, pose);
+            open(SystemClock.time, holdPresentation, width, height, shown, pose, look);
         }
         interface Factory { Model create(); }
         EXACT_PHYSICS_FRAME
@@ -918,12 +925,14 @@ public final class Probe {
         void flush() { while (!work.isEmpty()) work.remove().run(); }
         void open(long at, boolean held) { open(at, held, 100, 160); }
         void open(long at, boolean held, int width, int height) {
-            open(at, held, width, height, null, null);
+            open(at, held, width, height, null, null, null);
         }
-        void open(long at, boolean held, int width, int height, ClassicShake.Roll shown, ClassicPose.Drawn pose) {
+        void open(long at, boolean held, int width, int height, ClassicShake.Roll shown, ClassicPose.Drawn pose,
+                ResizedLook look) {
             SystemClock.time = at;
             holdPresentation = held;
             latest = trackingScene = new Scene(surface, width, height, shown, pose);
+            latest.resizedLook = look;
             loop.start(target, latest, motion.restore(SystemClock::elapsedRealtime),
                     current -> { if (current.getAsBoolean()) errors++; }, held);
         }
@@ -1846,6 +1855,73 @@ public final class Probe {
         return run;
     }
 
+    private static TextureRun heldForegroundGaze() {
+        TextureRun run = wholeOrderTexture();
+        run.playback.foreground = true;
+        orders(run);
+        run.stroke = ClassicGesture.begin(run.target, 80, 40, 8);
+        check(run.stroke != null, "sample did not start from an admitted M128 frame");
+        run.strokeDownTime = 1000;
+        run.pointer = 3;
+        run.latest.point = new TextureRun.LookPoint(80, -40);
+        for (long now = 1016; now < 1256; now += 16) run.draw(now);
+        return run;
+    }
+
+    private static void heldForegroundLookSurvivesNativeResize() {
+        TextureRun reference = heldForegroundGaze();
+        TextureRun resized = heldForegroundGaze();
+        TextureRun.SystemClock.time = 1256;
+        resized.onSurfaceTextureSizeChanged(resized.surface, 140, 260);
+        resized.flush();
+        for (long now = 1272; now <= 2440; now += 16) {
+            reference.draw(now);
+            resized.draw(now);
+        }
+        System.out.println("M128_HELD_GAZE donor-target=" + reference.engine.gaze.x() + "/"
+                + reference.engine.gaze.y() + " resized=" + resized.engine.gaze.x() + "/"
+                + resized.engine.gaze.y());
+        near(resized.engine.gaze.x(), reference.engine.gaze.x(), "held M128 look re-centered at same-surface resize");
+        near(resized.engine.gaze.y(), reference.engine.gaze.y(), "new projection reinterpreted an old pixel target");
+        check(resized.stroke == null, "old reaction ticket survived resize");
+
+        for (boolean swapped : new boolean[] {false, true}) {
+            TextureRun coalesced = heldForegroundGaze();
+            coalesced.delayUi = true;
+            TextureRun.SystemClock.time = 1256;
+            coalesced.onSurfaceTextureSizeChanged(coalesced.surface, 120, 190);
+            if (swapped) coalesced.flush();
+            check(coalesced.loop.inputWindow(coalesced.target) == null, "resize published an unproved input window");
+            coalesced.onSurfaceTextureSizeChanged(coalesced.surface, 160, 300);
+            coalesced.flush();
+            coalesced.drainUi();
+            for (long now = 1272; now <= 2440; now += 16) coalesced.draw(now);
+            near(coalesced.engine.gaze.x(), reference.engine.gaze.x(), "coalesced resize lost held X");
+            near(coalesced.engine.gaze.y(), reference.engine.gaze.y(), "coalesced resize lost held Y");
+        }
+
+        for (String excluded : new String[] {"Home", "cover", "failed", "different-window", "released"}) {
+            TextureRun other = heldForegroundGaze();
+            switch (excluded) {
+                case "Home": other.playback.foreground = false; break;
+                case "cover": other.playback.focused = false; break;
+                case "failed": other.loseSwap = true; other.draw(1256); break;
+                case "different-window": other.open(1256, false, 140, 260); break;
+                case "released": other.stroke.cancel(); other.latest.point = null; break;
+                default: throw new AssertionError(excluded);
+            }
+            TextureRun.SystemClock.time = 1256;
+            if (!excluded.equals("different-window")) {
+                other.onSurfaceTextureSizeChanged(other.surface, 140, 260);
+            }
+            other.flush();
+            for (long now = 1272; now <= 2440; now += 16) other.draw(now);
+            check(other.latest.resizedLook == null && other.engine.gaze.centered(),
+                    excluded + " carried a retired or ineligible target");
+        }
+        System.out.println("PASS: held M128 gaze, coalesced resize, release, Home, cover and failed windows");
+    }
+
     private static void gazeSurvivesNativeSceneReplacement() {
         TextureRun run = displayedGaze();
         ClassicGaze previous = run.engine.gaze;
@@ -2299,6 +2375,7 @@ public final class Probe {
 
     public static void main(String[] arguments) throws Exception {
         gazeSurvivesNativeSceneReplacement();
+        heldForegroundLookSurvivesNativeResize();
         hairSurvivesNativeSceneReplacement();
         declaredPoseSurvivesNativeResize();
         coalescedNativeResizePreservesOnlyOwnedDeclaredPose();

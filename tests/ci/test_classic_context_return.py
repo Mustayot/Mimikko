@@ -125,6 +125,7 @@ final class ClassicSurfaceContextProbe {
     static class ViewPosition { void start(){} void stop(){} }
     ClassicGaze.Drawn gazeHistory;
     interface Model { final class HairHistory {} }
+    static final class ResizedLook {}
     Model.HairHistory hairHistory;
     boolean foregroundPage = true;
     long viewportVersion;
@@ -144,6 +145,7 @@ final class ClassicSurfaceContextProbe {
 
     final class Scene implements ClassicRenderLoop.Scene {
         final SurfaceTexture surface;
+        ResizedLook resizedLook;
         final ClassicGaze.Drawn gaze = gazeHistory;
         final Model.HairHistory hair = hairHistory;
         final ClassicGlWindow egl=new ClassicGlWindow();

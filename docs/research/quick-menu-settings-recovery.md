@@ -53,3 +53,32 @@ project the production picker owner/lifecycle methods into synthetic
 view doubles. This is not a device check. Installed window focus,
 Back, display scaling, RTL/TalkBack and paired 2.7.6 remain **NOT_RUN**.
 M46 does not exercise this menu.
+
+### Keep the current settings choice during a Home catalog update
+
+[Verified, L3 static] [M167's native activity](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/QuickMenuSettingActivity.smali#L52-L68)
+mounts one preference fragment. [That fragment's preview replacement](../../archived/decoded/smali_classes3/def/axj.smali#L464)
+updates its dedicated frame, not the preferences that open Version and Speed.
+This is evidence for the separation, not direct evidence of a package update
+arriving while an official picker is open.
+
+[Provisional] Open **Desktop settings → Quick menu → Speed** in New. If the
+underlying Home catalog updates while the choice is open, only its borrowed
+read-only preview is replaced. The existing preference rows, current screen
+and live choice still own their actions. Version works the same way. A replaced
+or unavailable Home can no longer lend its old rows; a first valid bind may
+fill the preview without dismissing the choice. Stopping Settings still
+retires the visit and closes its picker. No catalog, preference default,
+candidate filter, app launch, or Back behavior changes.
+
+[Host replay](../../tests/ci/test_quick_menu_catalog_visit.py) runs the
+production M150 launch and preview-session callbacks, Home's publication,
+the M167 controller and the real preferences. Android windows and preview
+paint are doubles. On main `baeec9af`, publishing the catalog dismisses
+the open Speed choice before any selection. The candidate keeps it open,
+changes the available preview, then commits the chosen Speed once. Controls
+cover subsequent publication, Version, the Old preview, first late bind,
+replaced Home and an old callback after a real Settings stop. Installed
+package broadcasts, native dialog/window and scroll focus, and paired
+official 2.7.6 are **NOT_RUN**. The four Classic checkpoints do not cover
+M167.

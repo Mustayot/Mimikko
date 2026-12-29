@@ -169,14 +169,13 @@ public final class DesktopTools extends Activity {
 
     void refreshQuickMenu() {
         if (quickMenu == null || isFinishing() || isDestroyed()) return;
-        quickMenu.stop();
-        body.removeAllViews();
-        bindQuickMenu();
+        quickMenu.replacePagePreview(WorkspaceMenu.settingsPreviewFor(this));
     }
 
     private void bindQuickMenu() {
-        quickMenu = WorkspaceMenu.settingsFor(this);
+        quickMenu = new HomeMenuSettings(this, () -> {}, null);
         body.addView(quickMenu.controls(true));
+        refreshQuickMenu();
     }
 
     @Override public Object onRetainNonConfigurationInstance() {

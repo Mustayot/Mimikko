@@ -255,11 +255,14 @@ public final class FirstRun {
             super.onInitializeAccessibilityNodeInfo(info);
             if (attempt != null) return;
             info.setClassName(android.support.v4.view.ViewPager.class.getName());
-            info.setScrollable(true);
-            if (guide.page() != GuidePresenter.Page.WELCOME) {
+            boolean backward = guide.canGoBack();
+            boolean forward = GuideImageAction.canScrollForward(guide.page())
+                    && next != null && next.isShown() && next.isEnabled();
+            info.setScrollable(backward || forward);
+            if (backward) {
                 info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);
             }
-            if (GuideImageAction.canScrollForward(guide.page()) && next != null && next.isShown()) {
+            if (forward) {
                 info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
             }
         }
@@ -272,7 +275,7 @@ public final class FirstRun {
                 if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
                         && next != null && next.isShown() && next.isEnabled()) return next.performClick();
                 if (action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-                        && guide.page() != GuidePresenter.Page.WELCOME) {
+                        && guide.canGoBack()) {
                     previous();
                     return true;
                 }

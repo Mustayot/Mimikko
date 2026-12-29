@@ -110,6 +110,9 @@ final class ClassicPerformer implements ClassicSession.Backend {
     private final Speaker speaker;
     private ClassicSession session;
     private Consumer<BooleanSupplier> onWindowPresented = ignored -> {};
+    private BiConsumer<String, ClassicSession.Order> onBoardLine;
+    private String requestName; // Non-null only while choosing an original named order.
+    private long boardEpoch, shownBoardOrder;
     private BooleanSupplier idleReady = () -> true;
     private Presentation presentation;
     private Runnable nextIdle;
@@ -147,6 +150,14 @@ final class ClassicPerformer implements ClassicSession.Backend {
 
     void onWindowPresented(Consumer<BooleanSupplier> callback) {
         onWindowPresented = Objects.requireNonNull(callback);
+    }
+
+    // A null callback detaches the board and fences receipts already in flight.
+    void onBoardLine(BiConsumer<String, ClassicSession.Order> callback) {
+        if (onBoardLine != callback) {
+            onBoardLine = callback;
+            boardEpoch++;
+        }
     }
 
     // The original Home return gets the first action opportunity on its owned texture update.
@@ -231,10 +242,13 @@ final class ClassicPerformer implements ClassicSession.Backend {
         // Only a synchronously admitted new order copies this origin to its speech command.
         voiceSource = source;
         boolean previous = forcePackageRequest;
+        String previousName = requestName;
         forcePackageRequest = source == VoiceSource.APP_LAUNCH && action.indexOf('.') > 0;
+        requestName = onBoardLine == null ? null : action;
         try {
             return session.submitAction(0, actions, action, sleeping, timing.timeCode(now), audible);
         } finally {
+            requestName = previousName;
             forcePackageRequest = previous;
         }
     }
@@ -336,6 +350,10 @@ final class ClassicPerformer implements ClassicSession.Backend {
         Presentation owner = presentation;
         VoiceSource source = voiceSource;
         long number = ++nextOrder;
+        long boardOwner = onBoardLine == null ? 0L : boardEpoch;
+        boolean boardLine = boardOwner != 0L && boardEligible(requestName, order);
+        // The optional board can show the authored line but never the launched package.
+        String boardIcon = boardLine && source != VoiceSource.APP_LAUNCH ? requestName : null;
         int policy = source.ordinal();
         long allowed = voicePolicy[policy];
         Speech speech = audible ? new Speech(order.voice, start, order.duration, source) : null;
@@ -345,16 +363,19 @@ final class ClassicPerformer implements ClassicSession.Backend {
         boolean immediate = source == VoiceSource.APP_LAUNCH && forcePackageRequest
                 && order.priority == 2 && speech != null;
         if (!surface.queueOrder(order, start, physicalHit, (live, swappedAt, trackStart) -> {
-            if (immediate) return;
-            // A successful old window can deliver after EGL replacement on this
-            // same presentation. That proves consumption, not a new audio lease.
-            if (presentation == owner && pendingIdleOrder == number) {
-                pendingIdleOrder = 0;
-                session.orderPresented(swappedAt, order.duration);
+            if (!immediate) {
+                // A successful old window can deliver after EGL replacement on this
+                // same presentation. That proves consumption, not a new audio lease.
+                if (presentation == owner && pendingIdleOrder == number) {
+                    pendingIdleOrder = 0;
+                    session.orderPresented(swappedAt, order.duration);
+                }
+                Speech shown = speech != null && trackStart != start
+                        ? new Speech(speech.key, trackStart, speech.duration, source) : speech;
+                heard(number, owner, live, shown, policy, allowed);
             }
-            Speech shown = speech != null && trackStart != start
-                    ? new Speech(speech.key, trackStart, speech.duration, source) : speech;
-            heard(number, owner, live, shown, policy, allowed);
+            if (boardOwner != 0L) publishBoardLine(number, owner, live, boardOwner, boardLine,
+                    boardIcon, order);
         })) {
             pendingIdleOrder = 0;
             ClassicSession.Backend.super.dispatch(order, audible, start);
@@ -364,6 +385,27 @@ final class ClassicPerformer implements ClassicSession.Backend {
         cancelIdle();
         idleDue = false;
         if (immediate) heard(number, owner, owner.lease(), speech, policy, allowed);
+    }
+
+    private static boolean boardEligible(String name, ClassicSession.Order order) {
+        // ServantTeaseReceiverManager checks the request name and valid sound,
+        // before speaker mute. An ordinary idle submission has no requestName.
+        return name != null && !"idle".equals(name) && !"sleep_idle".equals(name)
+                && !"sleeping".equals(name) && order.voice != null && order.spokenText != null
+                && !order.spokenText.isEmpty();
+    }
+
+    private void publishBoardLine(long number, Presentation owner, BooleanSupplier live, long epoch,
+            boolean eligible, String icon, ClassicSession.Order order) {
+        if (epoch != boardEpoch || onBoardLine == null || number <= shownBoardOrder
+                || presentation != owner || !live.getAsBoolean() || !canDispatch()) return;
+        shownBoardOrder = number;
+        if (!eligible) return;
+        try {
+            onBoardLine.accept(icon, order);
+        } catch (RuntimeException unavailableBoard) {
+            // This optional view cannot interrupt the accepted role action.
+        }
     }
 
     @Override public boolean awaitsOrderFrame() { return pendingIdleOrder != 0; }
@@ -539,6 +581,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
 
     @Override public void release() {
         presentation = null;
+        onBoardLine(null);
         pendingIdleOrder = pendingDrawOrder = 0;
         idleDue = false;
         currentVoice = null;

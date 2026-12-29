@@ -46,8 +46,14 @@ final class ClassicSession {
         final String body;
         final int fadeIn;
         final int fadeOut;
+        final String spokenText;
 
         Order(int priority, int duration, String voice, String lip, String body, int in, int out) {
+            this(priority, duration, voice, lip, body, in, out, null);
+        }
+
+        Order(int priority, int duration, String voice, String lip, String body, int in, int out,
+                String spokenText) {
             this.priority = priority;
             this.duration = duration;
             this.voice = voice;
@@ -55,6 +61,7 @@ final class ClassicSession {
             this.body = body;
             fadeIn = in == 0 ? 2000 : in;
             fadeOut = out == 0 ? 2000 : out;
+            this.spokenText = spokenText;
         }
     }
 

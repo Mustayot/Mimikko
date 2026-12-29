@@ -61,7 +61,8 @@ final class ClassicVariant {
             }
             ClassicSession.Order order = new ClassicSession.Order(
                     number(category, "priority"), number(row, "durMsec"), voice, lip, body,
-                    number(row, "fadeInMsec"), number(row, "fadeOutMsec"));
+                    number(row, "fadeInMsec"), number(row, "fadeOutMsec"),
+                    voice != null && row.get("doc") instanceof String ? (String) row.get("doc") : null);
             Object salutation = row.get("salutation");
             if (!(salutation instanceof String)) throw new IllegalArgumentException("salutation");
             rows.add(new ClassicActions.Row(text(category, "machineName"), appearance.servant,

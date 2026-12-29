@@ -1,0 +1,229 @@
+package org.mimikko.launcher.companion;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.Iterator;
+
+public final class ClassicSpeechBoardProbe {
+    static final String LINE = "Synthetic board line, not an original recording";
+    static final String VOICE = "sounds/example.mimikko.ogg";
+
+    public static void main(String[] args) throws Exception {
+        Donor receiver = new Donor();
+        ServantOrder original = Donor.a(new ServantAction(LINE, VOICE), 4, 3, "tap_face");
+        if (original.audible) throw new AssertionError("Expected muted donor order");
+        receiver.d(original);
+        receiver.d(Donor.a(new ServantAction(LINE, VOICE), 4, 3, "idle"));
+        receiver.d(Donor.a(new ServantAction("", VOICE), 4, 3, "tap_face"));
+        receiver.d(Donor.a(new ServantAction(LINE, ""), 4, 3, "tap_face"));
+        if (!receiver.rows.equals(List.of(LINE)) || !receiver.display.equals(List.of(LINE))) {
+            throw new AssertionError("Wrong donor input precondition");
+        }
+        System.out.println("L3 muted eligible line reaches the board and role history");
+
+        ClassicSession.Order candidate = action(LINE);
+        if (!LINE.equals(candidate.spokenText) || !VOICE.equals(candidate.voice) || candidate.duration != 250) {
+            throw new AssertionError("Candidate dropped exact donor line before dispatch");
+        }
+        if (action(null).spokenText != null || action(13L).spokenText != null) {
+            throw new AssertionError("Malformed optional text was turned into dialogue");
+        }
+
+        exerciseDelivery(candidate);
+    }
+
+    private static void exerciseDelivery(ClassicSession.Order order) throws Exception {
+        Clock clock = new Clock();
+        Display display = new Display();
+        Speaker speaker = new Speaker();
+        ClassicActions actions = new ClassicActions(List.of(
+                new ClassicActions.Row("tap_face", "character", "zh-CN", 1, "", order),
+                new ClassicActions.Row("synthetic.application", "character", "zh-CN", 1, "", order),
+                new ClassicActions.Row("idle", "character", "zh-CN", 1, "",
+                        new ClassicSession.Order(1, 250, VOICE, null, null, 0, 0, LINE))),
+                "character", "zh-CN", 1, "", new Random(1));
+        ClassicPerformer performer = new ClassicPerformer(actions,
+                new ClassicActionTiming(List.of()), clock, () -> java.time.LocalTime.NOON,
+                () -> true, ignored -> false, display, speaker);
+        ClassicSession session = new ClassicSession(performer, clock, () -> {
+            throw new AssertionError("Session unexpectedly released");
+        });
+        performer.bind(session);
+        List<String> words = new ArrayList<>();
+        try {
+            performer.getClass().getDeclaredMethod("onBoardLine", java.util.function.BiConsumer.class)
+                    .invoke(performer, (java.util.function.BiConsumer<String, ClassicSession.Order>)
+                            (name, shown) -> words.add(name + ":" + shown.spokenText));
+        } catch (NoSuchMethodException unavailable) {
+            // The exact baseline has no board output even when this order is shown.
+        }
+        session.resume();
+        display.owner.present(null, () -> true);
+        clock.advance();
+        display.show(false); // No masked/failed frame receipt.
+        require(words.isEmpty(), "Idle entered the board");
+        require(performer.request("tap_face"), "Muted authored reaction was not admitted");
+        require(words.isEmpty(), "Undrawn authored reaction entered the board");
+        display.show(true);
+        require(words.equals(List.of("tap_face:" + LINE)), "Shown muted reaction did not reach the board");
+        require(speaker.voices == 0, "Captions requested audio for a muted line");
+        display.show(true);
+        require(words.size() == 1, "Duplicate frame receipt printed twice");
+
+        clock.now += order.duration + 1;
+        require(performer.request("tap_face"), "Second valid authored reaction was not admitted");
+        ClassicPerformer.OrderFrame old = display.pending;
+        session.pause();
+        old.shown(() -> true, clock.now, clock.now);
+        require(words.size() == 1, "Retired presentation printed a caption");
+        session.resume();
+        display.owner.present(null, () -> true);
+        clock.advance();
+        display.show(true); // Authored idle file/text are still not displayable dialogue.
+        require(words.size() == 1, "Idle receipt entered the board");
+
+        java.lang.reflect.Method listener = performer.getClass().getDeclaredMethod("onBoardLine",
+                java.util.function.BiConsumer.class);
+        clock.now += order.duration + 1;
+        require(performer.request("tap_face"), "Board detach test order not admitted");
+        listener.invoke(performer, (Object) null);
+        List<String> replacement = new ArrayList<>();
+        listener.invoke(performer, (java.util.function.BiConsumer<String, ClassicSession.Order>)
+                (name, shown) -> replacement.add(name + ":" + shown.spokenText));
+        display.show(true);
+        require(words.size() == 1 && replacement.isEmpty(), "Old order was offered to a replacement board");
+
+        clock.now += order.duration + 1;
+        require(performer.appLaunch("synthetic.application"), "Board app-launch order not admitted");
+        display.show(true);
+        require(replacement.equals(List.of("null:" + LINE)), "Board retained a launched package identity");
+        System.out.println("Candidate shown/mute, idle, duplicate, stale owner, detach and private app identity controls passed");
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    private static final class Clock implements ClassicSession.Timer {
+        long now = 1000;
+        Runnable next;
+        long delay;
+        public long now() { return now; }
+        public boolean schedule(Runnable callback, long delay) { this.next = callback; this.delay = delay; return true; }
+        public void cancel(Runnable callback) { if (next == callback) next = null; }
+        void advance() { Runnable run = next; next = null; now += delay; if (run != null) run.run(); }
+    }
+
+    private static final class Display implements ClassicPerformer.Surface {
+        ClassicPerformer.Presentation owner;
+        ClassicPerformer.OrderFrame pending;
+        public void resume(ClassicPerformer.Presentation owner) { this.owner = owner; }
+        public void pause() {}
+        public void release() {}
+        public void idle() {}
+        public void lip(String key, long start, int duration) {}
+        public void body(String key, int in, int out, long start, int duration) {}
+        public boolean queueOrder(ClassicSession.Order order, long start, boolean physical,
+                ClassicPerformer.OrderFrame callback) { pending = callback; return true; }
+        void show(boolean live) { pending.shown(() -> live, 1000, 1000); }
+    }
+
+    private static final class Speaker implements ClassicPerformer.Speaker {
+        int voices;
+        public void play(String key, long start, int duration, ClassicPerformer.VoiceSource source,
+                java.util.function.BooleanSupplier lease) { voices++; }
+        public void stop() {}
+        public void release() {}
+    }
+
+    private static ClassicSession.Order action(Object doc) {
+        String color = "skins/outfit/color/";
+        String skin = "skins/outfit/";
+        Map<String,Object> pack = new HashMap<>();
+        pack.put("meta.json", Map.of("id", "character"));
+        pack.put(color + "color.model.json", Map.of("model", "../outfit.moc",
+                "physics", "../outfit.physics.json", "hit_areas", "../outfit.hitarea.json",
+                "textures", List.of("textures/example.png")));
+        for (String file : List.of(skin + "outfit.moc", skin + "outfit.physics.json",
+                skin + "outfit.hitarea.json", color + "textures/example.png", VOICE)) {
+            pack.put(file, Boolean.TRUE);
+        }
+        pack.put("action_categories.json", List.of(Map.of("id", "face",
+                "machineName", "tap_face", "priority", 4)));
+        Map<String,Object> row = new HashMap<>(Map.of("categoryId", "face", "servantId", "character",
+                "language", "zh-CN", "level", 1, "salutation", "", "soundPath", VOICE,
+                "durMsec", 250, "fadeInMsec", 0, "fadeOutMsec", 0));
+        if (doc != null) row.put("doc", doc);
+        pack.put("actions.json", List.of(row));
+        ClassicVariant variant = new ClassicVariant(pack, "outfit", "color");
+        return variant.actions("zh-CN", 1, "", new Random(1))
+                .choose("tap_face", false, "", priority -> priority == 4);
+    }
+
+    private interface bek { void c(ServantOrder order); }
+
+    private static final class Donor {
+        final List<String> rows = new ArrayList<>();
+        final List<String> display = new ArrayList<>();
+        final Set<bek> cKV = new HashSet<>(List.of(order -> display.add(order.getSoundStr())));
+        void aa(String servant, String text) { rows.add(text); }
+        static String getPath() { return "synthetic"; }
+        static String azr() { return "character"; }
+        // DONOR_ORDER
+        // DONOR_BOARD
+    }
+
+    private static final class ServantAction {
+        final String doc, voice;
+        ServantAction(String doc, String voice) { this.doc = doc; this.voice = voice; }
+        String getDoc() { return doc; }
+        String getSoundPath() { return voice; }
+        String getMotionPath() { return ""; }
+        int getFadeInMsec() { return 0; }
+        int getFadeOutMsec() { return 0; }
+        int getDurMsec() { return 250; }
+        Long getId() { return 1L; }
+    }
+
+    private static final class ServantOrder {
+        final boolean audible = false;
+        final String name, doc, role, sound;
+        boolean exists;
+        ServantOrder(String sound, String motion, int fadeIn, int fadeOut, int duration, int priority,
+                int stream, String name, String doc, String role) {
+            this.sound = sound;
+            this.name = name;
+            this.doc = doc;
+            this.role = role;
+        }
+        void setSoundExist(boolean exists) { this.exists = exists; }
+        void setActionId(long ignored) {}
+        boolean isSoundExist() { return exists; }
+        String getActionName() { return name; }
+        String getServantId() { return role; }
+        String getSoundStr() { return doc; }
+        String getSoundPath() { return sound; }
+    }
+
+    private static final class TextUtils {
+        static boolean isEmpty(String value) { return value == null || value.isEmpty(); }
+    }
+
+    private static final class bgw {
+        static String e(String directory, String key) { return directory + "/" + key; }
+        static boolean ih(String key) { return ("synthetic/" + VOICE).equals(key); }
+    }
+
+    private static final class beo {
+        static boolean hN(String action) { return Set.of("idle", "sleep_idle", "sleeping").contains(action); }
+    }
+
+    private static final class bjm {
+        static void d(String ignored) {}
+    }
+}

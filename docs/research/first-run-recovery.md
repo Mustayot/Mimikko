@@ -340,6 +340,27 @@ Host checks exercise the exact native callback and frame methods with synthetic 
 
 A synthetic dispatch probe runs the actual SetupActivity and HomeEntry with recording Android doubles. Six of seven cases reproduce failures before the port and all seven pass with it. [The JUnit branch tests](../../app/src/test/java/org/mimikko/launcher/HomeEntryTest.java) cover successful short-circuit, explicit fallback, total failure and an unexpected exception. Java 8 compilation against Android API 35 and 42 related guide, role and entry JVM tests passed. Removing package scope, the explicit fallback or the task-reset flag failed the corresponding dispatch controls. No real task stack, OEM behavior or default Home change is established. The [Classic replay](../development/classic-replay.md) compares fresh M46 icon, Back, re-entry and cold-open snapshots; keep its current reference and expectations unchanged. Replay does not compare injected handler failures or the real Home chooser. Those interactions remain Android NOT_RUN.
 
+### Keep Home in place while the guide owns re-entry
+
+**PROVISIONAL M56 → M143/M144, #40/#18.** In L3,
+[MimikkoLauncher.onNewIntent](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher.smali#L2921)
+returns before stock Home handling while [task/b.fJ](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/task/b.smali#L1073)
+resolves the guide to the receiving launcher. Returning to the same launcher
+with its Guide or preparation window showing no longer resets the workspace,
+drawer or widgets underneath it. This holds while Android covers the same
+window, but not after the mount is detached, dismissed or replaced. A queued
+ordinary Home snap rechecks this ownership before it moves a page. Android
+still receives the intent; non-MAIN shortcut pinning and normal Home after
+closing the guide keep their existing routes. No profile, role or preparation
+receipt changes.
+
+[Native host replay](../../tests/analysis/run-home-intent-return-probe.py)
+runs the patched Launcher method after materializing the pinned Launcher3
+source. The preceding tree failed the covered same-activity return; the
+candidate passed all 71 checks using Android doubles. This does not sample
+Android Home-key delivery, picker return or the official 2.7.6 UI; those
+comparisons remain **NOT_RUN**.
+
 ### Return to welcome
 
 **PROVISIONAL M143.0–2, #40.** [Code](https://github.com/Mustayot/Mimikko/commit/39cd7feb16ebf88fb2bafc533b146805c7b6c77f) on [237a443](https://github.com/Mustayot/Mimikko/commit/237a44378e83a0343be9b0fedc50805a0bf5b117). [verified] L3 static: [WelcomeFragment](../../reference/source/def/WelcomeFragment.java) and [awq.aV(View)](../../archived/decoded/smali_classes3/def/awq.smali#L185) start adm() on view creation. [setUserVisibleHint(Z)](../../archived/decoded/smali_classes3/def/awq.smali#L338) calls ki(1) and adb(), not adm(). [GuideActivity.aca](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/activity/GuideActivity.java) uses [awg](../../archived/decoded/smali_classes3/def/awg.smali). The [pager](../../archived/decoded/smali/android/support/v4/view/ViewPager.smali#L7577) keeps [one neighbor](../../archived/decoded/smali/android/support/v4/view/ViewPager.smali#L410) and can [detach](../../archived/decoded/smali/android/support/v4/app/FragmentPagerAdapter.smali#L101) farther pages after filling the width. The [page width](../../archived/decoded/smali/android/support/v4/view/PagerAdapter.smali#L127) is 1.0. [reported] [L1 static](classic-reference.md#first-run-resource-comparison) confirms default layouts, not callbacks or retention.

@@ -37,6 +37,7 @@ final class ClassicShake {
     static final class Roll {
         private float limited;
         private float filtered;
+        private float target;
         private long previous = -1;
 
         boolean painted() { return previous >= 0; }
@@ -45,15 +46,19 @@ final class ClassicShake {
         void copy(Roll from) {
             limited = from.limited;
             filtered = from.filtered;
+            target = from.target;
             previous = from.previous;
         }
 
         void clear() {
-            limited = filtered = 0f;
+            limited = filtered = target = 0f;
             previous = -1;
         }
 
+        float continueTowardTarget(long now) { return step(target, now); }
+
         float step(float target, long now) {
+            this.target = target;
             float delta = target - limited;
             limited += Math.max(-.04f, Math.min(.04f, delta));
             float mix = previous < 0 ? .5f

@@ -75,9 +75,15 @@ advance its AccelHelper and use the filtered X for the model's roll.
 On a qualified Home or M128 TextureView size change, the replacement scene
 uses the draw filter from the predecessor's last successful visible swap. Its
 first shown frame keeps that paint. The old sensor registration and shake
-score are still retired. Only a fresh eligible pair from the replacement
-window can steer the continued filter. Without that input it approaches
-neutral using the existing per-frame filter. Masked, covered, failed or
+score are still retired. While the same native view is being resized, the filter keeps advancing
+toward the target used by the last successful draw rather than drifting
+toward neutral before the new sensor pair arrives. The original
+[AccelHelper’s X filter](../../reference/source/def/AccelHelper.java)
+keeps that target across `setupView`. A fresh pair from the replacement
+takes over without resetting the painted roll. If the replacement’s
+first eligible input check cannot obtain sensors, the filter eases back
+to neutral. The old target is draw-only; it cannot seed the shake score
+or provide sensor authority. Masked, covered, failed or
 unqualified predecessors, a different surface, and a new presentation
 confer no continuity. Consecutive native size callbacks can carry that
 same proven paint before an intermediate scene draws or publishes its own
@@ -89,8 +95,10 @@ scheduling or sound.
 The [staged renderer host probe](test_motion_enqueue.py) runs the actual
 resize callback, scene and render-loop swap path with synthetic sensors and
 a parameter sink. The old first replacement draw was 0.0° after 39.52489°;
-the corrected draw preserves 39.52489°. It also verifies fresh opposite
-tilt, neutral recovery, and refusal of failed, retired and covered paint.
+the corrected draw preserves 39.52489°. An executable comparison against the original `AccelHelper.k` and `update`
+checks the roll trajectory across a gap of more than 300 ms without another paired sample,
+then through fresh opposite input. The controls also verify neutral recovery
+on refused input and reject failed, retired and covered paint.
 It also reproduces the two 0.0° coalescing cases (before a swap and before
 its UI receipt) and verifies 39.52489° in each and across repeated native
 sizes. Cover, failure, retirement, ordinary open or a newer neutral swap

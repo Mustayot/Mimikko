@@ -76,14 +76,14 @@ final class HomeDefaults {
         for (Intent query : probes(role)) {
             try {
                 Map<String, Boolean> handlers = new LinkedHashMap<>();
-                for (ResolveInfo candidate : pm.queryIntentActivities(query, 0)) {
+                for (ResolveInfo candidate : pm.queryIntentActivities(query, PackageManager.MATCH_DEFAULT_ONLY)) {
                     ActivityInfo activity = candidate.activityInfo;
                     if (activity != null) {
                         handlers.put(key(activity),
                                 (activity.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0);
                     }
                 }
-                ResolveInfo result = pm.resolveActivity(query, 0);
+                ResolveInfo result = pm.resolveActivity(query, PackageManager.MATCH_DEFAULT_ONLY);
                 String resolved = result == null || result.activityInfo == null
                         ? null : key(result.activityInfo);
                 String target = StarterLayout.chooseHandler(resolved, handlers);
@@ -117,13 +117,13 @@ final class HomeDefaults {
     private static Intent[] probes(StarterLayout.Role role) {
         switch (role) {
             case DIAL:
-                return new Intent[]{new Intent(Intent.ACTION_DIAL), view("tel:"),
+                return new Intent[]{new Intent(Intent.ACTION_DIAL), view("tel:123"),
                         new Intent(Intent.ACTION_CALL_BUTTON)};
             case MESSAGES:
                 return new Intent[]{category(Intent.CATEGORY_APP_MESSAGING), view("sms:"),
                         view("smsto:"), view("mms:"), view("mmsto:")};
             case BROWSER:
-                return new Intent[]{category(Intent.CATEGORY_APP_BROWSER), view("http://example.com/")};
+                return new Intent[]{category(Intent.CATEGORY_APP_BROWSER), view("http://www.example.com/")};
             case CAMERA:
                 return new Intent[]{new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),
                         new Intent(Intent.ACTION_CAMERA_BUTTON)};

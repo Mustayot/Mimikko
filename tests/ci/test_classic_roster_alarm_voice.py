@@ -95,6 +95,10 @@ DOUBLES = {
                 List<ClassicActions.Row> rows = Arrays.asList(
                         row("breakfast", "zh", "sealed-base"),
                         row("breakfast_morning", "zh", timedVoiced ? "sealed-timed" : null));
+                return install(l3, selectedProfile, rows, ClassicActionTiming.l3NamedActionBands());
+            }
+            private static ClassicPack install(boolean l3, boolean selectedProfile,
+                    List<ClassicActions.Row> rows, List<ClassicActionTiming.Band> schedule) {
                 ClassicPack[] holder = new ClassicPack[1];
                 ClassicActions actions = new ClassicActions(rows, "role",
                         selectedProfile ? "zh" : "wrong", 1, "", new Random(1) {
@@ -104,8 +108,7 @@ DOUBLES = {
                             }
                         });
                 ClassicPack pack = holder[0] = new ClassicPack(actions);
-                ClassicAlarmVoice.Source selected = new ClassicAlarmVoice.Source(pack,
-                        ClassicActionTiming.l3NamedActionBands());
+                ClassicAlarmVoice.Source selected = new ClassicAlarmVoice.Source(pack, schedule);
                 ClassicWardrobe.Binding binding = new ClassicWardrobe.Binding();
                 binding.l3 = l3;
                 binding.prepared = (ClassicAlarmVoice.Prepared) () -> selected;
@@ -196,6 +199,37 @@ DOUBLES = {
                 require(base != null && base.canStart(app), "plain action absent outside named band");
                 base.bind(new MediaPlayer());
                 require("sealed-base".equals(silent.last), "wrong plain source");
+                List<ClassicActionTiming.Band> schedule = ClassicActionTiming.l3NamedActionBands();
+                List<ClassicActions.Row> onlyMorning = Arrays.asList(row("breakfast_morning", "zh", "only-timed"));
+                ClassicPack timedOnly = install(true, true, onlyMorning, schedule);
+                require(ClassicAlarmVoice.available(BREAKFAST) && timedOnly.picks == 0 && timedOnly.reads == 0,
+                        "time-coded-only original row was not offered by the picker");
+                require(ClassicAlarmVoice.select(app, BREAKFAST, LocalTime.NOON) == null && timedOnly.picks == 0,
+                        "timed-only cue played outside its matching band");
+                require(ClassicAlarmVoice.nightDefault(app, BREAKFAST, LocalTime.MIDNIGHT) == null,
+                        "a timed-only role cue granted a new nighttime default");
+                ClassicAlarmVoice.Clip timed = ClassicAlarmVoice.select(app, BREAKFAST, MORNING);
+                require(timed != null && timed.canStart(app) && timedOnly.picks == 1,
+                        "awake roster blocked the exact time-coded winner");
+                timed.bind(new MediaPlayer());
+                require("only-timed".equals(timedOnly.last), "timed-only roster selected another clip");
+
+                CompanionVoiceControls.muted = true;
+                require(ClassicAlarmVoice.select(app, BREAKFAST, MORNING) == null && timedOnly.picks == 1,
+                        "mute rerolled the timed-only cue");
+                CompanionVoiceControls.muted = false;
+                install(false, true, onlyMorning, schedule);
+                require(!timed.canStart(app) && !ClassicAlarmVoice.available(BREAKFAST),
+                        "a stale or non-L3 binding retained the timed grant");
+                install(true, false, onlyMorning, schedule);
+                require(!ClassicAlarmVoice.available(BREAKFAST), "another voice profile's timed cue leaked");
+                install(true, true, Arrays.asList(row("breakfast_latenight", "zh", "sleep-only")), schedule);
+                require(!ClassicAlarmVoice.available(BREAKFAST), "a sleeping-only code was offered awake");
+                install(true, true, onlyMorning, Arrays.asList(
+                        new ClassicActionTiming.Band(LocalTime.of(6, 0), LocalTime.of(10, 0), "other"),
+                        new ClassicActionTiming.Band(LocalTime.of(7, 0), LocalTime.of(9, 0), "morning")));
+                require(!ClassicAlarmVoice.available(BREAKFAST),
+                        "a fully shadowed time code was offered to the roster");
                 System.out.println("Original roster role signal: " + controls + " controls");
             }
         }""",

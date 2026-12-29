@@ -21,6 +21,9 @@ class RosterSurfaceTest(unittest.TestCase):
         scroll, add = area
         self.assertIsNotNone(toolbar.find(f".//*[@{A}id='@+id/roster_open_calendar']"))
         self.assertEqual(scroll.tag, "ScrollView")
+        # Native hierarchy state only restores an identified scroll owner.
+        self.assertEqual(scroll.get(A + "id"), "@+id/roster_scroll")
+        self.assertEqual(len(layout.findall(f".//*[@{A}id='@+id/roster_scroll']")), 1)
         self.assertEqual(scroll[0].get(A + "id"), "@+id/roster_entries")
         self.assertEqual(add.get(A + "contentDescription"), "@string/roster_new")
         source = ET.parse(L3 / "layout/bd.xml").getroot()

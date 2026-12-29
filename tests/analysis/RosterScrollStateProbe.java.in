@@ -1,0 +1,113 @@
+import java.util.HashMap;
+
+class RosterScrollStateProbe {
+    static void check(boolean passed, String message) {
+        if (!passed) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) {
+        int id = Integer.parseInt(args[0]);
+        PlannerActivity roster = new PlannerActivity(id);
+        roster.scroll.firstLayout(990);
+        roster.scroll.scrollTo(0, 173);
+        Bundle visit = new Bundle();
+        roster.onSaveInstanceState(visit);
+
+        PlannerActivity restored = new PlannerActivity(id);
+        restored.restore(visit);
+        check(restored.scroll.mScrollY == 0, "offset was used before the list had laid out");
+        restored.scroll.firstLayout(990);
+        check(restored.scroll.mScrollY == 173, "same Duty roster visit recreated at "
+                + restored.scroll.mScrollY + " px, lost the saved 173 px reading position");
+        check(visit.hierarchy.size() == 1 && visit.hierarchy.get(id) instanceof ScrollView.SavedState,
+                "the saved roster position did not belong to the list's ScrollView");
+
+        PlannerActivity fewerTasks = new PlannerActivity(id);
+        fewerTasks.restore(visit);
+        fewerTasks.scroll.firstLayout(305);
+        check(fewerTasks.scroll.mScrollY == 105, "shorter list did not clamp restored offset");
+        PlannerActivity empty = new PlannerActivity(id);
+        empty.restore(visit);
+        empty.scroll.firstLayout(120);
+        check(empty.scroll.mScrollY == 0, "a non-scrollable list stayed offset");
+
+        PlannerActivity newVisit = new PlannerActivity(id);
+        newVisit.restore(new Bundle());
+        newVisit.scroll.firstLayout(990);
+        check(newVisit.scroll.mScrollY == 0, "a fresh roster launch inherited another visit");
+        System.out.println("Duty roster 173 px survives recreation; shorter/empty/fresh list controls pass.");
+    }
+
+    static class Activity {
+        final ScrollView scroll;
+        Activity(int id) { scroll = new ScrollView(id); }
+        protected void onSaveInstanceState(Bundle bundle) { scroll.dispatchSaveInstanceState(bundle.hierarchy); }
+        void restore(Bundle bundle) { scroll.dispatchRestoreInstanceState(bundle.hierarchy); }
+    }
+
+    static class PlannerActivity extends Activity {
+        static final String BACKUP_PENDING = "backup pending";
+        NotebookBackupFlow notesBackup;
+        PlannerActivity(int id) { super(id); }
+
+$OWNER
+    }
+
+    interface Parcelable {}
+    static class SparseArray<V> extends HashMap<Integer, V> {}
+    static class Bundle {
+        final SparseArray<Parcelable> hierarchy = new SparseArray<>();
+        void putBoolean(String key, boolean value) { throw new AssertionError("roster wrote backup state"); }
+    }
+    static class NotebookBackupFlow {
+        boolean inProgress() { throw new AssertionError("roster touched backup workflow"); }
+    }
+
+    static class View {
+        static final int NO_ID = -1, SAVE_DISABLED_MASK = 1, PFLAG_SAVE_STATE_CALLED = 2;
+        final int mID;
+        int mViewFlags, mPrivateFlags, mScrollX, mScrollY, mPaddingBottom, mPaddingTop, height;
+        boolean laidOut;
+        View(int id) { mID = id; }
+        protected Parcelable onSaveInstanceState() { mPrivateFlags |= PFLAG_SAVE_STATE_CALLED; return null; }
+        protected void onRestoreInstanceState(Parcelable state) { mPrivateFlags |= PFLAG_SAVE_STATE_CALLED; }
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {}
+        int getMeasuredHeight() { return height; }
+        boolean isLaidOut() { return laidOut; }
+        void scrollTo(int x, int y) { mScrollX = x; mScrollY = y; }
+
+$VIEW
+    }
+
+    static class ScrollView extends View {
+        static class SavedState implements Parcelable {
+            private final Parcelable superState;
+            int scrollPosition;
+            SavedState(Parcelable state) { superState = state; }
+            Parcelable getSuperState() { return superState; }
+        }
+        static class Context {
+            Context getApplicationInfo() { return this; }
+            final int targetSdkVersion = 35;
+        }
+        static class Build { static class VERSION_CODES { static final int JELLY_BEAN_MR2 = 18; } }
+        final Context mContext = new Context();
+        final View child = new View(NO_ID);
+        View mChildToScrollTo;
+        SavedState mSavedState;
+        boolean mIsLayoutDirty;
+        ScrollView(int id) { super(id); }
+        void requestLayout() {}
+        int getChildCount() { return 1; }
+        View getChildAt(int i) { return child; }
+        boolean isViewDescendantOf(View child, View parent) { throw new AssertionError("not a focus test"); }
+        void scrollToDescendant(View child) { throw new AssertionError("not a focus test"); }
+        void firstLayout(int height) {
+            child.height = height;
+            onLayout(true, 0, 0, 320, 200);
+            laidOut = true;
+        }
+
+$SCROLL
+    }
+}

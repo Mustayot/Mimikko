@@ -264,6 +264,33 @@ including the unchanged generic editor. Actual Android layout, insets,
 IME, gestures, TalkBack and paired official 2.7.6 are **NOT_RUN**.
 
 
+## Resume reading the Duty roster after Activity recreation (M217)
+
+[Verified, L3 static] [bd](../../archived/decoded/res/layout/bd.xml) gives
+the roster RecyclerView its own ID. [ScheduleAllTasksActivity.aca](../../archived/decoded/smali_classes2/com/mimikko/schedule/activity/ScheduleAllTasksActivity.smali#L299-L326)
+binds a LinearLayoutManager to that same view. The bundled
+[RecyclerView saves and restores its layout-manager state](../../reference/source/android/support/v7/widget/RecyclerView.java#L837-L865);
+[LinearLayoutManager](../../reference/source/android/support/v7/widget/LinearLayoutManager.java#L120-L152)
+records the visible row and edge offset. These are static source findings,
+not a device observation of either app.
+
+[Provisional] Open Duty roster from Services, scroll the task list, then
+return to the same Activity visit after Android recreates it. The roster
+ScrollView has its own saved-state ID, so Android's existing hierarchy
+state restores and clamps its vertical offset when the list lays out.
+Opening a fresh roster still starts at the top. This is a viewport pixel
+offset, not the donor's row-based anchor when item heights or ordering
+change. The Calendar and Add stay outside the scroller. No editor draft,
+reminder, layout order, permission or durable storage changes.
+
+[Verified, host] The [exact state probe](../../tests/analysis/run-roster-scroll-state-probe.py)
+runs the maintained Activity save hook and the pinned public API 35
+View/ScrollView state and layout methods with synthetic rows. The prior
+layout recreated at 0 px after a 173 px read. The identified list returns
+to 173 px, clamps a shorter list to 105 px, and leaves empty and fresh
+visits at the top. This is not a real process death, a device run or
+paired official 2.7.6 evidence; these remain **NOT_RUN**.
+
 ## Task identity from roster to Calendar (M217 / M219)
 
 [Verified, L3 static] [ScheduleListAdapter](../../reference/source/com/mimikko/schedule/adapters/ScheduleListAdapter.java)

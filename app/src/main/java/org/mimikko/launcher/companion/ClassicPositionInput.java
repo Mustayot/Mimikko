@@ -179,7 +179,7 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
         b = event.getPointerId(index);
         paired = true;
         if (!trackingOnly) {
-            drag = liftedPair != null ? liftedPair : new ClassicPosition(saved, width, height, foreground);
+            drag = liftedPair != null ? liftedPair : new ClassicPosition(saved, width, height);
         }
         liftedPair = null;
         return true;

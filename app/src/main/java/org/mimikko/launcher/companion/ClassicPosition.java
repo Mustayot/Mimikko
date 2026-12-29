@@ -6,15 +6,13 @@ final class ClassicPosition {
     private static final float MAX = 2.2f;
     private static final float LIMIT = 8f;
     private final int width, height;
-    private final boolean foreground;
     private float lastX, lastY, otherX, otherY, distance;
     private ClassicGaze.View view;
 
-    ClassicPosition(ClassicGaze.View initial, int width, int height, boolean foreground) {
+    ClassicPosition(ClassicGaze.View initial, int width, int height) {
         this.view = initial;
         this.width = width;
         this.height = height;
-        this.foreground = foreground;
     }
 
     // Live2dView.onTouchEvent ignores POINTER_DOWN. The first two-finger MOVE
@@ -23,30 +21,27 @@ final class ClassicPosition {
         float next = (float) Math.hypot(x - x2, y - y2);
         if (!Float.isFinite(next) || width <= 0 || height <= 0) return null;
         boolean relative = distance > 0;
-        if (relative || foreground) {
-            float scale = relative
-                    ? clamp(view.scaleX * (float) Math.pow(next / distance, .75), MIN, MAX) : view.scaleX;
-            float factor = scale / view.scaleX;
-            float dx = relative ? common(x - lastX, x2 - otherX) * 2f / width : 0;
-            float dy = relative ? common(lastY - y, otherY - y2) * 2f / width : 0;
-            // The direct L3 view also applies its edge bounds on the first,
-            // neutral two-finger MOVE. Home keeps the workspace's first-sample behavior.
-            float reach = LIMIT * scale;
-            float boundX = Math.max(0, reach - 1);
-            float boundY = reach - (float) height / width;
-            float tx = clamp(view.offsetX * factor + dx, -boundX, boundX);
-            float ty;
-            if (foreground && boundY < 0) {
-                // L3 checks the lower Y edge then the upper. If both cannot
-                // fit, the upper edge wins, within the supported saved range.
-                ty = Math.max(-reach, boundY);
-            } else {
-                float bound = Math.max(0, boundY);
-                ty = clamp(view.offsetY * factor + dy, -bound, bound);
-            }
-            if (scale != view.scaleX || tx != view.offsetX || ty != view.offsetY) {
-                view = new ClassicGaze.View(scale, scale, tx, ty);
-            }
+        float scale = relative
+                ? clamp(view.scaleX * (float) Math.pow(next / distance, .75), MIN, MAX) : view.scaleX;
+        float factor = scale / view.scaleX;
+        float dx = relative ? common(x - lastX, x2 - otherX) * 2f / width : 0;
+        float dy = relative ? common(lastY - y, otherY - y2) * 2f / width : 0;
+        // Live2dView.h applies the viewport edges even when TouchManager supplies
+        // a neutral first MOVE. Pointer-down itself never moves the role.
+        float reach = LIMIT * scale;
+        float boundX = Math.max(0, reach - 1);
+        float boundY = reach - (float) height / width;
+        float tx = clamp(view.offsetX * factor + dx, -boundX, boundX);
+        float ty;
+        if (boundY < 0) {
+            // L3 checks the lower Y edge then the upper. If both cannot
+            // fit, the upper edge wins, within the supported saved range.
+            ty = Math.max(-reach, boundY);
+        } else {
+            ty = clamp(view.offsetY * factor + dy, -boundY, boundY);
+        }
+        if (scale != view.scaleX || tx != view.offsetX || ty != view.offsetY) {
+            view = new ClassicGaze.View(scale, scale, tx, ty);
         }
         distance = next;
         lastX = x; lastY = y; otherX = x2; otherY = y2;

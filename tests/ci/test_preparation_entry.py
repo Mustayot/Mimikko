@@ -412,7 +412,7 @@ class PreparationEntryTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         probe = (root / "tests/analysis/GuideHandoffProbe.java.in").read_text(encoding="utf-8")
         methods = []
-        for method in ("public void saveState(Bundle out)", "public void resume()", "private void pause()", "public void dispose()",
+        for method in ("private void commitBirthdayInput()", "public void saveState(Bundle out)", "public void resume()", "private void pause()", "public void dispose()",
                        "private void finish()", "private void handoffGuide()", "private void retryGuideSave()",
                        "private void retireGuideSaveRetry()", "private void retireColdPreparation()"):
             start = first_run.index("    " + method)

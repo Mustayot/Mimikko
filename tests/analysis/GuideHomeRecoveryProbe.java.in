@@ -20,7 +20,7 @@ final class GuideHomeRecoveryProbe {
     final Dialog dialog = new Dialog();
     final GuideClickGate.Pager timing = new GuideClickGate.Pager();
     Button next = currentNext();
-    final BirthdayPicker birthdayPicker = null;
+    final BirthdayPicker birthdayPicker = new BirthdayPicker();
     final Object attempt = null;
     final EditText name = null;
     boolean resumed = true;
@@ -276,7 +276,9 @@ $CHOICE
         void setMessage(String value) { message = value; }
     }
     static final class WindowManager { static class BadTokenException extends RuntimeException {} }
-    static final class BirthdayPicker { void commitEditorInput() {} }
+    static final class BirthdayPicker {
+        void commitEditorInput() { throw new AssertionError("Home choice flushed another page's editor"); }
+    }
     static final class EditText { String getText() { return ""; } }
     static final class SystemClock {
         static long now = 5000;

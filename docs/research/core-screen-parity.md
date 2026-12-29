@@ -129,6 +129,30 @@ saved default, compare the first and subsequent Home from Overview, a
 populated Drawer, a Folder, each Quick Menu and the Bottom Panel, then
 repeat after returning from a test activity.
 
+#### Close the Notebook drawer before moving to saved Home
+
+[Verified, L3 static] [ayi.akf()](../../archived/decoded/smali_classes3/def/ayi.smali#L63-L107)
+registers the left Notes drawer. [ayi.aki()](../../archived/decoded/smali_classes3/def/ayi.smali#L331-L367)
+finds the showing manager and [ayi.dL(Z)](../../archived/decoded/smali_classes3/def/ayi.smali#L450-L485)
+closes it and consumes Home. The Notes manager [tests isDrawerOpen](../../archived/decoded/smali_classes3/def/ayl.smali#L342-L383)
+and [forwards the close](../../archived/decoded/smali_classes3/def/ayl.smali#L452-L491).
+This is a committed drawer, not the edge preview.
+
+[Provisional] The maintained Home callback snapshots the showing secure Notes
+window before closing it. When Notes owns that Home, the desktop underneath
+stays in place; a later ordinary Home can select the saved default. A Notes
+window that becomes visible during native callbacks or before the posted snap
+also keeps its underlying page. A neutral preview and a reference to a window
+that is no longer showing do not block an ordinary Home. The existing external
+Home reset and secure Notes mount, data, Back and close paths are unchanged.
+
+[Verified, host] The [native Home-intent probe](../../tests/analysis/run-home-intent-return-probe.py)
+runs the applied Launcher callback, Notes adapter and secure drawer visibility
+check with recording window doubles. The predecessor both dismissed Notes and
+moved the desktop when the window showed before Launcher focus updated.
+Installed Home/focus timing, notebook protection on Android and paired official
+2.7.6 are **NOT_RUN**.
+
 ### P3.remove automatic empty-page pruning
 
 [verified, L3 static] [Workspace.mU](../../reference/source/com/android/launcher3/Workspace.java#L765-L807)

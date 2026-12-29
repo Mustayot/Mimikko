@@ -116,8 +116,8 @@ class ClassicRoleChooserTest(unittest.TestCase):
                 switch += "\n" + method(home, "private void clearVoiceHandoff(")
             if "private void rolePreparationFailed(" in home:
                 switch += "\n" + method(home, "private void rolePreparationFailed(")
-            if "private void returnToHomeColor(" in home:
-                switch += "\n" + method(home, "private void returnToHomeColor(")
+            if "private void returnToHomeProfile(" in home:
+                switch += "\n" + method(home, "private void returnToHomeProfile(")
             switch = re.sub(r"(?<!\.)\bRow\b", "ClassicWardrobeEntry.Row", switch)
             program = probe.replace("$OWNERS", "\n".join(map(nested, actors))).replace("$HOME_SWITCH", switch)
             source.write_text(program, encoding="utf-8")

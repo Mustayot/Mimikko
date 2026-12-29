@@ -247,6 +247,30 @@ also run. The
 new label, viewport and preserved ordinary Settings reset. Installed focus,
 pixels, and paired official 2.7.6 are **NOT_RUN**.
 
+### Return to My Assistant after changing an installed Home voice
+
+**PROVISIONAL #11/#33, P9 → M122.** The original
+[voice-select callback](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L473-L511)
+dispatches the chosen installed package to the current profile.
+The [presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java#L374-L422)
+updates the existing level/language rows or the form of address without leaving M122.
+
+The maintained Home still uses the existing temporary close and held role frame to
+qualify the staged voice. A successful save now returns to the same bound
+Services page and reopens the originating My Assistant profile at its previous
+reading position, with the newly committed label. It no longer leaves the user
+on the role desktop. This applies to the existing Language, Level and Form of
+Address choices for prepared installed packages. Cancel, failed writes, lost
+proof, a different page or profile, and a newer selection cannot reopen the
+old profile. Reopening makes no second write and does not borrow the dedicated
+Assistant's reset control. The failure route remains unchanged; no original
+download, voice audition or install timing is inferred.
+
+The [Home host](../../tests/ci/test_classic_role_chooser.py) reproduces a successful
+write with zero returns on the previous implementation. The [M122 host](../../tests/ci/test_my_assistant_entry.py)
+checks refreshed labels, prior scroll, Back, and the original Home reset owner.
+Installed Android windows, playback and the official 2.7.6 paired journey are **NOT_RUN**.
+
 ## Native Home app-launch voice
 
 **PROVISIONAL M123 → P1, #11.** The original

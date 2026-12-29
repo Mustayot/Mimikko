@@ -55,7 +55,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private Row statusRow;
     private Owner wardrobeOrigin;
     private Owner wardrobeApplyOrigin;
-    private Owner wardrobeColorReturn;
+    private Owner wardrobeProfileReturn;
     private VoiceHandoff voiceHandoff;
     private int wardrobeOriginPage;
     private long foregroundOriginEpoch;
@@ -928,7 +928,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                     cancelWardrobe();
                     return;
                 }
-                wardrobeColorReturn = returnColor ? origin : null;
+                wardrobeProfileReturn = returnColor || voiceVisit != null ? origin : null;
                 handedOff[0] = true;
                 showPage(launcher.companionScreenId());
                 invalidate();
@@ -1122,8 +1122,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             return;
         }
         ClassicAttachment previous = classic;
-        Owner colorReturn = wardrobeColorReturn;
-        wardrobeColorReturn = null;
+        Owner profileReturn = wardrobeProfileReturn;
+        wardrobeProfileReturn = null;
         candidate = null;
         wardrobeRequest = null;
         wardrobeOwner = null;
@@ -1145,15 +1145,17 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 && !previous.snapshot.wardrobe().voiceProfile().equals(accepted.wardrobe().voiceProfile());
         announceForAccessibility(getContext().getString(switched ? R.string.classic_role_changed
                 : changedVoice ? R.string.classic_voice_changed : R.string.classic_wardrobe_applied));
-        if (colorReturn != null) post(() -> returnToHomeColor(owner, colorReturn, accepted, live));
+        if (profileReturn != null) {
+            post(() -> returnToHomeProfile(owner, profileReturn, accepted, live, owner.voiceReplacement));
+        }
         invalidate();
     }
 
-    private void returnToHomeColor(ClassicAttachment owner, Owner origin, ClassicReadiness.Snapshot accepted,
-            BooleanSupplier live) {
+    private void returnToHomeProfile(ClassicAttachment owner, Owner origin, ClassicReadiness.Snapshot accepted,
+            BooleanSupplier live, boolean voice) {
         if (classic != owner || owner.snapshot != accepted || !owner.resumed || wardrobeOwner != null
                 || wardrobeDialog != null || !canDispatchClassic(owner.view()) || !live.getAsBoolean()) return;
-        View source = origin.colorReturnSource();
+        View source = origin.homeProfileReturnSource();
         int index = workspace.getPageIndexForScreenId(HomePages.SERVICE);
         CellLayout service = workspace.getScreenWithId(HomePages.SERVICE);
         if (index < 0 || service == null || service.getParent() != workspace) return;
@@ -1168,8 +1170,9 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 && workspace.getScreenWithId(HomePages.SERVICE) == service
                 && ownsHomePresentation() && classic == owner && owner.snapshot == accepted
                 && accepted == ClassicReadiness.current() && wardrobeOwner == null && wardrobeDialog == null
-                && origin.colorReturnSource() == source) {
-            origin.colorApplied(null);
+                && origin.homeProfileReturnSource() == source) {
+            if (voice) origin.homeVoiceApplied();
+            else origin.colorApplied(null);
         }
     }
 
@@ -1212,7 +1215,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private void cancelWardrobe() {
         wardrobeOwner = null;
         wardrobeApplyOrigin = null;
-        wardrobeColorReturn = null;
+        wardrobeProfileReturn = null;
         clearVoiceHandoff();
         if (wardrobeRequest != null) wardrobeRequest.cancel();
         wardrobeRequest = null;
@@ -1499,7 +1502,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             // The initial profile dismissal and role-page snap precede resume.
             // Once its held window starts, leaving that visit retires only the
             // automatic profile return. The still-current color trial can retry.
-            if (candidate.resumed) wardrobeColorReturn = null;
+            if (candidate.resumed) wardrobeProfileReturn = null;
             candidate.pause(true);
         }
         if (classic != null) {

@@ -134,6 +134,11 @@ final class NotesDrawerTouch implements TouchController, View.OnAttachStateChang
                 anchor.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
     }
 
+    boolean hasHomeIntentOverlay() {
+        // A neutral edge peek belongs to the existing touch stream, not to the saved-page return.
+        return drawer.isOpen();
+    }
+
     void close() {
         cancel();
         drawer.close();

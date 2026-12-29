@@ -336,9 +336,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
             @Override public boolean leaveForApply() {
                 if (appearance != this || !current()) return false;
-                boolean returnToProfile = choice == ClassicWardrobeEntry.Row.COLOR
+                boolean returnToProfile = choice == ClassicWardrobeEntry.Row.COLOR || voiceRow(choice)
                         || (foregroundReset != null && (choice == ClassicWardrobeEntry.Row.ASSISTANT
-                                || choice == ClassicWardrobeEntry.Row.OUTFIT || voiceRow(choice)));
+                                || choice == ClassicWardrobeEntry.Row.OUTFIT));
                 if (returnToProfile && profileViewport != null) {
                     profileOffset = pendingProfileScroll > 0 ? pendingProfileScroll : profileViewport.getScrollY();
                 }
@@ -352,9 +352,13 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
                         && route.currentProfile() != null;
             }
 
-            @Override public View colorReturnSource() {
-                return choice == ClassicWardrobeEntry.Row.COLOR && foregroundReset == null
+            @Override public View homeProfileReturnSource() {
+                return foregroundReset == null && (choice == ClassicWardrobeEntry.Row.COLOR || voiceRow(choice))
                         && canReturnProfile() ? servicePage : null;
+            }
+
+            @Override public void homeVoiceApplied() {
+                if (foregroundReset == null && voiceRow(choice)) returnAfterApply(null);
             }
 
             @Override public void colorApplied(BooleanSupplier reset) {

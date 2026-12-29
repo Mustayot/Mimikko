@@ -113,7 +113,7 @@ public final class ClassicHomeSwipeFrameProbe {
         final Workspace workspace = new Workspace(launcher);
         boolean disposed, resumed=true, active, character=true;
         ClassicAttachment classic, startup, candidate;
-        Object wardrobeColorReturn; // The exact M122 wardrobe probe supplies the return owner.
+        Object wardrobeProfileReturn; // The exact M122 wardrobe probe supplies the return owner.
         final CellLayout page = new CellLayout();
         WorkspaceInput workspaceInput;
         boolean acceptTouch = true;

@@ -289,6 +289,12 @@ public final class FirstRun {
         prepare();
     }
 
+    /** M56: cover or a system picker does not retire this launcher's mounted guide. */
+    public boolean ownsHomeReentry() {
+        return dialog != null && dialog.isShowing() && pager != null && pager.isAttachedToWindow()
+                && !home.isFinishing() && !home.isDestroyed();
+    }
+
     /** Consume only our own result before Launcher3 changes any pending widget/shortcut state. */
     public boolean onActivityResult(int requestCode) {
         if (!HomeChoice.handles(requestCode)) return false;

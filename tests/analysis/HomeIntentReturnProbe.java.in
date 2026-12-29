@@ -191,6 +191,54 @@ public final class HomeIntentReturnProbe {
                 "later reentrant eligible Home must still reach the default exactly once");
     }
 
+    private static void keepHomeBehindTheCurrentGuide() {
+        Launcher launcher = new Launcher();
+        Workspace workspace = launcher.mWorkspace;
+        FirstRun guide = launcher.mFirstRun = new FirstRun();
+        guide.dialog.showing = true;
+        launcher.mHasFocus = false;
+        launcher.mOnResumeState = State.APPS;
+        launcher.top = new Folder();
+        launcher.onNewIntent(new Intent(Intent.ACTION_MAIN, Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT));
+        check(launcher.mOnResumeState == State.APPS && launcher.mAppsView.resets == 0
+                        && launcher.mWidgetsView.scrolls == 0 && launcher.top instanceof Folder,
+                "return to same activity with covered Guide reset Home");
+        check(launcher.deliveries == 1, "Guide blocked BaseActivity MAIN delivery");
+
+        launcher.mHasFocus = true;
+        launcher.mOnResumeState = State.NONE;
+        launcher.top = null;
+        launcher.onNewIntent(homeIntent());
+        workspace.drain();
+        check(launcher.shows == 0 && workspace.snaps == 0,
+                "foreground Home while Guide was mounted reset the workspace");
+        launcher.onNewIntent(new Intent(Intent.PIN, 0));
+        check(launcher.pins == 1 && launcher.deliveries == 3,
+                "Guide swallowed the unrelated system pin intent");
+
+        guide.pager.attached = false;
+        launcher.onNewIntent(homeIntent());
+        workspace.drain();
+        check(launcher.shows == 1 && workspace.snaps == 1,
+                "detached Guide suppressed normal Home");
+        guide.pager.attached = true;
+        guide.dialog.showing = false;
+        launcher.onNewIntent(homeIntent());
+        check(workspace.jobs.size() == 1, "dismissed Guide suppressed a later Home");
+        guide.dialog.showing = true;
+        workspace.drain();
+        check(workspace.snaps == 1, "old queued snap ran behind a newly mounted Guide");
+
+        guide.home.destroyed = true;
+        launcher.onNewIntent(homeIntent());
+        workspace.drain();
+        check(workspace.snaps == 2, "destroyed Guide suppressed normal Home");
+        launcher = new Launcher();
+        launcher.onNewIntent(homeIntent());
+        launcher.mWorkspace.drain();
+        check(launcher.mWorkspace.snaps == 1, "another Launcher inherited the old Guide");
+    }
+
     public static void main(String[] args) {
         if (args.length != 0) {
             if (args[0].equals("notes-drawer")) homeClosesOnlyTheCommittedNotesDrawer();
@@ -198,6 +246,7 @@ public final class HomeIntentReturnProbe {
             System.out.println("PASS native Home: " + args[0] + ", " + checks + " checks");
             return;
         }
+        keepHomeBehindTheCurrentGuide();
         homeClosesOnlyTheCommittedNotesDrawer();
         firstHomeClosesOneVisibleModal(false);
         firstHomeClosesOneVisibleModal(true);
@@ -305,12 +354,13 @@ public final class HomeIntentReturnProbe {
         l.mWorkspace.drain();
         check(l.mWorkspace.page == 4 && l.mWorkspace.snaps == 1, "settled positive path remains");
         System.out.println("PASS native Home: Quick Menu, Bottom Panel, Overview, Drawer, Folder,"
-                + " external return and late owners; " + checks + " checks");
+                + " external return, first-run and late owners; " + checks + " checks");
     }
 
     enum State { NONE, WORKSPACE, APPS, WIDGETS }
     record Intent(String action, int flags) {
         static final String ACTION_MAIN = "MAIN";
+        static final String PIN = "android.content.pm.action.CONFIRM_PIN_SHORTCUT";
         static final int FLAG_ACTIVITY_BROUGHT_TO_FRONT = 0x400000;
         String getAction() { return action; }
         int getFlags() { return flags; }
@@ -344,7 +394,11 @@ public final class HomeIntentReturnProbe {
         void logActionCommand(Action.Command c, int type, int page) {}
     }
     static class Log { static void d(String s, String msg) {} }
-    static class View { Object getWindowToken() { return null; } }
+    static class View {
+        boolean attached = true;
+        boolean isAttachedToWindow() { return attached; }
+        Object getWindowToken() { return null; }
+    }
     static class Window { View peekDecorView() { return null; } }
     static class InputMethodManager { void hideSoftInputFromWindow(Object token, int flags) {} }
     static class Dialog {
@@ -385,7 +439,11 @@ public final class HomeIntentReturnProbe {
     }
     static class Apps { int resets; void reset() { resets++; } }
     static class Widgets { int scrolls; void scrollToTop() { scrolls++; } }
-    static class PinItemDragListener { static void handleDragRequest(Launcher l, Intent intent) {} }
+    static class PinItemDragListener {
+        static void handleDragRequest(Launcher l, Intent intent) {
+            if (Intent.PIN.equals(intent.getAction())) l.pins++;
+        }
+    }
     static class Callbacks {
         boolean allowDefault = true;
         Runnable afterHome, afterDefaultVeto;
@@ -398,7 +456,9 @@ public final class HomeIntentReturnProbe {
     }
     static class BaseLauncher {
         Runnable beforeNewIntent;
+        int deliveries;
         protected void onNewIntent(Intent intent) {
+            deliveries++;
             if (beforeNewIntent != null) beforeNewIntent.run();
         }
     }
@@ -423,7 +483,21 @@ public final class HomeIntentReturnProbe {
         /* SECURE NOTES QUERY */
     }
 
+    static class GuideActivityOwner {
+        boolean destroyed;
+        boolean isFinishing() { return false; }
+        boolean isDestroyed() { return destroyed; }
+    }
+
+    static class FirstRun {
+        final GuideActivityOwner home = new GuideActivityOwner();
+        final Dialog dialog = new Dialog();
+        final View pager = new View();
+        /* GUIDE OWNER QUERY */
+    }
+
     static class Launcher extends BaseLauncher {
+        FirstRun mFirstRun;
         static final String TAG = "Launcher", INPUT_METHOD_SERVICE = "ime";
         static final boolean DEBUG_RESUME_TIME = false;
         boolean mHasFocus = true, mMoveToDefaultScreenFromNewIntent;
@@ -436,7 +510,7 @@ public final class HomeIntentReturnProbe {
         final Widgets mWidgetsView = new Widgets();
         final Callbacks mLauncherCallbacks = new Callbacks();
         AbstractFloatingView top;
-        int shows;
+        int shows, pins;
         void interruptOverviewPageDrop() {}
         void cancelCompanionWorkspaceTouch() {}
         void closeNotesDrawer() { mNotesDrawerTouch.close(); }

@@ -64,9 +64,11 @@ final class DrawerBatchAdd {
         carry = null;  // One entry attempt; a rejected destination cannot revive it later.
         long target = home.drawerBatchScreen();
         CellLayout current = target >= 0 ? home.getWorkspace().getScreenWithId(target) : null;
+        // L3 ayg.bl opens Add even when it can only show zero remaining cells.
+        // ayg.bm checks for a free folder cell before opening Create Folder.
         int capacity = current == null ? 0 : cells(current).size();
         Map<String, AppInfo> visible = liveApps.get();
-        if (capacity == 0 || visible.isEmpty()) {
+        if (current == null || (folder && capacity == 0) || visible.isEmpty()) {
             unavailable();
             return;
         }

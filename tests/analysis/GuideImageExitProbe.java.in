@@ -25,9 +25,9 @@ class GuideImageExitProbe {
             final int id; final CharSequence label;
             AccessibilityAction(int id,CharSequence label){this.id=id;this.label=label;}
         }
-        String type; CharSequence description, role; boolean clickable;
+        String type; CharSequence description, role; boolean clickable, scrollable;
         Set<Integer> actions=new HashSet<>(); Map<Integer,CharSequence> labels=new HashMap<>();
-        void setClassName(String s){type=s;} void setScrollable(boolean b){}
+        void setClassName(String s){type=s;} void setScrollable(boolean b){scrollable=b;}
         void setContentDescription(CharSequence text){description=text;}
         boolean isClickable(){return clickable;}
         void addAction(int a){actions.add(a);} void addAction(AccessibilityAction a){actions.add(a.id);labels.put(a.id,a.label);}
@@ -131,6 +131,28 @@ class GuideImageExitProbe {
         previous();check(guide.page()==GuidePresenter.Page.WELCOME&&!offline.isShown(),
             "Back still is not a decline");
     }
+    void verifyLockedBack(boolean terminal) {
+        enter();
+        GuidePager pager = new GuidePager(new Context());
+        while (guide.page() != GuidePresenter.Page.DEFAULT) { guide.next("Demo", false, 100); enter(); }
+        if (terminal) {
+            guide.select(false);
+            guide.next("", false, 100);
+            guide.next("", false, 100);
+            check(guide.page() == GuidePresenter.Page.LAST, "terminal countdown reached");
+        } else {
+            guide.next("", false, 100);
+            check(guide.pickerPending(), "Android Home choice owns this step");
+        }
+        GuidePresenter.Page before = guide.page();
+        AccessibilityNodeInfo node = new AccessibilityNodeInfo();
+        pager.onInitializeAccessibilityNodeInfo(node);
+        boolean consumed = pager.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null);
+        check(!node.scrollable && !node.actions.contains(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+                && !consumed && guide.page() == before,
+                "locked page=" + before + " scrollable=" + node.scrollable + " actions=" + node.actions
+                        + " consumed=" + consumed);
+    }
     void run(){
         enter();GuidePager pager=new GuidePager(new Context());
         check(!offline.isShown(),"cold Welcome unchanged");
@@ -166,5 +188,5 @@ class GuideImageExitProbe {
         check(!guide.finish(Long.MAX_VALUE,(n,c,d)->{throw new AssertionError("unexpected profile write");}),
             "even a late terminal callback cannot persist a declined profile");
     }
-    public static void main(String[] a){new GuideImageExitProbe().run();System.out.println("Guide decline, semantics and explicit actions PASS");}
+    public static void main(String[] a){new GuideImageExitProbe().run();new GuideImageExitProbe().verifyLockedBack(false);new GuideImageExitProbe().verifyLockedBack(true);System.out.println("Guide decline, semantics and explicit actions PASS");}
 }

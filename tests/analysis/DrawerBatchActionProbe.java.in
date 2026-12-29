@@ -292,7 +292,7 @@ $ENTRY
         View folder() { return header.findViewById(R.id.desktop_create_folder); }
         void postClick(View view) { view.postTouchClick(); }
         void deliver() { header.context.drain(); }
-        void chooseOne() { entry.showRemaining(2, true); }
+        void chooseOne() { entry.showRemaining(2); }
     }
     static void check(boolean condition, String reason) {
         if (!condition) throw new AssertionError(reason);
@@ -317,6 +317,16 @@ $ENTRY
                 && a.marginEnd == b.marginEnd && a.bottomMargin == b.bottomMargin, "native button moved");
         confirm.performClick();
         check(o.confirmed == 1 && o.opened == 1, "live explicit confirmation must succeed exactly once");
+    }
+
+    static void emptyConfirm(boolean classic) {
+        for (boolean folder : new boolean[]{false, true}) {
+            Owner o = new Owner(classic);
+            (folder ? o.folder() : o.action()).performClick();
+            View confirm = o.action();
+            confirm.performClick();
+            check(o.confirmed == 1, "Empty live drawer Confirm was not actionable");
+        }
     }
 
     static void retiredConfirm(boolean classic) {
@@ -347,9 +357,10 @@ $ENTRY
         live.performClick();
         check(o.confirmed == 0, "covered drawer confirmed a selection");
         o.header.windowFocused = true;
-        o.entry.showRemaining(3, false);
+        live.setEnabled(false);
         live.performClick();
         check(o.confirmed == 0, "disabled confirmation committed");
+        live.setEnabled(true);
         o.chooseOne();
         o.header.setVisibility(View.INVISIBLE);
         live.performClick();
@@ -500,6 +511,7 @@ $ENTRY
         for (boolean classic : new boolean[] {false, true}) {
             for (String mode : args.length == 0 ? new String[]{"normal", "retired", "replacement", "detached"} : args) {
                 if (mode.equals("normal")) normalToConfirm(classic);
+                else if (mode.equals("empty")) emptyConfirm(classic);
                 else if (mode.equals("retired")) retiredConfirm(classic);
                 else if (mode.equals("replacement")) replacementConfirm(classic);
                 else if (mode.equals("detached")) detachedConfirm(classic);

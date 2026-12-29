@@ -22,7 +22,7 @@ DEVICE_FIXTURE = "org.mimikko.fixture"
 HOME = PACKAGE + "/com.android.launcher3.Launcher"
 ALPHA, BETA = "AA Fixture Alpha", "AB Fixture Beta"
 BETA_ACTIVITY = DEVICE_FIXTURE + "/.FolderBeta"
-CREATED, RENAMED = "OfflineFolder", "OfflineRenamed"
+CREATED, RENAMED, EMPTY_DRAFT = "OfflineFolder", "OfflineRenamed", "UnusedEmptyFolder"
 
 
 def component(value):
@@ -290,12 +290,24 @@ class DesktopJourney(Journey):
         self.back_until_hidden("desktop_create_folder")
         workspace = self.wait_for(lambda root: root if self.workspace_page(root) is not None else None,
                                   blocked=True)
-        self.stage = "place-named-folder"
-        check_folder_titles(workspace, absent=(CREATED, RENAMED))
+        self.stage = "empty-folder-confirm"
+        check_folder_titles(workspace, absent=(CREATED, RENAMED, EMPTY_DRAFT))
         self.drawer()
         self.start_folder()
-        confirm = self.node("drawer_batch_action", active=False)
-        assert_equal(confirm.get("enabled"), "false", "Canceled selection leaked into a new batch")
+        for app in (ALPHA, BETA):
+            self.wait_for(lambda root: self.selection_leaf(root, app, "false"))
+        self.tap(self.node("desktop_folder_name"))
+        self.wait_for(lambda root: node_if(resource(root, "desktop_folder_name"),
+            lambda field: field is not None and field.get("focused") == "true"))
+        self.input("text", EMPTY_DRAFT)
+        self.wait_for(lambda root: node_if(resource(root, "desktop_folder_name"),
+            lambda field: field is not None and field.get("text") == EMPTY_DRAFT))
+        self.tap(self.node("drawer_batch_action"))
+        self.wait_for(self.drawer_returned_home, blocked=True)
+        check_folder_titles(self.home_ui(), absent=(CREATED, RENAMED, EMPTY_DRAFT))
+        self.stage = "place-named-folder"
+        self.drawer()
+        self.start_folder()
         self.select_leaf(BETA)
         self.select_leaf(ALPHA)
         self.tap(self.node("desktop_folder_name"))
@@ -385,7 +397,7 @@ def main():
         print("BLOCKED candidate desktop fixture at " + (journey.stage if journey else stage),
               file=sys.stderr)
         return 2
-    print("PASS candidate desktop fixture: batch cancel/back, search, rename, child launch, warm/cold slot and order")
+    print("PASS candidate desktop fixture: batch cancel/back/empty confirm, search, rename, child launch, warm/cold slot and order")
     return 0
 
 

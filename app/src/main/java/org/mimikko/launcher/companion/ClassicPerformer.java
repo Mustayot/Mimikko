@@ -71,6 +71,10 @@ final class ClassicPerformer implements ClassicSession.Backend {
         }
     }
 
+    interface OrderFrame {
+        void shown(BooleanSupplier live, long swappedAt, long trackStart);
+    }
+
     /** A prepared surface consumes these commands on its own graphics thread. */
     interface Surface {
         void resume(Presentation presentation);
@@ -81,8 +85,8 @@ final class ClassicPerformer implements ClassicSession.Backend {
         void body(String key, int fadeIn, int fadeOut, long start, int duration);
         default void omitBody() {}
         default void useDrawOrders() {}
-        default boolean queueOrder(ClassicSession.Order order, long start,
-                BiConsumer<BooleanSupplier, Long> drawn) { return false; }
+        default boolean queueOrder(ClassicSession.Order order, long start, boolean inputFrame,
+                OrderFrame drawn) { return false; }
     }
 
     enum VoiceSource { REGULAR, TOUCH, SHAKE, BATTERY, NETWORK, APP_LAUNCH }
@@ -113,6 +117,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
     private long start;
     private int duration;
     private VoiceSource voiceSource = VoiceSource.REGULAR;
+    private boolean physicalHit; // True only during synchronous gesture selection.
     private boolean forcePackageRequest; // Synchronous selection only; retain no package name.
     private Speech currentVoice;
     // Only currentVoice can follow a replacement texture. A silent order may
@@ -158,11 +163,21 @@ final class ClassicPerformer implements ClassicSession.Backend {
 
     boolean hit(Presentation source, int gesture, float x, float y) {
         if (source == null || source != presentation || !canDispatch()) return false;
-        return request(source.actionAt(gesture, x, y));
+        return hitAction(source.actionAt(gesture, x, y));
     }
 
     boolean hit(ClassicGesture.Hit input) {
-        return canDispatch() && request(input.action(presentation));
+        return canDispatch() && hitAction(input.action(presentation));
+    }
+
+    private boolean hitAction(String action) {
+        boolean previous = physicalHit;
+        physicalHit = true;
+        try {
+            return request(action);
+        } finally {
+            physicalHit = previous;
+        }
     }
 
     boolean request(String action) {
@@ -329,7 +344,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
         // A silent launch affects continuing speech only after its successful draw.
         boolean immediate = source == VoiceSource.APP_LAUNCH && forcePackageRequest
                 && order.priority == 2 && speech != null;
-        if (!surface.queueOrder(order, start, (live, swappedAt) -> {
+        if (!surface.queueOrder(order, start, physicalHit, (live, swappedAt, trackStart) -> {
             if (immediate) return;
             // A successful old window can deliver after EGL replacement on this
             // same presentation. That proves consumption, not a new audio lease.
@@ -337,7 +352,9 @@ final class ClassicPerformer implements ClassicSession.Backend {
                 pendingIdleOrder = 0;
                 session.orderPresented(swappedAt, order.duration);
             }
-            heard(number, owner, live, speech, policy, allowed);
+            Speech shown = speech != null && trackStart != start
+                    ? new Speech(speech.key, trackStart, speech.duration, source) : speech;
+            heard(number, owner, live, shown, policy, allowed);
         })) {
             pendingIdleOrder = 0;
             ClassicSession.Backend.super.dispatch(order, audible, start);

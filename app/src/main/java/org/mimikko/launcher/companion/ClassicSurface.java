@@ -23,7 +23,6 @@ import com.android.launcher3.R;
 import org.mimikko.launcher.companion.ClassicPositionInput.LookPoint;
 
 import java.nio.ByteBuffer;
-import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -52,6 +51,21 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         }
         default int orderedBody(String key, int in, int out, long start, long fadePreviousAt) {
             return orderedBody(key, in, out, start);
+        }
+        final class TouchSample {
+            final long at;
+            final int bodyLength, lipLength;
+
+            TouchSample(long at, int bodyLength, int lipLength) {
+                this.at = at;
+                this.bodyLength = bodyLength;
+                this.lipLength = lipLength;
+            }
+        }
+
+        // Only the native whole-order adapter can date both decoded curves at first sample.
+        default TouchSample consumeTouch(ClassicSession.Order order, String mouth, LongSupplier clock) {
+            return null;
         }
         final class BodyEnqueue {
             final int length;
@@ -88,6 +102,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         default void position(ClassicGaze.View current) {}
         default void tilt(float degrees) {}
         ClassicFrame draw(int width, int height);
+        default ClassicFrame drawAt(int width, int height, long sample) { return draw(width, height); }
         void release();
     }
 
@@ -406,10 +421,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public void useDrawOrders() { drawOrders = true; }
 
-    @Override public boolean queueOrder(ClassicSession.Order order, long start,
-            BiConsumer<BooleanSupplier, Long> effect) {
+    @Override public boolean queueOrder(ClassicSession.Order order, long start, boolean inputFrame,
+            ClassicPerformer.OrderFrame effect) {
         if (!drawOrders) return false;
-        motion.queueOrder(order, start, effect);
+        motion.queueOrder(order, start, inputFrame, effect);
         return true;
     }
 
@@ -849,7 +864,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         private boolean masked;
         private ClassicMotionState.DrawOrder drawnOrder; // GL only; not a receipt until swap.
         private int drawnBodyLength, drawnLipLength;
-        private long drawnBodyBlendAt;
+        private long drawnBodyBlendAt, drawnTrackStart;
         private Runnable drawnEffect;
         volatile ClassicShake.Tilt tilt;
         private volatile boolean tiltChecked;
@@ -897,9 +912,15 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             // Handler command was due. Mouth and speech use that same decision.
             drawnOrder = holdPresentation ? null : motion.forFrame(bodyWindow);
             drawnBodyLength = drawnLipLength = 0;
-            if (drawnOrder != null) {
+            Model.TouchSample touch = drawnOrder != null && drawnOrder.inputFrame
+                    ? model.consumeTouch(drawnOrder.order, drawnOrder.mouth(), SystemClock::elapsedRealtime) : null;
+            if (touch != null) {
+                drawnTrackStart = drawnBodyBlendAt = touch.at;
+                drawnBodyLength = touch.bodyLength;
+                drawnLipLength = touch.lipLength;
+            } else if (drawnOrder != null) {
                 ClassicSession.Order order = drawnOrder.order;
-                long at = drawnOrder.start;
+                long at = drawnTrackStart = drawnOrder.start;
                 if (order.voice != null) drawnLipLength = model.orderedLip(drawnOrder.mouth(), at);
                 if (order.body != null) {
                     // The adapter may still need to read and parse this MTN. Only
@@ -910,7 +931,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
                     drawnBodyBlendAt = entry.fadePreviousAt;
                 }
             }
-            ClassicFrame result = model.draw(w, h);
+            ClassicFrame result = touch == null ? model.draw(w, h) : model.drawAt(w, h, touch.at);
             // A transparent test swap keeps TextureView laid out normally without exposing the trial
             // frame before the exact selection has committed. Do not rely on alpha-zero View drawing.
             masked = holdPresentation;
@@ -1034,9 +1055,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             if (receipt != null) receipt.accept(live);
             ClassicMotionState.DrawOrder order = drawnOrder;
             drawnOrder = null;
-            if (order != null && motion.swapped(order, live, drawnBodyLength, drawnLipLength, drawnBodyBlendAt)) {
+            long trackStart = drawnTrackStart;
+            if (order != null && motion.swapped(order, live, drawnBodyLength, drawnLipLength, drawnBodyBlendAt, trackStart)) {
                 long swappedAt = SystemClock.elapsedRealtime();
-                drawnEffect = () -> order.effect.accept(live, swappedAt);
+                drawnEffect = () -> order.effect.shown(live, swappedAt, trackStart);
             }
         }
 

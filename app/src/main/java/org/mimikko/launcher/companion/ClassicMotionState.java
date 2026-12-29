@@ -1,7 +1,6 @@
 package org.mimikko.launcher.companion;
 
 import java.util.ArrayList;
-import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -57,12 +56,12 @@ final class ClassicMotionState {
         if (pending == next) pending = null;
     }
 
-    synchronized void queueOrder(ClassicSession.Order order, long start,
-            BiConsumer<BooleanSupplier, Long> effect) {
+    synchronized void queueOrder(ClassicSession.Order order, long start, boolean inputFrame,
+            ClassicPerformer.OrderFrame effect) {
         Body body = order.body == null ? null
                 : new Body(epoch, ++sequence, order.body, order.fadeIn, order.fadeOut, start, order.duration);
         pending = null;
-        nextOrder = new DrawOrder(epoch, order, body, start, effect);
+        nextOrder = new DrawOrder(epoch, order, body, start, inputFrame, effect);
     }
 
     synchronized DrawOrder forFrame(BooleanSupplier window) {
@@ -70,12 +69,12 @@ final class ClassicMotionState {
     }
 
     synchronized boolean swapped(DrawOrder drawn, BooleanSupplier window,
-            int bodyLength, int lipLength, long fadePreviousAt) {
+            int bodyLength, int lipLength, long fadePreviousAt, long trackStart) {
         if (drawn.epoch != epoch || !window.getAsBoolean()) return false;
-        if (drawn.body != null) commitBody(drawn.body.visible(bodyLength, fadePreviousAt));
+        if (drawn.body != null) commitBody(drawn.body.visible(trackStart, bodyLength, fadePreviousAt));
         if (drawn.order.voice != null) {
-            drawnMouth = new Track(visualEnd(drawn.start, drawn.start + drawn.order.duration, lipLength),
-                    scene -> scene.lip(drawn.mouth(), drawn.start));
+            drawnMouth = new Track(visualEnd(trackStart, trackStart + drawn.order.duration, lipLength),
+                    scene -> scene.lip(drawn.mouth(), trackStart));
         }
         if (nextOrder == drawn) nextOrder = null;
         return true;
@@ -93,14 +92,16 @@ final class ClassicMotionState {
         final long epoch, start;
         final ClassicSession.Order order;
         private final Body body;
-        final BiConsumer<BooleanSupplier, Long> effect;
+        final boolean inputFrame;
+        final ClassicPerformer.OrderFrame effect;
 
-        DrawOrder(long epoch, ClassicSession.Order order, Body body, long start,
-                BiConsumer<BooleanSupplier, Long> effect) {
+        DrawOrder(long epoch, ClassicSession.Order order, Body body, long start, boolean inputFrame,
+                ClassicPerformer.OrderFrame effect) {
             this.epoch = epoch;
             this.order = order;
             this.body = body;
             this.start = start;
+            this.inputFrame = inputFrame;
             this.effect = effect;
         }
 
@@ -175,8 +176,9 @@ final class ClassicMotionState {
             this.end = end;
         }
 
-        Body visible(int length, long enteredAt) {
-            return new Body(epoch, sequence, key, in, out, start, enteredAt, visualEnd(start, end, length));
+        Body visible(long sample, int length, long enteredAt) {
+            return new Body(epoch, sequence, key, in, out, sample, enteredAt,
+                    visualEnd(sample, sample + (end - start), length));
         }
 
         Track interrupted(long at) {

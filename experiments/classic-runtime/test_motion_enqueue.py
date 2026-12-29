@@ -114,7 +114,7 @@ class MotionEnqueueTest(unittest.TestCase):
         begin = java.index("    @Override public void idle()")
         end = java.index("    @Override public void position", begin)
         commands = java[begin:end].replace("@Override public", "public").replace(
-            "ClassicSurface.Model.BodyEnqueue", "TextureRun.Model.BodyEnqueue")
+            "ClassicSurface.Model.", "TextureRun.Model.")
         begin_look = java.index("    @Override public void look(")
         end_look = java.index("    @Override public ClassicFrame draw(", begin_look)
         physics_start = java.index("    private static final class HairFrame")
@@ -152,6 +152,11 @@ class MotionEnqueueTest(unittest.TestCase):
         begin = surface.index("    @Override public boolean queueOrder(")
         end = surface.index("    @Override public void onSurfaceTextureAvailable", begin)
         surface_order = surface[begin:end].replace("@Override ", "")
+        manager = (ROOT / "reference/source/com/mimikko/live2d/view/a.java").read_text()
+        slot_start = manager.index("        if (this.bQz != null")
+        donor_slot = manager[slot_start:manager.index("\n    }", slot_start)]
+        order_start = manager.index("    public void a(ServantOrder servantOrder, boolean z)")
+        donor_order = manager[order_start:manager.index("\n    }", order_start) + len("\n    }")]
         with tempfile.TemporaryDirectory() as out:
             tmp = Path(out)
             paths = []
@@ -185,7 +190,9 @@ public final class bvi { public static void n(String format, Object... args) {} 
                                .replace("EXACT_PHYSICS_TRANSFER", physics_transfer)
                                .replace("EXACT_POSE_TRANSFER", pose_transfer)
                                .replace("EXACT_SURFACE_OMISSION", surface_omission)
-                               .replace("EXACT_SURFACE_ORDER", surface_order)),
+                               .replace("EXACT_SURFACE_ORDER", surface_order)
+                               .replace("EXACT_DONOR_SLOT", donor_slot)
+                               .replace("EXACT_DONOR_ORDER", donor_order)),
                 "ClassicGles.java": """package org.mimikko.launcher.companion;
 class ClassicGles {
     static void fadeAt(jp.live2d.motion.d queue, long now) { Probe.fadeAt(queue, now); }
@@ -773,6 +780,8 @@ public final class Probe {
         Runnable beforePose, beforeSwap;
         int errors, speech, stops;
         int speechDuration = 800;
+        boolean touchOnset;
+        long touchAudioStart;
         int delayNextTapOpen;
         boolean permitsVoice = true, permitsAppVoice = true;
         final List<String> audible = new java.util.ArrayList<>();
@@ -858,6 +867,9 @@ public final class Probe {
                 @Override public int orderedBody(String key, int in, int out, long at, long fadePreviousAt) {
                     return renderer.orderedBody(key, in, out, at, fadePreviousAt);
                 }
+                @Override public TouchSample consumeTouch(ClassicSession.Order order, String mouth, LongSupplier clock) {
+                    return renderer.consumeTouch(order, mouth, clock);
+                }
                 @Override public BodyEnqueue consumeBody(String key, int in, int out, long at,
                         LongSupplier clock) {
                     return renderer.consumeBody(key, in, out, at, clock);
@@ -883,20 +895,27 @@ public final class Probe {
                 EXACT_PHYSICS_TRANSFER
                 EXACT_POSE_TRANSFER
                 @Override public void tilt(float degrees) { modelRoll = degrees; }
-                @Override public ClassicFrame draw(int w, int h) {
+                @Override public ClassicFrame draw(int w, int h) { return drawAt(w, h, SystemClock.time); }
+                @Override public ClassicFrame drawAt(int w, int h, long sample) {
                     if (beforePose != null) {
                         Runnable transition = beforePose;
                         beforePose = null;
                         transition.run();
                     }
                     gaze.update(SystemClock.time);
-                    renderer.draw(SystemClock.time);
+                    renderer.draw(sample);
                     if (simulateHair) {
                         model.d("angle_in", hairInput);
                         long poseMillis = SystemClock.time;
                         EXACT_PHYSICS_DRAW
                     }
                     if (pose != null) pose.apply(SystemClock.time);
+                    if (touchOnset) {
+                        ClassicHitAreas.Region face = ClassicHitAreas.Region.fromVertices(
+                                ClassicHitAreas.TAP, "tap_face", 1, 1, new float[]{-.5f, -.5f, .5f, .5f});
+                        return new ClassicFrame(new ClassicHitAreas(Collections.singletonList(face)),
+                                new float[]{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}, w, h);
+                    }
                     return new ClassicFrame(new ClassicHitAreas(Collections.emptyList()), new float[16], w, h);
                 }
                 @Override public void release() { renderer.idle(); }
@@ -960,7 +979,12 @@ public final class Probe {
     private static ClassicSession orders(TextureRun run, boolean timedDraws) {
         Clock clock = new Clock();
         Thread uiOwner = Thread.currentThread();
-        ClassicActions actions = timedDraws
+        ClassicActions actions = run.touchOnset
+                ? new ClassicActions(Collections.singletonList(new ClassicActions.Row("tap_face",
+                        "role", "ja", 1, "default",
+                        new ClassicSession.Order(3, 180, "touch-onset", "line", "tap", 1, 1))),
+                        "role", "ja", 1, "default", new Random(0))
+                : timedDraws
                 ? new ClassicActions(Arrays.asList(motionRow("idle_night", 1, "idle"),
                         motionRow("tap_face", 3, "tap"), motionRow("tap_body", 2, "idle"),
                         motionRow("tap_high", 4, "idle")),
@@ -992,9 +1016,9 @@ public final class Probe {
                         run.loop.command(run.target, run.motion.body(key, in, out, at, duration));
                     }
                     @Override public void omitBody() { run.omitBody(); }
-                    @Override public boolean queueOrder(ClassicSession.Order order, long at,
-                            BiConsumer<BooleanSupplier, Long> drawn) {
-                        return run.queueOrder(order, at, drawn);
+                    @Override public boolean queueOrder(ClassicSession.Order order, long at, boolean inputFrame,
+                            ClassicPerformer.OrderFrame drawn) {
+                        return run.queueOrder(order, at, inputFrame, drawn);
                     }
                     @Override public void lip(String key, long at, int duration) {
                         run.loop.command(run.target, run.motion.lip(key, at, duration));
@@ -1005,6 +1029,10 @@ public final class Probe {
                         boolean expected = "speech".equals(key) && at == 1130
                                 || "forced".equals(key) && at == 1240
                                     && source == ClassicPerformer.VoiceSource.APP_LAUNCH;
+                        if (run.touchOnset) {
+                            run.touchAudioStart = at;
+                            expected = "touch-onset".equals(key) && source == ClassicPerformer.VoiceSource.TOUCH;
+                        }
                         check(expected && duration == run.speechDuration && window.getAsBoolean()
                                 && Thread.currentThread() == uiOwner,
                                 "voice order lost its action time, current window or UI owner");
@@ -1144,6 +1172,141 @@ public final class Probe {
         TextureRun run = new TextureRun();
         run.drawOrders = true;
         return run;
+    }
+
+    // The exact L3 next-order branch and dispatch body run over the repaired
+    // native queues. Only the prepared track lookup and sound sink are doubles.
+    private static final class LegacyTouchOnset {
+        final Probe engine = new Probe();
+        final Object bQv = new Object(), mContext = new Object();
+        final NativeModel bQu = new NativeModel();
+        ServantOrder bQz;
+        float bMR;
+        long spoken;
+        int count;
+        static final class ServantOrder {
+            boolean isSoundExist() { return true; }
+            String getSoundPath() { return "touch-onset"; }
+            String getMotionPath() { return "tap"; }
+            int getFadeInMsec() { return 1; }
+            int getFadeOutMsec() { return 1; }
+            int getDurMsec() { return 180; }
+        }
+        static final class auh {
+            static boolean eT(String key) { return "tap".equals(key); }
+        }
+        static final class bgl {
+            static void d(String tag, String text) {}
+        }
+        static final class auc {
+            static auc Yt() { return new auc(); }
+            void d(Object context, long duration) {}
+        }
+        final String mTag = "donor-touch-onset";
+        final class NativeModel {
+            void eS(String key) {
+                check("touch-onset".equals(key), "donor mouth lookup changed");
+                engine.lip.aLZ();
+                engine.lip.a(engine.loadMotion("line", 0, 0), false);
+            }
+            void c(String key, int in, int out) {
+                engine.body.a(engine.loadMotion(key, in, out), false);
+            }
+            void aC(float value) {}
+        }
+        void playSound(ServantOrder order) { count++; spoken = bvl.aMp(); }
+        void sample(long now) {
+            bvl.di(now);
+            try {
+                EXACT_DONOR_SLOT
+            } finally {
+                bvl.aMr();
+            }
+            engine.draw(now);
+        }
+        EXACT_DONOR_ORDER
+    }
+
+    private static void admitPhysicalTap(TextureRun run) {
+        ClassicGesture gesture = ClassicGesture.begin(run.target, 50, 80, 8);
+        check(gesture != null && run.performer.hit(gesture.up(run.target)),
+                "the qualified down/up did not select its authored order");
+    }
+
+    private static void selectedTouchStartsOnTheNativeFrame() {
+        TextureRun run = wholeOrderTexture();
+        run.touchOnset = true;
+        run.speechDuration = 180;
+        run.delayUi = true;
+        orders(run);
+        run.drainUi();
+        LegacyTouchOnset donor = new LegacyTouchOnset();
+        donor.bQz = new LegacyTouchOnset.ServantOrder();
+        run.orderClock.time = 1100;
+        admitPhysicalTap(run);
+        check(run.audible.isEmpty() && donor.count == 0, "a tap spoke before its frame");
+        run.orderClock.time = 1360;
+        donor.sample(1360);
+        run.draw(1360);
+        float initialBody = run.engine.model.get("body"), initialMouth = run.engine.model.get("mouth");
+        float donorBody = donor.engine.model.get("body"), donorMouth = donor.engine.model.get("mouth");
+        check(run.audible.isEmpty(), "unacknowledged swap started speech");
+        run.drainUi();
+        run.orderClock.time = 1410;
+        donor.sample(1410);
+        run.draw(1410);
+        float nextBody = run.engine.model.get("body"), nextMouth = run.engine.model.get("mouth");
+        System.out.println("TOUCH_FRAME_ONSET donorFirst=" + donorBody + "/" + donorMouth
+                + " first=" + initialBody + "/" + initialMouth
+                + " donorNext=" + donor.engine.model.get("body") + "/" + donor.engine.model.get("mouth")
+                + " next=" + nextBody + "/" + nextMouth
+                + " donorAuditions=" + donor.count + " auditions=" + run.speech
+                + " donorEpoch=" + donor.spoken + " speechEpoch=" + run.touchAudioStart);
+        check(donor.count == 1 && donor.spoken == 1360
+                && run.speech == 1 && run.touchAudioStart == donor.spoken, "the short tap lost or aged its own speech");
+        near(initialBody, donorBody, "tap body first sample");
+        near(initialMouth, donorMouth, "tap mouth first sample");
+        near(nextBody, donor.engine.model.get("body"), "tap body follow-up");
+        near(nextMouth, donor.engine.model.get("mouth"), "tap mouth follow-up");
+        // A rebuilt native queue must use the witnessed sample, not the old UI tick.
+        run.onSurfaceTextureSizeChanged(run.surface, 120, 190);
+        run.flush();
+        near(run.engine.model.get("body"), nextBody, "resized touch body epoch");
+        near(run.engine.model.get("mouth"), nextMouth, "resized touch lip epoch");
+    }
+
+    private static void physicalReceiptBoundaries() {
+        for (String mode : Arrays.asList("slow-read", "expired", "mute", "failure", "named")) {
+            TextureRun run = wholeOrderTexture();
+            run.touchOnset = true;
+            run.speechDuration = 180;
+            run.delayUi = true;
+            orders(run);
+            run.drainUi();
+            run.orderClock.time = 1100;
+            if (mode.equals("named")) check(run.performer.request("tap_face"), "named control refused");
+            else admitPhysicalTap(run);
+            run.orderClock.time = 1360;
+            run.loseSwap = mode.equals("failure");
+            if (mode.equals("slow-read")) run.delayNextTapOpen = 240;
+            run.draw(1360);
+            if (mode.equals("slow-read")) {
+                check(TextureRun.SystemClock.time == 1600, "body read was not delayed");
+                near(run.engine.model.get("body"), 0f, "slow touch first body");
+                near(run.engine.model.get("mouth"), 0f, "slow body read aged incoming mouth");
+                run.orderClock.time = 1600;
+            } else if (mode.equals("expired")) run.orderClock.time = 1540;
+            else if (mode.equals("mute")) {
+                run.permitsVoice = false;
+                run.performer.voicePolicyChanged();
+            } else if (mode.equals("named")) {
+                near(run.engine.model.get("body"), .36f, "named body lost submission clock");
+                near(run.engine.model.get("mouth"), .65f, "named mouth lost submission clock");
+            }
+            run.drainUi();
+            check(mode.equals("slow-read") ? run.speech == 1 && run.touchAudioStart == 1600
+                    : run.speech == 0, "incorrect physical receipt for " + mode);
+        }
     }
 
     private static void aLiveMotionOutlastsItsShortCatalogueSlotOnResize() {
@@ -2391,6 +2554,8 @@ public final class Probe {
         undrawnVoiceAndLipCannotEnterTheNextOrder();
         sampledVoiceCanContinueThroughASilentSuccessor();
         aLiveMotionOutlastsItsShortCatalogueSlotOnResize();
+        selectedTouchStartsOnTheNativeFrame();
+        physicalReceiptBoundaries();
         aDelayedReplacementStartsThePriorBodyFadeAtConsumption();
         aSlowTrackReadCannotPreAgeTheOutgoingFade();
         coexistingFadesKeepTheirOwnNativeEntryHistory();

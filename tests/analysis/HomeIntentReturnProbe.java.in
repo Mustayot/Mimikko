@@ -51,6 +51,55 @@ public final class HomeIntentReturnProbe {
                 "native callbacks opened a newer owner but the pager still queued a snap");
     }
 
+
+    private static void homeClosesOnlyTheCommittedNotesDrawer() {
+        Launcher launcher = new Launcher();
+        Workspace workspace = launcher.mWorkspace;
+        NotesDrawerTouch notes = launcher.mNotesDrawerTouch;
+        Dialog visible = notes.open();
+
+        // The owning dialog can be showing before Launcher receives window-focus loss.
+        launcher.onNewIntent(new Intent("OTHER", 0));
+        check(visible.isShowing(), "unrelated intent dismissed Notes");
+        launcher.onNewIntent(homeIntent());
+        workspace.drain();
+        check(!visible.isShowing() && visible.dismisses == 1, "first Home did not dismiss Notes once");
+        check(workspace.page == 7 && workspace.snaps == 0 && !launcher.mMoveToDefaultScreenFromNewIntent,
+                "first Home moved the page beneath the showing Notes owner");
+
+        notes.peek = true;
+        launcher.onNewIntent(homeIntent());
+        workspace.drain();
+        check(!notes.peek && workspace.page == 4 && workspace.snaps == 1,
+                "a neutral edge peek consumed a deliberate Home");
+
+        workspace.page = 8;
+        launcher.onNewIntent(homeIntent());
+        check(workspace.jobs.size() == 1, "ordinary Home did not post");
+        Dialog openedAfterPost = notes.open();
+        workspace.drain();
+        check(openedAfterPost.isShowing() && workspace.page == 8 && workspace.snaps == 1,
+                "a posted Home moved underneath Notes opened before focus loss");
+
+        launcher.mHasFocus = false;
+        launcher.onNewIntent(homeIntent());
+        workspace.drain();
+        check(!openedAfterPost.isShowing() && workspace.page == 8 && launcher.mAppsView.resets == 1,
+                "external Home lost its existing reset when retiring Notes");
+
+        launcher.mHasFocus = true;
+        launcher.mLauncherCallbacks.afterHome = notes::open;
+        launcher.onNewIntent(homeIntent());
+        launcher.mLauncherCallbacks.afterHome = null;
+        check(workspace.jobs.isEmpty() && notes.drawer.current.isShowing() && workspace.page == 8,
+                "the native Home callback opened Notes but a snap still queued");
+
+        notes.drawer.current.dismiss(); // Window already gone, reference not yet retired.
+        launcher.onNewIntent(homeIntent());
+        workspace.drain();
+        check(workspace.page == 4 && workspace.snaps == 2, "a retired Notes window suppressed Home");
+    }
+
     private static Intent homeIntent() {
         return new Intent(Intent.ACTION_MAIN, 0);
     }
@@ -144,10 +193,12 @@ public final class HomeIntentReturnProbe {
 
     public static void main(String[] args) {
         if (args.length != 0) {
-            firstHomeClosesOneVisibleModal(args[0].equals("bottom-panel"));
+            if (args[0].equals("notes-drawer")) homeClosesOnlyTheCommittedNotesDrawer();
+            else firstHomeClosesOneVisibleModal(args[0].equals("bottom-panel"));
             System.out.println("PASS native Home: " + args[0] + ", " + checks + " checks");
             return;
         }
+        homeClosesOnlyTheCommittedNotesDrawer();
         firstHomeClosesOneVisibleModal(false);
         firstHomeClosesOneVisibleModal(true);
         newerModalClosingHomeRetiresOlderSnap(false);
@@ -351,6 +402,27 @@ public final class HomeIntentReturnProbe {
             if (beforeNewIntent != null) beforeNewIntent.run();
         }
     }
+    static class NotesDrawerTouch {
+        final SecureNotesDrawer drawer = new SecureNotesDrawer();
+        boolean peek;
+        Dialog open() {
+            drawer.current = new Dialog();
+            drawer.current.showing = true;
+            return drawer.current;
+        }
+        void cancel() { peek = false; }
+        /* NOTES TOUCH METHODS */
+    }
+
+    static class SecureNotesDrawer {
+        Dialog current;
+        void close() {
+            if (isOpen()) current.dismiss();
+            current = null;
+        }
+        /* SECURE NOTES QUERY */
+    }
+
     static class Launcher extends BaseLauncher {
         static final String TAG = "Launcher", INPUT_METHOD_SERVICE = "ime";
         static final boolean DEBUG_RESUME_TIME = false;
@@ -359,6 +431,7 @@ public final class HomeIntentReturnProbe {
         State mOnResumeState = State.NONE, mState = State.WORKSPACE;
         Workspace mWorkspace = new Workspace();
         final Menu mWorkspaceMenu = new Menu();
+        final NotesDrawerTouch mNotesDrawerTouch = new NotesDrawerTouch();
         final Apps mAppsView = new Apps();
         final Widgets mWidgetsView = new Widgets();
         final Callbacks mLauncherCallbacks = new Callbacks();
@@ -366,7 +439,7 @@ public final class HomeIntentReturnProbe {
         int shows;
         void interruptOverviewPageDrop() {}
         void cancelCompanionWorkspaceTouch() {}
-        void closeNotesDrawer() {}
+        void closeNotesDrawer() { mNotesDrawerTouch.close(); }
         void exitSpringLoadedDragMode() {}
         Window getWindow() { return new Window(); }
         Object getSystemService(String name) { return new InputMethodManager(); }

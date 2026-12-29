@@ -20,7 +20,8 @@ def main():
     parser.add_argument("launcher", type=Path)
     parser.add_argument("--workspace-menu", type=Path, default=Path(__file__).resolve().parents[2]
                         / "app/src/main/java/com/android/launcher3/WorkspaceMenu.java")
-    parser.add_argument("--modal-only", choices=("quick-menu", "bottom-panel"))
+    launcher_dir = Path(__file__).resolve().parents[2] / "app/src/main/java/com/android/launcher3"
+    parser.add_argument("--modal-only", choices=("quick-menu", "bottom-panel", "notes-drawer"))
     args = parser.parse_args()
     source = args.launcher.read_text(encoding="utf-8")
     native = method(source, "onNewIntent") + "\n" + method(source, "canRetargetHomeIntent", True)
@@ -28,11 +29,18 @@ def main():
     menus = "\n".join(method(owner, name, optional=name == "hasHomeIntentOverlay")
                       for name in ("hasFloatingModeMenu", "retireFloatingModeMenu", "dismiss",
                                    "closeBottomPanel", "hasHomeIntentOverlay"))
+    notes_touch = (launcher_dir / "NotesDrawerTouch.java").read_text(encoding="utf-8")
+    secure_notes = (launcher_dir / "SecureNotesDrawer.java").read_text(encoding="utf-8")
+    notes = "\n".join(method(notes_touch, name, optional=name == "hasHomeIntentOverlay")
+                      for name in ("hasHomeIntentOverlay", "close"))
+    note_owner = method(secure_notes, "isOpen")
     probe = Path(__file__).with_name("HomeIntentReturnProbe.java.in").read_text(encoding="utf-8")
     with TemporaryDirectory(prefix="mimikko-home-return-") as scratch:
         path = Path(scratch) / "HomeIntentReturnProbe.java"
         path.write_text(probe.replace("/* NATIVE METHODS */", native)
-                        .replace("/* MENU OWNER METHODS */", menus), encoding="utf-8")
+                        .replace("/* MENU OWNER METHODS */", menus)
+                        .replace("/* NOTES TOUCH METHODS */", notes)
+                        .replace("/* SECURE NOTES QUERY */", note_owner), encoding="utf-8")
         subprocess.run(["java", str(path), *([args.modal_only] if args.modal_only else [])], check=True)
 
 

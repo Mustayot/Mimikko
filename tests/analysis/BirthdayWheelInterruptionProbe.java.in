@@ -194,6 +194,30 @@ $DRUM
         check(day.date().equals("2000-01-21")&&day.picker.day.scroll.getFinalY()==-20,
                 "stop release did not publish the last drawn row into the current Guide draft");
 
+        Visit shortStop = new Visit(LocalDate.of(2000,1,20));
+        fling(shortStop.picker.day,-60);
+        draw(shortStop.picker.day,-19);
+        VelocityTracker.speed=-200; // Above the fling minimum, but only 4 px of new travel.
+        Scroller.projected=-40;
+        input(shortStop.picker.day,MotionEvent.ACTION_DOWN,84);
+        input(shortStop.picker.day,MotionEvent.ACTION_MOVE,80);
+        input(shortStop.picker.day,MotionEvent.ACTION_UP,80);
+        check(shortStop.date().equals("2000-01-21") && shortStop.picker.day.scroll.getFinalY()==-20
+                        && shortStop.picker.nativeEditorRequests==0,
+                "a high-velocity below-slop stop flung away from the drawn row: "+shortStop.date());
+
+        Visit newDrag = new Visit(LocalDate.of(2000,1,20));
+        fling(newDrag.picker.day,-60);
+        draw(newDrag.picker.day,-19);
+        VelocityTracker.speed=-200;
+        Scroller.projected=-80;
+        input(newDrag.picker.day,MotionEvent.ACTION_DOWN,84);
+        input(newDrag.picker.day,MotionEvent.ACTION_MOVE,68);
+        input(newDrag.picker.day,MotionEvent.ACTION_UP,68);
+        check(newDrag.date().equals("2000-01-24") && newDrag.picker.day.scroll.getFinalY()==-80
+                        && newDrag.picker.nativeEditorRequests==0,
+                "an accepted drag during interruption lost its normal fling: "+newDrag.date());
+
         Visit month = new Visit(LocalDate.of(2000,1,31));
         fling(month.picker.month,-20);
         check(month.date().equals("2000-02-29"),"the initial target did not clamp leap-day safely");

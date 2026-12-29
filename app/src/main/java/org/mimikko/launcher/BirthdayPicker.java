@@ -306,8 +306,13 @@ final class BirthdayPicker extends HorizontalScrollView {
                 getParent().requestDisallowInterceptTouchEvent(false);
                 boolean resettle = dragged || interruptedSettle;
                 if (action == MotionEvent.ACTION_UP && resettle) {
-                    tracker.computeCurrentVelocity(1000, input.getScaledMaximumFlingVelocity());
-                    settle((int) tracker.getYVelocity());
+                    int velocity = 0;
+                    // Stopping a running wheel without a new drag settles its drawn row.
+                    if (dragged) {
+                        tracker.computeCurrentVelocity(1000, input.getScaledMaximumFlingVelocity());
+                        velocity = (int) tracker.getYVelocity();
+                    }
+                    settle(velocity);
                 } else {
                     reset();
                 }

@@ -279,7 +279,8 @@ behavior have not been established.
 For a Home that stays visible across the day change, the same opt-in now rechecks
 at the next [protected Android clock signal](https://developer.android.com/reference/android/content/Intent#ACTION_TIME_TICK).
 The listener is registered only by the live foreground Home and removed with its
-existing ownership fences. Same-day signals and repeated draws do not queue another
+existing ownership fences. Both weekly and rotating setter leases are revoked before
+platform unregistration, even if that call blocks. Same-day signals and repeated draws do not queue another
 lookup. If the worker is busy, the next protected signal can retry; a draw cannot.
 An old day's in-flight request is revoked before the new day's check. An empty or
 unarmed day changes nothing. This adds no permission, background service, alarm,
@@ -291,7 +292,9 @@ production foreground owner and clock callbacks with synthetic Android events.
 Unchanged main `b9e18a1d` did not check the next day while Home stayed open.
 Controls include old-day retirement, no same-day repeats, empty or unarmed
 behavior, covered/stale receivers, a clock correction into another week and a full
-worker queue. The private store and Android setter boundaries are independently
+worker queue. A deterministic unregistration seam also holds the UI call open while
+workers reach the setter fence: Weekly focus loss, Weekly pause, and Rotating focus
+loss must all refuse the write. The private store and Android setter boundaries are independently
 covered by the existing host tests; installed clock delivery, actual wallpaper
 changes and paired official 2.7.6 remain **NOT_RUN**.
 

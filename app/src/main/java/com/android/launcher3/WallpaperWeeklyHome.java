@@ -231,11 +231,12 @@ final class WallpaperWeeklyHome implements Application.ActivityLifecycleCallback
     private void retireVisits() {
         BroadcastReceiver old = clock;
         clock = null;
-        if (old != null) application.unregisterReceiver(old);
+        // The platform call may block; neither setter can keep a lease while it runs.
         if (visit != null) visit.revoke();
         visit = null;
         weeklyDate = null;
         retireRotation();
+        if (old != null) application.unregisterReceiver(old);
     }
 
     void retire() {

@@ -126,6 +126,51 @@ public final class WallpaperWeeklyHomeProbe {
         weekly.onActivityDestroyed(home);
     }
 
+    private static boolean overlapsUnregister(boolean rotating, boolean pause) throws Exception {
+        Launcher home = new Launcher();
+        View frame = new View();
+        WallpaperWeeklyHome weekly = new WallpaperWeeklyHome(home);
+        weekly.mount(frame);
+        frame.focus(true);
+        weekly.onActivityResumed(home);
+        WallpaperSlotStore.Attempt held = queued();
+        if (rotating) {
+            release(held); // Finish the initial weekly check before arming the rotating owner.
+            WallpaperSlotStore.rotatingAllowed = true;
+            weekly.settledPageTurn(600);
+            held = queued();
+        }
+        final WallpaperSlotStore.Attempt setter = held;
+        check(setter.rotating == rotating, "wrong kind of worker reached the overlap");
+        await(setter.atEdge);
+        boolean[] inside = {false};
+        home.app.duringUnregister = () -> {
+            inside[0] = true;
+            // The Android call is still on the UI stack while the worker runs its last fence.
+            setter.move.countDown();
+            try {
+                await(setter.returned);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(interrupted);
+            }
+        };
+        if (pause) weekly.onActivityPaused(home);
+        else frame.focus(false);
+        check(inside[0], "test did not enter the clock unregistration seam");
+        weekly.onActivityDestroyed(home);
+        return setter.written;
+    }
+
+    private static void leasesBeforeUnregister() throws Exception {
+        boolean focus = overlapsUnregister(false, false);
+        boolean pause = overlapsUnregister(false, true);
+        boolean rotating = overlapsUnregister(true, false);
+        check(!focus && !pause && !rotating, "stale write during clock unregister: weekly-focus="
+                + focus + ", weekly-pause=" + pause + ", rotating-focus=" + rotating);
+        System.out.println("weekly and rotating leases retire before clock unregistration");
+    }
+
     public static void main(String[] args) throws Exception {
         Launcher home = new Launcher();
         View frame = new View();
@@ -206,6 +251,7 @@ public final class WallpaperWeeklyHomeProbe {
         rollover();
         fullWorkerQueue();
         System.out.println("a rejected day is retried only by a clock signal");
+        leasesBeforeUnregister();
         System.exit(0); // The production worker retains a short idle timeout.
     }
 }

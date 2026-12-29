@@ -42,6 +42,7 @@ STUBS = {
             public BroadcastReceiver clock;
             public IntentFilter clockFilter;
             public int flags;
+            public Runnable duringUnregister = () -> {};
             public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter) {
                 return registerReceiver(receiver, filter, 0);
             }
@@ -54,6 +55,7 @@ STUBS = {
             }
             public void unregisterReceiver(BroadcastReceiver receiver) {
                 if (clock != receiver) throw new AssertionError("wrong receiver");
+                duringUnregister.run();
                 clock = null;
                 clockFilter = null;
             }
@@ -244,3 +246,4 @@ class WeeklyWallpaperHomeTest(unittest.TestCase):
             self.assertIn("only live settled Home writes and all owners retired", ran.stdout.decode())
             self.assertIn("Shanghai day rollover and owned clock delivery passed", ran.stdout.decode())
             self.assertIn("a rejected day is retried only by a clock signal", ran.stdout.decode())
+            self.assertIn("weekly and rotating leases retire before clock unregistration", ran.stdout.decode())

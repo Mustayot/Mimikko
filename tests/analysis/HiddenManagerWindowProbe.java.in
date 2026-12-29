@@ -2,10 +2,14 @@ package com.android.launcher3;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 /** Exact native window lifecycle with a synthetic display and no user/app records. */
 final class HiddenManagerWindowProbe {
     public static void main(String[] args) {
+        restoreKeepsTheManagerViewport();
         HiddenOwner ui = new HiddenOwner();
         ui.show();
         Dialog first = ui.dialog;
@@ -79,6 +83,57 @@ final class HiddenManagerWindowProbe {
         require(!fresh.isShowing() && freshSession.closed && ui.session == null && ui.body == null
                 && ui.panel == null && ui.scroll == null, "native Home disposal revokes the whole visit");
         System.out.println("M84/M76 native mount, owned toolbar, weighted viewport, swipe ownership and Back controls passed");
+    }
+
+    private static void restoreKeepsTheManagerViewport() {
+        HiddenOwner ui = new HiddenOwner();
+        ui.apps.addAll(List.of(new AppInfo("a"), new AppInfo("b"), new AppInfo("c"), new AppInfo("d")));
+        ui.show();
+        ui.presentPopulatedManager();
+        Dialog visit = ui.dialog;
+        ScrollView scroll = ui.scroll;
+        View header = ui.panel.children.get(0);
+        HiddenAppSwipeRow first = (HiddenAppSwipeRow) ui.body.children.get(0);
+        HiddenAppSwipeRow target = (HiddenAppSwipeRow) ui.body.children.get(4);
+        HiddenAppSwipeRow last = (HiddenAppSwipeRow) ui.body.children.get(6);
+        scroll.scrollTo(0, 120);
+        target.openAction();
+        ui.canApply = false;
+        target.restoreAction();
+        require(ui.body.children.size() == 8 && ui.currentRow == target && scroll.getScrollY() == 120,
+                "failed Restore changed the current rows or viewport");
+        ui.canApply = true;
+        target.restoreAction();
+        require(ui.dialog == visit && ui.scroll == scroll && scroll.getScrollY() == 120
+                && ui.panel.children.get(0) == header && ui.body.children.get(0) == first
+                && ui.body.children.get(4) == last && target.getParent() == null,
+                "a successful Restore rebuilt the old manager and reset its viewport");
+        require(ui.applied.equals(List.of("c")) && ui.currentRow == null,
+                "only the confirmed exact hidden row changes");
+        target.restoreAction();
+        require(ui.applied.size() == 1, "a detached Restore action ran a second write");
+
+        for (int n = 0; n < 3; n++) {
+            HiddenAppSwipeRow remaining = (HiddenAppSwipeRow) ui.body.children.get(0);
+            remaining.openAction();
+            remaining.restoreAction();
+        }
+        require(ui.body.children.size() == 1 && !(ui.body.children.get(0) instanceof HiddenAppSwipeRow)
+                && ui.panel.children.get(0) == header && ui.dialog == visit,
+                "last Restore needs the original empty state without a new window or header");
+
+        ui.apps.addAll(List.of(new AppInfo("e"), new AppInfo("f"), new AppInfo("g")));
+        ui.presentPopulatedManager();
+        HiddenAppSwipeRow retired = (HiddenAppSwipeRow) ui.body.children.get(0);
+        HiddenAppSwipeRow current = (HiddenAppSwipeRow) ui.body.children.get(2);
+        retired.openAction();
+        current.openAction();
+        retired.restoreAction();
+        require(ui.applied.size() == 4, "a superseded swipe cannot restore another exact row");
+        ui.afterApply = ui::presentPopulatedManager;
+        current.restoreAction();
+        require(ui.body.children.size() == 4 && ui.applied.get(4).equals("f"),
+                "publish may replace the owner; completion must not remove a replacement row");
     }
 
     private static void swipeOwner(HiddenOwner ui, ScrollView viewport) {
@@ -158,6 +213,36 @@ final class HiddenOwner {
             presentManager();
         }
     }
+    final List<AppInfo> apps = new ArrayList<>();
+    final List<String> applied = new ArrayList<>();
+    final Function<AppInfo, String> exactKey = app -> app.key;
+    boolean canApply = true;
+    Runnable afterApply = () -> {};
+    void guarded(Runnable action) { if (dialog != null && session != null) action.run(); }
+    List<AppInfo> listing(boolean hidden) { return List.copyOf(apps); }
+    HiddenAppPresentation labels() { return new HiddenAppPresentation(); }
+    String label(AppInfo app, HiddenAppPresentation labels) { return app.key; }
+    String description(AppInfo app, HiddenAppPresentation labels) { return app.key; }
+    String display(String value) { return value; }
+    Object icon(AppInfo app) { return null; }
+    void addApps() {}
+    void launch(String key) { throw new AssertionError("restore must not launch"); }
+    void info(int resource) { body.addView(new View()); }
+    void divider() { body.addView(new View()); }
+    boolean apply(Set<String> keys, boolean hide) {
+        if (hide || !canApply) return false;
+        apps.removeIf(app -> keys.contains(app.key));
+        applied.addAll(keys);
+        afterApply.run();
+        return true;
+    }
+    View header(int title, int backLabel, Runnable back, int actionLabel,
+                int icon, boolean picking, Runnable action) {
+        View row = new View();
+        panel.addView(row, 0, new LinearLayout.LayoutParams(-1, -2));
+        return row;
+    }
+    void presentPopulatedManager() { manage(); }
     void presentManager() {
         newSurface();
         toolbar = new View();
@@ -166,8 +251,28 @@ final class HiddenOwner {
     int dp(int value) { return value; }
     $METHODS
 }
+final class AppInfo {
+    final String key;
+    AppInfo(String key) { this.key = key; }
+}
+final class HiddenAppPresentation {}
 final class HiddenAppSwipeRow extends View {
     boolean closed;
+    final Consumer<HiddenAppSwipeRow> claim;
+    final Consumer<HiddenAppSwipeRow> restore;
+    HiddenAppSwipeRow() { this(null, "", "", null, row -> {}, () -> {}, row -> {}); }
+    HiddenAppSwipeRow(Context context, String label, String description, Object icon,
+                      Consumer<HiddenAppSwipeRow> claim, Runnable activate, Runnable restore) {
+        this(context, label, description, icon, claim, activate, row -> restore.run());
+    }
+    HiddenAppSwipeRow(Context context, String label, String description, Object icon,
+                      Consumer<HiddenAppSwipeRow> claim, Runnable activate,
+                      Consumer<HiddenAppSwipeRow> restore) {
+        this.claim = claim;
+        this.restore = restore;
+    }
+    void openAction() { claim.accept(this); closed = false; }
+    void restoreAction() { restore.accept(this); }
     boolean hasAction() { return !closed; }
     void close() { closed = true; }
 }
@@ -196,6 +301,8 @@ class View {
     int getScrollX() { return scrollX; }
     int getScrollY() { return scrollY; }
     ViewGroup getParent() { return parent; }
+    boolean isInTouchMode() { return true; }
+    void requestFocus() {}
     java.util.function.BiFunction<View, WindowInsets, WindowInsets> insetListener;
     void setOnApplyWindowInsetsListener(java.util.function.BiFunction<View, WindowInsets, WindowInsets> callback) {
         insetListener=callback;
@@ -216,6 +323,7 @@ class ViewGroup extends View {
     void removeAllViews() { for (View child : children) child.parent = null; children.clear(); }
     void removeViewAt(int i) { children.remove(i).parent = null; }
     int getChildCount() { return children.size(); }
+    int indexOfChild(View view) { return children.indexOf(view); }
     void addView(View v) { addView(v, children.size(), new LayoutParams(-1,-2)); }
     void addView(View v, LayoutParams lp) { addView(v,children.size(),lp); }
     void addView(View v, int at, LayoutParams lp) { v.params=lp;v.parent=this;children.add(at,v); }
@@ -331,4 +439,8 @@ final class WindowManager {
     static final class LayoutParams { static final int FLAG_SECURE=0x2000; }
 }
 final class HiddenGateChrome {static final int BACKDROP=0xff292a33;}
-final class R {static final class style {static final int HiddenAppsPage=1;}}
+final class R {
+    static final class style { static final int HiddenAppsPage=1; }
+    static final class string { static final int menu_hidden=1, hider_close=2, hider_add=3, hider_empty=4; }
+    static final class drawable { static final int desktop_hidden_add=1; }
+}

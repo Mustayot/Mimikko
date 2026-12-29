@@ -205,8 +205,10 @@ voiceless order that is actually drawn still lets the last drawn mouth
 and a permitted same-window recording run to their own ends. Successful
 swaps, not undrawn submissions, determine the mouth and body recovered by
 a replacement frame. The matching current window receives the audio
-request after a successful unmasked swap and retains the admitted elapsed
-start for seeking. That swap requirement is a local safety adaptation,
+request after a successful unmasked swap. Named requests retain their
+admitted elapsed start for seeking. For an actual Classic gesture selecting
+an order, the first native sample after its body and mouth reads is the
+shared timeline origin for the two tracks, voice eligibility and resize. That swap requirement is a local safety adaptation,
 not measured official audio onset. Muting stops or suppresses recording
 without discarding the authored mouth; re-enabling does not re-arm that
 pending recording. The existing same-window app-launch voice opportunity
@@ -266,6 +268,14 @@ incoming 0.8 sample, and the exact 400 ms fade boundary on rebuild.
 Simulated swap failure, resize, multiple overlapping tails and the existing 851 native
 continuity controls run without original media. Installed animation,
 audio and paired official 2.7.6 remain **NOT_RUN**.
+
+A synthetic down/up over a drawn face with a 260 ms delayed frame previously
+skipped both curves' beginnings and lost a 180 ms recording completely.
+The donor next slot and maintained path now both sample body/mouth at
+0/0, then .15/.125 after 50 ms, and the recording sink receives one cue.
+A delayed MTN read, exact receipt expiry, mute, failed swap, named-action
+control and same-owner resize are checked separately. No original recording
+was played; installed timing, acoustic sync and official paired fidelity are untested.
 
 ## An ordinary reaction gets its frame before automatic idle
 

@@ -20,7 +20,7 @@ class ClassicDescriptorInitialTest(unittest.TestCase):
     def test_pinned_descriptor_reaches_adapter_without_changing_motion_restore(self):
         actual = methods(GLES.read_text(encoding="utf-8"), "    private void loadVisual(",
                          "    private ClassicPose.Model poseParts(", "public ClassicFrame draw(",
-                         "public void release(")
+                         "public ClassicFrame drawAt(", "public void release(")
         probe = (ROOT / "tests/analysis/ClassicDescriptorInitialProbe.java.in").read_text(encoding="utf-8")
         compiler = [shutil.which("javac")] if shutil.which("javac") else [
             "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]

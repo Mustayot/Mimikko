@@ -96,7 +96,13 @@ pager with upper toolbar and a lower check/unavailable layer. Page selection
 publishes the ordinal and current item's check value and availability; the
 separate [Finish action](../../archived/decoded/res/menu/c.xml) shows checked
 count versus limit. When a check exceeds the limit, the fragment rejects it,
-keeps the previous check order and shows local feedback.
+keeps the previous check order and shows local feedback. The [page-change listener](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/photo_process/album/ui/d$2.smali)
+uses the current AlbumFile’s enabled state; [the pager adapter](../../archived/decoded/smali_classes3/def/bcr.smali)
+loads the displayed image separately. The maintained checkbox therefore works
+while a granted photo’s full-size read is pending. A failed read disables that
+page's checkbox; a late tap cannot toggle a different page. The final editor
+confirmation still needs a decoded bitmap. These are host checks, not a paired
+official Android observation.
 
 [Provisional] Both a folder thumbnail and the checked-only Preview now open
 this secure full-window stage instead of sharing the small final confirmation.

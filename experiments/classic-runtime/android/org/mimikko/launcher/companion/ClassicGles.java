@@ -351,6 +351,19 @@ final class ClassicGles implements ClassicSurface.Model {
         return new ClassicSurface.Model.BodyEnqueue(motion.aLU(), fadePreviousAt);
     }
 
+    @Override public ClassicSurface.Model.TouchSample consumeTouch(ClassicSession.Order order, String mouth,
+            LongSupplier clock) {
+        // L3 consumes the selected order on draw. File reads before first sample do not age its curves.
+        b mouthMotion = mouth == null ? null : loadMotion(mouth, 0, 0);
+        b bodyMotion = order.body == null ? null : loadMotion(order.body, order.fadeIn, order.fadeOut);
+        long at = clock.getAsLong();
+        if (order.voice != null) lip.aLZ();
+        if (mouthMotion != null) ClassicMotionStart.enqueue(lip, mouthMotion, at, at);
+        if (bodyMotion != null) ClassicMotionStart.enqueue(body, bodyMotion, at, at);
+        return new ClassicSurface.Model.TouchSample(at, bodyMotion == null ? 0 : bodyMotion.aLU(),
+                mouthMotion == null ? 0 : mouthMotion.aLU());
+    }
+
     @Override public void fadingBody(String key, int in, int out, long start, long interrupted) {
         fadingBody(key, in, out, start, start, interrupted);
     }
@@ -499,10 +512,14 @@ final class ClassicGles implements ClassicSurface.Model {
     }
 
     @Override public ClassicFrame draw(int width, int height) {
+        return drawAt(width, height, SystemClock.elapsedRealtime());
+    }
+
+    @Override public ClassicFrame drawAt(int width, int height, long sample) {
         // L3 Live2dModel never sets the inherited pose epoch. Keep its free-running
         // clock separate from both per-load hair physics and the elapsed media override.
         long poseMillis = bvl.aMt();
-        bvl.di(SystemClock.elapsedRealtime());
+        bvl.di(sample);
         try {
             model.aLe();
             body.b(model);

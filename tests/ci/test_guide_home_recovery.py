@@ -18,7 +18,8 @@ class FirstRunHomeRecoveryTest(unittest.TestCase):
         text = (JAVA / "FirstRun.java").read_text(encoding="utf-8")
         parts = []
         for name in ("onActivityResult", "closeHomeRecovery", "recoverHomeChoice",
-                     "ownsHomeRecovery", "ownsGuideControl", "advance", "navigation"):
+                     "ownsHomeRecovery", "ownsGuideControl", "commitBirthdayInput",
+                     "advance", "navigation"):
             start = re.search(rf"^    (?:public|private) (?:void|boolean|Button) {name}\(", text, re.M).start()
             end = text.index("\n    }", start) + len("\n    }")
             parts.append(text[start:end])

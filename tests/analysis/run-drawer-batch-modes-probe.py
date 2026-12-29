@@ -27,7 +27,7 @@ def main():
         methods = "\n\n".join(method(batch, signature) for signature in (
             "private void open(boolean folder)", "boolean selectable(AppInfo app)",
             "boolean active()", "void toggle(AppInfo app)", "void dismiss()", "private void confirm()",
-            "boolean cancelFromUser()",
+            "boolean cancelFromUser()", "private boolean ownsPage(long screen, CellLayout page)",
         ))
         # Keep the native FrameLayout math unchanged in the projection; validate the
         # logical positions rather than looking for particular source strings.

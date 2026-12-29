@@ -120,6 +120,29 @@ the same attached buttons. No apps were placed on a device. The existing [folder
 can check the ordinary happy path but not forced queue interleavings.
 Installed touch, keyboard and paired official 2.7.6 remain **NOT_RUN**.
 
+#### Finish an empty Add Apps or Create Folder visit
+
+[Verified, L3 static] [The original right action](../../archived/decoded/smali/def/ayg.smali#L126-L182)
+routes modes 4 and 16 to the shared [confirmation](../../archived/decoded/smali/def/ayf.smali#L91-L159).
+That presenter requests Home and resets the search and list modes **before**
+reading the checked rows. No selection means no placement consumer call.
+Create Folder still requires a free cell to enter; Add Apps on a full Home
+may enter and finish empty without allowing any app to be marked.
+
+[Provisional] An empty explicit Confirm on an owned visit returns to the same
+Home without creating a shortcut, saving a typed name, or carrying marks to the
+next mode. A covered, replaced or retired destination cannot redirect Home, and
+the existing distinct current button cannot accept earlier queued clicks. The
+native Back, ordinary explicit Cancel, full-page admission and checked-app
+placement remain separate. The prior projected callbacks failed separately at
+both the disabled button and the empty return; the candidate
+[header and route probes](../../tests/ci/test_drawer_ordinary_chrome.py) cover
+both art profiles, toggling back to zero, full ordinary and Companion pages,
+replaced/covered owners and the prior selected-app path. The candidate-only
+desktop fixture tests that two earlier marks are not retained, then confirms a
+typed empty folder and finds no corresponding named folder on Home.
+Installed Android and paired official 2.7.6 are **NOT_RUN**.
+
 ### P4 batch-add apps to the current page
 
 [verified, L3 static] The right normal-mode control in [MimikkoSearchBarPresenter](../../reference/source/def/MimikkoSearchBarPresenter.java) posts mode 4. The [all-apps presenter](../../reference/source/def/MimikkoAllAppContainerPresenter.java) switches to list mode 12 and a confirmation action, then dispatches selected entries to `aw` in [the launcher delegate](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/c.java). [MimikkoShortcutManager](../../reference/source/def/MimikkoShortcutManager.java) `aE → aF` resolves the current ordinary workspace page and inserts 1×1 shortcuts in vacant cells on that page. It neither creates a new page nor turns that operation into a folder. The original checks vacancy before each insertion, so it can leave a successfully added prefix if later items no longer fit. The candidate deliberately uses a stricter checked batch; this is not parity for that failure case. Add-folder and Hide apps are separate routes.

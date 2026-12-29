@@ -226,7 +226,7 @@ public final class DrawerBatchEntry {
         if (createFolder) folderName.setText(R.string.desktop_folder_default);
         showConfirmAction();
         selectionBar.setVisibility(View.VISIBLE);
-        showRemaining(capacity, false);
+        showRemaining(capacity);
         if (!originalArt) cancelAction.requestFocus();
     }
 
@@ -234,10 +234,9 @@ public final class DrawerBatchEntry {
         return folderName.getText().toString();
     }
 
-    public void showRemaining(int count, boolean canConfirm) {
+    public void showRemaining(int count) {
         remaining.setText(remaining.getResources().getQuantityString(
                 R.plurals.drawer_batch_remaining, count, count));
-        if (confirmAction != null) confirmAction.setEnabled(canConfirm);
     }
 
     private boolean ownsAction(View view) {
@@ -292,7 +291,6 @@ public final class DrawerBatchEntry {
         visit.setId(R.id.drawer_batch_action);
         label(visit, android.R.string.ok, R.drawable.desktop_batch_confirm,
                 R.drawable.drawer_batch_confirm_mark);
-        visit.setEnabled(false);
         visit.setOnClickListener(view -> {
             if (confirmAction == view && ownsAction(view)) confirmSelection.run();
         });

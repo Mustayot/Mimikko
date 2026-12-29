@@ -102,7 +102,7 @@ $NATIVE
     }
     static final class Header {
         final Button action = new Button(), folder = new Button();
-        int lastRemaining; boolean canConfirm;
+        int lastRemaining;
         final Runnable cancelSelection;
         boolean selecting, folderSelecting, visible = true, touchMode;
         String title = "";
@@ -111,11 +111,11 @@ $NATIVE
         void enter(int capacity, boolean makeFolder) {
             selecting = true;
             folderSelecting = makeFolder;
-            showRemaining(capacity, false);
+            showRemaining(capacity);
             if (makeFolder) title = "Default folder";
         }
         void leave() { selecting = false; }
-        void showRemaining(int count, boolean ready) { lastRemaining = count; canConfirm = ready; }
+        void showRemaining(int count) { lastRemaining = count; }
         boolean canReturnFocus() { return visible && !touchMode; }
         $CANCEL
     }
@@ -189,6 +189,62 @@ $BATCH
         if (!correct) throw new AssertionError(label);
     }
 
+    static void emptyConfirmation(AppInfo work) {
+        for (boolean classic : new boolean[]{false, true}) {
+            for (boolean folder : new boolean[]{false, true}) {
+                var route = new DrawerBatchModesProbe();
+                route.classicPlacement = classic;
+                route.visible.put("work", work);
+                route.open(folder);
+                route.confirm();
+                check(!route.active() && !route.header.selecting && route.drawerReturns == 1
+                        && route.submissions == 0 && route.carry == null,
+                        "Live empty Add/Create Confirm must reset and return Home without writing");
+                route.confirm();
+                check(route.drawerReturns == 1 && route.submissions == 0,
+                        "Delivered twice, an empty confirmation closes only once");
+                route.open(folder);
+                route.toggle(work);
+                route.toggle(work);
+                route.confirm();
+                check(!route.active() && route.drawerReturns == 2 && route.submissions == 0,
+                        "Removing the last mark restores the same empty finish");
+            }
+        }
+
+        var full = new DrawerBatchModesProbe();
+        full.visible.put("work", work);
+        full.vacant = 0;
+        full.open(false);
+        full.toggle(work);
+        check(full.active() && !full.selection.hasSelection() && full.header.lastRemaining == 0,
+                "Full Home can enter Add but not mark");
+        full.confirm();
+        check(!full.active() && full.drawerReturns == 1 && full.submissions == 0,
+                "Full Home Add Confirm returns without writing");
+        full.open(true);
+        check(!full.active(), "Full Home still refuses Create Folder");
+
+        for (String stale : List.of("replaced", "covered", "paused", "drawer")) {
+            var route = new DrawerBatchModesProbe();
+            route.visible.put("work", work);
+            route.open(false);
+            switch (stale) {
+                case "replaced" -> {
+                    route.home.workspace.ordinaryRebound = new CellLayout();
+                    route.home.workspace.ordinaryRebound.parent = route.home.workspace;
+                }
+                case "covered" -> route.home.rival = new Object();
+                case "paused" -> route.home.mHomeResumed = false;
+                case "drawer" -> route.home.drawerVisible = false;
+            }
+            route.confirm();
+            check(!route.active() && route.submissions == 0 && route.drawerReturns == 0,
+                    "Retired empty Confirm must not close or write: " + stale);
+        }
+        System.out.println("Empty Add/Create Confirm: no write, full Home and retired owners passed");
+    }
+
     static void ordinaryBack(AppInfo pinned, AppInfo work, AppInfo other) throws Exception {
         var route = new DrawerBatchModesProbe();
         route.visible.put("p", pinned);
@@ -205,7 +261,7 @@ $BATCH
                 && !route.active(), "Ordinary system Back returns to Home without placing a folder");
         route.open(false);
         check(!route.header.folderSelecting && route.selection.ordered().equals(List.of("w"))
-                && route.header.lastRemaining == 0 && route.header.canConfirm
+                && route.header.lastRemaining == 0
                 && !route.selectable(pinned), "Ordinary Folder Back to Add hands off the exact work-profile mark");
         route.confirm();
         check(route.submissions == 1 && route.submittedEntries.equals(List.of("w"))
@@ -342,12 +398,11 @@ $BATCH
         app.vacant = 0;
         app.open(false);
         check(app.active() && app.header.selecting && app.header.lastRemaining == 0
-                && !app.header.canConfirm && app.selectable(work),
+                && app.selectable(work),
                 "A full ordinary Home cannot show the original zero-space Add mode");
         app.toggle(work);
-        app.confirm();
-        check(app.active() && !app.selection.hasSelection() && !app.header.canConfirm && app.submissions == 0,
-                "Zero-space Add must not mark, enable confirmation, or submit an app");
+        check(app.active() && !app.selection.hasSelection() && app.submissions == 0,
+                "Zero-space Add must not mark or submit an app");
         int priorReturns = app.drawerReturns;
         check(app.cancelFromUser() && !app.active() && app.drawerReturns == priorReturns + 1
                 && app.submissions == 0, "Back from zero-space Add returns Home without writing");
@@ -360,8 +415,6 @@ $BATCH
         check(app.submissions == 0, "Cancel, detachment and rejected entries never submit");
         app.home.current = 7;
         app.open(false);
-        app.confirm();
-        check(app.active() && app.submissions == 0, "Confirm without a selected app does not submit");
         app.toggle(work);
         app.confirm();
         check(!app.active() && app.submissions == 1 && app.submittedScreen == 7
@@ -400,13 +453,16 @@ $BATCH
 
         app.vacant = 0;
         app.open(false);
-        check(app.active() && app.header.lastRemaining == 0 && !app.header.canConfirm,
+        check(app.active() && app.header.lastRemaining == 0,
                 "Full Companion still opens the original zero-space Add mode");
         int priorCompanionSubmissions = app.submissions;
+        int priorCompanionReturns = app.drawerReturns;
         app.toggle(work);
+        check(!app.selection.hasSelection(), "Full Companion cannot mark an app");
         app.confirm();
-        check(!app.selection.hasSelection() && app.submissions == priorCompanionSubmissions,
-                "Full Companion rejects placement and preserves its owner");
+        check(!app.active() && app.drawerReturns == priorCompanionReturns + 1
+                && app.submissions == priorCompanionSubmissions,
+                "Full Companion can finish empty without placing");
         app.dismiss();
         app.open(true);
         check(!app.active(), "Full Companion does not enter Create Folder");
@@ -474,8 +530,7 @@ $BATCH
         route.open(true); route.toggle(work);
         check(route.cancelFromUser() && route.submissions == 0, "Back does not place a folder");
         route.open(false);
-        check(route.selection.ordered().equals(List.of("b")) && route.header.lastRemaining == 0
-                && route.header.canConfirm, "Folder Back to Add preserves exact work-profile mark and count");
+        check(route.selection.ordered().equals(List.of("b")) && route.header.lastRemaining == 0, "Folder Back to Add preserves exact work-profile mark and count");
         route.confirm();
         check(route.submissions == 1 && route.submittedEntries.equals(List.of("b"))
                 && route.submittedTitle == null, "Confirm consumes the carried selection once");
@@ -502,6 +557,7 @@ $BATCH
         route.dismiss();
         System.out.println("Classic drawer: exact-owner mode handoff, consume and invalidation passed");
 
+        emptyConfirmation(work);
         ordinaryBack(personal, work, other);
         System.out.println("Ordinary drawer: native Back handoff, explicit Cancel and stale owner controls passed");
 

@@ -34,6 +34,13 @@ class ClassicOutfitChooserTest(unittest.TestCase):
                  ).read_text(encoding="utf-8")
         self.assertIn("new GridLayoutManager(this, 3)", donor)
         self.assertIn("b(b.n.save, new View.OnClickListener()", donor)
+        smali = (ROOT / "archived/decoded/smali_classes2/com/mimikko/servant/function/appearance"
+                 / "AppearanceListActivity.smali").read_text(encoding="utf-8")
+        self.assertIn("GridLayoutManager;-><init>", smali)
+        self.assertIn("RecyclerView;->setAdapter", smali)
+        self.assertIn("AppearanceListAdapter;->notifyDataSetChanged", smali)
+        self.assertNotRegex(donor, r"\b(scrollToPosition|smoothScrollToPosition|setSelection)\(")
+        self.assertNotRegex(smali, r"->(scrollToPosition|smoothScrollToPosition|setSelection)\(")
         self.assertIn("grid.setNumColumns(3)", candidate)
         self.assertIn("id) -> pick.checkRow(position)", candidate)
 
@@ -96,6 +103,7 @@ class ClassicOutfitChooserTest(unittest.TestCase):
         home = (SRC / "HomeCompanion.java").read_text(encoding="utf-8")
         wardrobe = (SRC / "ClassicWardrobe.java").read_text(encoding="utf-8")
         chooser = (SRC / "ClassicOutfitChooser.java").read_text(encoding="utf-8")
+        grid = (SRC / "ClassicOutfitGrid.java").read_text(encoding="utf-8")
         fixture = (ROOT / "tests/analysis/ClassicOutfitChooserProbe.java.in").read_text(encoding="utf-8")
 
         def method(marker: str) -> str:
@@ -108,6 +116,10 @@ class ClassicOutfitChooserTest(unittest.TestCase):
         fixture = fixture.replace("$PICK", wardrobe[wardrobe.index("    static final class OutfitPick"):
                                                    wardrobe.index("    private String record(")])
         fixture = fixture.replace("$CHOOSER", "static " + chooser[chooser.index("final class "):])
+        fixture = fixture.replace("$GRID", "    static " + grid[grid.index("final class "):
+                                                               grid.index("    /** gu:")].rstrip())
+        fixture = fixture.replace("$CARD_STATE", grid[grid.index("        @Override public void setChecked("):
+                                                     grid.rindex("    }")].rstrip())
         with tempfile.TemporaryDirectory() as work:
             java = Path(work) / "ClassicOutfitChooserProbe.java"
             java.write_text(fixture, encoding="utf-8")

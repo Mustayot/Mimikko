@@ -50,10 +50,10 @@ final class ScheduleCalendar {
     private AlertDialog dialog;
     private final String[] labels;
 
-    ScheduleCalendar(Activity activity, LocalDate today, Predicate<LocalDate> hasTasks,
+    ScheduleCalendar(Activity activity, SchedulePages pages, Predicate<LocalDate> hasTasks,
             BiConsumer<LinearLayout, LocalDate> rows) {
         this.activity = activity;
-        pages = new SchedulePages(today);
+        this.pages = pages;
         this.hasTasks = hasTasks;
         this.rows = rows;
         accent = activity.getColor(R.color.roster_calendar_accent);
@@ -76,7 +76,7 @@ final class ScheduleCalendar {
         bindDays();
     }
 
-    void show(Runnable dismiss) {
+    void show(boolean showHint, Runnable dismiss) {
         TextView taskList = body.findViewById(R.id.roster_calendar_return);
         taskList.setText(R.string.roster_calendar_back_to_list);
         taskList.setOnClickListener(v -> {
@@ -102,12 +102,20 @@ final class ScheduleCalendar {
                 dayFocusTree = days.getViewTreeObserver();
                 dayFocusTree.addOnWindowFocusChangeListener(dayFocus);
                 restoreDay(days.hasWindowFocus());
-                hint.start(() -> dialog == window && window.isShowing() && ownsWindow(body));
+                // Recreation is not a new visit and must not acknowledge the guide.
+                if (showHint) hint.start(() -> dialog == window && window.isShowing() && ownsWindow(body));
             }
         } catch (RuntimeException unavailable) {
             close();
             throw unavailable;
         }
+    }
+
+    long[] save() {
+        // Activity can save after pausing, before the owned dialog is destroyed.
+        if (dialog == null || !dialog.isShowing() || !body.isAttachedToWindow() || !body.isShown()
+                || activity.isFinishing() || activity.isDestroyed()) return null;
+        return pages.save();
     }
 
     void close() {
@@ -143,6 +151,7 @@ final class ScheduleCalendar {
         weeks.setLayoutManager(layout);
         weeks.setAdapter(new WeekAdapter());
         new PagerSnapHelper().attachToRecyclerView(weeks);
+        if (pages.week() != 0) layout.scrollToPosition(pages.week());
         weeks.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrollStateChanged(RecyclerView view, int state) {
                 if (state != RecyclerView.SCROLL_STATE_IDLE || !ownsWindow(view)) return;

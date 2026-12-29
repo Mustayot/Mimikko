@@ -8,8 +8,29 @@ final class ClassicOutfitChooserProbe {
         static class string { static final int classic_role_preparing = 5, classic_wardrobe_save = 6; }
         static class layout { static final int classic_outfit_chooser = 1; }
         static class id { static final int classic_outfit_grid = 2, classic_outfit_back = 3, classic_outfit_save = 4; }
+        static class drawable { static final int classic_outfit_action_feedback = 7; }
     }
-    static class Context {}
+    static class android { static class R { static class attr { static final int state_checked = 8; } } }
+    static class Context {
+        Resources getResources() { return new Resources(); }
+    }
+    static class Resources {
+        static class Metrics { float density = 1.0f; }
+        Metrics getDisplayMetrics() { return new Metrics(); }
+    }
+    static class AccessibilityNodeInfo {
+        CharSequence className;
+        boolean checkable, checked;
+        void setClassName(CharSequence value) { className = value; }
+        void setCheckable(boolean value) { checkable = value; }
+        void setChecked(boolean value) { checked = value; }
+    }
+    static class RadioButton extends View {}
+    interface Checkable {
+        void setChecked(boolean checked);
+        boolean isChecked();
+        void toggle();
+    }
     interface DialogInterface { void dismiss(); }
     static class Window {
         int width, height;
@@ -40,6 +61,7 @@ final class ClassicOutfitChooserProbe {
             run.forEach(Runnable::run);
         }
         void requestFocus() { focusRequests++; }
+        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {}
     }
     static class Button extends View {
         int label=R.string.classic_wardrobe_save;
@@ -48,6 +70,7 @@ final class ClassicOutfitChooserProbe {
     static class ViewGroup extends View {
         static class LayoutParams { static final int MATCH_PARENT=-1; }
         View child;
+        Context getContext() { return new Context(); }
         void addView(View value, int w, int h) {
             check(w==-1 && h==-1, "grid no longer owns its viewport");
             child=value;
@@ -112,28 +135,56 @@ final class ClassicOutfitChooserProbe {
         }
 $PICK
     }
-    static class GridView extends View {
+    static abstract class BaseAdapter {
+        public abstract int getCount();
+        public abstract Object getItem(int position);
+        public abstract long getItemId(int position);
+        public abstract View getView(int position, View recycled, ViewGroup parent);
+    }
+    static class GridView extends ViewGroup {
+        static final int CHOICE_MODE_SINGLE = 1;
         interface ItemClick { void click(GridView parent, View cell, int position, long id); }
         ItemClick onItemClick;
-        int checked;
-        void setOnItemClickListener(ItemClick action) { onItemClick=action; }
-        void setItemChecked(int position, boolean take) { if(take)checked=position; }
-    }
-    static class ClassicOutfitGrid extends GridView {
-        final ClassicWardrobe.OutfitPick pick;
-        ClassicOutfitGrid(ClassicWardrobe.OutfitPick pick) {
-            this.pick=pick;
-            checked=pick.checked();
-            setOnItemClickListener((parent, cell, position, id)->pick.checkRow(position));
-        }
-        static ClassicOutfitGrid create(Context c, ClassicWardrobe.OutfitPick pick) {
-            return new ClassicOutfitGrid(pick);
-        }
-        // Android may alter the check before dispatching its queued click listener.
+        BaseAdapter adapter;
+        int checked = -1, viewportTarget = -1, columns, choiceMode;
+        GridView(Context context) {}
+        void setNumColumns(int value) { columns = value; }
+        void setPadding(int left, int top, int right, int bottom) {}
+        void setVerticalSpacing(int gap) {}
+        void setHorizontalSpacing(int gap) {}
+        void setChoiceMode(int mode) { choiceMode = mode; }
+        void setSelector(int resource) {}
+        void setDrawSelectorOnTop(boolean draw) {}
+        void setAdapter(BaseAdapter value) { adapter = value; }
+        void setOnItemClickListener(ItemClick action) { onItemClick = action; }
+        void setItemChecked(int position, boolean take) { if (take) checked = position; }
+        void setSelection(int position) { viewportTarget = position; }
+        // AdapterView may update the check before dispatching its queued click listener.
         void tapRow(int position) {
-            checked=position;
-            onItemClick.click(this,new View(),position,position);
+            checked = position;
+            onItemClick.click(this, adapter.getView(position, null, this), position, adapter.getItemId(position));
         }
+        ClassicWardrobe.OutfitPick pick() { return ((ClassicOutfitGrid) adapter).pick; }
+    }
+$GRID
+        static final class Card extends View implements Checkable {
+            final Marker mark = new Marker();
+            final Label label = new Label();
+            ClassicWardrobe.Choice choice;
+            boolean checked;
+            Card(Context context) {}
+            void bind(ClassicWardrobe.Choice value, boolean selected) {
+                choice = value;
+                setChecked(selected);
+            }
+$CARD_STATE
+        }
+    }
+    static class Marker {
+        void setImageState(int[] state, boolean invalidate) {}
+    }
+    static class Label {
+        void setSelected(boolean value) {}
     }
     static class ClassicReadiness {
         static class Snapshot {
@@ -185,14 +236,70 @@ $HOME
     }
 $CHOOSER
     static void check(boolean state, String problem) { if (!state) throw new AssertionError(problem); }
-    static ClassicOutfitGrid grid(AlertDialog parent) {
+    static GridView grid(AlertDialog parent) {
         ViewGroup group=parent.content.findViewById(R.id.classic_outfit_grid);
-        return (ClassicOutfitGrid) group.child;
+        return (GridView) group.child;
     }
     static View save(AlertDialog dialog) { return dialog.content.findViewById(R.id.classic_outfit_save); }
     static View back(AlertDialog dialog) { return dialog.content.findViewById(R.id.classic_outfit_back); }
 
+    private static void initialViewport() {
+        List<List<ClassicWardrobe.Choice>> outfits = new ArrayList<>();
+        for (int i = 0; i < 18; i++) outfits.add(Collections.singletonList(new ClassicWardrobe.Choice("look-" + i)));
+        ClassicWardrobe wardrobe = new ClassicWardrobe(outfits);
+        for (int current : new int[]{14, 0}) {
+            ClassicWardrobe.Binding binding = new ClassicWardrobe.Binding(wardrobe, outfits.get(current).get(0));
+            ClassicReadiness.Snapshot snapshot = new ClassicReadiness.Snapshot(binding);
+            Home home = new Home();
+            Owner origin = home.wardrobeOrigin;
+            home.classic.snapshot = snapshot;
+
+            home.openOutfits(snapshot, binding);
+            AlertDialog dialog = home.wardrobeDialog;
+            GridView grid = grid(dialog);
+            check(grid.columns == 3 && grid.choiceMode == GridView.CHOICE_MODE_SINGLE && grid.adapter.getCount() == 18,
+                    "donor grid shape or choice mode changed");
+            check(grid.viewportTarget == -1 && grid.focusRequests == 0 && origin.view.focusRequests == 0,
+                    "fresh outfit grid moved its viewport or focus to committed index " + current);
+            check(grid.checked == current && grid.pick().checked() == current && grid.pick().pending(binding) == null
+                    && home.calls == 0, "initial check failed or became an apply");
+            for (int i = 0; i < outfits.size(); i++) {
+                ClassicOutfitGrid.Card cell = (ClassicOutfitGrid.Card) grid.adapter.getView(i, null, grid);
+                AccessibilityNodeInfo info = new AccessibilityNodeInfo();
+                cell.onInitializeAccessibilityNodeInfo(info);
+                check(cell.choice == outfits.get(i).get(0) && cell.isChecked() == (i == current)
+                        && info.checkable && info.checked == (i == current)
+                        && RadioButton.class.getName().contentEquals(info.className),
+                        "card order or accessible checked state changed");
+            }
+
+            int next = current == 0 ? 14 : 0;
+            grid.tapRow(next); // A deliberate native row activation; no focus-only selection.
+            check(grid.pick().pending(binding) == outfits.get(next).get(0) && grid.checked == next
+                    && home.calls == 0 && binding.active == outfits.get(current).get(0),
+                    "explicit row activation failed or bypassed Save");
+            dialog.systemBack();
+            grid.tapRow((next + 1) % outfits.size()); // Stale listener must not revive the canceled draft.
+            save(dialog).tap();
+            check(grid.pick().checked() == next && grid.pick().pending(binding) == null && home.calls == 0,
+                    "retired row or Save revived a canceled draft");
+            origin.view.drain();
+
+            home.wardrobeOrigin = origin;
+            home.openOutfits(snapshot, binding);
+            AlertDialog reopened = home.wardrobeDialog;
+            GridView fresh = grid(reopened);
+            check(fresh != grid && fresh.checked == current && fresh.viewportTarget == -1
+                    && fresh.pick().pending(binding) == null, "fresh visit inherited the canceled choice or viewport");
+            save(reopened).tap();
+            check(!reopened.shown && home.calls == 0 && binding.active == outfits.get(current).get(0),
+                    "untouched fresh visit applied a change");
+        }
+        System.out.println("M127 initial viewport, committed identity and explicit activation passed");
+    }
+
     public static void main(String[] args) {
+        initialViewport();
         ClassicWardrobe.Choice defaultColor=new ClassicWardrobe.Choice("coat-default");
         ClassicWardrobe.Choice current=new ClassicWardrobe.Choice("coat-current");
         ClassicWardrobe.Choice desired=new ClassicWardrobe.Choice("robe-first");
@@ -207,10 +314,10 @@ $CHOOSER
         home.openOutfits(snapshot,binding);
         AlertDialog first=home.wardrobeDialog;
         check(first.window.width==-1 && first.window.height==-1, "wrong native size");
-        check(grid(first).pick.checked()==0 && grid(first).pick.card(1)==desired,
+        check(grid(first).pick().checked()==0 && grid(first).pick().card(1)==desired,
                 "committed color or source-first card lost");
         grid(first).tapRow(1);
-        check(grid(first).pick.pending(binding)==desired && home.calls==0 && binding.active==current,
+        check(grid(first).pick().pending(binding)==desired && home.calls==0 && binding.active==current,
                 "checking the tile started a trial");
         back(first).focused=false;
         back(first).tap();
@@ -218,7 +325,7 @@ $CHOOSER
         back(first).focused=true;
         back(first).tap();
         save(first).tap();
-        check(home.calls==0 && !first.shown && grid(first).pick.pending(binding)==null,
+        check(home.calls==0 && !first.shown && grid(first).pick().pending(binding)==null,
                 "Back wrote or left a live draft");
         original.view.drain();
         check(original.view.focusRequests==1, "same return owner lost");
@@ -228,7 +335,7 @@ $CHOOSER
         AlertDialog backKey=home.wardrobeDialog;
         grid(backKey).tapRow(1);
         backKey.systemBack();
-        check(home.calls==0 && grid(backKey).pick.pending(binding)==null,"native-style cancel published a choice");
+        check(home.calls==0 && grid(backKey).pick().pending(binding)==null,"native-style cancel published a choice");
         original.view.drain();
 
         home.wardrobeOrigin=original;
@@ -241,7 +348,7 @@ $CHOOSER
         home.wardrobeOrigin=original;
         home.openOutfits(snapshot,binding);
         AlertDialog active=home.wardrobeDialog;
-        ClassicWardrobe.OutfitPick draft=grid(active).pick;
+        ClassicWardrobe.OutfitPick draft=grid(active).pick();
         grid(active).tapRow(1);
         save(active).attached=false;
         save(active).tap();

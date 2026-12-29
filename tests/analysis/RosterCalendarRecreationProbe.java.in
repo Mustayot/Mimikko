@@ -1,0 +1,370 @@
+package org.mimikko.launcher.planner;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Collections;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+
+final class RosterCalendarRecreationProbe {
+    private static final String BACKUP_PENDING = "notes_backup_pending";
+    private static final String ROSTER_CALENDAR = "roster_calendar";
+    private static final LocalDate TODAY = LocalDate.now();
+    private static final LocalDate SUNDAY = Roster.firstDay(TODAY);
+    private static final int TODAY_INDEX = (int) (TODAY.toEpochDay() - SUNDAY.toEpochDay());
+    private static final int SELECTED = (TODAY_INDEX + 1) % 7;
+    private static final int PARKED = 3;
+    private static int checks;
+
+    private static void check(boolean passed, String message) {
+        if (!passed) throw new AssertionError(message);
+        checks++;
+    }
+
+    private static long[] dates(int day, int week) {
+        return new long[]{SUNDAY.plusDays(day).toEpochDay(), SUNDAY.plusDays(7 * week).toEpochDay()};
+    }
+
+    public static void main(String[] args) {
+        PlannerActivity before = new PlannerActivity();
+        before.roster();
+        before.render();
+        before.toolbar.tap();
+        ScheduleCalendar original = before.rosterView.calendar;
+        check(original != null && original.dialog.secure && before.guideOns == 1,
+                "explicit open did not follow the existing secure Calendar and first-use path");
+        check(original.pages.selected() == TODAY_INDEX && original.pages.week() == 0,
+                "fresh Calendar did not start at Today");
+        original.select(SELECTED);
+        original.browse(PARKED);
+        before.rosterView.pause();
+        original.body.focused = false;
+        Bundle saved = new Bundle();
+        before.onSaveInstanceState(saved);
+        check(saved.hierarchySaved, "Activity no longer saves its normal view hierarchy");
+        check(Arrays.equals(saved.getLongArray(ROSTER_CALENDAR), dates(SELECTED, PARKED)),
+                "M219 active Calendar lost selected date and parked week from Activity saved state");
+
+        // The replacement Activity may focus before journal rows render, or render while covered.
+        restore(saved, true);
+        restore(saved, false);
+
+        PlannerActivity secondRecreation = new PlannerActivity();
+        secondRecreation.roster(saved);
+        secondRecreation.toolbar.focused = false;
+        secondRecreation.render();
+        Bundle stillWaiting = new Bundle();
+        secondRecreation.onSaveInstanceState(stillWaiting);
+        check(Arrays.equals(stillWaiting.getLongArray(ROSTER_CALENDAR), dates(SELECTED, PARKED)),
+                "covered recreation lost its owned pending date");
+        restore(stillWaiting, false);
+
+        PlannerActivity notResumed = new PlannerActivity();
+        notResumed.roster(saved);
+        notResumed.rosterView.pause();
+        notResumed.render();
+        notResumed.onWindowFocusChanged(true);
+        check(notResumed.rosterView.calendar == null, "unresumed roster mounted Calendar");
+        notResumed.rosterView.resume();
+        notResumed.render();
+        check(notResumed.rosterView.calendar != null, "eligible Roster never mounted after resume");
+
+        PlannerActivity invisible = new PlannerActivity();
+        invisible.roster(saved);
+        invisible.toolbar.shown = false;
+        invisible.render();
+        invisible.onWindowFocusChanged(true);
+        check(invisible.rosterView.calendar == null, "hidden Calendar toolbar launched a new window");
+        invisible.toolbar.shown = true;
+        invisible.toolbar.attached = false;
+        invisible.onWindowFocusChanged(true);
+        check(invisible.rosterView.calendar == null, "detached Calendar toolbar launched a new window");
+        invisible.toolbar.attached = true;
+        invisible.finishing = true;
+        invisible.onWindowFocusChanged(true);
+        Bundle finish = new Bundle();
+        invisible.onSaveInstanceState(finish);
+        check(invisible.rosterView.calendar == null && finish.values.isEmpty(), "retired Activity retained Calendar");
+        invisible.finishing = false;
+        invisible.rosterView.dismiss();
+        invisible.render();
+        invisible.onWindowFocusChanged(true);
+        check(invisible.rosterView.calendar == null, "retired Roster revived pending Calendar");
+
+        PlannerActivity picker = new PlannerActivity();
+        picker.roster(saved);
+        picker.toolbar.focused = false;
+        picker.render();
+        picker.create.tap();
+        check(picker.pickerOns == 1, "explicit local Add was blocked by stale Calendar state");
+        picker.toolbar.focused = true;
+        picker.onWindowFocusChanged(true);
+        check(picker.rosterView.calendar == null, "Calendar covered the new-task picker");
+        picker.rosterView.picker.close();
+        picker.onWindowFocusChanged(true);
+        check(picker.rosterView.calendar == null, "explicit Add left an old Calendar restore queued");
+
+        PlannerActivity detached = new PlannerActivity();
+        detached.roster();
+        detached.render();
+        detached.toolbar.tap();
+        detached.rosterView.calendar.body.attached = false;
+        Bundle missingWindow = new Bundle();
+        detached.onSaveInstanceState(missingWindow);
+        check(missingWindow.values.isEmpty(), "detached old Calendar supplied a snapshot");
+
+        for (long[] wrong : new long[][]{{}, {1}, {1, 2, 3}, {Long.MIN_VALUE, Long.MAX_VALUE},
+                dates(SELECTED, 4), dates(28, 0), {TODAY.toEpochDay(), SUNDAY.plusDays(1).toEpochDay()}}) {
+            PlannerActivity stale = new PlannerActivity();
+            Bundle invalid = new Bundle();
+            invalid.putLongArray(ROSTER_CALENDAR, wrong);
+            stale.roster(invalid);
+            stale.render();
+            stale.onWindowFocusChanged(true);
+            check(stale.rosterView.calendar == null && stale.guideOns == 0, "invalid date/strip mounted Calendar");
+        }
+
+        Bundle laterDate = new Bundle();
+        laterDate.putLongArray(ROSTER_CALENDAR, dates(17, PARKED));
+        PlannerActivity later = new PlannerActivity();
+        later.roster(laterDate);
+        later.render();
+        check(later.rosterView.calendar.pages.selected() == 17
+                && later.rosterView.calendar.weeks.position == 2,
+                "restored future day failed to apply donor page callback week alignment");
+        SchedulePages nextWeek = new SchedulePages(TODAY.plusWeeks(1));
+        check(!nextWeek.restore(dates(SELECTED, PARKED)), "stale saved date became a different date on rollover");
+
+        PlannerActivity notes = new PlannerActivity();
+        notes.notesBackup = new NotebookBackupFlow();
+        Bundle provider = new Bundle();
+        notes.onSaveInstanceState(provider);
+        notes.onWindowFocusChanged(true);
+        check(provider.hierarchySaved && provider.values.size() == 1
+                && Boolean.TRUE.equals(provider.values.get(BACKUP_PENDING))
+                && notes.notesBackup.focusEvents == 1, "Notes result or focus state changed");
+        PlannerActivity foreign = new PlannerActivity();
+        foreign.alarmScreen = new AlarmScreen();
+        foreign.onWindowFocusChanged(true);
+        Bundle alarm = new Bundle();
+        foreign.onSaveInstanceState(alarm);
+        check(alarm.values.isEmpty() && foreign.guideOns == 0 && foreign.alarmScreen.focusEvents == 1,
+                "foreign alarm route acquired Calendar state");
+        System.out.println("M219 recreation: " + checks + " host controls passed");
+    }
+
+    private static void restore(Bundle saved, boolean focusFirst) {
+        PlannerActivity after = new PlannerActivity();
+        after.roster(saved);
+        after.toolbar.focused = focusFirst;
+        if (focusFirst) after.onWindowFocusChanged(true);
+        check(after.rosterView.calendar == null, "Calendar restored before Activity rendered the roster");
+        after.render();
+        if (!focusFirst) {
+            check(after.rosterView.calendar == null, "covered roster restored Calendar");
+            after.toolbar.focused = true;
+            after.onWindowFocusChanged(true);
+        }
+        ScheduleCalendar open = after.rosterView.calendar;
+        check(open != null && open.dialog.secure && open.pages.selected() == SELECTED
+                && open.weeks.position == PARKED && after.guideOns == 0,
+                "same-Activity restore lost day/strip, opened an insecure window or started the guide");
+        after.onWindowFocusChanged(true);
+        after.render();
+        check(after.rosterView.calendar == open && after.calendarOns == 1, "Calendar restored more than once");
+        open.returnButton.tap();
+        Bundle back = new Bundle();
+        after.onSaveInstanceState(back);
+        after.onWindowFocusChanged(true);
+        check(back.values.isEmpty() && after.rosterView.calendar == null && after.toolbar.requestedFocus,
+                "Calendar Back did not return to the roster or left restore state");
+        after.toolbar.tap();
+        check(after.rosterView.calendar.pages.selected() == TODAY_INDEX
+                && after.rosterView.calendar.weeks.position == 0 && after.guideOns == 1,
+                "explicit reopen inherited restored dates or bypassed normal first-use routing");
+    }
+
+    static class PlannerActivity extends Activity {
+        RosterView rosterView;
+        NotebookBackupFlow notesBackup;
+        AlarmScreen alarmScreen;
+        final View toolbar = new View(), create = new View();
+        void roster() { roster(new Bundle()); }
+        void roster(Bundle saved) {
+            rosterView = new RosterView(this);
+            rosterView.bind(toolbar, create);
+            rosterView.resume();
+$LOAD
+        }
+        void render() { rosterView.render(new LinearLayout(), Collections.emptyList()); }
+
+$ACTIVITY
+    }
+
+    static class RosterView {
+        final Activity activity;
+        boolean active, resumed;
+        int rowsVersion;
+        ScheduleCalendar calendar;
+        long[] pendingCalendar;
+        RosterTaskPicker picker;
+        View calendarButton, addButton;
+        List<Reminder> items;
+        ZoneId zone;
+        final Runnable create = () -> {}, refresh = () -> {};
+        RosterView(Activity activity) { this.activity = activity; }
+        void rows(LinearLayout view, LocalDate day) {}
+        void closeOpenRow() {}
+        TextView text(String text, int size) { return new TextView(); }
+        void unavailable() { throw new AssertionError("unexpected Calendar failure"); }
+
+$ROSTER
+    }
+
+    static class ScheduleCalendar {
+        final Activity activity;
+        final SchedulePages pages;
+        final View body = new View();
+        final TextView day = new TextView(), month = new TextView(), weekday = new TextView();
+        final TextView returnButton = new TextView();
+        final ScheduleCalendarHint hint;
+        final RecyclerView weeks = new RecyclerView();
+        final View days = new View();
+        ViewTreeObserver dayFocusTree;
+        final Consumer<Boolean> dayFocus = this::restoreDay;
+        AlertDialog dialog;
+
+        ScheduleCalendar(Activity activity, SchedulePages pages, Predicate<LocalDate> hasTasks,
+                BiConsumer<LinearLayout, LocalDate> rows) {
+            this.activity = activity;
+            this.pages = pages;
+            hint = new ScheduleCalendarHint(activity, body);
+            body.child = returnButton;
+            bindWeekStrip();
+        }
+        void restoreDay(boolean focused) {}
+        void stopDayFocus() {}
+        void setWeekAccent(Integer color) {}
+        void refresh() {}
+        void select(int index) { pages.select(index, () -> weeks.position = pages.week()); }
+        void browse(int week) {
+            weeks.position = week;
+            weeks.scroll.onScrollStateChanged(weeks, RecyclerView.SCROLL_STATE_IDLE);
+        }
+
+$CALENDAR
+    }
+
+    static class View {
+        boolean attached = true, shown = true, focused = true, requestedFocus;
+        TextView child;
+        Consumer<View> onclick;
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return shown; }
+        boolean hasWindowFocus() { return focused; }
+        void setOnClickListener(Consumer<View> receiver) { onclick = receiver; }
+        void tap() { onclick.accept(this); }
+        void requestFocus() { requestedFocus = true; }
+        ViewTreeObserver getViewTreeObserver() { return new ViewTreeObserver(); }
+        TextView findViewById(int id) { return child; }
+    }
+    static class ViewTreeObserver { void addOnWindowFocusChangeListener(Consumer<Boolean> callback) {} }
+    static class TextView extends View { void setText(int text) {} }
+    static class LinearLayout extends View { void addView(View view) {} }
+    static class RecyclerView extends View {
+        static final int HORIZONTAL = 0, SCROLL_STATE_IDLE = 0, NO_POSITION = -1;
+        int position;
+        OnScrollListener scroll;
+        void setLayoutManager(LinearLayoutManager layout) { layout.view = this; }
+        void setAdapter(WeekAdapter adapter) {}
+        void addOnScrollListener(OnScrollListener callback) { scroll = callback; }
+        abstract static class OnScrollListener {
+            public abstract void onScrollStateChanged(RecyclerView view, int state);
+        }
+    }
+    static class LinearLayoutManager {
+        RecyclerView view;
+        LinearLayoutManager(Activity activity, int axis, boolean reverse) {}
+        void scrollToPosition(int pos) { view.position = pos; }
+        int findFirstCompletelyVisibleItemPosition() { return view.position; }
+    }
+    static class WeekAdapter {}
+    static class PagerSnapHelper { void attachToRecyclerView(RecyclerView weeks) {} }
+    static class Activity {
+        boolean finishing, destroyed;
+        int guideOns, pickerOns, calendarOns;
+        protected void onSaveInstanceState(Bundle state) { state.hierarchySaved = true; }
+        public void onWindowFocusChanged(boolean focused) {}
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+        String getString(int message) { return ""; }
+    }
+    static class Bundle {
+        boolean hierarchySaved;
+        final Map<String, Object> values = new HashMap<>();
+        void putBoolean(String key, boolean value) { values.put(key, value); }
+        void putLongArray(String key, long[] value) { values.put(key, value); }
+        long[] getLongArray(String key) { return (long[]) values.get(key); }
+    }
+    static class NotebookBackupFlow {
+        int focusEvents;
+        boolean inProgress() { return true; }
+        void focusChanged(boolean focused) { focusEvents++; }
+    }
+    static class AlarmScreen {
+        int focusEvents;
+        void focusChanged(boolean focused) { focusEvents++; }
+    }
+    static class RosterTaskPicker {
+        final Activity activity;
+        Runnable dismiss;
+        RosterTaskPicker(Activity activity, Runnable create, Runnable refresh) { this.activity = activity; }
+        void show(Runnable dismiss) { this.dismiss = dismiss; activity.pickerOns++; }
+        void close() { dismiss.run(); }
+    }
+    static class AlertDialog {
+        final Activity activity;
+        boolean showing, secure;
+        Consumer<AlertDialog> dismiss;
+        AlertDialog(Activity activity) { this.activity = activity; }
+        void setOnDismissListener(Consumer<AlertDialog> listener) { dismiss = listener; }
+        boolean isShowing() { return showing; }
+        void show() {
+            showing = true;
+            activity.calendarOns++;
+            activity.onWindowFocusChanged(true);
+        }
+        void dismiss() { showing = false; dismiss.accept(this); }
+        AlertDialog getWindow() { return this; }
+        void setLayout(int width, int height) {}
+        static class Builder {
+            final Activity activity;
+            Builder(Activity activity) { this.activity = activity; }
+            Builder setView(View view) { return this; }
+            AlertDialog create() { return new AlertDialog(activity); }
+        }
+    }
+    static class ScheduleCalendarHint {
+        final Activity activity;
+        final View body;
+        ScheduleCalendarHint(Activity activity, View body) { this.activity = activity; this.body = body; }
+        View surface() { return body; }
+        void start(BooleanSupplier owns) { if (owns.getAsBoolean()) activity.guideOns++; }
+        void stop() {}
+    }
+    static class NotebookActions { static void secure(AlertDialog dialog) { dialog.secure = true; } }
+    static class RosterSkin {
+        static void bindWithAccent(Activity activity, AlertDialog window, View body, View header, View fab,
+                TextView[] text, Consumer<Integer> accent) {}
+    }
+    static class R {
+        static class id { static final int roster_calendar_return = 1, roster_calendar_header = 2; }
+        static class string { static final int roster_calendar_back_to_list = 3, roster_notice = 4; }
+    }
+}

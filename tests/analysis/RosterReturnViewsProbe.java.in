@@ -356,16 +356,17 @@ final class RosterView {
     final Activity activity;
     final RosterTaskPicker.Editor create;
     final Runnable refresh;
-    boolean active;
+    boolean active, resumed;
     View calendarButton, addButton;
     int rowsVersion;
     RosterTaskPicker picker;
     AlertDialog calendar;
+    long[] pendingCalendar;
     RosterView(Activity a, RosterReturnViewsProbe.Editor editor) {
         activity=a; create=editor; refresh=() -> editor.commits++;
     }
     void closeOpenRow() {}
-    void calendar() { calendar = new AlertDialog(activity); }
+    void calendar(long[] saved) { calendar = new AlertDialog(activity); }
     void unavailable() { throw new AssertionError("picker failed"); }
 $DISPATCH
 

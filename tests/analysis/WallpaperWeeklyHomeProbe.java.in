@@ -1,7 +1,12 @@
 package com.android.launcher3;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
 import android.view.View;
+
+import java.time.Instant;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -24,6 +29,101 @@ public final class WallpaperWeeklyHomeProbe {
 
     private static void noQueued(String message) throws InterruptedException {
         check(attempts.poll(30, TimeUnit.MILLISECONDS) == null, message);
+    }
+
+    private static volatile Instant now = Instant.parse("2026-12-27T15:59:53Z");
+
+    static Instant clockNow() { return now; }
+
+    private static void release(WallpaperSlotStore.Attempt work) throws InterruptedException {
+        await(work.atEdge);
+        work.move.countDown();
+        await(work.returned);
+    }
+
+    private static void rollover() throws Exception {
+        Launcher home = new Launcher();
+        View frame = new View();
+        WallpaperWeeklyHome weekly = new WallpaperWeeklyHome(home);
+        weekly.mount(frame);
+        frame.focus(true);
+        weekly.onActivityResumed(home); // Sunday, 23:59 in Shanghai; it is still Sunday in UTC at rollover.
+        WallpaperSlotStore.Attempt sunday = queued();
+        await(sunday.atEdge);
+        home.app.time(Intent.ACTION_TIME_TICK);
+        noQueued("a minute signal on the same day duplicated the current Home visit");
+
+        now = Instant.parse("2026-12-27T16:00:01Z");
+        home.app.time(Intent.ACTION_TIME_TICK);
+        release(sunday);
+        WallpaperSlotStore.Attempt monday = attempts.poll(3, TimeUnit.SECONDS);
+        check(monday != null, "a continuously visible Home did not recheck after Shanghai midnight");
+        check(!sunday.written, "an old day's in-flight wallpaper reached Android after rollover");
+        release(monday);
+        check(monday.written && monday.selectedAt.equals(now),
+                "the next configured day did not reach the current foreground owner");
+        home.app.time(Intent.ACTION_TIME_TICK);
+        frame.tree.draw.onPreDraw();
+        noQueued("same-day tick and redraw duplicated Monday");
+        check(home.app.flags == Context.RECEIVER_NOT_EXPORTED, "current Android clock listener was exported");
+
+        BroadcastReceiver retired = home.app.clock;
+        frame.focus(false);
+        now = Instant.parse("2026-12-28T16:00:00Z");
+        retired.onReceive(home.app, new Intent(Intent.ACTION_TIME_CHANGED));
+        noQueued("a covered Home accepted a queued clock signal");
+        frame.focus(true);
+        WallpaperSlotStore.weeklyAllowed = false; // Simulate an unarmed or empty target.
+        WallpaperSlotStore.Attempt tuesday = queued();
+        release(tuesday);
+        check(!tuesday.written, "an empty or unarmed day wrote a wallpaper");
+
+        // A different Shanghai date can keep the same weekday after a wall-clock correction.
+        now = now.plusSeconds(7 * 24 * 60 * 60);
+        retired.onReceive(home.app, new Intent(Intent.ACTION_TIME_CHANGED));
+        noQueued("a retired clock receiver operated the replacement Home visit");
+        home.app.time("foreign");
+        noQueued("another broadcast was interpreted as the native clock signal");
+        WallpaperSlotStore.weeklyAllowed = true;
+        home.app.time(Intent.ACTION_TIME_CHANGED);
+        WallpaperSlotStore.Attempt nextWeek = queued();
+        release(nextWeek);
+        check(nextWeek.written && nextWeek.selectedAt.equals(now),
+                "a protected wall-clock update to another week did not re-evaluate the day");
+        weekly.onActivityDestroyed(home);
+        check(home.app.clock == null, "a destroyed Home retained the clock listener");
+        System.out.println("Shanghai day rollover and owned clock delivery passed");
+    }
+
+    private static void fullWorkerQueue() throws Exception {
+        Launcher home = new Launcher();
+        View frame = new View();
+        WallpaperWeeklyHome weekly = new WallpaperWeeklyHome(home);
+        now = Instant.parse("2026-12-29T15:59:50Z");
+        weekly.mount(frame);
+        frame.focus(true);
+        weekly.onActivityResumed(home);
+        WallpaperSlotStore.Attempt old = queued();
+        await(old.atEdge);
+        WallpaperSlotStore.rotatingAllowed = false; // The other mode cannot write.
+        weekly.settledPageTurn(600); // Fill the one pending worker slot.
+        now = Instant.parse("2026-12-29T16:00:02Z");
+        home.app.time(Intent.ACTION_TIME_TICK); // Queue full; this date wasn't accepted.
+        release(old);
+        check(!old.written, "a full worker queue revived the previous date");
+        WallpaperSlotStore.Attempt rotation = queued();
+        check(rotation.rotating, "wrong mode occupied the pending worker slot");
+        release(rotation);
+        check(!rotation.written, "the other mode was not armed");
+
+        frame.tree.draw.onPreDraw();
+        noQueued("a pre-draw retried a rejected day");
+        home.app.time(Intent.ACTION_TIME_TICK);
+        WallpaperSlotStore.Attempt current = queued();
+        release(current);
+        check(current.written && current.selectedAt.equals(now),
+                "the next genuine clock tick did not recover a rejected date");
+        weekly.onActivityDestroyed(home);
     }
 
     public static void main(String[] args) throws Exception {
@@ -103,6 +203,9 @@ public final class WallpaperWeeklyHomeProbe {
         weekly.onActivityDestroyed(home);
         check(frame.attachment == null && home.app.registered == null, "destroy leaked listeners");
         System.out.println("only live settled Home writes and all owners retired");
+        rollover();
+        fullWorkerQueue();
+        System.out.println("a rejected day is retried only by a clock signal");
         System.exit(0); // The production worker retains a short idle timeout.
     }
 }

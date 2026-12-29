@@ -262,15 +262,38 @@ weekday and uses only that day's existing private copy. Missing, unreadable, mal
 or out-of-directory material never falls back or changes wallpaper. The start of drawer
 or widget transition, Overview, native drag/pre-drag or workspace lock invalidates the visit
 synchronously; focus loss, pause, replacement and detach also retire it. No worker reads
-View state. Device lock and the active weekday are rechecked at the actual Android handoff. Only the existing HOME-only wallpaper call is used;
-no new permissions, system receiver, background alarm or telemetric callback. Only a
-positive OS receipt records the last app-applied private slot, so ordinary reopening
-does not repeat an acknowledged change. If the receipt cannot be replaced, the latest
-positive acknowledgement outranks the stale durable receipt across recreated stores in
-this process. Only a successful durable write is restart evidence. This does not poll system wallpaper contents or restore the day while
-Mimikko is closed. Midnight with an uninterrupted foreground window does not dispatch;
-the next eligible Home visit re-evaluates the day. Rotating is controlled
-separately below.
+View state. Device lock and the authorized Shanghai date are rechecked at the Android
+handoff. Only the existing HOME-only wallpaper call is used. A positive OS receipt
+records the last app-applied private slot, so ordinary reopening does not repeat an
+acknowledged change. If receipt replacement fails, the latest positive acknowledgement
+outranks the stale durable receipt across recreated stores in this process. Only a
+successful durable write is restart evidence.
+
+The [L3 weekly Help](../../archived/decoded/res/values/strings.xml#L1723-L1727)
+describes switching to the configured image at midnight and retaining the existing
+wallpaper if no image is configured. [The L3 utility](../../reference/source/def/WallpaperUtils$bmo.java#L66-L87)
+checks the current slot and skips unchanged paths; [its calendar](../../reference/source/def/WallpaperUtils$bmo.java#L194-L202)
+uses Asia/Shanghai. The old service's precise midnight wake mechanism and installed L1
+behavior have not been established.
+
+For a Home that stays visible across the day change, the same opt-in now rechecks
+at the next [protected Android clock signal](https://developer.android.com/reference/android/content/Intent#ACTION_TIME_TICK).
+The listener is registered only by the live foreground Home and removed with its
+existing ownership fences. Same-day signals and repeated draws do not queue another
+lookup. If the worker is busy, the next protected signal can retry; a draw cannot.
+An old day's in-flight request is revoked before the new day's check. An empty or
+unarmed day changes nothing. This adds no permission, background service, alarm,
+manifest receiver, or lock-screen write. It does not restore the day while Mimikko
+is closed. Rotating is separate.
+
+The [host rollover probe](../../tests/ci/test_weekly_wallpaper_home.py) drives the
+production foreground owner and clock callbacks with synthetic Android events.
+Unchanged main `b9e18a1d` did not check the next day while Home stayed open.
+Controls include old-day retirement, no same-day repeats, empty or unarmed
+behavior, covered/stale receivers, a clock correction into another week and a full
+worker queue. The private store and Android setter boundaries are independently
+covered by the existing host tests; installed clock delivery, actual wallpaper
+changes and paired official 2.7.6 remain **NOT_RUN**.
 
 ## Rotate after a Home page switch
 

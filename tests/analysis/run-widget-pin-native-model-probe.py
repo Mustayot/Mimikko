@@ -51,11 +51,27 @@ def main():
     extra=extra.replace("$CONFIRMED","static "+confirmed[confirmed.index("public final class "):])
     hosted=(APP / "HostedWidgets.java").read_text()
     extra=extra.replace("$RECONCILE",method(hosted,"void reconcile(")+"\n"+method(hosted,"private boolean ownsConfirmedWidgetPin("))
+    original=original.replace("static final int ITEM_TYPE_APPWIDGET=4;", "static final int ITEM_TYPE_APPWIDGET=4,CONTAINER_DESKTOP=-100;")
+    manual=(APP / "ManualWidgetPinConsent.java").read_text()
+    extra=extra.replace("$MANUAL_CONSENT","static "+manual[manual.index("final class ManualWidgetPinConsent"):])
+    route_methods="\n".join(method(hosted,m) for m in ("static boolean handles(", "void result(",
+                    "void abandonForCompanionEpoch(", "void abandon("))
+    extra=extra.replace("$HOSTED_ROUTE",route_methods)
+    launcher=(root / "Launcher.java").read_text()
+    route=method(launcher,"private void handleActivityResult(")
+    assert "HostedWidgets.handles(requestCode)" in route and "mHostedWidgets.result(mPendingRequestArgs" in route
+    assert "requestCode != pendingCode" in route and "mHostedWidgets.abandonForCompanionEpoch(stale)" in route
+    original=original.replace("static class PendingAddWidgetInfo { int spanX,spanY;PendingAddWidgetInfo(LauncherAppWidgetProviderInfo i){} }",
+        "static class PendingAddWidgetInfo extends ItemInfo { PendingAddWidgetInfo(LauncherAppWidgetProviderInfo i){itemType=4;user=i.getProfile();} }")
+    original=original.replace("final String action; PinItemRequest token;", "String action; PinItemRequest token; ComponentName component;")
+    original=original.replace("Intent(String action){this.action=action;}", "Intent(){} Intent(String action){this.action=action;} Intent setComponent(ComponentName c){component=c;return this;} ComponentName getComponent(){return component;}")
+    original=original.replace("action=i.action;token=i.token;","action=i.action;token=i.token;component=i.component;")
     original=original.replace("    static class InstallShortcutReceiver { static void flushInstallQueue(Context c) {} }","")
     original=original.replace("static class LauncherModel { static Looper looper=new Looper(); static Looper getWorkerLooper(){return looper;}}",
         """static class LauncherModel {
             static Looper looper=new Looper();static Looper getWorkerLooper(){return looper;}
             boolean isModelLoaded(){return loaded;}
+            boolean isCurrentCallbacks(Launcher h){return h.current;}
             Object getCallback(){return new Object();}
             void addAndBindAddedWorkspaceItems(Provider<List<Pair<ItemInfo,Object>>> p){
                 TASKS.add(()->new AddWorkspaceItemsTask(p).run());

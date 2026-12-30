@@ -135,12 +135,66 @@
     }
     $GRID
     $CONFIRMED
+    static class WorkspacePageRemoval {static boolean removing;static boolean pending(){return removing;}}
+    static class CellLayout {
+        int columns=4,rows=5;boolean attached=true,hotseat=false,vacant=true;Workspace parent;
+        Object getParent(){return parent;}boolean isAttachedToWindow(){return attached;}
+        int getCountX(){return columns;}int getCountY(){return rows;}
+        boolean isRegionVacant(int x,int y,int sx,int sy){return vacant&&x>=0&&y>=0&&x+sx<=columns&&y+sy<=rows;}
+    }
+    static class Workspace {
+        Map<Long,CellLayout> pages=new HashMap<>();
+        CellLayout getScreenWithId(long id){return pages.get(id);}
+        CellLayout page(long id){CellLayout p=new CellLayout();p.parent=this;pages.put(id,p);return p;}
+    }
+    static class PendingRequestArgs extends ItemInfo {
+        Intent identity;int code;long revision=-1;
+        static PendingRequestArgs forIntent(int code,Intent identity,ItemInfo item){
+            PendingRequestArgs a=new PendingRequestArgs();a.code=code;a.identity=new Intent(identity);
+            a.itemType=item.itemType;a.container=item.container;a.screenId=item.screenId;
+            a.cellX=item.cellX;a.cellY=item.cellY;a.spanX=item.spanX;a.spanY=item.spanY;a.user=item.user;return a;
+        }
+        int getRequestCode(){return code;}Intent getPendingIntent(){return identity;}
+        long companionDestinationRevision(){return revision;}
+    }
     static class Launcher extends Context {
-        boolean isWorkspaceLocked(){return false;}
+        boolean current=true,loading,finishing,destroyed,separate,throwLaunch;
+        PendingRequestArgs pending;Intent launched;int launchedCode,exits;
+        boolean lastExit;
+        Workspace workspace=new Workspace();
+        boolean isWorkspaceLocked(){return loading||pending!=null||WorkspacePageRemoval.pending();}
+        boolean isWorkspaceLoading(){return loading;}
+        boolean isFinishing(){return finishing;} boolean isDestroyed(){return destroyed;}
+        boolean hasSeparateCompanionPage(){return separate;}
+        CompanionTopologyRuntime.Binding companionBindOwner(){return separate?new CompanionTopologyRuntime.Binding():null;}
+        long companionScreenId(){return separate?1000:0;}
+        Workspace getWorkspace(){return workspace;}
+        LauncherModel getModel(){return new LauncherModel();}
+        boolean isHotseatLayout(CellLayout p){return p.hotseat;}
+        void setWaitingForResult(PendingRequestArgs a){pending=a;}
+        void startActivityForResult(Intent i,int code){
+            check(code>=0x4000&&code<=0x7fff&&"system.settings".equals(i.packageName)
+                    &&pending!=null&&pending.getRequestCode()==code,"manual consent lacks native scoped lock");
+            if(throwLaunch)throw new IllegalStateException();
+            launched=i;launchedCode=code;consentLaunches++;
+        }
+        void exitSpringLoadedDragModeDelayed(boolean success,int delay,Runnable after){exits++;lastExit=success;}
         void runOnUiThread(Runnable action){UI.add(action);}
     }
+    $MANUAL_CONSENT
     static class ReconcileHost {
-        final Launcher home=new Launcher();
+        static final int BIND=11,CONFIGURE=5,REBIND_EXISTING=12,CONFIGURE_EXISTING=13,
+                INVALID_APPWIDGET_ID=-1;
+        static final String EXTRA_APPWIDGET_ID=AppWidgetManager.EXTRA_APPWIDGET_ID;
+        final Launcher home;
+        ReconcileHost(){this(new Launcher());}
+        ReconcileHost(Launcher home){this.home=home;}
+        int ordinaryResults;
+        void finishExisting(PendingRequestArgs a,boolean ok,Intent d){ordinaryResults++;}
+        void finishRebind(PendingRequestArgs a,boolean ok,Intent d){ordinaryResults++;}
+        void advance(PendingRequestArgs a,boolean ok,Intent d){ordinaryResults++;}
+        void discardRebindAllocation(int id){ordinaryResults++;}
+        $HOSTED_ROUTE
         final LauncherAppWidgetHost host=new LauncherAppWidgetHost(CTX);
         final Set<Integer> REBIND_PROMPTS=new HashSet<>(),REBIND_DISCARDS=new HashSet<>();
         final Map<Long,Integer> REBIND_WRITES=new HashMap<>();
@@ -286,6 +340,7 @@
         loaded=true;InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
         check(modelWrites==beforeManual+1&&SAVED.contains(914)&&IDS.contains(914)
                 &&SCREENS.size()==beforeRanks&&PREFS.values.isEmpty(),"valid deferred manual receipt not placed");
+        manualHomeJourney();
         System.out.println("Widget pin native model total controls: "+controls);
     }
 
@@ -298,4 +353,112 @@
     static void assertManualRetired(int id,int writes,int ranks,String reason){
         check(modelWrites==writes&&!SAVED.contains(id)&&DELETED.contains(id)&&PREFS.values.isEmpty()
                 &&SCREENS.size()==ranks,"manual receipt redirected or leaked: "+reason);
+    }
+
+    static void manualHomeJourney(){
+        int ranks=SCREENS.size(),writes=modelWrites;
+        WidgetPinDestination dest=new WidgetPinDestination(995,1,1,4,5,2,3);
+        SCREENS.add(dest.screen);ranks++;
+        Launcher home=new Launcher();CellLayout page=home.workspace.page(dest.screen);
+        ReconcileHost route=new ReconcileHost(home);
+        check(ReconcileHost.handles(11)&&ReconcileHost.handles(5)&&ReconcileHost.handles(12)&&ReconcileHost.handles(13)
+                &&ReconcileHost.handles(0x4000)&&ReconcileHost.handles(0x7fff)&&!ReconcileHost.handles(10)
+                &&!ReconcileHost.handles(0x8000),"native result code routes overlap or omit manual/ordinary stage");
+        // Exact current UI geometry and pending lock precede any allocation.
+        int before=allocations;
+        PinItemRequest blocked=new PinItemRequest();
+        page.vacant=false;
+        check(!ManualWidgetPinConsent.begin(home,controller(blocked),dest)&&allocations==before,"occupied drop allocated");
+        page.vacant=true;page.attached=false;
+        check(!ManualWidgetPinConsent.begin(home,controller(blocked),dest)&&allocations==before,"detached drop allocated");
+        page.attached=true;home.separate=true;
+        check(!ManualWidgetPinConsent.begin(home,controller(blocked),dest)&&allocations==before,"typed drop allocated");
+        home.separate=false;home.pending=new PendingRequestArgs();
+        check(!ManualWidgetPinConsent.begin(home,controller(blocked),dest)&&allocations==before,"locked drop allocated");
+        home.pending=null;page.hotseat=true;
+        check(!ManualWidgetPinConsent.begin(home,controller(blocked),dest)&&allocations==before,"hotseat drop allocated");
+        page.hotseat=false;WorkspacePageRemoval.removing=true;
+        check(!ManualWidgetPinConsent.begin(home,controller(blocked),dest)&&allocations==before,"removing page allocated");
+        WorkspacePageRemoval.removing=false;
+        MANAGER.direct=true;
+        PinItemRequest direct=new PinItemRequest();
+        check(ManualWidgetPinConsent.begin(home,controller(direct),dest)&&home.pending==null&&home.lastExit,
+                "direct manual bind did not complete native drop");
+        int directId=allocated();assertQueued(directId,direct);runTasks();
+        check(modelWrites==++writes&&SAVED.contains(directId)&&SCREENS.size()==ranks,"direct native drop not committed");
+        long screen=996;
+        MANAGER.direct=false;
+        for(String scenario:List.of("rotated","deny","wrong-id","stale-code","changed-args","occupied","detached","typed","role","failed-launch","abandon","epoch","cold","cold-saved","cold-protected")){
+            WidgetPinDestination target=new WidgetPinDestination(screen++,1,1,4,5,2,3);
+            SCREENS.add(target.screen);ranks++;
+            Launcher first=new Launcher();CellLayout p=first.workspace.page(target.screen);
+            first.throwLaunch=scenario.equals("failed-launch");
+            PinItemRequest request=new PinItemRequest();
+            boolean began=ManualWidgetPinConsent.begin(first,controller(request),target);
+            int id=allocated();
+            if(first.throwLaunch){
+                drain();check(!began&&first.pending==null&&DELETED.contains(id)&&request.called==0,"failed launch leaked/accepted");continue;
+            }
+            check(began&&first.pending!=null&&first.launched.getIntExtra("id",-1)==id&&request.called==0
+                    &&ConfirmedWidgetPin.protectedIds(CTX).contains(id),"manual consent lost allocation/lock");
+            PendingRequestArgs args=first.pending;int code=first.launchedCode;
+            // Actual native HostedWidgets dispatch and abandon methods, with a fresh Home
+            // peer after rotation, exercise the same process-local genuine-token holder.
+            Launcher current=first;
+            if(scenario.equals("rotated")||scenario.startsWith("cold")){
+                current=new Launcher();current.workspace=first.workspace;
+                current.pending=PendingRequestArgs.forIntent(code,args.identity,args);first.current=false;
+                new ReconcileHost(first).result(args,code,-1,null);
+                check(request.called==0&&IDS.contains(id),"stale Activity consumed live pending owner");
+                args=current.pending;
+            }
+            if(scenario.startsWith("cold")){
+                ManualWidgetPinConsent.active=null;
+                ManualWidgetPinConsent.nextCode=0x4000;
+                WidgetPinRequestController.owner=null;
+                if(scenario.equals("cold-saved"))SAVED.add(id);
+                if(scenario.equals("cold-protected")){
+                    WidgetPinOwnership owner=WidgetPinRequestController.owner(CTX);
+                    WidgetPinOwnership.Attempt accepted=owner.begin(id,PROVIDER.flattenToString(),ME.id,2,3,target);
+                    check(owner.accept(accepted,id,()->true,()->true,x->WidgetPinRequestController.discardUnused(CTX,x)),
+                            "synthetic cold accepted receipt fixture");
+                }
+            }
+            ReconcileHost dispatch=new ReconcileHost(current);
+            MANAGER.bound.put(id,request.info);
+            if(scenario.equals("stale-code")){
+                dispatch.result(args,code-1,-1,null);
+                check(current.pending==args&&request.called==0&&IDS.contains(id),"stale result cleared or accepted current manual lock");
+            }
+            if(scenario.equals("changed-args"))args.cellX=0;
+            if(scenario.equals("occupied"))p.vacant=false;
+            if(scenario.equals("detached"))p.attached=false;
+            if(scenario.equals("typed"))current.separate=true;
+            if(scenario.equals("role"))held=false;
+            if(scenario.equals("abandon")||scenario.equals("epoch")){
+                if(scenario.equals("abandon"))dispatch.abandon(args);else dispatch.abandonForCompanionEpoch(args);
+                current.setWaitingForResult(null);
+                dispatch.result(null,code,-1,null);
+            }else{
+                Intent returned=scenario.equals("wrong-id")||scenario.equals("deny")
+                        ?new Intent("result").putExtra("id",900):null;
+                dispatch.result(args,code,scenario.equals("deny")?0:-1,returned);
+            }
+            held=true;runTasks();
+            check(current.pending==null&&dispatch.ordinaryResults==0&&SCREENS.size()==ranks,"manual callback entered ordinary route or lost lock release "+scenario);
+            if(scenario.equals("rotated")||scenario.equals("stale-code")){
+                check(modelWrites==++writes&&SAVED.contains(id)&&request.called==1&&current.lastExit,"valid manual return not placed "+scenario);
+            }else if(scenario.equals("cold-saved")){
+                check(request.called==0&&IDS.contains(id)&&modelWrites==writes,"cold saved identity removed or accepted");
+            }else if(scenario.equals("cold-protected")){
+                check(request.called==0&&IDS.contains(id)&&modelWrites==writes
+                        &&ConfirmedWidgetPin.protectedIds(CTX).contains(id),"cold pending state swept a durable accepted receipt");
+                retireSyntheticManualReceipt(id,target);
+            }else{
+                check(request.called==0&&DELETED.contains(id)&&!SAVED.contains(id)&&modelWrites==writes&&IDS.contains(900),
+                        "negative manual Home result accepted/leaked "+scenario);
+            }
+        }
+        PendingRequestArgs ordinary=new PendingRequestArgs();ordinary.code=11;ordinary.identity=new Intent("ordinary");
+        route.result(ordinary,11,-1,null);check(route.ordinaryResults==1,"ordinary widget fallback changed");
     }

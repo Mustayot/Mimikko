@@ -62,6 +62,29 @@ direct-grant and explicit system consent scenarios on synthetic platform peers,
 and the native worker/reconcile total passed 647. Scoped API35 compile passed.
 No Android grant or actual installed widget is claimed.
 
+## Tested native Home consent handoff
+
+The private [ManualWidgetPinConsent](../../app/src/main/java/com/android/launcher3/ManualWidgetPinConsent.java)
+owns one controller and exact rectangle across a genuine system binding
+subrequest. It uses a distinct positive activity-result code, the existing
+native Home pending-request lock and private allocated ID/provider identity;
+no PinItemRequest, UI predicate or Activity is persisted. The current bound
+ordinary page is checked before allocation, before accepting the exact
+platform result and again in the worker. Covered/recreated Home revalidates
+the existing page; stale old Activity callbacks, missing or changed geometry,
+new typed topology, role loss, cancelled or foreign ID results, failed
+system launch and process death cannot accept. Cold pending state only
+permits serialized cleanup of its owned unused ID; saved favorites and
+queued/claimed receipts remain protected. Existing widget result routes
+still take their prior paths.
+
+The old native HostedWidgets route rejected the reserved manual result-code
+range in the new host fixture; candidate total is 854 native model,
+controller, reconciliation and Home handoff controls. The scoped pinned
+Android API35 compile includes the actual new owner and the exact four
+modified HostedWidgets routing methods; actual installed Android remains
+NOT_RUN. No preview long-hold or desktop drop route calls this helper yet.
+
 ## Remaining connected work
 
 1. Use the existing private long-hold process-local ownership pattern and the
@@ -70,11 +93,9 @@ No Android grant or actual installed widget is claimed.
    page, hotseat, folder, alternate cell, neighbor movement or silent resize.
    Validate hover/draw and release geometry. Original nearest-vacancy/resizing
    behavior outside this conservative rectangle is a separate parity gap.
-2. Reuse the existing HostedWidgets pending-result lock and explicit
-   Android bind consent, retaining the actual request in process across
-   legitimate Home recreation and retiring on cancellation, role/provider loss,
-   stale result, missing destination and process death. Never treat a manual
-   result as an ordinary drawer widget or accept from a returned foreign ID.
+2. Connect the now-tested native Home consent owner to the real private
+   drag transfer only after a valid exact desktop drop. No acceptance from
+   caller-supplied intents or arbitrary provider paths.
 3. Keep the now-connected ordinary worker fence and its no-fallback behavior
    unchanged while integrating the UI consent path. Typed optional Companion
    remains unsupported for manual widget drops; the reviewed automatic

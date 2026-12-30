@@ -399,7 +399,8 @@ final class ClassicRoleChooserProbe {
             boolean outfitAdmitted = true;
             BooleanSupplier eligible = () -> true;
             boolean canDispatch() { return eligible.getAsBoolean(); }
-            boolean outfitChanged(ClassicAppearance before, ClassicAppearance after) {
+            boolean outfitChanged(ClassicAppearance before, ClassicAppearance after, Runnable completion) {
+                check(completion == null, "ordinary Home received the dedicated foreground completion");
                 outfitAttempts++;
                 if (!outfitAdmitted || before.skin.equals(after.skin)) return false;
                 outfitCues++;
@@ -417,6 +418,7 @@ final class ClassicRoleChooserProbe {
         void refreshPresentation() {}
         void acceptPresentation(BooleanSupplier receipt) { check(receipt.getAsBoolean(), "unproved frame"); }
         boolean usesL3Activities() { return shake != null; }
+        boolean isForegroundPage() { return false; }
         void shown(BooleanSupplier window) {
             $HOME_SHOWN
         }

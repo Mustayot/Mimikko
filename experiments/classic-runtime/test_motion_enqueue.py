@@ -309,6 +309,8 @@ public final class Probe {
                 case "line": data = "mouth=0,.25,.5,.75,.5,.25,0,0"; break;
                 case "line-short": data = "mouth=0,.3,.6"; break;
                 case "unshown": data = "unshown=.9,.9,.9,.9,.9,.9,.9,.9"; break;
+                case "body-return": data = "body=.8,.8,.8,.8,.8,.8,.8,.8"; break;
+                case "body-blend": data = "body=.2,.2,.2,.2,.2,.2,.2,.2"; break;
                 case "base": data = "base=0,0,1,1,1,1,1,1"; break;
                 case "base-long": data = "base=0,0,1,1,1,1,1,1,1,1,1,1"; break;
                 case "indented":
@@ -755,7 +757,7 @@ public final class Probe {
         }
         static final class ClassicPack {}
         static final class ClassicVisualPack {}
-        final ClassicVisualPack visual = new ClassicVisualPack();
+        ClassicVisualPack visual = new ClassicVisualPack();
         static final class LookPoint {
             final float x, y;
             LookPoint(float x, float y) { this.x = x; this.y = y; }
@@ -812,6 +814,7 @@ public final class Probe {
         boolean permitsVoice = true, permitsAppVoice = true;
         final List<String> audible = new java.util.ArrayList<>();
         ClassicPerformer performer;
+        ClassicSession session;
         LocalTime wallTime = LocalTime.NOON;
         Clock orderClock;
         final SurfaceTexture surface = new SurfaceTexture();
@@ -870,6 +873,7 @@ public final class Probe {
                 }
             };
             return new Model() {
+                final ClassicVisualPack visual = TextureRun.this.visual;
                 final List<PhysicsHair> hair = new java.util.ArrayList<>();
                 final ALive2DModel model = renderer.model;
                 final int authoredParameters = ClassicSavedParameters.authoredCount(model);
@@ -1094,6 +1098,7 @@ public final class Probe {
         session.resume();
         run.orderClock = clock;
         run.performer = performer;
+        run.session = session;
         return session;
     }
 
@@ -2468,6 +2473,121 @@ public final class Probe {
         }
     }
 
+    private static TextureRun activeIndependentBody(boolean page) {
+        TextureRun run = finishedAuthoredParameters();
+        run.playback.foreground = page;
+        run.body("idle", 2040);
+        run.draw(2140);
+        check(!run.engine.body.aLY().isEmpty() && run.engine.lip.aLY().isEmpty(),
+                "fixture needs a running independent body queue");
+        near(run.engine.model.get("body"), .2f, "new body must already have changed");
+        near(run.engine.model.get("mouth"), .6f, "uninterrupted donor-shaped queue keeps prior mouth");
+        return run;
+    }
+
+    private static void independentlySettledMouthSurvivesActiveBodyResize() {
+        for (boolean page : new boolean[]{false, true}) {
+            TextureRun control = activeIndependentBody(page), changed = activeIndependentBody(page);
+            control.draw(2240);
+            TextureRun.SystemClock.time = 2240;
+            changed.onSurfaceTextureSizeChanged(changed.surface, 140, 200);
+            changed.flush();
+            System.out.println("INDEPENDENT_SETTLED_MOUTH page=" + page
+                    + " uninterrupted=" + control.engine.model.get("mouth")
+                    + " resized=" + changed.engine.model.get("mouth"));
+            near(changed.engine.model.get("mouth"), control.engine.model.get("mouth"),
+                    "active independent body resize discarded the previously settled mouth");
+            near(changed.engine.model.get("body"), control.engine.model.get("body"),
+                    "restoring the independent mouth changed live body sampling");
+            check(changed.speech == 0, "restoring an untouched value replayed speech");
+        }
+    }
+
+    private static void partialSettledBasisNeverReplaysActiveOrForeignParameters() {
+        for (boolean page : new boolean[]{false, true}) {
+            TextureRun run = finishedAuthoredParameters();
+            run.playback.foreground = page;
+            // Half-weight active body blends from .8 to .5. Do not seed a
+            // replacement with that sampled .5 or the old overlapping .8.
+            run.loop.command(run.target, run.motion.body("body-blend", 400, 400, 2040, 800));
+            run.draw(2240);
+            near(run.engine.model.get("body"), .5f, "active curve did not blend from prior settled .8");
+            run.onSurfaceTextureSizeChanged(run.surface, 120, 190);
+            run.flush();
+            near(run.engine.model.get("body"), .1f, "active blend was replayed from its old saved value");
+            near(run.engine.model.get("mouth"), .6f, "unrelated settled value was lost beside active blend");
+            check(run.speech == 0, "blend resize requested speech");
+
+            TextureRun alternating = activeIndependentBody(page);
+            alternating.body("body-return", 2240);
+            alternating.draw(2340);
+            // Previous active body changed the old .8, then a later curve
+            // returned exactly to .8. That cannot requalify the older basis.
+            near(alternating.engine.model.get("body"), .8f, "alternating track did not return to the old value");
+            alternating.body("unshown", 2440);
+            alternating.draw(2540);
+            alternating.draw(2850);
+            check(!alternating.engine.body.aLY().isEmpty(), "different active queue must still be running");
+            alternating.onSurfaceTextureSizeChanged(alternating.surface, 140, 200);
+            alternating.flush();
+            near(alternating.engine.model.get("body"), 0f, "a changed then matching active value resurrected the old basis");
+            near(alternating.engine.model.get("mouth"), .6f, "changing an independent body lost the settled mouth");
+
+            TextureRun overlapping = activeIndependentBody(page);
+            overlapping.orderClock.through(2240);
+            check(overlapping.session.submit(0, new ClassicSession.Order(3, 800,
+                    "speech", "line", null, 1, 1), false), "fresh overlapping mouth was refused");
+            overlapping.draw(2340);
+            near(overlapping.engine.model.get("mouth"), .25f, "fresh overlapping mouth was not sampled");
+            overlapping.onSurfaceTextureSizeChanged(overlapping.surface, 140, 200);
+            overlapping.flush();
+            near(overlapping.engine.model.get("mouth"), .25f, "old settled mouth overrode a new active mouth");
+            check(overlapping.speech == 0 && alternating.speech == 0, "native restore produced new speech");
+
+            for (String mode : List.of("failed", "masked", "retired", "new-owner", "new-pack")) {
+                TextureRun changed = activeIndependentBody(page);
+                if (mode.equals("failed") || mode.equals("masked") || mode.equals("retired")) {
+                    changed.beforePose = () -> {
+                        changed.engine.model.aLe();
+                        changed.engine.model.d("mouth", .43f);
+                        changed.engine.model.aLf();
+                    };
+                }
+                if (mode.equals("failed")) {
+                    changed.allowContextRecovery = true;
+                    changed.delayUi = true;
+                    changed.loseSwap = true;
+                    changed.draw(2240);
+                    changed.drainUi();
+                    check(changed.contextRetried && changed.errors == 0, "expected bounded EGL recovery");
+                } else if (mode.equals("masked")) {
+                    changed.holdPresentation = true;
+                    changed.draw(2240);
+                    changed.holdPresentation = false;
+                    changed.onSurfaceTextureSizeChanged(changed.surface, 140, 200);
+                } else if (mode.equals("retired")) {
+                    changed.beforeSwap = () -> changed.open(2240, false, 140, 200);
+                    changed.draw(2240);
+                } else if (mode.equals("new-owner")) {
+                    changed.stop();
+                    changed.target = new ClassicPerformer.Presentation((owner, available) -> {});
+                    changed.settledMotionHistory = new TextureRun.Model.MotionHistory();
+                    changed.motion.clear();
+                    changed.open(2240, false);
+                } else {
+                    changed.visual = new TextureRun.ClassicVisualPack();
+                    changed.open(2240, false, 140, 200);
+                }
+                changed.flush();
+                boolean fresh = mode.equals("new-owner") || mode.equals("new-pack");
+                near(changed.engine.model.get("mouth"), fresh ? 0f : .6f,
+                        mode + " active frame changed settled value provenance");
+                check(changed.speech == 0, mode + " replayed speech");
+            }
+        }
+        System.out.println("PASS: independently settled basis, active overlap/alternation, failed/masked/retired swaps and fresh owner/pack");
+    }
+
     private static void unshownSettledParametersCannotReplaceVisiblePaint() {
         for (String mode : List.of("failed", "masked", "new-owner")) {
             TextureRun run = finishedAuthoredParameters();
@@ -2703,6 +2823,8 @@ public final class Probe {
         hairSurvivesNativeSceneReplacement();
         declaredPoseSurvivesNativeResize();
         finishedAuthoredParametersSurviveNativeResize();
+        independentlySettledMouthSurvivesActiveBodyResize();
+        partialSettledBasisNeverReplaysActiveOrForeignParameters();
         unshownSettledParametersCannotReplaceVisiblePaint();
         contextRecoveryKeepsOnlySuccessfulPoseAndRoll();
         coalescedNativeResizePreservesOnlyOwnedDeclaredPose();

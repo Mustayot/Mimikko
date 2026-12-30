@@ -500,8 +500,11 @@ final class ClassicGles implements ClassicSurface.Model {
     private static final class SettledFrame implements ClassicSurface.Model.SettledMotion {
         final ClassicVisualPack source;
         ClassicSavedParameters values;
+        boolean complete;
 
         SettledFrame(ClassicVisualPack source) { this.source = source; }
+
+        @Override public boolean fullySettled() { return complete; }
     }
 
     @Override public ClassicSurface.Model.SettledMotion sampleSettledMotion(
@@ -510,7 +513,8 @@ final class ClassicGles implements ClassicSurface.Model {
         SettledFrame previous = shown instanceof SettledFrame ? (SettledFrame) shown : null;
         SettledFrame frame = reusable instanceof SettledFrame ? (SettledFrame) reusable : null;
         if (frame == null || frame == previous || frame.source != visual) frame = new SettledFrame(visual);
-        if (body.aLY().isEmpty() && lip.aLY().isEmpty()) {
+        frame.complete = body.aLY().isEmpty() && lip.aLY().isEmpty();
+        if (frame.complete) {
             frame.values = ClassicSavedParameters.capture(model, authoredParameters, frame.values);
         } else {
             // Do not seed a running curve with its own already sampled blend.

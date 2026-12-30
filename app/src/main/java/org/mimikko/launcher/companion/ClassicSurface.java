@@ -89,7 +89,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         default void look(boolean tracking, float px, float py, int width, int height) {}
         default void rememberGaze(ClassicGaze.Drawn shown) {}
         default void restoreGaze(ClassicGaze.Drawn shown) {}
-        interface SettledMotion {}
+        interface SettledMotion {
+            /** Both native motion queues had actually settled at this successful sample. */
+            default boolean fullySettled() { return false; }
+        }
         default SettledMotion sampleSettledMotion(SettledMotion shown, SettledMotion reusable) { return null; }
         default void restoreSettledMotion(SettledMotion shown) {}
         final class MotionHistory {
@@ -332,6 +335,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         if (position != null) position.start();
         Scene scene = new Scene(texture, width, height, resizedRoll, resizedPose);
         scene.resizedLook = resizedLook;
+        scene.continuedPaint = resumedPaint;
+        resumedPaint = null;
         ClassicPerformer.Presentation expected = target;
         trackingScene = scene;
         Graphics.LOOP.start(expected, scene, motion.restore(SystemClock::elapsedRealtime),
@@ -386,13 +391,30 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             gazeHistory = new ClassicGaze.Drawn();
             hairHistory = new Model.HairHistory();
             settledMotionHistory = new Model.MotionHistory();
+            resumedPaint = takePausedPaint();
         }
         target = presentation;
         open();
     }
 
     @Override public void pause() {
-        stop();
+        ClassicPerformer.Presentation expected = target;
+        if (expected != null) {
+            Scene previous = trackingScene;
+            PausedPaint paint = paintForPause(previous);
+            // Revoke input and audio before retiring the exact current native run.
+            // This is only a CPU history transfer, never a reused native lease.
+            stopInputs();
+            if (target != expected) return;
+            if (paint != null && paint.owner == playback && sameNativePaint(paint.texture, paint.viewport)
+                    && !motion.hasUndrawnOrder() && Graphics.LOOP.stopForResize(expected, previous)) {
+                pausedPaint = paint;
+            } else {
+                pausedPaint = null;
+                Graphics.LOOP.stop(expected);
+            }
+        } else stop();
+        resumedPaint = null;
         target = null;
         gazeHistory = null;
         hairHistory = null;
@@ -403,11 +425,60 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     @Override public void release() {
         if (released) return;
         released = true;
+        pausedPaint = null;
+        resumedPaint = null;
         pause();
         workspaceWindow = null;
         playback = null;
         rehearsal = null;
         rehearsalAccepted = null;
+    }
+
+    // The donor pauses its existing Home model rather than reloading it.
+    // Retain at most one exact same-native visual basis, with no order or input.
+    private static final class PausedPaint {
+        final SurfaceTexture texture;
+        final long viewport;
+        final ClassicHomePlayback owner;
+        final Model.MotionHistory history;
+
+        PausedPaint(SurfaceTexture texture, long viewport, ClassicHomePlayback owner, Model.MotionHistory history) {
+            this.texture = texture;
+            this.viewport = viewport;
+            this.owner = owner;
+            this.history = history;
+        }
+    }
+
+    private PausedPaint pausedPaint;
+    private Model.MotionHistory resumedPaint;
+
+    private boolean sameNativePaint(SurfaceTexture surface, long version) {
+        return !released && !holdPresentation && surface != null && texture == surface
+                && viewportVersion == version && isAttachedToWindow() && isAvailable()
+                && getSurfaceTexture() == surface;
+    }
+
+    private PausedPaint paintForPause(Scene previous) {
+        if (previous == null || playback == null || !playback.usesL3Activities()
+                || previous.surface != texture || settledMotionHistory == null || motion.hasUndrawnOrder()
+                || !sameNativePaint(texture, viewportVersion)
+                || Graphics.LOOP.inputWindow(target) == null) return null;
+        return new PausedPaint(texture, viewportVersion, playback, settledMotionHistory);
+    }
+
+    private void discardPausedPaint() {
+        pausedPaint = null;
+        resumedPaint = null;
+    }
+
+    private Model.MotionHistory takePausedPaint() {
+        PausedPaint previous = pausedPaint;
+        pausedPaint = null;
+        if (previous == null || previous.owner != playback || !sameNativePaint(previous.texture, previous.viewport)) {
+            return null;
+        }
+        return previous.history; // The serial GL owner verifies fully settled paint at use.
     }
 
     @Override public void idle() {
@@ -436,7 +507,13 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         return true;
     }
 
+    @Override protected void onDetachedFromWindow() {
+        discardPausedPaint();
+        super.onDetachedFromWindow();
+    }
+
     @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int w, int h) {
+        discardPausedPaint();
         viewportVersion++;
         texture = surface;
         width = w;
@@ -446,6 +523,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int w, int h) {
         if (surface != texture) return;
+        discardPausedPaint();
         viewportVersion++;
         ClassicPerformer.Presentation expected = target;
         Scene previous = trackingScene;
@@ -479,6 +557,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
         if (surface == texture) {
+            discardPausedPaint();
             viewportVersion++;
             stop();
             texture = null;
@@ -853,6 +932,9 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         private final ClassicGaze.Drawn drawnGaze = gazeHistory;
         private final Model.HairHistory drawnHair = hairHistory;
         private final Model.MotionHistory drawnSettledMotion = settledMotionHistory;
+        // Set once before this GL run starts. No old presentation or input is retained.
+        private Model.MotionHistory continuedPaint;
+        private Model.SettledMotion warmBasis;
         private final ClassicShake.Roll frameRoll = new ClassicShake.Roll();
         private final ClassicShake.Roll shownRoll = new ClassicShake.Roll();
         private boolean swappedRoll; // Guarded by shownRoll; an accepted neutral differs from no swap.
@@ -896,7 +978,15 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             model.load(gl, pack);
             model.restoreGaze(drawnGaze);
             if (drawnHair != null) model.restoreHair(drawnHair.shown);
-            if (drawnSettledMotion != null) model.restoreSettledMotion(drawnSettledMotion.shown);
+            if (drawnSettledMotion != null) {
+                Model.SettledMotion settled = drawnSettledMotion.shown;
+                if (settled == null && continuedPaint != null && !holdPresentation) {
+                    Model.SettledMotion previous = continuedPaint.shown;
+                    if (previous != null && previous.fullySettled()) warmBasis = previous;
+                }
+                model.restoreSettledMotion(settled != null ? settled : warmBasis);
+            }
+            continuedPaint = null;
             if (resizedPose != null) model.restorePose(resizedPose);
             if (resizedRoll != null && resizedRoll.painted()) {
                 frameRoll.copy(resizedRoll);
@@ -1052,10 +1142,12 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
                 model.rememberGaze(drawnGaze);
                 if (drawnSettledMotion != null) {
                     Model.SettledMotion captured = model.sampleSettledMotion(
-                            drawnSettledMotion.shown, drawnSettledMotion.scratch);
+                            drawnSettledMotion.shown != null ? drawnSettledMotion.shown : warmBasis,
+                            drawnSettledMotion.scratch);
                     if (live.getAsBoolean()) {
                         drawnSettledMotion.scratch = drawnSettledMotion.shown;
                         drawnSettledMotion.shown = captured;
+                        warmBasis = null;
                     } else {
                         drawnSettledMotion.scratch = captured;
                     }

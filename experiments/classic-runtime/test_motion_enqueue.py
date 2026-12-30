@@ -106,6 +106,28 @@ class MotionEnqueueTest(unittest.TestCase):
         self.assertIn("const/4 v4, 0x2", dispatch)
         self.assertIn("if-ne v1, v4", dispatch)
 
+    def test_original_home_manager_keeps_model_through_ordinary_pause(self):
+        paths = (
+            "archived/decoded/smali/com/mimikko/live2d/view/a.smali",
+            "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali",
+            "archived/decoded/smali_classes3/def/bkx.smali",
+        )
+        for path in paths:
+            source = (ROOT / path).read_text(encoding="utf-8")
+            for name in ("onPause", "onResume"):
+                body = source.split(".method public " + name + "()V", 1)[1].split(".end method", 1)[0]
+                self.assertNotIn("->Zi()V", body)
+                self.assertNotIn("->bQu:Ldef/aud;", body)
+                self.assertNotIn("->bQw:Z", body)
+        manager = (ROOT / paths[0]).read_text(encoding="utf-8")
+        self.assertIn("->bQu:Ldef/aud;", manager.split(".method private declared-synchronized Zi()V", 1)[1]
+                      .split(".end method", 1)[0])
+        surface = (ROOT / "app/src/main/java/org/mimikko/launcher/companion/ClassicSurface.java").read_text()
+        for signature in ("protected void onDetachedFromWindow()", "public void onSurfaceTextureAvailable(",
+                          "public void onSurfaceTextureSizeChanged(", "public boolean onSurfaceTextureDestroyed("):
+            native_event = surface[surface.index(signature):]
+            self.assertIn("discardPausedPaint();", native_event.split("\n    }", 1)[0])
+
     def test_body_lip_and_restored_fades_only_sample_on_draw(self):
         source = HERE / "android/org/mimikko/launcher/companion/ClassicGles.java"
         java = source.read_text(encoding="utf-8")
@@ -146,6 +168,15 @@ class MotionEnqueueTest(unittest.TestCase):
         resize = resize.replace("@Override ", "").replace("Graphics.LOOP", "loop")
         recovery = surface[surface.index("    private boolean recoverContext("):
                            surface.index("    private void stop()")]
+        native_open = surface[surface.index("    private void open()"):
+                              surface.index("    private boolean recoverContext(")]
+        native_open = native_open.replace("void open(", "void openActual(").replace(
+            "open(false,", "openActual(false,").replace("Graphics.LOOP", "loop").replace(
+            "trackingScene = scene;", "latest = trackingScene = scene;")
+        lifecycle = surface[surface.index("    @Override public void resume("):
+                            surface.index("    @Override public void idle()")]
+        lifecycle = lifecycle.replace("@Override ", "").replace("open();", "openActual();").replace(
+            "Graphics.LOOP", "loop")
         bridge = (ROOT / "app/src/main/java/org/mimikko/launcher/companion/ClassicHomePlayback.java").read_text()
         resize_owner = next(line for line in bridge.splitlines() if "boolean ownsResize(" in line)
         model = surface[surface.index("    interface Model {"):surface.index("    interface Factory ")]
@@ -154,7 +185,7 @@ class MotionEnqueueTest(unittest.TestCase):
         end = surface.index("    @Override public void lip", begin)
         surface_omission = surface[begin:end].replace("@Override ", "").replace("Graphics.LOOP", "loop")
         begin = surface.index("    @Override public boolean queueOrder(")
-        end = surface.index("    @Override public void onSurfaceTextureAvailable", begin)
+        end = surface.index("    @Override protected void onDetachedFromWindow", begin)
         surface_order = surface[begin:end].replace("@Override ", "")
         manager = (ROOT / "reference/source/com/mimikko/live2d/view/a.java").read_text()
         slot_start = manager.index("        if (this.bQz != null")
@@ -190,6 +221,7 @@ public final class bvi { public static void n(String format, Object... args) {} 
                                .replace("EXACT_RESIZE_OWNER", resize_owner)
                                .replace("EXACT_ACCEL_ROLL", donor_roll)
                                .replace("EXACT_RESIZE", resize).replace("EXACT_RECOVERY", recovery)
+                               .replace("EXACT_NATIVE_OPEN", native_open).replace("EXACT_LIFECYCLE", lifecycle)
                                .replace("EXACT_MODEL", model).replace("EXACT_SCENE", scene)
                                .replace("EXACT_LOOK", look)
                                .replace("EXACT_PHYSICS_DRAW", physics_draw)
@@ -763,6 +795,7 @@ public final class Probe {
             LookPoint(float x, float y) { this.x = x; this.y = y; }
         }
         static final class ClassicPositionInput {
+            void start() {}
             static final class Pose { ClassicGaze.View view; LookPoint point; }
             Pose pose() { throw new AssertionError("host has no placement input"); }
         }
@@ -817,7 +850,11 @@ public final class Probe {
         ClassicSession session;
         LocalTime wallTime = LocalTime.NOON;
         Clock orderClock;
-        final SurfaceTexture surface = new SurfaceTexture();
+        SurfaceTexture surface = new SurfaceTexture();
+        boolean useRealLifecycle;
+        Object rehearsal;
+        Runnable rehearsalAccepted;
+        Consumer<BooleanSupplier> failed = current -> { if (current.getAsBoolean()) errors++; };
         SurfaceTexture texture = surface;
         int width = 100, height = 160;
         private long viewportVersion;
@@ -831,7 +868,13 @@ public final class Probe {
             loop.stop(target);
         }
 
+        Runnable beforeStopInputs;
         void stopInputs() {
+            if (beforeStopInputs != null) {
+                Runnable changed=beforeStopInputs;
+                beforeStopInputs=null;
+                changed.run();
+            }
             if (stroke != null) stroke.cancel();
             stroke = null;
             if (trackingScene != null && trackingScene.tilt != null) trackingScene.tilt.retire();
@@ -839,11 +882,13 @@ public final class Probe {
         }
 
         Scene trackingScene;
-        final ClassicHomePlayback playback = new ClassicHomePlayback();
+        ClassicHomePlayback playback = new ClassicHomePlayback();
         final class ClassicHomePlayback {
             boolean focused = true;
             boolean foreground;
             boolean isForegroundPage() { return foreground; }
+            boolean usesL3Activities() { return !foreground; }
+            void nativeViewResumed() {}
             EXACT_RESIZE_OWNER
             boolean canTrackPose() { return performer.canDispatch(); }
             void stopActivities() {
@@ -1016,6 +1061,8 @@ public final class Probe {
         void drainUi() { while (!ui.isEmpty()) ui.remove().run(); }
         EXACT_RESIZE
         EXACT_RECOVERY
+        EXACT_NATIVE_OPEN
+        EXACT_LIFECYCLE
         EXACT_SURFACE_OMISSION
         EXACT_SURFACE_ORDER
         EXACT_MODEL
@@ -1055,12 +1102,15 @@ public final class Probe {
                         && (source != ClassicPerformer.VoiceSource.APP_LAUNCH || run.permitsAppVoice),
                 new ClassicPerformer.Surface() {
                     @Override public void resume(ClassicPerformer.Presentation current) {
-                        run.target = current;
-                        run.open(1000, false);
+                        if (run.useRealLifecycle) run.resume(current);
+                        else {
+                            run.target = current;
+                            run.open(1000, false);
+                        }
                         run.onNative.accept(run::flush);
                     }
-                    @Override public void pause() {}
-                    @Override public void release() {}
+                    @Override public void pause() { if (run.useRealLifecycle) run.pause(); }
+                    @Override public void release() { if (run.useRealLifecycle) run.release(); }
                     @Override public void idle() { throw new AssertionError("not an idle/rest command"); }
                     @Override public void body(String key, int in, int out, long at, int duration) {
                         run.loop.command(run.target, run.motion.body(key, in, out, at, duration));
@@ -2454,6 +2504,100 @@ public final class Probe {
         return run;
     }
 
+    private static void finishedAuthoredParametersSurviveOrdinaryPause() {
+        TextureRun run=finishedAuthoredParameters();
+        run.useRealLifecycle=true;
+        ClassicPerformer.Presentation old=run.target;
+        run.session.pause(); run.flush();
+        check(run.target==null && !old.visible() && run.speech==0,"old presentation survived pause");
+        TextureRun.SystemClock.time=2050;
+        run.orderClock.time=2050;
+        run.session.resume();
+        run.flush();
+        System.out.println("FINISHED_NATIVE_PAUSE restored="+run.engine.model.get("body")
+                +"/"+run.engine.model.get("mouth")+" writes="+run.engine.model.writes+" speech="+run.speech);
+        near(run.engine.model.get("body"),.8f,"ordinary retained Home view discarded settled authored body");
+        near(run.engine.model.get("mouth"),.6f,"ordinary retained Home view discarded settled authored mouth");
+        check(run.target!=old && !old.visible() && run.loop.inputWindow(run.target)!=null
+                && run.engine.model.writes==0 && run.speech==0
+                && run.engine.body.aLY().isEmpty() && run.engine.lip.aLY().isEmpty(),
+                "warm visual recovery reused a motion, input or audio authority");
+    }
+
+    private static void ordinaryPausePaintBoundaries() {
+        for (String mode : List.of("foreground","active-body","active-lip","undrawn-order",
+                "held","failed","retired","native-replaced","native-resized","changed-pack",
+                "native-changed-on-revoke","detach-reattach","new-attachment","resumed-failed",
+                "unproved","released","duplicate-pause")) {
+            TextureRun run=finishedAuthoredParameters();
+            run.useRealLifecycle=true;
+            if (mode.equals("foreground")) run.playback.foreground=true;
+            else if (mode.equals("active-body")) {
+                run.body("idle",1950);
+                run.draw(2000);
+                check(!run.engine.body.aLY().isEmpty(),"body negative did not retain a running native queue");
+            } else if (mode.equals("active-lip")) {
+                run.lip("line",1950);
+                run.draw(2000);
+                check(!run.engine.lip.aLY().isEmpty(),"lip negative did not retain a running native queue");
+            } else if (mode.equals("undrawn-order")) {
+                run.orderClock.time=2000;
+                check(run.session.submit(0,new ClassicSession.Order(3,100,"speech","line-short","tap",1,1),false),
+                        "undrawn-order case did not admit a pending whole action");
+            } else if (mode.equals("held")) {
+                run.holdPresentation=true;
+                run.draw(1950);
+            } else if (mode.equals("failed")) {
+                run.loseSwap=true;
+                run.draw(1950);
+                check(run.errors==1,"failed case did not lose EGL");
+            } else if (mode.equals("retired")) {
+                run.loop.stop(run.target);
+            } else if (mode.equals("native-changed-on-revoke")) {
+                run.beforeStopInputs=() -> run.viewportVersion++;
+            } else if (mode.equals("unproved")) {
+                run.open(2000,false);
+                check(run.loop.inputWindow(run.target)==null,"unproved replacement already admitted");
+            }
+            run.session.pause();
+            run.flush();
+            if (mode.equals("released")) {
+                run.session.release();
+                check(run.released && run.target==null && run.pausedPaint==null && run.resumedPaint==null,
+                        "release did not retire exact owner and CPU paint");
+                continue;
+            }
+            if (mode.equals("duplicate-pause")) run.pause();
+            run.holdPresentation=false;
+            if (mode.equals("native-replaced")) { run.surface=new TextureRun.SurfaceTexture(); run.texture=run.surface; run.viewportVersion++; }
+            if (mode.equals("native-resized")) { run.viewportVersion++; run.width=140; run.height=210; }
+            if (mode.equals("changed-pack")) run.visual=new TextureRun.ClassicVisualPack();
+            if (mode.equals("detach-reattach")) { run.attached=false; run.discardPausedPaint(); run.attached=true; }
+            if (mode.equals("new-attachment")) run.playback=run.new ClassicHomePlayback();
+            if (mode.equals("resumed-failed")) run.loseSwap=true;
+            TextureRun.SystemClock.time=2050;
+            run.orderClock.time=2050;
+            run.session.resume();
+            run.flush();
+            boolean preserve=mode.equals("duplicate-pause");
+            if (mode.equals("resumed-failed")) {
+                // An unproved new presentation is not the eligible in-place
+                // context recovery case. Its unsuccessful paint cannot cross
+                // a subsequent explicit pause/resume even on this texture.
+                check(!run.contextRetried && run.errors==1 && run.loop.inputWindow(run.target)==null,
+                        "failed first warm swap was admitted or automatically retried");
+                run.session.pause(); run.flush();
+                TextureRun.SystemClock.time=2150; run.orderClock.time=2150;
+                run.session.resume(); run.flush();
+            }
+            near(run.engine.model.get("body"),preserve?.8f:0f,mode+" carried wrong authored body");
+            near(run.engine.model.get("mouth"),preserve?.6f:0f,mode+" carried wrong authored mouth");
+            check(run.engine.model.writes==0 && run.engine.body.aLY().isEmpty() && run.engine.lip.aLY().isEmpty()
+                    && run.speech==0,mode+" replayed an old queue, write or recording");
+        }
+        System.out.println("PASS: warm Home settled paint only; 17 boundary cases including native revocation, detach, attachment replacement, failed first resumed swap and duplicate pause");
+    }
+
     private static void finishedAuthoredParametersSurviveNativeResize() {
         for (boolean page : new boolean[]{false, true}) {
             TextureRun run = finishedAuthoredParameters();
@@ -2823,6 +2967,8 @@ public final class Probe {
         hairSurvivesNativeSceneReplacement();
         declaredPoseSurvivesNativeResize();
         finishedAuthoredParametersSurviveNativeResize();
+        finishedAuthoredParametersSurviveOrdinaryPause();
+        ordinaryPausePaintBoundaries();
         independentlySettledMouthSurvivesActiveBodyResize();
         partialSettledBasisNeverReplaysActiveOrForeignParameters();
         unshownSettledParametersCannotReplaceVisiblePaint();

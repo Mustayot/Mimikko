@@ -63,7 +63,9 @@ public final class ConfirmedWidgetPin extends LauncherAppWidgetInfo {
                 boolean handed = false;
                 try {
                     LauncherAppWidgetProviderInfo provider = resolve(context, claim.target);
-                    if (provider != null && unused(context, claim.target.id)) {
+                    // Manual destination receipts are not automatic placement authority.
+                    // Until the separate exact-cell model path is connected, retire them.
+                    if (claim.target.destination == null && provider != null && unused(context, claim.target.id)) {
                         result.add(Pair.create((ItemInfo)new ConfirmedWidgetPin(claim,provider),(Object)provider));
                         handed = true;
                     }

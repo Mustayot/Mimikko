@@ -1,0 +1,67 @@
+# M115 manual external widget drop (WIP, no route)
+
+This is an isolated descendant of the reviewed automatic widget pin, not an
+enabled long-hold or another automatic-pin PR. The confirmation still hides
+the unsupported drag hint. The automatic v1 receipt and placements are
+unchanged. A manual receipt must not fall back to automatic allocation.
+
+## Source
+
+The frozen [AddItemActivity](../../reference/source/com/android/launcher3/dragndrop/AddItemActivity.java)
+starts a global native preview drag on long-hold. The
+[PinItemDragListener](../../reference/source/com/android/launcher3/dragndrop/PinItemDragListener.java)
+creates a PendingAddWidgetInfo for the widget request and the native
+[PinWidgetFlowHandler](../../reference/source/com/android/launcher3/dragndrop/PinWidgetFlowHandler.java)
+accepts the system request with the allocated widget ID; it suppresses the
+normal provider configuration Activity in this request path. The maintained
+PendingItemDragHelper already defers widget allocation until a genuine desktop
+drop. The existing private shortcut drag is the relevant token-ownership seam:
+no PinItemRequest should pass through the public Home intent.
+
+## Tested ownership and geometry unit
+
+[WidgetPinDestination](../../app/src/main/java/com/android/launcher3/WidgetPinDestination.java)
+projects the actual drag visual center to an immutable full rectangle, includes
+the exact positive ordinary screen ID, grid dimensions, cell and footprint,
+inverts the whole multi-column rectangle for RTL, and rejects a malformed,
+outside or clipped rectangle rather than clamping into an edge or finding a
+different vacancy. The UI/native occupancy and model fences are still to be
+connected. The [receipt owner](../../app/src/main/java/com/android/launcher3/WidgetPinOwnership.java)
+and [strict private store](../../app/src/main/java/com/android/launcher3/WidgetPinReceiptStore.java)
+retain that destination across QUEUED/CLAIMED and cold reads; automatic v1
+records remain byte-compatible and only manual records use v2. The exact
+destination participates in receipt equality/CAS. The model rejects v2
+receipts until the manual destination path exists, never placing one through
+the automatic allocator.
+
+Four host suites passed 471 rectangle/RTL/clip controls, 46 ownership
+controls (including exact manual cold claim), 36 store controls and the
+previous 275 Android confirmation controls. The existing actual pinned
+receiver/model/allocator/reconcile probe passed 433 controls, including
+disposition without placement of a deliberately seeded disconnected manual
+receipt. No real Android drag or consent is claimed.
+
+## Remaining connected work
+
+1. Use the existing private long-hold process-local ownership pattern and the
+   native drag helper, with the exact provider/preview and no caller RemoteViews.
+   Require actual native drop on a vacant full ordinary rectangle, no extra
+   page, hotseat, folder, alternate cell, neighbor movement or silent resize.
+   Validate hover/draw and release geometry. Original nearest-vacancy/resizing
+   behavior outside this conservative rectangle is a separate parity gap.
+2. Reuse the existing HostedWidgets pending-result lock and explicit
+   Android bind consent, retaining the actual request in process across
+   legitimate Home recreation and retiring on cancellation, role/provider loss,
+   stale result, missing destination and process death. Never treat a manual
+   result as an ordinary drawer widget or accept from a returned foreign ID.
+3. The durable receipt must contain the confirmed exact rectangle. The actual
+   model worker must revalidate the same durable ordinary screen/grid and
+   vacancy, then commit at those coordinates with no ordinary auto-placement
+   fallback. Keep typed optional Companion activation off and reject a typed
+   manual destination until separately qualified. Keep the reviewed automatic
+   placement branch untouched.
+4. Add the actual native source/host journey, negative controls, pinned SDK
+   compile, and manifest/shortcut regressions before enabling long-hold.
+   Installed Android, real widget drop/consent, provider behavior and paired
+   official 2.7.6 remain NOT_RUN. No new privileges, external content or private
+   device data are needed.

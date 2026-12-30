@@ -37,6 +37,16 @@ final class WidgetPinReceiptStoreProbe {
         check(!first.replace(123,expected.claimed(),null), "failed durable remove reported success");
         check(first.read().get(123).equals(expected.claimed()), "failed commit changed live memory");
         check(reopened.replace(123,expected.claimed(),null) && reopened.read().isEmpty(), "claim not retired");
+        WidgetPinDestination destination=new WidgetPinDestination(42,2,1,5,6,2,3);
+        Receipt manual=new Receipt(124,expected.provider,9,2,3,Phase.QUEUED,destination);
+        check(first.replace(124,null,manual),"manual receipt not persisted");
+        check(preferences.values.get("124").equals("v2\nsample.app/sample.app.Widget\n9\n2\n3\nQUEUED\n42\n2\n1\n5\n6"),
+                "manual record missing exact rectangle or version");
+        check(reopened.read().get(124).equals(manual),"manual cold decode lost rectangle");
+        check(!first.replace(124,new Receipt(124,expected.provider,9,2,3,Phase.QUEUED),null),
+                "automatic receipt could retire manual record");
+        check(reopened.replace(124,manual,manual.claimed()) && first.replace(124,manual.claimed(),null),
+                "manual claim/retirement lost exact target");
         for (String invalid : List.of("", "v2\nsample.app/sample.app.Widget\n9\n2\n3\nQUEUED",
                 "v1\nbad component\n9\n2\n3\nQUEUED", "v1\nsample.app/sample.app.Widget\n-1\n2\n3\nQUEUED",
                 "v1\nsample.app/sample.app.Widget\n09\n2\n3\nQUEUED",

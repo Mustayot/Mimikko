@@ -81,7 +81,7 @@ def main():
         'int getInt(int column){return current;}')
     original=original.replace("    public static void main(String[] args){",extra+"\n    public static void main(String[] args){")
     original=original.replace('System.out.println("Widget pin Android host controls: "+controls);','modelJourney();')
-    for mark,path in (("CORE","WidgetPinOwnership.java"),("STORE","WidgetPinReceiptStore.java"),
+    for mark,path in (("DESTINATION","WidgetPinDestination.java"),("CORE","WidgetPinOwnership.java"),("STORE","WidgetPinReceiptStore.java"),
                       ("DROP","WidgetDrop.java"),("CONTROLLER","WidgetPinRequestController.java"),
                       ("ACTIVITY","dragndrop/ClassicWidgetPinActivity.java")):
         source=(APP / path).read_text()

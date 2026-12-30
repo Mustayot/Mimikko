@@ -128,6 +128,18 @@ final class WidgetPinOwnershipProbe {
             check(id==20,"cleanup targeted a foreign ID");
             if (!savedFavorites.contains(id)) deleted.add(id);
         }) && !deleted.contains(20), "recovery discarded a committed widget");
+        WidgetPinDestination fixed = new WidgetPinDestination(28, 2, 1, 5, 6, 2, 3);
+        Attempt manual = restarted.begin(21,"test.app/.Widget",7L,2,3,fixed);
+        check(manual!=null && restarted.accept(manual,21,()->true,()->true,deleted::add),"manual acceptance");
+        WidgetPinOwnership reopenedManual = new WidgetPinOwnership(disk);
+        Receipt manualReady = reopenedManual.queued().get(0);
+        check(fixed.equals(manualReady.destination),"manual cell lost on cold queue");
+        WidgetPinDestination other = new WidgetPinDestination(28, 1, 1, 5, 6, 2, 3);
+        check(reopenedManual.claim(new Receipt(21,"test.app/.Widget",7L,2,3,Phase.QUEUED,other))==null,
+                "changed manual rectangle claimed");
+        Claim manualClaim=reopenedManual.claim(manualReady);
+        check(manualClaim!=null && fixed.equals(manualClaim.target.destination),"manual rectangle lost on claim");
+        check(reopenedManual.finish(manualClaim,true,deleted::add) && !deleted.contains(21),"saved manual widget discarded");
         disk.unreadable=true;
         try { restarted.protectedIds(); throw new AssertionError("unreadable ledger looked empty"); }
         catch (IllegalStateException expected) { count++; }

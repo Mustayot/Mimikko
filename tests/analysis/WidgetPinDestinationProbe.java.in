@@ -1,0 +1,47 @@
+package com.android.launcher3;
+
+final class WidgetPinDestinationProbe {
+    static int controls;
+
+    static void check(boolean ok,String reason) {
+        if(!ok) throw new AssertionError(reason);
+        controls++;
+    }
+
+    static WidgetPinDestination cell(float x,float y,boolean rtl,int sx,int sy) {
+        return WidgetPinDestination.fromCenter(8,x,y,10,20,210,270,215,275,
+                40,50,5,5,rtl,sx,sy);
+    }
+
+    public static void main(String[] args) {
+        for(int sx=1;sx<=5;sx++) for(int sy=1;sy<=5;sy++)
+            for(int x=0;x<=5-sx;x++) for(int y=0;y<=5-sy;y++) {
+                float cx=10+40*(x+sx/2f),cy=20+50*(y+sy/2f);
+                WidgetPinDestination ltr=cell(cx,cy,false,sx,sy);
+                WidgetPinDestination rtl=cell(cx,cy,true,sx,sy);
+                check(ltr.equals(new WidgetPinDestination(8,x,y,5,5,sx,sy)),"LTR exact center");
+                check(rtl.equals(new WidgetPinDestination(8,5-x-sx,y,5,5,sx,sy)),"RTL whole rectangle");
+            }
+        for(float x:new float[]{9.99f,210,211,Float.NaN,Float.POSITIVE_INFINITY}) {
+            check(cell(x,100,false,2,2)==null,"outside/nonfinite x clamped");
+        }
+        for(float y:new float[]{19.99f,270,271,Float.NaN,Float.NEGATIVE_INFINITY}) {
+            check(cell(100,y,false,2,2)==null,"outside/nonfinite y clamped");
+        }
+        check(cell(11,75,false,2,2)==null,"clipped left rectangle clamped");
+        check(cell(209,75,true,2,2)==null,"clipped right rectangle clamped in RTL");
+        check(cell(75,21,false,2,3)==null,"clipped top rectangle clamped");
+        check(cell(75,269,false,2,3)==null,"clipped bottom rectangle clamped");
+        check(WidgetPinDestination.fromCenter(8,170,70,10,20,185,270,215,275,
+                40,50,5,5,false,2,2)==null,"clipped grid viewport admitted");
+        check(WidgetPinDestination.fromCenter(8,170,70,10,20,210,270,185,275,
+                40,50,5,5,false,2,2)==null,"clipped page viewport admitted");
+        check(WidgetPinDestination.fromCenter(0,100,100,10,20,210,270,215,275,
+                40,50,5,5,false,2,2)==null,"reserved screen admitted");
+        check(cell(100,100,false,6,1)==null,"oversized span admitted");
+        check(cell(100,100,false,0,1)==null,"malformed span admitted");
+        check(cell(89,95,false,2,3).cellX==1,"multi-cell nearest left anchor");
+        check(cell(91,95,false,2,3).cellX==1,"multi-cell nearest right anchor");
+        System.out.println("Manual widget drop geometry host controls: "+controls);
+    }
+}

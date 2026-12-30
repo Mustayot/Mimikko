@@ -237,5 +237,16 @@
         flushUi();check(IDS.contains(905),"live receipt admitted after sweep snapshot was deleted");
         owner.cancel(live,id2->WidgetPinRequestController.discardUnused(CTX,id2));drain();
         check(DELETED.contains(905),"owned cancel after sweep did not clean");
+        // A synthetic persisted manual receipt is not authority for the ordinary
+        // automatic allocator while the exact destination model path is disconnected.
+        IDS.add(906);MANAGER.bound.put(906,new AppWidgetProviderInfo());
+        WidgetPinOwnership.Attempt manual=owner.begin(906,PROVIDER.flattenToString(),ME.id,2,3,
+                new WidgetPinDestination(1,0,0,4,5,2,3));
+        check(owner.accept(manual,906,()->true,()->true,id2->WidgetPinRequestController.discardUnused(CTX,id2)),
+                "manual persisted receipt fixture");
+        int beforeManual=modelWrites;
+        InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        check(modelWrites==beforeManual&&!SAVED.contains(906)&&DELETED.contains(906)&&PREFS.values.isEmpty(),
+                "manual receipt fell back to automatic placement before destination integration");
         System.out.println("Widget pin native model total controls: "+controls);
     }

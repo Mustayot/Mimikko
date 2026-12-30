@@ -17,7 +17,7 @@ class WidgetPinOwnershipTest(unittest.TestCase):
             test = Path(folder) / "WidgetPinOwnershipProbe.java"
             test.write_bytes(PROBE.read_bytes())
             compiler = ["java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
-            subprocess.run(compiler + ["-source", "8", "-target", "8", "-d", folder, CORE],
+            subprocess.run(compiler + ["-source", "8", "-target", "8", "-d", folder, CORE, CORE.with_name("WidgetPinDestination.java")],
                            check=True, timeout=30)
             subprocess.run(compiler + ["-cp", folder, "-d", folder, test], check=True, timeout=30)
             subprocess.run(["java", "-cp", folder, "com.android.launcher3.WidgetPinOwnershipProbe"],

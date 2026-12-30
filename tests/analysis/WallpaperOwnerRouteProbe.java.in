@@ -33,10 +33,10 @@ final class WallpaperOwnerRouteProbe {
         check(activity.io == 1 && activity.previews == 1 && activity.files.saved == 0
                 && activity.resolver.received == selected && activity.resolver.fd.closed
                 && activity.renders == 1); // Clear busy / re-enable the underlying screen before its preview.
-        check(activity.shown == PhotoActivity.last && PhotoActivity.decodes == 2
+        check(activity.shown == PhotoActivity.last && BitmapFactory.decodes == 1 && PhotoActivity.decodes == 1
                 && activity.shown.width == 3 && activity.shown.height == 3
                 && Arrays.equals(activity.shown.pixels, new byte[]{2,3,4,2,3,4,2,3,4}));
-        check(PhotoActivity.first.recycled && Canvas.lastOutput.recycled && !activity.shown.recycled);
+        check(BitmapFactory.last.recycled && Canvas.lastOutput.recycled && !activity.shown.recycled);
         activity.confirmation.run();
         check(activity.files.saved == 1 && activity.files.revision == 3 && activity.files.slot == 6
                 && activity.files.deck == WallpaperSlots.Mode.WEEKLY
@@ -140,7 +140,8 @@ $ACTIVITY
         static final class string {
             static final int local_wallpaper_picker_error=1, local_wallpaper_save=2,
                     local_wallpaper_saved=3, local_wallpaper_state_error=4, local_wallpaper_preview=5,
-                    local_wallpaper_apply=6, local_wallpaper_apply_prompt=7, local_wallpaper_import_frame=8;
+                    local_wallpaper_apply=6, local_wallpaper_apply_prompt=7, local_wallpaper_import_frame=8,
+                    local_wallpaper_import_reduced=9;
         }
     }
     static final class android {

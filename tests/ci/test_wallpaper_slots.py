@@ -69,7 +69,7 @@ class WallpaperSlotsTest(unittest.TestCase):
             self.assertIn("weekly and rotating, durable and process fallback passed", run.stdout)
 
     def test_named_wallpaper_backup_and_native_system_restore(self):
-        names = ("DesktopWallpaperBackup.java", "WallpaperSlotsPlatform.java", "WallpaperImportFrame.java")
+        names = ("DesktopWallpaperBackup.java", "WallpaperSlotsPlatform.java", "WallpaperImportFrame.java", "WallpaperImportDecode.java")
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             for name in names:
@@ -80,7 +80,7 @@ class WallpaperSlotsTest(unittest.TestCase):
             platform = work / "WallpaperPlatformProbe.java"
             platform.write_bytes((ROOT / "tests/analysis/WallpaperPlatformProbe.java.in").read_bytes())
             sources = [APP / (name + ".java") for name in ("DesktopSnapshot", "LocalBackupRequest",
-                       "LocalBackupShelf", "WallpaperSlotStore", "WallpaperSlots", "WallpaperCenterCrop")]
+                       "LocalBackupShelf", "WallpaperSlotStore", "WallpaperSlots", "WallpaperCenterCrop", "PhotoOrientation")]
             javac = [shutil.which("javac")] if shutil.which("javac") else [
                 "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
             subprocess.run(javac + ["-d", tmp, *sources, *[work / n for n in names],
@@ -90,6 +90,7 @@ class WallpaperSlotsTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("private shelf, stale and locked review, and SYSTEM-only restore passed",
                           result.stdout)
+            self.assertIn("HD synthetic JPEG transport, bounded review and cold backup passed", result.stdout)
 
     def test_activity_receipt_and_explicit_android_transport(self):
         manifest = ET.parse(ROOT / "app/src/main/AndroidManifest.xml")
@@ -132,6 +133,9 @@ class WallpaperSlotsTest(unittest.TestCase):
             frame = root / "WallpaperImportFrame.java"
             frame.write_text(re.sub(r"(?m)^import android\.[^;]+;\n", "",
                                     (APP / frame.name).read_text(encoding="utf-8")), encoding="utf-8")
+            decode = root / "WallpaperImportDecode.java"
+            decode.write_text(re.sub(r"(?m)^import android\.[^;]+;\n", "",
+                                    (APP / decode.name).read_text(encoding="utf-8")), encoding="utf-8")
             platform_probe = root / "WallpaperPlatformProbe.java"
             platform_probe.write_bytes((ROOT / "tests/analysis/WallpaperPlatformProbe.java.in").read_bytes())
             owner_probe = root / "WallpaperOwnerRouteProbe.java"
@@ -143,9 +147,9 @@ class WallpaperSlotsTest(unittest.TestCase):
                                      encoding="utf-8")
             javac = [shutil.which("javac")] if shutil.which("javac") else [
                 "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
-            sources = [APP / n for n in ("WallpaperSlots.java", "WallpaperSlotStore.java", "WallpaperCenterCrop.java")]
+            sources = [APP / n for n in ("WallpaperSlots.java", "WallpaperSlotStore.java", "WallpaperCenterCrop.java", "PhotoOrientation.java")]
             subprocess.run(javac + ["-source", "8", "-target", "8", "-Xlint:-options",
-                                    "-d", tmp, *sources, exact, frame, platform_probe, owner_probe, gallery_probe], check=True, timeout=30)
+                                    "-d", tmp, *sources, exact, frame, decode, platform_probe, owner_probe, gallery_probe], check=True, timeout=30)
             for harness, count in (("WallpaperPlatformProbe", 22), ("WallpaperOwnerRouteProbe", 12),
                                    ("WallpaperGalleryProbe", 11)):
                 result = subprocess.run(["java", "-cp", tmp, "com.android.launcher3." + harness],
@@ -153,4 +157,5 @@ class WallpaperSlotsTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(f"{count} host controls passed", result.stdout)
                 if harness == "WallpaperPlatformProbe":
-                    self.assertIn("9 geometry and raster controls passed", result.stdout)
+                    self.assertIn("12 geometry and raster controls passed", result.stdout)
+                    self.assertIn("10 controls passed", result.stdout)

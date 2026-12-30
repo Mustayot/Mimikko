@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URI;
 import java.util.Arrays;
 
@@ -40,7 +41,7 @@ final class WallpaperPlatformProbe {
                 "org.fixture") == null);
 
         ContentResolver resolver = new ContentResolver();
-        Bitmap read = WallpaperSlotsPlatform.read(resolver, chosen, new CancellationSignal());
+        Bitmap read = WallpaperSlotsPlatform.read(resolver, chosen, new CancellationSignal(), new WallpaperCenterCrop(3, 3));
         check(read != null && "r".equals(resolver.mode) && resolver.received == chosen && resolver.fd.closed);
         check(Arrays.equals(WallpaperSlotsPlatform.normalize(read), Bitmap.FIXTURE));
         check(WallpaperSlotsPlatform.preview(Bitmap.FIXTURE) != null);
@@ -74,6 +75,12 @@ final class WallpaperPlatformProbe {
 
     private static void framing() throws IOException {
         checks = 0;
+        WallpaperCenterCrop hd = new WallpaperCenterCrop(1080, 1920);
+        WallpaperCenterCrop landscapeHd = new WallpaperCenterCrop(1920, 1080);
+        WallpaperCenterCrop tall = new WallpaperCenterCrop(720, 1280);
+        check(hd.width == 1080 && hd.height == 1920);
+        check(landscapeHd.width == 1920 && landscapeHd.height == 1080);
+        check(tall.width == 720 && tall.height == 1280);
         WallpaperCenterCrop portrait = new WallpaperCenterCrop(1080, 2400);
         WallpaperCenterCrop landscape = new WallpaperCenterCrop(2400, 1080);
         check(portrait.width == 461 && portrait.height == 1024);
@@ -100,6 +107,34 @@ final class WallpaperPlatformProbe {
         check(Arrays.equals(WallpaperImportFrame.encode(same, square), WallpaperSlotsPlatform.normalize(same))
                 && Canvas.lastOutput == lastOutput && !same.recycled);
         System.out.println("Wallpaper framing: " + checks + " geometry and raster controls passed");
+        boundedImport(hd, landscapeHd);
+    }
+
+    private static void boundedImport(WallpaperCenterCrop hd, WallpaperCenterCrop landscapeHd) throws IOException {
+        checks = 0;
+        check(WallpaperImportDecode.sample(1080, 1920, hd, false) == 1);
+        check(WallpaperImportDecode.sample(2160, 3840, hd, false) == 2);
+        check(WallpaperImportDecode.sample(1920, 1080, hd, true) == 1);
+        check(WallpaperImportDecode.sample(1920, 1080, landscapeHd, false) == 1);
+        check(WallpaperImportDecode.sample(16384, 1, hd, false) == 1);
+        try {
+            WallpaperImportDecode.sample(16384, 16384, hd, false);
+            throw new AssertionError("oversize source");
+        } catch (IllegalArgumentException expected) { checks++; }
+        try {
+            WallpaperImportDecode.sample(0, 1080, hd, false);
+            throw new AssertionError("invalid dimensions");
+        } catch (IllegalArgumentException expected) { checks++; }
+        Bitmap source = new Bitmap(3, 3);
+        Bitmap.overrunNext = true;
+        WallpaperImportFrame.Result reduced = WallpaperImportFrame.encodeImport(source,
+                new WallpaperCenterCrop(1280, 720));
+        check(reduced.reduced && reduced.jpeg.length < WallpaperSlotStore.MAX_IMAGE
+                && !source.recycled && Canvas.lastOutput.recycled);
+        Bitmap.overrunNext = true;
+        refuse(() -> WallpaperImportFrame.encodeImport(source, new WallpaperCenterCrop(3, 3)));
+        check(!source.recycled);
+        System.out.println("Wallpaper bounded import: " + checks + " controls passed");
     }
 }
 
@@ -192,13 +227,58 @@ final class Bitmap {
         recycled = true;
     }
     enum Config { ARGB_8888 }
+    int getAllocationByteCount() { return width * height * 4; }
     static Bitmap createBitmap(int w, int h, Config config) { return new Bitmap(w, h); }
+    static Bitmap createBitmap(Bitmap old, int x, int y, int w, int h, Matrix m, boolean filter) {
+        throw new AssertionError("Synthetic orientation fixture is normal");
+    }
     enum CompressFormat { JPEG }
-    boolean compress(CompressFormat out, int quality, ByteArrayOutputStream stream) {
+    static boolean overrunNext;
+    boolean compress(CompressFormat out, int quality, OutputStream stream) throws IOException {
         if (out != CompressFormat.JPEG || quality != 90 || recycled) throw new AssertionError();
-        stream.write(255); stream.write(216); stream.write(width); stream.write(height);
+        if (overrunNext) {
+            overrunNext = false;
+            try { stream.write(new byte[WallpaperSlotStore.MAX_IMAGE+1]); }
+            catch (IOException expected) { return false; }
+            throw new AssertionError("Encoded cap did not reject");
+        }
+        stream.write(255); stream.write(216);
+        if (width > 255 || height > 255) {
+            stream.write(0); stream.write(width >> 8); stream.write(width);
+            stream.write(height >> 8); stream.write(height);
+        } else { stream.write(width); stream.write(height); }
         stream.write(pixels, 0, pixels.length); stream.write(255); stream.write(217);
         return true;
+    }
+}
+final class Matrix {
+    void preRotate(float degrees) { }
+    void postScale(float x, float y) { }
+}
+final class ExifInterface {
+    static final String TAG_ORIENTATION = "Orientation";
+    ExifInterface(InputStream input) throws IOException { }
+    int getAttributeInt(String key, int fallback) { return fallback; }
+}
+final class BitmapFactory {
+    static Bitmap last;
+    static int decodes;
+    static final class Options {
+        boolean inJustDecodeBounds, inScaled;
+        int outWidth, outHeight, inSampleSize;
+        Bitmap.Config inPreferredConfig;
+    }
+    static Bitmap decodeByteArray(byte[] data, int offset, int size, Options o) {
+        if (offset != 0 || size < 7 || data[0] != (byte)255 || data[1] != (byte)216) return null;
+        int w = data[2] & 255, h = data[3] & 255;
+        o.outWidth = w; o.outHeight = h;
+        if (o.inJustDecodeBounds || size != w*h + 6) return null;
+        if (o.inSampleSize != 1 || o.inPreferredConfig != Bitmap.Config.ARGB_8888 || o.inScaled)
+            throw new AssertionError("Unexpected sampling or density");
+        Bitmap result = new Bitmap(w, h);
+        System.arraycopy(data, 4, result.pixels, 0, w*h);
+        decodes++;
+        return last = result;
     }
 }
 final class Paint {
@@ -236,10 +316,18 @@ final class PhotoActivity {
         for (int value; (value = stream.read()) != -1;) encoded.write(value);
         byte[] data = encoded.toByteArray();
         if (data.length < 7 || data[0] != (byte)255 || data[1] != (byte)216) throw new IOException();
-        int w=data[2]&255, h=data[3]&255;
-        if (data.length != 6 + w*h) throw new IOException();
-        Bitmap bitmap = new Bitmap(w,h);
-        System.arraycopy(data,4,bitmap.pixels,0,w*h);
+        int w = data[2] & 255, h = data[3] & 255, offset = 4;
+        if (w == 0 && data.length >= 9) {
+            w = (data[3] & 255) * 256 + (data[4] & 255);
+            h = (data[5] & 255) * 256 + (data[6] & 255);
+            offset = 7;
+        }
+        if (data.length != offset + w*h + 2) throw new IOException();
+        int n = 1;
+        while (Math.max(w, h) > 1024 * n) n *= 2;
+        Bitmap bitmap = new Bitmap((w+n-1)/n,(h+n-1)/n);
+        for (int y=0; y<bitmap.height; y++) for (int x=0; x<bitmap.width; x++)
+            bitmap.pixels[y*bitmap.width+x] = data[offset+y*n*w+x*n];
         bitmap.decoded = data;
         if (decodes++ == 0) first = bitmap;
         return last = bitmap;
@@ -265,8 +353,10 @@ final class WallpaperManager {
         this.which=which;
         this.crop=crop;
         this.backup=backup;
-        received=new byte[Bitmap.FIXTURE.length];
-        new java.io.DataInputStream(input).readFully(received);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] buffer = new byte[4096];
+        for (int count; (count = input.read(buffer)) >= 0;) bytes.write(buffer, 0, count);
+        received = bytes.toByteArray();
         if (result > 0) currentId = result;
         return result;
     }

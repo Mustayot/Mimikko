@@ -11,7 +11,8 @@ import android.os.CancellationSignal;
 import android.os.ParcelFileDescriptor;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.util.Arrays;
 import java.io.IOException;
 import java.util.Locale;
 
@@ -48,22 +49,50 @@ final class WallpaperSlotsPlatform {
         return lower.equals(own) || lower.startsWith(own + ".") ? null : uri;
     }
 
-    static Bitmap read(ContentResolver resolver, Uri uri, CancellationSignal cancel) throws IOException {
+    static Bitmap read(ContentResolver resolver, Uri uri, CancellationSignal cancel,
+            WallpaperCenterCrop target) throws IOException {
         ParcelFileDescriptor source = resolver.openFileDescriptor(uri, "r", cancel);
         if (source == null) throw new IOException();
         try (ParcelFileDescriptor.AutoCloseInputStream stream =
                      new ParcelFileDescriptor.AutoCloseInputStream(source)) {
-            // Reuse the same bounded original-photo decode and orientation path as Photo and Feedback.
-            return PhotoActivity.decode(stream);
+            return WallpaperImportDecode.decode(stream, target);
         }
     }
 
     static byte[] normalize(Bitmap image) throws IOException {
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        if (!image.compress(Bitmap.CompressFormat.JPEG, 90, output)) throw new IOException();
-        byte[] jpeg = output.toByteArray();
-        if (jpeg.length > WallpaperSlotStore.MAX_IMAGE) throw new IOException();
-        return jpeg;
+        CappedOutput output = new CappedOutput();
+        boolean encoded = image.compress(Bitmap.CompressFormat.JPEG, 90, output);
+        if (output.overflow) throw new TooLarge();
+        if (!encoded || output.used == 0) throw new IOException("Wallpaper encoding failed");
+        return Arrays.copyOf(output.bytes, output.used);
+    }
+
+    /** Also detect overflow if the native encoder catches a stream exception. */
+    static final class TooLarge extends IOException { }
+
+    private static final class CappedOutput extends OutputStream {
+        final byte[] bytes = new byte[WallpaperSlotStore.MAX_IMAGE];
+        int used;
+        boolean overflow;
+
+        private void reserve(int count) throws IOException {
+            if (overflow || count > bytes.length - used) {
+                overflow = true;
+                throw new TooLarge();
+            }
+        }
+
+        @Override public void write(int value) throws IOException {
+            reserve(1);
+            bytes[used++] = (byte) value;
+        }
+
+        @Override public void write(byte[] data, int offset, int length) throws IOException {
+            if (offset < 0 || length < 0 || offset > data.length - length) throw new IndexOutOfBoundsException();
+            reserve(length);
+            System.arraycopy(data, offset, bytes, used, length);
+            used += length;
+        }
     }
 
     static Bitmap preview(byte[] jpeg) throws IOException {

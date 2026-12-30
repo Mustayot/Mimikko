@@ -211,14 +211,31 @@ Open P9 **Wallpaper → Wallpaper Settings**. Pick one still image for a
 slot using Android's normal document picker. The app uses a single
 read-only result owned by that view and exact slot generation, with no
 persisted URI, metadata or storage permission. Its existing bounded
-Photo decoder orients the image. New and replacement imports center-fill the
-owning display proportionally, at no more than 1024 pixels on the long side.
+M234-specific decoder orients the image from the same granted bytes. New and
+replacement imports center-fill the owning display at its actual dimensions
+where the target fits 2,073,600 pixels and a 2400-pixel edge. Input dimensions
+remain bounded to 16,384 per edge and 64 million source pixels before sampling,
+with the existing 12 MiB encoded input limit. The actual decode is capped to
+one 2,073,600-pixel raster; oriented input and the crop are independently
+bounded to the same raster scale. A large source can still be downsampled.
+The 2 MiB encoded output limit is enforced while writing, not after an
+unbounded compressor buffer grows. A larger display or an over-limit encoded
+picture uses the previous 1024-edge framing (if distinct); the preview labels
+the smaller copy. If even that copy is too large, the import fails without
+replacing a saved slot. Native encoder workspace and device peak memory are
+not measured by these source bounds.
 The secure preview decodes the exact staged JPEG bytes that **Save** writes;
 Cancel leaves both decks unchanged, and Save itself does not apply the
 wallpaper. Opening a saved slot retains its original bytes and uses the
-separate **Set Home wallpaper** confirmation. The 1024-pixel cap, JPEG instead
-of the original WebP, Android document grant, and explicit private Save
-preview are maintained adaptations, not original media parity. No source URI
+separate **Set Home wallpaper** confirmation. The bounded fallback, JPEG instead of the original WebP at quality 100,
+possible source sampling, Android document grant, and explicit private Save
+preview are maintained adaptations, not original media parity. Existing
+JPEG slot files, IDs, scheduled state, and the v3 JPEG-only backup contract
+remain unchanged; browsing and reopening never reencode an old file. The
+ordinary preview and backup review still decode bounded display previews;
+saved and acknowledged bytes remain the original staged private JPEG.
+Alpha preservation, original WebP encoding, native codec behavior and
+installed output parity are NOT_RUN or unmatched. No source URI
 is retained or reopened after the draft,
 and the source is never changed or removed. Committed copies live in private
 no-backup storage and survive ordinary reopen. Clearing a slot asks
@@ -245,6 +262,32 @@ be recalled: an acknowledged wallpaper change is reported as such,
 even when a retired grant prevents saving the rotation cursor. A
 confirmed local record that already committed is not rolled back.
 The independent scene preview setting may still cover the system wallpaper in Mimikko.
+
+### Bounded display-resolution new import
+
+[L3 static] The source `WallpaperSettingActivity.n` uses `bhk.gl/gm`
+(real display width/height) and the center-fill `bgq.b` method; `bgw.a`
+passes quality 100 with the selected WebP encoder. These statements are
+from the archived Smali; no L1 installed-pixel equivalence is inferred.
+The maintained M234-only path instead retains JPEG quality 90 to preserve
+the existing private image and backup version contracts. The parent
+1024-edge result for 1080×1920 is 576×1024; the new bounded target is
+1080×1920. The existing generic PhotoActivity decoder remains unchanged.
+
+The synthetic host probes cover both display orientations, unchanged fallback
+dimensions, source-header sampling bounds, encoder overflow even when the
+compressor catches a stream exception, explicit reduced framing, and the
+unchanged private slot/backup/restore byte contract using generated raster
+doubles. [The test-only parent](https://github.com/Mustayot/Mimikko/actions/runs/52770950449/job/163335278037)
+failed the new framing assertion on the unchanged 1024-edge implementation.
+[Repository integrity](https://github.com/Mustayot/Mimikko/actions/runs/52772847607/job/163341769272)
+on `d7ce4ebc` passed 629 tests with one skip, including the M234 synthetic
+framing, bounded import, owner and HD-byte backup controls. These are host
+checks, not codec or device evidence. Native Android JPEG/WebP encoding,
+allocation peaks, current-device wallpaper rendering and paired 2.7.6
+remain NOT_RUN. A future codec change must version
+the still-image child and preserve existing JPEG/mixed/Notes envelope bytes,
+rather than silently admitting WebP as a legacy JPEG record.
 
 ## Weekly wallpaper on Home
 
@@ -398,8 +441,8 @@ do not enable M234; installed Android and paired 2.7.6 are **NOT_RUN**.
 
 [Host fixtures](../../tests/ci/test_wallpaper_slots.py) use generated
 miniature images and Android method doubles only: 22 state, 32 private
-store, 22 Android transport, 9 framing/raster, and 12 result/preview receipt
-controls. Synthetic decoding and Canvas doubles exercise centered rows and
+store, 22 Android transport, 12 framing/raster, and 12 result/preview receipt
+controls, plus 10 bounded-import controls and a synthetic HD-byte backup journey. Synthetic decoding and Canvas doubles exercise centered rows and
 columns, portrait/landscape size bounds, grant denial, same staged bytes
 through preview and Save, and late-result recycling. The exact queued
 Activity owner probe adds pause, focus, lock, cancel, fresh re-entry,

@@ -11,6 +11,22 @@ import java.io.IOException;
 final class WallpaperImportFrame {
     private WallpaperImportFrame() { }
 
+    static final class Result {
+        final byte[] jpeg;
+        final boolean reduced;
+        Result(byte[] jpeg, boolean reduced) { this.jpeg = jpeg; this.reduced = reduced; }
+    }
+
+    static Result encodeImport(Bitmap source, WallpaperCenterCrop target) throws IOException {
+        try {
+            return new Result(encode(source, target), !target.exact);
+        } catch (WallpaperSlotsPlatform.TooLarge oversized) {
+            WallpaperCenterCrop reduced = target.reduced();
+            if (reduced.width == target.width && reduced.height == target.height) throw oversized;
+            return new Result(encode(source, reduced), true);
+        }
+    }
+
     static byte[] encode(Bitmap source, WallpaperCenterCrop target) throws IOException {
         int width = source.getWidth(), height = source.getHeight();
         if (width == target.width && height == target.height) return WallpaperSlotsPlatform.normalize(source);

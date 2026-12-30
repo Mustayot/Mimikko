@@ -677,24 +677,26 @@ public class WallpaperSlotsActivity extends Activity {
         }
         Uri selected = uri;
         performImport(ticket -> {
-            byte[] jpeg;
-            Bitmap bitmap = WallpaperSlotsPlatform.read(getContentResolver(), selected, ticket.cancel);
+            WallpaperImportFrame.Result framed;
+            Bitmap bitmap = WallpaperSlotsPlatform.read(getContentResolver(), selected, ticket.cancel, frame);
             try {
                 ticket.check();
-                jpeg = WallpaperImportFrame.encode(bitmap, frame);
+                framed = WallpaperImportFrame.encodeImport(bitmap, frame);
             } finally {
                 bitmap.recycle();
             }
             ticket.check();
-            Bitmap exact = WallpaperSlotsPlatform.preview(jpeg);
+            Bitmap exact = WallpaperSlotsPlatform.preview(framed.jpeg);
             try {
                 ticket.check();
-                return new Imported(exact, jpeg);
+                return new Imported(exact, framed.jpeg, framed.reduced);
             } catch (IOException | RuntimeException rejected) {
                 exact.recycle();
                 throw rejected;
             }
-        }, copy -> preview(copy.bitmap, R.string.local_wallpaper_save, window -> performWrite(window,
+        }, copy -> preview(copy.bitmap, R.string.local_wallpaper_save,
+                copy.reduced ? R.string.local_wallpaper_import_reduced : R.string.local_wallpaper_import_frame,
+                window -> performWrite(window,
                 ticket -> files.save(target.generation, target.deck, target.slot, copy.jpeg, ticket::checkMutation),
                 changed -> updated(changed, R.string.local_wallpaper_saved), R.string.local_wallpaper_state_error)),
                 R.string.local_wallpaper_picker_error);
@@ -710,7 +712,10 @@ public class WallpaperSlotsActivity extends Activity {
     private static final class Imported {
         final Bitmap bitmap;
         final byte[] jpeg;
-        Imported(Bitmap bitmap, byte[] jpeg) { this.bitmap = bitmap; this.jpeg = jpeg; }
+        final boolean reduced;
+        Imported(Bitmap bitmap, byte[] jpeg, boolean reduced) {
+            this.bitmap = bitmap; this.jpeg = jpeg; this.reduced = reduced;
+        }
     }
 
     private static final class SavedPreview {
@@ -727,7 +732,8 @@ public class WallpaperSlotsActivity extends Activity {
             WallpaperSlotStore.Offer offer = slot < 0 ? files.next(snapshot.generation, Instant.now())
                     : files.offer(snapshot.generation, deck, slot);
             return new SavedPreview(WallpaperSlotsPlatform.preview(files.preview(offer)), offer);
-        }, copy -> preview(copy.bitmap, R.string.local_wallpaper_apply, window -> performWrite(window,
+        }, copy -> preview(copy.bitmap, R.string.local_wallpaper_apply, R.string.local_wallpaper_apply_prompt,
+                window -> performWrite(window,
                 ticket -> files.apply(copy.offer, Instant.now(), ticket::checkMutation,
                         jpeg -> WallpaperSlotsPlatform.applyHome(this, jpeg, ticket::checkMutation)),
                 applied -> updated(applied.state, applied.cursorRecorded ? R.string.local_wallpaper_applied
@@ -735,7 +741,7 @@ public class WallpaperSlotsActivity extends Activity {
                 R.string.local_wallpaper_missing);
     }
 
-    private void preview(Bitmap bitmap, int accept, Consumer<AlertDialog> confirmed) {
+    private void preview(Bitmap bitmap, int accept, int explanation, Consumer<AlertDialog> confirmed) {
         if (!ready()) { bitmap.recycle(); return; }
         // The asynchronous read disabled the underlying controls. Restore them before the modal.
         render();
@@ -744,8 +750,7 @@ public class WallpaperSlotsActivity extends Activity {
         image.setImageBitmap(bitmap);
         LinearLayout content = column();
         content.addView(image, -1, dp(280));
-        if (accept == R.string.local_wallpaper_apply) text(content, R.string.local_wallpaper_apply_prompt, 14);
-        if (accept == R.string.local_wallpaper_save) text(content, R.string.local_wallpaper_import_frame, 14);
+        text(content, explanation, 14);
         AlertDialog choice = new AlertDialog.Builder(this).setTitle(R.string.local_wallpaper_preview)
                 .setView(content).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(accept, null).create();

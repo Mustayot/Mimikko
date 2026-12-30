@@ -226,7 +226,7 @@ public final class NotebookSearchNavigationProbe {
         }
         List<FolderIndex.Folder> folders(int parent, String query, Visit visit) {
             return List.of(index.get(10), index.get(11), index.get(12)).stream()
-                    .filter(folder -> folder.parent==parent).toList();
+                    .filter(folder -> query==null ? folder.parent==parent : folder.title.contains(query)).toList();
         }
         void moveFile(FolderIndex before, Reminder source, int destination) {
             check(source.id==11 && before==index, "replacement source/ownership passed to writer");
@@ -258,6 +258,7 @@ public final class NotebookSearchNavigationProbe {
     FolderMove move;
     TextView heading;
     EditText searchInput;
+    TextView searchHeading;
     boolean released;
     boolean admit=true;
     int refreshes, editorOpens;
@@ -284,7 +285,7 @@ public final class NotebookSearchNavigationProbe {
         if (actualMoveRows) { refreshRows(); return; }
         rows.removeAllViews();
         if (book.results() && "Result".equals(book.query())) folderRow(planner.index.get(11));
-        if (book.parent()==11) folderRow(planner.index.get(12));
+        if (!book.results() && book.parent()==11) folderRow(planner.index.get(12));
     }
 
     $ROUTES
@@ -355,7 +356,7 @@ public final class NotebookSearchNavigationProbe {
         check(book.searching() && book.parent()==12,"nested folder did not open in search mode");
         buttonIn(page,R.string.book_back).click();
         buttonIn(page,R.string.book_back).click();
-        check(book.results() && book.parent()==10 && "Result".equals(field().text),
+        check(book.results() && book.parent()==10 && "Result".equals(book.query()) && "  Result  ".equals(field().text),
                 "nested Back did not return to the current search");
         check(activity.keyboard.shown.isEmpty(),"restoring results unexpectedly opened the keyboard");
         rows.children.get(0).click();
@@ -371,6 +372,45 @@ public final class NotebookSearchNavigationProbe {
         check(!book.searching() && book.parent()==11,"leaving the search prompt changed folder");
         View.flush();
         check(activity.keyboard.shown.isEmpty(),"retired searches opened the keyboard after navigation");
+    }
+
+    void refineJourney() {
+        actualMoveRows=true;
+        book.enter(Notebook.MEMOS);
+        show();
+        buttonIn(page,R.string.book_search).click();
+        EditText input=field();
+        input.text="Result";
+        input.ime.run(input,EditorInfo.IME_ACTION_SEARCH,null);
+        input.text="Current";
+        View oldResult=rows.children.get(0);
+        oldResult.click();
+        check(field()==input && "Current".equals(input.text),
+                "opening a matched folder unmounted the search field or lost an unsubmitted edit");
+        rows.children.get(0).click();
+        check(book.parent()==12 && !book.results() && field()==input, "nested browse retired the search owner");
+        input.windowFocus=false;
+        input.ime.run(input,EditorInfo.IME_ACTION_SEARCH,null);
+        check(!book.results() && "Result".equals(book.submittedQuery()), "unfocused field submitted");
+        input.windowFocus=true;
+        input.text=" ";
+        input.ime.run(input,EditorInfo.IME_ACTION_SEARCH,null);
+        check(book.parent()==12 && !book.results(), "empty refinement left the browsed folder");
+        input.text="Current";
+        input.ime.run(input,EditorInfo.IME_ACTION_SEARCH,null);
+        check(book.results() && book.parent()==12 && "Current".equals(book.query()),
+                "explicit refinement did not search from the displayed folder");
+        check(rowWith("Current folder")!=null && rowWith("Nested folder")==null, "refinement used old rows");
+        oldResult.click();
+        check(book.results() && book.parent()==12, "detached previous result opened the wrong directory");
+        View.flush();
+        check(activity.keyboard.shown.isEmpty(), "late opening callback reopened the keyboard during browsing");
+        buttonIn(page.children.get(0),R.string.book_files).click();
+        check(!book.searching() && book.parent()==12 && field()==null && editorOpens==0 && planner.moved==0,
+                "File list failed to return to the displayed folder without writing");
+        int before=refreshes;
+        input.ime.run(input,EditorInfo.IME_ACTION_SEARCH,null);
+        check(refreshes==before,"retired field reissued a search");
     }
 
     void folderJourney() {
@@ -450,6 +490,7 @@ public final class NotebookSearchNavigationProbe {
         NotebookSearchNavigationProbe probe=new NotebookSearchNavigationProbe("home".equals(args[0]));
         if ("keyboard".equals(args[1])) probe.keyboardJourney();
         else if ("modes".equals(args[1])) probe.modeJourney();
+        else if ("refine".equals(args[1])) probe.refineJourney();
         else if ("folder".equals(args[1])) probe.folderJourney();
         else if ("move".equals(args[1])) probe.moveJourney();
         else throw new AssertionError();

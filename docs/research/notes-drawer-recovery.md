@@ -556,6 +556,30 @@ switch, and retired fields. The existing list, move and editor-return
 host checks also pass. Installed keyboard behavior, focus, TalkBack and
 official 2.7.6 comparison are **NOT_RUN**.
 
+### Refine a search while browsing a matching folder
+
+In the [L3 presenter](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/note/ui/list/b.smali),
+`aoY` reveals the input on search-mode entry. Opening a folder in `p`
+changes the current directory and calls `aoW` to replace the list, not
+`ml` to leave search mode. `doSearch` uses the submitted title to replace
+the list without assigning a new directory. The [fragment](../../reference/source/com/mimikko/mimikkoui/note/ui/list/NoteListFragment.java)
+trims only the submitted value and clears the input when leaving the mode.
+
+Both Notebook hosts now keep the same native text field during a result-folder
+visit. An unsubmitted edit remains editable across nested folder taps and Back;
+browsing does not reopen the keyboard or implicitly search. Explicit nonempty
+Search can show new global title results from that folder; File list returns to
+the current directory. The existing local search filter, locked-title handling,
+folder admission and storage paths are unchanged. The original and candidate
+navigation stacks are not claimed identical in every repeated-search case.
+
+The [host journey](../../tests/ci/test_notebook_search_navigation.py) first
+failed against exact parent `40e98c8` for both Home and Planner when opening a
+matched folder detached the search field and discarded a pending edit. It drives
+the real navigation, fields and row binder with synthetic folder data, including
+nested refinement, covered-input refusal, stale rows and exit without writes.
+Installed keyboard, composition, focus, and paired official 2.7.6 are NOT_RUN.
+
 ## Naming and renaming a Notebook folder
 
 [L3 static] [NoteListFragment.aoH and i](../../reference/source/com/mimikko/mimikkoui/note/ui/list/NoteListFragment.java)

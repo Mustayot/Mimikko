@@ -1415,7 +1415,9 @@ public final class MyAssistantRouteProbe {
         BooleanSupplier fresh = () -> { newReset[0]++; return true; };
         if (ordinary == null) {
             applied.homeVoiceApplyFailed();
-            check(AlertDialog.latest == current, "Home voice failure reopened the dedicated profile");
+            applied.homeColorApplyFailed();
+            applied.homeRoleApplyFailed(187);
+            check(AlertDialog.latest == current, "Home failure reopened the dedicated profile");
         }
         if (axis == ClassicWardrobeEntry.Row.COLOR) {
             applied.voiceApplied(fresh);
@@ -1531,13 +1533,17 @@ public final class MyAssistantRouteProbe {
         if (ordinary && failed) {
             applied.roleApplyFailed(() -> { throw new AssertionError("ordinary failure borrowed a dedicated reset"); }, 187);
             check(opens[0] == 1, "dedicated failure reopened a Home profile");
+            applied.homeColorApplyFailed();
+            check(opens[0] == 1, "Home Color failure reopened a role profile");
+            applied.homeRoleApplyFailed(187);
         } else if (ordinary) {
             applied.roleApplied(() -> { throw new AssertionError("ordinary role borrowed a dedicated reset"); }, 187);
             check(opens[0] == 1, "dedicated success reopened a Home profile");
             applied.homeRoleApplied(187);
         } else {
             applied.homeRoleApplied(187);
-            check(opens[0] == 1, "Home success reopened a dedicated profile");
+            applied.homeRoleApplyFailed(187);
+            check(opens[0] == 1, "Home result reopened a dedicated profile");
             if (failed) applied.roleApplyFailed(() -> { reads[0]++; return true; }, 187);
             else applied.roleApplied(() -> { reads[0]++; return true; }, 187);
         }
@@ -1547,7 +1553,7 @@ public final class MyAssistantRouteProbe {
             reopened.content.focused = true;
             reopened.content.getViewTreeObserver().focus(true);
         }
-        boolean returns = (mode.equals("return") || mode.equals("late-focus")) && !(ordinary && failed);
+        boolean returns = mode.equals("return") || mode.equals("late-focus");
         if (returns) {
             check(opens[0] == 2 && shown[0] != original && shown[0].isShowing()
                     && lastScroll[0] == 187 && exact[0] != applied,
@@ -1567,7 +1573,8 @@ public final class MyAssistantRouteProbe {
             check(opens[0] == 1, "retired role result replaced a newer or covered view");
         }
         source.focused = true;
-        if (failed) applied.roleApplyFailed(() -> { throw new AssertionError("stale failure reset"); }, 300);
+        if (ordinary && failed) applied.homeRoleApplyFailed(300);
+        else if (failed) applied.roleApplyFailed(() -> { throw new AssertionError("stale failure reset"); }, 300);
         else if (ordinary) applied.homeRoleApplied(300);
         else applied.roleApplied(() -> { throw new AssertionError("stale reset"); }, 300);
         check(opens[0] == (returns ? 2 : 1)
@@ -1624,6 +1631,9 @@ public final class MyAssistantRouteProbe {
         AlertDialog prior = AlertDialog.latest;
         boolean valid = mode.equals("valid");
         check(color.homeProfileReturnSource() == (valid ? source : null), "wrong original Services return source");
+        color.homeRoleApplyFailed(187);
+        if (axis != ClassicWardrobeEntry.Row.COLOR) color.homeColorApplyFailed();
+        check(AlertDialog.latest == prior, "foreign Home failure reopened an appearance profile");
         if (voice) {
             if (applyFailed) color.voiceApplyFailed(null);
             else color.voiceApplied(null); // The M128 callback must not take over an ordinary profile.
@@ -1635,7 +1645,13 @@ public final class MyAssistantRouteProbe {
             check(AlertDialog.latest == prior, "outfit borrowed the dedicated return channel");
             if (applyFailed) color.homeOutfitApplyFailed();
             else color.homeQuietOutfitApplied();
-        } else color.colorApplied(null);
+        } else {
+            if (applyFailed) {
+                color.colorApplyFailed(null);
+                check(AlertDialog.latest == prior, "dedicated Color failure reopened an ordinary profile");
+                color.homeColorApplyFailed();
+            } else color.colorApplied(null);
+        }
         if (valid) {
             AlertDialog profile = AlertDialog.latest;
             check(profile != prior && profile.isShowing()
@@ -1666,6 +1682,7 @@ public final class MyAssistantRouteProbe {
         else if (voice) color.homeVoiceApplied();
         else if (outfit && applyFailed) color.homeOutfitApplyFailed();
         else if (outfit) color.homeQuietOutfitApplied();
+        else if (applyFailed) color.homeColorApplyFailed();
         else color.colorApplied(null);
         check(AlertDialog.latest == last && color.homeProfileReturnSource() == null,
                 "retired ordinary Home appearance callback reopened itself");
@@ -2509,9 +2526,10 @@ public final class MyAssistantRouteProbe {
         System.out.println("Home M124 role picker: five native profile/return owner paths");
         for (String mode : java.util.List.of("return", "late-focus", "covered", "manual", "detached", "disposed")) {
             roleChooserReturn(mode, false, true);
+            roleChooserReturn(mode, true, true);
         }
-        roleChooserReturn("return", true, true);
-        System.out.println("M128 failed M124 roster: seven native profile/return owner paths");
+        System.out.println("M128 failed M124 roster: six native profile/return owner paths");
+        System.out.println("Home failed M124 roster: six native profile/return owner paths");
         System.out.println("Assistant M128 voice return: 10 native route controls passed");
         for (String mode : new String[] {"return", "back-before-layout", "unrequested", "detached",
                 "disposed", "covered", "manual", "ordinary"}) {
@@ -2522,6 +2540,7 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 failed voice return: 24 native route controls passed");
         for (String mode : new String[] {"valid", "detached", "covered", "newer", "provider-retired"}) {
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.COLOR, R.id.my_assistant_color);
+            homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.COLOR, R.id.my_assistant_color, true);
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.OUTFIT, R.id.my_assistant_outfit);
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.OUTFIT, R.id.my_assistant_outfit, true);
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.LANGUAGE, R.id.my_assistant_language);
@@ -2532,6 +2551,7 @@ public final class MyAssistantRouteProbe {
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.SALUTATION, R.id.my_assistant_salutation, true);
         }
         System.out.println("Assistant Home committed color return: 5 native route controls passed");
+        System.out.println("Assistant Home failed color return: 5 native route controls passed");
         System.out.println("Assistant Home quiet outfit return: 5 native route controls passed");
         System.out.println("Assistant Home failed outfit return: 5 native route controls passed");
         System.out.println("Assistant Home committed voice return: 15 native route controls passed");

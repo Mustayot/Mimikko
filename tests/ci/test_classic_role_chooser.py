@@ -94,6 +94,25 @@ class ClassicRoleChooserTest(unittest.TestCase):
         self.assertIn("beo.cMY", save)
         self.assertTrue(save.rstrip().endswith("((a.b) this.cWJ).onFinish();\n    }"))
 
+    def test_original_color_and_role_failure_keep_their_parent_surfaces(self):
+        donor = ROOT / "reference/source/com/mimikko/servant/function"
+        activity = (donor / "myservant/MyServantActivity.java").read_text(encoding="utf-8")
+        color_choice = method(activity, "void b(List list, DialogInterface dialogInterface, int i)")
+        self.assertLess(color_choice.index(".a((ServantColor) list.get(i));"),
+                        color_choice.index("dialogInterface.dismiss();"))
+        self.assertNotIn("finish(", color_choice)
+        presenter = (donor / "myservant/b.java").read_text(encoding="utf-8")
+        color = method(presenter, "public void a(ServantColor servantColor)")
+        self.assertLess(color.index("if (g.a("), color.index(".m(servantColor.getDisplayName()"))
+        self.assertNotIn("finish(", color)
+        chooser = (donor / "choose/b.java").read_text(encoding="utf-8")
+        role = method(chooser, "public void f(ServantItemModel servantItemModel)")
+        failure = method(role, "if (!g.a(")
+        self.assertLess(failure.index("setStatus(3)"), failure.index("akl();"))
+        self.assertIn("return;", failure)
+        self.assertNotIn("finish(", failure)
+        self.assertGreater(role.index("g(servantItemModel);"), role.index(failure) + len(failure))
+
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_installed_owner_and_private_selection(self):
         probe = (ROOT / "tests/analysis/ClassicRoleChooserProbe.java.in").read_text(encoding="utf-8")

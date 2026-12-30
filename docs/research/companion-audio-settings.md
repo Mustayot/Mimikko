@@ -212,10 +212,11 @@ focus. The chooser reads the committed binding rather than reusing its
 previous controls. Its former active row becomes selectable, the new
 one says In use, and both reading positions are preserved and clamped
 at layout. Back from the roster stays in the refreshed profile.
-Canceled, refused or stale results neither reopen nor confer authority
-on another visit. M128 and the palette, voice and outfit continuations
-keep their existing paths. The Home continuation passes no dedicated
-reset capability and writes no second selection.
+Canceled or stale results neither reopen nor confer authority
+on another visit. A genuine failed handed-off installed choice instead
+returns only through the old committed role's fresh frame, as described
+below. The Home continuation passes no dedicated reset capability and
+writes no second selection.
 
 Before this change, the
 [Home picker host](../../tests/ci/test_classic_role_chooser.py) observes
@@ -288,6 +289,44 @@ also run. The
 [native profile host](../../tests/ci/test_my_assistant_entry.py) exercises the
 new label, viewport and preserved ordinary Settings reset. Installed focus,
 pixels, and paired official 2.7.6 are **NOT_RUN**.
+
+### Recover the ordinary profile and roster after a failed Color or assistant selection
+
+**PROVISIONAL #11/#33, P9 → M122/M124.** In the L3
+[Color callback](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java)
+the indexed choice dismisses only the prompt, and the
+[profile presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java)
+changes the color label only on a successful apply. The
+[installed assistant presenter](../../reference/source/com/mimikko/servant/function/choose/b.java)
+reports failure, updates the failed status and refreshes the existing roster
+rather than finishing it. The maintained local installed-only roster cannot
+infer server status, download or retry behavior from these methods.
+
+A genuine native failure, deadline, deadline-on-frame or refused durable
+write after the ordinary Home handoff waits for a fresh unmasked frame of
+the previous committed role, the same selection epoch and the same live
+Services profile owner. Color reopens the old profile label and reading
+position without reopening the palette. The assistant choice also reopens
+the passive roster after its profile gains focus, retaining the previous
+committed In use/Select identities and clamped roster reading position.
+Back cancels only any newer explicit request. No successful-selection cue,
+second write, automatic retry, foreground reset capability or simulated
+failed-server status is introduced. False or retired leases, covered
+surfaces, changed owners/bindings, and competing selections cannot return.
+Dedicated M128 handling is unchanged. This held-frame recovery is a local
+adaptation, not a claim of the original navigation timing.
+
+The [Home core host](../../tests/ci/test_classic_role_chooser.py) reproduced
+zero writes and zero returns for all eight genuine failed handoffs on the
+prior source (four modes for each route). The maintained selection host
+passes 41 cases: eight genuine returns and 33 non-return controls,
+including exact replacement-frame and stale-callback/feedback ownership.
+Existing voice, outfit and roster controls remain covered.
+The [native profile host](../../tests/ci/test_my_assistant_entry.py)
+passes five failed Color controls and six ordinary failed-roster controls,
+including late focus, stale callbacks, old label, owned profile/roster
+offsets and dedicated-route rejection. Native Android, installed role
+rendering, and paired official 2.7.6 are **NOT_RUN**.
 
 ### Return to My Assistant after changing an installed Home voice
 

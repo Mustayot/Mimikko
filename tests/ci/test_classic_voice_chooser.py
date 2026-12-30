@@ -277,12 +277,17 @@ public class ClassicVoiceChooserProbe {
         original.dismiss();
         check(draft.bookmark(original)==null,"retired chooser minted a bookmark");
         binding.reversed=true; // Identical labels and changed visual order.
+        check(ClassicVoiceChooser.acceptsBookmark(binding,bookmark)
+                && ClassicVoiceChooser.acceptsBookmark(binding,bookmark) && requests[0]==0,
+                "passive revalidation consumed the exact package or acted");
         ClassicVoiceChooser.Draft reopened=new ClassicVoiceChooser.Draft();
         check(ClassicVoiceChooser.openPreparing(new Context(),binding,row,d->{shown[0]=d;d.show();},
                 d->d==shown[0],(p,v)->{check(v==binding.next,"wrong duplicate-label identity");requests[0]++;return false;},
                 bookmark,reopened),"covered voice did not reopen");
         AlertDialog same=shown[0];
         check(same.list.checked==1 && requests[0]==0,"reopened picker lost passive identity or applied it");
+        check(!ClassicVoiceChooser.acceptsBookmark(binding,bookmark),
+                "accepted an already consumed private package identity");
         original.positive.performClick();
         check(requests[0]==0 && same.isShowing(),"retired OK changed the new chooser");
         same.positive.performClick();
@@ -302,6 +307,7 @@ public class ClassicVoiceChooserProbe {
         shown[0].positive.performClick();
         check(requests[0]==1 && !shown[0].isShowing(),"unchanged OK wrote a voice");
         ClassicWardrobe.Binding different=new ClassicWardrobe.Binding(row);
+        check(!ClassicVoiceChooser.acceptsBookmark(different,foreignBinding),"foreign binding validated old check");
         check(ClassicVoiceChooser.openPreparing(new Context(),different,row,d->{shown[0]=d;d.show();},
                 d->d==shown[0],(p,v)->{requests[0]++;return false;},foreignBinding,new ClassicVoiceChooser.Draft())
                 && shown[0].list.checked==1,"foreign binding reused a check");
@@ -313,11 +319,13 @@ public class ClassicVoiceChooserProbe {
                 && shown[0].list.checked==1,"different voice axis reused a check");
         shown[0].negative.performClick();
         binding.replacement=new ClassicWardrobe.Voice(row);
+        check(!ClassicVoiceChooser.acceptsBookmark(binding,replacement),"replacement package validated old check");
         check(ClassicVoiceChooser.openPreparing(new Context(),binding,row,d->{shown[0]=d;d.show();},
                 d->d==shown[0],(p,v)->{requests[0]++;return false;},replacement,new ClassicVoiceChooser.Draft())
                 && shown[0].list.checked==0,"replacement package inherited old checked identity");
         shown[0].negative.performClick();
         binding.alternatives=false;
+        check(!ClassicVoiceChooser.acceptsBookmark(binding,removed),"removed package validated old check");
         check(!ClassicVoiceChooser.openPreparing(new Context(),binding,row,d->{shown[0]=d;d.show();},
                 d->d==shown[0],(p,v)->{requests[0]++;return false;},removed,new ClassicVoiceChooser.Draft())
                 && requests[0]==1,"removed package created or applied a chooser");

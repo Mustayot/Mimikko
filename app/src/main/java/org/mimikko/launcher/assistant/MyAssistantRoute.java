@@ -215,13 +215,14 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     }
 
     ClassicWardrobeEntry.VoiceBookmark voiceBookmarkForReturn() {
-        if (foregroundReset == null || menu == null || !interactiveParent(menu)
-                || wardrobe == null || appearance == null) return null;
-        return wardrobe.voiceBookmarkForReturn(appearance);
+        if (foregroundReset == null || menu == null || !interactiveParent(menu) || wardrobe == null) return null;
+        if (appearance != null) return wardrobe.voiceBookmarkForReturn(appearance);
+        return wardrobe.acceptsVoiceBookmark(coveredVoice) ? coveredVoice : null;
     }
 
     void restoreVoiceBookmark(ClassicWardrobeEntry.VoiceBookmark bookmark) {
-        if (foregroundReset != null && menu == null && !disposed) coveredVoice = bookmark;
+        if (foregroundReset != null && menu == null && !disposed && wardrobe != null
+                && wardrobe.acceptsVoiceBookmark(bookmark)) coveredVoice = bookmark;
     }
 
     ClassicWardrobeEntry.OutfitBookmark outfitBookmarkForReturn() {

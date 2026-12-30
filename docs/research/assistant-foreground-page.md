@@ -900,25 +900,50 @@ not the identity. Fresh OK remains required to begin the existing selection
 transaction. Choosing the committed row then OK or Cancel makes no write.
 A pending or already attempted apply (including a refusal), removed/replaced
 package, foreign axis/role/visit, stale dialog, another tab, manual profile
-visit, repeated cover without reopening, or task recreation never replays
-the bookmark. The in-memory token is consumed once; configuration/task state
-contains no checked package. M122's temporary dialog handoff is a local
+visit, or task recreation never replays the bookmark. The repeated
+cover refinement retains the still-unopened temporary check only across
+successive ordinary covers of that same attached committed Activity and
+independently proved role. The L3 [single-choice dialog](../../reference/source/def/PromptDialog.java)
+and [controller](../../reference/source/def/PromptDialogController.java)
+retain the row callback's local selection without dismissal; the
+[base Activity lifecycle](../../reference/source/com/mimikko/mimikkoui/ui_toolkit_library/view/base/activities/BaseActivity.java)
+does not dismiss it on pause/resume. The maintained route revalidates its
+exact installed package at every restore and forward. An observed foreign
+snapshot, recreated/rebound visit, actual detach, failed source or new
+selection irreversibly invalidates the temporary identity, even if the old
+source is later restored. Nothing opens or applies until the user's fresh
+explicit choice. The in-memory token is consumed once; configuration/task
+state contains no checked package. M122's temporary dialog handoff is a local
 adaptation: unlike the donor's existing modal, the candidate does not
 automatically reopen the voice picker.
 
 The [actual native chooser host](../../tests/ci/test_classic_voice_chooser.py)
 reproduced the committed check replacing the pending check on all three
-axes at exact parent `8bfa8d55` with no selection requests. The repaired
-native-signature chooser passes 124 controls, including duplicate-label
-reordering, old OK, explicit OK, Cancel, unchanged selection and package or
-binding replacement. The [foreground transaction host](../../tests/ci/test_classic_foreground_page.py)
-passes 18 passive capture/owner cases in addition to the existing scoped
-foreground suite; the [native profile](../../tests/ci/test_my_assistant_entry.py)
-passes 27 same-surface/foreign-owner continuation paths. The
-[Activity host](../../tests/ci/test_floating_assistant_entry.py) checks
-deferred fresh-frame routing, unavailable frame, another explicit tab and
-task recreation using the actual Activity source. Installed focus, audio,
-native role rendering and paired official 2.7.6 are **NOT_RUN**.
+axes at exact parent `8bfa8d55` with no selection requests. The historical
+single-cover tranche passed 124 chooser, 18 foreground and 27 profile
+controls. The [Activity host](../../tests/ci/test_floating_assistant_entry.py)
+checks deferred fresh-frame routing, unavailable frame, another explicit
+tab and task recreation using the actual Activity source.
+
+The [repeat-cover test-first run](https://github.com/Mustayot/Mimikko/actions/runs/52780431296/job/163367642943)
+against the unchanged implementation at `76f1814` produced
+`M122_VOICE_REPEAT LANGUAGE cover=0 destination=PROFILE` and failed the
+expected same-owner repeat-cover assertion. The [exact corrected candidate
+`cbf64e3` host run](https://github.com/Mustayot/Mimikko/actions/runs/52782102907/job/163373355593)
+passed Repository integrity (629 tests, one skip): 139 native chooser
+controls, 45 actual [foreground provider](../../tests/ci/test_classic_foreground_page.py)
+passive cases and all 39 [native profile](../../tests/ci/test_my_assistant_entry.py)
+owner paths, including two successive covers per axis and the corresponding
+retired-scope controls. The foreground log records retained exact identity
+only for the same admitted visit and valid repeat covers, with zero writes.
+The native profile checks the expected repeat-cover and retired-scope
+destinations for all three axes without automatically opening the picker.
+The provider and chooser controls reject observed source/detach cycles,
+removal/replacement, attempted preparation and stale callbacks, and require
+a fresh explicit OK before the existing trial may begin. These are synthetic platform-signature and source-path host
+tests, not Android lifecycle observations. Actual original role media,
+installed focus, audio, native role rendering and paired official 2.7.6
+remain **NOT_RUN**.
 
 ### Recover the same profile if an installed voice cannot apply
 

@@ -173,6 +173,22 @@ class ClassicForegroundPageTest(unittest.TestCase):
         confirm = method(original, "void c(bgh bghVar, List list, DialogInterface dialogInterface, int i)")
         self.assertIn("list.get(bghVar.value)", confirm)
         self.assertNotIn("dismissDialog", method(original, "protected void onResume()"))
+        presenter = donor.with_name("b.java").read_text(encoding="utf-8")
+        self.assertNotIn("dismissDialog", method(presenter, "void onResume()"))
+        # The actual source uses single choice (not the item-click dismiss path).
+        dialog = ROOT / "reference/source/def/PromptDialog.java"
+        prompt = dialog.read_text(encoding="utf-8")
+        self.assertIn("extends Dialog", prompt)
+        single = method(prompt, "public a a(List<String> list, int i, DialogInterface.OnClickListener")
+        self.assertIn("mIsSingleChoice = true", single)
+        controller = dialog.with_name("PromptDialogController.java").read_text(encoding="utf-8")
+        listener = method(controller, "public /* synthetic */ void a(DialogInterface.OnClickListener onClickListener,")
+        self.assertIn("onClickListener.onClick(this.cSi, i)", listener)
+        self.assertNotIn(".dismiss()", listener)
+        base_activity = ROOT / "reference/source/com/mimikko/mimikkoui/ui_toolkit_library/view/base/activities/BaseActivity.java"
+        lifecycle = base_activity.read_text(encoding="utf-8")
+        for callback in ("protected void onPause()", "protected void onResume()"):
+            self.assertNotIn("dismiss", method(lifecycle, callback))
         smali = ROOT / "archived/decoded/smali_classes2/com/mimikko/servant/function/myservant/MyServantActivity.smali"
         resume = smali.read_text(encoding="utf-8").split(".method protected onResume()V")[1].split(".end method")[0]
         self.assertIn("->onResume()V", resume)
@@ -266,14 +282,16 @@ class ClassicForegroundPageTest(unittest.TestCase):
             passive_voices = subprocess.run(["java", str(fixture), "passive-voice"],
                                            capture_output=True, text=True, timeout=30)
             self.assertEqual(passive_voices.returncode, 0, passive_voices.stdout + passive_voices.stderr)
-            self.assertEqual(passive_voices.stdout.count("M128_VOICE_PASSIVE "), 18)
+            self.assertEqual(passive_voices.stdout.count("M128_VOICE_PASSIVE "), 45)
             for axis in ("LANGUAGE", "LEVEL", "SALUTATION"):
-                self.assertIn(f"M128_VOICE_PASSIVE {axis} same captured=true retained=true writes=0",
-                              passive_voices.stdout)
-                for mode in ("pending", "cancel", "unchanged"):
+                for mode in ("same", "repeat-cover"):
+                    self.assertIn(f"M128_VOICE_PASSIVE {axis} {mode} captured=true retained=true writes=0",
+                                  passive_voices.stdout)
+                for mode in ("pending", "attempt", "cancel", "unchanged"):
                     self.assertIn(f"M128_VOICE_PASSIVE {axis} {mode} captured=false retained=false writes=0",
                                   passive_voices.stdout)
-                for mode in ("new-visit", "changed-role"):
+                for mode in ("new-visit", "changed-role", "source-cycle", "validate-source-cycle", "detach-cycle",
+                             "hidden-cycle", "removed", "replaced", "other-axis"):
                     self.assertIn(f"M128_VOICE_PASSIVE {axis} {mode} captured=true retained=false writes=0",
                                   passive_voices.stdout)
             print(passive_voices.stdout.strip())

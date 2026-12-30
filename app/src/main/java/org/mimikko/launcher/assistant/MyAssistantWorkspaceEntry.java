@@ -61,7 +61,8 @@ public final class MyAssistantWorkspaceEntry {
         if (destination == ReturnPage.ROSTER && (page != coveredSurface || coveredRosterScroll < 0)) {
             destination = ReturnPage.PROFILE;
         }
-        if (destination == ReturnPage.VOICE_DRAFT && (page != coveredSurface || coveredVoice == null)) {
+        if (destination == ReturnPage.VOICE_DRAFT && (page != coveredSurface || coveredVoice == null
+                || profile == null || !profile.acceptsVoiceBookmark(coveredVoice))) {
             destination = ReturnPage.PROFILE;
         }
         if (destination == ReturnPage.OUTFIT_DRAFT && (page != coveredSurface || coveredOutfit == null

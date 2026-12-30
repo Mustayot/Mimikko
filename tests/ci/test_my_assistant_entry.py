@@ -934,11 +934,15 @@ class MyAssistantEntryTest(unittest.TestCase):
                 self.assertIn(f"M122_OUTFIT_WORKSPACE {mode} retained=true writes=0", result.stdout)
             for mode in ("cancel", "pending", "other-row", "other-surface", "manual", "recreation", "lost-frame", "changed-binding", "settings", "detach"):
                 self.assertIn(f"M122_OUTFIT_WORKSPACE {mode} retained=false writes=0", result.stdout)
-            self.assertEqual(result.stdout.count("M122_VOICE_WORKSPACE "), 27)
+            self.assertEqual(result.stdout.count("M122_VOICE_WORKSPACE "), 39)
             for axis in ("LANGUAGE", "LEVEL", "SALUTATION"):
-                self.assertIn(f"M122_VOICE_WORKSPACE {axis} same retained=true writes=0", result.stdout)
+                for mode in ("same", "repeat-cover"):
+                    self.assertIn(f"M122_VOICE_WORKSPACE {axis} {mode} retained=true writes=0", result.stdout)
+                for cover in range(2):
+                    self.assertIn(f"M122_VOICE_REPEAT {axis} cover={cover} destination=VOICE_DRAFT", result.stdout)
+                    self.assertIn(f"M122_VOICE_REPEAT {axis} cover={cover} destination=PROFILE", result.stdout)
                 for mode in ("cancel", "pending", "other-axis", "other-surface", "manual",
-                             "recreation", "settings", "repeat-cover"):
+                             "recreation", "settings", "repeat-scope-lost", "lost-frame", "changed-binding", "detach"):
                     self.assertIn(f"M122_VOICE_WORKSPACE {axis} {mode} retained=false writes=0",
                                   result.stdout)
             self.assertIn("Home M124 role picker: five native profile/return owner paths", result.stdout)

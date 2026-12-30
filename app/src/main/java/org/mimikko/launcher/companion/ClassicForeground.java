@@ -170,7 +170,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private long admissionEpoch;
     private AlertDialog choiceDialog;
     private ClassicVoiceChooser.Draft voiceDraft;
-    private final Object voiceBookmarkVisit = new Object();
+    private Object voiceBookmarkVisit; // Rotated only by an invalid original scope, never an ordinary cover.
 
     private final Object outfitBookmarkVisit = new Object();
 
@@ -191,6 +191,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         final Object visit;
         final ClassicReadiness.Snapshot snapshot;
         final ClassicWardrobeEntry.VoiceBookmark checked;
+        boolean consumed;
 
         VoiceReturn(Object visit, ClassicReadiness.Snapshot snapshot, ClassicWardrobeEntry.VoiceBookmark checked) {
             this.visit = visit;
@@ -282,7 +283,14 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                 if (chooserOwner != owner || selection != null || admittedBinding() == null
                         || voiceDraft == null) return null;
                 VoiceBookmark checked = voiceDraft.bookmark(choiceDialog);
-                return checked == null ? null : new VoiceReturn(voiceBookmarkVisit, source.snapshot, checked);
+                if (checked == null || !ownsVoiceBookmarkScope()
+                        || !ClassicVoiceChooser.acceptsBookmark(admittedBinding(), checked)) return null;
+                if (voiceBookmarkVisit == null) voiceBookmarkVisit = new Object();
+                return new VoiceReturn(voiceBookmarkVisit, source.snapshot, checked);
+            }
+
+            @Override public boolean acceptsVoiceBookmark(VoiceBookmark bookmark) {
+                return acceptedVoiceBookmark(bookmark) != null;
             }
 
             @Override public OutfitBookmark outfitBookmarkForReturn(Owner owner) {
@@ -353,14 +361,31 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         return dialog.isShowing();
     }
 
+    private VoiceReturn acceptedVoiceBookmark(ClassicWardrobeEntry.VoiceBookmark bookmark) {
+        if (!(bookmark instanceof VoiceReturn)) return null;
+        VoiceReturn exact = (VoiceReturn) bookmark;
+        if (exact.consumed || exact.visit != voiceBookmarkVisit) return null;
+        if (!ownsVoiceBookmarkScope() || exact.snapshot != source.snapshot) {
+            voiceBookmarkVisit = null; // Even an observed mismatch during validation is permanent.
+            return null;
+        }
+        ClassicWardrobe.Binding binding = admittedBinding();
+        if (binding == null) return null; // A fresh current frame must still prove the visit.
+        if (!ClassicVoiceChooser.acceptsBookmark(binding, exact.checked)) {
+            exact.consumed = true; // An observed removal or replacement cannot revive this check.
+            return null;
+        }
+        return exact;
+    }
+
     private boolean openVoices(ClassicWardrobeEntry.Row row, ClassicWardrobeEntry.Owner origin) {
         ClassicReadiness.Snapshot base = source.snapshot;
         ClassicWardrobe.Binding binding = base.wardrobe();
-        ClassicWardrobeEntry.VoiceBookmark prior = origin.voiceBookmark();
+        VoiceReturn prior = acceptedVoiceBookmark(origin.voiceBookmark());
         ClassicWardrobeEntry.VoiceBookmark restored = null;
-        if (prior instanceof VoiceReturn) {
-            VoiceReturn exact = (VoiceReturn) prior;
-            if (exact.visit == voiceBookmarkVisit && exact.snapshot == base) restored = exact.checked;
+        if (prior != null) {
+            prior.consumed = true;
+            if (prior.row() == row) restored = prior.checked;
         }
         ClassicVoiceChooser.Draft draft = new ClassicVoiceChooser.Draft();
         voiceDraft = draft;
@@ -434,6 +459,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             BiFunction<Consumer<ClassicReadiness.Trial>, Runnable, ClassicReadiness.Request> stage) {
         profileRecovery = null;
         clearCoverBasis();
+        voiceBookmarkVisit = null; // Explicit preparation invalidates any prior passive check.
         Selection requested = new Selection(base, origin, announcement, waiting, appliedRow);
         selection = requested;
         ClassicReadiness.Request began = stage.apply(trial -> stageSelection(requested, trial),
@@ -759,7 +785,19 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                 && selection == null && profileRecovery == null;
     }
 
+    private boolean ownsVoiceBookmarkScope() {
+        // A CPU-only installed-package identity can wait through a normal Activity cover.
+        // Actual detachment/recreation, changed binding, or a new selection is not that visit.
+        return !closed && !failed && source != null && source == last && source.visit == this
+                && !source.independent && source.snapshot != null && source.snapshot == ClassicReadiness.current()
+                && observer != null && mount.isAttachedToWindow()
+                && !activity.isFinishing() && !activity.isDestroyed() && !activity.isChangingConfigurations()
+                && selection == null && profileRecovery == null
+                && (!(started && resumed && focused && activity.hasWindowFocus()) || mount.isShown());
+    }
+
     private void update() {
+        if (!ownsVoiceBookmarkScope()) voiceBookmarkVisit = null;
         boolean coverScope = ownsCoverScope();
         if (!coverScope || (coverBasisSnapshot != null && coverBasisSnapshot != source.snapshot)) {
             clearCoverBasis();

@@ -265,7 +265,8 @@ class CandidateFixtureCasesTest(unittest.TestCase):
         with patch.object(sys, "argv", args), patch.object(companion, "verified_device") as lease, \
                 patch.object(missing, "run") as scene:
             self.assertEqual(companion.main(), 0)
-            scene.assert_called_once_with(lease.return_value)
+            scene.assert_called_once_with(lease.return_value,
+                                          caller_evidence=companion.missing_failure_evidence)
         with patch.object(sys, "argv", args), patch.object(companion, "verified_device",
                 side_effect=ValueError("wrong APK")), patch.object(missing, "run") as scene, \
                 redirect_stderr(StringIO()):

@@ -6,8 +6,18 @@ from xml.etree import ElementTree as ET
 
 from PIL import Image
 
-from companion_fixture import Journey, MIN_SOLID_PIXELS, PLUM, SIZE, TEAL, bounds, clickable, resource
+from companion_fixture import (Journey, MIN_SOLID_PIXELS, PLUM, SIZE, TEAL, bounds, clickable,
+                               missing_failure_evidence, require_state, resource)
 from classic_parity import require
+
+
+class MissingRendererFailure(ValueError):
+    """Preserve only the fixed stage and evidence class, never a device exception message."""
+
+    def __init__(self, stage, evidence):
+        super().__init__(f"Missing-renderer fixture blocked at {stage}")
+        self.stage = stage
+        self.evidence = evidence
 
 
 class MissingRendererJourney(Journey):
@@ -18,11 +28,15 @@ class MissingRendererJourney(Journey):
 
     def find_omission_control(self, checked):
         control = self.scroll_to("bird_omit")
-        require(self.omission_control(control, checked), "Unexpected omission control")
+        require_state(self.omission_control(control, checked), "Unexpected omission control")
         return control
 
-    def change_omission(self, control, checked_after):
+    def change_omission(self, control, checked_after, *, trace_omit=False):
+        if trace_omit:
+            self.stage = "missing-renderer-omit-tap"
         self.tap(control)
+        if trace_omit:
+            self.stage = "missing-renderer-omit-confirm"
 
         def settled(root):
             return True if self.omission_control(resource(root, "bird_omit"), checked_after) else None
@@ -67,9 +81,13 @@ class MissingRendererJourney(Journey):
         self.open_services()
         self.tap(self.wait_for(lambda root: resource(root, "service_fixture_toggle")))
 
-        self.stage = "missing-renderer-omit"
-        self.change_omission(self.find_omission_control("false"), "true")
-        self.tap(self.scroll_to("bird_return"))
+        self.stage = "missing-renderer-omit-locate"
+        control = self.find_omission_control("false")
+        self.change_omission(control, "true", trace_omit=True)
+        self.stage = "missing-renderer-omit-return-locate"
+        return_control = self.scroll_to("bird_return")
+        self.stage = "missing-renderer-omit-return-tap"
+        self.tap(return_control)
 
         self.stage = "missing-renderer-workspace"
         self.verify_missing_workspace(previous_figure)
@@ -88,10 +106,15 @@ class MissingRendererJourney(Journey):
         print("Fixture checkpoint: saved teal rendered after renderer restoration", flush=True)
 
 
-def run(device):
+def run(device, *, caller_evidence=None):
     """Run using the caller's verified disposable, freshly installed candidate device."""
     journey = MissingRendererJourney(device)
     try:
         journey.replay()
-    except (OSError, subprocess.SubprocessError, ET.ParseError, ValueError):
-        raise ValueError(f"Missing-renderer fixture blocked at {journey.stage}") from None
+    except (OSError, subprocess.SubprocessError, ET.ParseError, ValueError) as error:
+        evidence = missing_failure_evidence(error)
+        # The CLI runner is __main__ and owns the AVD exceptions; the
+        # adapter's imported Journey owns its own assertions.
+        if evidence == "unclassified" and caller_evidence is not None:
+            evidence = caller_evidence(error)
+        raise MissingRendererFailure(journey.stage, evidence) from None

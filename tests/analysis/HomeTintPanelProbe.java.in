@@ -37,7 +37,16 @@ final class HomeTintPanelProbe {
         View findViewById(int id) { check(id == R.id.launcher_tint_help); return info; }
         boolean isFinishing() { return finishing; }
         boolean isDestroyed() { return false; }
-        String getString(int key, Object... args) { return Integer.toString(key); }
+        String getString(int key, Object... args) {
+            if (key == R.string.desktop_sizing_percent) return args[0] + "%";
+            if (key == R.string.tint_percent) return args[0] + " · " + args[1] + "%";
+            return Integer.toString(key);
+        }
+        Activity getLayoutInflater() { return this; }
+        View inflate(int layout, LinearLayout body, boolean attach) {
+            check(layout == R.layout.desktop_sizing_slider && !attach);
+            return new SliderRow(this);
+        }
     }
     static class Window {
         final View decor;
@@ -113,6 +122,7 @@ final class HomeTintPanelProbe {
         final Drawable background = new Drawable();
         Drawable foreground;
         int resource, height;
+        String description;
         boolean checked;
         Consumer<View> action;
         OnLayoutChangeListener layout;
@@ -153,16 +163,18 @@ final class HomeTintPanelProbe {
         void setPadding(int... insets) {}
         void setPaddingRelative(int... insets) {}
         void setForeground(Drawable layer) { foreground = layer; }
-        void setContentDescription(String description) {}
+        void setContentDescription(String description) { this.description = description; }
         void setSelected(boolean value) {}
         Drawable getBackground() { return background; }
         void addOnLayoutChangeListener(OnLayoutChangeListener listener) { layout = listener; }
         void removeOnLayoutChangeListener(OnLayoutChangeListener listener) { if (layout == listener) layout = null; }
         void tap() { action.accept(this); }
+        <T extends View> T findViewById(int id) { throw new AssertionError("unexpected child " + id); }
     }
     static class TextView extends View {
         TextView(Activity owner) { super(owner); }
-        void setText(Object label) {}
+        Object text;
+        void setText(Object label) { text = label; }
         void setTextColor(int color) {}
         void setTextSize(float size) {}
     }
@@ -179,7 +191,8 @@ final class HomeTintPanelProbe {
     }
     static class LinearLayout extends View {
         LinearLayout(Activity owner) { super(owner); }
-        void addView(View child, LayoutParams... params) {}
+        final List<View> children = new ArrayList<>();
+        void addView(View child, LayoutParams... params) { children.add(child); }
         static class LayoutParams {
             LayoutParams(float... params) {}
             void setMarginStart(int size) {}
@@ -188,6 +201,7 @@ final class HomeTintPanelProbe {
     static class FrameLayout extends LinearLayout { FrameLayout(Activity owner) { super(owner); } }
     static class SeekBar extends View {
         int progress;
+        boolean saveEnabled = true;
         OnSeekBarChangeListener listener;
         SeekBar(Activity owner) { super(owner); }
         interface OnSeekBarChangeListener {
@@ -196,9 +210,28 @@ final class HomeTintPanelProbe {
             void onStopTrackingTouch(SeekBar view);
         }
         void setMax(int max) { check(max == 100); }
+        void setSaveEnabled(boolean save) { saveEnabled = save; }
         void setProgress(int p) { progress = p; listener.onProgressChanged(this, p, false); }
         void drag(int p) { progress = p; listener.onProgressChanged(this, p, true); }
         void setOnSeekBarChangeListener(OnSeekBarChangeListener l) { listener = l; }
+    }
+
+    static class SliderRow extends View {
+        final TextView caption, summary;
+        final SeekBar bar;
+        SliderRow(Activity owner) {
+            super(owner);
+            caption = new TextView(owner);
+            summary = new TextView(owner);
+            bar = new SeekBar(owner);
+        }
+        @SuppressWarnings("unchecked")
+        @Override <T extends View> T findViewById(int id) {
+            if (id == R.id.desktop_sizing_label) return (T) caption;
+            if (id == R.id.desktop_sizing_value) return (T) summary;
+            if (id == R.id.desktop_sizing_seekbar) return (T) bar;
+            throw new AssertionError("unexpected slider child " + id);
+        }
     }
 
     static $TINT
@@ -283,7 +316,58 @@ final class HomeTintPanelProbe {
                 && body.attachListeners.isEmpty(), "close retained the paint owner or retired unrelated paint");
     }
 
+    private static void sliderRows(boolean original) {
+        Activity owner = new Activity();
+        owner.art = original;
+        LinearLayout body = new LinearLayout(owner);
+        DesktopStore.flags = 0;
+        HomeTintSettings panel = new HomeTintSettings(owner, body);
+        panel.resume();
+        List<SliderRow> sliders = new ArrayList<>();
+        for (View child : body.children) {
+            if (child instanceof SliderRow) sliders.add((SliderRow) child);
+        }
+        check(sliders.size() == 2 && body.children.indexOf(sliders.get(0)) + 1
+                == body.children.indexOf(sliders.get(1)),
+                "M268 presents full-width standalone sliders instead of two native caption/value rows");
+        SliderRow strength = sliders.get(0), dim = sliders.get(1);
+        check(strength.caption.text.equals(R.string.tint_strength)
+                && dim.caption.text.equals(R.string.tint_dim)
+                && strength.bar == panel.strength.bar && dim.bar == panel.dim.bar,
+                "original strength/dimming captions or row order changed");
+        check(strength.summary.text.equals("50%") && dim.summary.text.equals("0%")
+                && !strength.bar.saveEnabled && !dim.bar.saveEnabled
+                && strength.bar.height >= 96 && dim.bar.height >= 96,
+                "native rows lost percentages, touch targets, or private value ownership");
+        strength.bar.drag(53);
+        dim.bar.drag(100);
+        check(strength.caption.text.equals(R.string.tint_strength)
+                && dim.caption.text.equals(R.string.tint_dim)
+                && strength.summary.text.equals("53%") && dim.summary.text.equals("100%")
+                && strength.bar.description.equals(R.string.tint_strength + " · 53%")
+                && dim.bar.description.equals(R.string.tint_dim + " · 100%")
+                && owner.file.writes == 2,
+                "live progress moved the protected caption, merged values or changed write cadence");
+        owner.focused = false;
+        int writes = owner.file.writes;
+        dim.bar.drag(10);
+        check(dim.summary.text.equals("100%") && dim.bar.progress == 100
+                && strength.summary.text.equals("53%") && owner.file.writes == writes,
+                "a covered slider changed another row or persisted an edit");
+        panel.close();
+        owner.focused = true;
+        LinearLayout next = new LinearLayout(owner);
+        HomeTintSettings reopened = new HomeTintSettings(owner, next);
+        reopened.resume();
+        check(((SliderRow) next.children.get(body.children.indexOf(strength))).summary.text.equals("52%")
+                && ((SliderRow) next.children.get(body.children.indexOf(dim))).summary.text.equals("100%")
+                && owner.file.writes == writes && owner.file.values.get("strength").equals(.53f),
+                "reopening a displayed number re-saved its rounded value");
+    }
+
     public static void main(String[] args) {
+        sliderRows(false);
+        sliderRows(true);
         windowLifetime();
         for (boolean original : new boolean[]{false, true}) {
             Activity owner = new Activity();

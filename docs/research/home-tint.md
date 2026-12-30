@@ -83,6 +83,29 @@ with a compile-only settings store; ordinary default and zh-CN resources
 link with AAPT2. Installed Android drawing, window transitions and paired
 2.7.6 are **NOT_RUN**.
 
+## Separate live percentage rows for strength and dimming
+
+**PROVISIONAL #14.** The
+[original M268 panel](../../reference/source/com/mimikko/mimikkoui/eyeshield/setting/EyeShieldSettingActivity.java#L143-L157)
+creates two independent 0–100 SeekBarPreferenceItem rows. The
+[preference binder](../../reference/source/def/SeekBarPreferenceItem.java#L42-L78)
+updates the summary after progress, and [kf](../../archived/decoded/res/layout/kf.xml)
+puts that percentage under its fixed caption with the slider at its end.
+
+Eye comfort now uses the same maintained native kf layout as M163, with
+Strength first and Dimming second. Each caption remains fixed as its own
+percentage and accessible slider value update. The Home tint scope, overlay
+ownership, real input writes and truncation on display are unchanged. Opening a
+panel or returning to a stored 0.53 must not write its displayed 52 percent back.
+Both layout variants keep the panel's existing inset and an accessible slider
+target; proportions and touch are not established on Android.
+
+The [host probe](../../tests/ci/test_settings_eye_comfort.py) failed on exact
+main 972deb51 because the sliders were independent full-width siblings. The
+candidate passes the source/layout and real callback checks, including the
+separate values, live preview, covered input and stored precision on reopen.
+No art input changed. Android UI, TalkBack and paired 2.7.6 are **NOT_RUN**.
+
 ## Verification
 
 [Four JVM tests](../../app/src/test/java/com/android/launcher3/HomeTintTest.java) cover palettes, malformed settings, two independently truncated alphas and slider reopening. A temporary host test compared the actual candidate controls and foreground layers to the four first-party L3 progress and alpha methods (invalidation stubbed) over 4 × 101 × 101 combinations. It also exercised the candidate tools and store against synthetic SQLite and the Home style method with recording UI doubles: all 256 masks in both directions, stale flags, failed read and failed write, disable, reopen and the same child callback. Reversing layers, ignoring the switch, replacing the transaction read with cached fallback, or publishing before a write failed those checks.

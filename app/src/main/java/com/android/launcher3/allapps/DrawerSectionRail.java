@@ -172,6 +172,10 @@ public final class DrawerSectionRail extends LinearLayout {
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
+        if (!isShown() || getWindowVisibility() != VISIBLE || !hasWindowFocus()) {
+            endScrub();
+            return false;
+        }
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 endScrub();
@@ -216,6 +220,21 @@ public final class DrawerSectionRail extends LinearLayout {
     private void endScrub() {
         if (pointer != -1) setScrubbing(false);
         pointer = band = -1;
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
+        super.onWindowFocusChanged(hasWindowFocus);
+        if (!hasWindowFocus) endScrub();
+    }
+
+    @Override protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility != VISIBLE) endScrub();
+    }
+
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility != VISIBLE) endScrub();
     }
 
     @Override protected void onDetachedFromWindow() {

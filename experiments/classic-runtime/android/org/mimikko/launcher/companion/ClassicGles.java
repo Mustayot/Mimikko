@@ -354,7 +354,7 @@ final class ClassicGles implements ClassicSurface.Model {
         return new ClassicSurface.Model.BodyEnqueue(motion.aLU(), fadePreviousAt);
     }
 
-    @Override public ClassicSurface.Model.TouchSample consumeTouch(ClassicSession.Order order, String mouth,
+    @Override public ClassicSurface.Model.DrawSample consumeOrder(ClassicSession.Order order, String mouth,
             LongSupplier clock) {
         // L3 consumes the selected order on draw. File reads before first sample do not age its curves.
         b mouthMotion = mouth == null ? null : loadMotion(mouth, 0, 0);
@@ -363,7 +363,7 @@ final class ClassicGles implements ClassicSurface.Model {
         if (order.voice != null) lip.aLZ();
         if (mouthMotion != null) ClassicMotionStart.enqueue(lip, mouthMotion, at, at);
         if (bodyMotion != null) ClassicMotionStart.enqueue(body, bodyMotion, at, at);
-        return new ClassicSurface.Model.TouchSample(at, bodyMotion == null ? 0 : bodyMotion.aLU(),
+        return new ClassicSurface.Model.DrawSample(at, bodyMotion == null ? 0 : bodyMotion.aLU(),
                 mouthMotion == null ? 0 : mouthMotion.aLU());
     }
 

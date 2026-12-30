@@ -51,8 +51,9 @@ and salutation, named time band and priority admission. Keep L3's existing
 inclusive order deadline and duration + 10 ms idle scheduling, not a guessed
 tap debounce. A higher priority flick can preempt a tap. A suppressed tap
 can still run body and mouth; a distinct flick name does not use the L3
-`tap_`-only voice gate. The same existing monotonic order start reaches
-voice, body and lip. At night a tap requests `awake`; idle uses the recovered
+`tap_`-only voice gate. The same [first consumed native sample](../../docs/research/classic-playback.md#begin-ordinary-body-mouth-and-speech-at-the-consumed-sample)
+reaches ordinary voice, body and lip; the separate forced-package clock
+is unchanged. At night a tap requests `awake`; idle uses the recovered
 20-second sleep interval. A replaced order cannot reenter through a late idle
 callback or queued voice.
 
@@ -282,7 +283,9 @@ and only then adds gaze, breathing and physics. The candidate used to prime the 
 queue as soon as a command arrived, so even an older fading body could write into the
 model outside a draw. Recreating a texture also sampled each historical track during
 rebuild. The [local renderer bridge](android/jp/live2d/motion/ClassicMotionStart.java)
-now anchors only the new entry at the shared elapsed order time. Interruption deadlines
+anchors only the new entry at its explicitly supplied elapsed origin (the
+first native sample for ordinary whole orders, the existing elapsed
+origin for forced and separate legacy commands). Interruption deadlines
 still shorten through the existing L3 queue, and loading the model and drawing its first
 frame are the only pose-writing steps. No voice scheduling or track selection changes.
 
@@ -304,10 +307,11 @@ consumes that slot once before updating the model. When two eligible
 body commands arrive between draws, the superseded body never enters
 the donor's motion blend queue.
 
-The maintained GLES owner now retains one next body until its next
-ordinary pose update. It still validates each supplied track, anchors
-the next body at its original order elapsed time and preserves the
-original fade of already-running bodies. A superseded, never-drawn
+The maintained body-only compatibility path retains one next body until
+its next pose update. It still validates each supplied track, anchors
+the next body at its existing explicit order elapsed time and preserves
+the original fade of already-running bodies. Qualified L3 whole-order
+dispatch instead uses the consumed-sample rule linked above. A superseded, never-drawn
 body does not create a blend layer or start that fade early within
 this renderer lifetime. Explicit idle/release clears the pending body.
 Across a replacement of the same presentation, only a successful

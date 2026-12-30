@@ -56,12 +56,12 @@ final class ClassicMotionState {
         if (pending == next) pending = null;
     }
 
-    synchronized void queueOrder(ClassicSession.Order order, long start, boolean inputFrame,
+    synchronized void queueOrder(ClassicSession.Order order, long start, boolean consumeAtDraw,
             ClassicPerformer.OrderFrame effect) {
         Body body = order.body == null ? null
                 : new Body(epoch, ++sequence, order.body, order.fadeIn, order.fadeOut, start, order.duration);
         pending = null;
-        nextOrder = new DrawOrder(epoch, order, body, start, inputFrame, effect);
+        nextOrder = new DrawOrder(epoch, order, body, start, consumeAtDraw, effect);
     }
 
     synchronized DrawOrder forFrame(BooleanSupplier window) {
@@ -92,16 +92,16 @@ final class ClassicMotionState {
         final long epoch, start;
         final ClassicSession.Order order;
         private final Body body;
-        final boolean inputFrame;
+        final boolean consumeAtDraw;
         final ClassicPerformer.OrderFrame effect;
 
-        DrawOrder(long epoch, ClassicSession.Order order, Body body, long start, boolean inputFrame,
+        DrawOrder(long epoch, ClassicSession.Order order, Body body, long start, boolean consumeAtDraw,
                 ClassicPerformer.OrderFrame effect) {
             this.epoch = epoch;
             this.order = order;
             this.body = body;
             this.start = start;
-            this.inputFrame = inputFrame;
+            this.consumeAtDraw = consumeAtDraw;
             this.effect = effect;
         }
 

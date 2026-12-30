@@ -3,7 +3,8 @@
     static final BgDataModel DATA=new BgDataModel();
     static boolean loaded, failWrite, failRank, failTyped, typed;
     static long screenCounter=10,itemCounter=20;
-    static int modelWrites, callbacks;
+    static int modelWrites, callbacks, lateRevoke=-1;
+    static final List<Runnable> UI=new ArrayList<>();
     static class Pair<A,B> {
         final A first;final B second;
         Pair(A a,B b){first=a;second=b;}
@@ -59,7 +60,7 @@
         static class Settings {
             static final int METHOD_NEW_SCREEN_ID=1, EXTRA_VALUE=2;
             static Settings call(ContentResolver c,int method){return new Settings();}
-            long getLong(int key){return ++screenCounter;}
+            long getLong(int key){if(lateRevoke>0)MANAGER.bound.remove(lateRevoke);return ++screenCounter;}
         }
     }
     static class AllAppsList{}
@@ -134,6 +135,20 @@
     }
     $GRID
     $CONFIRMED
+    static class Launcher extends Context {
+        boolean isWorkspaceLocked(){return false;}
+        void runOnUiThread(Runnable action){UI.add(action);}
+    }
+    static class ReconcileHost {
+        final Launcher home=new Launcher();
+        final LauncherAppWidgetHost host=new LauncherAppWidgetHost(CTX);
+        final Set<Integer> REBIND_PROMPTS=new HashSet<>(),REBIND_DISCARDS=new HashSet<>();
+        final Map<Long,Integer> REBIND_WRITES=new HashMap<>();
+        boolean ownsRebindAllocation(int id){return REBIND_PROMPTS.contains(id)||REBIND_WRITES.containsValue(id)
+                ||REBIND_DISCARDS.contains(id);}
+        $RECONCILE
+    }
+    static void flushUi(){while(!UI.isEmpty())UI.remove(0).run();}
     static void runTasks(){
         while(!TASKS.isEmpty()){Runnable task=TASKS.remove(0);task.run();}
         drain();
@@ -143,12 +158,19 @@
         List<Integer> acceptedIds=new ArrayList<>();
         for(String id:PREFS.values.keySet())acceptedIds.add(Integer.parseInt(id));
         check(acceptedIds.size()==2,"fixture has wrong accepted queue");
+        ReconcileHost sweep=new ReconcileHost();
+        IDS.add(902);IDS.add(903);sweep.REBIND_PROMPTS.add(903);
+        sweep.reconcile();drain();flushUi();
+        check(DELETED.contains(902)&&IDS.contains(903)&&IDS.contains(900)
+                &&IDS.containsAll(acceptedIds),"reconcile swept queued or unrelated saved/rebind ID");
         loaded=false;runTasks();
         check(PREFS.values.size()==2&&modelWrites==0&&ConfirmedWidgetPin.protectedIds(CTX).containsAll(acceptedIds),
                 "unloaded native model consumed accepted widget receipts");
-        loaded=true;InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        // The orphan sweep's worker snapshot arrives before commit; its UI callback arrives after.
+        sweep.reconcile();drain();
+        loaded=true;InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();flushUi();
         check(modelWrites==2&&callbacks==2&&PREFS.values.isEmpty()&&SAVED.containsAll(acceptedIds),
-                "accepted native path did not write/bind exactly two widget favorites");
+                "accepted native path did not write/bind exactly two widget favorites: "+modelWrites+"/"+callbacks+" prefs="+PREFS.values+" saved="+SAVED+" ids="+IDS);
         check(IDS.containsAll(acceptedIds),"committed widget ID was discarded");
         InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
         check(modelWrites==2,"durable receipt replayed");
@@ -173,5 +195,42 @@
         PinItemRequest lost=new PinItemRequest();ClassicWidgetPinActivity e=open(lost);add(e).click();int lostId=allocated();
         held=false;runTasks();held=true;
         check(DELETED.contains(lostId)&&!SAVED.contains(lostId)&&modelWrites==3,"role revoked before placement");
+        // Force every existing ordinary page full. A late loss occurring in native
+        // screen allocation must not publish a row or leave the tentative screen.
+        for(long screen:List.copyOf(SCREENS)){
+            if(screen==0)continue;
+            ItemInfo fill=new ItemInfo();fill.id=1000+screen;fill.screenId=screen;fill.spanX=4;fill.spanY=5;
+            DATA.itemsIdMap.rows.put(fill.id,fill);
+        }
+        int ranks=SCREENS.size();
+        PinItemRequest stale=new PinItemRequest();ClassicWidgetPinActivity f=open(stale);add(f).click();int staleId=allocated();
+        lateRevoke=staleId;runTasks();lateRevoke=-1;
+        check(DELETED.contains(staleId)&&!SAVED.contains(staleId)&&SCREENS.size()==ranks&&modelWrites==3,
+                "binding lost during allocation published tentative rank or widget");
+        PinItemRequest badRank=new PinItemRequest();ClassicWidgetPinActivity g=open(badRank);add(g).click();int rankId=allocated();
+        failRank=true;runTasks();failRank=false;
+        check(DELETED.contains(rankId)&&!SAVED.contains(rankId)&&SCREENS.size()==ranks&&modelWrites==3,
+                "failed rank write published geometry or leaked ID");
+        PinItemRequest resize=new PinItemRequest();ClassicWidgetPinActivity h=open(resize);add(h).click();int resized=allocated();
+        LauncherAppState.GRID.numColumns=1;runTasks();LauncherAppState.GRID.numColumns=4;
+        check(DELETED.contains(resized)&&!SAVED.contains(resized)&&modelWrites==3,"changed grid silently reshaped widget");
+        DATA.companionTopology=new CompanionTopologyRuntime.Binding();
+        PinItemRequest rejectTyped=new PinItemRequest();ClassicWidgetPinActivity i=open(rejectTyped);add(i).click();int t=allocated();
+        failTyped=true;runTasks();failTyped=false;
+        check(DELETED.contains(t)&&!SAVED.contains(t)&&modelWrites==3&&PREFS.values.isEmpty(),"typed failed commit leaked or published");
+        PinItemRequest okTyped=new PinItemRequest();ClassicWidgetPinActivity j=open(okTyped);add(j).click();int t2=allocated();
+        runTasks();check(SAVED.contains(t2)&&modelWrites==4&&IDS.contains(t2)&&PREFS.values.isEmpty(),"typed atomic acceptance lost");
+        DATA.companionTopology=null;
+        // Unreadable receipt ledger cannot be interpreted as no protected allocations.
+        IDS.add(904);PREFS.values.put("malformed","invalid");
+        sweep.reconcile();drain();flushUi();PREFS.values.remove("malformed");
+        check(IDS.contains(904),"receipt read failure authorized sweep");
+        // A live allocation admitted after a sweep snapshot is protected at delivery too.
+        IDS.add(905);sweep.reconcile();drain();
+        WidgetPinOwnership owner=WidgetPinRequestController.owner(CTX);
+        WidgetPinOwnership.Attempt live=owner.begin(905,PROVIDER.flattenToString(),ME.id,1,1);
+        flushUi();check(IDS.contains(905),"live receipt admitted after sweep snapshot was deleted");
+        owner.cancel(live,id2->WidgetPinRequestController.discardUnused(CTX,id2));drain();
+        check(DELETED.contains(905),"owned cancel after sweep did not clean");
         System.out.println("Widget pin native model total controls: "+controls);
     }

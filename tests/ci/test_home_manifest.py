@@ -82,6 +82,21 @@ class HomeManifestTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.check_manifest()
 
+    def test_exact_private_pin_routes(self):
+        self.check_manifest()
+        for name in ("ClassicShortcutPinActivity", "ClassicWidgetPinActivity"):
+            route = self.app.find("activity[@" + A + "name='com.android.launcher3.dragndrop." + name + "']")
+            self.assertIsNotNone(route)
+            self.reject_extra(route.find("intent-filter"), ET.Element("category", {A + "name": "other"}))
+            self.app.remove(route)
+            with self.assertRaises(SystemExit):
+                self.check_manifest()
+            self.app.append(route)
+            with patch.dict(route.attrib, {A + "taskAffinity": PACKAGE}):
+                with self.assertRaises(SystemExit):
+                    self.check_manifest()
+        self.check_manifest()
+
     def test_exact_permissions(self):
         self.check_manifest()
         for name in ("ACCESS_NETWORK_STATE", "REQUEST_DELETE_PACKAGES", "SET_WALLPAPER", "VIBRATE"):

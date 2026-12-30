@@ -12,7 +12,7 @@ import com.android.launcher3.R;
 import com.android.launcher3.WidgetPinRequestController;
 import com.android.launcher3.model.WidgetItem;
 
-/** Automatic widget placement confirmation; kept unregistered until the model handoff is wired. */
+/** Automatic widget placement confirmation for one genuine Android pin request. */
 public final class ClassicWidgetPinActivity extends BaseActivity {
     private static final int BIND = 1;
     private static final String PENDING = "widgetPinConsentPending";

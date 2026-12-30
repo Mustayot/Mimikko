@@ -41,6 +41,8 @@ def main():
     extra=extra.replace("$GRID","static "+grid[grid.index("public class GridOccupancy"):])
     confirmed=(APP / "ConfirmedWidgetPin.java").read_text()
     extra=extra.replace("$CONFIRMED","static "+confirmed[confirmed.index("public final class "):])
+    hosted=(APP / "HostedWidgets.java").read_text()
+    extra=extra.replace("$RECONCILE",method(hosted,"void reconcile(")+"\n"+method(hosted,"private boolean ownsConfirmedWidgetPin("))
     original=original.replace("    static class InstallShortcutReceiver { static void flushInstallQueue(Context c) {} }","")
     original=original.replace("static class LauncherModel { static Looper looper=new Looper(); static Looper getWorkerLooper(){return looper;}}",
         """static class LauncherModel {
@@ -61,6 +63,15 @@ def main():
     original=original.replace("static LauncherAppState getInstance(Context c){return new LauncherAppState();}",
         "Context getContext(){return CTX;} LauncherModel getModel(){return new LauncherModel();} "
         "static LauncherAppState getInstance(Context c){return new LauncherAppState();}")
+    original=original.replace('check(uri==Favorites.CONTENT_URI && args.length==2 && args[0].equals("4"),"cleanup query scope");',
+        'check(uri==Favorites.CONTENT_URI && (args.length==1||args.length==2) && args[0].equals("4"),"cleanup query scope");')
+    original=original.replace('return new Cursor(SAVED.contains(Integer.parseInt(args[1])));',
+        'return args.length==1?new Cursor(SAVED):new Cursor(SAVED.contains(Integer.parseInt(args[1])));')
+    original=original.replace('boolean exists;Cursor(boolean e){exists=e;}',
+        'boolean exists; Iterator<Integer> values=Collections.emptyIterator(); int current; Cursor(boolean e){exists=e;} '
+        'Cursor(Set<Integer> ids){values=new ArrayList<>(ids).iterator();} '
+        'boolean moveToNext(){if(!values.hasNext())return false;current=values.next();return true;} '
+        'int getInt(int column){return current;}')
     original=original.replace("    public static void main(String[] args){",extra+"\n    public static void main(String[] args){")
     original=original.replace('System.out.println("Widget pin Android host controls: "+controls);','modelJourney();')
     for mark,path in (("CORE","WidgetPinOwnership.java"),("STORE","WidgetPinReceiptStore.java"),

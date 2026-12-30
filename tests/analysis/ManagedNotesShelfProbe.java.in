@@ -26,6 +26,14 @@ final class ManagedNotesShelfProbe {
     static ManagedNotesBackup.Capture offer() throws Exception {
         return ManagedNotesBackup.capture(new Context(), new ManagedNotesBackup.Lease());
     }
+    static boolean containsBytes(byte[] packet, byte[] marker) {
+        for (int offset = 0; offset <= packet.length - marker.length; offset++) {
+            int index = 0;
+            while (index < marker.length && packet[offset + index] == marker[index]) index++;
+            if (index == marker.length) return true;
+        }
+        return false;
+    }
     static void noDrafts(Path root) throws Exception {
         try(DirectoryStream<Path> files=Files.newDirectoryStream(root,"*.tmp")){
             require(!files.iterator().hasNext());
@@ -38,6 +46,12 @@ final class ManagedNotesShelfProbe {
         Path notesRoot=noBackup.toPath().resolve("managed_notes_backups");
         Path ordinaryRoot=files.toPath().resolve("local_backups");
         ManagedBackupShelf shelf=new ManagedBackupShelf(files,noBackup);
+        // Synthetic sentinel only, never load actual theme/photo contents. The private theme
+        // belongs beside (not inside) the ordinary shelf and is not a managed backup record.
+        byte[] themeMarker="synthetic settings theme outside both backup roots".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Path privateTheme=files.toPath().resolve("settings-theme.mmt");
+        Files.write(privateTheme,themeMarker);
+        require(shelf.entries().isEmpty());
         ManagedNotesShelfSetup.prepare();
         byte[] notesWire=ManagedNotesFixture.wire();
         DesktopSnapshot home=new DesktopSnapshot(165,true);
@@ -56,6 +70,7 @@ final class ManagedNotesShelfProbe {
             LocalBackupShelf.Entry entry=record(shelf,request.documentTitle);
             require(entry.notesLocation && entry.declaredSections==i && shelf.availableSections(entry)==i);
             ManagedBackupCopy copy=shelf.read(entry);
+            require(!containsBytes(Files.readAllBytes(notesRoot.resolve(request.documentTitle)),themeMarker));
             require(copy.sections==i && Arrays.equals(notesWire,copy.notes.encode()));
             if(selected!=null)require(Arrays.equals(selected.encode(),copy.desktop.encode()));
             else require(copy.desktop==null);
@@ -69,6 +84,8 @@ final class ManagedNotesShelfProbe {
         require(!ordinary.notesLocation && Arrays.equals(home.encode(),shelf.read(ordinary).desktop.encode()));
         BackupShare.Copy share=BackupShare.prepare(work.toFile(),shelf.desktopShelf(),ordinary,1);
         require(Arrays.equals(home.encode(),Files.readAllBytes(share.file().toPath())));
+        require(!containsBytes(Files.readAllBytes(share.file().toPath()),themeMarker));
+        require(Arrays.equals(Files.readAllBytes(privateTheme),themeMarker));
         share.discard();
         reject(()->shelf.saveNotes(LocalBackupRequest.managed("ordinary",8),null,offer()));
         reject(()->shelf.saveNotes(LocalBackupRequest.managed("wrong",9),null,offer()));
@@ -129,6 +146,8 @@ final class ManagedNotesShelfProbe {
         reject(()->shelf.read(wrongNotes));
         reject(()->BackupShare.prepare(work.toFile(),shelf.desktopShelf(),wrongNotes,1));
         reject(()->BackupShare.prepare(work.toFile(),LocalBackupShelf.notes(noBackup),wrongNotes,1));
+        require(Arrays.equals(Files.readAllBytes(privateTheme),themeMarker));
+        require(shelf.entries().stream().noneMatch(entry -> entry.name.equals("settings-theme.mmt")));
         System.out.println("Managed dual private shelf: "+controls+" controls passed");
     }
 }

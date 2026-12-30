@@ -16,4 +16,6 @@
   <string name="check_in_older">更早</string>
   <string name="check_in_newer">较近</string>
   <string name="check_in_back">返回</string>
+  <string name="check_in_records_loading">正在读取本机签到记录…</string>
+  <string name="check_in_records_retry">未能读取记录，重试</string>
 </resources>

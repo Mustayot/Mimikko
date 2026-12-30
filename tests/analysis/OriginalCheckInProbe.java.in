@@ -7,6 +7,9 @@ import android.content.Intent;
 import android.support.v4.view.ViewPager;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ScrollView;
+import java.util.ArrayList;
+import java.util.List;
 
 import com.android.launcher3.R;
 
@@ -23,6 +26,8 @@ final class OriginalCheckInProbe {
         Clock clock = Clock.fixed(Instant.parse("2026-02-06T12:00:00Z"), ZoneOffset.UTC);
         final Set<Long> stamps = new HashSet<>();
         int writes;
+        boolean emptyRecords, wrongRecords;
+        final List<CheckInRecords.Window> queries = new ArrayList<>();
         boolean hideInRefresh, differentReceipt, rejectMakeup;
         LocalDate localDay() { return LocalDate.now(clock); }
         Journal journal() {
@@ -31,7 +36,11 @@ final class OriginalCheckInProbe {
             return dates;
         }
         CheckInRecords checkIns(CheckInRecords.Window page) {
+            queries.add(page);
+            if (emptyRecords) return null;
             long today = localDay().toEpochDay();
+            if (wrongRecords && page != null) return new CheckInRecords(
+                    new CheckInRecords.Window(today-45,today,42),Collections.emptyMap());
             return new CheckInRecords(page == null ?
                     new CheckInRecords.Window(today - 45, today, 3) : page, Collections.emptyMap());
         }
@@ -59,9 +68,16 @@ final class OriginalCheckInProbe {
         OriginalCheckInBoard checkInBoard;
         boolean idle = true, defer, failNextRun;
         Runnable pending;
+        boolean checkInResumed = true;
+        long checkInRevision;
+        int recordAttempts;
         boolean idle() { return idle; }
         <T> void run(Supplier<T> work, Consumer<T> ready) { run(work, ready, () -> {}); }
         <T> void run(Supplier<T> work, Consumer<T> ready, Runnable failed) {
+            run(work,ready,failed,true);
+        }
+        <T> void run(Supplier<T> work, Consumer<T> ready, Runnable failed, boolean showFailure) {
+            if(!showFailure) recordAttempts++;
             Runnable send = () -> {
                 if (failNextRun) {
                     failNextRun = false;
@@ -71,11 +87,13 @@ final class OriginalCheckInProbe {
             if (defer) pending = send; else send.run();
         }
         /* PANEL ENTRY */
+        /* PANEL COVER */
     }
 
     final Panel panel = new Panel();
     boolean resumed = true, disposed;
     /* HOME ENTRY */
+    void cover(boolean value) { resumed=value; /* HOME COVER */ }
 
     static void require(boolean ok, String msg) { if (!ok) throw new AssertionError(msg); }
 
@@ -125,10 +143,14 @@ final class OriginalCheckInProbe {
         rules.positive.accept(rules, 0);
         click(button(board, R.string.check_in_records));
         AlertDialog records = AlertDialog.latest;
-        click(button(records, R.string.check_in_older));
-        AlertDialog older = AlertDialog.latest;
-        require(older != records && board.isShowing(), "records did not page over same board");
-        click(button(records, R.string.check_in_back));
+        Button previousOlder=button(records,R.string.check_in_older);
+        click(previousOlder);
+        AlertDialog older=AlertDialog.latest;
+        require(older==records && older.isShowing() && board.isShowing(),
+                "records did not update the same mounted page over the same board");
+        int attempts=panel.recordAttempts;
+        click(previousOlder);
+        require(panel.recordAttempts==attempts,"stale Older from previous window navigated");
         click(button(older, R.string.check_in_back));
         require(!older.isShowing() && board.isShowing(), "records return");
         click(button(board, R.string.checkin_makeup));
@@ -508,6 +530,171 @@ final class OriginalCheckInProbe {
         require(!active.enabled && month.isShowing(), "eligible date remained visibly enabled while submitting");
     }
 
+    private ScrollView recordsScroll(AlertDialog view) {
+        return (ScrollView)view.root.children.get(2).children.get(1);
+    }
+    private View recordsRows(AlertDialog view) {
+        return recordsScroll(view).children.get(0);
+    }
+    private Button openRecords(AlertDialog board) { return button(board,R.string.check_in_records); }
+
+    void recordInitialLoading() {
+        require(openCheckIn(), "ordinary board refused");
+        AlertDialog board=panel.dialog;
+        panel.defer=true;
+        click(openRecords(board));
+        require(panel.pending!=null, "no pending local read");
+        AlertDialog records=AlertDialog.latest;
+        require(records!=board && records.isShowing() && board.isShowing(),
+                "M225 not mounted during its initial pending read");
+        require(recordsRows(records).children.isEmpty() &&
+                !button(records,R.string.check_in_records_loading).enabled,"loading invented empty or dated records");
+        Runnable retired=panel.pending;
+        panel.failNextRun=true;
+        retired.run();
+        require(records.isShowing() && AlertDialog.latest==records && recordsRows(records).children.isEmpty(),
+                "initial read error escaped to M223 or fabricated rows");
+        Button retry=button(records,R.string.check_in_records_retry);
+        int attempts=panel.recordAttempts;
+        retry.focused=false;click(retry);
+        retry.focused=true;retry.attached=false;click(retry);
+        require(panel.recordAttempts==attempts,"hidden/detached Retry started a read");
+        retry.attached=true;click(retry);click(retry);
+        Runnable fresh=panel.pending;
+        require(fresh!=retired && panel.recordAttempts==attempts+1,"Retry duplicated the request");
+        retired.run();
+        require(recordsRows(records).children.isEmpty(),"stale initial reply replaced pending retry");
+        panel.defer=false;fresh.run();
+        require(records.isShowing() && recordsRows(records).children.size()==30
+                && panel.store.queries.get(panel.store.queries.size()-1)==null,"fresh initial retry did not show local page");
+        int rows=recordsRows(records).children.size();
+        retired.run();fresh.run();
+        require(recordsRows(records).children.size()==rows && panel.store.writes==0,"duplicate reply or record write");
+        back(records);
+        require(board.isShowing(),"Back did not return same board");
+        System.out.println("M225_INITIAL_LOADING_ERROR_RETRY_PASS");
+    }
+
+    void recordPageFailure() {
+        require(openCheckIn(), "ordinary board refused");
+        AlertDialog board=panel.dialog;
+        click(openRecords(board));
+        AlertDialog records=AlertDialog.latest;
+        require(records!=board && records.isShowing(), "records refused");
+        ScrollView scroll=recordsScroll(records);
+        View first=recordsRows(records).children.get(0);
+        scroll.scrollTo(0,313);
+        Button older=button(records,R.string.check_in_older);
+        panel.defer=true;
+        click(older);
+        require(panel.pending!=null && records.isShowing(),"no pending dated read over mounted page");
+        Runnable retired=panel.pending;
+        int attempts=panel.recordAttempts;
+        click(older);
+        require(panel.recordAttempts==attempts,"stale Older queued duplicate");
+        panel.failNextRun=true;retired.run();
+        require(records.isShowing() && AlertDialog.latest==records && board.isShowing()
+                && recordsRows(records).children.get(0)==first && scroll.getScrollY()==313,
+                "failed Older read discarded the mounted prior records or viewport");
+        Button retry=button(records,R.string.check_in_records_retry);
+        click(retry); Runnable retryRead=panel.pending;
+        require(retryRead!=retired,"Retry did not start fresh read");
+        panel.store.wrongRecords=true;
+        retryRead.run();
+        require(recordsRows(records).children.get(0)==first && scroll.getScrollY()==313,
+                "foreign-window read replaced exact prior page");
+        CheckInRecords.Window requested=panel.store.queries.get(panel.store.queries.size()-1);
+        panel.store.wrongRecords=false;
+        Button retryAgain=button(records,R.string.check_in_records_retry);
+        click(retryAgain); Runnable fresh=panel.pending;
+        require(fresh!=retryRead,"second exact read not started");
+        retired.run();
+        require(recordsRows(records).children.get(0)==first && scroll.getScrollY()==313,
+                "stale acknowledged read replaced current pending retry");
+        panel.defer=false;fresh.run();
+        require(panel.store.queries.get(panel.store.queries.size()-1)==requested
+                && requested.end==panel.store.localDay().toEpochDay()-30 && requested.throughSequence==3
+                && recordsRows(records).children.size()==16 && scroll.getScrollY()==0
+                && AlertDialog.latest==records,"successful exact retry lost window identity or paging");
+        View earlier=recordsRows(records).children.get(0);scroll.scrollTo(0,37);
+        panel.defer=true;click(button(records,R.string.check_in_newer));Runnable next=panel.pending;
+        panel.failNextRun=true;next.run();
+        require(recordsRows(records).children.get(0)==earlier && scroll.getScrollY()==37,
+                "failed Newer lost its prior viewport");
+        panel.defer=false;click(button(records,R.string.check_in_records_retry));
+        require(recordsRows(records).children.size()==30 && scroll.getScrollY()==0 && panel.store.writes==0,
+                "Newer retry or read-only invariant");
+        older.retainedClick.accept(older);
+        require(recordsRows(records).children.size()==30,"old exact button was reused after returning to its dates");
+        System.out.println("M225_OLDER_NEWER_FAILURE_EXACT_RETRY_PASS");
+    }
+
+    void recordsCover() {
+        panel.defer=true;
+        require(openCheckIn(),"initial board read refused");
+        Runnable initialBoard=panel.pending;
+        cover(false);cover(true);initialBoard.run();
+        require(panel.dialog==null,"covered initial board callback opened obsolete page");
+        panel.defer=false;require(openCheckIn(),"fresh board refused");
+        AlertDialog board=panel.dialog;
+        panel.defer=true;click(openRecords(board)); AlertDialog records=AlertDialog.latest;
+        Runnable first=panel.pending;
+        cover(false);first.run();
+        require(records.isShowing()&&recordsRows(records).children.isEmpty(),
+                "covered initial read updated the child");
+        cover(true);Button retry=button(records,R.string.check_in_records_retry);
+        int attempts=panel.recordAttempts;
+        cover(false);click(retry);cover(true);click(retry);
+        require(panel.recordAttempts==attempts,"covered Retry or stale previous-focus Retry admitted");
+        click(button(records,R.string.check_in_records_retry));Runnable fresh=panel.pending;
+        first.run();
+        require(recordsRows(records).children.isEmpty(),"obsolete initial read overtook fresh retry");
+        panel.defer=false;fresh.run();
+        require(recordsRows(records).children.size()==30,"current retry did not load");
+        ScrollView scroll=recordsScroll(records);scroll.scrollTo(0,211);
+        View row=recordsRows(records).children.get(0);
+        Button older=button(records,R.string.check_in_older);
+        panel.defer=true;click(older);Runnable stale=panel.pending;
+        cover(false);cover(true);stale.run();
+        require(recordsRows(records).children.get(0)==row && scroll.getScrollY()==211
+                && AlertDialog.latest==records,"covered page read changed passive rows or viewport");
+        click(older);require(panel.pending==stale,"pre-cover Older started another read");
+        panel.defer=false;click(button(records,R.string.check_in_records_retry));
+        require(recordsRows(records).children.size()==16 && panel.store.writes==0,"current covered retry failed");
+        System.out.println("M225_COVER_RETIRES_READ_PASS");
+    }
+
+    void recordsRetirement() {
+        require(openCheckIn(),"board refused");
+        AlertDialog board=panel.dialog;
+        panel.defer=true;click(openRecords(board));AlertDialog records=AlertDialog.latest;
+        Runnable old=panel.pending;
+        back(records);
+        require(!records.isShowing()&&board.isShowing(),"Back while loading lost board");
+        panel.defer=false;click(openRecords(board));AlertDialog current=AlertDialog.latest;
+        require(current!=records&&recordsRows(current).children.size()==30,"fresh Records refused");
+        int attempts=panel.recordAttempts;
+        old.run();
+        require(AlertDialog.latest==current&&recordsRows(current).children.size()==30
+                &&panel.recordAttempts==attempts,"retired read reopened obsolete window");
+        panel.defer=true;click(button(current,R.string.check_in_older));Runnable retired=panel.pending;
+        board.dismiss();retired.run();
+        require(!board.isShowing()&&!current.isShowing()&&!panel.context.observingClock()
+                &&panel.store.writes==0,"board dismissal allowed late read or retained receiver");
+        System.out.println("M225_BACK_AND_RETIREMENT_PASS");
+    }
+
+    void recordsEmpty() {
+        require(openCheckIn(),"board refused");
+        panel.store.emptyRecords=true;click(openRecords(panel.dialog));AlertDialog records=AlertDialog.latest;
+        require(recordsRows(records).children.size()==1
+                && ((android.widget.TextView)recordsRows(records).children.get(0)).text.equals(
+                    panel.context.getString(R.string.check_in_records_empty))
+                && find(records.root,panel.context.getString(R.string.check_in_records_retry))==null
+                && panel.store.writes==0,"confirmed empty became error or retry");
+        System.out.println("M225_CONFIRMED_EMPTY_PASS");
+    }
+
     public static void main(String[] args) {
         if (args.length != 0) {
             OriginalCheckInProbe probe = new OriginalCheckInProbe();
@@ -516,6 +703,11 @@ final class OriginalCheckInProbe {
                 case "read-failed": probe.revisitUnresolved(true); return;
                 case "retired-write": probe.revisitUnresolved(false); return;
                 case "in-flight": probe.disabledWhileWriting(); return;
+                case "record-initial-loading": probe.recordInitialLoading(); return;
+                case "record-page-failure": probe.recordPageFailure(); return;
+                case "records-cover": probe.recordsCover(); return;
+                case "records-retirement": probe.recordsRetirement(); return;
+                case "records-empty": probe.recordsEmpty(); return;
                 default: throw new AssertionError(args[0]);
             }
         }

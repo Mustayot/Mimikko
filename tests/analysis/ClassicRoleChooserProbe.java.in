@@ -479,8 +479,22 @@ final class ClassicRoleChooserProbe {
     static class HomeWindow {
         public void onWindowFocusChanged(boolean focused) {}
     }
+    // Keep the actual CompanionPanel lifecycle method in the generated Home owner.
+    // Records data and rendering are exercised by the separate M225 route probe.
+    static final class CheckInBoardPeer {
+        boolean resumed = true;
+        int changes;
+        void setResumed(boolean value) { resumed = value; changes++; }
+    }
+    static final class CompanionPanelPeer {
+        boolean checkInResumed = true;
+        long checkInRevision;
+        final CheckInBoardPeer checkInBoard = new CheckInBoardPeer();
+        $CHECK_IN_RESUMED
+    }
     static final class HomeSwitch extends HomeWindow {
         final Context context = new Context();
+        final CompanionPanelPeer panel = new CompanionPanelPeer();
         final OutfitPreferences outfitPreferences = new OutfitPreferences();
         ClassicAttachment classic;
         final PlaybackControls voiceControls = new PlaybackControls();
@@ -2020,6 +2034,9 @@ final class ClassicRoleChooserProbe {
                     || home.candidate!=null,"pending-control did not stage a real request");
         }
         home.setResumed(false);
+        check(!home.panel.checkInResumed && !home.panel.checkInBoard.resumed
+                && home.panel.checkInRevision==1 && home.panel.checkInBoard.changes==1,
+                "Home cover did not retire the current Check-in owner exactly once");
         check(!old.isShowing() && home.wardrobeDialog==null && home.classic==accepted
                 && home.wardrobeRequest==null && home.candidate==null,"cover changed the committed role or reopened a child");
         if (mode.equals("changed-binding")) {
@@ -2033,9 +2050,18 @@ final class ClassicRoleChooserProbe {
         if (mode.equals("lost-parent") || mode.equals("new-visit")) original.current=false;
         if (mode.equals("explicit-close")) home.closeAppearance(original);
         home.setResumed(true);
+        check(home.panel.checkInResumed && home.panel.checkInBoard.resumed
+                && home.panel.checkInRevision==2 && home.panel.checkInBoard.changes==2,
+                "Home resume did not forward the Check-in owner transition");
         if (mode.equals("repeat-cover")) {
             home.setResumed(false);
+            check(!home.panel.checkInResumed && !home.panel.checkInBoard.resumed
+                    && home.panel.checkInRevision==3 && home.panel.checkInBoard.changes==3,
+                    "second Home cover did not retire the Check-in owner");
             home.setResumed(true);
+            check(home.panel.checkInResumed && home.panel.checkInBoard.resumed
+                    && home.panel.checkInRevision==4 && home.panel.checkInBoard.changes==4,
+                    "second Home resume did not forward the Check-in owner transition");
         }
         if (mode.equals("focus-first")) home.focusHome(true);
         if (mode.equals("page-left")) home.workspace.current=2;

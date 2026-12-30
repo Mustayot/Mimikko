@@ -23,6 +23,10 @@ final class JournalDialogOwner {
         if (previous != null) previous.dismiss();
     }
 
+    boolean owns(AlertDialog dialog) {
+        return current == dialog && dialog.isShowing();
+    }
+
     void click(DialogInterface dialog, Runnable next) {
         if (current == dialog && current.isShowing()) finish(next);
     }

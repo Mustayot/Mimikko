@@ -218,6 +218,11 @@ class HomeCompanion {
     interface ResumeInput { void setResumed(boolean value); }
     Runnable cardsAction = () -> {};
     final ResumeInput returnInput = value -> {};
+    static final class Panel {
+        boolean checkInResumed;
+        void setCheckInResumed(boolean value) { checkInResumed = value; }
+    }
+    final Panel panel = new Panel();
     final class Cards { void refreshWeather() { cardsAction.run(); } }
     final Cards cards = new Cards();
     final Object launcher = new Object();
@@ -251,6 +256,7 @@ class HomeCompanion {
         HomeCompanion home = new HomeCompanion();
         DesktopStore.hide = true;
         home.setResumed(true);
+        expect(home.panel.checkInResumed);
         home.updateGeometryPreview();
         expect(LocalHomeGeometryPreview.made == 0 && home.geometryPreview == null);
         DesktopStore.hide = false;

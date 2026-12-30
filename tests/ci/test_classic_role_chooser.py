@@ -181,6 +181,8 @@ class ClassicRoleChooserTest(unittest.TestCase):
                            .replace("state.trial == this", "(!last.cancelled && last.trial == this)"))
             program = (probe.replace("$OWNERS", "\n".join(map(nested, actors))).replace("$HOME_SWITCH", switch)
                        .replace("// EXACT_TRIAL_DISPOSITION", disposition))
+            panel = (SOURCE / "CompanionPanel.java").read_text(encoding="utf-8")
+            program = program.replace("$CHECK_IN_RESUMED", method(panel, "void setCheckInResumed("))
             program = program.replace("$HOME_OUTFIT_DECISION", decision)
             source.write_text(program, encoding="utf-8")
             passive = subprocess.run(["java", str(source), "passive-home"],

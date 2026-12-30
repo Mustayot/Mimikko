@@ -16,4 +16,6 @@
   <string name="check_in_older">Older</string>
   <string name="check_in_newer">Newer</string>
   <string name="check_in_back">Back</string>
+  <string name="check_in_records_loading">Reading local check-in records…</string>
+  <string name="check_in_records_retry">Records not loaded. Retry</string>
 </resources>

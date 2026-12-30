@@ -822,6 +822,44 @@ catalog and paired 2.7.6 are **NOT_RUN**.
 
 [verified] The separate `k5` (0x7f0d0191) declares a BottomPage. `MimikkoLauncher.dD` can request LAUNCHER_MENU, whose transition in `ayb` casts the group returned by `jv` to BottomPage. [unverified] A matching inflation or replacement of the default horizontal group and a reachable trigger for this path have not been established. Do not assign the six panel actions above to either fling, or assume the guide's earlier help and system-settings hints prove that this pager appeared. Verify resource variants, state, actual order and the caller on each track.
 
+#### Dismiss the normal menu from its scrollable rows
+
+[Verified, L3 static] [GestureDrawerLayout](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/core/GestureDrawerLayout.smali#L501-L617)
+intercepts the active vertical manager (2/3) and supplies the controller and
+the same showing child with its stream. Its direction callbacks close the
+showing manager for either direction. [Old](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/quickmenu/d.smali#L276)
+uses the replacement editing flag; [New](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/d.smali#L128)
+excludes modes other than normal mode 1. Neither manager's touch exclusion
+checks coordinates or vertical scrollability. [Controller d](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/core/a.smali#L78-L263)
+samples MOVE velocity and tests final distance, speed and alignment in both
+directions. These are L3 static observations, not an installed replay.
+
+[Provisional candidate] The normal Old/New window no longer disables that
+existing vertical detector solely because DOWN is on a scrollable list or
+grid. On a qualifying MOVE it cancels the old child exactly once; the
+qualifying UP then uses the existing Old dismissal or New directional
+exit. Slow vertical scrolling and horizontal row actions remain native.
+Old replacement and New edit/pool streams keep their own owners. CANCEL,
+extra pointers and a retreat within the distance threshold do not close
+the menu. No changes to entries, launch routes, choices, preferences,
+thresholds, the existing first-crossing policy or Home opening gestures.
+The historical release-on-CANCEL and later-accelerating stream differences
+remain outside this bounded admission repair.
+
+[Verified, host] In the exact predecessor, the actual dispatcher and
+shared motion detector failed to capture a qualifying fast first MOVE
+on a scrollable Old list and a scrollable New grid. The candidate's
+[test](../../tests/ci/test_old_quick_menu_inline.py) drives both real
+dispatch/exit and motion methods, using Android view/velocity/animation
+doubles. Both directions, one/both scroll directions, ordinary slow
+scrolling, horizontal movement, sparse UP, cancellation, multi-pointer
+turnover, reversal, no-motion exit, fresh taps and the replacement/editor
+owners pass. The four previous Old inline scene tests, native horizontal
+row reveal and New modal bounds/owner tests also pass. Android gesture
+delivery, real RecyclerView physics, TalkBack and paired 2.7.6 **NOT_RUN**.
+Retest a long New menu and Old in a short window, including slow list
+scroll, fast up/down close from a tile, Back, Replace and Edit.
+
 #### Open the selected P6 menu from an ordinary Home app icon
 
 [Verified, L3 static] [DragLayer](../../reference/source/com/android/launcher3/dragndrop/DragLayer.java#L172-L203)

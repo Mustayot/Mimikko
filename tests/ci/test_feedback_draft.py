@@ -119,6 +119,10 @@ class FeedbackDraftRoute(unittest.TestCase):
                  "private List<Uri> selectedPhotos(Intent data, int limit)",
                  "private void addPhotoSource(LinkedHashSet<Uri> batch, Uri source)",
                  "private Uri requirePhotoSource(Uri source)",
+                 "private void offerCapture(Bitmap bitmap)",
+                 "private void offerReview(PhotoRead job, Map<Uri, Bitmap> decoded)",
+                 "boolean ownsReview(FeedbackMediaReview review)",
+                 "boolean attachmentAvailable(Uri item)",
                  "private void preparePhotos()",
                  "private Bitmap readMedia(Uri uri, PhotoRead job) throws IOException",
                  "private void commitReview(FeedbackMediaReview sender, List<Uri> selected, Map<Uri, Bitmap> offered, Map<Uri, Long> videos)",
@@ -133,7 +137,7 @@ class FeedbackDraftRoute(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "FeedbackPhotoOwnerProbe.java"
             path.write_text(code, encoding="utf-8")
-            for fixture in ("duplicate", "dispose", "journey", "mixed"):
+            for fixture in ("duplicate", "dispose", "journey", "mixed", "capture"):
                 with self.subTest(fixture=fixture):
                     args = [] if fixture == "journey" else [fixture]
                     subprocess.run(["java", str(path), *args], check=True, timeout=30)
@@ -145,13 +149,14 @@ class FeedbackDraftRoute(unittest.TestCase):
         names = ("private void toggleManagement()", "private void displayPhotos()",
                  "private boolean alive()", "private boolean canShow()", "private void show(Dialog owner)",
                  "private void preview(Uri uri, Bitmap snapshot)", "private void confirmRemove(Uri uri, Bitmap snapshot)",
-                 "private void remove(Uri uri, Bitmap snapshot)", "private void backFromDraft()")
+                 "private void remove(Uri uri, Bitmap snapshot)", "private void backFromDraft()",
+                 "private void pruneRevoked()", "boolean attachmentAvailable(Uri item)")
         code = (ROOT / "tests/analysis/FeedbackInspectionProbe.java.in").read_text(encoding="utf-8")
         code = code.replace("$GRID", "\n".join(method(activity, n) for n in names))
         code = code.replace("$INSPECT", inspect[inspect.index("final class FeedbackInspection"):])
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "FeedbackInspectionProbe.java"
             path.write_text(code, encoding="utf-8")
-            for fixture in ([], ["inspection-focus"]):
+            for fixture in ([], ["inspection-focus"], ["captured-inspection"]):
                 with self.subTest(fixture=fixture):
                     subprocess.run(["java", str(path), *fixture], check=True, timeout=30)

@@ -572,18 +572,18 @@ public final class PhotoReviewProbe {
         before = snapshot(editor);
         button(editor.content, R.string.photo_capture).tap();
         int camera = editor.request;
-        java.io.File rejected = CaptureFile.last;
+        java.io.File rejected = ((java.io.File) field(editor, "pending"));
         editor.onActivityResult(camera, Activity.RESULT_CANCELED, null);
         require(!rejected.exists() && Arrays.equals(before, snapshot(editor)),
                 "camera cancellation modified the prior editor or retained the private file");
 
         button(editor.content, R.string.photo_capture).tap();
-        java.io.File accepted = CaptureFile.last;
+        java.io.File accepted = ((java.io.File) field(editor, "pending"));
         java.nio.file.Files.write(accepted.toPath(), new byte[] {23});
-        int revoked = CameraProvider.revoked;
+        int revoked = editor.revoked.size();
         editor.onActivityResult(camera, Activity.RESULT_OK, new Intent().setData(B));
         editor.drain();
-        require(!accepted.exists() && CameraProvider.revoked == revoked + 1
+        require(!accepted.exists() && editor.revoked.size() == revoked + 1
                 && editor.resolver.reads.equals(Arrays.asList(A)),
                 "camera did not revoke and consume only the requested private file");
         require(Arrays.equals(before, snapshot(editor)), "camera skipped explicit review");
@@ -593,12 +593,84 @@ public final class PhotoReviewProbe {
         require(Arrays.equals(before, snapshot(editor)), "canceled camera review was committed");
 
         button(editor.content, R.string.photo_capture).tap();
-        java.nio.file.Files.write(CaptureFile.last.toPath(), new byte[] {41});
+        java.nio.file.Files.write(((java.io.File) field(editor, "pending")).toPath(), new byte[] {41});
         editor.onActivityResult(camera, Activity.RESULT_OK, null);
         editor.drain();
         AlertDialog.latest.positive.tap();
         require(confirmed(editor).source == null && (session(editor).shown().pixel & 255) == 41,
                 "confirm camera review did not select the private capture");
+    }
+
+    private static void cameraHandoffReaper() throws Exception {
+        PhotoActivity first=editor();
+        button(first.content,R.string.photo_capture).tap();
+        java.io.File output=(java.io.File) field(first,"pending");
+        require(output!=null,"camera pending output");
+        java.nio.file.Files.write(output.toPath(),new byte[] {57});
+        require(output.setLastModified(System.currentTimeMillis()-2*86400000L),"aged capture fixture");
+        Bundle saved=new Bundle();
+        first.onSaveInstanceState(saved);
+        int code=first.request;
+        first.onDestroy(); // nonfinishing: reserve exact basename, not a live Activity
+        CameraProvider.reap(first,null);
+        java.util.concurrent.ForkJoinPool.commonPool().awaitQuiescence(5,TimeUnit.SECONDS);
+        require(output.exists(),"unexpired handoff was reaped");
+        PhotoActivity next=new PhotoActivity();
+        next.onCreate(saved);
+        require(output.equals(field(next,"pending")),"valid state did not adopt reserved output");
+        CameraProvider.discard(first,output);
+        CameraProvider.finishRead(first,output);
+        require(!CameraProvider.revoke(first,output.getName()) && output.exists(),
+                "retired owner affected adopted output");
+        PhotoActivity stale=new PhotoActivity();
+        stale.onCreate(saved);
+        require(field(stale,"pending")==null && output.exists() && stale.revoked.isEmpty(),
+                "stale saved state stole or revoked active output");
+        CameraProvider.reap(stale,null);
+        java.util.concurrent.ForkJoinPool.commonPool().awaitQuiescence(5,TimeUnit.SECONDS);
+        require(output.exists(),"adopted live output was reaped");
+        next.onActivityResult(code,Activity.RESULT_OK,new Intent().setData(B));
+        next.drain();
+        require(!output.exists() && next.revoked.size()==1 && session(next).shown()==null,
+                "restored camera result bypassed review or leaked output");
+        AlertDialog.latest.positive.tap();
+        require((session(next).shown().pixel & 255)==57,"restored capture not decoded from exact file");
+
+        PhotoActivity expired=editor();
+        button(expired.content,R.string.photo_capture).tap();
+        java.io.File abandoned=(java.io.File) field(expired,"pending");
+        require(abandoned.setLastModified(System.currentTimeMillis()-2*86400000L),"aged abandoned output");
+        Bundle abandonedState=new Bundle();
+        expired.onSaveInstanceState(abandonedState);
+        expired.onDestroy();
+        android.os.SystemClock.now+=86400001L;
+        PhotoActivity live=editor();
+        button(live.content,R.string.photo_capture).tap();
+        java.io.File other=(java.io.File) field(live,"pending");
+        require(other.setLastModified(System.currentTimeMillis()-2*86400000L),"aged concurrent output");
+        CameraProvider.reap(live,null);
+        java.util.concurrent.ForkJoinPool.commonPool().awaitQuiescence(5,TimeUnit.SECONDS);
+        require(!abandoned.exists() && other.exists(),"expired handoff not reaped or concurrent live output lost");
+        PhotoActivity missing=new PhotoActivity();
+        missing.onCreate(abandonedState);
+        require(field(missing,"pending")==null && session(missing).available(),"missing restore revived pending request");
+        live.finish(); live.onDestroy();
+        require(!other.exists(),"finishing owner retained output");
+
+        PhotoActivity denied=editor();
+        button(denied.content,R.string.photo_capture).tap();
+        java.io.File rejected=(java.io.File) field(denied,"pending");
+        java.nio.file.Files.write(rejected.toPath(),new byte[]{1});
+        denied.denyRevocation=true;
+        denied.onActivityResult(denied.request,Activity.RESULT_OK,null);
+        require(!rejected.exists() && session(denied).shown()==null,"revocation failure admitted output");
+
+        PhotoActivity corrupt=editor();
+        button(corrupt.content,R.string.photo_capture).tap();
+        java.io.File broken=(java.io.File) field(corrupt,"pending");
+        corrupt.onActivityResult(corrupt.request,Activity.RESULT_OK,null);
+        corrupt.drain();
+        require(!broken.exists() && session(corrupt).shown()==null,"decode failure retained file or editor state");
     }
 
     private static void selectedAlbumPreview() throws Exception {
@@ -911,6 +983,7 @@ public final class PhotoReviewProbe {
         pinchBelowFitAndRebound();
         gatesAndRecreate();
         pendingCopyAndCamera();
+        cameraHandoffReaper();
         revokedPreviewCannotCommit();
         selectedAlbumPreview();
         folderAlbumPreviewStartsAtTappedPhoto();

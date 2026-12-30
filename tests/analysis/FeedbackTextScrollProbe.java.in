@@ -77,7 +77,21 @@ public final class FeedbackTextScrollProbe extends DraftOwner {
     EditText text;
     ViewParent editorGestureParent;
     boolean resumed=true, finishing, destroyed;
-    Object attachments; void displayPhotos() {}
+    Object attachments;
+    int redraws;
+    void displayPhotos() { redraws++; }
+    final CapturePeer capture=new CapturePeer();
+    static final class CapturePeer {
+        int deliveries, cancellations;
+        boolean decoding;
+        void deliver() { deliveries++; }
+        boolean cancelDecode() {
+            cancellations++;
+            boolean prior=decoding;
+            decoding=false;
+            return prior;
+        }
+    }
     Review mediaReview;
     static class Review { Review window; boolean isShowing(){return false;} void dismiss(){} }
     Review inspection;
@@ -127,13 +141,19 @@ $ROUTES
         field.event(MotionEvent.ACTION_CANCEL);
         check(!host.owner && host.released==2, "CANCEL left the parent blocked");
         field.event(MotionEvent.ACTION_DOWN);
+        p.attachments=new Object();
+        p.capture.decoding=true;
         p.onWindowFocusChanged(false);
-        check(!host.owner && host.released==3, "window focus loss left the parent blocked");
+        check(!host.owner && host.released==3 && p.capture.cancellations==1
+                && !p.capture.decoding && p.redraws==1, "focus loss releases the original parent and retires decoding");
+        p.onWindowFocusChanged(true);
+        check(p.capture.deliveries==1 && p.redraws==2, "focus return offers delivery to the real owner");
         field.event(MotionEvent.ACTION_DOWN);
         Parent replacement=new Parent();
         field.parent=replacement;
+        p.capture.decoding=true;
         p.onPause();
-        check(!host.owner && replacement.released==0 && p.stops==1,
+        check(!host.owner && replacement.released==0 && p.stops==1 && p.capture.cancellations==2 && !p.capture.decoding,
                 "pause did not release the exact original parent and stop media reads");
         field.event(MotionEvent.ACTION_DOWN);
         check(!replacement.owner && replacement.gained==0, "paused draft claimed a new gesture");

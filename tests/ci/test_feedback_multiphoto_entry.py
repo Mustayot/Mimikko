@@ -34,6 +34,8 @@ class FeedbackMultiphotoEntryProbe {
     boolean visible=true;
     int pickRequest, pickCapacity;
     Object read, pendingPhotos;
+    static class CaptureStub { boolean active; boolean pending() { return active; } }
+    final CaptureStub capture=new CaptureStub();
     boolean canShow() { return visible; }
     void message(int message) {}
     void displayPhotos() {}
@@ -53,6 +55,10 @@ class FeedbackMultiphotoEntryProbe {
                 "M207 Add still opens a one-image picker when five slots are free");
         first.pick();
         check(first.requests==1 && first.pickCapacity==5, "open request or its budget changed");
+        FeedbackMultiphotoEntryProbe blocked=new FeedbackMultiphotoEntryProbe();
+        blocked.capture.active=true;
+        blocked.pick();
+        check(blocked.requests==0,"capturing visit allowed concurrent document picker");
         FeedbackMultiphotoEntryProbe last=new FeedbackMultiphotoEntryProbe();
         for(int i=0;i<4;i++) last.photos.put(new Uri(),new Object());
         last.pick();

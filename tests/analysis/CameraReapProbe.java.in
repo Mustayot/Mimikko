@@ -1,0 +1,102 @@
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.lang.ref.WeakReference;
+
+/** Actual private provider and cache-file reaper over synthetic Android peers. */
+final class CameraReapProbe {
+    static class BuildConfig { static final String APPLICATION_ID="fixture.app"; }
+    static class Uri {
+        final String value;
+        Uri(String value){this.value=value;}
+        public boolean equals(Object other){return other instanceof Uri && value.equals(((Uri) other).value);}
+        public int hashCode(){return value.hashCode();}
+        static class Builder {
+            String scheme,authority; final List<String> path=new ArrayList<>();
+            Builder scheme(String s){scheme=s;return this;}
+            Builder authority(String s){authority=s;return this;}
+            Builder appendPath(String s){path.add(s);return this;}
+            Uri build(){return new Uri(scheme+"://"+authority+"/"+String.join("/",path));}
+        }
+    }
+    static class Context {
+        final File cache; final List<Uri> revoked=new ArrayList<>();
+        Context(File cache){this.cache=cache;}
+        File getCacheDir(){return cache;}
+        void revokeUriPermission(Uri uri,int flags){check(flags==3,"revoke must be temporary read/write only"); revoked.add(uri);}
+    }
+    static class SystemClock {
+        static long now=1000;
+        static long elapsedRealtime(){return now;}
+    }
+    static class MediaStore {
+        static final String ACTION_IMAGE_CAPTURE="capture", EXTRA_OUTPUT="output";
+    }
+    static class ClipData {
+        final Uri uri;
+        ClipData(Uri uri){this.uri=uri;}
+        static ClipData newRawUri(String label,Uri uri){return new ClipData(uri);}
+    }
+    static class Intent {
+        static final int FLAG_GRANT_READ_URI_PERMISSION=1,FLAG_GRANT_WRITE_URI_PERMISSION=2;
+        String action; Uri output; ClipData clip; int flags;
+        Intent(String action){this.action=action;}
+        Intent putExtra(String name,Uri value){check(name.equals("output"),"unexpected extra");output=value;return this;}
+        Intent addFlags(int flags){this.flags|=flags;return this;}
+        void setClipData(ClipData clip){this.clip=clip;}
+    }
+    static class FileProvider {
+        static Uri getUriForFile(Context owner,String authority,File file){
+            return new Uri.Builder().scheme("content").authority(authority).appendPath("shot").appendPath(file.getName()).build();
+        }
+    }
+    static class ForkJoinPool {
+        static ForkJoinPool commonPool(){return new ForkJoinPool();}
+        void execute(Runnable job){job.run();}
+    }
+    $PROVIDER
+    $FILES
+    static void check(boolean condition,String reason){if(!condition)throw new AssertionError(reason);}
+    public static void main(String[] args)throws Exception {
+        Context a=new Context(Path.of(args[0],"cache").toFile());
+        check(a.cache.mkdir(),"cache fixture creation");
+        Context b=new Context(a.cache), fresh=new Context(a.cache);
+        File live=CaptureFile.create(a.cache), recovered=CaptureFile.create(a.cache),
+                orphan=CaptureFile.create(a.cache), recent=CaptureFile.create(a.cache);
+        File unrelated=new File(live.getParentFile(),"unrelated.txt");
+        Files.write(unrelated.toPath(),new byte[]{1});
+        long old=System.currentTimeMillis()-2*86400000L;
+        for(File f:List.of(live,recovered,orphan,unrelated))check(f.setLastModified(old),"age fixture");
+        Intent request=CameraProvider.request(a,live);
+        check(request.action.equals("capture") && request.flags==3 && request.output.equals(request.clip.uri),
+                "exact same narrow output/ClipData grant");
+        File decoy=new File(a.cache,live.getName()); Files.write(decoy.toPath(),new byte[]{2});
+        CameraProvider.discard(a,decoy); CameraProvider.finishRead(a,decoy);
+        check(decoy.isFile() && live.isFile(),"same basename outside exact leased path modified");
+        // A valid file with no in-memory lease also models process death.
+        check(recovered.equals(CameraProvider.restore(a,recovered.getName())),"restore after process restart");
+        CameraProvider.handoff(a,recovered);
+        CameraProvider.reap(a,null);
+        check(live.isFile() && recovered.isFile() && !orphan.exists() && recent.isFile() && unrelated.isFile(),
+                "reap crossed active output/age/private filename boundaries");
+        check(a.revoked.size()==1 && a.revoked.get(0).value.endsWith(orphan.getName()),"only abandoned grant revoked");
+        check(recovered.equals(CameraProvider.restore(b,recovered.getName())),"adopted handoff");
+        CameraProvider.discard(a,recovered);
+        CameraProvider.finishRead(a,recovered);
+        CameraProvider.handoff(a,recovered);
+        check(!CameraProvider.revoke(a,recovered.getName()) && recovered.exists(),
+                "old owner affected current adopted output");
+        check(CameraProvider.restore(fresh,recovered.getName())==null,"other live owner stolen");
+        CameraProvider.revokeMissing(fresh,recovered.getName());
+        check(fresh.revoked.isEmpty(),"missing restore revoked active owner's grant");
+        CameraProvider.handoff(b,recovered);
+        SystemClock.now+=86400001L;
+        CameraProvider.reap(a,null);
+        check(!recovered.exists() && live.isFile() && recent.isFile() && unrelated.isFile(),
+                "expired reservation or simultaneous live output not respected");
+        CameraProvider.discard(a,live);
+        check(!live.exists() && unrelated.isFile(),"discard touched wrong path");
+        check(CameraProvider.restore(a,recovered.getName())==null,"deleted file cannot be restored");
+        CameraProvider.revokeMissing(a,recovered.getName());
+    }
+}

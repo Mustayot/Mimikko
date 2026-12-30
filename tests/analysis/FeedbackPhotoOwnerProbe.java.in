@@ -6,6 +6,7 @@ final class FeedbackPhotoOwnerProbe {
     static class Uri {
         final String scheme, authority;
         Uri(String scheme, String authority) { this.scheme = scheme; this.authority = authority; }
+        static Uri parse(String text) { return new Uri("urn",text); }
         String getScheme() { return scheme; }
         String getAuthority() { return authority; }
     }
@@ -75,7 +76,7 @@ final class FeedbackPhotoOwnerProbe {
         }
     }
     static class PhotoAlbumInfo {
-        static boolean granted(Screen owner, Uri uri) { return owner.revoked!=uri; }
+        static boolean granted(Screen owner, Uri uri) { return uri!=null && "content".equals(uri.getScheme()) && owner.revoked!=uri; }
     }
     static class FeedbackVideoPoster {
         Bitmap bitmap=new Bitmap(200,120); long durationMs=84000;
@@ -83,9 +84,42 @@ final class FeedbackPhotoOwnerProbe {
             try(AssetFileDescriptor fd=resolver.openAssetFileDescriptor(uri,"r",signal)) { return new FeedbackVideoPoster(); }
         }
     }
+    static class Dialog {
+        final FeedbackMediaReview review;
+        boolean showing, retired;
+        java.util.function.Consumer<Dialog> onDismiss;
+        Dialog(FeedbackMediaReview owner) { review=owner; }
+        boolean isShowing() { return showing; }
+        void setOnDismissListener(java.util.function.Consumer<Dialog> fn) { onDismiss=fn; }
+        void show() {
+            check(!retired && !showing,"retired dialog cannot reopen");
+            if (review.owner.failShow) throw new IllegalStateException("window unavailable");
+            showing=true;
+            if (review.owner.autoFinish) review.finish(new ArrayList<>(review.items.keySet()));
+        }
+        void dismiss() {
+            if (!showing) return;
+            showing=false; retired=true;
+            if (onDismiss!=null) onDismiss.accept(this);
+        }
+    }
     static class FeedbackMediaReview {
-        FeedbackMediaReview window=this;
-        boolean isShowing() { return true; }
+        final Screen owner;
+        final Dialog window=new Dialog(this);
+        final Map<Uri,Bitmap> items;
+        final java.util.function.BiConsumer<FeedbackMediaReview,List<Uri>> commit;
+        int releases;
+        FeedbackMediaReview(Screen screen,Map<Uri,Bitmap> images,Map<Uri,Long> videos,
+                            java.util.function.BiConsumer<FeedbackMediaReview,List<Uri>> callback) {
+            owner=screen; items=images; commit=callback;
+            screen.offered=images; screen.offeredVideos=videos;
+            screen.lastReview=this;
+        }
+        void finish(List<Uri> selected) {
+            if (!owner.ownsReview(this) || !window.isShowing()) return;
+            commit.accept(this,selected); window.dismiss();
+        }
+        void release() { releases++; items.clear(); }
     }
     static class R {
         static class string { static int feedback_pick_failed = 1, feedback_pick_limit = 2; }
@@ -99,16 +133,18 @@ final class FeedbackPhotoOwnerProbe {
         boolean resumed=true, destroyed, finishing;
         final Map<Uri, Bitmap> photos = new LinkedHashMap<>();
         final Map<Uri,Long> videoDurations=new LinkedHashMap<>();
-        Uri revoked;
-        FeedbackMediaReview mediaReview;
-        boolean ownsReview(FeedbackMediaReview sender) {return sender==mediaReview && alive();}
-        boolean autoFinish=true;
+        Uri revoked, offeredCapture;
+        final Set<Uri> capturedStills = new HashSet<>();
+        final CaptureStub capture = new CaptureStub();
+        static final class CaptureStub { boolean receive(int code,int result) { return false; } }
+        boolean captureForeground() { return canShow() && focused; }
+        boolean captureUnlocked() { return !locked; }
+        boolean focused=true, locked, failShow;
+        FeedbackMediaReview mediaReview, lastReview;
+        Dialog dialog;
+        boolean canShow() {return alive() && (dialog==null || !dialog.isShowing());}
+        boolean autoFinish=true; // Synthetic explicit tap from pre-existing document journey tests.
         Map<Uri,Bitmap> offered; Map<Uri,Long> offeredVideos;
-        void offerReview(PhotoRead job,Map<Uri,Bitmap> decoded) {
-            mediaReview=new FeedbackMediaReview();
-            offered=decoded; offeredVideos=job.videos;
-            if(autoFinish) commitReview(mediaReview,new ArrayList<>(decoded.keySet()),decoded,job.videos);
-        }
         List<Uri> pendingPhotos;
         int pickRequest,pickCapacity,lastFailure;
         PhotoRead read;
@@ -226,14 +262,69 @@ final class FeedbackPhotoOwnerProbe {
                 && !owner.photos.get(a).isRecycled() && !adopted.isRecycled(),
                 "source aliased as a preview was recycled while adopted");
     }
+    static void capturedOffer() {
+        Screen owner=new Screen();
+        owner.autoFinish=false;
+        Uri prior=still();
+        owner.photos.put(prior,new Bitmap());
+        owner.offerCapture(new Bitmap());
+        check(owner.offeredCapture!=null && owner.photos.size()==1 && owner.offered.size()==1,
+                "capture remains staged before Finish");
+        Uri key=owner.offeredCapture;
+        check(!PhotoAlbumInfo.granted(owner,key) && owner.attachmentAvailable(key)
+                && !owner.attachmentAvailable(Uri.parse("urn:unowned")),
+                "only exact local decoded identity admitted without external grant");
+        FeedbackMediaReview canceled=owner.mediaReview;
+        canceled.window.dismiss();
+        check(owner.photos.size()==1 && owner.dialog==null && owner.offeredCapture==null
+                && canceled.releases==1 && !owner.attachmentAvailable(key),
+                "cancel retires exact local identity and leaves prior draft");
+        owner.offerCapture(new Bitmap());
+        key=owner.offeredCapture;
+        FeedbackMediaReview visit=owner.mediaReview;
+        canceled.finish(List.of(key));
+        owner.locked=true;
+        visit.finish(List.of(key));
+        check(owner.photos.size()==1,"retired or locked review committed");
+        owner.locked=false;
+        Dialog exact=owner.dialog;
+        owner.dialog=new Dialog(visit);
+        visit.finish(List.of(key));
+        check(owner.photos.size()==1,"foreign dialog committed");
+        owner.dialog=exact;
+        visit.finish(List.of(key));
+        visit.finish(List.of(key));
+        check(owner.photos.size()==2 && owner.capturedStills.contains(key) && visit.releases==1
+                && owner.dialog==null && owner.offeredCapture==null,
+                "explicit Finish appends at most once and retires review");
+        check(owner.attachmentAvailable(key),"captured still survives ordinary grid redraw");
+        owner.failShow=true;
+        owner.offerCapture(new Bitmap());
+        check(owner.photos.size()==2 && owner.mediaReview==null && owner.dialog==null
+                && owner.offeredCapture==null && owner.lastReview.releases==1,
+                "failed show releases unpublished offer and exact owner");
+        owner.failShow=false;
+        owner.photos.put(still(),new Bitmap());
+        owner.photos.put(still(),new Bitmap());
+        owner.photos.put(still(),new Bitmap());
+        Bitmap excess=new Bitmap();
+        owner.offerCapture(excess);
+        check(excess.isRecycled() && owner.photos.size()==5,"capture cap");
+    }
     public static void main(String[] args) {
+        if(args.length>0 && args[0].equals("capture")){ capturedOffer(); return; }
         if(args.length>0 && "mixed".equals(args[0])) {
             Screen owner=new Screen(); owner.autoFinish=false;
             Uri a=new Uri("content","test.photo"), v=new Uri("content","test.video"), other=new Uri("content","test.other");
             owner.resolver.types.put(v,"video/mp4"); owner.resolver.types.put(other,"audio/ogg");
             owner.begin(71,5); owner.onActivityResult(71,-1,new Intent(null,new ClipData(a,v))); owner.drain();
             check(owner.photos.isEmpty() && owner.offered.size()==2 && owner.offeredVideos.get(v)==84000L,"mixed staged before Finish");
-            FeedbackMediaReview old=owner.mediaReview; owner.mediaReview=new FeedbackMediaReview();
+            FeedbackMediaReview old=owner.mediaReview;
+            Map<Uri,Bitmap> retained=new LinkedHashMap<>(owner.offered);
+            Screen.PhotoRead replacement=new Screen.PhotoRead();
+            replacement.videos.putAll(owner.offeredVideos);
+            old.window.dismiss();
+            owner.offerReview(replacement,retained);
             List<Uri> all=Arrays.asList(a,v);
             owner.commitReview(old,all,owner.offered,owner.offeredVideos);
             check(owner.photos.isEmpty(),"stale review published");
@@ -241,7 +332,7 @@ final class FeedbackPhotoOwnerProbe {
             check(owner.photos.isEmpty(),"revoked item partially committed");
             owner.revoked=null; owner.commitReview(owner.mediaReview,Collections.emptyList(),owner.offered,owner.offeredVideos);
             check(owner.photos.isEmpty(),"unchecked batch changed draft");
-            owner.commitReview(owner.mediaReview,Collections.singletonList(v),owner.offered,owner.offeredVideos);
+            owner.mediaReview.finish(Collections.singletonList(v));
             check(owner.photos.size()==1 && !owner.photos.containsKey(a) && owner.videoDurations.get(v)==84000L,"explicit selection lost");
             owner.begin(72,4); owner.onActivityResult(72,-1,new Intent(other,null)); owner.drain();
             check(owner.photos.size()==1 && owner.lastFailure==R.string.feedback_pick_failed,"unexpected MIME accepted");

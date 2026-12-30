@@ -1,8 +1,8 @@
 # Offline feedback draft
 
 **PROVISIONAL #17/#33, M213 → M207 and a local M211-style preview.**
-The original endpoint and history are not used. No login, submission, camera,
-video playback, contacts, device model, shared cache, photo export or network calls. Only
+The original endpoint and history are not used. No login, submission,
+video capture or playback, contacts, device model, shared cache, photo export or network calls. Only
 text, a type and a module are retained in the private draft.
 
 ## Source and verification
@@ -203,3 +203,7 @@ fill the last slot, inspect and zoom,
 fling at fit and while zoomed, manage and remove, Back and cold reopen,
 recreate during picker/decode, and confirm discard. The app must never send a
 request or display a server result. Android and paired 2.7.6 are **NOT_RUN**.
+
+### Explicit still camera attachment
+
+The [source trace and private capture owner](camera-output.md#m213-avatar-and-m207-feedback-still-capture) describe the donor's camera-enabled mixed Album and remaining capacity. The local **Take a photo** control is separate from the existing Add documents cell, and requests still output only. A successful bounded decode enters the same prechecked local review; Back or an unchecked Finish does not change the prior attachment grid. Explicit Finish admits a unique in-memory identity, not a file or URI grant. Removing that row retires the identity. The output JPEG is discarded; neither capture pixels nor identity survive Activity destruction. No video capture or submission is added. New capture host checks, Android camera, codec, resolver and official comparison are NOT_RUN.

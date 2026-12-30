@@ -3,6 +3,7 @@ package com.android.launcher3;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
+import android.app.KeyguardManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
@@ -43,6 +44,9 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
+import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -61,6 +65,11 @@ public final class FeedbackDraftActivity extends Activity {
 
     private final Map<Uri, Bitmap> photos = new LinkedHashMap<>();
     private final Map<Uri, Long> videoDurations = new LinkedHashMap<>();
+    // Non-content identities only, for already decoded private stills. Never resolved as URIs.
+    private final Set<Uri> capturedStills = new HashSet<>();
+    private Uri offeredCapture;
+    private final OwnedStillCapture capture = new OwnedStillCapture(this, this::captureForeground);
+    private Button takePhoto;
     private FeedbackMediaReview mediaReview;
     private Dialog inspection;
     private SharedPreferences prefs;
@@ -116,6 +125,7 @@ public final class FeedbackDraftActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        capture.reapAbandoned();
         prefs = getSharedPreferences(FeedbackDraftStore.FILE, MODE_PRIVATE);
         // Draft text stays in private preferences, not the framework's saved-state bundle.
         opened = FeedbackDraftStore.read(prefs);
@@ -192,6 +202,7 @@ public final class FeedbackDraftActivity extends Activity {
         label(body, R.string.feedback_temporary, 13);
         attachments = column();
         body.addView(attachments);
+        takePhoto = button(body, R.string.photo_capture, this::takePhoto);
         manage = button(body, R.string.feedback_manage, this::toggleManagement);
         displayPhotos();
         moduleChoice = button(body, R.string.feedback_module, this::chooseModule);
@@ -275,13 +286,18 @@ public final class FeedbackDraftActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (!focused) releaseEditorGesture();
-        else if (attachments != null && alive()) displayPhotos();
+        else if (attachments != null && alive()) {
+            capture.deliver();
+            displayPhotos();
+        }
+        if (!focused && capture.cancelDecode() && attachments != null && alive()) displayPhotos();
     }
 
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
         preparePhotos();
+        capture.deliver();
         displayPhotos();
         if (checkpointResult != null) {
             reportDraftError(checkpointResult);
@@ -293,6 +309,7 @@ public final class FeedbackDraftActivity extends Activity {
         resumed = false;
         releaseEditorGesture();
         stopRead();
+        capture.cancelDecode();
         if (mediaReview != null) mediaReview.window.dismiss();
         if (inspection != null && inspection.isShowing()) inspection.dismiss();
         super.onPause();
@@ -315,11 +332,14 @@ public final class FeedbackDraftActivity extends Activity {
         releaseEditorGesture();
         pickRequest = pickCapacity = 0;
         pendingPhotos = null;
+        capture.close();
         stopRead();
         if (dialog != null) dialog.dismiss();
         dialog = null;
         photos.clear();
         videoDurations.clear();
+        capturedStills.clear();
+        offeredCapture = null;
         super.onDestroy();
     }
 
@@ -369,6 +389,7 @@ public final class FeedbackDraftActivity extends Activity {
     private void returnToMine() {
         if (!alive()) return;
         stopRead();
+        capture.close();
         finish();
     }
 
@@ -401,7 +422,7 @@ public final class FeedbackDraftActivity extends Activity {
 
     private void pick() {
         int remaining = PHOTO_LIMIT - photos.size();
-        if (!canShow() || pickRequest != 0 || read != null || pendingPhotos != null || remaining <= 0) return;
+        if (!canShow() || capture.pending() || pickRequest != 0 || read != null || pendingPhotos != null || remaining <= 0) return;
         int request = NEXT_PICK.getAndIncrement();
         if (request < FIRST_PICK || request > LAST_PICK) {
             message(R.string.feedback_pick_unavailable);
@@ -422,8 +443,73 @@ public final class FeedbackDraftActivity extends Activity {
         displayPhotos();
     }
 
+    private boolean captureForeground() {
+        return canShow() && hasWindowFocus();
+    }
+
+    private boolean captureUnlocked() {
+        KeyguardManager lock = getSystemService(KeyguardManager.class);
+        return lock != null && !lock.isKeyguardLocked() && !lock.isDeviceLocked();
+    }
+
+    private void takePhoto() {
+        if (!captureForeground() || pickRequest != 0 || read != null || pendingPhotos != null
+                || capture.pending() || photos.size() >= PHOTO_LIMIT) return;
+        if (!capture.begin(this::offerCapture)) message(R.string.feedback_pick_unavailable);
+        displayPhotos();
+    }
+
+    private void offerCapture(Bitmap bitmap) {
+        if (bitmap == null) {
+            message(R.string.feedback_pick_failed);
+            displayPhotos();
+            return;
+        }
+        if (!captureForeground() || !captureUnlocked() || photos.size() >= PHOTO_LIMIT) {
+            recycleUnowned(bitmap);
+            return;
+        }
+        Bitmap preview;
+        try {
+            preview = previewSize(bitmap);
+        } catch (RuntimeException | OutOfMemoryError unavailable) {
+            recycleUnowned(bitmap);
+            message(R.string.feedback_pick_failed);
+            displayPhotos();
+            return;
+        }
+        if (preview != bitmap) recycleUnowned(bitmap);
+        Uri item = Uri.parse("urn:mimikko-capture:" + UUID.randomUUID());
+        offeredCapture = item;
+        Map<Uri, Bitmap> offered = new LinkedHashMap<>();
+        offered.put(item, preview);
+        try {
+            offerReview(new PhotoRead(), offered);
+        } catch (RuntimeException unavailable) {
+            FeedbackMediaReview failed = mediaReview;
+            if (failed != null) {
+                mediaReview = null;
+                if (dialog == failed.window) dialog = null;
+                if (failed.window.isShowing()) failed.window.dismiss();
+                else failed.release();
+            } else discardPhotos(offered);
+        } finally {
+            if (mediaReview == null) offeredCapture = null;
+        }
+        displayPhotos();
+    }
+
+    // Only identities minted by this visit after a private capture are allowed. General URI
+    // validation and all external grant checks remain unchanged.
+    boolean attachmentAvailable(Uri item) {
+        if (item == null) return false;
+        return capturedStills.contains(item) || item.equals(offeredCapture)
+                || ("content".equals(item.getScheme()) && PhotoAlbumInfo.granted(this, item));
+    }
+
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (capture.receive(request, result)) { displayPhotos(); return; }
         if (pickRequest == 0 || request != pickRequest || isFinishing() || isDestroyed()) return;
         int limit = pickCapacity;
         // Consume this exact chooser once. It never crosses Activity recreation.
@@ -567,7 +653,7 @@ public final class FeedbackDraftActivity extends Activity {
 
     private void offerReview(PhotoRead job, Map<Uri, Bitmap> decoded) {
         if (!canShow() || mediaReview != null
-                || !decoded.keySet().stream().allMatch(uri -> PhotoAlbumInfo.granted(this, uri))) {
+                || !decoded.keySet().stream().allMatch(this::attachmentAvailable)) {
             discardPhotos(decoded);
             return;
         }
@@ -576,7 +662,10 @@ public final class FeedbackDraftActivity extends Activity {
         mediaReview = review;
         dialog = review.window;
         review.window.setOnDismissListener(ignored -> {
-            if (mediaReview == review) mediaReview = null;
+            if (mediaReview == review) {
+                mediaReview = null;
+                offeredCapture = null;
+            }
             if (dialog == review.window) dialog = null;
             review.release();
             if (alive()) displayPhotos();
@@ -585,22 +674,24 @@ public final class FeedbackDraftActivity extends Activity {
     }
 
     boolean ownsReview(FeedbackMediaReview review) {
-        return alive() && mediaReview == review && dialog == review.window;
+        return alive() && mediaReview == review && dialog == review.window
+                && (offeredCapture == null || captureUnlocked());
     }
 
     private void commitReview(FeedbackMediaReview sender, List<Uri> selected, Map<Uri, Bitmap> offered, Map<Uri, Long> videos) {
         if (!ownsReview(sender) || !sender.window.isShowing()
                 || selected.size() > PHOTO_LIMIT - photos.size() || selected.isEmpty()) return;
         for (Uri item : selected) if (!offered.containsKey(item) || photos.containsKey(item)
-                || !PhotoAlbumInfo.granted(this, item)) return;
+                || !attachmentAvailable(item)) return;
         for (Uri item : selected) {
             photos.put(item, offered.get(item));
+            if (item.equals(offeredCapture)) capturedStills.add(item);
             if (videos.containsKey(item)) videoDurations.put(item, videos.get(item));
         }
     }
 
     private void pruneRevoked() {
-        photos.keySet().removeIf(item -> !PhotoAlbumInfo.granted(this, item));
+        photos.keySet().removeIf(item -> !attachmentAvailable(item));
         videoDurations.keySet().retainAll(photos.keySet());
     }
 
@@ -684,7 +775,9 @@ public final class FeedbackDraftActivity extends Activity {
         add.setAllCaps(false);
         add.setText(R.string.feedback_add);
         add.setContentDescription(getString(R.string.feedback_add_count, index, PHOTO_LIMIT));
-        add.setEnabled(pickRequest == 0 && read == null && pendingPhotos == null && index < PHOTO_LIMIT);
+        boolean canAdd = !capture.pending() && pickRequest == 0 && read == null && pendingPhotos == null && index < PHOTO_LIMIT;
+        add.setEnabled(canAdd);
+        takePhoto.setEnabled(canAdd);
         add.setOnClickListener(v -> pick());
         photoCell(row).addView(add, new FrameLayout.LayoutParams(-1, -1));
         for (int filled = index % 3 + 1; filled < 3; filled++) {
@@ -716,8 +809,9 @@ public final class FeedbackDraftActivity extends Activity {
     }
 
     private void preview(Uri uri, Bitmap snapshot) {
-        if (!canShow() || snapshot == null || photos.get(uri) != snapshot) return;
-        if (!PhotoAlbumInfo.granted(this, uri)) {
+        if (!canShow() || snapshot == null || photos.get(uri) != snapshot
+                || (capturedStills.contains(uri) && !captureUnlocked())) return;
+        if (!attachmentAvailable(uri)) {
             displayPhotos();
             return;
         }
@@ -735,7 +829,8 @@ public final class FeedbackDraftActivity extends Activity {
                 return;
             }
             if (dialog == viewer && inspection == viewer && viewer.isShowing() && alive()
-                    && photos.get(uri) == snapshot && PhotoAlbumInfo.granted(this, uri)) {
+                    && photos.get(uri) == snapshot && attachmentAvailable(uri)
+                    && (!capturedStills.contains(uri) || captureUnlocked())) {
                 image.display(snapshot);
             } else {
                 image.display(null);
@@ -775,6 +870,7 @@ public final class FeedbackDraftActivity extends Activity {
     private void remove(Uri uri, Bitmap snapshot) {
         if (!alive() || photos.get(uri) != snapshot) return;
         photos.remove(uri);
+        capturedStills.remove(uri);
         videoDurations.remove(uri);
         displayPhotos();
     }

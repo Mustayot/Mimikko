@@ -39,7 +39,7 @@ public final class GuestAvatarActivity extends Activity {
 
     static { STORAGE.allowCoreThreadTimeOut(true); }
 
-    private enum Step { PICK, REVIEW, CROP, PREVIEW, WRITE }
+    private enum Step { PICK, CAPTURE, REVIEW, CROP, PREVIEW, WRITE }
 
     private static final class Draft {
         final int request;
@@ -57,7 +57,8 @@ public final class GuestAvatarActivity extends Activity {
     private GuestAvatarStore files;
     private GuestAvatarStore.Snapshot stored;
     private TextView notice;
-    private Button choose, remove;
+    private Button choose, takePhoto, remove;
+    private final OwnedStillCapture capture = new OwnedStillCapture(this, this::captureForeground);
     private Draft draft;
     private PhotoReviewDialog review;
     private AlertDialog crop, confirmation;
@@ -73,6 +74,7 @@ public final class GuestAvatarActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        capture.reapAbandoned();
         files = new GuestAvatarStore(getNoBackupFilesDir().toPath());
         setTitle(R.string.guest_avatar_title);
         LinearLayout page = new LinearLayout(this);
@@ -88,6 +90,7 @@ public final class GuestAvatarActivity extends Activity {
         page.addView(picture, -1, dp(120));
         GuestAvatarDisplay.observe(picture, R.drawable.mine_default_avatar);
         choose = button(page, R.string.guest_avatar_choose, this::choose);
+        takePhoto = button(page, R.string.photo_capture, this::takePhoto);
         remove = button(page, R.string.guest_avatar_clear, this::clear);
         notice = text(page, saved != null && saved.getBoolean(INCOMPLETE)
                 ? R.string.guest_avatar_interrupted : R.string.guest_avatar_loading, 14);
@@ -104,18 +107,24 @@ public final class GuestAvatarActivity extends Activity {
         resumed = true;
         if (returnOnResume) { finish(); return; }
         openAwaitingReview();
+        prepareCapture();
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (focused) openAwaitingReview();
+        if (focused) {
+            openAwaitingReview();
+            prepareCapture();
+        } else if (capture.cancelDecode()) closeDraft(R.string.guest_avatar_interrupted);
     }
 
     @Override protected void onPause() {
         resumed = false;
         if (writing != null) {
             writing.revoke(); // Keep the receipt owner, but never resume the effect.
-        } else if (draft != null && draft.step != Step.PICK
+        } else if (capture.cancelDecode()) {
+            closeDraft(R.string.guest_avatar_interrupted);
+        } else if (draft != null && draft.step != Step.PICK && draft.step != Step.CAPTURE
                 && !(draft.step == Step.REVIEW && draft.awaitingReview != null)) {
             closeDraft(R.string.guest_avatar_interrupted);
         }
@@ -166,6 +175,7 @@ public final class GuestAvatarActivity extends Activity {
 
     private void controls() {
         choose.setEnabled(stored != null && !readPending && draft == null && !returnOnResume);
+        takePhoto.setEnabled(choose.isEnabled());
         remove.setEnabled(choose.isEnabled() && stored.hasImage());
     }
 
@@ -218,8 +228,34 @@ public final class GuestAvatarActivity extends Activity {
         }
     }
 
+    private boolean captureForeground() {
+        return alive() && resumed && hasWindowFocus();
+    }
+
+    private void prepareCapture() {
+        capture.deliver();
+        if (captureForeground() && draft != null && draft.step == Step.CAPTURE && !capture.pending())
+            closeDraft(R.string.guest_avatar_interrupted);
+    }
+
+    private void takePhoto() {
+        if (!canStart() || !captureForeground() || !unlocked()) return;
+        Draft owner = new Draft(0, stored.generation, Step.CAPTURE);
+        draft = owner;
+        controls();
+        if (!capture.begin(bitmap -> {
+            if (!owns(owner, Step.CAPTURE) || !captureForeground() || !unlocked()) {
+                if (bitmap != null) bitmap.recycle();
+                return;
+            }
+            if (bitmap == null) closeDraft(R.string.guest_avatar_picker_error);
+            else openCrop(owner, bitmap);
+        })) closeDraft(R.string.guest_avatar_picker_error);
+    }
+
     @Override protected void onActivityResult(int request, int result, Intent receipt) {
         super.onActivityResult(request, result, receipt);
+        if (capture.receive(request, result)) return;
         Draft owner = draft;
         if (!alive() || owner == null || owner.step != Step.PICK || owner.request != request) return;
         if (result != RESULT_OK) { closeDraft(R.string.guest_avatar_idle); return; }
@@ -380,6 +416,7 @@ public final class GuestAvatarActivity extends Activity {
     }
 
     private void closeDraft(int message) {
+        capture.close();
         draft = null;
         PhotoReviewDialog oldReview = review;
         review = null;

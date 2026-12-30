@@ -158,7 +158,7 @@ class ColorProbe {
         ClassicWardrobe.Choice selection;
         boolean owned=true, qualified=true, admit=false;
         int requests;
-        Object wardrobeOrigin=new Object();
+        Object wardrobeOrigin=new Object(), passiveWardrobe;
         final int wardrobeOriginPage=3;
         static class Workspace {
             int page=3;

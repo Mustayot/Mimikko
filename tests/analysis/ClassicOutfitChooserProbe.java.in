@@ -210,7 +210,12 @@ $CARD_STATE
         final Context context=new Context();
         final Workspace workspace=new Workspace();
         final Classic classic=new Classic();
-        Object wardrobeRequest, manualPreparation;
+        Object wardrobeRequest, manualPreparation, wardrobeVoiceDraft;
+        enum Row { OUTFIT }
+        static class PassiveWardrobe { ClassicWardrobe.Choice outfit; }
+        PassiveWardrobe takePassiveWardrobe(Row row, ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding) {
+            return null; // Fresh native chooser; the connected Home host supplies cover ownership.
+        }
         long wardrobeDialogRevision;
         int wardrobeOriginPage=2, calls;
         AlertDialog wardrobeDialog, wardrobeStatusDialog;
@@ -319,6 +324,29 @@ $CHOOSER
         grid(first).tapRow(1);
         check(grid(first).pick().pending(binding)==desired && home.calls==0 && binding.active==current,
                 "checking the tile started a trial");
+        grid(first).focused=false;
+        grid(first).tapRow(0);
+        check(grid(first).checked==1 && grid(first).pick().pending(binding)==desired,
+                "covered ordinary grid changed the passive outfit choice");
+        grid(first).focused=true;
+        home.workspace.page=3;
+        grid(first).tapRow(0);
+        check(grid(first).checked==1 && grid(first).pick().pending(binding)==desired,
+                "foreign ordinary page changed the passive outfit choice");
+        home.workspace.page=2;
+        ClassicWardrobe.Choice passive=((ClassicOutfitChooser.Preparation)first).passiveChoice(binding);
+        check(passive==desired, "passive capture lost the source-first card");
+        ClassicWardrobe.OutfitPick restored=new ClassicWardrobe.OutfitPick(binding);
+        restored.restoreChecked(new ClassicWardrobe.Choice(desired.look));
+        check(restored.checked()==0, "look-equivalent foreign card restored the outfit");
+        restored.restoreChecked(passive);
+        check(restored.pending(binding)==desired && home.calls==0, "exact checked source card did not restore passively");
+        AlertDialog preview=ClassicOutfitChooser.create(home.context,restored, ignored->false);
+        preview.show();
+        check(grid(preview).checked==1 && grid(preview).viewportTarget==-1 && home.calls==0,
+                "restored outfit check changed the fresh catalog viewport or applied");
+        preview.systemBack();
+        check(restored.pending(binding)==null, "closing restored outfit kept a draft");
         back(first).focused=false;
         back(first).tap();
         check(first.shown, "unfocused Back dismissed");

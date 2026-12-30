@@ -54,6 +54,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private AlertDialog wardrobeStatusDialog;
     private Row statusRow;
     private Owner wardrobeOrigin;
+    private ClassicVoiceChooser.Draft wardrobeVoiceDraft;
+    private PassiveWardrobe passiveWardrobe;
     private Owner wardrobeApplyOrigin;
     private Owner wardrobeProfileReturn;
     private VoiceHandoff voiceHandoff;
@@ -471,6 +473,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     public boolean openClassicWardrobe() {
         if (!hasClassicWardrobe() || wardrobeRequest != null) return false;
         if (wardrobeDialog != null) return true;
+        passiveWardrobe = null;
         return showClassicWardrobeChoices(null);
     }
 
@@ -553,6 +556,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         wardrobeOrigin = origin;
         wardrobeOriginPage = workspace.getCurrentPage();
         if (showClassicWardrobeChoices(row)) return true;
+        passiveWardrobe = null;
         statusRow = row;
         AlertDialog dialog = new AlertDialog.Builder(getContext())
                 .setTitle(row == Row.ASSISTANT ? R.string.classic_role_current : R.string.classic_wardrobe_title)
@@ -597,10 +601,12 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     @Override public void closeAppearance(Owner origin) {
         if (origin == null) return;
+        if (passiveWardrobe != null && passiveWardrobe.origin == origin) passiveWardrobe = null;
         if (wardrobeOrigin == origin) {
             wardrobeOrigin = null;
             AlertDialog previous = wardrobeDialog;
             wardrobeDialog = null;
+            wardrobeVoiceDraft = null;
             wardrobeStatusDialog = null;
             if (manualPreparation != null) cancelPreparation(manualPreparation, false);
             if (previous != null) previous.dismiss();
@@ -693,17 +699,101 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         if (action != 0) positive.setText(action);
     }
 
+    /** Passive identity from one ordinary profile row, never a native dialog or apply request. */
+    private static final class PassiveWardrobe {
+        final ClassicAttachment attachment;
+        final ClassicReadiness.Snapshot snapshot;
+        final ClassicWardrobe.Binding binding;
+        final Owner origin;
+        final View rowView;
+        final int page;
+        final Row row;
+        final ClassicWardrobeEntry.VoiceBookmark voice;
+        final ClassicWardrobe.Choice outfit;
+        final int scroll;
+
+        PassiveWardrobe(ClassicAttachment attachment, Owner origin, int page, Row row,
+                ClassicWardrobeEntry.VoiceBookmark voice, ClassicWardrobe.Choice outfit, int scroll) {
+            this.attachment = attachment;
+            snapshot = attachment.snapshot;
+            binding = snapshot.wardrobe();
+            this.origin = origin;
+            rowView = origin.source();
+            this.page = page;
+            this.row = row;
+            this.voice = voice;
+            this.outfit = outfit;
+            this.scroll = scroll;
+        }
+    }
+
+    private boolean ownsPassiveWardrobe(PassiveWardrobe saved) {
+        return saved != null && !disposed && isAttachedToWindow()
+                && saved.attachment == classic && admittedOriginalAttachment() == saved.snapshot
+                && saved.snapshot.wardrobe() == saved.binding && saved.origin.current()
+                && saved.origin.source() == saved.rowView && saved.rowView.isAttachedToWindow()
+                && workspace.getCurrentPage() == saved.page;
+    }
+
+    private PassiveWardrobe takePassiveWardrobe(Row row, ClassicReadiness.Snapshot base,
+            ClassicWardrobe.Binding binding) {
+        PassiveWardrobe saved = passiveWardrobe;
+        passiveWardrobe = null;
+        // A different explicit row or profile visit consumes nothing from the old draft.
+        return ownsPassiveWardrobe(saved) && wardrobeOrigin != null && wardrobeOrigin.current()
+                && wardrobeOrigin.source() == saved.rowView && wardrobeOriginPage == saved.page
+                && saved.row == row && saved.snapshot == base && saved.binding == binding ? saved : null;
+    }
+
+    private PassiveWardrobe capturePassiveWardrobe() {
+        AlertDialog dialog = wardrobeDialog;
+        if (dialog == null) return ownsPassiveWardrobe(passiveWardrobe) ? passiveWardrobe : null;
+        // The P9 profile uses its already admitted attachment, not a live GL frame
+        // on the separate role page. Snapshot only a still-owned, unconfirmed child.
+        if (!hasClassicWardrobe() || wardrobeOrigin == null || !ownsWardrobeDialog(dialog)
+                || dialog == wardrobeStatusDialog || wardrobeRequest != null || wardrobeOwner != null
+                || wardrobeApplyOrigin != null || candidate != null
+                || workspace.getCurrentPage() != wardrobeOriginPage) return null;
+        ClassicWardrobe.Binding binding = classic.snapshot.wardrobe();
+        if (dialog instanceof ClassicRoleChooser.Preparation) {
+            ClassicRoleChooser.Preparation roster = (ClassicRoleChooser.Preparation) dialog;
+            if (!roster.preparing()) {
+                return new PassiveWardrobe(classic, wardrobeOrigin, wardrobeOriginPage, Row.ASSISTANT,
+                        null, null, roster.scrollForReturn());
+            }
+        } else if (dialog instanceof ClassicOutfitChooser.Preparation) {
+            ClassicWardrobe.Choice checked = ((ClassicOutfitChooser.Preparation) dialog).passiveChoice(binding);
+            if (checked != null) {
+                return new PassiveWardrobe(classic, wardrobeOrigin, wardrobeOriginPage, Row.OUTFIT,
+                        null, checked, -1);
+            }
+        } else if (wardrobeVoiceDraft != null) {
+            ClassicWardrobeEntry.VoiceBookmark checked = wardrobeVoiceDraft.bookmark(dialog);
+            if (checked != null) {
+                return new PassiveWardrobe(classic, wardrobeOrigin, wardrobeOriginPage, checked.row(),
+                        checked, null, -1);
+            }
+        }
+        return null;
+    }
+
     private boolean openVoices(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding, Row row) {
-        return ClassicVoiceChooser.open(getContext(), binding, row, this::showWardrobeDialog,
+        PassiveWardrobe saved = takePassiveWardrobe(row, base, binding);
+        ClassicVoiceChooser.Draft draft = new ClassicVoiceChooser.Draft();
+        boolean opened = ClassicVoiceChooser.open(getContext(), binding, row, this::showWardrobeDialog,
                 shown -> ownsWardrobeDialog(shown) && hasClassicWardrobe()
                         && base == classic.snapshot && base.wardrobe() == binding
                         && wardrobeOrigin != null && workspace.getCurrentPage() == wardrobeOriginPage,
-                (shown, voice) -> startSelection(base, null, null, voice));
+                (shown, voice) -> startSelection(base, null, null, voice),
+                saved == null ? null : saved.voice, draft);
+        wardrobeVoiceDraft = opened ? draft : null;
+        return opened;
     }
 
     private void openAssistants(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding) {
         Owner origin = wardrobeOrigin;
-        int scroll = origin == null ? 0 : origin.roleChooserScroll();
+        PassiveWardrobe saved = takePassiveWardrobe(Row.ASSISTANT, base, binding);
+        int scroll = saved != null ? saved.scroll : origin == null ? 0 : origin.roleChooserScroll();
         showWardrobeDialog(ClassicRoleChooser.showPreparation(getContext(), binding, scroll, (shown, target) -> {
             if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe() || base != classic.snapshot
                     || origin == null || wardrobeOrigin != origin || workspace.getCurrentPage() != wardrobeOriginPage
@@ -713,12 +803,15 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     private void openOutfits(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding) {
+        PassiveWardrobe saved = takePassiveWardrobe(Row.OUTFIT, base, binding);
         ClassicWardrobe.OutfitPick pick = new ClassicWardrobe.OutfitPick(binding);
-        showWardrobeDialog(ClassicOutfitChooser.create(getContext(), pick, shown -> {
-            if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe()
-                    || base != classic.snapshot || wardrobeRequest != null
-                    || classic.snapshot.wardrobe() != binding
-                    || (wardrobeOrigin != null && workspace.getCurrentPage() != wardrobeOriginPage)) return false;
+        if (saved != null) pick.restoreChecked(saved.outfit);
+        java.util.function.Predicate<DialogInterface> owns = shown -> ownsWardrobeDialog(shown)
+                && hasClassicWardrobe() && base == classic.snapshot && wardrobeRequest == null
+                && classic.snapshot.wardrobe() == binding
+                && (wardrobeOrigin == null || workspace.getCurrentPage() == wardrobeOriginPage);
+        showWardrobeDialog(ClassicOutfitChooser.createOwned(getContext(), pick, owns, shown -> {
+            if (!owns.test(shown)) return false;
             ClassicWardrobe.Choice choice = pick.pending(binding);
             // Saving the unchanged outfit exits without starting or writing a trial.
             return choice == null || selectClassic(base, choice);
@@ -727,6 +820,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     private boolean openColors(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding,
             List<ClassicWardrobe.Choice> colors) {
+        passiveWardrobe = null;
         if (colors.size() <= 1) return false;
         List<ClassicWardrobeColorSheet.Row<ClassicWardrobe.Choice>> rows = new ArrayList<>();
         int checked = -1;
@@ -749,11 +843,13 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         AlertDialog previous = wardrobeDialog;
         long revision = ++wardrobeDialogRevision;
         wardrobeDialog = dialog;
+        wardrobeVoiceDraft = null;
         if (wardrobeStatusDialog != dialog) wardrobeStatusDialog = null;
         if (previous != null) previous.dismiss();
         dialog.setOnDismissListener(shown -> {
             if (wardrobeDialog != dialog) return;
             wardrobeDialog = null;
+            wardrobeVoiceDraft = null;
             if (wardrobeStatusDialog == dialog) {
                 wardrobeStatusDialog = null;
                 if (manualPreparation != null) cancelPreparation(manualPreparation, false);
@@ -1270,6 +1366,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     private void cancelWardrobe() {
+        passiveWardrobe = null;
+        wardrobeVoiceDraft = null;
         wardrobeOwner = null;
         wardrobeApplyOrigin = null;
         wardrobeProfileReturn = null;
@@ -1298,6 +1396,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     private void detachClassic() {
+        passiveWardrobe = null;
         if (classic == null) return;
         ClassicAttachment previous = classic;
         classic = null;
@@ -1471,16 +1570,25 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     public void setResumed(boolean value) {
+        PassiveWardrobe saved = value ? passiveWardrobe : capturePassiveWardrobe();
         resumed = value;
         if (value && geometryPreview != null && desktopHidesFigure()) stopGeometryPreview();
         if (!value) {
             wardrobeDialogRevision++;
+            AlertDialog retiredDialog = wardrobeDialog;
+            // Retire the exact child synchronously. Its delayed OnDismiss may
+            // not erase a newly reopened child or its separate checked draft.
+            wardrobeDialog = null;
+            wardrobeStatusDialog = null;
             wardrobeOrigin = null;
             cancelStartup();
             cancelPreparation();
             cancelWardrobe();
+            if (retiredDialog != null) retiredDialog.dismiss();
             stop();
+            if (ownsPassiveWardrobe(saved)) passiveWardrobe = saved;
         } else {
+            if (!ownsPassiveWardrobe(saved)) passiveWardrobe = null;
             prepareClassic();
             invalidate();
         }

@@ -134,6 +134,11 @@ public class ClassicVoiceChooserProbe {
         final Workspace workspace=new Workspace();
         int wardrobeOriginPage=3;
         Object wardrobeOrigin=new Object();
+        ClassicVoiceChooser.Draft wardrobeVoiceDraft;
+        static class PassiveWardrobe { ClassicWardrobeEntry.VoiceBookmark voice; }
+        PassiveWardrobe takePassiveWardrobe(Row row, ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding) {
+            return null; // This peer checks a fresh voice chooser; actual cover ownership is tested in the Home route probe.
+        }
         boolean owns=true, admit=false;
         AlertDialog shown;
         ClassicWardrobe.Voice selected;

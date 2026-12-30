@@ -32,6 +32,9 @@ public interface ClassicWardrobeEntry {
         /** The exact Color trial committed and its closed profile may return. Home supplies no reset. */
         default void colorApplied(BooleanSupplier reset) {}
 
+        /** A failed ordinary palette returned to its previously committed Home profile. */
+        default void homeColorApplyFailed() {}
+
         /** A failed dedicated palette trial returned to its previously committed, presented role. */
         default void colorApplyFailed(BooleanSupplier reset) {}
 
@@ -43,6 +46,9 @@ public interface ClassicWardrobeEntry {
 
         /** An ordinary installed role committed; reopen the same Services profile and its roster. */
         default void homeRoleApplied(int rosterScroll) {}
+
+        /** A failed ordinary role trial returned to the old roster and reading position. */
+        default void homeRoleApplyFailed(int rosterScroll) {}
 
         /** The ordinary outfit committed without a cue and its own Home frame was shown. */
         default void homeQuietOutfitApplied() {}

@@ -159,6 +159,19 @@ class ClassicRoleChooserTest(unittest.TestCase):
                        .replace("// EXACT_TRIAL_DISPOSITION", disposition))
             program = program.replace("$HOME_OUTFIT_DECISION", decision)
             source.write_text(program, encoding="utf-8")
+            failed_routes = subprocess.run(["java", str(source), "failed-colors-roles"],
+                                           capture_output=True, text=True, timeout=30)
+            self.assertEqual(failed_routes.returncode, 0, failed_routes.stdout + failed_routes.stderr)
+            self.assertEqual(failed_routes.stdout.count("HOME_COLOR_ROLE_FAILURE "), 41)
+            for axis in ("COLOR", "ASSISTANT"):
+                for mode in ("native", "refused", "deadline", "deadline-on-frame"):
+                    self.assertIn(f"HOME_COLOR_ROLE_FAILURE {axis} {mode} writes=0 returns=1 errors=1",
+                                  failed_routes.stdout)
+                for mode in ("retired-proof", "retired-trial", "covered-at-failure",
+                             "superseded-native", "superseded-proof", "superseded-notice"):
+                    self.assertIn(f"HOME_COLOR_ROLE_FAILURE {axis} {mode} writes=0 returns=0 errors=0",
+                                  failed_routes.stdout)
+            print(failed_routes.stdout.strip())
             roster = subprocess.run(["java", str(source), "home-role-roster"], capture_output=True, text=True,
                                     timeout=30)
             self.assertEqual(roster.returncode, 0, roster.stdout + roster.stderr)

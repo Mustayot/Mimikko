@@ -5939,26 +5939,37 @@ index 743b16ef19..c79c9ce8ad 100644
 @@ -542,0 +618 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
 +        retireClassicPaint();
 diff --git a/src/com/android/launcher3/allapps/AllAppsRecyclerView.java b/src/com/android/launcher3/allapps/AllAppsRecyclerView.java
-index 494cd5ac5e..d90c00676a 100644
+index 494cd5a..9dcf061 100644
 --- a/src/com/android/launcher3/allapps/AllAppsRecyclerView.java
 +++ b/src/com/android/launcher3/allapps/AllAppsRecyclerView.java
-@@ -22 +21,0 @@ import android.graphics.Canvas;
+@@ -18 +17,0 @@ package com.android.launcher3.allapps;
+-import android.animation.ObjectAnimator;
+@@ -22 +20,0 @@ import android.graphics.Canvas;
 -import android.graphics.drawable.Drawable;
-@@ -37 +35,0 @@ import com.android.launcher3.config.FeatureFlags;
+@@ -37 +34,0 @@ import com.android.launcher3.config.FeatureFlags;
 -import com.android.launcher3.graphics.DrawableFactory;
-@@ -53,0 +52 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+@@ -39 +35,0 @@ import com.android.launcher3.logging.UserEventDispatcher.LogContainerProvider;
+-import com.android.launcher3.touch.OverScroll;
+@@ -53,0 +50 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 +    private boolean mUseClassicSectionPadding;
-@@ -59,4 +57,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+@@ -59,4 +55,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 -    // The empty-search result background
 -    private AllAppsBackgroundDrawable mEmptySearchBackground;
 -    private int mEmptySearchBackgroundTopOffset;
 -
-@@ -96 +90,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+@@ -64,0 +58 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
++    private final DrawerElasticStretch mDrawerElasticStretch = new DrawerElasticStretch(this);
+@@ -96 +89,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 -        Resources res = getResources();
-@@ -98,2 +91,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+@@ -98,2 +90,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 -        mEmptySearchBackgroundTopOffset = res.getDimensionPixelSize(
 -                R.dimen.all_apps_empty_search_bg_top_offset);
-@@ -129,0 +122,15 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+@@ -114,0 +106 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
++        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) beginElasticInput();
+@@ -115,0 +108,2 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
++        if (e.getActionMasked() == MotionEvent.ACTION_UP
++                || e.getActionMasked() == MotionEvent.ACTION_CANCEL) mDrawerElasticStretch.endInput();
+@@ -129,0 +124,15 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 +    void enableClassicSectionPadding() {
 +        mUseClassicSectionPadding = true;
 +        applyClassicSectionPadding(getPaddingBottom());
@@ -5974,9 +5985,11 @@ index 494cd5ac5e..d90c00676a 100644
 +        return true;
 +    }
 +
-@@ -147,0 +155 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+@@ -147,0 +157 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 +        pool.setMaxRecycledViews(AllAppsGridAdapter.VIEW_TYPE_SECTION_TAIL, approxRows);
-@@ -200,10 +207,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+@@ -192,0 +203 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
++        retireElasticStretch();
+@@ -200,10 +210,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 -    @Override
 -    public void onDraw(Canvas c) {
 -        // Draw the background
@@ -5987,7 +6000,7 @@ index 494cd5ac5e..d90c00676a 100644
 -        super.onDraw(c);
 -    }
 -
-@@ -230,10 +227,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+@@ -230,10 +230,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 -    @Override
 -    protected boolean verifyDrawable(Drawable who) {
 -        return who == mEmptySearchBackground || super.verifyDrawable(who);
@@ -5998,7 +6011,7 @@ index 494cd5ac5e..d90c00676a 100644
 -        updateEmptySearchBackgroundBounds();
 -    }
 -
-@@ -266,14 +253,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+@@ -266,14 +256,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 -        if (mApps.shouldShowEmptySearch()) {
 -            if (mEmptySearchBackground == null) {
 -                mEmptySearchBackground = DrawableFactory.get(getContext())
@@ -6013,27 +6026,81 @@ index 494cd5ac5e..d90c00676a 100644
 -            // not overlap with the results
 -            mEmptySearchBackground.setBgAlpha(0f);
 -        }
-@@ -285,6 +259 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+@@ -283,0 +261 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
++        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) beginElasticInput();
+@@ -285,4 +263,22 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 -        boolean result = super.onInterceptTouchEvent(e) || mOverScrollHelper.isInOverScroll();
 -        if (!result && e.getAction() == MotionEvent.ACTION_DOWN
 -                && mEmptySearchBackground != null && mEmptySearchBackground.getAlpha() > 0) {
 -            mEmptySearchBackground.setHotspot(e.getX(), e.getY());
--        }
--        return result;
++        if (e.getActionMasked() == MotionEvent.ACTION_UP
++                || e.getActionMasked() == MotionEvent.ACTION_CANCEL) mDrawerElasticStretch.endInput();
 +        return super.onInterceptTouchEvent(e) || mOverScrollHelper.isInOverScroll();
-@@ -463,2 +432,3 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
++    }
++
++    private void beginElasticInput() {
++        mOverScrollHelper.reset();
++        mDrawerElasticStretch.beginInput();
++    }
++
++    private void retireElasticStretch() {
++        if (mOverScrollHelper != null) mOverScrollHelper.reset();
++        if (mDrawerElasticStretch != null) mDrawerElasticStretch.retire();
++    }
++
++    @Override
++    public void draw(Canvas canvas) {
++        int save = mDrawerElasticStretch == null ? -1 : mDrawerElasticStretch.saveAndScale(canvas);
++        try {
++            super.draw(canvas);
++        } finally {
++            if (save >= 0) canvas.restoreToCount(save);
+@@ -290 +286,31 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+-        return result;
++    }
++
++    @Override
++    public void onWindowFocusChanged(boolean hasWindowFocus) {
++        super.onWindowFocusChanged(hasWindowFocus);
++        if (!hasWindowFocus) retireElasticStretch();
++    }
++
++    @Override
++    protected void onVisibilityChanged(View changedView, int visibility) {
++        super.onVisibilityChanged(changedView, visibility);
++        if (visibility != VISIBLE) retireElasticStretch();
++    }
++
++    @Override
++    protected void onDetachedFromWindow() {
++        retireElasticStretch();
++        super.onDetachedFromWindow();
++    }
++
++    @Override
++    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
++        super.onSizeChanged(w, h, oldw, oldh);
++        retireElasticStretch();
++    }
++
++    @Override
++    public void onScrolled(int dx, int dy) {
++        super.onScrolled(dx, dy);
++        if ((dx != 0 || dy != 0) && mOverScrollHelper != null
++                && !mOverScrollHelper.isInOverScroll()) mDrawerElasticStretch.clearPose();
+@@ -463,2 +489,3 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 -                    if (posItem != null && posItem.viewType == item.viewType &&
 -                            posItem.rowIndex == item.rowIndex) {
 +                    if (posItem != null && posItem.rowIndex == item.rowIndex
 +                            && (posItem.viewType == item.viewType
 +                                    || posItem.viewType == AllAppsGridAdapter.VIEW_TYPE_SECTION_TAIL)) {
-@@ -472,2 +442,3 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+@@ -472,2 +499,3 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 -                } else {
 -                    // Rest of the views span the full width
 +                } else if (item.viewType != AllAppsGridAdapter.VIEW_TYPE_SECTION_TAIL) {
 +                    // A tail occupies the same row as its preceding icons. Other non-icons are
 +                    // full rows and contribute their measured height.
-@@ -492,16 +462,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+@@ -492,16 +519,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 -    /**
 -     * Updates the bounds of the empty search background.
 -     */
@@ -6050,6 +6117,49 @@ index 494cd5ac5e..d90c00676a 100644
 -                y + mEmptySearchBackground.getIntrinsicHeight());
 -    }
 -
+@@ -529,3 +540,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+-        private static final float MAX_RELEASE_VELOCITY = 5000; // px / s
+-        private static final float MAX_OVERSCROLL_PERCENTAGE = 0.07f;
+-
+@@ -545,0 +555,4 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
++            if (!mDrawerElasticStretch.ownsInput()) {
++                retireElasticStretch();
++                return false;
++            }
+@@ -568 +581,2 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+-                reset(false /* shouldSpring */);
++                mDrawerElasticStretch.clearPose();
++                reset();
+@@ -576 +590 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+-                setContentTranslationY(getDampedOverScroll(overscrollY));
++                mDrawerElasticStretch.pull(overscrollY, isScrollingUp);
+@@ -584 +598,2 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+-           reset(mIsInOverScroll  /* shouldSpring */);
++            if (mIsInOverScroll) mDrawerElasticStretch.release();
++            reset();
+@@ -587,16 +602 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+-        private void reset(boolean shouldSpring) {
+-            float y = getContentTranslationY();
+-            if (Float.compare(y, 0) != 0) {
+-                if (FeatureFlags.LAUNCHER3_PHYSICS && shouldSpring) {
+-                    // We calculate our own velocity to give the springs the desired effect.
+-                    float velocity = y / getDampedOverScroll(getHeight()) * MAX_RELEASE_VELOCITY;
+-                    // We want to negate the velocity because we are moving to 0 from -1 due to the
+-                    // downward motion. (y-axis -1 is above 0).
+-                    mSpringAnimationHandler.animateToPositionWithVelocity(0, -1, -velocity);
+-                }
+-
+-                ObjectAnimator.ofFloat(AllAppsRecyclerView.this,
+-                        AllAppsRecyclerView.CONTENT_TRANS_Y, 0)
+-                        .setDuration(100)
+-                        .start();
+-            }
++        private void reset() {
+@@ -612,4 +611,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+-
+-        private float getDampedOverScroll(float y) {
+-            return OverScroll.dampedScroll(y, getHeight());
+-        }
 diff --git a/src/com/android/launcher3/allapps/AlphabeticalAppsList.java b/src/com/android/launcher3/allapps/AlphabeticalAppsList.java
 index 6bbe3ea559..9eddc1237d 100644
 --- a/src/com/android/launcher3/allapps/AlphabeticalAppsList.java

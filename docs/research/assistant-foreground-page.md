@@ -362,13 +362,23 @@ the inherited path updates the resurrection position but `fillSpecific`
 uses the invalid selected position, rounding it to row zero. The maintained
 grid instead uses native `setSelection` on the reading anchor; its
 `LAYOUT_SET_SELECTION` path reconciles the resurrection position.
-At the first eligible focused pre-draw it locates the exact visible anchor
-and applies one residual `scrollListBy`, allowing the native list to enforce
-viewport and edge bounds. No focus or touch mode is forced. The residual
-retires before native input, accessibility actions, detach, Back, Save,
-preparation, changed ownership or an unavailable anchor; no old callback may
-move the later grid. A second ordinary cover before this correction preserves
-the original pending anchor rather than reading the transient layout.
+The [Android 15 ViewRootImpl](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/core/java/android/view/ViewRootImpl.java)
+applies the window's actual touch mode after attaching the tree and before
+initial layout. A new view that recorded resurrection in default detached
+touch mode can therefore first lay out keyboard selection at row zero.
+After a completed, attached, focused and current layout, a missing anchor
+or a differing actual non-touch selected position permits exactly one
+native reselect in that now-current mode. The intermediate draw is skipped;
+the correction waits for the next completed layout. The exact visible
+anchor receives one residual `scrollListBy`, allowing the native list to
+enforce viewport and edge bounds. No focus or touch mode is forced. Native
+grid/dialog input, accessibility actions, detach, Back, Save, preparation
+and changed ownership discard pending app correction, including between
+layouts. An already-issued native layout can complete, but no deferred
+application selection or residual survives those events. A permanently
+missing anchor retires without another attempt. A second ordinary cover
+before correction preserves the original pending anchor rather than reading
+the transient layout.
 Unmeasured fresh rows retain their original default.
 No old grid, renderer, trial, input, focus, media or apply capability is retained.
 An unopened passive bookmark can survive another ordinary cover of the same
@@ -397,7 +407,11 @@ first row 0/top −37 (expected row 9/top −37). The corrected native chooser
 and grid extraction preserves row 9/top −37 without setting touch-mode
 selection, and passes 19 additional keyboard, touch, RTL, positive/negative
 residual, partial bottom row, cover-before-correction and ownership retirement
-controls. Scoped Java 8 signature compilation against Google's verified
+controls. The source-modeled attaching keyboard window exposed another actual
+initial layout mismatch (selected/next 0, resurrection 9, checked 14,
+first row 0/top 0). The forward bounded reselect reaches native selection 9,
+first row 9/top −37, checked 14, with one residual and 12 additional
+initial-mode/between-pass controls. Scoped Java 8 signature compilation against Google's verified
 Android 35 ext15 platform (64,492,044-byte archive, published SHA-1
 `ce757091f933b7ac646bf197ce8957cc73b95614`) passed for both actual native
 classes and the draft extraction with app-owned resource/binding peers.

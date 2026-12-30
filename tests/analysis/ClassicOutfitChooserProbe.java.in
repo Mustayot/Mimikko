@@ -56,7 +56,7 @@ final class ClassicOutfitChooserProbe {
         boolean isAlive(){return alive;}
         void addOnPreDrawListener(OnPreDrawListener draw){listeners.add(draw);}
         void removeOnPreDrawListener(OnPreDrawListener draw){listeners.remove(draw);}
-        void draw(){for(OnPreDrawListener draw:new ArrayList<>(listeners))draw.onPreDraw();}
+        boolean draw(){boolean allow=true;for(OnPreDrawListener draw:new ArrayList<>(listeners))allow=draw.onPreDraw()&&allow;return allow;}
     }
     static class View {
         final ViewTreeObserver tree=new ViewTreeObserver();
@@ -188,7 +188,19 @@ $PICK
         int selected=-1,nextSelected=-1,resurrect=-1,layoutMode=NORMAL,specificTop;
         int scroll, viewportHeight=215, pitch=110, rowHeight=100;
         static boolean nextTouchMode=true;
-        boolean touchMode, rtl;
+        final boolean addedTouchMode;
+        boolean touchMode=true, rtl, attachedNative, dataChanged, layoutRequested;
+        int selectionCalls;
+        boolean isInTouchMode(){return touchMode;}
+        boolean isLayoutRequested(){return layoutRequested;}
+        int getSelectedItemPosition(){return nextSelected;}
+        void attachNative() {
+            if(attachedNative)return;
+            attachedNative=true;
+            // ViewRootImpl dispatches attachment then ensureTouchModeLocally(mAddedTouchMode)
+            // before initial measure/layout. A detached View used the default touch=true.
+            touchMode=addedTouchMode;
+        }
         int scrollCalls,lastDistance;
         int getFirstVisiblePosition() { return firstVisible; }
         int getChildCount() { if(firstChild==null)return 0;int n=0;while(getChildAt(n)!=null)n++;return n; }
@@ -204,7 +216,7 @@ $PICK
         void setSelectionFromTop(int position,int offset) {
             viewportTarget=position; viewportOffset=offset;
             if(touchMode) resurrect=position; else nextSelected=position;
-            specificTop=offset; layoutMode=SPECIFIC;
+            specificTop=offset; layoutMode=SPECIFIC; layoutRequested=true;
         }
         int maxScroll() {return Math.max(0,((adapter.getCount()+columns-1)/columns-1)*pitch+rowHeight-viewportHeight);}
         void positionRows() {
@@ -215,6 +227,11 @@ $PICK
             firstChild=new View();firstChild.top=listPadding+row*pitch-scroll;
         }
         void layoutNative() {
+            attachNative();
+            View priorSelection=layoutMode==SET_SELECTION && nextSelected>=0 ? getChildAt(nextSelected-firstVisible) : null;
+            // AbsListView.handleDataChanged: in non-touch mode a valid selectable
+            // position is clamped from the initial selected/next index, not resurrect.
+            if(dataChanged && !touchMode) nextSelected=Math.max(0,Math.min(adapter.getCount()-1,nextSelected));
             selected=nextSelected; // GridView.layoutChildren setSelectedPositionInt(mNextSelectedPosition)
             int start;
             if(layoutMode==SPECIFIC) {
@@ -223,10 +240,11 @@ $PICK
             } else if(layoutMode==SET_SELECTION) {
                 int reconciled=Math.max(0, Math.min(adapter.getCount()-1, selected>=0?selected:resurrect));
                 start=reconciled-reconciled%columns; // fillSelection uses resurrect in touch mode
-                scroll=start/columns*pitch;
+                // GridView.layoutChildren uses fillFromSelection when the old next-selected child is visible.
+                scroll=start/columns*pitch-(priorSelection==null?0:priorSelection.top-listPadding);
             } else if(firstChild==null) {scroll=0;}
             scroll=Math.max(0,Math.min(scroll,maxScroll())); // native top/bottom pin
-            positionRows(); layoutMode=NORMAL;
+            positionRows(); layoutMode=NORMAL; dataChanged=false; layoutRequested=false;
         }
         void scrollListBy(int y) {
             scrollCalls++;lastDistance=y;
@@ -234,7 +252,7 @@ $PICK
             scroll=Math.max(0,Math.min(scroll+bounded,maxScroll()));
             positionRows();
         }
-        GridView(Context context) {touchMode=nextTouchMode;}
+        GridView(Context context) {addedTouchMode=nextTouchMode;}
         void setNumColumns(int value) { columns = value; }
         void setPadding(int left, int top, int right, int bottom) {}
         void setVerticalSpacing(int gap) {}
@@ -242,10 +260,10 @@ $PICK
         void setChoiceMode(int mode) { choiceMode = mode; }
         void setSelector(int resource) {}
         void setDrawSelectorOnTop(boolean draw) {}
-        void setAdapter(BaseAdapter value) { adapter = value; nextSelected=touchMode?-1:0; selected=nextSelected; }
+        void setAdapter(BaseAdapter value) { adapter = value; nextSelected=touchMode?-1:0; selected=nextSelected; dataChanged=true; layoutRequested=true; }
         void setOnItemClickListener(ItemClick action) { onItemClick = action; }
         void setItemChecked(int position, boolean take) { if (take) checked = position; }
-        void setSelection(int position) { viewportTarget = position; if(touchMode)resurrect=position;else nextSelected=position;layoutMode=SET_SELECTION; }
+        void setSelection(int position) { viewportTarget = position; selectionCalls++; if(touchMode)resurrect=position;else nextSelected=position;layoutMode=SET_SELECTION; layoutRequested=true; }
         // AdapterView may update the check before dispatching its queued click listener.
         void tapRow(int position) {
             checked = position;
@@ -466,6 +484,7 @@ $CHOOSER
                 // A transient first child from a pre-correction layout is not the bookmark.
                 grid.firstVisible=0;grid.firstChild=new View();grid.firstChild.top=0;
             } else grid.layoutNative();
+            if(mode.equals("keyboard")) System.out.println("PINNED_ATTACH_FLOW mode=keyboard selected="+grid.selected+" next="+grid.nextSelected+" resurrect="+grid.resurrect+" checked="+grid.checked+" first="+grid.firstVisible+" top="+grid.firstChild.top+" residualCalls="+grid.scrollCalls);
             if(mode.equals("before-focus-cover")) {grid.focused=false;grid.tree.draw();}
             if(mode.equals("before-layout-cover") || mode.equals("before-focus-cover")) {
                 ClassicOutfitChooser.Passive repeat=dialog.passiveForReturn();
@@ -494,7 +513,18 @@ $CHOOSER
             if(mode.equals("stale-draw")) {dialog.systemBack(); oldDraw.onPreDraw();}
             if(mode.equals("absent-anchor")) {grid.firstVisible=0;grid.firstChild=new View();grid.firstChild.top=0;}
             boolean correction=Arrays.asList("keyboard","rtl","upward","edge").contains(mode);
-            grid.tree.draw();
+            boolean drew=grid.tree.draw();
+            if(mode.equals("keyboard")) {
+                check(!drew && grid.selectionCalls==2 && grid.scrollCalls==0 && grid.isLayoutRequested()
+                        && grid.firstVisible==0,"keyboard pre-draw didn't defer exactly one reselect");
+                grid.layoutNative(); grid.tree.draw();
+            }
+            if(mode.equals("absent-anchor")) {
+                check(!drew && grid.selectionCalls==2 && grid.scrollCalls==0,"missing anchor was not boundedly retried");
+                grid.layoutNative(); grid.firstVisible=0; grid.firstChild=new View();grid.firstChild.top=0;
+                grid.tree.draw();
+                check(grid.selectionCalls==2 && grid.tree.listeners.isEmpty(),"permanently absent anchor was not retired");
+            }
             if(correction) {
                 int expectTop=mode.equals("upward")?5:-37;
                 if(mode.equals("edge")) {
@@ -518,9 +548,81 @@ $CHOOSER
         System.out.println("M127 source-derived touch/keyboard/native bounds and one-shot reading retirement: 19 controls passed");
     }
 
+    private static void attachedModeRetirement() {
+        List<List<ClassicWardrobe.Choice>> outfits=new ArrayList<>();
+        for(int i=0;i<17;i++) outfits.add(Collections.singletonList(new ClassicWardrobe.Choice("card-"+i)));
+        ClassicWardrobe.Binding binding=new ClassicWardrobe.Binding(new ClassicWardrobe(outfits),outfits.get(0).get(0));
+        ClassicWardrobe.OutfitPick original=new ClassicWardrobe.OutfitPick(binding); original.checkRow(14);
+        ClassicOutfitChooser.Passive saved=new ClassicOutfitChooser.Passive(original,9,-37);
+        Context context=new Context();
+        for(String mode:Arrays.asList("repeat-draw","visible-wrong-selection","cover","grid-touch","dialog-key",
+                "dialog-wheel","accessibility","detach","foreign","pending","cancel","permanent-missing")) {
+            GridView.nextTouchMode=false;
+            boolean[] owner={true}; int[] requests={0};
+            ClassicOutfitChooser.Preparation dialog=ClassicOutfitChooser.createPreparing(context,
+                    new ClassicWardrobe.OutfitPick(binding),shown->{requests[0]++;return false;},
+                    stopped->{},shown->owner[0],saved);
+            dialog.show(); GridView grid=grid(dialog);
+            ViewTreeObserver.OnPreDrawListener oldDraw=grid.tree.listeners.get(0);
+            if(mode.equals("visible-wrong-selection"))grid.viewportHeight=450;
+            grid.layoutNative();
+            check(grid.selected==0 && grid.nextSelected==0 && grid.resurrect==9
+                    && grid.checked==14 && grid.firstVisible==0 && grid.scrollCalls==0,"attachment-mode model drift");
+            check(!grid.tree.draw() && grid.selectionCalls==2 && grid.isLayoutRequested()
+                    && grid.nextSelected==9 && grid.selected==0 && grid.scrollCalls==0,
+                    "first actual attached layout did not defer exactly one reselect "+mode);
+            if(mode.equals("cover")) {
+                ClassicOutfitChooser.Passive repeat=dialog.passiveForReturn();
+                check(repeat!=null,"cover between passes discarded the original bookmark");
+                dialog.systemBack(); oldDraw.onPreDraw();
+                check(grid.scrollCalls==0 && grid.selectionCalls==2,"covered old reading moved");
+                ClassicOutfitChooser.Preparation another=ClassicOutfitChooser.createPreparing(context,
+                        new ClassicWardrobe.OutfitPick(binding),shown->false,stopped->{},shown->true,repeat);
+                another.show(); GridView next=grid(another);
+                next.layoutNative();
+                check(!next.tree.draw(),"new keyboard dialog didn't get its exact first attached correction");
+                next.layoutNative();next.tree.draw();
+                check(next.selected==9 && next.firstVisible==9 && next.firstChild.top==-37
+                        && next.checked==14 && next.selectionCalls==2 && next.scrollCalls==1,
+                        "cover retained intermediate row instead of original anchor");
+                another.systemBack();
+                continue;
+            }
+            if(mode.equals("grid-touch"))grid.dispatchTouchEvent(new MotionEvent(0));
+            if(mode.equals("dialog-key"))dialog.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN));
+            if(mode.equals("dialog-wheel"))dialog.dispatchGenericMotionEvent(new MotionEvent(MotionEvent.ACTION_SCROLL));
+            if(mode.equals("accessibility"))grid.performAccessibilityAction(4096,new Bundle());
+            if(mode.equals("detach"))grid.onDetachedFromWindow();
+            if(mode.equals("foreign"))owner[0]=false;
+            if(mode.equals("pending"))dialog.begin();
+            if(mode.equals("cancel"))dialog.systemBack();
+            // An already-issued native layout may complete; no new app-initiated selection
+            // or residual may execute after actual interaction, detach or foreign ownership.
+            oldDraw.onPreDraw(); grid.tree.draw();
+            check(grid.selectionCalls==2 && grid.scrollCalls==0,"residual ran before new layout "+mode);
+            grid.layoutNative();
+            if(mode.equals("permanent-missing")){grid.firstVisible=0;grid.firstChild=new View();grid.firstChild.top=0;}
+            grid.tree.draw();
+            boolean corrected=mode.equals("repeat-draw")||mode.equals("visible-wrong-selection");
+            if(mode.equals("repeat-draw"))check(grid.selected==9 && grid.firstVisible==9
+                    && grid.firstChild.top==-37 && grid.scrollCalls==1,"second keyboard layout did not restore");
+            if(mode.equals("visible-wrong-selection"))check(grid.selected==9 && grid.scroll==grid.maxScroll()
+                    && grid.scrollCalls==1,"visible keyboard anchor did not respect native bottom clamp");
+            owner[0]=true; grid.focused=true; grid.attached=true;
+            oldDraw.onPreDraw();grid.tree.draw();
+            check(grid.selectionCalls==2 && grid.scrollCalls==(corrected?1:0)
+                    && grid.checked==14 && grid.focusRequests==0 && requests[0]==0
+                    && grid.tree.listeners.isEmpty(),"late correction or altered check after "+mode);
+            dialog.systemBack();
+        }
+        GridView.nextTouchMode=true;
+        System.out.println("M127 attached keyboard-window reselect and between-pass retirement: 12 controls passed");
+    }
+
     public static void main(String[] args) {
         dedicatedPassiveNative();
         nativeReadingRevocation();
+        attachedModeRetirement();
         initialViewport();
         ClassicWardrobe.Choice defaultColor=new ClassicWardrobe.Choice("coat-default");
         ClassicWardrobe.Choice current=new ClassicWardrobe.Choice("coat-current");

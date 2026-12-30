@@ -157,6 +157,7 @@ final class ClassicOutfitChooser {
             grid.setSelection(exact.first);
             grid.readingInput(this::cancelReading);
             ViewTreeObserver tree = grid.getViewTreeObserver();
+            boolean[] reselected = {false};
             ViewTreeObserver.OnPreDrawListener draw = () -> {
                 if (pendingReading != exact) return true;
                 if (retired || preparing || !isShowing() || !grid.isAttachedToWindow()
@@ -166,16 +167,32 @@ final class ClassicOutfitChooser {
                 }
                 // Before focus/first layout an ordinary cover still owns the original
                 // bookmark, not a transient zero row. No residual moves after input.
-                if (!grid.hasWindowFocus() || grid.getChildCount() == 0) return true;
+                if (!grid.hasWindowFocus() || grid.getChildCount() == 0 || grid.isLayoutRequested()) return true;
+                if (grid.getItemAtPosition(exact.first) != exact.cards[exact.first]) {
+                    cancelReading();
+                    return true;
+                }
                 int index = exact.first - grid.getFirstVisiblePosition();
                 View anchor = index >= 0 && index < grid.getChildCount() ? grid.getChildAt(index) : null;
-                cancelReading();
-                if (anchor != null && grid.getItemAtPosition(exact.first) == exact.cards[exact.first]) {
-                    long distance = (long) anchor.getTop() - grid.getListPaddingTop() - exact.top;
-                    // AbsListView.scrollListBy moves children by -distance and applies its own edge bounds.
-                    if (distance != 0) grid.scrollListBy((int) Math.max(Integer.MIN_VALUE + 1L,
-                            Math.min(Integer.MAX_VALUE, distance)));
+                // A detached View uses the default touch mode. ViewRootImpl may
+                // attach it to a keyboard-mode window before the first layout,
+                // where GridView's non-touch selection can supersede resurrection.
+                // Give the actual attached mode one bounded, owned reselect.
+                if (anchor == null || (!grid.isInTouchMode()
+                        && grid.getSelectedItemPosition() != exact.first)) {
+                    if (!reselected[0]) {
+                        reselected[0] = true;
+                        grid.setSelection(exact.first);
+                        return false; // Skip this intermediate draw; a completed layout must follow.
+                    }
+                    cancelReading();
+                    return true;
                 }
+                cancelReading();
+                long distance = (long) anchor.getTop() - grid.getListPaddingTop() - exact.top;
+                // AbsListView.scrollListBy moves children by -distance and applies its own edge bounds.
+                if (distance != 0) grid.scrollListBy((int) Math.max(Integer.MIN_VALUE + 1L,
+                        Math.min(Integer.MAX_VALUE, distance)));
                 return true;
             };
             removeReading = () -> {

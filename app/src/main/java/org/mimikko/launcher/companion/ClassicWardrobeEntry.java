@@ -21,6 +21,9 @@ public interface ClassicWardrobeEntry {
 
     default Profile currentProfile() { return null; }
 
+    /** Read-only checked row identity; no dialog, request or apply action. */
+    interface VoiceBookmark { Row row(); }
+
     interface Owner {
         View source();
         boolean current();
@@ -76,6 +79,9 @@ public interface ClassicWardrobeEntry {
 
         /** One visit's unpersisted native chooser viewport. */
         default int roleChooserScroll() { return 0; }
+
+        /** One explicitly reopened voice row on the same covered M122 visit. */
+        default VoiceBookmark voiceBookmark() { return null; }
     }
 
     /** Display a committed value even when no alternative can be selected. Never an ID or a trial. */
@@ -93,6 +99,9 @@ public interface ClassicWardrobeEntry {
     boolean openAppearance(Row row, Owner owner);
     /** An open passive roster may bookmark its viewport, never a selection or apply request. */
     default int rosterScrollForReturn(Owner owner) { return -1; }
+
+    /** A passive checked installed package only, never an in-flight trial. */
+    default VoiceBookmark voiceBookmarkForReturn(Owner owner) { return null; }
 
     void closeAppearance(Owner owner);
 }

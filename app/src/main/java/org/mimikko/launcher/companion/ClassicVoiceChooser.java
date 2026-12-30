@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /** One local M122 voice-package draft. Checking a row never grants or writes a selection. */
 final class ClassicVoiceChooser {
@@ -21,19 +22,55 @@ final class ClassicVoiceChooser {
     static boolean open(Context context, ClassicWardrobe.Binding binding, ClassicWardrobeEntry.Row row,
             Consumer<AlertDialog> show, Predicate<DialogInterface> owns,
             BiPredicate<DialogInterface, ClassicWardrobe.Voice> apply) {
-        return open(context, binding, row, show, owns, apply, null);
+        return open(context, binding, row, show, owns, apply, null, null, null);
     }
 
     static boolean openPreparing(Context context, ClassicWardrobe.Binding binding, ClassicWardrobeEntry.Row row,
             Consumer<AlertDialog> show, Predicate<DialogInterface> owns,
             BiPredicate<Preparation, ClassicWardrobe.Voice> prepare) {
-        return open(context, binding, row, show, owns, null, prepare);
+        return openPreparing(context, binding, row, show, owns, prepare, null, null);
+    }
+
+    static boolean openPreparing(Context context, ClassicWardrobe.Binding binding, ClassicWardrobeEntry.Row row,
+            Consumer<AlertDialog> show, Predicate<DialogInterface> owns,
+            BiPredicate<Preparation, ClassicWardrobe.Voice> prepare,
+            ClassicWardrobeEntry.VoiceBookmark restored, Draft draft) {
+        return open(context, binding, row, show, owns, null, prepare, restored, draft);
+    }
+
+    /** Captures only from the exact still-open passive dialog; discarded with its native owner. */
+    static final class Draft {
+        private AlertDialog dialog;
+        private Supplier<ClassicWardrobeEntry.VoiceBookmark> capture;
+
+        ClassicWardrobeEntry.VoiceBookmark bookmark(AlertDialog shown) {
+            return shown == dialog && capture != null ? capture.get() : null;
+        }
+    }
+
+    private static final class Bookmark implements ClassicWardrobeEntry.VoiceBookmark {
+        final ClassicWardrobe.Binding binding;
+        final ClassicWardrobeEntry.Row row;
+        final ClassicWardrobe.Voice checked;
+        boolean consumed;
+
+        Bookmark(ClassicWardrobe.Binding binding, ClassicWardrobeEntry.Row row, ClassicWardrobe.Voice checked) {
+            this.binding = binding;
+            this.row = row;
+            this.checked = checked;
+        }
+
+        @Override public ClassicWardrobeEntry.Row row() { return row; }
     }
 
     private static boolean open(Context context, ClassicWardrobe.Binding binding, ClassicWardrobeEntry.Row row,
             Consumer<AlertDialog> show, Predicate<DialogInterface> owns,
             BiPredicate<DialogInterface, ClassicWardrobe.Voice> apply,
-            BiPredicate<Preparation, ClassicWardrobe.Voice> prepare) {
+            BiPredicate<Preparation, ClassicWardrobe.Voice> prepare,
+            ClassicWardrobeEntry.VoiceBookmark restored, Draft draft) {
+        Bookmark prior = restored instanceof Bookmark && !((Bookmark) restored).consumed
+                ? (Bookmark) restored : null;
+        if (prior != null) prior.consumed = true;
         int title;
         switch (row) {
             case LANGUAGE: title = R.string.classic_voice_language; break;
@@ -51,8 +88,14 @@ final class ClassicVoiceChooser {
             if (voice.profile.equals(binding.voiceProfile())) committed = i;
         }
         if (committed < 0) return false;
+        int committedIndex = committed;
         int initial = committed;
+        if (prior != null && prior.binding == binding && prior.row == row && binding.canUseVoice(prior.checked)) {
+            int index = packages.indexOf(prior.checked);
+            if (index >= 0) initial = index;
+        }
         int[] pending = {initial};
+        boolean[] confirmed = {false};
         Preparation[] waiting = {null};
         AlertDialog dialog = new AlertDialog.Builder(context).setTitle(title)
                 .setSingleChoiceItems(labels, initial, (shown, index) -> {
@@ -69,6 +112,15 @@ final class ClassicVoiceChooser {
                 })
                 .setPositiveButton(android.R.string.ok, null)
                 .setNegativeButton(android.R.string.cancel, null).create();
+        if (draft != null) {
+            draft.dialog = dialog;
+            draft.capture = () -> {
+                if (confirmed[0] || waiting[0] != null || pending[0] == committedIndex
+                        || !attached(dialog, dialog.getListView()) || !owns.test(dialog)) return null;
+                ClassicWardrobe.Voice checked = packages.get(pending[0]);
+                return binding.canUseVoice(checked) ? new Bookmark(binding, row, checked) : null;
+            };
+        }
         show.accept(dialog);
         if (!dialog.isShowing()) return false;
         // Replace the AlertDialog buttons synchronously after show: the default listeners
@@ -77,7 +129,8 @@ final class ClassicVoiceChooser {
         Button cancel = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
         ok.setOnClickListener(button -> {
             if (waiting[0] != null || !focused(dialog, button) || !owns.test(dialog)) return;
-            if (pending[0] == initial) {
+            confirmed[0] = true;
+            if (pending[0] == committedIndex) {
                 dialog.dismiss();
                 return;
             }

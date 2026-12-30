@@ -111,14 +111,17 @@ class ClassicWardrobe {
     static class Choice {}
     static class Binding {
         final Voice current, next;
-        boolean alternatives=true;
+        Voice replacement;
+        boolean alternatives=true, reversed;
         Binding(Row row){current=new Voice(row);next=new Voice(row);}
         List<Voice> voices(Row row){
             if(row!=current.row)throw new AssertionError("wrong axis");
-            return alternatives?Arrays.asList(next,current):Collections.singletonList(current);
+            Voice target=replacement==null?next:replacement;
+            return alternatives ? (reversed?Arrays.asList(current,target):Arrays.asList(target,current))
+                    : Collections.singletonList(current);
         }
         Object voiceProfile(){return current.profile;}
-        boolean canUseVoice(Voice voice){return voice==next;}
+        boolean canUseVoice(Voice voice){return alternatives && voice==(replacement==null?next:replacement);}
     }
 }
 public class ClassicVoiceChooserProbe {
@@ -248,7 +251,76 @@ public class ClassicVoiceChooserProbe {
                 && refused.list.checked==0,"inline local refusal discarded the draft");
     }
 
+    static void passiveCover(Row row) {
+        ClassicWardrobe.Binding binding=new ClassicWardrobe.Binding(row);
+        AlertDialog[] shown={null};
+        int[] requests={0};
+        ClassicVoiceChooser.Draft draft=new ClassicVoiceChooser.Draft();
+        check(ClassicVoiceChooser.openPreparing(new Context(),binding,row,d->{shown[0]=d;d.show();},
+                d->d==shown[0],(p,v)->{requests[0]++;return false;},null,draft),"voice picker unavailable");
+        AlertDialog original=shown[0];
+        original.click(0);
+        check(original.list.checked==0 && requests[0]==0,"passive check prepared a selection");
+        original.list.focus=false;
+        original.click(1);
+        check(original.list.checked==0,"covered click changed checked identity");
+        ClassicWardrobeEntry.VoiceBookmark bookmark=draft.bookmark(original);
+        check(bookmark!=null && bookmark.row()==row && draft.bookmark(new AlertDialog())==null,
+                "exact passive checked package was not captured");
+        ClassicWardrobeEntry.VoiceBookmark unchanged=draft.bookmark(original), foreignBinding=draft.bookmark(original),
+                foreignAxis=draft.bookmark(original), replacement=draft.bookmark(original), removed=draft.bookmark(original);
+        original.dismiss();
+        check(draft.bookmark(original)==null,"retired chooser minted a bookmark");
+        binding.reversed=true; // Identical labels and changed visual order.
+        ClassicVoiceChooser.Draft reopened=new ClassicVoiceChooser.Draft();
+        check(ClassicVoiceChooser.openPreparing(new Context(),binding,row,d->{shown[0]=d;d.show();},
+                d->d==shown[0],(p,v)->{check(v==binding.next,"wrong duplicate-label identity");requests[0]++;return false;},
+                bookmark,reopened),"covered voice did not reopen");
+        AlertDialog same=shown[0];
+        check(same.list.checked==1 && requests[0]==0,"reopened picker lost passive identity or applied it");
+        original.positive.performClick();
+        check(requests[0]==0 && same.isShowing(),"retired OK changed the new chooser");
+        same.positive.performClick();
+        check(requests[0]==1 && same.isShowing() && reopened.bookmark(same)==null,
+                "fresh explicit OK did not use exact package or refused trial leaked a bookmark");
+        same.negative.performClick();
+        check(reopened.bookmark(same)==null && requests[0]==1,"Cancel applied a package");
+        ClassicVoiceChooser.Draft fresh=new ClassicVoiceChooser.Draft();
+        check(ClassicVoiceChooser.openPreparing(new Context(),binding,row,d->{shown[0]=d;d.show();},d->d==shown[0],
+                (p,v)->{requests[0]++;return false;},bookmark,fresh) && shown[0].list.checked==0,
+                "retired bookmark replayed its passive choice");
+        shown[0].negative.performClick();
+        check(ClassicVoiceChooser.openPreparing(new Context(),binding,row,d->{shown[0]=d;d.show();},d->d==shown[0],
+                (p,v)->{requests[0]++;return false;},unchanged,fresh) && shown[0].list.checked==1,
+                "fresh unchanged fixture did not restore its passive row");
+        shown[0].click(0); // Return to the committed package after explicit reopen.
+        shown[0].positive.performClick();
+        check(requests[0]==1 && !shown[0].isShowing(),"unchanged OK wrote a voice");
+        ClassicWardrobe.Binding different=new ClassicWardrobe.Binding(row);
+        check(ClassicVoiceChooser.openPreparing(new Context(),different,row,d->{shown[0]=d;d.show();},
+                d->d==shown[0],(p,v)->{requests[0]++;return false;},foreignBinding,new ClassicVoiceChooser.Draft())
+                && shown[0].list.checked==1,"foreign binding reused a check");
+        shown[0].negative.performClick();
+        Row foreign=row==Row.LANGUAGE?Row.LEVEL:Row.LANGUAGE;
+        ClassicWardrobe.Binding otherAxis=new ClassicWardrobe.Binding(foreign);
+        check(ClassicVoiceChooser.openPreparing(new Context(),otherAxis,foreign,d->{shown[0]=d;d.show();},
+                d->d==shown[0],(p,v)->{requests[0]++;return false;},foreignAxis,new ClassicVoiceChooser.Draft())
+                && shown[0].list.checked==1,"different voice axis reused a check");
+        shown[0].negative.performClick();
+        binding.replacement=new ClassicWardrobe.Voice(row);
+        check(ClassicVoiceChooser.openPreparing(new Context(),binding,row,d->{shown[0]=d;d.show();},
+                d->d==shown[0],(p,v)->{requests[0]++;return false;},replacement,new ClassicVoiceChooser.Draft())
+                && shown[0].list.checked==0,"replacement package inherited old checked identity");
+        shown[0].negative.performClick();
+        binding.alternatives=false;
+        check(!ClassicVoiceChooser.openPreparing(new Context(),binding,row,d->{shown[0]=d;d.show();},
+                d->d==shown[0],(p,v)->{requests[0]++;return false;},removed,new ClassicVoiceChooser.Draft())
+                && requests[0]==1,"removed package created or applied a chooser");
+        System.out.println("M122 passive voice cover "+row+" identity, fresh OK, Cancel and retirement PASS");
+    }
+
     public static void main(String[] args){
+        for (Row row : Arrays.asList(Row.LANGUAGE,Row.LEVEL,Row.SALUTATION)) passiveCover(row);
         run(Row.LANGUAGE,8);run(Row.LEVEL,9);run(Row.SALUTATION,10);preparing();
         System.out.println("M122 native voice chooser: "+controls+" controls");
     }

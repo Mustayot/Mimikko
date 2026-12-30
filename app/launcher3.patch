@@ -8590,7 +8590,7 @@ index 032ed780d6..79cf63d3ec 100644
 +    public void editPlacement(Runnable edit) {
 +        mPlacement.run(edit);
 +    }
-@@ -59,0 +73,27 @@ public class ModelWriter {
+@@ -60 +73,28 @@ public class ModelWriter {
 +        mPlacement = new PlacementBatch(mContext, mWorkerExecutor);
 +    }
 +
@@ -8618,6 +8618,7 @@ index 032ed780d6..79cf63d3ec 100644
 +            }
 +            complete.accept(committed);
 +        });
+     }
 @@ -143 +183 @@ public class ModelWriter {
 -        mWorkerExecutor.execute(new UpdateItemRunnable(item, writer));
 +        submitUpdate(item, writer);

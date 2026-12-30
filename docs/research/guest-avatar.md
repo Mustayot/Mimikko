@@ -48,4 +48,4 @@ real photographs were used, and no runtime or 1:1 claim follows from the probes.
 
 The still capture host fixture uses synthetic JPEG bytes, a recording camera peer,
 and the actual private file owner. It does not execute Android's camera or codec.
-New capture fixture execution and paired comparison are NOT_RUN at this checkpoint.
+The synthetic still-capture journey passed in the [candidate host CI](camera-output.md#m213-avatar-and-m207-feedback-still-capture), including explicit crop/Save, camera return after the same-owner pause, cancellation, stale and locked results, and private output cleanup. Actual Android camera, codec and paired comparison remain NOT_RUN.

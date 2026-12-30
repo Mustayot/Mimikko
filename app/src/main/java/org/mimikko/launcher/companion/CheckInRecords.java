@@ -49,10 +49,11 @@ final class CheckInRecords {
         boolean makeup() { return recorded != null && !recorded.equals(date); }
     }
 
-    final Window older, newer;
+    final Window window, older, newer;
     final List<Day> days;
 
     CheckInRecords(Window window, Map<Long, Long> recorded) {
+        this.window = window;
         older = window.older();
         newer = window.newer();
         List<Day> rows = new ArrayList<>();

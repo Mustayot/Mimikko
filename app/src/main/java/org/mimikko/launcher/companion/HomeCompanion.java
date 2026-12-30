@@ -1572,6 +1572,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     public void setResumed(boolean value) {
         PassiveWardrobe saved = value ? passiveWardrobe : capturePassiveWardrobe();
         resumed = value;
+        panel.setCheckInResumed(value);
         if (value && geometryPreview != null && desktopHidesFigure()) stopGeometryPreview();
         if (!value) {
             wardrobeDialogRevision++;

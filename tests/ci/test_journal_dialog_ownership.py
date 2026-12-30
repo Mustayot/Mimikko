@@ -134,6 +134,8 @@ DOUBLES = {
         public class ViewGroup extends View {
             public ViewGroup(android.content.Context c) { super(c); }
             public void removeView(View v) { children.remove(v); }
+            public void removeAllViews() { children.clear(); }
+            public int getChildCount() { return children.size(); }
             public static class LayoutParams { public int height; }
         }""",
     "PagerAdapter": """package android.support.v4.view;
@@ -193,6 +195,9 @@ DOUBLES = {
             public ScrollView(android.content.Context c) { super(c); }
             public void setOverScrollMode(int mode) {}
             public void setFillViewport(boolean fill) {}
+            private int scrollY;
+            public int getScrollY() { return scrollY; }
+            public void scrollTo(int x, int y) { scrollY = y; }
         }""",
     "Toast": """package android.widget;
         public class Toast {
@@ -313,6 +318,15 @@ class JournalDialogOwnership(unittest.TestCase):
         self.assertEqual([child.get(attr + "layout_weight") for child in row
                           if child.get(attr + "layout_weight") is not None], expected)
 
+    def test_l3_m225_read_failure_keeps_activity_and_retry(self):
+        source = (ROOT / "reference/source/com/mimikko/mimikkoui/feature_checkin/function/record/SignRecordActivity.java").read_text()
+        self.assertIn("this.bWg.showLoading();", source)
+        failure = source[source.index("public void cP(boolean z)"):source.index("private List<SignRecord> a(", source.index("public void cP(boolean z)"))]
+        self.assertIn("this.bWg.loadMoreFail();", failure)
+        self.assertIn("this.bWg.auu();", failure)
+        self.assertNotIn("finish()", failure)
+        self.assertIn("SignRecordActivity.this.acb();", source)
+
     def test_only_current_dialog_can_transition(self):
         java = shutil.which("java")
         if java is None:
@@ -337,7 +351,10 @@ class JournalDialogOwnership(unittest.TestCase):
             ordinary = (ROOT / "tests/analysis/OriginalCheckInProbe.java.in").read_text(encoding="utf-8")
             files["OriginalCheckInProbe"] = ordinary.replace(
                 "/* HOME ENTRY */", method("HomeCompanion.java", "public boolean openCheckIn()")
-            ).replace("/* PANEL ENTRY */", method("CompanionPanel.java", "void openCheckIn()"))
+            ).replace("/* PANEL ENTRY */", method("CompanionPanel.java", "void openCheckIn()")).replace(
+                "/* PANEL COVER */", method("CompanionPanel.java", "void setCheckInResumed(boolean value)")
+            ).replace("/* HOME COVER */", re.search(r"panel\.setCheckInResumed\(value\);",
+                method("HomeCompanion.java", "public void setResumed(boolean value)")).group())
             for name, source in files.items():
                 (work / f"{name}.java").write_text(source, encoding="utf-8")
             (work / "launcher").mkdir()
@@ -348,13 +365,15 @@ class JournalDialogOwnership(unittest.TestCase):
                 cwd=work, capture_output=True, text=True, timeout=30,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            for route in ((), ("rejected",), ("read-failed",), ("retired-write",), ("in-flight",)):
+            for route in ((), ("rejected",), ("read-failed",), ("retired-write",), ("in-flight",), ("record-initial-loading",), ("record-page-failure",), ("records-cover",),
+                          ("records-retirement",), ("records-empty",)):
                 with self.subTest(route=route):
                     ordinary = subprocess.run(
                         [java, "-cp", ".", "org.mimikko.launcher.companion.OriginalCheckInProbe", *route],
                         cwd=work, capture_output=True, text=True, timeout=10,
                     )
                     self.assertEqual(ordinary.returncode, 0, ordinary.stderr)
+                    if ordinary.stdout.strip(): print(ordinary.stdout.strip())
             controls = ("today", "claim", "history", "rules", "records", "record-layout", "active", "replace",
                         "mixed-history")
             for control in controls:

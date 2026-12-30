@@ -43,6 +43,8 @@ final class CompanionPanel {
     private final Button edit, claim, catalog, calendar;
     private final JournalDialogs journal;
     private OriginalCheckInBoard checkInBoard;
+    private long checkInRevision;
+    private boolean checkInResumed = true;
     private final TextView status;
     private CompanionState state;
     private BirdSelection.Look look;
@@ -148,15 +150,25 @@ final class CompanionPanel {
         });
     }
 
+    void setCheckInResumed(boolean value) {
+        if (checkInResumed == value) return;
+        checkInResumed = value;
+        ++checkInRevision;
+        if (checkInBoard != null) checkInBoard.setResumed(value);
+    }
+
     void openCheckIn() {
+        if (!checkInResumed) return;
+        long exact = ++checkInRevision;
         run(store::journal, state -> {
+            if (!checkInResumed || checkInRevision != exact) return;
             if (checkInBoard != null) checkInBoard.close();
             checkInBoard = new OriginalCheckInBoard(context, state, new OriginalCheckInBoard.Data() {
                 public LocalDate localDay() { return store.localDay(); }
 
                 public void records(CheckInRecords.Window page, Consumer<CheckInRecords> ready,
                         Runnable failed) {
-                    run(() -> store.checkIns(page), ready, failed);
+                    run(() -> store.checkIns(page), ready, failed, false);
                 }
 
                 public void stamp(Journal.Entry entry, boolean todayOnly,
@@ -206,6 +218,10 @@ final class CompanionPanel {
     }
 
     private <T> void run(Supplier<T> work, Consumer<T> ready, Runnable failed) {
+        run(work, ready, failed, true);
+    }
+
+    private <T> void run(Supplier<T> work, Consumer<T> ready, Runnable failed, boolean showFailure) {
         if (disposed || saving) {
             failed.run();
             return;
@@ -229,7 +245,7 @@ final class CompanionPanel {
                     if (state != null) restore(state.active);
                     enableControls();
                     failed.run();
-                    Toast.makeText(context, R.string.local_failure, Toast.LENGTH_LONG).show();
+                    if (showFailure) Toast.makeText(context, R.string.local_failure, Toast.LENGTH_LONG).show();
                 });
             }
         });

@@ -52,6 +52,8 @@ final class OriginalCheckInBoard {
     };
     private Journal journal;
     private MakeupDialog calendar;
+    private CheckInRecordDialog.Visit recordVisit;
+    private boolean resumed = true;
     private MakeupAttempt makeupAttempt;
     private long generation;
     private boolean busy, observingClock;
@@ -82,7 +84,9 @@ final class OriginalCheckInBoard {
         Button rules = button(links, R.string.check_in_rules);
         rules.setOnClickListener(v -> enter(v, this::rules));
         Button records = button(links, R.string.check_in_records);
-        records.setOnClickListener(v -> enter(v, ticket -> records(ticket, null)));
+        records.setOnClickListener(v -> {
+            if (resumed && v.isAttachedToWindow() && v.hasWindowFocus()) enter(v, this::records);
+        });
         LinearLayout action = row(box);
         action.setGravity(Gravity.CENTER);
         today = new Button(this.context);
@@ -112,6 +116,11 @@ final class OriginalCheckInBoard {
         return board;
     }
 
+    void setResumed(boolean value) {
+        resumed = value;
+        if (recordVisit != null) recordVisit.setResumed(value);
+    }
+
     void close() {
         retire();
         board.dismiss();
@@ -125,6 +134,7 @@ final class OriginalCheckInBoard {
         generation++;
         busy = false;
         makeupAttempt = null;
+        recordVisit = null;
         child.close();
         if (calendar != null) calendar.close();
         calendar = null;
@@ -176,6 +186,7 @@ final class OriginalCheckInBoard {
             if (makeupAttempt.phase == MakeupPhase.READING) makeupAttempt.phase = MakeupPhase.NEEDS_REFRESH;
         }
         calendar = null;
+        recordVisit = null;
         if (origin != null) origin.requestFocus();
         origin = null;
     }
@@ -202,11 +213,11 @@ final class OriginalCheckInBoard {
                 .setOnCancelListener(d -> child.cancel(d, back)).create());
     }
 
-    private void records(long ticket, CheckInRecords.Window window) {
-        data.records(window, page -> {
-            if (owns(ticket)) CheckInRecordDialog.show(child, context, page,
-                    next -> records(ticket, next), () -> back(ticket));
-        }, () -> back(ticket));
+    private void records(long ticket) {
+        if (!owns(ticket) || !resumed) return;
+        recordVisit = new CheckInRecordDialog.Visit(child, context, data::records,
+                () -> owns(ticket), () -> back(ticket));
+        recordVisit.open();
     }
 
     private void makeup(long ticket, String result) {

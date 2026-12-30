@@ -406,7 +406,11 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
                 if (foregroundReset == null && voiceRow(choice)) returnAfterApply(null);
             }
 
-            @Override public void homeRoleApplied(int scroll) {
+            @Override public void homeRoleApplied(int scroll) { returnAfterHomeRole(scroll); }
+
+            @Override public void homeRoleApplyFailed(int scroll) { returnAfterHomeRole(scroll); }
+
+            private void returnAfterHomeRole(int scroll) {
                 if (foregroundReset == null && choice == ClassicWardrobeEntry.Row.ASSISTANT) {
                     returnAfterApply(null, Math.max(0, scroll));
                 }
@@ -422,6 +426,10 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
             @Override public void colorApplied(BooleanSupplier reset) {
                 if (choice == ClassicWardrobeEntry.Row.COLOR) returnAfterApply(reset);
+            }
+
+            @Override public void homeColorApplyFailed() {
+                if (foregroundReset == null && choice == ClassicWardrobeEntry.Row.COLOR) returnAfterApply(null);
             }
 
             @Override public void colorApplyFailed(BooleanSupplier reset) {

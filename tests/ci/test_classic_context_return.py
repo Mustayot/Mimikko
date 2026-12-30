@@ -89,7 +89,17 @@ final class ClassicPerformer {
             resumes++;
         }
     }
-    static final class Session { void release(){throw new AssertionError("unexpected playback failure");} }
+    static final class Session {
+        Object completionOrder;
+        Runnable completion;
+        int retiredCompletions;
+        void cancelCompletion(){
+            if(completion!=null) retiredCompletions++;
+            completionOrder=null;
+            completion=null;
+        }
+        void release(){throw new AssertionError("unexpected playback failure");}
+    }
     final Session session=new Session();
     enum VoiceSource { TOUCH }
     boolean canDispatch(){return presentation.visible();}
@@ -300,9 +310,14 @@ final class ClassicSurfaceContextProbe {
         deliver(gl); deliver(ui);
         check(player.readiness==1,"did not initialize ordinary presentation");
         player.currentVoice=new ClassicPerformer.Speech("line",SystemClock.now,1000,ClassicPerformer.VoiceSource.TOUCH);
+        player.session.completionOrder=new Object();
+        player.session.completion=() -> {throw new AssertionError("retired navigation ran");};
         BooleanSupplier old=target.lease();
         next(EGL11.EGL_CONTEXT_LOST);
         deliver(ui);
+        check(player.session.completionOrder==null && player.session.completion==null
+                && player.session.retiredCompletions==1,
+                "old window lost without retiring its pending dress-up completion");
         missingPose=true;
         deliver(gl); deliver(ui);
         BooleanSupplier beforeProof=target.lease();
@@ -335,6 +350,9 @@ final class ClassicSurfaceContextProbe {
             check(target.visible() && loop.inputWindow(target)==null && player.readiness==2 && player.resumes==1,
                     "after admission, ordinary null handling must not repeat a callback");
         }
+        check(player.session.completionOrder==null && player.session.completion==null
+                && player.session.retiredCompletions==1,
+                "recovered or retired native window borrowed the old navigation completion");
     }
 
     void carriedVoiceDoesNotFollowTheTexture() {

@@ -237,16 +237,65 @@
         flushUi();check(IDS.contains(905),"live receipt admitted after sweep snapshot was deleted");
         owner.cancel(live,id2->WidgetPinRequestController.discardUnused(CTX,id2));drain();
         check(DELETED.contains(905),"owned cancel after sweep did not clean");
-        // A synthetic persisted manual receipt is not authority for the ordinary
-        // automatic allocator while the exact destination model path is disconnected.
-        IDS.add(906);MANAGER.bound.put(906,new AppWidgetProviderInfo());
-        WidgetPinOwnership.Attempt manual=owner.begin(906,PROVIDER.flattenToString(),ME.id,2,3,
-                new WidgetPinDestination(1,0,0,4,5,2,3));
-        check(owner.accept(manual,906,()->true,()->true,id2->WidgetPinRequestController.discardUnused(CTX,id2)),
-                "manual persisted receipt fixture");
-        int beforeManual=modelWrites;
+        // The synthetic receipt fixture tests ONLY worker disposition, not Android consent.
+        SCREENS.add(990L);
+        int beforeManual=modelWrites, beforeRanks=SCREENS.size();
+        WidgetPinDestination chosen=new WidgetPinDestination(990,2,1,4,5,2,3);
+        enqueueManual(owner,906,chosen);
         InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
-        check(modelWrites==beforeManual&&!SAVED.contains(906)&&DELETED.contains(906)&&PREFS.values.isEmpty(),
-                "manual receipt fell back to automatic placement before destination integration");
+        ItemInfo actual=null;
+        for(ItemInfo row:DATA.itemsIdMap) {
+            if(row instanceof LauncherAppWidgetInfo&&((LauncherAppWidgetInfo)row).appWidgetId==906) actual=row;
+        }
+        check(modelWrites==beforeManual+1&&SAVED.contains(906)&&IDS.contains(906)&&PREFS.values.isEmpty()
+                &&actual!=null&&actual.screenId==990&&actual.cellX==2&&actual.cellY==1
+                &&actual.spanX==2&&actual.spanY==3&&SCREENS.size()==beforeRanks,
+                "manual receipt did not commit exact existing ordinary rectangle");
+        beforeManual=modelWrites;
+        enqueueManual(owner,907,chosen); // occupied; another rectangle still exists
+        InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        assertManualRetired(907,beforeManual,beforeRanks,"occupied");
+        WidgetPinDestination free=new WidgetPinDestination(990,0,1,4,5,2,3);
+        enqueueManual(owner,908,new WidgetPinDestination(991,0,1,4,5,2,3));
+        InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        assertManualRetired(908,beforeManual,beforeRanks,"missing screen");
+        enqueueManual(owner,909,free);
+        LauncherAppState.GRID.numColumns=5;
+        InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        LauncherAppState.GRID.numColumns=4;
+        assertManualRetired(909,beforeManual,beforeRanks,"changed grid");
+        enqueueManual(owner,910,free);
+        DATA.companionTopology=new CompanionTopologyRuntime.Binding();
+        InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        DATA.companionTopology=null;
+        assertManualRetired(910,beforeManual,beforeRanks,"typed");
+        enqueueManual(owner,911,free);
+        failWrite=true;InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();failWrite=false;
+        assertManualRetired(911,beforeManual,beforeRanks,"failed write");
+        enqueueManual(owner,912,free);
+        MANAGER.bound.remove(912);
+        InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        assertManualRetired(912,beforeManual,beforeRanks,"binding lost");
+        enqueueManual(owner,913,free);
+        held=false;InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();held=true;
+        assertManualRetired(913,beforeManual,beforeRanks,"Home lost");
+        enqueueManual(owner,914,free);
+        loaded=false;InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        check(IDS.contains(914)&&ConfirmedWidgetPin.protectedIds(CTX).contains(914)
+                &&modelWrites==beforeManual,"manual receipt lost before loaded worker");
+        loaded=true;InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        check(modelWrites==beforeManual+1&&SAVED.contains(914)&&IDS.contains(914)
+                &&SCREENS.size()==beforeRanks&&PREFS.values.isEmpty(),"valid deferred manual receipt not placed");
         System.out.println("Widget pin native model total controls: "+controls);
+    }
+
+    static void enqueueManual(WidgetPinOwnership owner,int id,WidgetPinDestination destination) {
+        IDS.add(id);MANAGER.bound.put(id,new AppWidgetProviderInfo());
+        WidgetPinOwnership.Attempt manual=owner.begin(id,PROVIDER.flattenToString(),ME.id,2,3,destination);
+        check(owner.accept(manual,id,()->true,()->true,id2->WidgetPinRequestController.discardUnused(CTX,id2)),
+                "synthetic persisted manual receipt fixture");
+    }
+    static void assertManualRetired(int id,int writes,int ranks,String reason){
+        check(modelWrites==writes&&!SAVED.contains(id)&&DELETED.contains(id)&&PREFS.values.isEmpty()
+                &&SCREENS.size()==ranks,"manual receipt redirected or leaked: "+reason);
     }

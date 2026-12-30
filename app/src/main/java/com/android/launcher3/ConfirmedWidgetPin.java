@@ -63,9 +63,7 @@ public final class ConfirmedWidgetPin extends LauncherAppWidgetInfo {
                 boolean handed = false;
                 try {
                     LauncherAppWidgetProviderInfo provider = resolve(context, claim.target);
-                    // Manual destination receipts are not automatic placement authority.
-                    // Until the separate exact-cell model path is connected, retire them.
-                    if (claim.target.destination == null && provider != null && unused(context, claim.target.id)) {
+                    if (provider != null && unused(context, claim.target.id)) {
                         result.add(Pair.create((ItemInfo)new ConfirmedWidgetPin(claim,provider),(Object)provider));
                         handed = true;
                     }
@@ -79,6 +77,8 @@ public final class ConfirmedWidgetPin extends LauncherAppWidgetInfo {
         }
         return result;
     }
+
+    public WidgetPinDestination destination() { return claim.target.destination; }
 
     public boolean isStillBound(Context context) {
         try {
@@ -130,6 +130,9 @@ public final class ConfirmedWidgetPin extends LauncherAppWidgetInfo {
                 provider,actual.provider,user,actual.getProfile(),user)) return null;
         LauncherAppWidgetProviderInfo info = LauncherAppWidgetProviderInfo.fromProviderInfo(context,actual);
         InvariantDeviceProfile grid = LauncherAppState.getIDP(context);
+        WidgetPinDestination destination = r.destination;
+        if (destination != null && (destination.columns != grid.numColumns
+                || destination.rows != grid.numRows)) return null;
         int minX = (info.resizeMode & AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0
                 ? info.minSpanX : info.spanX;
         int minY = (info.resizeMode & AppWidgetProviderInfo.RESIZE_VERTICAL) != 0

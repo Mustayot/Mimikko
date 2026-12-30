@@ -38,7 +38,8 @@ def main():
     grid=(root / "util/GridOccupancy.java").read_text()
     methods="\n".join(method(model,m) for m in (
         "public void execute(", "private void executeItems(", "private boolean hasModelWidgetId(",
-        "private boolean writeConfirmedWidget(", "protected void updateScreens(",
+        "private boolean writeConfirmedWidget(", "private Pair<Long, int[]> manualWidgetCellIfCurrent(",
+        "protected void updateScreens(",
         "protected Pair<Long, int[]> findSpaceForItem(", "private boolean findNextAvailableIconSpaceInScreen("))
     extra=extra.replace("$ALLOCATOR",methods.replace("com.android.launcher3.util.ComponentKey","ComponentKey"))
     extra=extra.replace("$RUN",method(base,"public final void run("))

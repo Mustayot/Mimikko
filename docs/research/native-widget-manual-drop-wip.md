@@ -25,21 +25,24 @@ projects the actual drag visual center to an immutable full rectangle, includes
 the exact positive ordinary screen ID, grid dimensions, cell and footprint,
 inverts the whole multi-column rectangle for RTL, and rejects a malformed,
 outside or clipped rectangle rather than clamping into an edge or finding a
-different vacancy. The UI/native occupancy and model fences are still to be
-connected. The [receipt owner](../../app/src/main/java/com/android/launcher3/WidgetPinOwnership.java)
+different vacancy. The UI/native occupancy fence is still to be connected. The [receipt owner](../../app/src/main/java/com/android/launcher3/WidgetPinOwnership.java)
 and [strict private store](../../app/src/main/java/com/android/launcher3/WidgetPinReceiptStore.java)
 retain that destination across QUEUED/CLAIMED and cold reads; automatic v1
 records remain byte-compatible and only manual records use v2. The exact
-destination participates in receipt equality/CAS. The model rejects v2
-receipts until the manual destination path exists, never placing one through
-the automatic allocator.
+destination participates in receipt equality/CAS. The native worker now admits a v2 receipt only on its initial durable ordinary
+page, with unchanged grid and vacant full footprint under the model lock; the
+checked writer and terminal claim cleanup are shared with automatic pins.
+Typed topology rejects this path, and no auto-allocator fallback is possible.
 
 Four host suites passed 471 rectangle/RTL/clip controls, 46 ownership
 controls (including exact manual cold claim), 36 store controls and the
 previous 275 Android confirmation controls. The existing actual pinned
-receiver/model/allocator/reconcile probe passed 433 controls, including
-disposition without placement of a deliberately seeded disconnected manual
-receipt. No real Android drag or consent is claimed.
+receiver/model/allocator/reconcile probe passed 494 controls. The exact prior WIP failed on the first intended
+manual rectangle; with the worker connected, synthetic persisted receipts
+place only that cell or retire on occupancy, missing page, changed grid,
+typed topology, failed writer, lost binding or Home role. The deferred
+loaded-worker case and 21 adjacent shortcut-queue cases pass. Strict pinned
+patch application and scoped Android API35 compilation passed. No real Android drag or consent is claimed.
 
 ## Remaining connected work
 
@@ -54,12 +57,10 @@ receipt. No real Android drag or consent is claimed.
    legitimate Home recreation and retiring on cancellation, role/provider loss,
    stale result, missing destination and process death. Never treat a manual
    result as an ordinary drawer widget or accept from a returned foreign ID.
-3. The durable receipt must contain the confirmed exact rectangle. The actual
-   model worker must revalidate the same durable ordinary screen/grid and
-   vacancy, then commit at those coordinates with no ordinary auto-placement
-   fallback. Keep typed optional Companion activation off and reject a typed
-   manual destination until separately qualified. Keep the reviewed automatic
-   placement branch untouched.
+3. Keep the now-connected ordinary worker fence and its no-fallback behavior
+   unchanged while integrating the UI consent path. Typed optional Companion
+   remains unsupported for manual widget drops; the reviewed automatic
+   placement branch remains untouched.
 4. Add the actual native source/host journey, negative controls, pinned SDK
    compile, and manifest/shortcut regressions before enabling long-hold.
    Installed Android, real widget drop/consent, provider behavior and paired

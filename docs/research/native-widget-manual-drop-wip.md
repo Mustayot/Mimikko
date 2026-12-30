@@ -44,6 +44,24 @@ typed topology, failed writer, lost binding or Home role. The deferred
 loaded-worker case and 21 adjacent shortcut-queue cases pass. Strict pinned
 patch application and scoped Android API35 compilation passed. No real Android drag or consent is claimed.
 
+## Tested private controller stage
+
+The actual controller now accepts a manual destination only with a fresh native
+vacancy predicate. The pinned footprint and current grid are checked before
+allocation and again at Android acceptance. Its live attempt and durable
+receipt carry the exact destination. The automatic callback cannot consume a
+manual binding; a matching manual callback with a wrong returned ID, invalid
+provider/profile or missing destination cannot accept it. A refused manual
+subrequest terminates the relinquished visit (no automatic retry). The
+controller retains no Activity or view predicate across rotation; the Home
+result owner still needs to re-supply its exact current vacancy check.
+These APIs are internal and unconnected to any manual gesture in this WIP.
+
+The actual controller/Activity host passed 428 controls, including the manual
+direct-grant and explicit system consent scenarios on synthetic platform peers,
+and the native worker/reconcile total passed 647. Scoped API35 compile passed.
+No Android grant or actual installed widget is claimed.
+
 ## Remaining connected work
 
 1. Use the existing private long-hold process-local ownership pattern and the

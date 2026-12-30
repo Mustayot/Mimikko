@@ -282,6 +282,83 @@ public final class WidgetPinAndroidProbe {
     static void assertQueued(int id,PinItemRequest t){
         check(t.called==1&&t.acceptedId==id&&PREFS.values.containsKey(Integer.toString(id))&&IDS.contains(id),"accepted bound widget did not own a durable receipt");
     }
+    static WidgetPinRequestController controller(PinItemRequest token){
+        Intent incoming=new Intent(LauncherApps.ACTION_CONFIRM_PIN_APPWIDGET);incoming.token=token;
+        MANAGER.next=token.info;
+        return new WidgetPinRequestController(CTX,incoming);
+    }
+    static void retireSyntheticManualReceipt(int id,WidgetPinDestination destination){
+        WidgetPinOwnership owner=WidgetPinRequestController.owner(CTX);
+        WidgetPinOwnership.Receipt receipt=null;
+        for(WidgetPinOwnership.Receipt r:owner.queued())if(r.id==id)receipt=r;
+        check(receipt!=null&&destination.equals(receipt.destination),"manual receipt lost exact destination");
+        WidgetPinOwnership.Claim claim=owner.claim(receipt);
+        check(claim!=null&&owner.finish(claim,false,x->WidgetPinRequestController.discardUnused(CTX,x)),
+                "fixture could not retire synthetic accepted manual receipt");
+        drain();
+    }
+    static void manualControllerJourney(){
+        WidgetPinDestination exact=new WidgetPinDestination(19,1,2,4,5,2,3);
+        WidgetPinDestination other=new WidgetPinDestination(19,2,2,4,5,2,3);
+        WidgetPinRequestController.Next failed=WidgetPinRequestController.Next.FAILED,
+                queued=WidgetPinRequestController.Next.QUEUED,consent=WidgetPinRequestController.Next.CONSENT;
+        PinItemRequest direct=new PinItemRequest();MANAGER.direct=true;
+        WidgetPinRequestController d=controller(direct);
+        int before=allocations;
+        check(d.beginManual(exact,()->false)==failed&&allocations==before&&direct.called==0,
+                "blocked destination allocated or accepted");
+        check(d.beginManual(new WidgetPinDestination(19,1,2,4,5,1,3),()->true)==failed
+                &&allocations==before,"manual drop silently resized shown widget");
+        check(d.beginManual(exact,()->true)==queued,"direct permitted bind did not own manual target");
+        assertQueued(allocated(),direct);retireSyntheticManualReceipt(allocated(),exact);
+        PinItemRequest late=new PinItemRequest();WidgetPinRequestController lost=controller(late);
+        int[] checks={0};
+        check(lost.beginManual(exact,()->++checks[0]<3)==failed&&late.called==0,"late direct vacancy loss accepted");
+        drain();check(DELETED.contains(allocated()),"late direct vacancy loss leaked");
+        MANAGER.direct=false;
+        for(String scenario:List.of("success","deny","geometry","role","provider","wrong-result-id","wrong-stage","wrong-destination","auto-result","unlaunched")){
+            PinItemRequest token=new PinItemRequest();WidgetPinRequestController c=controller(token);
+            check(c.beginManual(exact,()->true)==consent,"manual bind fixture missing");
+            int id=allocated();check(c.pendingManualId(exact)==id&&c.pendingManualId(other)==-1
+                    &&!c.retainConsentVisit(),"manual private owner mismatch");
+            if(scenario.equals("unlaunched")){
+                check(c.manualConsentResult(exact,1,-1,null,()->true)==failed&&token.called==0,
+                        "manual result accepted before system launch");
+                c.cancel();drain();check(DELETED.contains(id),"unlaunched manual ID leaked");continue;
+            }
+            Intent system=c.consentIntent();int code=c.consentRequestCode();
+            check(system!=null&&system.getIntExtra("id",-1)==id&&c.consentIntent()==null
+                    &&!c.retainConsentVisit(),"manual consent intent replayed or wrong allocation");
+            MANAGER.bound.put(id,token.info);
+            if(scenario.equals("wrong-stage")){
+                check(c.manualConsentResult(exact,code+1,-1,null,()->true)==failed&&token.called==0
+                        &&c.pendingManualId(exact)==id,"stale manual callback consumed current allocation");
+            }
+            if(scenario.equals("wrong-destination")){
+                check(c.manualConsentResult(other,code,-1,null,()->true)==failed&&token.called==0
+                        &&c.pendingManualId(exact)==id,"foreign destination consumed manual allocation");
+            }
+            if(scenario.equals("auto-result")){
+                check(c.consentResult(code,-1,null)==failed&&token.called==0&&c.pendingManualId(exact)==id,
+                        "automatic callback accepted manual allocation");
+            }
+            if(scenario.equals("role"))held=false;
+            if(scenario.equals("provider"))token.info.provider=new ComponentName("new","Widget");
+            int result=scenario.equals("deny")?0:-1;
+            Intent data=scenario.equals("wrong-result-id")?new Intent("result").putExtra("id",900):null;
+            WidgetPinRequestController.Next next=c.manualConsentResult(exact,code,result,data,()->!scenario.equals("geometry"));
+            held=true;drain();
+            if(List.of("success","wrong-stage","wrong-destination","auto-result").contains(scenario)){
+                check(next==queued,"valid manual consent lost "+scenario);
+                assertQueued(id,token);retireSyntheticManualReceipt(id,exact);
+            }else{
+                check(next==failed&&token.called==0&&DELETED.contains(id)&&IDS.contains(900),
+                        "invalid manual consent accepted or leaked "+scenario);
+                check(c.beginManual(exact,()->true)==failed,"closed manual visit retried");
+            }
+        }
+    }
+
     public static void main(String[] args){
         // Success through an actual permitted bind in the platform double; no system success claimed.
         PinItemRequest direct=new PinItemRequest();MANAGER.direct=true;
@@ -421,6 +498,7 @@ public final class WidgetPinAndroidProbe {
         check(IDS.contains(900),"cleanup deleted saved favorite");
         IDS.add(901);unreadable=true;WidgetPinRequestController.discardUnused(CTX,901);drain();unreadable=false;
         check(IDS.contains(901),"uncertain query authorized cleanup");
+        manualControllerJourney();
         System.out.println("Widget pin Android host controls: "+controls);
     }
 }

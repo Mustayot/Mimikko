@@ -38,6 +38,9 @@ public interface ClassicWardrobeEntry {
         /** The ordinary Home trial committed; reopen only the original owned Services profile. */
         default void homeVoiceApplied() {}
 
+        /** A failed ordinary voice trial can return only on the previous committed Home frame. */
+        default void homeVoiceApplyFailed() {}
+
         /** An ordinary installed role committed; reopen the same Services profile and its roster. */
         default void homeRoleApplied(int rosterScroll) {}
 

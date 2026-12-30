@@ -39,6 +39,9 @@ class Fixture:
         self.cold = 0
         self.floating = self.assistant = self.exited = self.returned = False
         self.scrolled_settings = False
+        self.service_scrolled = False
+        self.service_swipes = 0
+        self.page_swipes = 0
         self.profile_dumped = False
 
     def act(self, package, step):
@@ -161,10 +164,19 @@ class Fixture:
             node("", "ImageButton", "back-settings",
                  resource_id=f.PACKAGE + ":id/my_assistant_screen_back", **{"content-desc": "Back"})
         elif self.page == "services":
-            node("", "TextView", "service-settings", resource_id=f.PACKAGE + ":id/service_settings")
+            # Actual P9 is inside Workspace with the retained outer ServiceScroll.
+            node("", resource_id=f.PACKAGE + ":id/workspace")
+            node("", "ScrollView", scrollable="true")
+            scroll = root[-1]
+            scroll.set("bounds", "[0,0][1080,1800]")
+            if not self.service_scrolled and self.wrong != "missing-services-settings":
+                node("", "TextView", "service-settings", resource_id=f.PACKAGE + ":id/service_settings",
+                     enabled=str(self.wrong != "disabled-services-settings").lower())
+                child = root[-1]; root.remove(child); scroll.append(child)
             if self.wrong != "broken-service":
                 node("", "Button", "service-toggle",
                      resource_id=f.PACKAGE + ":id/service_fixture_toggle")
+                child = root[-1]; root.remove(child); scroll.append(child)
         elif self.page == "fixture-menu":
             node("", "Button", "return-home", resource_id=f.PACKAGE + ":id/bird_return")
         else:
@@ -219,6 +231,7 @@ class Fixture:
             elif target == "return-home":
                 assert self.page == "fixture-menu"
                 self.page = "workspace"
+                self.service_scrolled = True
             elif target == "service-settings":
                 assert self.page == "services"
                 self.page = "launcher-settings"
@@ -267,10 +280,17 @@ class Fixture:
                 raise AssertionError("Unexpected action")
         elif args == ("input", "swipe", "180", "720", "880", "720", "350"):
             assert self.page == "workspace"
+            self.page_swipes += 1
             self.page = "services"
         elif args == ("input", "swipe", "880", "720", "180", "720", "350"):
             assert self.page == "services"
             self.page = "workspace"
+        elif args == ("input", "swipe", "540", "450", "540", "1350", "350"):
+            assert self.page == "services"
+            self.service_swipes += 1
+            self.actions.append("scroll-services-top")
+            if self.wrong != "stuck-services-scroll":
+                self.service_scrolled = False
         elif args == ("input", "swipe", "80", "38", "80", "12", "350"):
             assert self.page == "launcher-settings"
             self.scrolled_settings = True
@@ -317,6 +337,7 @@ class FirstRunFixtureTest(unittest.TestCase):
         self.assertEqual(device.actions.count("m128-exit"), 1)
         self.assertIn("Candidate-only M128 checkpoint:", report.getvalue())
         self.assertTrue(device.exited)
+        self.assertEqual(1, device.service_swipes)  # bird_return retained P9 scroll on warm Home
         self.assertEqual(device.cold, 2)
         self.assertTrue(device.saved)
 
@@ -503,6 +524,98 @@ class FirstRunFixtureTest(unittest.TestCase):
                     f.FirstRun(device).native_tap(lambda root: f.action(root, "my_assistant_settings"),
                                                   f.ASSISTANT_ACTIVITY)
                 self.assertEqual([], device.actions)
+
+    def test_m128_reaches_settings_from_already_scrolled_services_or_warm_home(self):
+        for page in ("services", "workspace"):
+            with self.subTest(page=page):
+                device = Fixture()
+                device.page = page
+                device.service_scrolled = True
+                journey = f.FirstRun(device)
+                with redirect_stdout(StringIO()) as report:
+                    journey.assistant_offline("android/com.android.internal.app.ResolverActivity")
+                self.assertEqual(int(page == "workspace"), device.page_swipes)
+                self.assertEqual(1, device.service_swipes)
+                self.assertLess(device.actions.index("scroll-services-top"),
+                                device.actions.index("service-settings"))
+                self.assertIn("Candidate-only M128 checkpoint:", report.getvalue())
+
+    def test_m128_services_disabled_or_missing_row_does_not_replay_page_or_click(self):
+        for wrong, scrolls in (("disabled-services-settings", 0), ("missing-services-settings", 1),
+                               ("stuck-services-scroll", 1)):
+            with self.subTest(wrong=wrong):
+                device = Fixture(wrong)
+                device.page = "services"
+                device.service_scrolled = wrong == "stuck-services-scroll"
+                journey = f.FirstRun(device)
+                expected = f.FixtureAssertion if wrong == "disabled-services-settings" else f.FixtureObservationBlocked
+                with redirect_stdout(StringIO()) as report, self.assertRaises(expected) as raised:
+                    journey.assistant_offline("android/com.android.internal.app.ResolverActivity")
+                if expected == f.FixtureObservationBlocked:
+                    self.assertEqual("service-scroll-no-progress", f.evidence_failure(raised.exception))
+                self.assertEqual(0, device.page_swipes)
+                self.assertEqual(scrolls, device.service_swipes)
+                self.assertNotIn("service-settings", device.actions)
+                self.assertNotIn("Candidate-only M128 checkpoint:", report.getvalue())
+
+    def test_m128_services_scroll_proof_rejects_foreign_ambiguous_and_changed_trees(self):
+        for wrong in ("foreign-marker", "ambiguous-marker", "foreign-scroll", "ambiguous-scroll",
+                      "null", "moved-marker", "moved-owner"):
+            class InvalidServices(Fixture):
+                reads = 0
+
+                def ui(self):
+                    root = super().ui()
+                    self.reads += 1
+                    scroll = next(node for node in root.iter("node")
+                                  if node.get("class") == "android.widget.ScrollView")
+                    marker = f.resource(root, "service_fixture_toggle")
+                    if wrong == "foreign-marker":
+                        marker.set("package", "foreign")
+                    elif wrong == "ambiguous-marker":
+                        ET.SubElement(scroll, "node", marker.attrib)
+                    elif wrong == "foreign-scroll":
+                        scroll.set("package", "foreign")
+                    elif wrong == "ambiguous-scroll":
+                        duplicate = ET.Element("node", scroll.attrib)
+                        root.remove(scroll); duplicate.append(scroll); root.append(duplicate)
+                    elif self.reads == 4:  # fresh authorization read of first vertical scroll
+                        if wrong == "null":
+                            raise f.FixtureEvidenceError(f.Evidence.NULL_ROOT)
+                        if wrong == "moved-marker":
+                            marker.set("bounds", "[20,10][60,60]")
+                    return root
+
+                def shell(self, *args):
+                    result = super().shell(*args)
+                    if wrong == "moved-owner" and self.reads == 4 and args == ("dumpsys", "activity", "activities"):
+                        return result.replace("aaa1", "bbb1")
+                    return result
+
+            with self.subTest(wrong=wrong):
+                device = InvalidServices()
+                device.page = "services"
+                device.service_scrolled = True
+                journey = f.FirstRun(device)
+                with redirect_stdout(StringIO()) as report, self.assertRaises(f.FixtureObservationBlocked):
+                    journey.assistant_offline("android/com.android.internal.app.ResolverActivity")
+                self.assertEqual([], device.actions)
+                self.assertEqual(0, device.page_swipes)
+                self.assertEqual(0, device.service_swipes)
+                self.assertNotIn("Candidate-only M128 checkpoint:", report.getvalue())
+
+    def test_m128_missing_target_then_different_activity_is_not_a_functional_failure(self):
+        class LaterOwner(Fixture):
+            def pause(self):
+                self.page = "launcher-settings"
+
+        device = LaterOwner()
+        device.page = "workspace"
+        for prior in (None, (f.HOME_ACTIVITY, "aaa1", "9")):
+            device.page = "workspace"
+            with self.subTest(prior=prior), self.assertRaises(f.FixtureObservationBlocked):
+                f.FirstRun(device).native_proof(lambda root: None, f.HOME_ACTIVITY, prior)
+            self.assertEqual([], device.actions)
 
     def test_m122_refusal_requires_original_only_rows_and_progression_absent(self):
         # Exercise both the original profile entry and the return from Settings.

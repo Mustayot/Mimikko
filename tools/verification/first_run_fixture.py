@@ -143,7 +143,9 @@ def evidence_failure(error):
         phase = error.phase
         return phase if phase in (
             "uiautomator-dump", "uiautomator-pull", "uiautomator-xml",
-            "uiautomator-cleanup", "target-foreground",
+            "uiautomator-cleanup", "target-foreground", "service-page-not-observed",
+            "service-scroll-owner", "service-marker-changed", "service-scroll-no-progress",
+            "service-scroll-limit",
         ) else "ui-observation"
     if isinstance(error, FixtureBoundaryError):
         return "foreground"
@@ -283,25 +285,29 @@ class FirstRun:
             raise FixtureObservationBlocked("target-foreground")
         return current
 
-    def native_proof(self, query, activity, previous=None, *, task=None):
-        observed_target = False
+    def native_proof(self, query, activity, previous=None, *, task=None, missing_phase=None):
+        observed_owner = None
         for _ in range(5):  # The existing bounded Journey wait; no retries of input.
             before = focused_window(self.device)
+            if ((previous is not None and before[:3] != previous)
+                    or (observed_owner is not None and before[:3] != observed_owner)):
+                raise FixtureObservationBlocked("target-foreground")
             if before[0] == activity:
-                if ((previous is not None and before[:3] != previous)
-                        or (task is not None and before[2] != task)):
+                if task is not None and before[2] != task:
                     raise FixtureObservationBlocked("target-foreground")
                 self.owned_activity(activity, before[:3])
                 node = query(self.device.ui())
                 self.owned_activity(activity, before[:3])
                 if focused_window(self.device) != before:
                     raise FixtureObservationBlocked("target-foreground")
-                observed_target = True
+                observed_owner = before[:3]
                 if node is not None:
                     return before, node, query
             self.device.pause()
-        if not observed_target:
+        if observed_owner is None:
             raise FixtureObservationBlocked("target-foreground")
+        if missing_phase is not None:
+            raise FixtureObservationBlocked(missing_phase)
         raise FixtureAssertion("Expected native control did not settle")
 
     def native_send(self, proof, send):
@@ -324,20 +330,94 @@ class FirstRun:
         # M266 → original M128 route (ServantBallProxy and ServantPageActivity).
         # The hosted fixture build has no original model. Its unrelated bird is
         # not a substitute, an input or an oracle for this diagnostic.
-        service = lambda root: action(root, "service_settings")
+        def service_page(root):
+            keys = ("service_grid", "service_fixture_toggle", "companion_show_character",
+                    "companion_touch_character", "bird_return", "service_settings")
+            ids = {PACKAGE + ":id/" + key for key in keys}
+            if any(node.get("resource-id") in ids and node.get("package") != PACKAGE
+                   for node in root.iter("node")):
+                raise FixtureObservationBlocked("service-page-not-observed")
+            marker = self.ui.service_page(root)
+            if marker is None:
+                marker = resource(root, "service_settings")
+                if marker is not None:
+                    bounds(marker)
+            return marker
+
         def home_or_services(root):
-            entry = service(root)
-            return self.workspace(root) if entry is None else entry
+            marker = service_page(root)
+            return marker if marker is not None else self.ui.workspace_page(root)
+
         self.stage = "m128-home-owner"
         require_state(self.resolved_home() == original_home, "Default Home changed before Assistant visit")
-        start = self.native_proof(home_or_services, HOME_ACTIVITY)
+        start = self.native_proof(home_or_services, HOME_ACTIVITY, missing_phase="service-page-not-observed")
         home = start[0][:3]
-        self.stage = "m128-open-services"
-        if start[1].get("resource-id") != PACKAGE + ":id/service_settings":
+        if start[1].get("resource-id") == PACKAGE + ":id/workspace":
+            self.stage = "m128-open-services"
             self.native_send(start, lambda _: self.device.shell("input", "swipe", "180", "720", "880", "720", "350"))
-            self.native_tap(service, HOME_ACTIVITY, home)
-        else:
-            self.native_send(start, self.ui.tap)
+        self.stage = "m128-service-page"
+        self.native_proof(service_page, HOME_ACTIVITY, home, missing_phase="service-page-not-observed")
+
+        # The fixture's earlier bird_return does not reset the outer P9 ScrollView.
+        # Navigate toward the USER card, not by repeating a horizontal page input.
+        previous_viewport = None
+        for attempt in range(7):  # At most six proven vertical gestures.
+            self.stage = "m128-service-settings"
+            marker_proof = []
+            viewport_proof = []
+
+            def settings_or_scroll(root):
+                marker = service_page(root)
+                if marker is None:
+                    return None
+                marker_key = target_identity(marker)
+                if marker_proof and marker_proof[0] != marker_key:
+                    raise FixtureObservationBlocked("service-marker-changed")
+                if not marker_proof:
+                    marker_proof.append(marker_key)
+                row = resource(root, "service_settings")
+                if row is not None:
+                    # Even a disabled row is determinate: never scroll around it.
+                    return row
+                scroll = owned(root, lambda node: node.get("class") == "android.widget.ScrollView"
+                               and node.get("enabled") == "true" and node.get("scrollable") == "true"
+                               and marker is not node and marker in node.iter("node"))
+                if scroll is None:
+                    raise FixtureObservationBlocked("service-scroll-owner")
+                # A moved descendant or viewport during the authorization read is stale.
+                # Do not record or print this transient tree.
+                key = (target_identity(scroll), tuple(
+                    (node.get("resource-id"), node.get("bounds"))
+                    for node in scroll.iter("node") if node.get("package") == PACKAGE
+                    and node.get("resource-id")))
+                if viewport_proof and viewport_proof[0] != key:
+                    raise FixtureObservationBlocked("service-marker-changed")
+                if not viewport_proof:
+                    viewport_proof.append(key)
+                return scroll
+
+            target = self.native_proof(settings_or_scroll, HOME_ACTIVITY, home,
+                                       missing_phase="service-page-not-observed")
+            if target[1].get("resource-id") == PACKAGE + ":id/service_settings":
+                if not clickable(target[1]) or target[1].get("class") != "android.widget.TextView":
+                    raise FixtureAssertion("Services Settings is present but not actionable")
+                self.native_send(target, self.ui.tap)
+                break
+            self.stage = "m128-service-scroll"
+            if attempt == 6:
+                raise FixtureObservationBlocked("service-scroll-limit")
+            if viewport_proof[0] == previous_viewport:
+                raise FixtureObservationBlocked("service-scroll-no-progress")
+            previous_viewport = viewport_proof[0]
+
+            def toward_top(scroll):
+                left, top, right, bottom = bounds(scroll)
+                x, stride = str((left + right) // 2), (bottom - top) // 4
+                require_state(stride > 0, "Services scroll bounds are too small")
+                self.device.shell("input", "swipe", x, str(top + stride), x, str(bottom - stride), "350")
+
+            self.native_send(target, toward_top)
+            self.device.pause()
 
         def heading(root, expected):
             node = resource(root, "launcher_settings_heading")
@@ -403,12 +483,13 @@ class FirstRun:
                              ("Launcher settings", settings)):
             back = self.native_proof(lambda root: settings_back(root, label), TOOLS_ACTIVITY, owner)
             self.native_send(back, lambda _: self.device.act(PACKAGE, ["back"]))
-        service_visit = self.native_proof(service, HOME_ACTIVITY, home)
+        service_visit = self.native_proof(service_page, HOME_ACTIVITY, home,
+                                          missing_phase="service-page-not-observed")
         self.native_send(service_visit, lambda _: self.device.shell("input", "swipe", "880", "720", "180", "720", "350"))
 
         self.stage = "m128-open-native-assistant"
         self.native_tap(lambda root: described_action(root, "Assistant page")
-                        if self.workspace(root) is not None and service(root) is None else None,
+                        if service_page(root) is None and self.ui.workspace_page(root) is not None else None,
                         HOME_ACTIVITY, home)
         self.stage = "m128-tabs-and-original-unavailable"
         assistant = self.native_tap(lambda root: m128_tab(root, "mine"), ASSISTANT_ACTIVITY, task=home[2])
@@ -445,7 +526,8 @@ class FirstRun:
                         ASSISTANT_ACTIVITY, assistant)
         self.stage = "m128-exit-to-same-home"
         self.native_tap(lambda root: m128_tab(root, "exit"), ASSISTANT_ACTIVITY, assistant)
-        self.native_proof(self.workspace, HOME_ACTIVITY, home)
+        self.native_proof(lambda root: self.ui.workspace_page(root) if service_page(root) is None else None,
+                          HOME_ACTIVITY, home)
         self.owned_activity(HOME_ACTIVITY, home)
         require_state(self.resolved_home() == original_home, "Default Home changed during Assistant visit")
         print("Candidate-only M128 checkpoint: original character unavailable; native tabs, "

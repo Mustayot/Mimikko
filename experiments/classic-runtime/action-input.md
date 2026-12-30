@@ -96,23 +96,41 @@ when no idle row replaces them.
 
 On the maintained same-presentation renderer rebuild, retain the bounded
 MOC-authored values from the last successful, unmasked frame if both
-queues had settled. A shown running queue clears that settled snapshot
-and keeps its existing native track/fade restoration. Failed, masked
-and released draws cannot publish values; an entirely new presentation
-has no inherited buffer. An exact binding and matching parameter count
-are required. No model texture, input lease, audio, extra idle or new
-asset is carried. This is separate from declared opacity groups and also
-applies without a pose sidecar.
+queues had settled. During later active frames, keep only the individual
+settled values that have remained unchanged on every successful, unmasked
+swap. A changed value is excluded until both queues settle again, even if
+a later active frame returns to the old number. This keeps independently
+settled parameters (for example, an unchanged mouth during a body-only
+motion) without seeding a running blend with its own already sampled
+value. The existing track/fade restoration still owns changed parameters;
+this does not claim exact accumulated blending of active curves. Failed,
+masked and released draws cannot publish values; an entirely new
+presentation has no inherited buffer. An exact binding and matching
+parameter count are required. No model texture, input lease, audio, extra
+idle or new asset is carried. This is separate from declared opacity
+groups and also applies without a pose sidecar.
 
 The staged [native motion comparison](test_motion_enqueue.py) reproduces
 authored body/mouth values of `0.8 / 0.6` snapping to zero on exact parent
 `074d903c`. Home and M128 now keep those values with zero repeated MTN
 writes, then take a fresh motion normally. The probe rejects a different
 failed or masked draw, a fresh owner, and any renewed speech.
+The independent-parameter comparison on exact parent `44190336` observed a
+previously settled mouth value of `0.6` drop to `0.0` on resize during an
+unrelated active body motion. Home and M128 now retain `0.6`, while the
+active body continues through the existing sample and fade path. Controls
+cover overlapping and alternating curves, active-value exclusion, failed,
+masked and retired swaps, fresh presentation and pack, and no renewed
+speech. These are staged synthetic motion and viewport controls, not
+installed model pixels.
 [Real staged model host checks](android-visual/VisualSyntheticFixtureHost.java)
 also execute the native parameter-buffer adapter against generated input,
-not the original assets. Android rendering, actual character appearance
-and paired official 2.7.6 remain **NOT_RUN**.
+not the original assets. The source-only Android API 35 compile and real
+Cubism 2.0.06 JVM fixture passed the unchanged partial-buffer controls:
+two authored parameters, a late alias, mismatched count, prior snapshot
+immutability, a post-save effect and permanent exclusion of a changed
+parameter that later matches its old value. Android rendering, actual
+character appearance and paired official 2.7.6 remain **NOT_RUN**.
 
 ## Surface recreation
 

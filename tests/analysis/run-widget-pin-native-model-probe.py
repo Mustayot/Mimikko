@@ -56,12 +56,28 @@ def main():
     manual=(APP / "ManualWidgetPinConsent.java").read_text()
     extra=extra.replace("$MANUAL_CONSENT","static "+manual[manual.index("final class ManualWidgetPinConsent"):])
     route_methods="\n".join(method(hosted,m) for m in ("static boolean handles(", "void result(",
-                    "void abandonForCompanionEpoch(", "void abandon("))
+                    "void abandonForCompanionEpoch(", "void abandon(", "static Intent snapshotResult("))
     extra=extra.replace("$HOSTED_ROUTE",route_methods)
     launcher=(root / "Launcher.java").read_text()
     route=method(launcher,"private void handleActivityResult(")
     assert "HostedWidgets.handles(requestCode)" in route and "mHostedWidgets.result(mPendingRequestArgs" in route
     assert "requestCode != pendingCode" in route and "mHostedWidgets.abandonForCompanionEpoch(stale)" in route
+    # Execute the pinned Launcher pre-handler and its actual widget pending-lock
+    # dispatch, rather than bypassing the uninstall/first-run owners in the peer.
+    extra=extra.replace("$NATIVE_ACTIVITY_RESULT",method(launcher,"public void onActivityResult("))
+    cut=route.index("        // Reset the startActivity waiting flag")
+    widget_route=route[:cut]+"        ordinaryResultCount++;\n    }"
+    widget_route=re.sub(r"\bHostedWidgets\.", "ReconcileHost.",widget_route.replace("mPendingRequestArgs","pending"))
+    extra=extra.replace("$NATIVE_PENDING_RESULT",widget_route)
+    uninstall=(APP / "AppUninstallRequest.java").read_text()
+    extra=extra.replace("$UNINSTALL_REQUEST","static "+uninstall[uninstall.index("final class AppUninstallRequest"):])
+    first_run=(ROOT / "app/src/main/java/org/mimikko/launcher/FirstRun.java").read_text()
+    extra=extra.replace("$FIRST_RUN_RESULT",method(first_run,"public boolean onActivityResult("))
+    home_choice=(ROOT / "app/src/main/java/org/mimikko/launcher/HomeChoice.java").read_text()
+    code=re.search(r"private static final int REQUEST_HOME_CHOICE\s*=\s*[^;]+;",home_choice).group()
+    original=original.replace("static class HomeChoice { static boolean held(Context c){return held;} }",
+        "static class HomeChoice { static boolean held(Context c){return held;} "+code+" "+method(home_choice,"static boolean handles(")+" }")
+    original="import java.util.concurrent.atomic.AtomicInteger;\n"+original
     original=original.replace("static class PendingAddWidgetInfo { int spanX,spanY;PendingAddWidgetInfo(LauncherAppWidgetProviderInfo i){} }",
         "static class PendingAddWidgetInfo extends ItemInfo { final LauncherAppWidgetProviderInfo info; PendingAddWidgetInfo(LauncherAppWidgetProviderInfo i){info=i;itemType=4;user=i.getProfile();} }")
     drag_probe=(ROOT / "tests/analysis/WidgetPinManualDragProbe.java.in").read_text()

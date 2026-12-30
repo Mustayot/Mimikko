@@ -56,8 +56,15 @@ The [controller](../../app/src/main/java/com/android/launcher3/WidgetPinRequestC
 allocates only on a qualified native drop, rechecks provider/profile/role and
 the exact native rectangle before actual Android acceptance, and uses an
 existing system grant or the real system-only bind Activity. The private
-positive result-code range uses native Home's pending-request lock and
-preserves the actual controller across legitimate in-process Home
+positive result-code range (0x4000–0x4fff, inclusive) is disjoint from
+other Activity owners. Native Launcher's first result pre-handler invokes
+[AppUninstallRequest.accept](../../app/src/main/java/com/android/launcher3/AppUninstallRequest.java),
+which consumes 0x5a00–0x5fff even when no uninstall is pending. The former
+manual range admitted that collision. Manual codes advance monotonically
+through their finite range; exhaustion retires any unaccepted allocation
+without launching another consent or retaining a result lock. A previously
+granted direct bind needs no result code. The native Home pending-request
+lock preserves the actual controller across legitimate in-process Home
 recreation. Result data cannot replace the allocated ID. Refusal terminates
 this relinquished preview visit; there is no automatic bind or retry. Stale
 old Activity/stage, invalidated provider/role, changed geometry, failed
@@ -92,7 +99,7 @@ until disposition; cleanup cannot delete an already saved favorite.
   full-rectangle/RTL/clip controls, 46 ownership controls and 36 strict
   receipt-store controls. The actual pinned
   [native model/drag probe](../../tests/analysis/run-widget-pin-native-model-probe.py)
-  passed 1,586 cumulative controls. It executes the maintained private drag
+  passed 1,662 cumulative controls (1,586 before the result-code repair). It executes the maintained private drag
   and confirmation, actual native BaseItemDragListener, Home attach guard,
   native DragController drop/cancel-source bodies, exact Workspace
   admission/feedback/drop, actual visual-center and outline calculation,
@@ -101,7 +108,13 @@ until disposition; cleanup cannot delete an already saved favorite.
   Matching MIME, real-token transfer, source recreation/replacement,
   refused visual start, final-release changes, RTL, clipped/occupied
   cells, role/typed loss, consent direct/denied/stale/rotated/cold,
-  late occupancy and failed writes are distinguished. No simulated system
+  late occupancy and failed writes are distinguished. The exact prior
+  0x5a00 synthetic consent failed through the actual native Launcher
+  pre-handler and actual uninstall accept method: cancellation left the
+  widget result lock retained. The corrected host checks the entire
+  16-bit code space, the existing uninstall and Home-choice pre-handlers,
+  adjacent reserved ranges, stale callbacks, the final two manual codes,
+  exhaustion, direct bind without a code and cold last-code disposition. No simulated system
   success is claimed as a real Android consent or installed widget.
 - The existing manual shortcut probe including mutual exclusion, 21 native
   shortcut queue cases, two shortcut confirmation/manifest tests and seven

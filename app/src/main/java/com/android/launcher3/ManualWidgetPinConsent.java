@@ -15,8 +15,11 @@ import org.mimikko.launcher.HomeChoice;
 
 /** Process-local handoff of a genuine preview drag to Home's native result lock. */
 final class ManualWidgetPinConsent {
+    // Home's native pre-handler consumes the uninstall range 0x5a00..0x5fff.
+    // Keep a finite disjoint manual namespace; exhaustion never wraps to an
+    // earlier stage or enters another Activity owner's request-code range.
     private static final int FIRST_CODE = 0x4000;
-    private static final int LAST_CODE = 0x7fff;
+    private static final int LAST_CODE = 0x4fff;
     private static int nextCode = FIRST_CODE;
     // UI thread only. The retained controller owns the actual platform request and
     // allocation, without retaining an Activity or any view from the preview/Home.

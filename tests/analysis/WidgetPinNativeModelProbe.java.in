@@ -61,7 +61,7 @@
         void replaceCompanionTopology(CompanionTopologyRuntime.Binding b){companionTopology=b;}
     }
     static class CompanionTopologyRuntime {
-        static class Binding {List<Long> durableOrder(){return List.copyOf(SCREENS);}}
+        static class Binding {List<Long> durableOrder(){return List.copyOf(SCREENS);} boolean active(){return true;}}
         static ArrayList<Long> ordinaryPlacementOrder(Binding b,ArrayList<Long> order){return b==null?order:new ArrayList<>(order);}
     }
     static class LauncherSettings {
@@ -103,7 +103,7 @@
             return b;
         }
     }
-    static class Log { static void d(String tag,String what){} static void e(String tag,String what){} }
+    static class Log { static void d(String tag,String what){} static void e(String tag,String what){} static void w(String tag,String what){} }
     static class BaseModelUpdateTask {
         static final boolean DEBUG_TASKS=false;static final String TAG="Model";
         final LauncherModel mModel=new LauncherModel();
@@ -215,7 +215,28 @@
         }
         int getRequestCode(){return code;}Intent getPendingIntent(){return identity;}
         long companionDestinationRevision(){return revision;}
+        boolean keepsCompanionDestinationScreen(){return true;}
     }
+    $UNINSTALL_REQUEST
+    static class FirstRun {
+        Object dialog,homeRecovery;
+        static class GuidePeer {
+            boolean pending;
+            boolean pickerPending(){return pending;}
+            void pickerReturned(){pending=false;}
+        }
+        GuidePeer guide=new GuidePeer();
+        View next=new View();
+        $FIRST_RUN_RESULT
+    }
+    static class ActivityResultInfo {
+        int requestCode,resultCode;Intent data;
+        ActivityResultInfo(int code,int result,Intent data){requestCode=code;resultCode=result;this.data=data;}
+    }
+    static class CompanionPendingDestination {
+        static boolean stale(Object topology,long screen,long revision){return false;}
+    }
+    interface LauncherCallbacks {void onActivityResult(int code,int result,Intent data);}
     static class Launcher extends Context {
         boolean current=true,loading,finishing,destroyed,separate,throwLaunch,rawHotseat;
         PendingRequestArgs pending;Intent launched;int launchedCode,exits;
@@ -229,6 +250,18 @@
         UserEventDispatcher getUserEventDispatcher(){return new UserEventDispatcher();}
         ModelWriter getModelWriter(){return new ModelWriter();}
         static final int EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT=500;
+        static final int REQUEST_CREATE_SHORTCUT=1, RESULT_OK=-1;
+        static final String TAG="Launcher";
+        final AppUninstallRequest mAppUninstall=new AppUninstallRequest();
+        final FirstRun mFirstRun=new FirstRun();
+        final ReconcileHost mHostedWidgets=new ReconcileHost(this);
+        LauncherCallbacks mLauncherCallbacks;
+        CompanionTopologyRuntime.Binding mCompanionBindOwner,mBoundCompanionTopology;
+        ActivityResultInfo mPendingActivityResult;
+        int ordinaryResultCount;
+        boolean hasAttachedPendingDropLayout(long screen){return workspace.getScreenWithId(screen)!=null;}
+        $NATIVE_ACTIVITY_RESULT
+        $NATIVE_PENDING_RESULT
         boolean isWorkspaceLocked(){return loading||pending!=null||WorkspacePageRemoval.pending();}
         boolean isWorkspaceLoading(){return loading;}
         boolean isFinishing(){return finishing;} boolean isDestroyed(){return destroyed;}
@@ -240,7 +273,7 @@
         boolean isHotseatLayout(CellLayout p){return p.hotseat;}
         void setWaitingForResult(PendingRequestArgs a){pending=a;}
         void startActivityForResult(Intent i,int code){
-            check(code>=0x4000&&code<=0x7fff&&"system.settings".equals(i.packageName)
+            check(code>=0x4000&&code<=0x4fff&&"system.settings".equals(i.packageName)
                     &&pending!=null&&pending.getRequestCode()==code,"manual consent lacks native scoped lock");
             if(throwLaunch)throw new IllegalStateException();
             launched=i;launchedCode=code;consentLaunches++;
@@ -407,6 +440,7 @@
         loaded=true;InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
         check(modelWrites==beforeManual+1&&SAVED.contains(914)&&IDS.contains(914)
                 &&SCREENS.size()==beforeRanks&&PREFS.values.isEmpty(),"valid deferred manual receipt not placed");
+        manualResultNamespaceJourney();
         manualHomeJourney();
         manualDragJourney();
         System.out.println("Widget pin native model total controls: "+controls);
@@ -423,6 +457,112 @@
                 &&SCREENS.size()==ranks,"manual receipt redirected or leaked: "+reason);
     }
 
+    static void manualResultNamespaceJourney(){
+        int savedNext=ManualWidgetPinConsent.nextCode;
+        boolean savedDirect=MANAGER.direct;
+        MANAGER.direct=false;
+        WidgetPinDestination dest=new WidgetPinDestination(994,1,1,4,5,2,3);
+        SCREENS.add(dest.screen);
+        Launcher collision=new Launcher();collision.workspace.page(dest.screen);
+        // Exact old reachable 6,657th request; no uninstall needs to be pending.
+        ManualWidgetPinConsent.nextCode=0x5a00;
+        PinItemRequest collided=new PinItemRequest();
+        int before=allocations, beforeLaunch=consentLaunches;
+        boolean started=ManualWidgetPinConsent.begin(collision,controller(collided),dest);
+        int collisionId=allocated();
+        if(started){
+            check(collision.launchedCode==0x5a00&&collision.mAppUninstall.pending==-1,
+                    "collision fixture did not reach the old reserved uninstall code");
+            collision.onActivityResult(collision.launchedCode,0,null);
+            check(collision.pending==null,"native uninstall pre-handler swallowed manual widget cancellation and retained its lock");
+        }
+        drain();
+        check(!started&&allocations==before+1&&DELETED.contains(collisionId)&&collision.pending==null
+                &&ManualWidgetPinConsent.active==null&&collided.called==0&&consentLaunches==beforeLaunch,
+                "exhausted manual namespace allocated a live consent or left an orphan");
+        // Exhaustively compare classification against the actual native pre-handlers.
+        AppUninstallRequest uninstall=new AppUninstallRequest();
+        int manualCount=0, overlap=0, mismatch=0;
+        for(int code=0;code<=0xffff;code++){
+            boolean manual=ManualWidgetPinConsent.handles(code);
+            boolean other=uninstall.accept(code)||HomeChoice.handles(code)
+                    ||code==0x5100||code==0x6100||(code>=0x6300&&code<=0x6fff)
+                    ||(code>=0x7200&&code<=0x7fff)||code<100;
+            if(manual){manualCount++;if(other)overlap++;}
+            boolean expected=code>=0x4000&&code<=0x4fff;
+            if(manual!=expected||ReconcileHost.handles(code)!=(expected||code==5||code==11||code==12||code==13))mismatch++;
+        }
+        check(manualCount==4096&&overlap==0&&mismatch==0,"manual namespace overlaps native/adjacent owners or changed ordinary route");
+        check(!ManualWidgetPinConsent.handles(-1)&&!ManualWidgetPinConsent.handles(0x10000),"invalid Android request code admitted");
+        // Last two codes remain monotonic. Native pre-handler must preserve a
+        // pending manual lock for an actual uninstall, role return or stale result.
+        ManualWidgetPinConsent.nextCode=0x4ffe;
+        Launcher home=new Launcher();home.workspace.page(dest.screen);
+        PinItemRequest first=new PinItemRequest();
+        check(ManualWidgetPinConsent.begin(home,controller(first),dest)&&home.launchedCode==0x4ffe,"penultimate code not admitted");
+        int firstId=allocated();
+        home.onActivityResult(home.launchedCode,0,null);drain();
+        check(home.pending==null&&DELETED.contains(firstId)&&first.called==0,"penultimate cancellation lost lock/ID");
+        PinItemRequest last=new PinItemRequest();
+        check(ManualWidgetPinConsent.begin(home,controller(last),dest)&&home.launchedCode==0x4fff,"last code not admitted");
+        int lastId=allocated();PendingRequestArgs lock=home.pending;
+        int[] uninstallCode={-1};
+        check(home.mAppUninstall.open(code->uninstallCode[0]=code)&&uninstallCode[0]==0x5a00,"uninstall adjacent fixture");
+        home.onActivityResult(uninstallCode[0],0,null);
+        home.onActivityResult(46,0,null);
+        home.onActivityResult(0x4ffe,-1,null);
+        for(int other:new int[]{0x3fff,0x5000,0x5100,0x6100,0x6300,0x6fff,0x7200,0x7fff,5,11,12,13}){
+            home.onActivityResult(other,-1,null);
+        }
+        check(home.mAppUninstall.pending==-1&&home.pending==lock&&last.called==0
+                &&IDS.contains(lastId)&&home.mHostedWidgets.ordinaryResults==0&&home.ordinaryResultCount==0,
+                "adjacent or stale native result consumed the last manual lock");
+        MANAGER.bound.put(lastId,last.info);
+        home.onActivityResult(0x4fff,0,null);drain();
+        check(last.called==0&&DELETED.contains(lastId)&&home.pending==null&&ManualWidgetPinConsent.nextCode==0x5000,
+                "last cancellation did not retire exact stage without wrapping");
+        PinItemRequest exhausted=new PinItemRequest();
+        beforeLaunch=consentLaunches;
+        check(!ManualWidgetPinConsent.begin(home,controller(exhausted),dest),"exhaustion reused request code");
+        int exhaustedId=allocated();drain();
+        check(DELETED.contains(exhaustedId)&&!DELETED.contains(900)&&home.pending==null&&consentLaunches==beforeLaunch
+                &&exhausted.called==0&&ManualWidgetPinConsent.nextCode==0x5000,"exhaustion leaked ID or changed sequence");
+        home.onActivityResult(0x4fff,-1,null);
+        check(home.pending==null&&exhausted.called==0,"stale final result accepted exhausted request");
+        // Already granted binding requires no result code and is independent of exhaustion.
+        MANAGER.direct=true;
+        PinItemRequest granted=new PinItemRequest();
+        check(ManualWidgetPinConsent.begin(home,controller(granted),dest)&&home.pending==null
+                &&granted.called==1&&ManualWidgetPinConsent.nextCode==0x5000,"exhaustion affected granted direct bind");
+        int grantedId=allocated();assertQueued(grantedId,granted);runTasks();
+        check(SAVED.contains(grantedId)&&IDS.contains(grantedId),"direct granted pin lost at exhaustion");
+        // Cold Home state containing the last valid request code must also
+        // retire its own exact unused ID and exhaust, not recycle, that code.
+        MANAGER.direct=false;
+        ManualWidgetPinConsent.nextCode=0x4fff;
+        WidgetPinDestination coldTarget=new WidgetPinDestination(993,1,1,4,5,2,3);
+        SCREENS.add(coldTarget.screen);
+        Launcher oldHome=new Launcher();oldHome.workspace.page(coldTarget.screen);
+        PinItemRequest coldToken=new PinItemRequest();
+        check(ManualWidgetPinConsent.begin(oldHome,controller(coldToken),coldTarget)
+                &&oldHome.launchedCode==0x4fff,"cold last-code fixture");
+        int coldId=allocated();PendingRequestArgs savedLock=oldHome.pending;
+        oldHome.current=false;
+        ManualWidgetPinConsent.active=null;ManualWidgetPinConsent.nextCode=0x4000;
+        WidgetPinRequestController.owner=null;
+        Launcher restored=new Launcher();restored.workspace=oldHome.workspace;
+        restored.pending=PendingRequestArgs.forIntent(savedLock.code,savedLock.identity,savedLock);
+        restored.onActivityResult(0x4fff,-1,null);drain();
+        check(coldToken.called==0&&restored.pending==null&&DELETED.contains(coldId)
+                &&ManualWidgetPinConsent.nextCode==0x5000,"cold last result accepted or reopened exhausted namespace");
+        PinItemRequest afterCold=new PinItemRequest();
+        check(!ManualWidgetPinConsent.begin(restored,controller(afterCold),coldTarget),"cold last code recycled");
+        drain();check(DELETED.contains(allocated())&&afterCold.called==0&&restored.pending==null
+                &&ManualWidgetPinConsent.nextCode==0x5000,"cold exhaustion leaked or wrapped");
+        // Independent next synthetic process fixtures may use a fresh namespace.
+        ManualWidgetPinConsent.nextCode=savedNext;MANAGER.direct=savedDirect;
+    }
+
     static void manualHomeJourney(){
         int ranks=SCREENS.size(),writes=modelWrites;
         WidgetPinDestination dest=new WidgetPinDestination(995,1,1,4,5,2,3);
@@ -430,8 +570,8 @@
         Launcher home=new Launcher();CellLayout page=home.workspace.page(dest.screen);
         ReconcileHost route=new ReconcileHost(home);
         check(ReconcileHost.handles(11)&&ReconcileHost.handles(5)&&ReconcileHost.handles(12)&&ReconcileHost.handles(13)
-                &&ReconcileHost.handles(0x4000)&&ReconcileHost.handles(0x7fff)&&!ReconcileHost.handles(10)
-                &&!ReconcileHost.handles(0x8000),"native result code routes overlap or omit manual/ordinary stage");
+                &&ReconcileHost.handles(0x4000)&&ReconcileHost.handles(0x4fff)&&!ReconcileHost.handles(10)
+                &&!ReconcileHost.handles(0x5000)&&!ReconcileHost.handles(0x7fff)&&!ReconcileHost.handles(0x8000),"native result code routes overlap or omit manual/ordinary stage");
         // Exact current UI geometry and pending lock precede any allocation.
         int before=allocations;
         PinItemRequest blocked=new PinItemRequest();

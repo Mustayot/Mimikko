@@ -498,11 +498,11 @@ final class ClassicGles implements ClassicSurface.Model {
     }
 
     private static final class SettledFrame implements ClassicSurface.Model.SettledMotion {
-        final ClassicVisualPack source;
+        final Object source;
         ClassicSavedParameters values;
         boolean complete;
 
-        SettledFrame(ClassicVisualPack source) { this.source = source; }
+        SettledFrame(Object source) { this.source = source; }
 
         @Override public boolean fullySettled() { return complete; }
     }
@@ -512,7 +512,8 @@ final class ClassicGles implements ClassicSurface.Model {
         if (authoredParameters == 0) return null;
         SettledFrame previous = shown instanceof SettledFrame ? (SettledFrame) shown : null;
         SettledFrame frame = reusable instanceof SettledFrame ? (SettledFrame) reusable : null;
-        if (frame == null || frame == previous || frame.source != visual) frame = new SettledFrame(visual);
+        Object identity = visual.paintIdentity;
+        if (frame == null || frame == previous || frame.source != identity) frame = new SettledFrame(identity);
         frame.complete = body.aLY().isEmpty() && lip.aLY().isEmpty();
         if (frame.complete) {
             frame.values = ClassicSavedParameters.capture(model, authoredParameters, frame.values);
@@ -521,7 +522,7 @@ final class ClassicGles implements ClassicSurface.Model {
             // Only values unchanged since the last fully settled shown buffer
             // can coexist with the existing native track/fade restoration.
             frame.values = ClassicSavedParameters.retainUnchanged(model, authoredParameters,
-                    previous != null && previous.source == visual ? previous.values : null, frame.values);
+                    previous != null && previous.source == identity ? previous.values : null, frame.values);
         }
         return frame.values == null ? null : frame;
     }
@@ -529,7 +530,7 @@ final class ClassicGles implements ClassicSurface.Model {
     @Override public void restoreSettledMotion(ClassicSurface.Model.SettledMotion shown) {
         if (!(shown instanceof SettledFrame)) return;
         SettledFrame frame = (SettledFrame) shown;
-        if (frame.source == visual) frame.values.restore(model, authoredParameters);
+        if (frame.source == visual.paintIdentity) frame.values.restore(model, authoredParameters);
     }
 
     @Override public ClassicPose.Drawn samplePose(ClassicPose.Drawn scratch) {

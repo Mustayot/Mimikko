@@ -14,6 +14,9 @@ final class ClassicHomePlayback {
         ClassicPack pack();
         default Runnable foregroundPositionReset() { return null; }
         default BooleanSupplier retireForPassiveBackdrop() { return null; }
+        default Object takeRetiredForegroundBasis() { return null; }
+        default BooleanSupplier retiredForegroundBasisNative() { return null; }
+        default void offerForegroundBasis(Object basis) {}
         void holdPresentation();
         void acceptPresentation(BooleanSupplier presented);
         void setWorkspaceWindowListener(Consumer<BooleanSupplier> listener);
@@ -32,6 +35,8 @@ final class ClassicHomePlayback {
     boolean canTrackPose() { return touchable(); }
     boolean ownsResize(ClassicPerformer.Presentation expected) { return false; } // No ordinary activity owner.
     boolean isForegroundPage() { return false; }
+    boolean usesL3Activities() { return false; }
+    boolean canCarryForegroundBasis() { return false; } // Standalone smoke has no admitted ordinary cover.
 
     boolean hit(ClassicGesture.Hit input) {
         return performer.hit(input);

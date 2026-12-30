@@ -151,6 +151,9 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private ClassicGaze.Drawn gazeHistory;
     private Model.HairHistory hairHistory;
     private Model.MotionHistory settledMotionHistory;
+    private ForegroundBasis retiredForegroundBasis;
+    private Model.SettledMotion offeredForegroundBasis;
+    private long foregroundBasisDetachEpoch;
     private SurfaceTexture texture;
     private long viewportVersion;
     private Scene trackingScene;
@@ -298,18 +301,78 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     @Override public Runnable foregroundPositionReset() { return foregroundPositionReset; }
     @Override public void holdPresentation() { holdPresentation = true; }
 
+    // A cover receipt carries CPU scalars and a non-referencing visual identity only.
+    private static final class ForegroundBasis {
+        final Object identity;
+        private Model.SettledMotion values;
+
+        ForegroundBasis(Object identity, Model.SettledMotion values) {
+            this.identity = identity;
+            this.values = values;
+        }
+
+        Model.SettledMotion take(Object expected) {
+            Model.SettledMotion previous = values;
+            values = null; // A receipt is consumed even by an invalid destination.
+            return expected == identity && previous != null && previous.fullySettled() ? previous : null;
+        }
+    }
+
+    @Override public BooleanSupplier retiredForegroundBasisNative() {
+        if (retiredForegroundBasis == null) return null;
+        SurfaceTexture exact = texture;
+        long version = viewportVersion;
+        long attachment = foregroundBasisDetachEpoch;
+        // This old-window identity is checked synchronously after release only.
+        // Deliberate hide is allowed; native detachment or replacement is not.
+        return () -> target == null && exact != null && texture == exact
+                && viewportVersion == version && foregroundBasisDetachEpoch == attachment
+                && isAttachedToWindow() && isAvailable() && getSurfaceTexture() == exact;
+    }
+
+    @Override public Object takeRetiredForegroundBasis() {
+        ForegroundBasis previous = retiredForegroundBasis;
+        retiredForegroundBasis = null;
+        return previous;
+    }
+
+    @Override public void offerForegroundBasis(Object basis) {
+        if (!(basis instanceof ForegroundBasis)) return;
+        Model.SettledMotion values = ((ForegroundBasis) basis).take(pack.visual.paintIdentity);
+        // Never apply paint before a fresh held-frame trial, or to a running/foreign view.
+        if (!released && playback != null && playback.canCarryForegroundBasis() && drawOrders
+                && holdPresentation && target == null && trackingScene == null && offeredForegroundBasis == null) {
+            offeredForegroundBasis = values;
+        }
+    }
+
     @Override public BooleanSupplier retireForPassiveBackdrop() {
+        retiredForegroundBasis = null;
         ClassicHomePlayback page = playback;
         SurfaceTexture exact = texture;
         Scene scene = trackingScene;
         long version = viewportVersion;
+        long attachment = foregroundBasisDetachEpoch;
+        ClassicPerformer.Presentation presentation = target;
+        Model.MotionHistory history = settledMotionHistory;
         // Do not take a bitmap or keep an EGL owner. The old native layer can
         // remain attached only while this exact admitted texture still exists.
         BooleanSupplier sameNative = () -> exact != null && texture == exact && viewportVersion == version
+                && foregroundBasisDetachEpoch == attachment
                 && isAttachedToWindow() && isShown() && isAvailable() && getSurfaceTexture() == exact;
         if (page == null || !page.isForegroundPage() || holdPresentation || target == null
                 || scene == null || scene.surface != exact || !sameNative.getAsBoolean()
-                || !Graphics.LOOP.stopForBackdrop(target, scene)) return null;
+                || !Graphics.LOOP.stopForBackdrop(presentation, scene)) return null;
+        // The quiescent stop is the synchronization boundary for the last proved
+        // GL snapshot. No result is borrowed from a running/failed/held frame.
+        if (!released && target == presentation && playback == page
+                && page.canCarryForegroundBasis() && drawOrders && history != null && history == settledMotionHistory && !motion.hasUndrawnOrder()
+                && sameNative.getAsBoolean()) {
+            Model.SettledMotion shown = history.shown;
+            if (shown != null && shown.fullySettled()) {
+                retiredForegroundBasis = new ForegroundBasis(pack.visual.paintIdentity, shown);
+            }
+        }
         return () -> target == null && sameNative.getAsBoolean();
     }
 
@@ -337,6 +400,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         scene.resizedLook = resizedLook;
         scene.continuedPaint = resumedPaint;
         resumedPaint = null;
+        scene.foregroundBasis = offeredForegroundBasis;
+        offeredForegroundBasis = null;
         ClassicPerformer.Presentation expected = target;
         trackingScene = scene;
         Graphics.LOOP.start(expected, scene, motion.restore(SystemClock::elapsedRealtime),
@@ -398,6 +463,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     }
 
     @Override public void pause() {
+        retiredForegroundBasis = null;
+        offeredForegroundBasis = null;
         ClassicPerformer.Presentation expected = target;
         if (expected != null) {
             Scene previous = trackingScene;
@@ -508,11 +575,16 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     }
 
     @Override protected void onDetachedFromWindow() {
+        foregroundBasisDetachEpoch++;
+        retiredForegroundBasis = null;
+        offeredForegroundBasis = null;
         discardPausedPaint();
         super.onDetachedFromWindow();
     }
 
     @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int w, int h) {
+        if (texture != null) offeredForegroundBasis = null;
+        retiredForegroundBasis = null;
         discardPausedPaint();
         viewportVersion++;
         texture = surface;
@@ -523,6 +595,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int w, int h) {
         if (surface != texture) return;
+        retiredForegroundBasis = null;
+        offeredForegroundBasis = null;
         discardPausedPaint();
         viewportVersion++;
         ClassicPerformer.Presentation expected = target;
@@ -557,6 +631,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
         if (surface == texture) {
+            retiredForegroundBasis = null;
+            offeredForegroundBasis = null;
             discardPausedPaint();
             viewportVersion++;
             stop();
@@ -934,6 +1010,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         private final Model.MotionHistory drawnSettledMotion = settledMotionHistory;
         // Set once before this GL run starts. No old presentation or input is retained.
         private Model.MotionHistory continuedPaint;
+        private Model.SettledMotion foregroundBasis;
         private Model.SettledMotion warmBasis;
         private final ClassicShake.Roll frameRoll = new ClassicShake.Roll();
         private final ClassicShake.Roll shownRoll = new ClassicShake.Roll();
@@ -997,6 +1074,13 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         @Override public void bodyWindow(BooleanSupplier live) { bodyWindow = live; }
 
         @Override public ClassicFrame draw() {
+            // The initial transparent admission draw must stand on its own.
+            // The new unmasked owner can then restore only the previous CPU basis.
+            if (!holdPresentation && foregroundBasis != null) {
+                warmBasis = foregroundBasis;
+                foregroundBasis = null;
+                model.restoreSettledMotion(warmBasis);
+            }
             LookPoint sample = point;
             if (position != null) {
                 ClassicPositionInput.Pose current = position.pose();

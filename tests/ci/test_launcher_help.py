@@ -47,6 +47,37 @@ class LauncherHelp(unittest.TestCase):
         self.assertIsNone(window(manifest, "com.android.launcher3.Launcher")
                           .get(A + "screenOrientation"))
 
+    def test_help_index_and_article_share_independent_title_anchor(self):
+        # BaseActivity.abX selects the plain common_toolbar. Compare native layout
+        # rules, not rendered pixels; actual Activity transitions run below.
+        donor = ET.parse(ROOT / "archived/decoded/res/layout/db.xml").find("./RelativeLayout")
+        toolbar = ET.parse(MAIN / "res/layout/launcher_help.xml").find(
+            f"./*[@{A}id='@+id/launcher_help_toolbar']")
+        self.assertIsNotNone(donor)
+        self.assertIsNotNone(toolbar)
+        self.assertEqual(toolbar.tag, donor.tag)
+        self.assertIn(toolbar.get(A + "layout_width"), ("fill_parent", "match_parent"))
+
+        for legacy_id, local_id, rule in (
+                ("mi", "back", "layout_alignParentStart"),
+                ("a92", "title", "layout_centerInParent"),
+                ("wu", "feedback", "layout_alignParentEnd")):
+            with self.subTest(local_id=local_id):
+                original = donor.find(f"./*[@{A}id='@id/{legacy_id}']")
+                view = toolbar.find(f"./*[@{A}id='@+id/launcher_help_{local_id}']")
+                self.assertIsNotNone(original)
+                self.assertIsNotNone(view)
+                self.assertEqual(original.get(A + rule), "true")
+                self.assertEqual(view.get(A + rule), original.get(A + rule))
+                if local_id == "title":
+                    self.assertEqual(view.get(A + "layout_width"), "wrap_content")
+                    self.assertEqual(view.get(A + "gravity"), original.get(A + "gravity"))
+                    # A sibling rule can override the center when the end action is visible.
+                    for sibling_rule in ("layout_toStartOf", "layout_toEndOf", "layout_toLeftOf",
+                                         "layout_toRightOf", "layout_alignStart", "layout_alignEnd",
+                                         "layout_alignLeft", "layout_alignRight"):
+                        self.assertIsNone(view.get(A + sibling_rule))
+
     def test_offline_screen_and_original_labels(self):
         manifest = ET.parse(MAIN / "AndroidManifest.xml")
         for target in ("LauncherHelpActivity", "FeedbackDraftActivity"):

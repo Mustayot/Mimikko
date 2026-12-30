@@ -83,6 +83,15 @@ fixed-toolbar exit, old-parent callbacks, and return from the same Settings
 child. Existing reminder section and category order checks also pass.
 Installed measurement, large text, RTL, and paired 2.7.6 are **NOT_RUN**.
 
+The original full-height `ax` places account notice `abu` at the parent bottom,
+outside both panels, and applies [q6](../../archived/decoded/res/drawable/q6.xml).
+The maintained offline notice likewise stays below the scrolling profile. Its
+wrapped height is reserved rather than painted over the Settings row. The pale
+fill, one-pixel stroke, 4dp corners and 6dp padding follow the archived resources;
+the existing darker text and truthful disconnected-service message are retained.
+This is a layout contract, not an installed measurement; it makes no change to
+voice choices, reward state, account access, or writes.
+
 ## My assistant entry
 
 [Verified, L3 static] The P9 [user-card presenter](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.java#L192-L197) selects `/servant/my` directly or via a preparation page. [MyServantActivity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L238-L240) opens `/servant/settings`. The [M123 builder](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java#L85-L126) places master, wardrobe, shake, interaction and battery in that order among the reminder choices. The provisional local path is **Service page → My assistant → Assistant settings**. The dialog and Home bind the same private M123 preferences. While attached, Home updates its audio controller when its shared preferences change; while mounted, the dialog reflects external edits without writing them back. Changing an option applies at once, Back returns to My assistant, and reopening shows the current values. Detaching the service page closes both dialogs; reattachment permits a new session, but not after terminal disposal. The preliminary preparation gate is omitted on this offline candidate path; there is no model selection, account, retry or server check.

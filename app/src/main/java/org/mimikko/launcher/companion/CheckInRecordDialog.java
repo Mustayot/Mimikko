@@ -16,6 +16,7 @@ import com.android.launcher3.R;
 
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /** M225 local record list. There is no submit callback on this route. */
@@ -23,14 +24,19 @@ final class CheckInRecordDialog {
     private static final int PAGE_COLOR = 0xfffff1f3;
     private static final int TITLE_INK = 0xff332025;
 
-    private CheckInRecordDialog() {}
+    private final JournalDialogOwner owner;
+    private final Context context;
+    private final LinearLayout root, rows;
+    private final ScrollView scroll;
+    private final AlertDialog dialog;
 
-    static AlertDialog show(JournalDialogOwner owner, Context context, CheckInRecords page,
-            Consumer<CheckInRecords.Window> navigate, Runnable back) {
+    private CheckInRecordDialog(JournalDialogOwner owner, Context context, Runnable back) {
+        this.owner = owner;
+        this.context = context;
         AlertDialog.Builder builder = new AlertDialog.Builder(context,
                 android.R.style.Theme_Material_Light_NoActionBar);
         Context themed = builder.getContext();
-        LinearLayout root = column(themed);
+        root = column(themed);
         root.setBackgroundColor(PAGE_COLOR);
         // d7 toolbar stays above bu's caption, table header and independently scrolling rows.
         LinearLayout toolbar = new LinearLayout(themed);
@@ -63,33 +69,151 @@ final class CheckInRecordDialog {
         row(table, context.getString(R.string.check_in_date), context.getString(R.string.check_in_time),
                 context.getString(R.string.check_in_status), true);
 
-        ScrollView scroll = new ScrollView(themed);
+        scroll = new ScrollView(themed);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(0xffffffff);
         table.addView(scroll, weightedViewport());
-        LinearLayout rows = column(themed);
+        rows = column(themed);
         scroll.addView(rows, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        bindRows(context, page, rows);
-
-        AlertDialog dialog = builder.setOnCancelListener(d -> owner.cancel(d, back)).create();
+        dialog = builder.setOnCancelListener(d -> owner.cancel(d, back)).create();
         dialog.setView(root, 0, 0, 0, 0);
         dialog.setCanceledOnTouchOutside(false);
         backAction.setOnClickListener(v -> owner.click(dialog, back));
-        if (page != null && (page.older != null || page.newer != null)) {
-            LinearLayout navigation = new LinearLayout(themed);
-            root.addView(navigation);
-            // The local store retains explicit paging; never imply a server load.
-            pageAction(owner, dialog, navigation, R.string.check_in_older, navigate, page.older);
-            pageAction(owner, dialog, navigation, R.string.check_in_newer, navigate, page.newer);
-        }
+    }
+
+    private void show() {
         owner.show(dialog);
         Window window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawable(new ColorDrawable(PAGE_COLOR));
             window.setLayout(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT);
         }
-        return dialog;
+    }
+
+    // The separate test journal still has its own terminal navigation callbacks.
+    static AlertDialog show(JournalDialogOwner owner, Context context, CheckInRecords page,
+            Consumer<CheckInRecords.Window> navigate, Runnable back) {
+        CheckInRecordDialog view = new CheckInRecordDialog(owner, context, back);
+        bindRows(context, page, view.rows);
+        if (page != null && (page.older != null || page.newer != null)) {
+            LinearLayout navigation = new LinearLayout(view.rows.getContext());
+            view.root.addView(navigation);
+            pageAction(owner, view.dialog, navigation, R.string.check_in_older, navigate, page.older);
+            pageAction(owner, view.dialog, navigation, R.string.check_in_newer, navigate, page.newer);
+        }
+        view.show();
+        return view.dialog;
+    }
+
+    interface Read {
+        void request(CheckInRecords.Window window, Consumer<CheckInRecords> ready, Runnable failed);
+    }
+
+    /** The ordinary M225 stays mounted across the initial and subsequent read attempts. */
+    static final class Visit {
+        private enum State { LOADING, FAILED, READY }
+        private final CheckInRecordDialog page;
+        private final LinearLayout actions;
+        private final Read read;
+        private final BooleanSupplier live;
+        private State state = State.LOADING;
+        private boolean resumed = true;
+        private long generation;
+        private CheckInRecords displayed;
+        private CheckInRecords.Window target;
+
+        Visit(JournalDialogOwner owner, Context context, Read read, BooleanSupplier live, Runnable back) {
+            page = new CheckInRecordDialog(owner, context, back);
+            this.read = read;
+            this.live = live;
+            actions = new LinearLayout(page.rows.getContext());
+            actions.setMinimumHeight(dp(page.rows.getContext(), 48));
+            page.root.addView(actions);
+        }
+
+        void open() {
+            renderActions();
+            page.show();
+            request(null);
+        }
+
+        private boolean owns() {
+            return resumed && live.getAsBoolean() && page.owner.owns(page.dialog);
+        }
+
+        private boolean reading(long exact) {
+            return owns() && state == State.LOADING && generation == exact;
+        }
+
+        private void request(CheckInRecords.Window window) {
+            if (!owns()) return;
+            target = window;
+            long exact = ++generation;
+            state = State.LOADING;
+            renderActions();
+            read.request(window, result -> {
+                if (!reading(exact)) return;
+                // A null result is the documented first-page empty state only.
+                if (window != null && (result == null || result.window != window)) {
+                    fail(exact);
+                    return;
+                }
+                displayed = result;
+                state = State.READY;
+                page.rows.removeAllViews();
+                bindRows(page.context, result, page.rows);
+                page.scroll.scrollTo(0, 0);
+                renderActions();
+            }, () -> fail(exact));
+        }
+
+        private void fail(long exact) {
+            if (!reading(exact)) return;
+            state = State.FAILED;
+            // No replacement or scroll reset: the last verified page remains visible.
+            renderActions();
+        }
+
+        void setResumed(boolean value) {
+            if (resumed == value) return;
+            resumed = value;
+            ++generation;
+            if (!value && state == State.LOADING) state = State.FAILED;
+            // A covered read is retired. A fresh explicit retry is required after return.
+            if (value && owns()) renderActions();
+        }
+
+        private void renderActions() {
+            actions.removeAllViews();
+            if (state == State.LOADING) {
+                Button waiting = addAction(R.string.check_in_records_loading);
+                waiting.setEnabled(false);
+            } else if (state == State.FAILED) {
+                action(R.string.check_in_records_retry, target);
+            } else if (displayed != null) {
+                if (displayed.older != null) action(R.string.check_in_older, displayed.older);
+                if (displayed.newer != null) action(R.string.check_in_newer, displayed.newer);
+            }
+            actions.setVisibility(actions.getChildCount() == 0 ? View.GONE : View.VISIBLE);
+        }
+
+        private Button addAction(int label) {
+            Button button = CheckInRecordDialog.action(actions.getContext(), label);
+            actions.addView(button, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            return button;
+        }
+
+        private void action(int label, CheckInRecords.Window destination) {
+            long exact = generation;
+            Button button = addAction(label);
+            button.setOnClickListener(v -> {
+                if (owns() && generation == exact && state != State.LOADING
+                        && v.isEnabled() && v.isShown() && v.isAttachedToWindow() && v.hasWindowFocus()) {
+                    request(destination);
+                }
+            });
+        }
     }
 
     private static void bindRows(Context context, CheckInRecords page, LinearLayout rows) {

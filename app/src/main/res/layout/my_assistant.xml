@@ -237,17 +237,16 @@
                     android:layout_height="wrap_content"
                     android:visibility="visible" />
             </LinearLayout>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginEnd="10dp"
-                android:layout_marginTop="8dp"
-                android:layout_marginBottom="8dp"
-                android:text="@string/my_assistant_offline_notice"
-                android:textColor="#666666"
-                android:textSize="12sp" />
         </LinearLayout>
     </ScrollView>
+
+    <!-- Reserve the footer's measured height so a wrapped notice cannot cover Settings. -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/my_assistant_notice"
+        android:padding="6dp"
+        android:text="@string/my_assistant_offline_notice"
+        android:textColor="#666666"
+        android:textSize="12sp" />
 </LinearLayout>

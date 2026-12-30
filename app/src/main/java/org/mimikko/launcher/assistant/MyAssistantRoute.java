@@ -440,7 +440,11 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
                 if (foregroundReset != null && choice == ClassicWardrobeEntry.Row.OUTFIT) returnAfterApply(reset);
             }
 
-            @Override public void roleApplied(BooleanSupplier reset, int scroll) {
+            @Override public void roleApplied(BooleanSupplier reset, int scroll) { returnAfterRole(reset, scroll); }
+
+            @Override public void roleApplyFailed(BooleanSupplier reset, int scroll) { returnAfterRole(reset, scroll); }
+
+            private void returnAfterRole(BooleanSupplier reset, int scroll) {
                 if (foregroundReset != null && choice == ClassicWardrobeEntry.Row.ASSISTANT) {
                     returnAfterApply(reset, Math.max(0, scroll));
                 }

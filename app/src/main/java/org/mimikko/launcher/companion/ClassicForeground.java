@@ -138,13 +138,15 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         final ClassicReadiness.Snapshot base;
         final ClassicWardrobeEntry.Owner origin;
         final ClassicWardrobeEntry.Row row;
-        final ClassicReadiness.Trial voiceTrial;
+        final ClassicReadiness.Trial fencedTrial;
+        final int rosterScroll;
 
         ProfileRecovery(Selection rejected) {
             base = rejected.base;
             origin = rejected.origin;
             row = rejected.appliedRow;
-            voiceTrial = voiceRow(row) ? rejected.trial : null;
+            fencedTrial = fencedFailureRow(row) ? rejected.trial : null;
+            rosterScroll = rejected.roleScroll;
         }
     }
 
@@ -443,7 +445,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                 || (retry && pending.waiting.canLeave.getAsBoolean()));
         // The selection deadline starts before the frame deadline and can reach
         // this callback first. Do not turn a cancellation or supersession into a return.
-        if (report && voiceRow(pending.appliedRow) && pending.trial != null && pending.trial.abortedForDeadline()) {
+        if (report && fencedFailureRow(pending.appliedRow) && pending.trial != null && pending.trial.abortedForDeadline()) {
             rememberFailedProfile(slot, pending);
         }
         cancelSelection(pending, feedback);
@@ -849,14 +851,20 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         if (recovery == null || source.snapshot != recovery.base) return;
         mount.post(() -> {
             if (owns(candidate) && selection == null && source.snapshot == recovery.base
-                    && (recovery.voiceTrial == null || recovery.voiceTrial.isLatestSelection())
+                    && (recovery.fencedTrial == null || recovery.fencedTrial.isLatestSelection())
                     && candidate.frame == proof && proof.getAsBoolean()) {
                 BooleanSupplier reset = positionResetAction();
                 if (recovery.row == ClassicWardrobeEntry.Row.COLOR) recovery.origin.colorApplyFailed(reset);
-                else if (voiceRow(recovery.row)) recovery.origin.voiceApplyFailed(reset);
+                else if (recovery.row == ClassicWardrobeEntry.Row.ASSISTANT) {
+                    recovery.origin.roleApplyFailed(reset, recovery.rosterScroll);
+                } else if (voiceRow(recovery.row)) recovery.origin.voiceApplyFailed(reset);
                 else recovery.origin.outfitApplyFailed(reset);
             }
         });
+    }
+
+    private static boolean fencedFailureRow(ClassicWardrobeEntry.Row row) {
+        return row == ClassicWardrobeEntry.Row.ASSISTANT || voiceRow(row);
     }
 
     private void rememberFailedProfile(Slot candidate, Selection rejected) {
@@ -864,9 +872,9 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                 && rejected == selection && rejected.returned && source.snapshot == rejected.base
                 && (rejected.appliedRow == ClassicWardrobeEntry.Row.OUTFIT
                     || rejected.appliedRow == ClassicWardrobeEntry.Row.COLOR
-                    || (voiceRow(rejected.appliedRow) && rejected.trial != null
+                    || (fencedFailureRow(rejected.appliedRow) && rejected.trial != null
                         && rejected.trial.canRecoverFailure()))) {
-            // Retain the profile visit and its voice transaction fence, never the rejected renderer.
+            // Retain the visit and its applicable transaction fence, never the rejected renderer.
             profileRecovery = new ProfileRecovery(rejected);
         }
     }

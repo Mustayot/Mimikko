@@ -98,6 +98,20 @@ class ClassicForegroundPageTest(unittest.TestCase):
         chooser = (donor / "choose/ServantChooseActivity.java").read_text(encoding="utf-8")
         self.assertIn("notifyDataSetChanged();", method(chooser, "void oo()"))
 
+    def test_original_failed_installed_role_refreshes_roster_without_finishing(self):
+        donor = ROOT / "reference/source/com/mimikko/servant/function/choose"
+        selector = (donor / "b.java").read_text(encoding="utf-8")
+        failed = method(selector, "void f(ServantItemModel")
+        self.assertIn("servantItemModel.setStatus(3);", failed)
+        self.assertRegex(failed, r"setStatus\(3\);\s+akl\(\);\s+return;")
+        self.assertNotIn("finish(", failed)
+        self.assertIn(".oo();", method(selector, "void akl()"))
+        chooser = (donor / "ServantChooseActivity.java").read_text(encoding="utf-8")
+        self.assertIn("notifyDataSetChanged();", method(chooser, "void oo()"))
+        loading = method(chooser, "void dismissDialog()")
+        self.assertIn("mDialog.dismiss();", loading)
+        self.assertNotIn("finish(", loading)
+
     def test_original_color_closes_the_prompt_not_the_profile(self):
         donor = ROOT / "reference/source/com/mimikko/servant/function/myservant"
         ui = (donor / "MyServantActivity.java").read_text(encoding="utf-8")
@@ -206,6 +220,16 @@ class ClassicForegroundPageTest(unittest.TestCase):
                 with self.subTest(regression=regression):
                     result = subprocess.run(["java", str(fixture), regression], capture_output=True, text=True, timeout=30)
                     self.assertEqual(result.returncode, 0, result.stderr)
+            failed_roles = subprocess.run(["java", str(fixture), "role-failure"],
+                                           capture_output=True, text=True, timeout=30)
+            self.assertEqual(failed_roles.returncode, 0, failed_roles.stdout + failed_roles.stderr)
+            for mode in ("refused", "timeout", "trial-deadline", "trial-deadline-native",
+                         "trial-deadline-frame", "surface-failure", "superseded-trial", "superseded-native",
+                         "superseded-frame", "superseded-after-proof", "cover", "cover-before-proof",
+                         "stale-binding", "lost-frame", "destroyed", "replaced-visit",
+                         "retired-trial", "recover-renderer-failed"):
+                returns = int(mode.startswith("trial-deadline") or mode in ("refused", "timeout", "surface-failure"))
+                self.assertIn(f"M128_ROLE_FAILURE {mode} writes=0 returns={returns}", failed_roles.stdout)
             failed_voices = subprocess.run(["java", str(fixture), "voice-failure"],
                                            capture_output=True, text=True, timeout=30)
             self.assertEqual(failed_voices.returncode, 0, failed_voices.stdout + failed_voices.stderr)

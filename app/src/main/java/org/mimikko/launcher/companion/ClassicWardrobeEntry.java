@@ -62,6 +62,9 @@ public interface ClassicWardrobeEntry {
         /** A committed dedicated role switch may return only to its exact native chooser. */
         default void roleApplied(BooleanSupplier reset, int rosterScroll) {}
 
+        /** A failed dedicated role switch may reopen its roster on the previous committed role only. */
+        default void roleApplyFailed(BooleanSupplier reset, int rosterScroll) {}
+
         /** One visit's unpersisted native chooser viewport. */
         default int roleChooserScroll() { return 0; }
     }

@@ -2,14 +2,27 @@ package com.android.launcher3;
 
 /** Bounded output size and donor center-fill transform for new local slot imports. */
 final class WallpaperCenterCrop {
+    static final long EXACT_PIXELS = 1080L * 1920;
+    private static final int EXACT_EDGE = 2400;
     private static final int MAX_EDGE = 1024;
+    final boolean exact;
     final int width, height;
 
     WallpaperCenterCrop(int displayWidth, int displayHeight) {
+        this(displayWidth, displayHeight, true);
+    }
+
+    private WallpaperCenterCrop(int displayWidth, int displayHeight, boolean allowExact) {
         if (displayWidth <= 0 || displayHeight <= 0) throw new IllegalArgumentException();
-        double limit = Math.min(1d, (double) MAX_EDGE / Math.max(displayWidth, displayHeight));
+        int edge = Math.max(displayWidth, displayHeight);
+        exact = allowExact && edge <= EXACT_EDGE && (long) displayWidth * displayHeight <= EXACT_PIXELS;
+        double limit = exact ? 1d : Math.min(1d, (double) MAX_EDGE / edge);
         width = Math.max(1, (int) Math.round(displayWidth * limit));
         height = Math.max(1, (int) Math.round(displayHeight * limit));
+    }
+
+    WallpaperCenterCrop reduced() {
+        return new WallpaperCenterCrop(width, height, false);
     }
 
     Placement place(int imageWidth, int imageHeight) {

@@ -33,6 +33,7 @@ class OldQuickMenuInlineTest(unittest.TestCase):
         callbacks = "\n".join(method(dialog, signature) for signature in (
             "public void onBackPressed()",
             "public boolean dispatchTouchEvent(",
+            "private void closeFromSwipe(",
             "private void cancelChildren(",
             # The pre-fix source lacks the scoped interception methods.
             *(signature for signature in (
@@ -45,10 +46,18 @@ class OldQuickMenuInlineTest(unittest.TestCase):
                 "public void cancel()",
             ) if signature in dialog),
         ))
+        gesture = (JAVA / "HomeMenuGesture.java").read_text()
+        motion = (JAVA / "HomeMenuMotion.java").read_text()
+        gesture = re.sub(r"(?m)^(?:package|import) .*;\n", "", gesture)
+        motion = re.sub(r"(?m)^(?:package|import) .*;\n", "", motion)
+        # Both native extractions used the nested Decision import in their own package.
+        callbacks = re.sub(r"\bDecision\b", "HomeMenuGesture.Decision", callbacks)
+        motion = re.sub(r"\bDecision\b", "HomeMenuGesture.Decision", motion)
         harness = (ROOT / "tests/analysis/OldQuickMenuInlineProbe.java.in").read_text()
         with tempfile.TemporaryDirectory() as work:
             p = Path(work) / "OldQuickMenuInlineProbe.java"
-            p.write_text(harness.replace("/* PANEL */", panel).replace("/* CALLBACKS */", callbacks))
+            p.write_text(harness.replace("/* PANEL */", panel).replace("/* CALLBACKS */", callbacks)
+                         .replace("/* GESTURE */", gesture).replace("/* MOTION */", motion))
             run = subprocess.run(["java", str(p), *args], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stderr)
         return run.stdout
@@ -64,3 +73,11 @@ class OldQuickMenuInlineTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_old_row_press_cannot_cross_non_touch_replace_and_back(self):
         self.assertIn("Old Quick Menu scene turnover PASS", self.run_probe("turnover"))
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_old_scrollable_list_vertical_dismissal(self):
+        self.assertIn("Normal Quick Menu list dismissal PASS QUICK", self.run_probe("dismissal-old"))
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_new_scrollable_grid_vertical_dismissal(self):
+        self.assertIn("Normal Quick Menu list dismissal PASS SHORTCUT", self.run_probe("dismissal-new"))

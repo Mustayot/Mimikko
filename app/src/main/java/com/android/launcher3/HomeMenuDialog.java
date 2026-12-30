@@ -496,16 +496,11 @@ final class HomeMenuDialog extends AlertDialog {
         }
         if (action == MotionEvent.ACTION_DOWN) {
             captured = false;
-            motion.cancel();
-            // Never take a scrolling app list's stream. The title remains a dismissal surface.
-            int[] location = new int[2];
-            View active = version == HomeMenuVersion.QUICK ? oldScroll : grid;
-            active.getLocationOnScreen(location);
-            float y = event.getRawY() - location[1];
-            if (y < 0 || y >= active.getHeight()
-                    || (!active.canScrollVertically(-1) && !active.canScrollVertically(1))) {
-                motion.start(event);
-            }
+            // The original normal Old/New menu keeps its vertical controller
+            // active across the whole showing layer, including scrollable rows.
+            // Only a qualifying MOVE takes the child stream; ordinary scrolling
+            // and horizontal row actions retain their native touch handling.
+            motion.start(event);
         } else {
             Decision result = motion.next(event);
             if (result == Decision.CAPTURE && !captured) {

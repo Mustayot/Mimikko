@@ -143,6 +143,20 @@ final class WidgetPinOwnership {
         return result;
     }
 
+    synchronized List<Receipt> interrupted() {
+        List<Receipt> result = new ArrayList<>();
+        for (Receipt receipt : store.read().values()) {
+            if (receipt.phase == Phase.CLAIMED && !claims.containsKey(receipt.id)
+                    && !attempts.containsKey(receipt.id) && !accepting.contains(receipt.id)) result.add(receipt);
+        }
+        return result;
+    }
+
+    synchronized boolean owns(Claim claim) {
+        return claim != null && claims.get(claim.target.id) == claim
+                && claim.target.equals(store.read().get(claim.target.id));
+    }
+
     /** Mark the worker's one disposition before allocating or publishing a favorite. */
     synchronized Claim claim(Receipt expected) {
         if (expected == null || expected.phase != Phase.QUEUED

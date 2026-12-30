@@ -30,7 +30,7 @@ public final class WidgetPinRequestController {
     public enum Next { FAILED, CONSENT, QUEUED }
 
     private static WidgetPinOwnership owner;
-    private static synchronized WidgetPinOwnership owner(Context context) {
+    static synchronized WidgetPinOwnership owner(Context context) {
         if (owner == null) owner = new WidgetPinOwnership(new WidgetPinReceiptStore(context));
         return owner;
     }
@@ -215,6 +215,10 @@ public final class WidgetPinRequestController {
                         result.putInt(AppWidgetManager.EXTRA_APPWIDGET_ID, exact.target.id);
                         return request.accept(result);
                     }, id -> discardUnused(context, id));
+            if (queued) {
+                try { InstallShortcutReceiver.flushInstallQueue(context); }
+                catch (RuntimeException unavailable) { /* The durable receipt remains queued. */ }
+            }
             return queued ? Next.QUEUED : Next.FAILED;
         } finally {
             finished = true;

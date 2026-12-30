@@ -109,6 +109,7 @@ public final class WidgetPinAndroidProbe {
         static final int ITEM_TYPE_APPWIDGET=4;
     }
     static class Looper { static Looper myLooper(){return new Looper();}}
+    static class InstallShortcutReceiver { static void flushInstallQueue(Context c) {} }
     static class LauncherModel { static Looper looper=new Looper(); static Looper getWorkerLooper(){return looper;}}
     static class Handler { Handler(Looper l){check(l==LauncherModel.looper,"wrong cleanup worker");} boolean post(Runnable r){WORK.add(r);return true;} }
     static class HomeChoice { static boolean held(Context c){return held;} }

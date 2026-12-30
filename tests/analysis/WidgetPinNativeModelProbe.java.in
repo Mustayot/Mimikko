@@ -1,0 +1,177 @@
+    static final List<Runnable> TASKS=new ArrayList<>();
+    static final List<Long> SCREENS=new ArrayList<>(List.of(0L,1L));
+    static final BgDataModel DATA=new BgDataModel();
+    static boolean loaded, failWrite, failRank, failTyped, typed;
+    static long screenCounter=10,itemCounter=20;
+    static int modelWrites, callbacks;
+    static class Pair<A,B> {
+        final A first;final B second;
+        Pair(A a,B b){first=a;second=b;}
+        static <A,B> Pair<A,B> create(A a,B b){return new Pair<>(a,b);}
+    }
+    static class ArrayMap<K,V> extends HashMap<K,V>{}
+    static class LongSparseArray<T> extends HashMap<Long,T>{}
+    static class ComponentKey { ComponentKey(Object component,Object user){} }
+    static class Rect { int left,top;int width(){return 1;}int height(){return 1;} }
+    static class CellAndSpan {int cellX,cellY,spanX,spanY;}
+    static class ItemInfo {
+        int itemType,spanX=1,spanY=1,minSpanX,minSpanY,cellX,cellY;
+        long id=-1,container=-100,screenId=1;
+        UserHandle user=ME;
+        Intent getIntent(){return null;} Object getTargetComponent(){return null;}
+    }
+    static class LauncherAppWidgetInfo extends ItemInfo {
+        final int appWidgetId;final ComponentName providerName;
+        LauncherAppWidgetInfo(int id,ComponentName p){appWidgetId=id;providerName=p;itemType=4;}
+    }
+    static class ShortcutInfo extends ItemInfo{}
+    static class FolderInfo extends ItemInfo{}
+    static class AppInfo extends ItemInfo{ShortcutInfo makeShortcut(){return new ShortcutInfo();}}
+    static class LauncherActivityInfo{}
+    static class ConfirmedShortcutPin extends ShortcutInfo {
+        boolean isStillPinned(Context c){return true;}
+        static ConfirmedShortcutPin resolve(Context c,Intent intent,UserHandle u){return null;}
+    }
+    static class UserFolderInfo {
+        UserFolderInfo(Context c,UserHandle u,BgDataModel m){}
+        ItemInfo convertToWorkspaceItem(ShortcutInfo i,LauncherActivityInfo a){return i;}
+        void applyPendingState(ModelWriter w){}
+    }
+    static class Items implements Iterable<ItemInfo> {
+        final Map<Long,ItemInfo> rows=new HashMap<>();
+        public Iterator<ItemInfo> iterator(){return rows.values().iterator();}
+        ItemInfo get(long id){return rows.get(id);}
+    }
+    static class BgDataModel {
+        final Items itemsIdMap=new Items();
+        final List<Long> workspaceScreens=new ArrayList<>();
+        CompanionTopologyRuntime.Binding companionTopology;
+        void replaceCompanionTopology(CompanionTopologyRuntime.Binding b){companionTopology=b;}
+    }
+    static class CompanionTopologyRuntime {
+        static class Binding {List<Long> durableOrder(){return List.copyOf(SCREENS);}}
+        static ArrayList<Long> ordinaryPlacementOrder(Binding b,ArrayList<Long> order){return b==null?order:new ArrayList<>(order);}
+    }
+    static class LauncherSettings {
+        static class Favorites extends WidgetPinAndroidProbe.Favorites {
+            static final int ITEM_TYPE_APPLICATION=0,ITEM_TYPE_SHORTCUT=1,CONTAINER_DESKTOP=-100;
+        }
+        static class Settings {
+            static final int METHOD_NEW_SCREEN_ID=1, EXTRA_VALUE=2;
+            static Settings call(ContentResolver c,int method){return new Settings();}
+            long getLong(int key){return ++screenCounter;}
+        }
+    }
+    static class AllAppsList{}
+    interface CallbackTask {void execute(Callbacks callbacks);}
+    static class Callbacks {
+        void bindAppsAdded(List<Long> screens,List<ItemInfo> unanimated,List<ItemInfo> animated){
+            callbacks+=unanimated.size()+animated.size();
+        }
+    }
+    static class ModelWriter {
+        boolean batch;
+        void editPlacement(Runnable work){batch=true;try{work.run();}finally{batch=false;}}
+        void addItemToDatabase(ItemInfo item,long container,long screen,int x,int y){
+            if(item instanceof ConfirmedWidgetPin) {
+                check(batch,"widget bypassed checked placement batch");
+                check(ConfirmedWidgetPin.protectedIds(CTX).contains(((ConfirmedWidgetPin)item).appWidgetId),"worker lease absent before write");
+                if(failWrite)return;
+                SAVED.add(((ConfirmedWidgetPin)item).appWidgetId);
+            }
+            check(SCREENS.contains(screen),"favorite wrote to unranked ordinary screen");
+            item.id=++itemCounter;item.screenId=screen;item.cellX=x;item.cellY=y;item.container=container;
+            DATA.itemsIdMap.rows.put(item.id,item);modelWrites++;
+        }
+        CompanionTopologyRuntime.Binding addTypedOrdinaryFavorite(CompanionTopologyRuntime.Binding b,
+                List<Long> order,List<Long> added,ItemInfo item,long screen,int x,int y) {
+            if(failTyped)return null;
+            if(!SCREENS.contains(screen))SCREENS.add(screen);
+            editPlacement(()->addItemToDatabase(item,-100,screen,x,y));
+            return b;
+        }
+    }
+    static class Log { static void d(String tag,String what){} }
+    static class BaseModelUpdateTask {
+        static final boolean DEBUG_TASKS=false;static final String TAG="Model";
+        final LauncherModel mModel=new LauncherModel();
+        final LauncherAppState mApp=new LauncherAppState();
+        final BgDataModel mDataModel=DATA;final AllAppsList mAllAppsList=new AllAppsList();
+        $RUN
+        public void execute(LauncherAppState a,BgDataModel m,AllAppsList l){}
+        ModelWriter getModelWriter(){return new ModelWriter();}
+        void scheduleCallbackTask(CallbackTask task){task.execute(new Callbacks());}
+    }
+    static final class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+        final Provider<List<Pair<ItemInfo,Object>>> mAppsProvider; final Object mManualCell=null;
+        AddWorkspaceItemsTask(Provider<List<Pair<ItemInfo,Object>>> p){mAppsProvider=p;}
+        boolean shortcutExists(BgDataModel d,Intent i,UserHandle u){return false;}
+        Pair<Long,int[]> manualCellIfCurrent(LauncherAppState a,BgDataModel b,ArrayList<Long> s){throw new AssertionError();}
+        $ALLOCATOR
+    }
+    interface Provider<T>{ T get(); }
+    static class Preconditions { static void assertNonUiThread(){} }
+    static class LauncherAppsCompat {
+        static LauncherAppsCompat getInstance(Context c){return new LauncherAppsCompat();}
+        boolean isPackageEnabledForProfile(String p,UserHandle u){return true;}
+    }
+    static class PendingInstallShortcutInfo {
+        Intent launchIntent;UserHandle user=ME;boolean confirmedPin;
+        Pair<ItemInfo,Object> getItemInfo(){throw new AssertionError();}
+    }
+    static class TextUtils {static boolean isEmpty(CharSequence s){return s==null||s.length()==0;}}
+    static class InstallShortcutReceiver {
+        static final boolean DBG=false;static final String TAG="Receiver";
+        static int sInstallQueueDisabledFlags;
+        static ArrayList<PendingInstallShortcutInfo> getAndClearInstallQueue(Context c){return new ArrayList<>();}
+        $FLUSH
+        static final class LazyShortcutsProvider implements Provider<List<Pair<ItemInfo,Object>>>{
+            final Context mContext;final ArrayList<PendingInstallShortcutInfo> mPendingItems;
+            LazyShortcutsProvider(Context c,ArrayList<PendingInstallShortcutInfo> list){mContext=c;mPendingItems=list;}
+            $LAZY
+        }
+        static String getIntentPackage(Intent i){return "";}
+    }
+    $GRID
+    $CONFIRMED
+    static void runTasks(){
+        while(!TASKS.isEmpty()){Runnable task=TASKS.remove(0);task.run();}
+        drain();
+    }
+    static void modelJourney(){
+        // Activity host controls below leave two genuinely accepted synthetic receipts.
+        List<Integer> acceptedIds=new ArrayList<>();
+        for(String id:PREFS.values.keySet())acceptedIds.add(Integer.parseInt(id));
+        check(acceptedIds.size()==2,"fixture has wrong accepted queue");
+        loaded=false;runTasks();
+        check(PREFS.values.size()==2&&modelWrites==0&&ConfirmedWidgetPin.protectedIds(CTX).containsAll(acceptedIds),
+                "unloaded native model consumed accepted widget receipts");
+        loaded=true;InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        check(modelWrites==2&&callbacks==2&&PREFS.values.isEmpty()&&SAVED.containsAll(acceptedIds),
+                "accepted native path did not write/bind exactly two widget favorites");
+        check(IDS.containsAll(acceptedIds),"committed widget ID was discarded");
+        InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        check(modelWrites==2,"durable receipt replayed");
+        // New owned request accepted, but a late binding change cannot create an item.
+        MANAGER.direct=true;PinItemRequest vanished=new PinItemRequest();ClassicWidgetPinActivity a=open(vanished);
+        add(a).click();int id=allocated();MANAGER.bound.remove(id);runTasks();
+        check(!SAVED.contains(id)&&DELETED.contains(id)&&modelWrites==2&&PREFS.values.isEmpty(),"late binding loss placed or leaked");
+        // A saved widget ID cannot create a second favorite even when the queue survives.
+        PinItemRequest duplicate=new PinItemRequest();ClassicWidgetPinActivity b=open(duplicate);
+        add(b).click();int dupe=allocated();SAVED.add(dupe);runTasks();
+        check(IDS.contains(dupe)&&!DELETED.contains(dupe)&&modelWrites==2&&PREFS.values.isEmpty(),"already-saved ID duplicated/deleted");
+        PinItemRequest failed=new PinItemRequest();ClassicWidgetPinActivity c=open(failed);
+        add(c).click();int rejected=allocated();failWrite=true;runTasks();failWrite=false;
+        check(!SAVED.contains(rejected)&&DELETED.contains(rejected)&&modelWrites==2&&callbacks==2
+                &&PREFS.values.isEmpty(),"failed provider batch published/silently retained widget");
+        // Force a full workspace and verify ordinary allocation ranks before insertion.
+        ItemInfo occupied=new ItemInfo();occupied.id=999;occupied.screenId=1;occupied.cellX=0;occupied.cellY=0;
+        occupied.spanX=4;occupied.spanY=5;DATA.itemsIdMap.rows.put(occupied.id,occupied);
+        PinItemRequest extra=new PinItemRequest();ClassicWidgetPinActivity d=open(extra);add(d).click();int extraId=allocated();
+        runTasks();check(SAVED.contains(extraId)&&modelWrites==3&&callbacks==3&&SCREENS.size()>2,"full grid did not allocate a ranked widget page");
+        // A posted native model update sees changed Home role and retires before writing.
+        PinItemRequest lost=new PinItemRequest();ClassicWidgetPinActivity e=open(lost);add(e).click();int lostId=allocated();
+        held=false;runTasks();held=true;
+        check(DELETED.contains(lostId)&&!SAVED.contains(lostId)&&modelWrites==3,"role revoked before placement");
+        System.out.println("Widget pin native model total controls: "+controls);
+    }

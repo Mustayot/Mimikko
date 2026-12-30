@@ -7548,22 +7548,23 @@ index 06dc7ac..a3741f5 100644
 -        int saveCount = canvas.save(Canvas.MATRIX_SAVE_FLAG);
 +        int saveCount = canvas.save();
 diff --git a/src/com/android/launcher3/model/AddWorkspaceItemsTask.java b/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
-index 42926fa3ea..eb3f3c1d26 100644
+index 42926fa..62de410 100644
 --- a/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
 +++ b/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
 @@ -15,0 +16 @@
 +// Modified for the independent Mimikko Home port.
-@@ -25,0 +27,2 @@ import android.util.Pair;
+@@ -25,0 +27,3 @@ import android.util.Pair;
 +import com.android.launcher3.CompanionTopologyRuntime;
 +import com.android.launcher3.ConfirmedShortcutPin;
-@@ -42,0 +46 @@ import java.util.ArrayList;
++import com.android.launcher3.ConfirmedWidgetPin;
+@@ -42,0 +47 @@ import java.util.ArrayList;
 +import java.util.Collections;
-@@ -44,0 +49,2 @@ import java.util.List;
+@@ -44,0 +50,2 @@ import java.util.List;
 +import org.mimikko.launcher.HomeChoice;
 +
-@@ -50,0 +57 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -50,0 +58 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +    private final ManualCell mManualCell;
-@@ -56,0 +64,21 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -56,0 +65,21 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +        mManualCell = null;
 +    }
 +
@@ -7585,33 +7586,56 @@ index 42926fa3ea..eb3f3c1d26 100644
 +            this.x = x;
 +            this.y = y;
 +        }
-@@ -74 +102,2 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -61,0 +91,14 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
++        try {
++            executeItems(app, dataModel, workspaceApps);
++        } finally {
++            // A claim belongs to this exact model invocation, including rejected or failed writes.
++            for (Pair<ItemInfo, Object> entry : workspaceApps) {
++                if (entry.first instanceof ConfirmedWidgetPin) {
++                    ((ConfirmedWidgetPin) entry.first).finish(app.getContext());
++                }
++            }
++        }
++    }
++
++    private void executeItems(LauncherAppState app, BgDataModel dataModel,
++            List<Pair<ItemInfo, Object>> workspaceApps) {
+@@ -66,0 +110,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
++        boolean onlyWidgetPins = true;
++        for (Pair<ItemInfo, Object> entry : workspaceApps) {
++            if (!(entry.first instanceof ConfirmedWidgetPin)) onlyWidgetPins = false;
++        }
+@@ -74 +121,2 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -        ArrayList<Long> workspaceScreens = LauncherModel.loadWorkspaceScreensDb(context);
 +        ArrayList<Long> durableScreens = LauncherModel.loadWorkspaceScreensDb(context);
 +        final boolean typed;
-@@ -75,0 +105,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -75,0 +124,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +            CompanionTopologyRuntime.Binding binding = dataModel.companionTopology;
 +            typed = binding != null;
 +            ArrayList<Long> workspaceScreens = CompanionTopologyRuntime.ordinaryPlacementOrder(binding, durableScreens);
 +            if (workspaceScreens == null) return;
-@@ -77,0 +111,2 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -77,0 +130,2 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +            java.util.HashSet<com.android.launcher3.util.ComponentKey> incoming =
 +                    new java.util.HashSet<>();
-@@ -88,0 +124,3 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -88,0 +143,3 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +                    if (item.getTargetComponent() == null || item.user == null
 +                            || !incoming.add(new com.android.launcher3.util.ComponentKey(
 +                                    item.getTargetComponent(), item.user))) continue;
-@@ -93,0 +132 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -93,0 +151 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +                        if (typed) continue;
-@@ -113,0 +153,7 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -113,0 +172,10 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +                // Icon preparation and earlier placements could outlive the confirmed pin.
 +                if (item instanceof ConfirmedShortcutPin
 +                        && !((ConfirmedShortcutPin) item).isStillPinned(context)) continue;
++                if (item instanceof ConfirmedWidgetPin
++                        && (!((ConfirmedWidgetPin) item).isStillBound(context)
++                        || hasModelWidgetId(dataModel, (ConfirmedWidgetPin) item))) continue;
 +                // The typed transaction below admits top-level cells only. A typed work-folder
 +                // conversion must stay on hold until its folder/child writer is atomic too.
 +                if (typed && !Process.myUserHandle().equals(item.user)) continue;
 +                int previouslyAllocated = addedWorkspaceScreensFinal.size();
-@@ -115,2 +161,5 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -115,2 +183,5 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -                Pair<Long, int[]> coords = findSpaceForItem(app, dataModel, workspaceScreens,
 -                        addedWorkspaceScreensFinal, item.spanX, item.spanY);
 +                Pair<Long, int[]> coords = mManualCell == null
@@ -7619,37 +7643,103 @@ index 42926fa3ea..eb3f3c1d26 100644
 +                                item.spanX, item.spanY)
 +                        : manualCellIfCurrent(app, dataModel, workspaceScreens);
 +                if (coords == null) continue;
-@@ -130,4 +179,15 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -130,4 +201,60 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -                // Add the shortcut to the db
 -                getModelWriter().addItemToDatabase(itemInfo,
 -                        LauncherSettings.Favorites.CONTAINER_DESKTOP, screenId,
 -                        cordinates[0], cordinates[1]);
++                if (itemInfo instanceof ConfirmedWidgetPin
++                        && !((ConfirmedWidgetPin) itemInfo).isStillBound(context)) {
++                    if (addedWorkspaceScreensFinal.size() != previouslyAllocated) {
++                        workspaceScreens.remove(Long.valueOf(screenId));
++                        addedWorkspaceScreensFinal.remove(Long.valueOf(screenId));
++                    }
++                    continue;
++                }
 +                if (typed) {
 +                    List<Long> added = addedWorkspaceScreensFinal.size() == previouslyAllocated
 +                            ? Collections.emptyList() : Collections.singletonList(screenId);
-+                    CompanionTopologyRuntime.Binding committed = getModelWriter().addTypedOrdinaryFavorite(
-+                            binding, workspaceScreens, added, itemInfo, screenId, cordinates[0], cordinates[1]);
++                    CompanionTopologyRuntime.Binding committed;
++                    try {
++                        committed = getModelWriter().addTypedOrdinaryFavorite(
++                                binding, workspaceScreens, added, itemInfo, screenId, cordinates[0], cordinates[1]);
++                    } catch (RuntimeException unavailable) {
++                        if (!(itemInfo instanceof ConfirmedWidgetPin)) throw unavailable;
++                        app.getModel().forceReload();
++                        break;
++                    }
 +                    if (committed == null) break; // No read-back callback for uncommitted geometry.
 +                    dataModel.replaceCompanionTopology(committed);
 +                    dataModel.workspaceScreens.clear();
 +                    dataModel.workspaceScreens.addAll(committed.durableOrder());
 +                    binding = committed;
++                    if (itemInfo instanceof ConfirmedWidgetPin) {
++                        ((ConfirmedWidgetPin) itemInfo).markCommitted();
++                    }
++                } else if (itemInfo instanceof ConfirmedWidgetPin) {
++                    // Make a newly allocated ordinary rank durable before the widget row.
++                    // A failed rank write must not leave an accepted ID on an orphan screen.
++                    boolean appended = addedWorkspaceScreensFinal.size() != previouslyAllocated;
++                    ConfirmedWidgetPin pin = (ConfirmedWidgetPin) itemInfo;
++                    try {
++                        if (appended) updateScreens(context, durableScreens, addedWorkspaceScreensFinal);
++                        if (!LauncherModel.loadWorkspaceScreensDb(context).contains(screenId)
++                                || !pin.isStillBound(context)
++                                || !writeConfirmedWidget(dataModel, pin, screenId, cordinates)) {
++                            if (appended) {
++                                LauncherModel.pruneWorkspaceScreens(context, Collections.singletonList(screenId));
++                                if (!LauncherModel.loadWorkspaceScreensDb(context).contains(screenId)) {
++                                    durableScreens.remove(Long.valueOf(screenId));
++                                    addedWorkspaceScreensFinal.remove(Long.valueOf(screenId));
++                                }
++                            }
++                            continue;
++                        }
++                        pin.markCommitted();
++                    } catch (RuntimeException unavailable) {
++                        // The native model may need to reread a partially progressed rank.
++                        // Do not publish a failed widget or let uncertain geometry allocate
++                        // another receipt in the same model visit.
++                        app.getModel().forceReload();
++                        return;
++                    }
 +                } else {
 +                    getModelWriter().addItemToDatabase(itemInfo,
 +                            LauncherSettings.Favorites.CONTAINER_DESKTOP, screenId,
 +                            cordinates[0], cordinates[1]);
 +                }
-@@ -139,0 +200,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -139,0 +267,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +        if (typed) {
 +            if (!addedItemsFinal.isEmpty()) app.getModel().forceReload();
 +            return; // Provider already committed ranks and favorites together.
 +        }
-@@ -141 +205 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -141 +272,3 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -        updateScreens(context, workspaceScreens);
-+        if (mManualCell == null) updateScreens(context, durableScreens, addedWorkspaceScreensFinal);
-@@ -171,2 +235,20 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
++        if (!onlyWidgetPins) {
++            if (mManualCell == null) updateScreens(context, durableScreens, addedWorkspaceScreensFinal);
++        }
+@@ -171,2 +304,39 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -    protected void updateScreens(Context context, ArrayList<Long> workspaceScreens) {
 -        LauncherModel.updateWorkspaceScreenOrder(context, workspaceScreens);
++    private boolean hasModelWidgetId(BgDataModel dataModel, ConfirmedWidgetPin pin) {
++        for (ItemInfo owned : dataModel.itemsIdMap) {
++            if (owned instanceof LauncherAppWidgetInfo
++                    && ((LauncherAppWidgetInfo) owned).appWidgetId == pin.appWidgetId) return true;
++        }
++        return false;
++    }
++
++    private boolean writeConfirmedWidget(BgDataModel dataModel, ConfirmedWidgetPin pin,
++            long screenId, int[] coordinates) {
++        if (hasModelWidgetId(dataModel, pin)) return false;
++        // On the native model worker PlacementBatch commits synchronously. Its model
++        // insertion runs only after the provider's batch succeeds.
++        ModelWriter writer = getModelWriter();
++        writer.editPlacement(() -> writer.addItemToDatabase(pin,
++                LauncherSettings.Favorites.CONTAINER_DESKTOP, screenId, coordinates[0], coordinates[1]));
++        return dataModel.itemsIdMap.get(pin.id) == pin;
++    }
++
 +    private Pair<Long, int[]> manualCellIfCurrent(LauncherAppState app, BgDataModel dataModel,
 +            ArrayList<Long> workspaceScreens) {
 +        ManualCell cell = mManualCell;
@@ -7670,13 +7760,13 @@ index 42926fa3ea..eb3f3c1d26 100644
 +    protected void updateScreens(Context context, ArrayList<Long> workspaceScreens,
 +            ArrayList<Long> addedScreens) {
 +        LauncherModel.updateWorkspaceScreenOrderWithNewScreens(context, workspaceScreens, addedScreens);
-@@ -266 +348 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -266 +436 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -            found = findNextAvailableIconSpaceInScreen(
 +            found = screenId > 0 && findNextAvailableIconSpaceInScreen(
-@@ -272 +354 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -272 +442 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -            for (int screen = 1; screen < screenCount; screen++) {
 +            for (int screen = 0; screen < screenCount; screen++) {
-@@ -274 +356 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -274 +444 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -                if (findNextAvailableIconSpaceInScreen(
 +                if (screenId > 0 && findNextAvailableIconSpaceInScreen(
 diff --git a/src/com/android/launcher3/model/GridSizeMigrationTask.java b/src/com/android/launcher3/model/GridSizeMigrationTask.java
@@ -9292,7 +9382,7 @@ index 816c1d4..dfbccde 100644
 +                // never re-pin them if the OS record disappeared during placement.
 +                if (newItem && count.value == 1 && !(item instanceof ConfirmedShortcutPin)) {
 diff --git a/src/com/android/launcher3/InstallShortcutReceiver.java b/src/com/android/launcher3/InstallShortcutReceiver.java
-index 0370777..837bc1b 100644
+index 0370777..28e1f58 100644
 --- a/src/com/android/launcher3/InstallShortcutReceiver.java
 +++ b/src/com/android/launcher3/InstallShortcutReceiver.java
 @@ -86,0 +87 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
@@ -9305,6 +9395,9 @@ index 0370777..837bc1b 100644
 +    /** Record only the private confirmation owner's already accepted, corroborated pin. */
 +    public static void queueConfirmedShortcut(ShortcutInfoCompat info, Context context) {
 +        queuePendingShortcutInfo(new PendingInstallShortcutInfo(info, context, true), context);
+@@ -279 +285 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
+-        if (!items.isEmpty()) {
++        if (!items.isEmpty() || ConfirmedWidgetPin.hasWork(context)) {
 @@ -312,0 +319 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
 +        final boolean confirmedPin;
 @@ -320,0 +328 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
@@ -9362,6 +9455,8 @@ index 0370777..837bc1b 100644
 +                    if (live != null) installQueue.add(Pair.create((ItemInfo) live, null));
 +                    continue;
 +                }
+@@ -635,0 +677 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++            installQueue.addAll(ConfirmedWidgetPin.claimReady(mContext));
 diff --git a/src/com/android/launcher3/dragndrop/PinItemDragListener.java b/src/com/android/launcher3/dragndrop/PinItemDragListener.java
 index b9d97ac5ab..b087f4dbab 100644
 --- a/src/com/android/launcher3/dragndrop/PinItemDragListener.java

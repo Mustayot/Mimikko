@@ -87,3 +87,31 @@ Android disk durability observation.
    are introduced. Installed Android and paired official 2.7.6 are NOT_RUN.
 
 The disconnected actual confirmation and Android controller host test passed 198 controls; real Android/API compilation and model handoff remain NOT_RUN.
+
+## Native model checkpoint
+
+The [confirmed widget item](../../app/src/main/java/com/android/launcher3/ConfirmedWidgetPin.java)
+joins the existing native install flush only when the model worker executes.
+It retains a QUEUED receipt when BaseModelUpdateTask skips a not-yet-loaded
+model, revalidates exact current host/provider/profile/footprint and saved ID,
+and claims once before allocating. The patched AddWorkspaceItemsTask uses the
+existing ordinary/typed free-cell allocator; an ordinary new page rank must
+be durable before its widget row. An ordinary widget row uses the existing
+checked PlacementBatch and is published only after its model commit; the
+typed path uses its existing atomic rank/favorite transaction. All claimed
+items receive terminal disposition even on a failed/rejected worker visit.
+HostedWidgets reconciliation now captures accepted/in-flight IDs and rechecks
+the current receipt owner before deletion. No system confirmation action is
+registered yet.
+
+The pinned Launcher3 archive had all 714 files and the exact repository tree
+digest. The regenerated two native zero-context patch sections reapplied
+strictly. The actual lazy receiver, BaseModelUpdateTask.run, allocator and
+GridOccupancy host probe passed 272 controls (including the consent journey):
+unloaded model, accepted exact widgets, late binding loss, saved-ID refusal,
+failed writer, full ordinary grid rank allocation, and revoked Home role.
+Run `python -B tests/analysis/run-widget-pin-native-model-probe.py NATIVE_ROOT`
+against the materialized pinned overlay. Remaining before exposure: reconcile
+race/typed and rank-failure host controls, existing native shortcut queue
+regression, Android API compilation. Android consent, install, manual widget
+drag, and paired 2.7.6 remain NOT_RUN.

@@ -1472,6 +1472,10 @@ public final class MyAssistantRouteProbe {
     }
 
     private static void roleChooserReturn(String mode, boolean ordinary) {
+        roleChooserReturn(mode, ordinary, false);
+    }
+
+    private static void roleChooserReturn(String mode, boolean ordinary, boolean failed) {
         Context context = new Context();
         View source = new View();
         ClassicReadiness.configured = true;
@@ -1511,22 +1515,27 @@ public final class MyAssistantRouteProbe {
         ClassicWardrobeEntry.Owner applied = exact[0];
         check(opens[0] == 1 && lastScroll[0] == 0 && original.isShowing(), "a fresh M124 borrowed old scroll");
         check(applied.leaveForApply() && !parent.isShowing() && !original.isShowing(), "exact chooser refused held draw");
-        name[0] = "Committed role";
+        if (!failed) name[0] = "Committed role";
         if (mode.equals("covered")) source.focused = false;
         if (mode.equals("manual")) {
             if (ordinary) home.open();
             else check(entry.openForeground(source, projection, () -> false), "new native profile did not open");
         }
         if (mode.equals("detached")) { source.attach(false); source.attach(true); }
+        if (mode.equals("disposed")) { if (ordinary) home.dispose(); else entry.dispose(); }
         if (mode.equals("late-focus")) AlertDialog.delayNextFocus = true;
-        if (ordinary) {
+        if (ordinary && failed) {
+            applied.roleApplyFailed(() -> { throw new AssertionError("ordinary failure borrowed a dedicated reset"); }, 187);
+            check(opens[0] == 1, "dedicated failure reopened a Home profile");
+        } else if (ordinary) {
             applied.roleApplied(() -> { throw new AssertionError("ordinary role borrowed a dedicated reset"); }, 187);
             check(opens[0] == 1, "dedicated success reopened a Home profile");
             applied.homeRoleApplied(187);
         } else {
             applied.homeRoleApplied(187);
             check(opens[0] == 1, "Home success reopened a dedicated profile");
-            applied.roleApplied(() -> { reads[0]++; return true; }, 187);
+            if (failed) applied.roleApplyFailed(() -> { reads[0]++; return true; }, 187);
+            else applied.roleApplied(() -> { reads[0]++; return true; }, 187);
         }
         if (mode.equals("late-focus")) {
             AlertDialog reopened = AlertDialog.latest;
@@ -1534,7 +1543,8 @@ public final class MyAssistantRouteProbe {
             reopened.content.focused = true;
             reopened.content.getViewTreeObserver().focus(true);
         }
-        if (mode.equals("return") || mode.equals("late-focus")) {
+        boolean returns = (mode.equals("return") || mode.equals("late-focus")) && !(ordinary && failed);
+        if (returns) {
             check(opens[0] == 2 && shown[0] != original && shown[0].isShowing()
                     && lastScroll[0] == 187 && exact[0] != applied,
                     "committed native picker was not recreated over the refreshed profile");
@@ -1546,16 +1556,18 @@ public final class MyAssistantRouteProbe {
             restored.maxScroll = 115;
             restored.getViewTreeObserver().draw();
             check(opens[0] == 2 && context.prefs.writes == 0 && returned != parent && returned.isShowing()
-                    && restored.getScrollY() == 115 && "Committed role".contentEquals(status.getText()),
-                    "native Back lost the refreshed profile or its previous reading position");
+                    && restored.getScrollY() == 115
+                    && (failed ? "Before role" : "Committed role").contentEquals(status.getText()),
+                    "native Back lost the current committed profile or its previous reading position");
         } else {
             check(opens[0] == 1, "retired role result replaced a newer or covered view");
         }
         source.focused = true;
-        if (ordinary) applied.homeRoleApplied(300);
+        if (failed) applied.roleApplyFailed(() -> { throw new AssertionError("stale failure reset"); }, 300);
+        else if (ordinary) applied.homeRoleApplied(300);
         else applied.roleApplied(() -> { throw new AssertionError("stale reset"); }, 300);
-        check(opens[0] == (mode.equals("return") || mode.equals("late-focus") ? 2 : 1)
-                && reads[0] == 0, "the old success callback was not one-shot");
+        check(opens[0] == (returns ? 2 : 1)
+                && reads[0] == 0, "the old role callback was not one-shot");
         if (ordinary) home.dispose();
         else entry.dispose();
         ClassicReadiness.configured = false;
@@ -2411,6 +2423,11 @@ public final class MyAssistantRouteProbe {
         }
         System.out.println("M128 role picker: five native profile/return owner paths");
         System.out.println("Home M124 role picker: five native profile/return owner paths");
+        for (String mode : java.util.List.of("return", "late-focus", "covered", "manual", "detached", "disposed")) {
+            roleChooserReturn(mode, false, true);
+        }
+        roleChooserReturn("return", true, true);
+        System.out.println("M128 failed M124 roster: seven native profile/return owner paths");
         System.out.println("Assistant M128 voice return: 10 native route controls passed");
         for (String mode : new String[] {"return", "back-before-layout", "unrequested", "detached",
                 "disposed", "covered", "manual", "ordinary"}) {

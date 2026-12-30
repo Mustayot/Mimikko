@@ -888,7 +888,14 @@ final class ClassicForegroundPageProbe {
         boolean current = true;
         int departures, colorReturns, voiceReturns, roleReturns, outfitFailures, outfitReturns;
         BooleanSupplier colorReset, voiceReset, roleReset, outfitFailureReset, outfitReset;
-        int colorFailures, voiceFailures;
+        int colorFailures, voiceFailures, roleFailures;
+        BooleanSupplier roleFailureReset;
+        int failedRoleScroll;
+        public void roleApplyFailed(BooleanSupplier reset, int scroll) {
+            roleFailures++;
+            roleFailureReset = reset;
+            failedRoleScroll = scroll;
+        }
         BooleanSupplier voiceFailureReset;
         @Override public void voiceApplyFailed(BooleanSupplier reset) {
             voiceFailures++;
@@ -1309,6 +1316,116 @@ final class ClassicForegroundPageProbe {
             check(parent.voiceFailureReset != null && parent.voiceFailureReset.getAsBoolean()
                     && recovered.surface.resetWrites == 1 && trial.surface.resetWrites == 0,
                     "failed voice gave the profile an invalid or rejected reset owner");
+        }
+        f.done();
+    }
+
+    private static void roleFailureReturn(String mode) {
+        Fixture f = new Fixture();
+        f.binding.name = "Committed role";
+        Binding replacement = new Binding();
+        replacement.name = "Rejected role";
+        f.binding.stagedRole = replacement;
+        ClassicReadiness.VoiceHarness authority = new ClassicReadiness.VoiceHarness(f.mount, f.binding);
+        ClassicReadiness.voiceHarness = authority;
+        f.ready.accept(authority.state.current());
+        f.open(true); f.present();
+        ClassicHomePlayback previous = ClassicHomePlayback.last;
+        previous.presented.accept(() -> true);
+        ClassicWardrobeEntry profile = f.visit.profileEntry();
+        f.page.focus = false; f.visit.focus(false);
+        Origin parent = new Origin();
+        ClassicWardrobe.Role target = f.binding.roster.roles.get(1);
+        check(profile.openAppearance(ClassicWardrobeEntry.Row.ASSISTANT, parent),
+                "foreground roster did not open");
+        ClassicRoleChooser.Preparation picker = (ClassicRoleChooser.Preparation) AlertDialog.last;
+        check(picker.choose(target), "installed role choice refused");
+        picker.offset = 187;
+        parent.duringLeave = () -> {
+            profile.closeAppearance(parent);
+            f.page.focus = true; f.visit.focus(true);
+        };
+        ClassicReadiness.Snapshot old = ClassicReadiness.current();
+        authority.deliver();
+        ClassicHomePlayback trial = ClassicHomePlayback.last;
+        check(trial != previous && parent.departures == 1 && !picker.isShowing()
+                && ClassicReadiness.current() == old && ClassicReadiness.writes == 0,
+                "role failure control did not reach the exact held trial");
+        List<ClassicReadiness.Transaction> successors = new ArrayList<>();
+        if (mode.endsWith("-native")) trial.surface.failure.accept(() -> true);
+        if (mode.endsWith("-frame") && !mode.equals("lost-frame")) {
+            f.mount.post(() -> trial.presented.accept(() -> true));
+        }
+        if (mode.equals("timeout")) f.mount.expire();
+        else if (mode.startsWith("trial-deadline")) {
+            authority.clock.expire();
+            f.mount.flush();
+        } else if (mode.startsWith("superseded-") && !mode.equals("superseded-after-proof")) {
+            if (mode.endsWith("-native")) authority.clock.elapseWithoutNotice();
+            authority.successorRole(old, target, successors);
+            f.mount.flush();
+        } else if (mode.equals("surface-failure") || mode.equals("retired-trial")) {
+            if (mode.equals("retired-trial")) authority.roleRequest.cancel();
+            trial.surface.failure.accept(() -> true);
+            f.mount.flush();
+        } else {
+            ClassicReadiness.refuseWrite = true;
+            trial.presented.accept(() -> true);
+        }
+        f.visit.onPreDraw();
+        ClassicHomePlayback recovered = ClassicHomePlayback.last;
+        check(recovered != trial && recovered != previous && trial.surface.released == 1
+                && ClassicReadiness.current() == old && ClassicReadiness.writes == 0
+                && "Committed role".equals(profile.currentProfile().name)
+                && parent.roleReturns == 0 && Toast.shown == 1,
+                "failed role did not retain only the previous committed selection and report once");
+        if (mode.equals("recover-renderer-failed")) {
+            recovered.surface.failure.accept(() -> true);
+            f.mount.flush();
+            check(recovered.surface.released == 1, "failed old-role renderer remained live");
+        }
+        recovered.presented.accept(() -> false);
+        f.mount.flush();
+        check(parent.roleFailures == 0, "failure reopened the roster without a live old-role frame");
+        if (mode.equals("cover-before-proof")) {
+            f.cover(); f.present(); recovered = ClassicHomePlayback.last;
+        }
+        boolean[] live = {true};
+        recovered.presented.accept(() -> live[0]);
+        check(parent.roleFailures == 0, "failure reopened roster inside the held-frame callback");
+        if (mode.equals("cover")) {
+            f.page.focus = false; f.visit.focus(false);
+        } else if (mode.equals("stale-binding")) {
+            authority.state.failed(old);
+        } else if (mode.equals("superseded-after-proof")) {
+            authority.successorRole(old, target, successors);
+        } else if (mode.equals("lost-frame")) {
+            live[0] = false;
+        } else if (mode.equals("destroyed")) {
+            f.done();
+        } else if (mode.equals("replaced-visit")) {
+            ClassicForeground.revoke(f.token);
+        }
+        f.mount.flush();
+        recovered.presented.accept(() -> true);
+        f.mount.flush();
+        boolean returns = mode.equals("refused") || mode.equals("timeout")
+                || mode.startsWith("trial-deadline") || mode.equals("surface-failure");
+        if (mode.startsWith("superseded-")) {
+            authority.deliver();
+            check(successors.size() == 1 && successors.get(0).prepared() == replacement
+                    && ClassicReadiness.current() == old, "stale role failure changed or canceled the successor");
+        }
+        System.out.println("M128_ROLE_FAILURE " + mode + " writes="
+                + ClassicReadiness.writes + " returns=" + parent.roleFailures);
+        check(parent.roleFailures == (returns ? 1 : 0) && parent.roleReturns == 0
+                && ClassicReadiness.writes == 0 && Toast.shown == 1,
+                "failed installed role dropped or replayed its exact roster return: " + mode);
+        if (returns) {
+            check(parent.failedRoleScroll == 187 && parent.roleFailureReset != null
+                    && parent.roleFailureReset.getAsBoolean()
+                    && recovered.surface.resetWrites == 1 && trial.surface.resetWrites == 0,
+                    "failed role gave the roster an incorrect scroll or reset owner");
         }
         f.done();
     }
@@ -1848,6 +1965,15 @@ final class ClassicForegroundPageProbe {
     }
 
     public static void main(String... args) {
+        if (args.length >= 1 && args[0].equals("role-failure")) {
+            for (String mode : List.of("refused", "timeout", "trial-deadline", "trial-deadline-native",
+                    "trial-deadline-frame", "surface-failure", "superseded-trial", "superseded-native",
+                    "superseded-frame", "superseded-after-proof", "cover", "cover-before-proof",
+                    "stale-binding", "lost-frame", "destroyed", "replaced-visit", "retired-trial", "recover-renderer-failed")) {
+                if (args.length == 1 || mode.equals(args[1])) roleFailureReturn(mode);
+            }
+            return;
+        }
         if (args.length >= 1 && args[0].equals("voice-failure")) {
             for (ClassicWardrobeEntry.Row row : List.of(ClassicWardrobeEntry.Row.LANGUAGE,
                     ClassicWardrobeEntry.Row.LEVEL, ClassicWardrobeEntry.Row.SALUTATION)) {
@@ -2039,6 +2165,7 @@ class ClassicReadiness {
         final View ui;
         final State state;
         final TrialClock clock = new TrialClock();
+        Transaction roleRequest;
 
         VoiceHarness(View ui, Prepared existing) {
             this.ui = ui;
@@ -2050,6 +2177,11 @@ class ClassicReadiness {
         void deliver() {
             work.remove().run();
             ui.flush();
+        }
+
+        void successorRole(Snapshot base, ClassicWardrobe.Role role, List<Transaction> staged) {
+            state.switchRole(base, role, staged::add, clock,
+                    () -> { throw new AssertionError("superseded owner retired the successor"); });
         }
 
         void successor(Snapshot base, ClassicWardrobe.Voice voice, List<Transaction> staged) {
@@ -2127,6 +2259,15 @@ class ClassicReadiness {
         Prepared prepared(){ return actual == null ? prepared : actual.prepared(); }
     }
     static Request switchRole(Snapshot base, ClassicWardrobe.Role role, Consumer<Trial> ready, Runnable aborted) {
+        if (voiceHarness != null) {
+            Trial wrapper = new Trial(base, ready);
+            Request request = voiceHarness.state.switchRole(base, role,
+                    loaded -> ready.accept(loaded == null ? null : wrapper), voiceHarness.clock, aborted);
+            if (!(request instanceof Transaction)) return request;
+            wrapper.actual = (Transaction) request;
+            voiceHarness.roleRequest = wrapper.actual;
+            return wrapper;
+        }
         if (pending != null || base != current || !base.wardrobe().canSwitch(role)) throw new AssertionError();
         Trial roleTrial = pending = new Trial(base, ready);
         roleTrial.abort = aborted;
@@ -2259,7 +2400,10 @@ class ClassicWardrobe {
         final Voice nextVoice=new Voice(), baseVoice=new Voice();
         Binding stagedVoice;
         Binding switchVoice(Voice voice) throws IOException { return canUseVoice(voice) ? stagedVoice : null; }
-        Binding switchRole(Role role) { throw new AssertionError("unexpected role load"); }
+        Binding stagedRole;
+        Binding switchRole(Role role) {
+            return canSwitch(role) ? stagedRole : null;
+        }
         Binding stage(Choice choice) { throw new AssertionError("unexpected look load"); }
         boolean persist(Binding staged) throws IOException {
             if (ClassicReadiness.refuseWrite) return false;

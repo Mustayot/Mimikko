@@ -740,15 +740,15 @@ class MyAssistantEntryTest(unittest.TestCase):
         h3 = ElementTree.parse(donor / "h3.xml").getroot()
         db = ElementTree.parse(donor / "db.xml").getroot()
         self.assertEqual(screen.tag, "LinearLayout", "M122 has no fixed toolbar above scroll content")
-        self.assertEqual([v.tag for v in screen], ["FrameLayout", "ScrollView"])
-        toolbar, scroll = screen
+        self.assertEqual([v.tag for v in screen], ["FrameLayout", "ScrollView", "TextView"])
+        toolbar, scroll, notice = screen
         self.assertEqual(toolbar.get(android + "minHeight"),
                          db.get(android + "minHeight").replace("?f", "?android:attr/actionBarSize"))
         self.assertEqual(toolbar[0].get(android + "id"), "@+id/my_assistant_screen_back")
         self.assertEqual(toolbar[0].get(android + "layout_gravity"), "start|center_vertical")
         self.assertEqual(toolbar[1].get(android + "text"), "@string/service_grid_mine")
         self.assertEqual(toolbar[1].get(android + "textSize"), "16sp")
-        information, details, notice = scroll.find("LinearLayout")
+        information, details = scroll.find("LinearLayout")
         self.assertEqual(information.get(android + "id"), "@+id/my_assistant_information")
         self.assertEqual(details.get(android + "id"), "@+id/my_assistant_data_group")
         self.assertEqual(notice.get(android + "text"), "@string/my_assistant_offline_notice")
@@ -776,6 +776,46 @@ class MyAssistantEntryTest(unittest.TestCase):
                          ["@drawable/my_assistant_affection_bar", "@drawable/my_assistant_energy_bar"])
         self.assertEqual([v.get(android + "layout_height") for v in information.iter("ProgressBar")],
                          ["15dp", "15dp"])
+
+    def test_offline_notice_stays_at_the_bottom_outside_the_profile_viewport(self):
+        android = "{http://schemas.android.com/apk/res/android}"
+        res = ROOT / "app/src/main/res"
+        archive = ROOT / "archived/decoded/res"
+        donor = ElementTree.parse(archive / "layout/ax.xml").getroot()
+        original = next(v for v in donor if v.get(android + "id") == "@id/abu")
+        self.assertEqual(original.get(android + "layout_alignParentBottom"), "true")
+        self.assertEqual(original.get(android + "layout_width"), "fill_parent")
+        self.assertEqual(original.get(android + "background"), "@drawable/q6")
+
+        screen = ElementTree.parse(res / "layout/my_assistant.xml").getroot()
+        notices = [v for v in screen.iter() if v.get(android + "text") == "@string/my_assistant_offline_notice"]
+        self.assertEqual(len(notices), 1)
+        notice, = notices
+        self.assertIs(screen[-1], notice, "Scrolling the profile must not move its account notice")
+        self.assertEqual(screen.get(android + "orientation"), "vertical")
+        self.assertEqual(screen.get(android + "layout_height"), "match_parent")
+        viewport = screen.find("ScrollView")
+        self.assertEqual(viewport.get(android + "layout_height"), "0dp")
+        self.assertEqual(viewport.get(android + "layout_weight"), "1")
+        self.assertEqual(notice.get(android + "layout_width"), "match_parent")
+        self.assertEqual(notice.get(android + "layout_height"), "wrap_content")
+        self.assertEqual(notice.get(android + "padding"), "6dp")
+        self.assertNotEqual(notice.get(android + "clickable"), "true")
+        self.assertIsNone(notice.get(android + "maxLines"))
+        self.assertIn("@+id/my_assistant_settings", [v.get(android + "id") for v in viewport.iter()])
+
+        # Resolve both geometry and colors rather than accepting an arbitrary yellow background.
+        self.assertEqual(notice.get(android + "background"), "@drawable/my_assistant_notice")
+        old = ElementTree.parse(archive / "drawable/q6.xml").getroot()
+        new = ElementTree.parse(res / "drawable/my_assistant_notice.xml").getroot()
+        colors = {v.get("name"): v.text for v in ElementTree.parse(archive / "values/colors.xml").getroot()}
+        self.assertEqual(new.find("corners").get(android + "radius"),
+                         old.find("corners").get(android + "radius").replace(".0dip", "dp"))
+        self.assertEqual(new.find("stroke").get(android + "width"),
+                         old.find("stroke").get(android + "width").replace(".0px", "px"))
+        for tag in ("solid", "stroke"):
+            reference = old.find(tag).get(android + "color").split("/")[-1]
+            self.assertEqual(new.find(tag).get(android + "color"), colors[reference])
 
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_native_flow_against_platform_signatures(self):

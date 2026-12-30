@@ -153,4 +153,4 @@ class WallpaperSlotsTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(f"{count} host controls passed", result.stdout)
                 if harness == "WallpaperPlatformProbe":
-                    self.assertIn("9 geometry and raster controls passed", result.stdout)
+                    self.assertIn("12 geometry and raster controls passed", result.stdout)

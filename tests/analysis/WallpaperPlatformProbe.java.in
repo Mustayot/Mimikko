@@ -74,6 +74,12 @@ final class WallpaperPlatformProbe {
 
     private static void framing() throws IOException {
         checks = 0;
+        WallpaperCenterCrop hd = new WallpaperCenterCrop(1080, 1920);
+        WallpaperCenterCrop landscapeHd = new WallpaperCenterCrop(1920, 1080);
+        WallpaperCenterCrop tall = new WallpaperCenterCrop(720, 1280);
+        check(hd.width == 1080 && hd.height == 1920);
+        check(landscapeHd.width == 1920 && landscapeHd.height == 1080);
+        check(tall.width == 720 && tall.height == 1280);
         WallpaperCenterCrop portrait = new WallpaperCenterCrop(1080, 2400);
         WallpaperCenterCrop landscape = new WallpaperCenterCrop(2400, 1080);
         check(portrait.width == 461 && portrait.height == 1024);

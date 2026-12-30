@@ -12,7 +12,7 @@ import org.mimikko.launcher.companion.ClassicWardrobeEntry;
 public final class MyAssistantWorkspaceEntry {
     /** Navigation only: no dialog, draft, renderer lease or preference value. */
     public enum ReturnPage {
-        PROFILE, SETTINGS, REMINDERS, RULES;
+        PROFILE, SETTINGS, REMINDERS, RULES, ROSTER;
 
         boolean includesSettings() { return this == SETTINGS || this == REMINDERS; }
     }
@@ -24,6 +24,7 @@ public final class MyAssistantWorkspaceEntry {
     private View coveredSurface;
     private boolean coveredRules;
     private ResetReceipt coveredResetReceipt;
+    private int coveredRosterScroll = -1;
     private int coveredSettingsScroll, coveredProfileScroll, coveredReminderScroll;
 
     public MyAssistantWorkspaceEntry(Context home) {
@@ -45,6 +46,9 @@ public final class MyAssistantWorkspaceEntry {
         if (destination == ReturnPage.RULES && (!coveredRules || page != coveredSurface)) {
             destination = ReturnPage.PROFILE;
         }
+        if (destination == ReturnPage.ROSTER && (page != coveredSurface || coveredRosterScroll < 0)) {
+            destination = ReturnPage.PROFILE;
+        }
         // An unavailable M128 reset is still M128, never the Home reset path.
         int scroll = destination != null && destination.includesSettings() && page == coveredSurface
                 ? coveredSettingsScroll : 0;
@@ -61,10 +65,11 @@ public final class MyAssistantWorkspaceEntry {
         ResetReceipt restoreReceipt = destination == ReturnPage.SETTINGS && page == coveredSurface
                 && foregroundReset != null && coveredResetReceipt != null && coveredResetReceipt.stillApplies()
                         ? coveredResetReceipt : null;
+        int rosterScroll = destination == ReturnPage.ROSTER ? coveredRosterScroll : -1;
         dispose();
         route = new MyAssistantRoute(home, page, profile, foregroundReset);
         try {
-            route.open(destination, scroll, profileScroll, reminderScroll, restoreReceipt);
+            route.open(destination, scroll, profileScroll, reminderScroll, rosterScroll, restoreReceipt);
             return true;
         } catch (RuntimeException unavailable) {
             dispose();
@@ -80,10 +85,12 @@ public final class MyAssistantWorkspaceEntry {
         int reminders = destination == ReturnPage.REMINDERS ? route.reminderScrollForReturn() : 0;
         boolean rules = destination == ReturnPage.RULES;
         ResetReceipt receipt = destination == ReturnPage.SETTINGS ? route.resetReceiptForReturn() : null;
-        View origin = rules || receipt != null || scroll > 0 || profileScroll > 0 || reminders > 0 ? route.source() : null;
+        int rosterScroll = destination == ReturnPage.ROSTER ? route.rosterScrollForReturn() : -1;
+        View origin = rules || receipt != null || rosterScroll >= 0 || scroll > 0 || profileScroll > 0 || reminders > 0 ? route.source() : null;
         dispose();
         coveredSurface = origin;
         coveredRules = rules;
+        coveredRosterScroll = rosterScroll;
         coveredResetReceipt = receipt;
         coveredSettingsScroll = scroll;
         coveredProfileScroll = profileScroll;
@@ -94,6 +101,7 @@ public final class MyAssistantWorkspaceEntry {
     public void dispose() {
         coveredSurface = null;
         coveredRules = false;
+        coveredRosterScroll = -1;
         coveredResetReceipt = null;
         coveredSettingsScroll = coveredProfileScroll = coveredReminderScroll = 0;
         MyAssistantRoute previous = route;

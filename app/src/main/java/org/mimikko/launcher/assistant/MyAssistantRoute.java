@@ -87,18 +87,14 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         servicePage.addOnAttachStateChangeListener(this);
     }
 
-    void open() { open(ReturnPage.PROFILE, 0, 0, 0, null); }
-
-    void open(ReturnPage destination, int settingsScroll, int profileOffset, int reminderOffset, ResetReceipt receipt) {
-        open(destination, settingsScroll, profileOffset, reminderOffset, -1, receipt);
-    }
+    void open() { open(ReturnPage.PROFILE, 0, 0, 0, -1, null); }
 
     ResetReceipt resetReceiptForReturn() {
         return resetReceipt != null && (resetNotice == null || resetNotice.isShowing())
                 && resetReceipt.stillApplies() ? resetReceipt : null;
     }
 
-    private void open(ReturnPage destination, int settingsScroll, int profileOffset, int reminderOffset,
+    void open(ReturnPage destination, int settingsScroll, int profileOffset, int reminderOffset,
             int rosterOffset, ResetReceipt receipt) {
         if (disposed || menu != null || !servicePage.isAttachedToWindow()) return;
         resetReceipt = receipt;
@@ -158,7 +154,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
             for (Runnable field : fields) field.run();
             openBookmarkedSettings(prompt, content);
             openBookmarkedRules(prompt, content, rulesRow);
-            openCommittedRoleChooser(prompt, content);
+            openBookmarkedRoleChooser(prompt, content);
         };
         refreshMenu = refreshIfFocused;
         refreshRows = focused -> {
@@ -175,7 +171,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
             // The initial dialog-focus notification can precede listener registration.
             openBookmarkedSettings(prompt, content);
             openBookmarkedRules(prompt, content, rulesRow);
-            openCommittedRoleChooser(prompt, content);
+            openBookmarkedRoleChooser(prompt, content);
         }
     }
 
@@ -213,7 +209,13 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         if (foregroundReset != null && (rulesOnFocus == menu || rules != null && rules.isShowing())) {
             return ReturnPage.RULES;
         }
-        return ReturnPage.PROFILE;
+        return rosterScrollForReturn() >= 0 ? ReturnPage.ROSTER : ReturnPage.PROFILE;
+    }
+
+    int rosterScrollForReturn() {
+        if (foregroundReset == null || menu == null || !interactiveParent(menu) || wardrobe == null) return -1;
+        if (roleChooserOnFocus == menu) return pendingRosterScroll;
+        return appearance == null ? -1 : wardrobe.rosterScrollForReturn(appearance);
     }
 
     View source() { return servicePage; }
@@ -248,15 +250,15 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         openRules(parent);
     }
 
-    private void openCommittedRoleChooser(AlertDialog parent, View content) {
+    private void openBookmarkedRoleChooser(AlertDialog parent, View content) {
         if (roleChooserOnFocus != parent || !interactiveParent(parent)
                 || !content.isAttachedToWindow() || !content.hasWindowFocus()) return;
         roleChooserOnFocus = null;
         int scroll = pendingRosterScroll;
         pendingRosterScroll = 0;
         View role = content.findViewById(R.id.my_assistant_role);
-        // Re-read the new committed roster through the current profile, never
-        // reuse the old picker or any action tied to its selected binding.
+        // Re-read the roster through the current profile, never reuse the old
+        // picker or any action tied to its previously presented binding.
         if (role.isEnabled() && role.isShown()) openAppearance(parent, role, ClassicWardrobeEntry.Row.ASSISTANT, scroll);
     }
 

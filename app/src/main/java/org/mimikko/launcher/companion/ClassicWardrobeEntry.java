@@ -79,5 +79,8 @@ public interface ClassicWardrobeEntry {
     default boolean hasVoiceChoices(Row row) { return false; }
 
     boolean openAppearance(Row row, Owner owner);
+    /** An open passive roster may bookmark its viewport, never a selection or apply request. */
+    default int rosterScrollForReturn(Owner owner) { return -1; }
+
     void closeAppearance(Owner owner);
 }

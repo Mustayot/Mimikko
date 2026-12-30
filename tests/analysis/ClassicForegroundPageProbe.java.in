@@ -162,6 +162,71 @@ final class ClassicForegroundPageProbe {
         check(f.mount.observer.listener == null && f.page.preferences.listener == null, "destroy leaked listeners");
     }
 
+    private static void passiveRosterProof() {
+        Fixture f = new Fixture();
+        f.open(true);
+        f.present();
+        ClassicHomePlayback first = ClassicHomePlayback.last;
+        int[] notifications = {0};
+        check(f.visit.awaitRosterWindow(() -> notifications[0]++), "roster did not wait for an unproved window");
+        first.presented.accept(() -> false);
+        f.mount.flush();
+        check(notifications[0] == 0, "unproved frame notified the roster");
+        first.presented.accept(() -> true);
+        check(notifications[0] == 0, "roster ran inside the frame callback");
+        f.mount.flush();
+        check(notifications[0] == 1 && !f.visit.awaitRosterWindow(() -> notifications[0]++),
+                "proved window did not notify once");
+        ClassicWardrobeEntry projection = f.visit.profileEntry();
+        Origin origin = new Origin();
+        f.page.focus = false;
+        f.visit.focus(false);
+        check(projection.openAppearance(ClassicWardrobeEntry.Row.ASSISTANT, origin), "proved roster did not open");
+        ClassicRoleChooser.Preparation roster = (ClassicRoleChooser.Preparation) AlertDialog.last;
+        roster.offset = 123;
+        check(projection.rosterScrollForReturn(origin) == 123
+                && projection.rosterScrollForReturn(new Origin()) < 0,
+                "passive viewport attribution accepted a foreign owner");
+        roster.busy = true;
+        check(projection.rosterScrollForReturn(origin) < 0, "pending role switch leaked a bookmark");
+        roster.dismiss();
+        check(projection.rosterScrollForReturn(origin) < 0, "old chooser leaked a bookmark");
+
+        f.cover();
+        f.present();
+        ClassicHomePlayback second = ClassicHomePlayback.last;
+        check(second != first && f.visit.awaitRosterWindow(() -> notifications[0]++), "new role window not deferred");
+        first.presented.accept(() -> true);
+        f.mount.flush();
+        check(notifications[0] == 1, "retired frame opened the new roster");
+
+        second.presented.accept(() -> true);
+        f.cover();
+        f.mount.flush(); // A valid frame from a visit covered again must not dispatch.
+        check(notifications[0] == 1, "repeated cover replayed a queued callback");
+        f.present();
+        check(f.visit.awaitRosterWindow(() -> notifications[0]++), "third window not deferred");
+        f.mount.expire();
+        check(notifications[0] == 2 && !f.visit.awaitRosterWindow(() -> {})
+                && !projection.offersAppearanceActions(ClassicWardrobeEntry.Row.ASSISTANT)
+                && ClassicReadiness.writes == 0,
+                "unavailable renderer neither fell back nor retired M124 authority");
+        f.done();
+
+        Fixture replaced = new Fixture();
+        replaced.open(true);
+        replaced.present();
+        check(replaced.visit.awaitRosterWindow(() -> notifications[0]++), "replacement control did not wait");
+        ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
+        replaced.visit.onPreDraw();
+        replaced.mount.flush();
+        check(notifications[0] == 3 && !replaced.visit.awaitRosterWindow(() -> {})
+                && !replaced.visit.profileEntry().offersAppearanceActions(ClassicWardrobeEntry.Row.ASSISTANT),
+                "a different selected source borrowed the roster");
+        replaced.done();
+        System.out.println("M128 passive roster frame and stale-owner controls passed");
+    }
+
     private static void passiveFocusBackdrop(String mode) {
         Fixture f = new Fixture();
         f.open(true);
@@ -1807,6 +1872,7 @@ final class ClassicForegroundPageProbe {
         coldHiddenPage();
         independentPageBoundaries();
         lifecycle();
+        passiveRosterProof();
         for (String mode : List.of("return", "busy", "unproved", "native-loss", "hidden", "replaced", "stopped")) {
             passiveFocusBackdrop(mode);
         }
@@ -2264,6 +2330,7 @@ class ClassicRoleChooser {
         boolean busy;
         int offset;
         int scrollForReturn() { return offset; }
+        boolean preparing() { return busy; }
         boolean canLeaveForApply() { return busy && showing && focus; }
         void retry() { if (showing) busy = false; }
         @Override boolean preparingRole() { return busy; }

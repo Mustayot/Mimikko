@@ -231,6 +231,7 @@ class ClassicForegroundPageTest(unittest.TestCase):
             for installed in (1, 2):
                 self.assertIn(f"M128_INDEPENDENT_ROSTER installed={installed} offered=false opened=false writes=0",
                               run.stdout)
+            self.assertIn("M128 passive roster frame and stale-owner controls passed", run.stdout)
             self.assertIn("M128 foreground:", run.stdout)
             for axis in ("LANGUAGE", "LEVEL", "SALUTATION"):
                 self.assertIn(f"M128_VOICE_PROFILE {axis} writes=1 returns=1", run.stdout)

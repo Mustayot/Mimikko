@@ -1,0 +1,357 @@
+import java.util.*;
+import java.util.function.*;
+
+public final class WidgetPinAndroidProbe {
+    static int controls;
+    static void check(boolean b,String why) { if(!b)throw new AssertionError(why); controls++; }
+    static final UserHandle ME=new UserHandle(7), OTHER=new UserHandle(8);
+    static final ComponentName PROVIDER=new ComponentName("test.app","test.app.Widget");
+    static final Context CTX=new Context();
+    static final AppWidgetManager MANAGER=new AppWidgetManager();
+    static final LauncherApps APPS=new LauncherApps();
+    static final UserManager USERS=new UserManager();
+    static final PackageManager PM=new PackageManager();
+    static final Preferences PREFS=new Preferences();
+    static final Set<Integer> IDS=new HashSet<>(), SAVED=new HashSet<>();
+    static final List<Integer> DELETED=new ArrayList<>();
+    static final List<Runnable> WORK=new ArrayList<>();
+    static int nextId=100, resultStatus;
+    static boolean held=true, unreadable;
+    static int allocations, accepts;
+    static void drain() { while(!WORK.isEmpty()) WORK.remove(0).run(); }
+    static class UserHandle {
+        final int id; UserHandle(int id){this.id=id;}
+        @Override public boolean equals(Object o){return o instanceof UserHandle && ((UserHandle)o).id==id;}
+        @Override public int hashCode(){return id;}
+    }
+    static class Process { static UserHandle myUserHandle(){return ME;} }
+    static class UserManager {
+        boolean unlocked=true;
+        boolean isUserUnlocked(){return unlocked;}
+        long getSerialNumberForUser(UserHandle u){return u.id;}
+    }
+    static class ComponentName {
+        final String pkg,cls;
+        ComponentName(String p,String c){pkg=p;cls=c;}
+        String getPackageName(){return pkg;}
+        String flattenToString(){return pkg+"/"+cls;}
+        static ComponentName unflattenFromString(String s){
+            int i=s.indexOf('/'); return i<=0||i==s.length()-1?null:new ComponentName(s.substring(0,i),s.substring(i+1));
+        }
+        @Override public boolean equals(Object o){return o instanceof ComponentName && flattenToString().equals(((ComponentName)o).flattenToString());}
+        @Override public int hashCode(){return flattenToString().hashCode();}
+    }
+    static class Bundle extends HashMap<String,Object> {
+        Bundle(){}
+        Bundle(Bundle b){super(b);}
+        void putInt(String k,int v){put(k,v);}
+        void putBoolean(String k,boolean v){put(k,v);}
+        boolean getBoolean(String k){return Boolean.TRUE.equals(get(k));}
+    }
+    static class Intent {
+        final String action; PinItemRequest token;
+        final Map<String,Object> extras=new HashMap<>();
+        String packageName,cls;
+        Intent(String action){this.action=action;}
+        Intent(Intent i){action=i.action;token=i.token;extras.putAll(i.extras);packageName=i.packageName;cls=i.cls;}
+        String getAction(){return action;}
+        boolean hasExtra(String k){return extras.containsKey(k);}
+        int getIntExtra(String k,int fallback){Object v=extras.get(k);return v instanceof Integer?(Integer)v:fallback;}
+        Intent putExtra(String k,Object v){extras.put(k,v);return this;}
+        Intent setClassName(String p,String c){packageName=p;cls=c;return this;}
+    }
+    static class PackageManager {
+        static final int MATCH_DEFAULT_ONLY=1,MATCH_SYSTEM_ONLY=2;
+        boolean available=true;
+        ResolveInfo resolveActivity(Intent i,int flags){
+            check(flags==3,"non-system consent allowed");
+            check(AppWidgetManager.ACTION_APPWIDGET_BIND.equals(i.action),"wrong action");
+            return available?new ResolveInfo():null;
+        }
+    }
+    static class ResolveInfo { ActivityInfo activityInfo = new ActivityInfo(); }
+    static class ActivityInfo { String packageName="system.settings",name="BindWidget"; }
+    static class Context {
+        static final int MODE_PRIVATE=0;
+        Context getApplicationContext(){return CTX;}
+        PackageManager getPackageManager(){return PM;}
+        <T>T getSystemService(Class<T> cls){return cls.cast(cls==LauncherApps.class?APPS:USERS);}
+        SharedPreferences getSharedPreferences(String name,int mode){check("accepted_widget_pins".equals(name)&&mode==0,"receipt scope");return PREFS;}
+        ContentResolver getContentResolver(){return new ContentResolver();}
+    }
+    static class SharedPreferences {
+        final Map<String,Object> values=new HashMap<>();
+        Map<String,?> getAll(){return new HashMap<>(values);}
+        Editor edit(){return new Editor();}
+        class Editor {
+            final Map<String,Object> writes=new HashMap<>();
+            Editor remove(String key){writes.put(key,null);return this;}
+            Editor putString(String k,String v){writes.put(k,v);return this;}
+            boolean commit(){writes.forEach((k,v)->{if(v==null)values.remove(k);else values.put(k,v);});return true;}
+        }
+    }
+    static class Preferences extends SharedPreferences {}
+    static class ContentResolver {
+        Cursor query(Object uri,String[] columns,String selection,String[] args,String sort) {
+            check(uri==Favorites.CONTENT_URI && args.length==2 && args[0].equals("4"),"cleanup query scope");
+            if(unreadable) return null;
+            return new Cursor(SAVED.contains(Integer.parseInt(args[1])));
+        }
+    }
+    static class Cursor implements AutoCloseable {
+        boolean exists;Cursor(boolean e){exists=e;}
+        boolean moveToFirst(){return exists;}
+        public void close(){}
+    }
+    static class Favorites {
+        static final Object CONTENT_URI=new Object();
+        static final String ITEM_TYPE="itemType",APPWIDGET_ID="appWidgetId";
+        static final int ITEM_TYPE_APPWIDGET=4;
+    }
+    static class Looper { static Looper myLooper(){return new Looper();}}
+    static class LauncherModel { static Looper looper=new Looper(); static Looper getWorkerLooper(){return looper;}}
+    static class Handler { Handler(Looper l){check(l==LauncherModel.looper,"wrong cleanup worker");} boolean post(Runnable r){WORK.add(r);return true;} }
+    static class HomeChoice { static boolean held(Context c){return held;} }
+    static class WeatherClock { static boolean isLocalProvider(Context c,ComponentName p){return p.pkg.equals("local.weather");} }
+    static class LauncherApps {
+        static final String ACTION_CONFIRM_PIN_APPWIDGET="android.content.pm.action.CONFIRM_PIN_APPWIDGET";
+        boolean enabled=true;
+        PinItemRequest getPinItemRequest(Intent i){return i.token;}
+        boolean isPackageEnabled(String pkg,UserHandle u){return enabled&&u.equals(ME);}
+    }
+    static class PinItemRequest {
+        static final int REQUEST_TYPE_APPWIDGET=2;
+        boolean valid=true, accepted=true;
+        int type=2, called, acceptedId=-1;
+        AppWidgetProviderInfo info=new AppWidgetProviderInfo();
+        int getRequestType(){return type;}
+        boolean isValid(){return valid;}
+        AppWidgetProviderInfo getAppWidgetProviderInfo(Context c){return info;}
+        boolean accept(Bundle b){
+            called++;accepts++;acceptedId=(Integer)b.get(AppWidgetManager.EXTRA_APPWIDGET_ID);
+            check(!PREFS.values.containsKey(Integer.toString(acceptedId)),"receipt before actual accept");
+            if(accepted)valid=false;
+            return accepted;
+        }
+    }
+    static class AppWidgetProviderInfo {
+        static final int RESIZE_HORIZONTAL=1,RESIZE_VERTICAL=2;
+        ComponentName provider=PROVIDER;
+        UserHandle profile=ME;
+        int resizeMode=3,spanX=2,spanY=3,minSpanX=1,minSpanY=1;
+        String label="Test widget";
+        UserHandle getProfile(){return profile;}
+    }
+    static class LauncherAppWidgetProviderInfo extends AppWidgetProviderInfo {
+        boolean isCustomWidget;
+        static LauncherAppWidgetProviderInfo fromProviderInfo(Context c,AppWidgetProviderInfo a){
+            LauncherAppWidgetProviderInfo out=new LauncherAppWidgetProviderInfo();
+            out.provider=a.provider;out.profile=a.profile;out.resizeMode=a.resizeMode;
+            out.spanX=a.spanX;out.spanY=a.spanY;out.minSpanX=a.minSpanX;out.minSpanY=a.minSpanY;out.label=a.label;
+            return out;
+        }
+        String getLabel(PackageManager p){return label;}
+    }
+    static class AppWidgetManager {
+        static final String ACTION_APPWIDGET_BIND="android.appwidget.action.APPWIDGET_BIND",
+                EXTRA_APPWIDGET_ID="id",EXTRA_APPWIDGET_PROVIDER="provider",
+                EXTRA_APPWIDGET_PROVIDER_PROFILE="profile",EXTRA_APPWIDGET_OPTIONS="options";
+        boolean direct, deny;
+        final Map<Integer,AppWidgetProviderInfo> bound=new HashMap<>();
+        AppWidgetProviderInfo next=new AppWidgetProviderInfo();
+        static AppWidgetManager getInstance(Context c){return MANAGER;}
+        boolean bindAppWidgetIdIfAllowed(int id,UserHandle u,ComponentName p,Bundle b){
+            check(IDS.contains(id)&&u.equals(ME)&&p.equals(next.provider),"binding foreign allocator/profile");
+            if(deny)throw new SecurityException();
+            if(direct)bound.put(id,next);
+            return direct;
+        }
+        AppWidgetProviderInfo getAppWidgetInfo(int id){return bound.get(id);}
+    }
+    static class LauncherAppWidgetHost {
+        LauncherAppWidgetHost(Context c){}
+        int[] getAppWidgetIds(){return IDS.stream().mapToInt(x->x).toArray();}
+        int allocateAppWidgetId(){allocations++;int id=++nextId;IDS.add(id);return id;}
+        void deleteAppWidgetId(int id){check(IDS.remove(id),"unowned deletion");DELETED.add(id);MANAGER.bound.remove(id);}
+    }
+    static class InvariantDeviceProfile {
+        int numColumns=4,numRows=5;
+        Object getDeviceProfile(Context c){return new Object();}
+    }
+    static class LauncherAppState {
+        static final InvariantDeviceProfile GRID=new InvariantDeviceProfile();
+        static LauncherAppState getInstance(Context c){return new LauncherAppState();}
+        static InvariantDeviceProfile getIDP(Context c){return GRID;}
+        InvariantDeviceProfile getInvariantDeviceProfile(){return GRID;}
+        Object getWidgetCache(){return new Object();}
+    }
+    static class PendingAddWidgetInfo { int spanX,spanY;PendingAddWidgetInfo(LauncherAppWidgetProviderInfo i){} }
+    static class WidgetHostViewLoader {
+        static Bundle getDefaultOptionsForWidget(Context c,PendingAddWidgetInfo i){
+            check(i.spanX>0&&i.spanY>0,"invalid footprint"); Bundle b=new Bundle();b.putInt("width",i.spanX);return b;
+        }
+    }
+    static class R {
+        static class layout { static final int add_item_confirmation_activity=1; }
+        static class id {static final int shortcut_pin_add=2,shortcut_pin_cancel=3,shortcut_pin_drag_hint=4,widget_cell=5;}
+        static class string {static final int widget_not_added=6;}
+    }
+    static class View {
+        static final int GONE=8;
+        boolean attached=true,shown=true,enabled=true,focus=true; Object root;
+        Consumer<View> listener;
+        void setFilterTouchesWhenObscured(boolean b){check(b,"obscured touch unfiltered");}
+        void setOnClickListener(Consumer<View> c){listener=c;}
+        void setVisibility(int v){shown=v!=GONE;}
+        void setEnabled(boolean b){enabled=b;}
+        boolean isEnabled(){return enabled;}
+        boolean isAttachedToWindow(){return attached;}
+        boolean isShown(){return shown;}
+        boolean hasWindowFocus(){return focus;}
+        Object getRootView(){return root;}
+        void click(){listener.accept(this);}
+    }
+    static class Window { Object decor=new Object(); Object getDecorView(){return decor;} }
+    static class Activity extends Context {
+        static final int RESULT_OK=-1;
+        Intent incoming, launched;
+        boolean finishing,destroyed,changing,throwLaunch;
+        Object prior;
+        Window window=new Window();
+        Map<Integer,View> views=new HashMap<>();
+        protected void onCreate(Bundle b){}
+        protected void onResume(){}
+        protected void onPause(){}
+        protected void onNewIntent(Intent i){}
+        protected void onActivityResult(int c,int r,Intent d){}
+        protected void onSaveInstanceState(Bundle b){}
+        protected void onDestroy(){destroyed=true;}
+        public Object onRetainNonConfigurationInstance(){return null;}
+        public void onBackPressed(){}
+        Object getLastNonConfigurationInstance(){return prior;}
+        Intent getIntent(){return incoming;}
+        void setContentView(int id){
+            for(int k:new int[]{2,3,4,5}){View v=k==5?new LivePreviewWidgetCell():new View();v.root=window.decor;views.put(k,v);}
+        }
+        @SuppressWarnings("unchecked") <T extends View> T findViewById(int id){return (T)views.get(id);}
+        Window getWindow(){return window;}
+        boolean isFinishing(){return finishing;}
+        boolean isDestroyed(){return destroyed;}
+        boolean isChangingConfigurations(){return changing;}
+        void finish(){finishing=true;}
+        void startActivityForResult(Intent i,int code){
+            check(code==1 && "system.settings".equals(i.packageName),"not exact system consent");
+            if(throwLaunch)throw new IllegalStateException();
+            launched=i;
+        }
+    }
+    static class BaseActivity extends Activity { Object mDeviceProfile; }
+    static class LivePreviewWidgetCell extends View {
+        void applyFromCellItem(WidgetItem i,Object c){}
+        void ensurePreview(){}
+    }
+    static class WidgetItem { WidgetItem(LauncherAppWidgetProviderInfo i,PackageManager p,InvariantDeviceProfile g){} }
+    static class Toast {
+        static final int LENGTH_SHORT=0;
+        static Toast makeText(Context c,int text,int duration){return new Toast();}
+        void show(){}
+    }
+
+    $CORE
+    $STORE
+    $DROP
+    $CONTROLLER
+    $ACTIVITY
+
+    static ClassicWidgetPinActivity open(PinItemRequest token){
+        ClassicWidgetPinActivity a=new ClassicWidgetPinActivity();
+        a.incoming=new Intent(LauncherApps.ACTION_CONFIRM_PIN_APPWIDGET);a.incoming.token=token;
+        MANAGER.next=token.info;
+        a.onCreate(null);a.onResume();return a;
+    }
+    static View add(ClassicWidgetPinActivity a){return a.findViewById(R.id.shortcut_pin_add);}
+    static int allocated(){return nextId;}
+    static void assertQueued(int id,PinItemRequest t){
+        check(t.called==1&&t.acceptedId==id&&PREFS.values.containsKey(Integer.toString(id))&&IDS.contains(id),"accepted bound widget did not own a durable receipt");
+    }
+    public static void main(String[] args){
+        // Success through an actual permitted bind in the platform double; no system success claimed.
+        PinItemRequest direct=new PinItemRequest();MANAGER.direct=true;
+        ClassicWidgetPinActivity a=open(direct);
+        check(!a.finishing && !a.findViewById(R.id.shortcut_pin_drag_hint).isShown(),"missing native preview/unsupported drag shown");
+        add(a).focus=false;add(a).click();check(allocations==0,"covered action allocated");
+        add(a).focus=true;add(a).click();assertQueued(allocated(),direct);
+        int old=allocated();add(a).click();drain();check(allocations==1&&!DELETED.contains(old),"duplicate action allocated or deleted accepted widget");
+        // System consent, including legitimate rotation while system Activity covers confirmation.
+        MANAGER.direct=false;MANAGER.deny=true;
+        PinItemRequest consent=new PinItemRequest();ClassicWidgetPinActivity b=open(consent);add(b).click();
+        int pending=allocated();check(b.launched!=null&&consent.called==0&&IDS.contains(pending),"consent did not own pending allocation");
+        check(b.launched.getIntExtra("id",-1)==pending&&b.launched.extras.get("provider").equals(PROVIDER),"wrong binding intent");
+        Bundle state=new Bundle();b.onPause();b.onSaveInstanceState(state);Object retained=b.onRetainNonConfigurationInstance();
+        b.changing=true;b.onDestroy();check(IDS.contains(pending),"rotation discarded pending exact ID");
+        ClassicWidgetPinActivity rotated=new ClassicWidgetPinActivity();rotated.incoming=b.incoming;rotated.prior=retained;
+        rotated.onCreate(state);rotated.onResume();check(!add(rotated).enabled,"rotation repeated Add");
+        MANAGER.bound.put(pending,consent.info);rotated.onActivityResult(1,-1,null);assertQueued(pending,consent);
+        b.onActivityResult(1,-1,null);check(consent.called==1,"old Activity replayed receipt");
+        MANAGER.deny=false;
+        for(String scenario:List.of("cancel","wrong-id","malformed-id","provider","foreign-profile","role","binding","refused","throw-launch")){
+            PinItemRequest token=new PinItemRequest();
+            ClassicWidgetPinActivity c=open(token);
+            c.throwLaunch=scenario.equals("throw-launch");add(c).click();int id=allocated();
+            if(!c.throwLaunch){
+                MANAGER.bound.put(id,token.info);
+                Intent returned=new Intent("result");int ok=-1;
+                if(scenario.equals("cancel"))ok=0;
+                if(scenario.equals("wrong-id"))returned.putExtra("id",old);
+                if(scenario.equals("malformed-id"))returned.putExtra("id","not numeric");
+                if(scenario.equals("provider")){AppWidgetProviderInfo changed=new AppWidgetProviderInfo();changed.provider=new ComponentName("other","Other");MANAGER.bound.put(id,changed);}
+                if(scenario.equals("foreign-profile")){AppWidgetProviderInfo changed=new AppWidgetProviderInfo();changed.profile=OTHER;MANAGER.bound.put(id,changed);}
+                if(scenario.equals("role"))held=false;
+                if(scenario.equals("binding"))MANAGER.bound.remove(id);
+                if(scenario.equals("refused"))token.accepted=false;
+                c.onActivityResult(1,ok,returned);held=true;
+            }
+            drain();
+            check(c.finishing&&DELETED.contains(id)&&!PREFS.values.containsKey(Integer.toString(id)),"failed disposition "+scenario);
+            check(IDS.contains(old)&&!DELETED.contains(old),"foreign/saved ID affected "+scenario);
+            check(token.called==(scenario.equals("refused")?1:0),"unqualified accept "+scenario);
+        }
+        PM.available=false;
+        PinItemRequest noSystem=new PinItemRequest();ClassicWidgetPinActivity noPrompt=open(noSystem);
+        add(noPrompt).click();int failedId=allocated();drain();PM.available=true;
+        check(noPrompt.finishing&&DELETED.contains(failedId)&&noSystem.called==0,"missing system consent target accepted");
+        PinItemRequest replacement=new PinItemRequest();ClassicWidgetPinActivity retired=open(replacement);
+        add(retired).click();int replacedId=allocated();
+        retired.onNewIntent(new Intent(LauncherApps.ACTION_CONFIRM_PIN_APPWIDGET));
+        retired.onActivityResult(1,-1,null);drain();
+        check(replacement.called==0&&DELETED.contains(replacedId),"new Intent reused old receipt");
+        PinItemRequest notLaunched=new PinItemRequest();
+        Intent directRequest=new Intent(LauncherApps.ACTION_CONFIRM_PIN_APPWIDGET);directRequest.token=notLaunched;MANAGER.next=notLaunched.info;
+        WidgetPinRequestController stage=new WidgetPinRequestController(CTX,directRequest);
+        check(stage.begin()==WidgetPinRequestController.Next.CONSENT,"fixture consent missing");
+        int stageId=allocated();MANAGER.bound.put(stageId,notLaunched.info);
+        check(stage.consentResult(-1,null)==WidgetPinRequestController.Next.FAILED&&notLaunched.called==0,
+                "consent result before system intent taken");
+        check(stage.consentIntent()!=null&&stage.consentIntent()==null,"consent launch replayed");
+        stage.cancel();drain();check(DELETED.contains(stageId),"unlaunched stage leaked allocation");
+        // Explicit cancellation and process-death pending state without original token owner.
+        PinItemRequest canceled=new PinItemRequest();ClassicWidgetPinActivity d=open(canceled);add(d).click();int id=allocated();
+        d.onBackPressed();drain();check(DELETED.contains(id)&&canceled.called==0,"Back did not retire own pending ID");
+        ClassicWidgetPinActivity dead=new ClassicWidgetPinActivity();dead.incoming=d.incoming;
+        Bundle lost=new Bundle();lost.putBoolean("widgetPinConsentPending",true);
+        dead.onCreate(lost);check(dead.finishing&&canceled.called==0,"cold recreation replayed stale allocation");
+        PinItemRequest bad=new PinItemRequest();bad.info.profile=OTHER;
+        check(open(bad).finishing,"foreign-profile preview admitted");
+        PinItemRequest type=new PinItemRequest();type.type=1;
+        check(open(type).finishing,"shortcut request entered widget owner");
+        PinItemRequest huge=new PinItemRequest();huge.info.minSpanX=99;
+        check(open(huge).finishing,"unfitting widget entered confirmation");
+        held=false;check(open(new PinItemRequest()).finishing,"unheld Home opened confirmation");held=true;
+        // Cleanup callback may only delete an exact unused ID, not a saved favorite.
+        IDS.add(900);SAVED.add(900);WidgetPinRequestController.discardUnused(CTX,900);drain();
+        check(IDS.contains(900),"cleanup deleted saved favorite");
+        IDS.add(901);unreadable=true;WidgetPinRequestController.discardUnused(CTX,901);drain();unreadable=false;
+        check(IDS.contains(901),"uncertain query authorized cleanup");
+        System.out.println("Widget pin Android host controls: "+controls);
+    }
+}

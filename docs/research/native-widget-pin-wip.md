@@ -53,13 +53,18 @@ Android disk durability observation.
 
 ## Remaining integration before any manifest route
 
-1. Separate unexported widget confirmation Activity, requesting current Home
+1. The disconnected [widget confirmation Activity](../../app/src/main/java/com/android/launcher3/dragndrop/ClassicWidgetPinActivity.java) and
+   [Android controller](../../app/src/main/java/com/android/launcher3/WidgetPinRequestController.java) are staged and host-tested,
+   but not registered. They check current Home
    role/unlocked profile and validating actual Android PinItemRequest type,
    provider, label, profile and displayed grid footprint. Allocate only upon
    the user's owned Add tap. Use the exact system bind dialog when direct
    allowed binding is refused, reject unexpected result IDs, clean up on
    cancellation and activity lifetime invalidation. Preserve token identity
-   across legitimate platform callback transitions. The requesting app owns
+   across legitimate platform callback transitions. The original controller and
+   request survive an in-process Activity rotation; process death never restores
+   an unaccepted numeric allocation from a Bundle. Existing-widget cleanup checks
+   saved favorites on the model worker. The requesting app owns
    configuration for Android's requestPinAppWidget contract; the existing
    widget-picker configure path remains separate. See [Android API documentation](https://developer.android.com/reference/android/appwidget/AppWidgetManager#requestPinAppWidget(android.content.ComponentName,android.os.Bundle,android.app.PendingIntent)).
 2. Connect the tested app-private receipt store with one process-wide owner.
@@ -80,3 +85,5 @@ Android disk durability observation.
    and native callback regression coverage. Manual preview drag remains
    a separate gap; no private provider, media, credentials or permissions
    are introduced. Installed Android and paired official 2.7.6 are NOT_RUN.
+
+The disconnected actual confirmation and Android controller host test passed 198 controls; real Android/API compilation and model handoff remain NOT_RUN.

@@ -287,9 +287,12 @@ public final class HomeIntentReturnProbe {
         check(l.top == null && original.page == 8, "first Home closes a Folder, not its underlying page");
 
         l.mWorkspaceMenu.floating.proxyMenu = true;
+        long priorDrawerRevision = l.mWorkspaceMenu.explicitDrawerRevision;
         l.onNewIntent(new Intent("OTHER", 0));
         check(l.mWorkspaceMenu.floating.proxyMenu, "non-MAIN must not retire the chooser");
+        check(l.mWorkspaceMenu.explicitDrawerRevision == priorDrawerRevision, "non-MAIN must not retire copy receipt");
         l.onNewIntent(home);
+        check(l.mWorkspaceMenu.explicitDrawerRevision == priorDrawerRevision + 1, "explicit Home retires prior Drawer receipt");
         original.drain();
         check(!l.mWorkspaceMenu.floating.proxyMenu && original.page == 8,
                 "first Home closes the mode chooser but preserves its underlying page");
@@ -424,6 +427,7 @@ public final class HomeIntentReturnProbe {
         void dispose() {}
     }
     static class Menu {
+        long explicitDrawerRevision;
         final Floating floating = new Floating();
         final MenuAction batchAdd = new MenuAction(), touch = new MenuAction(),
                 discovery = new MenuAction(), hider = new MenuAction(), assistantEntry = new MenuAction();

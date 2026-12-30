@@ -14,12 +14,20 @@ class DrawerDragSourceProbe {
         boolean canceled;
         void cancel() { canceled = true; }
     }
-    static final class ItemInfo {}
+    static class ItemInfo {
+        long id=-1,container=-1;
+        int itemType=0,spanX=1,spanY=1;
+        String user="personal";
+    }
+    static class LauncherSettings {
+        static class Favorites { static final int ITEM_TYPE_APPLICATION=0; }
+    }
     interface DragSource {}
     static final class DropTarget {
         static final class DragObject {
             DragSource dragSource;
             ItemInfo dragInfo;
+            boolean cancelled;
         }
     }
     static final class DragOptions {
@@ -121,8 +129,18 @@ class DrawerDragSourceProbe {
         }
 $POPUP_METHODS
     }
-    static final class AppInfo {
-        final ItemInfo item = new ItemInfo();
+    static final class AppInfo extends ItemInfo {
+        final ItemInfo item = this;
+        String componentName="app/.Main";
+$APP_COPY
+    }
+    static final class ShortcutInfo extends ItemInfo {
+        String component;
+        ShortcutInfo(AppInfo app) {
+            id=app.id;container=app.container;itemType=app.itemType;
+            spanX=app.spanX;spanY=app.spanY;user=app.user;component=app.componentName;
+        }
+        String getTargetComponent(){return component;}
     }
     static final class AdapterItem {
         final AppInfo appInfo;
@@ -179,6 +197,8 @@ $END
     static final class Workspace {
         final Launcher home;
         boolean pending, fail, switching;
+        AppInfo pinned;
+        boolean hasPinnedDrawerTarget(ItemInfo data) { return data != null && data == pinned; }
         int starts;
         Workspace(Launcher home) { this.home = home; }
         boolean isSwitchingState() { return switching; }
@@ -197,18 +217,25 @@ $WORKSPACE
         final DragController drag = new DragController();
         final Workspace workspace = new Workspace(this);
         final AllAppsContainerView apps = new AllAppsContainerView(this);
+        AllAppsContainerView currentApps = apps;
         final AllAppsGridAdapter adapter = new AllAppsGridAdapter(this);
         final DragLayer dragLayer = new DragLayer();
         final UserEventDispatcher eventLogger = new UserEventDispatcher();
         PopupContainerWithArrow popup;
         DragLayer getDragLayer() { return dragLayer; }
         UserEventDispatcher getUserEventDispatcher() { return eventLogger; }
-        boolean drawer = true, allowed = true;
+        boolean drawer = true, allowed = true, exactAvailable = true;
+        AppInfo visibleApp;
+        long drawerRevision;
+        long explicitDrawerRevision() { return drawerRevision; }
+        boolean ownsExplicitDrawerApp(AppInfo app, long revision) {
+            return exactAvailable && app != null && app == visibleApp && revision == drawerRevision;
+        }
         boolean isAppsViewVisible() { return drawer; }
         boolean isDraggingEnabled() { return allowed; }
         Workspace getWorkspace() { return workspace; }
         DragController getDragController() { return drag; }
-        AllAppsContainerView getAppsView() { return apps; }
+        AllAppsContainerView getAppsView() { return currentApps; }
     }
     static final class AllAppsContainerView implements DragSource {
         final Launcher mLauncher;
@@ -341,12 +368,128 @@ $OWNER
                 "native non-drawer label and dot restoration changed");
     }
 
+    static void explicitCopyOwnership() {
+        Launcher home = new Launcher();
+        AppInfo app = new AppInfo();
+        home.visibleApp = app;
+        home.workspace.pinned = app;
+        home.workspace.pending = true;
+        BubbleTextView icon = tile(home, app);
+        home.apps.onLongClick(icon);
+        var first = home.drag.mDragObject;
+        expect(!home.apps.isExplicitDrawerCopy(first), "pre-drag is not an explicit copy");
+        home.drag.callOnDragStart();
+        expect(home.apps.ownsExplicitDrawerCopy(first), "genuine pinned long-hold must own its exact drag");
+        home.drawer = false;
+        icon.detach();
+        expect(home.apps.ownsExplicitDrawerCopy(first), "normal drawer exit/holder detach retired a live copy");
+        home.drag.mDragObject.dragInfo = new AppInfo();
+        expect(!home.apps.ownsExplicitDrawerCopy(first), "replacement AppInfo acquired the old receipt");
+        home.drag.mDragObject.dragInfo = app;
+        home.exactAvailable = false;
+        expect(!home.apps.ownsExplicitDrawerCopy(first) && !home.apps.consumeExplicitDrawerCopy(first,null),
+                "unavailable app consumed its old receipt");
+        home.exactAvailable = true;
+        home.drawerRevision++;
+        expect(!home.apps.ownsExplicitDrawerCopy(first), "catalog publication did not retire copy");
+        home.drag.finish();
+        expect(!home.apps.ownsExplicitDrawerCopy(first), "ended native drag retained copy authority");
+
+        home.drawer = true;
+        home.workspace.pending = false;
+        BubbleTextView secondIcon = tile(home, app);
+        home.apps.onLongClick(secondIcon);
+        var second = home.drag.mDragObject;
+        expect(second != first && !home.apps.ownsExplicitDrawerCopy(first)
+                && home.apps.ownsExplicitDrawerCopy(second), "new native drag did not own only itself");
+        expect(!home.apps.consumeExplicitDrawerCopy(second,null),
+                "copy receipt cannot be consumed before native AppInfo conversion");
+        ShortcutInfo wrongProfile=app.makeShortcut();wrongProfile.user="work";
+        expect(!home.apps.rememberExplicitDrawerCopyShortcut(second,wrongProfile),"foreign profile conversion");
+        ShortcutInfo wrongComponent=app.makeShortcut();wrongComponent.component="app/.Other";
+        expect(!home.apps.rememberExplicitDrawerCopyShortcut(second,wrongComponent),"foreign component conversion");
+        ShortcutInfo existing=app.makeShortcut();existing.id=9;
+        expect(!home.apps.rememberExplicitDrawerCopyShortcut(second,existing),"saved item mistaken for fresh native copy");
+        ShortcutInfo existingContainer=app.makeShortcut();existingContainer.container=-101;
+        expect(!home.apps.rememberExplicitDrawerCopyShortcut(second,existingContainer),"existing dock item mistaken for fresh native copy");
+        ShortcutInfo custom=app.makeShortcut();custom.itemType=1;
+        expect(!home.apps.rememberExplicitDrawerCopyShortcut(second,custom),"non-application conversion");
+        ShortcutInfo exact=app.makeShortcut();
+        expect(home.apps.rememberExplicitDrawerCopyShortcut(second,exact)
+                && home.apps.ownsExplicitDrawerCopy(second),"exact converted receipt retains original pointer before optional native assignment");
+        expect(!home.apps.consumeExplicitDrawerCopy(second,app.makeShortcut()),
+                "arbitrary local generated pointer cannot consume the exact receipt");
+        home.drag.callOnDragStart();
+        expect(!home.apps.rememberExplicitDrawerCopyShortcut(second,app.makeShortcut()),
+                "duplicate start/second conversion must not replace receipt");
+        second.dragInfo=app.makeShortcut();
+        expect(!home.apps.ownsExplicitDrawerCopy(second)&&!home.apps.consumeExplicitDrawerCopy(second,exact),
+                "arbitrary matching shortcut object cannot claim the native conversion");
+        second.dragInfo=exact;
+        expect(home.apps.ownsExplicitDrawerCopy(second),"exact native generated pointer owns after assignment");
+        exact.container=-100;
+        expect(!home.apps.ownsExplicitDrawerCopy(second),"converted row must remain fresh until write");
+        exact.container=-1;
+        home.exactAvailable=false;
+        expect(!home.apps.consumeExplicitDrawerCopy(second,exact),"converted pointer does not bypass current profile");
+        home.exactAvailable=true;
+        expect(home.apps.consumeExplicitDrawerCopy(second,exact)
+                && home.apps.isExplicitDrawerCopy(second)
+                && !home.apps.consumeExplicitDrawerCopy(second,exact), "converted receipt was not one-use");
+        home.drag.finish();
+
+        home.apps.onLongClick(tile(home, app));
+        var obsolete = home.drag.mDragObject;
+        ShortcutInfo obsoleteCopy=app.makeShortcut();
+        expect(home.apps.rememberExplicitDrawerCopyShortcut(obsolete,obsoleteCopy),"fresh explicit conversion admitted");
+        obsolete.dragInfo=obsoleteCopy;
+        home.currentApps=new AllAppsContainerView(home);
+        expect(home.apps.isExplicitDrawerCopy(obsolete)&&!home.apps.ownsExplicitDrawerCopy(obsolete),
+                "old converted receipt remains recognized but foreign UI cannot own");
+        home.apps.rejectExplicitDrawerCopy(obsolete);
+        home.currentApps=home.apps;
+        expect(home.apps.isExplicitDrawerCopy(obsolete)&&!home.apps.consumeExplicitDrawerCopy(obsolete,obsoleteCopy),
+                "failed terminal cannot retry on restored owner");
+        home.drag.finish();
+        home.apps.onLongClick(tile(home, app));
+        var distinct=home.drag.mDragObject;
+        ShortcutInfo distinctCopy=app.makeShortcut();
+        expect(home.apps.rememberExplicitDrawerCopyShortcut(distinct,distinctCopy),"distinct actual drag can bind a fresh copy");
+        expect(distinct.dragInfo==app&&home.apps.consumeExplicitDrawerCopy(distinct,distinctCopy),
+                "fresh distinct event may keep original dragInfo while native local copy owns");
+        home.drag.finish();
+
+        home.workspace.pinned = null;
+        home.workspace.pending = true;
+        home.apps.onLongClick(tile(home, app));
+        var newlyPinned = home.drag.mDragObject;
+        home.workspace.pinned = app;
+        home.drag.callOnDragStart();
+        expect(!home.apps.isExplicitDrawerCopy(newlyPinned),
+                "a new pin during long-hold became a deliberate duplicate");
+        home.drag.finish();
+
+        home.workspace.pending = false;
+        home.visibleApp = new AppInfo();
+        home.apps.onLongClick(tile(home, app));
+        expect(!home.apps.isExplicitDrawerCopy(home.drag.mDragObject), "foreign catalog app acquired receipt");
+        home.drag.finish();
+        home.visibleApp = app;
+        home.apps.onLongClick(tile(home, app));
+        var canceled = home.drag.mDragObject;
+        canceled.cancelled = true;
+        expect(!home.apps.consumeExplicitDrawerCopy(canceled,null), "canceled native drag consumed receipt");
+        home.drag.finish();
+        System.out.println("P4 actual Drawer origin and controller copy receipt controls PASS");
+    }
+
     public static void main(String[] args) {
         if (args[0].equals("popup-finish")) { popupBackedFinish(); return; }
         if (args[0].equals("popup-rebind")) { popupBackedRebind(); return; }
         popupBackedFinish();
         popupBackedRebind();
         popupCancellationAndRivals();
+        explicitCopyOwnership();
         System.out.println("Pinned popup drag, cancel, rebind, detach, rival, label/dot and fallback PASS");
         Launcher home = new Launcher();
         BubbleTextView icon = tile(home, new AppInfo());

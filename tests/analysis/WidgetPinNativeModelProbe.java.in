@@ -211,6 +211,8 @@
         boolean isPointInSelfOverHotseat(int x,int y){return mLauncher.rawHotseat;}
         long getIdForScreen(CellLayout p){return p.screen;}
         boolean alreadyPinned(ItemInfo item){return false;}
+        boolean isExplicitDrawerCopy(DropTarget.DragObject d){return false;}
+        int[] explicitDrawerCopyCell(DropTarget.DragObject d,CellLayout page){throw new AssertionError("widget entered P4 copy");}
         int[] manualShortcutCell(DropTarget.DragObject d){throw new AssertionError("widget entered shortcut path");}
         int[] manualShortcutCellFor(DropTarget.DragObject d,CellLayout page,boolean dropping){
             throw new AssertionError("widget entered shortcut hover");

@@ -27,7 +27,7 @@ def main():
     native = method(source, "onNewIntent") + "\n" + method(source, "canRetargetHomeIntent", True)
     owner = args.workspace_menu.read_text(encoding="utf-8")
     menus = "\n".join(method(owner, name, optional=name in ("hasHomeIntentOverlay", "hasShowingQuickMenu"))
-                      for name in ("hasFloatingModeMenu", "retireFloatingModeMenu", "dismiss",
+                      for name in ("hasFloatingModeMenu", "retireFloatingModeMenu", "retireExplicitDrawerVisit", "dismiss",
                                    "closeBottomPanel", "hasHomeIntentOverlay", "hasShowingQuickMenu"))
     notes_touch = (launcher_dir / "NotesDrawerTouch.java").read_text(encoding="utf-8")
     secure_notes = (launcher_dir / "SecureNotesDrawer.java").read_text(encoding="utf-8")

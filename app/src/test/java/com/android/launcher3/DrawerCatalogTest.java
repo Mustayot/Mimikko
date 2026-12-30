@@ -33,6 +33,26 @@ public class DrawerCatalogTest {
         assertEquals(Arrays.asList("Reinstalled", "Different profile"), reload.visible());
     }
 
+    @Test public void explicitCopyRequiresExactVisibleIdentity() {
+        DrawerCatalog<String> apps = new DrawerCatalog<>(Collections.emptySet());
+        String personal = key(0, "one/.Main"), work = key(9, "one/.Main");
+        String first = new String("Same title"), second = new String("Same title");
+        apps.update(personal, first);
+        apps.update(work, second);
+        assertTrue(apps.ownsVisible(personal, first));
+        assertFalse(apps.ownsVisible(personal, second));
+        assertFalse(apps.ownsVisible(work, first));
+        apps.hide(personal, true);
+        assertFalse(apps.ownsVisible(personal, first));
+        apps.hide(personal, false);
+        apps.update(personal, second);
+        assertFalse(apps.ownsVisible(personal, first));
+        assertTrue(apps.ownsVisible(personal, second));
+        apps.update(personal, null);
+        assertFalse(apps.ownsVisible(personal, second));
+        assertFalse(apps.ownsVisible(null, first));
+    }
+
     @Test public void detachedChoicesAndClearedActivitiesCannotResurrectEntries() {
         DrawerCatalog<String> apps = new DrawerCatalog<>(Collections.emptySet());
         String key = key(0, "one/.Main");

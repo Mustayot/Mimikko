@@ -189,6 +189,7 @@ def main(native):
         "$WORKSPACE": "\n".join(method(workspace, signature)
                                 for signature in ("private int[] manualShortcutCell(DragObject drag)",
                                                   "private int[] manualShortcutCellFor(DragObject drag, CellLayout page, boolean dropping)",
+                                                  "private int[] vacantOrdinaryDropCell(DragObject drag, CellLayout page)",
                                                   "private void dropManualShortcut(DragObject drag)")),
         "$NATIVE_PROVIDER": provider,
         "$WORKER": worker_ctor + "\n" + worker_class + "\n" + method(task,

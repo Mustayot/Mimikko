@@ -118,6 +118,12 @@ jobs:
           python3 -B experiments/launcher3/check_legacy_ids.py
           python3 -B tests/analysis/run-home-intent-return-probe.py app/.launcher3/src/com/android/launcher3/Launcher.java
           python3 -B tests/analysis/run-companion-workspace-touch-probe.py app/.launcher3/src/com/android/launcher3
+          python3 -B tests/analysis/run-drawer-copy-placement-probe.py app/.launcher3/src/com/android/launcher3
+          python3 -B tests/analysis/run-drawer-drag-source-probe.py app/.launcher3/src/com/android/launcher3
+          python3 -B tests/analysis/run-native-shortcut-target-fence-probe.py app/.launcher3/src/com/android/launcher3
+          python3 -B tests/analysis/run-native-m115-manual-probe.py app/.launcher3/src/com/android/launcher3
+          python3 -B tests/analysis/run-widget-pin-native-model-probe.py app/.launcher3
+          python3 -B tests/analysis/run-drawer-batch-placement-probe.py app/.launcher3/src/com/android/launcher3
       - name: Compile the opt-in device fixture and run its host tests
         env:
           MIMIKKO_USE_MAVEN_CENTRAL_MIRROR: 'true'

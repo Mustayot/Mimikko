@@ -929,6 +929,11 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant Home quiet outfit return: 5 native route controls passed", result.stdout)
             self.assertIn("Assistant Home failed outfit return: 5 native route controls passed", result.stdout)
             self.assertIn("Assistant Home failed voice return: 15 native route controls passed", result.stdout)
+            self.assertEqual(result.stdout.count("M122_OUTFIT_WORKSPACE "), 12)
+            for mode in ("same", "repeat-cover"):
+                self.assertIn(f"M122_OUTFIT_WORKSPACE {mode} retained=true writes=0", result.stdout)
+            for mode in ("cancel", "pending", "other-row", "other-surface", "manual", "recreation", "lost-frame", "changed-binding", "settings", "detach"):
+                self.assertIn(f"M122_OUTFIT_WORKSPACE {mode} retained=false writes=0", result.stdout)
             self.assertEqual(result.stdout.count("M122_VOICE_WORKSPACE "), 27)
             for axis in ("LANGUAGE", "LEVEL", "SALUTATION"):
                 self.assertIn(f"M122_VOICE_WORKSPACE {axis} same retained=true writes=0", result.stdout)

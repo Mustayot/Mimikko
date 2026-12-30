@@ -5939,7 +5939,7 @@ index 743b16ef19..c79c9ce8ad 100644
 @@ -542,0 +618 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
 +        retireClassicPaint();
 diff --git a/src/com/android/launcher3/allapps/AllAppsRecyclerView.java b/src/com/android/launcher3/allapps/AllAppsRecyclerView.java
-index 494cd5a..9dcf061 100644
+index 494cd5a..7355a78 100644
 --- a/src/com/android/launcher3/allapps/AllAppsRecyclerView.java
 +++ b/src/com/android/launcher3/allapps/AllAppsRecyclerView.java
 @@ -18 +17,0 @@ package com.android.launcher3.allapps;
@@ -6039,12 +6039,12 @@ index 494cd5a..9dcf061 100644
 +    }
 +
 +    private void beginElasticInput() {
-+        mOverScrollHelper.reset();
 +        mDrawerElasticStretch.beginInput();
 +    }
 +
 +    private void retireElasticStretch() {
-+        if (mOverScrollHelper != null) mOverScrollHelper.reset();
++        // Only the painted stretch is retired here. SwipeDetector and its native
++        // overscroll helper keep their existing admission and terminal/reset paths.
 +        if (mDrawerElasticStretch != null) mDrawerElasticStretch.retire();
 +    }
 +
@@ -6121,23 +6121,18 @@ index 494cd5a..9dcf061 100644
 -        private static final float MAX_RELEASE_VELOCITY = 5000; // px / s
 -        private static final float MAX_OVERSCROLL_PERCENTAGE = 0.07f;
 -
-@@ -545,0 +555,4 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
-+            if (!mDrawerElasticStretch.ownsInput()) {
-+                retireElasticStretch();
-+                return false;
-+            }
-@@ -568 +581,2 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+@@ -568 +577,2 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 -                reset(false /* shouldSpring */);
 +                mDrawerElasticStretch.clearPose();
 +                reset();
-@@ -576 +590 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+@@ -576 +586 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 -                setContentTranslationY(getDampedOverScroll(overscrollY));
 +                mDrawerElasticStretch.pull(overscrollY, isScrollingUp);
-@@ -584 +598,2 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+@@ -584 +594,2 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 -           reset(mIsInOverScroll  /* shouldSpring */);
 +            if (mIsInOverScroll) mDrawerElasticStretch.release();
 +            reset();
-@@ -587,16 +602 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+@@ -587,16 +598 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 -        private void reset(boolean shouldSpring) {
 -            float y = getContentTranslationY();
 -            if (Float.compare(y, 0) != 0) {
@@ -6155,7 +6150,7 @@ index 494cd5a..9dcf061 100644
 -                        .start();
 -            }
 +        private void reset() {
-@@ -612,4 +611,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
+@@ -612,4 +607,0 @@ public class AllAppsRecyclerView extends BaseRecyclerView implements LogContaine
 -
 -        private float getDampedOverScroll(float y) {
 -            return OverScroll.dampedScroll(y, getHeight());

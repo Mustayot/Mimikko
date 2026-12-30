@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Execute actual native drawer overscroll listener and draw against isolated Android peers."""
 from pathlib import Path
+import argparse
 import re
 import subprocess
-import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,7 +21,7 @@ def strip(source):
     return re.sub(r"(?m)^(?:package|import) .*;\n", "", source)
 
 
-def main(native):
+def main(native, modes, core):
     source = (native / "allapps/AllAppsRecyclerView.java").read_text()
     names = (
         "public boolean onTouchEvent(MotionEvent e)",
@@ -44,7 +44,6 @@ def main(native):
         "private void retireElasticStretch()",
         "private void beginElasticInput()",
     ))
-    core = ROOT / "app/src/main/java/com/android/launcher3/allapps/DrawerElasticStretch.java"
     helper = strip(core.read_text()) if core.exists() else ""
     field = (
         "final DrawerElasticStretch mDrawerElasticStretch = new DrawerElasticStretch(this);"
@@ -58,8 +57,15 @@ def main(native):
                         .replace("/* HELPER */", helper)
                         .replace("/* FIELD */", field)
                         .replace("/* DAMPING */", damping))
-        subprocess.run(["java", str(java)], check=True, timeout=30)
+        subprocess.run(["java", str(java), *modes], check=True, timeout=30)
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("native", type=Path)
+    parser.add_argument("modes", nargs="*")
+    parser.add_argument("--helper-source", type=Path,
+                        default=ROOT / "app/src/main/java/com/android/launcher3/allapps/DrawerElasticStretch.java",
+                        help="Use the exact helper revision when testing an older native patch.")
+    args = parser.parse_args()
+    main(args.native, args.modes, args.helper_source)

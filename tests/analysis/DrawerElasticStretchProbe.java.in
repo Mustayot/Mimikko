@@ -34,7 +34,50 @@ public final class DrawerElasticStretchProbe {
         return view;
     }
 
+    // Do not make a local paint receipt an extra native SwipeDetector ownership veto.
+    // The original pinned native listener remains in overscroll through these real
+    // callbacks when the same pointer continues. Parent stock translation is not a
+    // neutral-canvas comparison: only native scale and return values are compared here.
+    static void nativeArbitrationAfterReset(String mode, boolean verifyNeutralPaint) {
+        AllAppsRecyclerView view = bottom();
+        if (mode.equals("resize-arbitration")) {
+            view.height = 360;
+            view.onSizeChanged(400,360,400,400);
+        } else if (mode.equals("search-arbitration")) {
+            view.onSearchResultsChanged();
+            check(view.scrollTops == 1, "search reset must keep native scroll-to-top");
+        } else if (mode.equals("focus-arbitration")) {
+            view.focus = false;
+            view.onWindowFocusChanged(false);
+            view.focus = true;
+            view.onWindowFocusChanged(true);
+        } else if (mode.equals("visibility-arbitration")) {
+            view.shown = false;
+            view.onVisibilityChanged(view,4);
+            view.shown = true;
+            view.onVisibilityChanged(view,View.VISIBLE);
+        } else {
+            throw new AssertionError(mode);
+        }
+        boolean listener = view.drag(-245);
+        boolean intercept = view.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE));
+        check(listener && intercept, mode + ": continued native listener=" + listener
+                + " native intercept=" + intercept + " (expected true/true)");
+        Canvas retired = draw(view);
+        near(retired.drawScale,1f,mode + " retired stretch must stay neutral");
+        if (verifyNeutralPaint) near(retired.drawTranslation,0f,mode + " retired canvas must stay neutral");
+        if (mode.equals("resize-arbitration")) view.end();
+        else view.cancelDrag();
+        check(!view.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE)),
+                mode + ": native terminal must release the gesture");
+        System.out.println("Native " + mode + " continued listener/intercept true/true and terminal released PASS");
+    }
+
     public static void main(String[] args) {
+        if (args.length > 0) {
+            for (String mode : args) nativeArbitrationAfterReset(mode, false);
+            return;
+        }
         // Original L3 height ratio=1, max scale=1.1, default decelerate factor=1.
         AllAppsRecyclerView bottom = bottom();
         pose(bottom, 1.075f, 400f); // exact-parent stock translation is nonzero, scale stays 1.
@@ -99,10 +142,12 @@ public final class DrawerElasticStretchProbe {
         check(!retired.running, "focus loss must retire its return clock");
         covered.focus = true;
         covered.onWindowFocusChanged(true);
-        covered.drag(-450);
+        check(covered.drag(-450) && covered.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE)),
+                "native continuation survives the retired visual receipt");
         pose(covered, 1f, 0f); // stale stream must not donate motion after focus return.
         covered.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN));
-        covered.drag(-25);
+        check(covered.drag(-25), "fresh eligible paint must use normal native admission");
+        pose(covered, 1f, 0f); // The native helper retains its old displacement, not our paint origin.
         covered.drag(-225);
         pose(covered, 1.075f, 400f);
         retired.sample(.5f); // even late posted listener cannot clear a newer pull.
@@ -152,6 +197,8 @@ public final class DrawerElasticStretchProbe {
         pose(tap, 1f, 0f);
         tap.setContentTranslationY(12);
         near(draw(tap).drawTranslation, 12f, "legacy explicit translation contract preserved");
+        for (String mode : new String[]{"resize-arbitration", "search-arbitration",
+                "focus-arbitration", "visibility-arbitration"}) nativeArbitrationAfterReset(mode, true);
         System.out.println("Native drawer elastic stretch: top/bottom, curve, return, owner and adjacent controls PASS");
     }
 }

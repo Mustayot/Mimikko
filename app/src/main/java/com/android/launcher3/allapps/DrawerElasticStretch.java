@@ -13,7 +13,8 @@ final class DrawerElasticStretch {
     private static final float MAX_SCALE = 1.1f;
     private final View owner;
     private boolean input;
-    private float offset;
+    private boolean hasOrigin;
+    private float origin, offset;
     private ValueAnimator returning;
 
     DrawerElasticStretch(View owner) {
@@ -25,7 +26,7 @@ final class DrawerElasticStretch {
         input = foreground();
     }
 
-    boolean ownsInput() {
+    private boolean ownsInput() {
         return input && foreground();
     }
 
@@ -50,10 +51,18 @@ final class DrawerElasticStretch {
             return;
         }
         stopReturn();
+        // A fresh paint stream starts from its own first admitted native sample.
+        // The native helper may still be tracking an earlier displacement; never
+        // change that ownership just to neutralize our presentation.
+        if (!hasOrigin) {
+            origin = raw;
+            hasOrigin = true;
+        }
+        float delta = raw - origin;
         float height = owner.getHeight();
         // Do not draw the opposite edge from a reversing but still admitted native pull.
-        setOffset(towardTop ? Math.max(0, Math.min(height, raw))
-                : Math.min(0, Math.max(-height, raw)));
+        setOffset(towardTop ? Math.max(0, Math.min(height, delta))
+                : Math.min(0, Math.max(-height, delta)));
     }
 
     void release() {
@@ -87,6 +96,7 @@ final class DrawerElasticStretch {
     }
 
     void clearPose() {
+        hasOrigin = false;
         stopReturn();
         setOffset(0);
     }

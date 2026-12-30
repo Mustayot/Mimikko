@@ -63,12 +63,18 @@ starting a separate view-transform or child spring. An ordinary native
 fling keeps its existing implementation. The previous explicit content
 translation property is retained for its other callers.
 
-The owner releases its own clock on cover, detach, resize, search/top
-reset, later native scroll or fresh DOWN. A stale return cannot change
-the next pull; a retired pointer cannot reactivate presentation. Reduced
-motion restores identity directly. This uses the maintained native
-first-crossing and direction ownership, including a neutral fresh touch
-instead of the donor's interruption pickup. The donor's complete
+The paint owner releases its own clock on cover, detach, resize,
+search/top reset, later native scroll or fresh DOWN. None of these paint
+retirements reset or veto the native SwipeDetector overscroll helper.
+An already-admitted pointer may continue its existing native scroll
+arbitration after resize, search or cover, but its retired stretch stays
+neutral. Native reversal and terminal callbacks retain their existing
+admission/reset paths. A stale return cannot change the next pull; a
+fresh eligible paint stream takes its own first admitted raw sample as
+the draw origin, even if the native helper still carries a previous
+displacement. Reduced motion restores identity directly. This uses the
+maintained native first-crossing and direction ownership, including a
+neutral fresh touch instead of the donor's interruption pickup. The donor's complete
 top-edge admission, custom fling absorb, exact interruption and
 pointer-turnover physics are not promoted by this draw repair.
 
@@ -80,8 +86,18 @@ correct cap, cosine midpoint/running and terminal identity. Reversal,
 resting-top refusal, thumb capture exclusion, current search/top reset,
 new DOWN, covered/stale clocks, ordinary list movement, resize,
 visibility loss, detach, multi-terminal cancellation and disabled
-motion controls pass. The exact pinned adjacent search result/IME/clear
-and drawer rail retarget/owner probes also pass. The altered native
+motion controls pass. Independent review also reproduced the first
+stretch revision's unintended native admission loss on a continued
+bottom drag after resize (400 to 360 px) or search reset: that revision
+returned listener/intercept false/false instead of the exact native
+parent's true/true. The forward candidate restores true/true for both,
+as well as focus/visibility turnover, keeps the retired canvas neutral,
+and releases native ownership on the original UP/CANCEL. A fresh paint
+stream with a retained native displacement starts neutral and draws
+1.075 at its own later 200 px pull. This comparison concerns native
+return values separately from the original stock translation. The exact
+pinned adjacent search result/IME/clear and drawer rail retarget/owner
+probes also pass. The altered native
 patch section applies and reverse-checks against its exact public pin;
 other sections are unchanged. Actual Android canvas pixels, real touch
 arbitration/physics, TalkBack, APK and paired 2.7.6 **NOT_RUN**. Retest

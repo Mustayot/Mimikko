@@ -305,7 +305,9 @@ final class ClassicPerformer implements ClassicSession.Backend {
                 previousReturn = null;
             }
             ReturnTicket successor = (source == VoiceSource.BATTERY || source == VoiceSource.NETWORK)
-                    && ownsOutfitReturn(previousReturn) ? returnTicket(previousReturn, true) : null;
+                    && ownsOutfitReturn(previousReturn)
+                    && session.canInheritCompletion(previousReturn.ticket.callback)
+                    ? returnTicket(previousReturn, true) : null;
             boolean admitted = session.submitAction(0, actions, action, sleeping, timing.timeCode(now), audible,
                     successor != null ? successor.callback : onNaturalEnd);
             if (admitted && outfitReturn == previousReturn) {

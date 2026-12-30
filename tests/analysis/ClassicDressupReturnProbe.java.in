@@ -232,6 +232,51 @@ final class ClassicDressupReturnProbe {
         System.out.println("M128_AUTOMATIC_OUTFIT "+mode+" returns="+f.returns+" requests="+f.stage.requests+" speech="+f.speaker.starts);
     }
 
+    /** A main-thread stall can leave an already-due timer queued behind a system event. */
+    private static boolean queuedDeadline(String mode, boolean automaticPredecessor, long delta) {
+        Fixture f=new Fixture(true,true);
+        check(f.save(),"changed outfit refused");
+        f.stage.draw(0);
+        long cutoff=80;
+        if(automaticPredecessor) {
+            f.clock.advance(10);
+            check(automatic(f,"battery"),"first automatic predecessor refused");
+            f.stage.draw(10);
+            cutoff=60;
+        }
+        final long deadline=cutoff;
+        Runnable oldDeadline=f.clock.deadlines.entrySet().stream().filter(entry->entry.getValue()==deadline)
+                .map(Map.Entry::getKey).findFirst().orElseThrow();
+        // Advance only elapsed time: the main looper has not executed the queued callback.
+        f.clock.now=cutoff+delta;
+        int requests=automaticPredecessor?2:1;
+        if(mode.equals("no-successor") || mode.equals("missing-successor")) {
+            if(mode.equals("missing-successor")) {
+                check(!f.performer.power(ClassicPower.Action.CHARGED),"missing action admitted");
+            }
+            check(f.returns==0,"callback ran without looper delivery");
+            check(f.clock.deadlines.remove(oldDeadline)!=null,"old timer canceled without an admission");
+            oldDeadline.run();
+            f.clock.advance(1000);
+            check(f.returns==1 && f.stage.requests==requests && f.speaker.starts==requests,
+                    "ordinary delayed completion lost without an admitted successor");
+            System.out.println("M128_ELAPSED_OUTFIT "+mode+" returns="+f.returns+" requests="+f.stage.requests+" speech="+f.speaker.starts);
+            return true;
+        }
+        check(automatic(f,automaticPredecessor?"network":"battery"),"elapsed automatic successor refused");
+        oldDeadline.run(); // A canceled, already-queued callback still cannot return or interrupt the new order.
+        check(f.returns==0,"old queued timer returned after successor admission");
+        long at=f.clock.now;
+        f.stage.draw(at);
+        f.clock.advance(at+49);
+        check(f.returns==0,"new successor returned before its own deadline");
+        f.clock.advance(at+50);
+        f.clock.advance(1000);
+        check(f.stage.requests==requests+1 && f.speaker.starts==requests+1,"elapsed navigation changed admission or speech");
+        System.out.println("M128_ELAPSED_OUTFIT "+mode+" returns="+f.returns+" requests="+f.stage.requests+" speech="+f.speaker.starts);
+        return f.returns==(delta<0?1:0);
+    }
+
     public static void main(String[] args) {
         for(boolean audible:new boolean[]{true,false}) {
             Fixture f=new Fixture(audible,true);
@@ -267,5 +312,34 @@ final class ClassicDressupReturnProbe {
         for(String mode:List.of("battery","network","muted","silent","repeated","delayed","expired","rejected","missing",
                 "no-dressup","fallback","failed-queue","stale-receipt","undrawn","undrawn-repeated","explicit","tap","shake","app","lost","replacement","pause","release","inactive","cancel-completion","inactive-expired")) automaticSuccessor(mode);
         System.out.println("26 exact automatic-successor navigation controls passed");
+        boolean elapsed=true;
+        for(boolean predecessor:new boolean[]{false,true}) {
+            String prefix=predecessor?"automatic":"dressup";
+            elapsed &= queuedDeadline(prefix+"-before",predecessor,-1);
+            elapsed &= queuedDeadline(prefix+"-cutoff",predecessor,0);
+            elapsed &= queuedDeadline(prefix+"-overdue",predecessor,1);
+        }
+        elapsed &= queuedDeadline("no-successor",false,1);
+        elapsed &= queuedDeadline("missing-successor",true,1);
+        Fixture undrawn=new Fixture(true,true);
+        check(undrawn.save(),"outfit request refused");
+        undrawn.stage.draw(0);
+        undrawn.clock.advance(10);
+        check(automatic(undrawn,"battery"),"undrawn automatic predecessor refused");
+        ClassicPerformer.OrderFrame oldUndrawn=undrawn.stage.order;
+        // Its provisional elapsed cutoff is 50, not an acknowledged natural deadline.
+        undrawn.clock.advance(61);
+        check(automatic(undrawn,"network"),"later automatic successor refused");
+        oldUndrawn.shown(()->false,61,61);
+        undrawn.stage.draw(61);
+        undrawn.clock.advance(110);
+        check(undrawn.returns==0,"new drawn successor returned early");
+        undrawn.clock.advance(111);
+        undrawn.clock.advance(1000);
+        check(undrawn.returns==1 && undrawn.stage.requests==3 && undrawn.speaker.starts==2,
+                "unacknowledged predecessor cutoff incorrectly denied new shown successor");
+        System.out.println("M128_ELAPSED_OUTFIT undrawn-provisional returns="+undrawn.returns+" requests="+undrawn.stage.requests+" speech="+undrawn.speaker.starts);
+        check(elapsed,"an acknowledged elapsed deadline lent its navigation to an automatic successor");
+        System.out.println("9 exact queued-main-deadline controls passed");
     }
 }

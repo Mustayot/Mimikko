@@ -484,7 +484,12 @@ order, not to hypothetical or fabricated battery/network events.
 A navigation-only intent for that committed M128 outfit/current profile visit
 now has a fresh ticket for each admitted battery/network successor. The
 ordinary session's existing exact completion ownership is inspected read-only;
-the old ticket is not reused. Only the latest successor's own successful
+the old ticket is not reused. An acknowledged predecessor is transferable only
+strictly before its existing natural timer deadline, even if the main looper
+has not yet executed the callback. This does not expire a not-yet-shown
+ordinary order against its provisional admission cutoff, and without an
+admitted successor the existing queued completion may still execute normally.
+Only the latest successor's own successful
 current draw receipt and ordinary natural deadline may deliver that same
 still-owned profile once. Rejecting an automatic order leaves the previous
 valid deadline alone. Multiple admitted automatic successors do not replay
@@ -502,7 +507,12 @@ the new exact deadline, with unchanged request/speech counts. The 26
 automatic-successor cases and ten prior natural-end controls cover mute,
 silent/repeated/delayed successors, missing/refused orders, unshown and
 invalidated receipts, fallback and queue failure, expiry, accepted explicit
-actions, lost ownership and old callbacks. The [connected system-input probe](../../tests/ci/test_classic_home_return_order.py)
+actions, lost ownership and old callbacks. Nine additional queued-main-deadline
+controls reproduce and fence both the acknowledged dressup and an acknowledged
+automatic predecessor at and after the cutoff while their callbacks remain
+queued, preserve both just-before-cutoff transfers, and preserve delayed natural
+completion with no admitted successor, and a valid successor across an
+unacknowledged predecessor's provisional cutoff. The [connected system-input probe](../../tests/ci/test_classic_home_return_order.py)
 runs the real first-unmasked-frame activity method and live battery/network
 subscriptions with synthetic native receipts (including disabled notices
 and cover). The actual EGL context extraction and complete foreground

@@ -49,4 +49,10 @@ class ClassicDressupReturnTest(unittest.TestCase):
             for mode in ("no-dressup", "fallback", "failed-queue", "stale-receipt", "undrawn", "explicit", "tap", "shake", "app",
                          "lost", "replacement", "pause", "release", "inactive", "cancel-completion", "inactive-expired"):
                 self.assertIn(f"M128_AUTOMATIC_OUTFIT {mode} returns=0", result.stdout)
+            self.assertIn("9 exact queued-main-deadline controls passed", result.stdout)
+            self.assertEqual(result.stdout.count("M128_ELAPSED_OUTFIT "), 9)
+            for mode in ("dressup-before", "automatic-before", "no-successor", "missing-successor", "undrawn-provisional"):
+                self.assertIn(f"M128_ELAPSED_OUTFIT {mode} returns=1", result.stdout)
+            for mode in ("dressup-cutoff", "dressup-overdue", "automatic-cutoff", "automatic-overdue"):
+                self.assertIn(f"M128_ELAPSED_OUTFIT {mode} returns=0", result.stdout)
             print(result.stdout.strip())

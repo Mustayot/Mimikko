@@ -14,4 +14,6 @@
     <string name="schedule_tone_vibrate">仅震动</string>
     <string name="schedule_vibration">震动</string>
     <string name="schedule_vibration_unavailable">震动不可用</string>
+    <string name="schedule_tone_default_companion_unavailable">不播放额外铃声（默认助手语音不可用）</string>
+    <string name="schedule_tone_default_changed">默认助手语音已不可用。请确认新的提醒方式后再保存。</string>
 </resources>

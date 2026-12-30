@@ -75,9 +75,10 @@ A native drop on a vacant cell of an attached ordinary desktop page
 requires the still-current role, source, request and exact pinned result
 before queuing placement. The existing model worker rechecks that pin, the
 loaded page topology and the exact cell. It cannot move neighboring items,
-allocate a new page, silently move to another cell or re-pin. Hotseat,
-folder, service, companion and transient pages are not part of this
-provisional manual lane; automatic Add and widget flows are unchanged.
+allocate a new page, silently move to another cell or re-pin. Folder, service, companion and transient pages are not part of this
+provisional manual lane. A vacant untyped dock rank has its separate
+[exact placement contract](#manual-placement-on-the-existing-dock).
+Automatic Add and widget flows are unchanged.
 A canceled, stale, detached, blocked or off-grid drop does not accept the
 pin or write a workspace row. The drop uses the laid-out grid, excluding
 page padding, spare pixels and clipping; it never snaps an outside point
@@ -105,6 +106,80 @@ initial manual checkpoint. The corrected host checks cover all four
 boundaries, right clipping, spare bottom space, valid edge cells, grid
 seams and native column inversion. This does not verify actual Android
 cross-window event delivery, animation, model disk persistence or L1.
+
+## Manual placement on the existing dock
+
+**PROVISIONAL #12/#33.** The original [PinItemDragListener.ph](../../reference/source/com/android/launcher3/dragndrop/PinItemDragListener.java#L69-L89)
+creates a native pending shortcut from the same request. The donor
+[external drop](../../archived/decoded/smali/com/android/launcher3/Workspace.smali#L1056-L1160)
+selects container `-101` for the hotseat; [Hotseat.p](../../archived/decoded/smali/com/android/launcher3/Hotseat.smali#L523-L546)
+maps the horizontal column or reversed vertical row to its canonical rank.
+The maintained route now admits the exact attached, visible, untyped dock
+and a vacant non-All Apps rank from the same private M115 preview. It maps
+the pointer and visual center through the native view hierarchy at float
+precision, excluding clipped or padded cells, stale orientation and raw
+dock touches with a stale workspace target. Horizontal RTL and vertical
+ranks use the actual native forward and inverse mapping. A typed model,
+stale/replaced dock, covered or invalid request, occupied or reserved
+rank, outside point or cancellation cannot accept or place a shortcut.
+
+A valid release alone invokes Android's same exact request. The admitted
+pin is re-resolved and the native one-use model task rechecks Home role,
+profile/rank geometry, still-pinned state and current model occupancy,
+then submits a durable vacancy assertion plus one canonical hotseat
+favorite insertion in **one native provider transaction**. The worker's
+native writer is horizontal-canonical, while normal binding interprets
+the saved rank in the current orientation. A durable-only conflicting
+row or failed insert rolls back; existing dock and Home rows are not
+relocated, removed or overwritten. Committed model accounting uses the
+existing confirmed-pin rule and does not pin again. The native reload
+renders the committed rank without treating it as a page for animation.
+No new page, alternate cell, folder, widget or automatic fallback.
+An accepted OS pin and local placement are separate; process death
+before the native worker commit does not replay or silently place it.
+This is not an atomic transaction with the Android shortcut service.
+
+The private source also explicitly bypasses ordinary folder/neighbor
+reorder hover and the temporary extra-page path. This matters because
+the previously reachable native Folder acceptance admitted a pending
+shortcut before the private exact-request release fence; generic
+`Folder.placeDrop` can call its shortcut configuration/acceptance
+handler. Direct private-source Folder accept, hover and drop now refuse;
+ordinary Folder and widget/native drop routes keep their existing
+owners. A fresh explicit Home or dock release still rechecks the same
+visible geometry and exact request.
+
+Exact parent `31ecbe796b97202b6cfddcdae064a6e035501b2d`: native preview
+dock release reached no acceptance, generic Folder accepted the private
+pending shortcut, generic hover reached reorder/folder handling, and
+the drag added an extra page. All four actual host REDs are corrected.
+The actual [manual host](../../tests/analysis/run-native-m115-manual-probe.py)
+covers the original ordinary Home journey, horizontal/vertical/RTL
+dock ranks, reserved cells, stale/clipped geometry, invalid/covered
+owners, exact platform pin, late conflicts, failure and one-use release.
+The [native target fence](../../tests/analysis/run-native-shortcut-target-fence-probe.py)
+passes 19 controls; the [native writer](../../tests/analysis/run-native-shortcut-dock-writer-probe.py)
+runs the real pinned ModelWriter, PlacementBatch, LooperExecutor,
+LauncherProvider.applyBatch, SQLiteTransaction, BgDataModel accounting
+and one-use task against synthetic Android peers and a real disposable
+in-memory SQLite database. Its 81 controls include late role/profile
+loss, model and durable rank conflicts, exact canonical row, retained
+prior rows, replay and rollback after an injected post-insert failure.
+The existing automatic confirmation (2 tests), 21 serialized shortcut
+queue cases and 1,662 widget native controls pass. The strict pinned
+native overlay and scoped Android API 35 source compilation passed.
+
+Run the native target and writer probes with the same strictly applied
+Launcher3 source:
+```sh
+python -B tests/analysis/run-native-shortcut-target-fence-probe.py "$NATIVE_SOURCE/src/com/android/launcher3"
+python -B tests/analysis/run-native-shortcut-dock-writer-probe.py "$NATIVE_SOURCE/src/com/android/launcher3" "$SQLITE_JDBC_JAR"
+```
+The writer used the locally pinned public SQLite JDBC artifact SHA-256
+`af3a3376391e186a0fed63ecd414b72a882bf452667b490a0be3abf85b637d3f`.
+No actual device application inventory, user profile data, provider,
+Android consent, cross-window drag, installed cold reload, full build
+or paired 2.7.6 behavior is asserted by these host checks.
 
 ## Validation
 

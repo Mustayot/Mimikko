@@ -20,7 +20,9 @@ import com.android.launcher3.ConfirmedShortcutPin;
 import com.android.launcher3.DropTarget;
 import com.android.launcher3.ItemInfo;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.ShortcutDockDestination;
 import com.android.launcher3.model.AddWorkspaceItemsTask;
+import com.android.launcher3.model.ManualShortcutDockTask;
 import com.android.launcher3.userevent.nano.LauncherLogProto;
 import com.android.launcher3.widget.PendingAddShortcutInfo;
 import com.android.launcher3.widget.PendingItemDragHelper;
@@ -167,9 +169,13 @@ public final class ClassicShortcutPinDrag extends BaseItemDragListener {
     }
 
     /** The native Workspace checks its owned cell before invoking the one OS acceptance. */
-    public boolean ownsDrop(Launcher launcher, ItemInfo pending) {
-        return active == this && mLauncher == launcher && started && dispatchingDrop && !consumed
+    public boolean ownsHover(Launcher launcher, ItemInfo pending) {
+        return active == this && mLauncher == launcher && started && !consumed
                 && pending == item && ClassicShortcutPinActivity.sameShortcut(displayed, current());
+    }
+
+    public boolean ownsDrop(Launcher launcher, ItemInfo pending) {
+        return dispatchingDrop && ownsHover(launcher, pending);
     }
 
     public boolean place(Launcher launcher, ItemInfo pending, CompanionTopologyRuntime.Binding owner,
@@ -186,6 +192,21 @@ public final class ClassicShortcutPinDrag extends BaseItemDragListener {
         } catch (RuntimeException unavailable) {
             // No current admitted platform record means no placement or fallback.
             return false;
+        }
+    }
+
+    public boolean placeDock(Launcher launcher, ItemInfo pending, ShortcutDockDestination destination) {
+        if (destination == null || !ownsDrop(launcher, pending)) return false;
+        consumed = true;
+        try {
+            if (!request.accept() || !ClassicShortcutPinActivity.ownsHome(launcher)) return false;
+            ConfirmedShortcutPin exact = ConfirmedShortcutPin.resolveAcceptedDrop(launcher, displayed);
+            if (exact == null) return false;
+            launcher.getModel().enqueueModelUpdateTask(new ManualShortcutDockTask(exact, destination));
+            placementQueued = true;
+            return true;
+        } catch (RuntimeException unavailable) {
+            return false; // No automatic or alternate-rank fallback.
         }
     }
 

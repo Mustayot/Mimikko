@@ -3930,7 +3930,7 @@ index b6876f6..7000ddd 100644
 -        return true;
 +        return context.getSystemService(WallpaperManager.class).isSetWallpaperAllowed();
 diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher3/Workspace.java
-index 37ee6d7..b39eef4 100644
+index 37ee6d751b..3837e2c75a 100644
 --- a/src/com/android/launcher3/Workspace.java
 +++ b/src/com/android/launcher3/Workspace.java
 @@ -16,0 +17 @@
@@ -3987,17 +3987,19 @@ index 37ee6d7..b39eef4 100644
 +        }
 +        mPendingExternalDrop = null;
 +        retireWidgetResizeHandoff();
-@@ -447 +477,3 @@ public class Workspace extends PagedView
+@@ -447 +477,5 @@ public class Workspace extends PagedView
 -        boolean addNewPage = !(options.isAccessibleDrag && dragObject.dragSource != this);
 +        boolean manualWidget = dragObject.dragSource instanceof ClassicWidgetPinDrag;
-+        boolean addNewPage = !manualWidget && !(options.isAccessibleDrag && dragObject.dragSource != this);
-+        if (manualWidget) mDeferRemoveExtraEmptyScreen = false;
-@@ -480,0 +513,2 @@ public class Workspace extends PagedView
++        boolean manualShortcut = dragObject.dragSource instanceof ClassicShortcutPinDrag;
++        boolean addNewPage = !manualWidget && !manualShortcut
++                && !(options.isAccessibleDrag && dragObject.dragSource != this);
++        if (manualWidget || manualShortcut) mDeferRemoveExtraEmptyScreen = false;
+@@ -480,0 +515,2 @@ public class Workspace extends PagedView
 +        // A configured shortcut may still complete a valid, already accepted drop.
 +        resetClassicFolderHover(false);
-@@ -499,0 +534 @@ public class Workspace extends PagedView
+@@ -499,0 +536 @@ public class Workspace extends PagedView
 +        drainWidgetResizeHandoff();
-@@ -527,2 +562,5 @@ public class Workspace extends PagedView
+@@ -527,2 +564,5 @@ public class Workspace extends PagedView
 -    private int getDefaultPage() {
 -        return numCustomPages();
 +    int getDefaultPage() {
@@ -4005,7 +4007,7 @@ index 37ee6d7..b39eef4 100644
 +        if (typedHome >= 0) return typedHome;
 +        return new HomePageChoice(mLauncher.getSharedPrefs()).defaultIndex(
 +                this::getPageIndexForScreenId, numCustomPages());
-@@ -615,0 +654,208 @@ public class Workspace extends PagedView
+@@ -615,0 +656,208 @@ public class Workspace extends PagedView
 +    // L3 workspace_screen_edit uses -200, separate from the normal drag extra screen.
 +    static final long OVERVIEW_ADD_SCREEN_ID = -200;
 +
@@ -4214,55 +4216,55 @@ index 37ee6d7..b39eef4 100644
 +        super.onChildViewRemoved(parent, child);
 +    }
 +
-@@ -616,0 +863,6 @@ public class Workspace extends PagedView
+@@ -616,0 +865,6 @@ public class Workspace extends PagedView
 +        mOverviewAddExit = mOverviewAddExitPredecessor = null;
 +        mOverviewAddExitSnap = 0;
 +        resetClassicFolderHover(true);
 +        // Clearing children also retires an untyped drop whose numeric screen ID may reappear.
 +        mPendingExternalDrop = null;
 +        retireWidgetResizeHandoff();
-@@ -650,3 +902,2 @@ public class Workspace extends PagedView
+@@ -650,3 +904,2 @@ public class Workspace extends PagedView
 -        if (insertIndex < 0) {
 -            insertIndex = mScreenOrder.size();
 -        }
 +        if (insertIndex < 0) insertIndex = mScreenOrder.indexOf(OVERVIEW_ADD_SCREEN_ID);
 +        if (insertIndex < 0) insertIndex = mScreenOrder.size();
-@@ -657 +908,2 @@ public class Workspace extends PagedView
+@@ -657 +910,2 @@ public class Workspace extends PagedView
 -        insertNewWorkspaceScreen(screenId, getChildCount());
 +        int index = mScreenOrder.indexOf(OVERVIEW_ADD_SCREEN_ID);
 +        insertNewWorkspaceScreen(screenId, index < 0 ? getChildCount() : index);
-@@ -759,0 +1012,4 @@ public class Workspace extends PagedView
+@@ -759,0 +1014,4 @@ public class Workspace extends PagedView
 +    private long preferredHomeForPrune() {
 +        return new HomePageChoice(mLauncher.getSharedPrefs()).preferred();
 +    }
 +
-@@ -772 +1028,2 @@ public class Workspace extends PagedView
+@@ -772 +1030,2 @@ public class Workspace extends PagedView
 -            if (indexOfChild(cl) == getChildCount() - 1) {
 +            if (indexOfChild(cl) == getChildCount() - 1
 +                    && !HomePages.keepWhenEmpty(getIdForScreen(cl), preferredHomeForPrune())) {
-@@ -777 +1034 @@ public class Workspace extends PagedView
+@@ -777 +1036 @@ public class Workspace extends PagedView
 -        // If this is the last item on the final screen
 +        // A protected final page cannot be recycled when its last item moves.
-@@ -803 +1060,3 @@ public class Workspace extends PagedView
+@@ -803 +1062,3 @@ public class Workspace extends PagedView
 -        if (finalScreenId == CUSTOM_CONTENT_SCREEN_ID) return;
 +        if (finalScreenId == OVERVIEW_ADD_SCREEN_ID
 +                || WorkspacePageRemoval.ownsPendingScreen(finalScreenId)
 +                || HomePages.keepWhenEmpty(finalScreenId, preferredHomeForPrune())) return;
-@@ -816,2 +1075 @@ public class Workspace extends PagedView
+@@ -816,2 +1077 @@ public class Workspace extends PagedView
 -            // Update the model if we have changed any screens
 -            LauncherModel.updateWorkspaceScreenOrder(mLauncher, mScreenOrder);
 +            LauncherModel.pruneWorkspaceScreens(mLauncher, Collections.singleton(finalScreenId));
-@@ -919,0 +1178,2 @@ public class Workspace extends PagedView
+@@ -919,0 +1180,2 @@ public class Workspace extends PagedView
 +        int previousIndex = mScreenOrder.indexOf(EXTRA_EMPTY_SCREEN_ID);
 +        if (cl == null || previousIndex < 0) return -1;
-@@ -927 +1187 @@ public class Workspace extends PagedView
+@@ -927 +1189 @@ public class Workspace extends PagedView
 -        mScreenOrder.add(newId);
 +        mScreenOrder.add(previousIndex, newId);
-@@ -930 +1190,2 @@ public class Workspace extends PagedView
+@@ -930 +1192,2 @@ public class Workspace extends PagedView
 -        LauncherModel.updateWorkspaceScreenOrder(mLauncher, mScreenOrder);
 +        LauncherModel.updateWorkspaceScreenOrderWithNewScreens(
 +                mLauncher, mScreenOrder, Collections.singleton(newId));
-@@ -961,0 +1223,44 @@ public class Workspace extends PagedView
+@@ -961,0 +1225,44 @@ public class Workspace extends PagedView
 +    /** The worker has already removed this exact screen and its entries from the store. */
 +    void applyCommittedPageRemoval(long screen, long reveal, BooleanSupplier visit) {
 +        CellLayout page = mWorkspaceScreens.get(screen);
@@ -4307,21 +4309,21 @@ index 37ee6d7..b39eef4 100644
 +        if (visible && continuation != null) continuation.run();
 +    }
 +
-@@ -974,0 +1280 @@ public class Workspace extends PagedView
+@@ -974,0 +1282 @@ public class Workspace extends PagedView
 +        long preferredHome = preferredHomeForPrune();
-@@ -980,2 +1286,2 @@ public class Workspace extends PagedView
+@@ -980,2 +1288,2 @@ public class Workspace extends PagedView
 -            // FIRST_SCREEN_ID can never be removed.
 -            if ((!FeatureFlags.QSB_ON_FIRST_SCREEN || id > FIRST_SCREEN_ID)
 +            if (id != OVERVIEW_ADD_SCREEN_ID && !WorkspacePageRemoval.ownsPendingScreen(id)
 +                    && !HomePages.keepWhenEmpty(id, preferredHome)
-@@ -1018,2 +1324 @@ public class Workspace extends PagedView
+@@ -1018,2 +1326 @@ public class Workspace extends PagedView
 -            // Update the model if we have changed any screens
 -            LauncherModel.updateWorkspaceScreenOrder(mLauncher, mScreenOrder);
 +            LauncherModel.pruneWorkspaceScreens(mLauncher, removeScreens);
-@@ -1139,0 +1445,2 @@ public class Workspace extends PagedView
+@@ -1139,0 +1447,2 @@ public class Workspace extends PagedView
 +        // This overview page is not an icon grid: its only click is the Add action.
 +        if (v == getOverviewAddPage()) return false;
-@@ -1147,0 +1455,35 @@ public class Workspace extends PagedView
+@@ -1147,0 +1457,35 @@ public class Workspace extends PagedView
 +    /** Settled bound Services anchor for Daily Share's passive entry refresh. */
 +    public boolean isDailySharePageSettled() {
 +        if (mState != State.NORMAL || mIsSwitchingState || isPageInTransition()
@@ -4357,17 +4359,17 @@ index 37ee6d7..b39eef4 100644
 +                && getScreenIdForPageIndex(getCurrentPage()) == mLauncher.companionScreenId();
 +    }
 +
-@@ -1155,2 +1497,2 @@ public class Workspace extends PagedView
+@@ -1155,2 +1499,2 @@ public class Workspace extends PagedView
 -        return !mIsSwitchingState
 -                || (mTransitionProgress > FINISHED_SWITCHING_STATE_TRANSITION_PROGRESS);
 +        return mOverviewAddExit == null && (!mIsSwitchingState
 +                || (mTransitionProgress > FINISHED_SWITCHING_STATE_TRANSITION_PROGRESS));
-@@ -1159,0 +1502,4 @@ public class Workspace extends PagedView
+@@ -1159,0 +1504,4 @@ public class Workspace extends PagedView
 +        if (visibility != VISIBLE) {
 +            retireOverviewAddExit();
 +            retireWidgetResizeHandoff();
 +        }
-@@ -1169 +1515,211 @@ public class Workspace extends PagedView
+@@ -1169 +1517,211 @@ public class Workspace extends PagedView
 -        return super.dispatchUnhandledMove(focused, direction);
 +        if (direction != View.FOCUS_LEFT && direction != View.FOCUS_RIGHT) {
 +            return super.dispatchUnhandledMove(focused, direction);
@@ -4580,34 +4582,34 @@ index 37ee6d7..b39eef4 100644
 +            }
 +        }
 +        return mOverviewPinch.isCaptured();
-@@ -1173,0 +1730 @@ public class Workspace extends PagedView
+@@ -1173,0 +1732 @@ public class Workspace extends PagedView
 +        if (updateOverviewPinch(ev, false)) return true;
-@@ -1184 +1741,2 @@ public class Workspace extends PagedView
+@@ -1184 +1743,2 @@ public class Workspace extends PagedView
 -                if (currentPage != null) {
 +                // Do not turn a child action into a second wallpaper command.
 +                if (currentPage != null && currentPage != getOverviewAddPage() && !HomePages.reserved(getIdForScreen(currentPage))) {
-@@ -1228,0 +1787,2 @@ public class Workspace extends PagedView
+@@ -1228,0 +1789,2 @@ public class Workspace extends PagedView
 +        if (mLauncher.keepsCompanionPlacement(ev)) return;
 +
-@@ -1280,0 +1841 @@ public class Workspace extends PagedView
+@@ -1280,0 +1843 @@ public class Workspace extends PagedView
 +        mLauncher.cancelCompanionWorkspaceTouch();
-@@ -1285,0 +1847 @@ public class Workspace extends PagedView
+@@ -1285,0 +1849 @@ public class Workspace extends PagedView
 +        mPageEffects.reset();
-@@ -1286,0 +1849 @@ public class Workspace extends PagedView
+@@ -1286,0 +1851 @@ public class Workspace extends PagedView
 +        invalidate(); // Re-evaluate the settled companion even after the final scroll frame.
-@@ -1309,0 +1873 @@ public class Workspace extends PagedView
+@@ -1309,0 +1875 @@ public class Workspace extends PagedView
 +        drainWidgetResizeHandoff();
-@@ -1469,0 +2034,2 @@ public class Workspace extends PagedView
+@@ -1469,0 +2036,2 @@ public class Workspace extends PagedView
 +        // Return the previous page pose before another controller writes its alpha/translation.
 +        mPageEffects.reset();
-@@ -1470,0 +2037 @@ public class Workspace extends PagedView
+@@ -1470,0 +2039 @@ public class Workspace extends PagedView
 +        mPageTranslation[direction.ordinal()] = translation;
-@@ -1543,0 +2111,2 @@ public class Workspace extends PagedView
+@@ -1543,0 +2113,2 @@ public class Workspace extends PagedView
 +        mLauncher.rememberWorkspacePage();
 +        mLauncher.updateOverviewHomePage();
-@@ -1544,0 +2114 @@ public class Workspace extends PagedView
+@@ -1544,0 +2116 @@ public class Workspace extends PagedView
 +            mLauncher.cancelCompanionWorkspaceTouch();
-@@ -1610,0 +2181,58 @@ public class Workspace extends PagedView
+@@ -1610,0 +2183,58 @@ public class Workspace extends PagedView
 +    @Override
 +    protected void snapToPage(int whichPage, int delta, int duration, boolean immediate,
 +            TimeInterpolator interpolator) {
@@ -4666,7 +4668,7 @@ index 37ee6d7..b39eef4 100644
 +        mClassicDock.update(hotseat.getLayout(), hotseat.getHeight(), held);
 +    }
 +
-@@ -1635,0 +2264,18 @@ public class Workspace extends PagedView
+@@ -1635,0 +2266,18 @@ public class Workspace extends PagedView
 +    /** Unclaimed system Back targets physical page one, not the user's chosen Home. */
 +    void snapToClassicBackAnchor() {
 +        if (!mLauncher.canOpenHomeMenu() || mLauncher.isFinishing() || mLauncher.isDestroyed()
@@ -4685,9 +4687,9 @@ index 37ee6d7..b39eef4 100644
 +                && page.getParent() == this;
 +    }
 +
-@@ -1683,0 +2330 @@ public class Workspace extends PagedView
+@@ -1683,0 +2332 @@ public class Workspace extends PagedView
 +            if (scrollRange == 0) return; // The custom page may bind before layout.
-@@ -1731,0 +2379,10 @@ public class Workspace extends PagedView
+@@ -1731,0 +2381,10 @@ public class Workspace extends PagedView
 +        retireOverviewAddExit();
 +        resetClassicFolderHover(true);
 +        mCommittedRemovalReveal = null;
@@ -4698,9 +4700,9 @@ index 37ee6d7..b39eef4 100644
 +        mOverviewPinch.reset();
 +        mPageEffects.reset();
 +        mClassicDock.reset();
-@@ -1736,0 +2394 @@ public class Workspace extends PagedView
+@@ -1736,0 +2396 @@ public class Workspace extends PagedView
 +        mPageEffects.refresh(this);
-@@ -1737,0 +2396,7 @@ public class Workspace extends PagedView
+@@ -1737,0 +2398,7 @@ public class Workspace extends PagedView
 +        mWallpaperOffset.setScrollEnabled(WallpaperBehaviorSettings.scroll(getContext()));
 +        mWallpaperOffset.syncWithScroll();
 +    }
@@ -4708,11 +4710,11 @@ index 37ee6d7..b39eef4 100644
 +    /** Exact page identity; the wallpaper adapter does not infer edit pages from child count. */
 +    public int getWallpaperOverviewAddPageIndex() {
 +        return getPageIndexForScreenId(OVERVIEW_ADD_SCREEN_ID);
-@@ -1741,0 +2407 @@ public class Workspace extends PagedView
+@@ -1741,0 +2409 @@ public class Workspace extends PagedView
 +        if (changed) mPageEffects.reset();
-@@ -1750,0 +2417 @@ public class Workspace extends PagedView
+@@ -1750,0 +2419 @@ public class Workspace extends PagedView
 +        finishCommittedRemovalLayout(right > left && bottom > top);
-@@ -1888,0 +2556,62 @@ public class Workspace extends PagedView
+@@ -1888,0 +2558,62 @@ public class Workspace extends PagedView
 +    @Override protected void getReorderingPageRange(int[] range, View source) {
 +        super.getReorderingPageRange(range, source);
 +        int origin = source == null ? -1 : indexOfChild(source);
@@ -4775,11 +4777,11 @@ index 37ee6d7..b39eef4 100644
 +        mLauncher.cancelOverviewPageDrop();
 +    }
 +
-@@ -1890,0 +2620 @@ public class Workspace extends PagedView
+@@ -1890,0 +2622 @@ public class Workspace extends PagedView
 +        mLauncher.beginOverviewPageDrop();
-@@ -1899,0 +2630 @@ public class Workspace extends PagedView
+@@ -1899,0 +2632 @@ public class Workspace extends PagedView
 +            mLauncher.cancelOverviewPageDrop();
-@@ -1903 +2634,9 @@ public class Workspace extends PagedView
+@@ -1903 +2636,9 @@ public class Workspace extends PagedView
 -        ArrayList<Long> prevScreenOrder = (ArrayList<Long>) mScreenOrder.clone();
 +        writeOverviewPageOrder();
 +
@@ -4790,54 +4792,55 @@ index 37ee6d7..b39eef4 100644
 +
 +    private void writeOverviewPageOrder() {
 +        ArrayList<Long> prevScreenOrder = new ArrayList<>(mScreenOrder);
-@@ -1918,3 +2656,0 @@ public class Workspace extends PagedView
+@@ -1918,3 +2658,0 @@ public class Workspace extends PagedView
 -
 -        // Re-enable auto layout transitions for page deletion.
 -        enableLayoutTransitions();
-@@ -1977,0 +2714,2 @@ public class Workspace extends PagedView
+@@ -1977,0 +2716,2 @@ public class Workspace extends PagedView
 +        mPageEffects.reset();
 +        retireOverviewAddExit();
-@@ -1978,0 +2717,2 @@ public class Workspace extends PagedView
+@@ -1978,0 +2719,2 @@ public class Workspace extends PagedView
 +        boolean leavingSelectedAdd = animated && fromState == State.OVERVIEW
 +                && toState == State.NORMAL && prepareOverviewAddExit();
-@@ -1979,0 +2720,4 @@ public class Workspace extends PagedView
+@@ -1979,0 +2722,4 @@ public class Workspace extends PagedView
 +        // Only the existing spring-loaded return can keep a post-drop resize.
 +        if (toState != State.NORMAL && toState != State.SPRING_LOADED) {
 +            retireWidgetResizeHandoff();
 +        }
-@@ -1981,0 +2726,2 @@ public class Workspace extends PagedView
+@@ -1981,0 +2728,2 @@ public class Workspace extends PagedView
 +        if (toState == State.OVERVIEW) ensureOverviewAddPage();
 +        else if (!leavingSelectedAdd) removeOverviewAddPage();
-@@ -2035 +2781,3 @@ public class Workspace extends PagedView
+@@ -2035 +2783,3 @@ public class Workspace extends PagedView
 -            page.setContentDescription(getPageDescription(pageNo));
 +            boolean add = page == getOverviewAddPage();
 +            page.setContentDescription(add ? getContext().getText(R.string.desktop_overview_add_page)
 +                    : getPageDescription(pageNo));
-@@ -2073,0 +2822 @@ public class Workspace extends PagedView
+@@ -2073,0 +2824 @@ public class Workspace extends PagedView
 +        drainWidgetResizeHandoff();
-@@ -2182,0 +2932,4 @@ public class Workspace extends PagedView
+@@ -2182,0 +2934,4 @@ public class Workspace extends PagedView
 +            PopupContainerWithArrow.DrawerIconOwner drawerOwner =
 +                    source instanceof AllAppsContainerView
 +                        ? ((AllAppsContainerView) source).getDrawerPopupOwner(child, dragOptions)
 +                        : null;
-@@ -2184 +2937 @@ public class Workspace extends PagedView
+@@ -2184 +2939 @@ public class Workspace extends PagedView
 -                    .showForIcon((BubbleTextView) child);
 +                    .showForIcon((BubbleTextView) child, drawerOwner);
-@@ -2194 +2947,4 @@ public class Workspace extends PagedView
+@@ -2194 +2949,4 @@ public class Workspace extends PagedView
 -        dv.setIntrinsicIconScaleFactor(source.getIntrinsicIconScaleFactor());
 +        float intrinsicScale = source == mLauncher.getAppsView() && child instanceof BubbleTextView
 +                ? (float) ((BubbleTextView) child).getIconSize() / grid.iconSizePx
 +                : source.getIntrinsicIconScaleFactor();
 +        dv.setIntrinsicIconScaleFactor(intrinsicScale);
-@@ -2207,0 +2964,5 @@ public class Workspace extends PagedView
+@@ -2207,0 +2966,6 @@ public class Workspace extends PagedView
 +        if (alreadyPinned(d.dragInfo)) return false;
-+        if (d.dragSource instanceof ClassicShortcutPinDrag) return manualShortcutCell(d) != null;
++        if (d.dragSource instanceof ClassicShortcutPinDrag) return manualShortcutCell(d) != null
++                || ShortcutDockDestination.selection(mLauncher, this, mDropToLayout, d, transitionStateShouldAllowDrop()) != null;
 +        if (d.dragSource instanceof ClassicWidgetPinDrag) {
 +            return manualWidgetDestination(d, mDropToLayout, true) != null;
 +        }
-@@ -2209,0 +2971 @@ public class Workspace extends PagedView
+@@ -2209,0 +2974 @@ public class Workspace extends PagedView
 +        if (dropTargetLayout != null && dropTargetLayout == getOverviewAddPage()) return false;
-@@ -2260,3 +3022,9 @@ public class Workspace extends PagedView
+@@ -2260,3 +3025,9 @@ public class Workspace extends PagedView
 -            mTargetCell = dropTargetLayout.performReorder((int) mDragViewVisualCenter[0],
 -                    (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
 -                    null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
@@ -4850,7 +4853,7 @@ index 37ee6d7..b39eef4 100644
 +                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
 +                        null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
 +            }
-@@ -2279,0 +3048,83 @@ public class Workspace extends PagedView
+@@ -2279,0 +3051,99 @@ public class Workspace extends PagedView
 +    private WidgetPinDestination manualWidgetDestination(DragObject drag, CellLayout page,
 +            boolean dropping) {
 +        ClassicWidgetPinDrag transfer = (ClassicWidgetPinDrag) drag.dragSource;
@@ -4893,12 +4896,20 @@ index 37ee6d7..b39eef4 100644
 +    }
 +
 +    private int[] manualShortcutCell(DragObject drag) {
++        return manualShortcutCellFor(drag, mDropToLayout, true);
++    }
++
++    private int[] manualShortcutCellFor(DragObject drag, CellLayout page, boolean dropping) {
 +        ClassicShortcutPinDrag transfer = (ClassicShortcutPinDrag) drag.dragSource;
-+        CellLayout page = mDropToLayout;
 +        if (page == null || !page.isAttachedToWindow() || page.getParent() != this
 +                || drag.cancelled || mLauncher.isWorkspaceLocked()
-+                || !transitionStateShouldAllowDrop() || !transfer.ownsDrop(mLauncher, drag.dragInfo)
-+                || mLauncher.isHotseatLayout(page)) return null;
++                || !transitionStateShouldAllowDrop()
++                || (dropping ? !transfer.ownsDrop(mLauncher, drag.dragInfo)
++                        : !transfer.ownsHover(mLauncher, drag.dragInfo))
++                || mLauncher.isHotseatLayout(page)
++                || (mLauncher.getHotseat() != null && mLauncher.getHotseat().isShown()
++                        && mLauncher.getHotseat().getAlpha() > 0f
++                        && isPointInSelfOverHotseat(drag.x, drag.y))) return null;
 +        long screen = getIdForScreen(page);
 +        if (screen < 0 || screen == mLauncher.companionScreenId()
 +                || getScreenWithId(screen) != page) return null;
@@ -4925,8 +4936,16 @@ index 37ee6d7..b39eef4 100644
 +        // No pending-item fallback, screen allocation, folder creation or neighbor move.
 +        drag.deferDragViewCleanupPostAnimation = false;
 +        int[] cell = manualShortcutCell(drag);
-+        if (cell == null) return;
 +        ClassicShortcutPinDrag transfer = (ClassicShortcutPinDrag) drag.dragSource;
++        if (cell == null) {
++            ShortcutDockDestination dock = ShortcutDockDestination.selection(
++                    mLauncher, this, mDropToLayout, drag, transitionStateShouldAllowDrop());
++            if (dock != null && transfer.placeDock(mLauncher, drag.dragInfo, dock)) {
++                mLauncher.exitSpringLoadedDragModeDelayed(true,
++                        Launcher.EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT, null);
++            }
++            return;
++        }
 +        if (transfer.place(mLauncher, drag.dragInfo, mLauncher.companionBindOwner(),
 +                getIdForScreen(mDropToLayout), cell[0], cell[1])) {
 +            mLauncher.exitSpringLoadedDragModeDelayed(true,
@@ -4934,7 +4953,7 @@ index 37ee6d7..b39eef4 100644
 +        }
 +    }
 +
-@@ -2420,0 +3272,31 @@ public class Workspace extends PagedView
+@@ -2420,0 +3291,31 @@ public class Workspace extends PagedView
 +    /** Snapshot the same copy policy without one toast or grid walk per drawer row. */
 +    Set<com.android.launcher3.util.ComponentKey> pinnedDrawerTargets() {
 +        Set<com.android.launcher3.util.ComponentKey> apps = new HashSet<>();
@@ -4966,19 +4985,23 @@ index 37ee6d7..b39eef4 100644
 +        return found[0];
 +    }
 +
-@@ -2421,0 +3304,8 @@ public class Workspace extends PagedView
+@@ -2421,0 +3323,12 @@ public class Workspace extends PagedView
 +        if (d.dragSource instanceof ClassicWidgetPinDrag) {
 +            dropManualWidget(d);
++            return;
++        }
++        if (d.dragSource instanceof ClassicShortcutPinDrag) {
++            dropManualShortcut(d);
 +            return;
 +        }
 +        mLauncher.getModelWriter().editPlacement(() -> placeDrop(d));
 +    }
 +
 +    private void placeDrop(DragObject d) {
-@@ -2553 +3443 @@ public class Workspace extends PagedView
+@@ -2553 +3466 @@ public class Workspace extends PagedView
 -                        if (pInfo != null && pInfo.resizeMode != AppWidgetProviderInfo.RESIZE_NONE
 +                        if (LauncherAppWidgetInfo.permitsResize(info, pInfo)
-@@ -2555,8 +3445,2 @@ public class Workspace extends PagedView
+@@ -2555,8 +3468,2 @@ public class Workspace extends PagedView
 -                            mDelayedResizeRunnable = new Runnable() {
 -                                public void run() {
 -                                    if (!isPageInTransition()) {
@@ -4989,7 +5012,7 @@ index 37ee6d7..b39eef4 100644
 -                            };
 +                            mDelayedResizeRunnable = widgetResizeAfterDrop(
 +                                    hostView, cellLayout, screenId, pInfo);
-@@ -2628,0 +3513,55 @@ public class Workspace extends PagedView
+@@ -2628,0 +3536,55 @@ public class Workspace extends PagedView
 +    private void retireWidgetResizeHandoff() {
 +        mWidgetResizeHandoffGeneration++;
 +        mDelayedResizeRunnable = null;
@@ -5045,17 +5068,17 @@ index 37ee6d7..b39eef4 100644
 +        };
 +    }
 +
-@@ -2695 +3634,3 @@ public class Workspace extends PagedView
+@@ -2695 +3657,3 @@ public class Workspace extends PagedView
 -            mCreateUserFolderOnDrop = true;
 +            mCreateUserFolderOnDrop = FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON
 +                    || (d.dragComplete && mClassicFolderHover != null
 +                            && mClassicFolderHover.ownsTarget(d));
-@@ -2759,0 +3701,4 @@ public class Workspace extends PagedView
+@@ -2759,0 +3724,4 @@ public class Workspace extends PagedView
 +            // A queued create alarm has not changed NONE to CREATE yet.
 +            if (mDragMode == DRAG_MODE_NONE && mClassicFolderHover != null) {
 +                cleanupFolderCreation();
 +            }
-@@ -2785,0 +3731,17 @@ public class Workspace extends PagedView
+@@ -2785,0 +3754,17 @@ public class Workspace extends PagedView
 +    private void resetClassicFolderHover(boolean invalidateDrop) {
 +        if (FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON) return;
 +        retireClassicFolderHover();
@@ -5073,19 +5096,47 @@ index 37ee6d7..b39eef4 100644
 +        }
 +    }
 +
-@@ -2786,0 +3749 @@ public class Workspace extends PagedView
+@@ -2786,0 +3772 @@ public class Workspace extends PagedView
 +        mClassicFolderHover = null;
-@@ -2858,2 +3821,7 @@ public class Workspace extends PagedView
+@@ -2858,2 +3844,8 @@ public class Workspace extends PagedView
 -        // Skip drag over events while we are dragging over side pages
 -        if (!transitionStateShouldAllowDrop()) return;
 +        // Skip drag over events while we are dragging over side pages.
 +        if (!transitionStateShouldAllowDrop()) {
-+            if (d.dragSource instanceof ClassicWidgetPinDrag && mDragTargetLayout != null) {
++            if ((d.dragSource instanceof ClassicWidgetPinDrag
++                    || d.dragSource instanceof ClassicShortcutPinDrag) && mDragTargetLayout != null) {
 +                mDragTargetLayout.clearDragOutlines();
 +            }
 +            return;
 +        }
-@@ -2881,0 +3850,17 @@ public class Workspace extends PagedView
+@@ -2881,0 +3874,44 @@ public class Workspace extends PagedView
++        if (d.dragSource instanceof ClassicShortcutPinDrag) {
++            // The private request never enters ordinary reorder/folder hover or nearest-cell
++            // relocation, even before the drop is released.
++            if (mDragTargetLayout != null) {
++                int[] cell;
++                if (mLauncher.isHotseatLayout(mDragTargetLayout)) {
++                    ShortcutDockDestination dock = ShortcutDockDestination.preview(mLauncher,
++                            this, mDragTargetLayout, d, true);
++                    cell = dock == null ? null : new int[]{
++                            mLauncher.getHotseat().getCellXFromOrder(dock.rank),
++                            mLauncher.getHotseat().getCellYFromOrder(dock.rank)};
++                } else {
++                    cell = manualShortcutCellFor(d, mDragTargetLayout, false);
++                }
++                mDragTargetLayout.revertTempState();
++                if (cell == null) {
++                    setCurrentDropOverCell(-1, -1);
++                    mDragTargetLayout.clearDragOutlines();
++                } else {
++                    setCurrentDropOverCell(cell[0], cell[1]);
++                    mDragTargetLayout.visualizeDropLocation(child, mOutlineProvider,
++                            cell[0], cell[1], 1, 1, false, d);
++                }
++            }
++            return;
++        }
++
 +        if (d.dragSource instanceof ClassicWidgetPinDrag) {
 +            // The exact manual rectangle owns feedback as well as release. Do
 +            // not run nearest-vacancy resizing, neighbor reorder or folder hover.
@@ -5103,13 +5154,13 @@ index 37ee6d7..b39eef4 100644
 +            return;
 +        }
 +
-@@ -3009 +3994,4 @@ public class Workspace extends PagedView
+@@ -3009 +4045,4 @@ public class Workspace extends PagedView
 -        if (distance > mMaxDistanceForFolderCreation) return;
 +        if (distance > mMaxDistanceForFolderCreation) {
 +            retireClassicFolderHover();
 +            return;
 +        }
-@@ -3017,2 +4005,5 @@ public class Workspace extends PagedView
+@@ -3017,2 +4056,5 @@ public class Workspace extends PagedView
 -            FolderCreationAlarmListener listener = new
 -                    FolderCreationAlarmListener(targetLayout, targetCell[0], targetCell[1]);
 +            final boolean classic = !FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON;
@@ -5117,26 +5168,26 @@ index 37ee6d7..b39eef4 100644
 +            FolderCreationAlarmListener listener = new FolderCreationAlarmListener(
 +                    targetLayout, targetCell[0], targetCell[1], dragObject);
 +            if (classic) mClassicFolderHover = listener;
-@@ -3061,0 +4053,4 @@ public class Workspace extends PagedView
+@@ -3061,0 +4104,4 @@ public class Workspace extends PagedView
 +        final BubbleTextView target;
 +        final DragObject drag;
 +        final DragSource source;
 +        final ItemInfo item;
-@@ -3065 +4060 @@ public class Workspace extends PagedView
+@@ -3065 +4111 @@ public class Workspace extends PagedView
 -        public FolderCreationAlarmListener(CellLayout layout, int cellX, int cellY) {
 +        public FolderCreationAlarmListener(CellLayout layout, int cellX, int cellY, DragObject drag) {
-@@ -3068,0 +4064,3 @@ public class Workspace extends PagedView
+@@ -3068,0 +4115,3 @@ public class Workspace extends PagedView
 +            this.drag = drag;
 +            source = drag.dragSource;
 +            item = drag.dragInfo;
-@@ -3070,2 +4068,4 @@ public class Workspace extends PagedView
+@@ -3070,2 +4119,4 @@ public class Workspace extends PagedView
 -            BubbleTextView cell = (BubbleTextView) layout.getChildAt(cellX, cellY);
 -            bg.setup(mLauncher, null, cell.getMeasuredWidth(), cell.getPaddingTop());
 +            target = (BubbleTextView) layout.getChildAt(cellX, cellY);
 +            if (FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON) {
 +                bg.setup(mLauncher, null, target.getMeasuredWidth(), target.getPaddingTop());
 +            }
-@@ -3076,0 +4077,9 @@ public class Workspace extends PagedView
+@@ -3076,0 +4128,9 @@ public class Workspace extends PagedView
 +        boolean ownsTarget(DragObject event) {
 +            return mClassicFolderHover == this && mClassicFolderDrag == drag && event == drag
 +                    && !drag.cancelled && source != null && drag.dragSource == source
@@ -5146,7 +5197,7 @@ index 37ee6d7..b39eef4 100644
 +                    && layout.getChildAt(cellX, cellY) == target;
 +        }
 +
-@@ -3077,0 +4087,9 @@ public class Workspace extends PagedView
+@@ -3077,0 +4138,9 @@ public class Workspace extends PagedView
 +            if (!FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON) {
 +                if (!ownsTarget(drag) || !mDragController.isDragging() || drag.dragComplete
 +                        || mDragMode != DRAG_MODE_NONE) return;
@@ -5156,7 +5207,7 @@ index 37ee6d7..b39eef4 100644
 +                mFolderCreationMeasure.setupCreationPreview(bg, layout, cellX, cellY,
 +                        !mLauncher.isHotseatLayout(layout));
 +            }
-@@ -3141,0 +4160,8 @@ public class Workspace extends PagedView
+@@ -3141,0 +4211,8 @@ public class Workspace extends PagedView
 +        if (d.dragSource instanceof ClassicShortcutPinDrag) {
 +            dropManualShortcut(d);
 +            return;
@@ -5165,7 +5216,7 @@ index 37ee6d7..b39eef4 100644
 +            dropManualWidget(d);
 +            return;
 +        }
-@@ -3202,3 +4228,11 @@ public class Workspace extends PagedView
+@@ -3202,3 +4279,11 @@ public class Workspace extends PagedView
 -                mTargetCell = cellLayout.performReorder((int) mDragViewVisualCenter[0],
 -                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 -                        null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
@@ -5180,7 +5231,7 @@ index 37ee6d7..b39eef4 100644
 +                            (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 +                            null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
 +                }
-@@ -3213,14 +4247,9 @@ public class Workspace extends PagedView
+@@ -3213,14 +4298,9 @@ public class Workspace extends PagedView
 -            Runnable onAnimationCompleteRunnable = new Runnable() {
 -                @Override
 -                public void run() {
@@ -5204,12 +5255,12 @@ index 37ee6d7..b39eef4 100644
 +            }
 +            Runnable onAnimationCompleteRunnable = armPendingExternalDrop(pendingInfo,
 +                    container, screenId, cellLayout, mTargetCell, item.spanX, item.spanY);
-@@ -3239,4 +4267,0 @@ public class Workspace extends PagedView
+@@ -3239,4 +4318,0 @@ public class Workspace extends PagedView
 -            if (isWidget && ((PendingAddWidgetInfo) pendingInfo).info != null &&
 -                    ((PendingAddWidgetInfo) pendingInfo).getHandler().needsConfigure()) {
 -                animationStyle = ANIMATE_INTO_POSITION_AND_REMAIN;
 -            }
-@@ -3315,0 +4341,40 @@ public class Workspace extends PagedView
+@@ -3315,0 +4392,40 @@ public class Workspace extends PagedView
 +    private Runnable armPendingExternalDrop(PendingAddItemInfo pending, long container,
 +            long screenId, CellLayout layout, int[] target, int spanX, int spanY) {
 +        final int[] cell = target.clone();
@@ -5250,11 +5301,11 @@ index 37ee6d7..b39eef4 100644
 +                        || layout.isRegionVacant(cell[0], cell[1], spanX, spanY));
 +    }
 +
-@@ -3802,2 +4867 @@ public class Workspace extends PagedView
+@@ -3802,2 +4918 @@ public class Workspace extends PagedView
 -        // Strip all the empty screens
 -        stripEmptyScreens();
 +        // Package reconciliation changes matched items, not the user's desktop pages.
-@@ -4151,0 +5216,6 @@ public class Workspace extends PagedView
+@@ -4151,0 +5267,6 @@ public class Workspace extends PagedView
 +        @Override
 +        public void onAnimationCancel(Animator animation) {
 +            // A canceled return must not mount just before another surface takes over.
@@ -6832,32 +6883,34 @@ index cc0e0be..b0fd8c5 100644
 -    }
 -
 diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/launcher3/folder/Folder.java
-index 85792d4..4ab7e40 100644
+index 85792d4cc9..41132fba7a 100644
 --- a/src/com/android/launcher3/folder/Folder.java
 +++ b/src/com/android/launcher3/folder/Folder.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
 @@ -66,0 +68 @@ import com.android.launcher3.Utilities;
 +import com.android.launcher3.Workspace;
-@@ -138,0 +141 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -71,0 +74 @@ import com.android.launcher3.config.FeatureFlags;
++import com.android.launcher3.dragndrop.ClassicShortcutPinDrag;
+@@ -138,0 +142 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +    private Object mClassicFooterVisit;
-@@ -152,0 +156,3 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -152,0 +157,3 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +    private ClassicFolderAppearance mClassicAppearance;
 +    private final ClassicFolderUnderlay mClassicUnderlay = new ClassicFolderUnderlay();
 +    private boolean mClassicCompletingClose;
-@@ -179 +185 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -179 +186 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -    private boolean mIsEditingName = false;
 +    private FolderInfo mNameEditOwner;
-@@ -182,0 +189 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -182,0 +190 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +    private Runnable mPendingDissolution;
-@@ -228,0 +236 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -228,0 +237 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        mClassicAppearance = ClassicFolderAppearance.bind(this, mContent, mFolderName, mPageIndicator);
-@@ -326,0 +335 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -326,0 +336 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        mClassicUnderlay.refresh();
-@@ -340 +349 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -340 +350 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        return mIsEditingName;
 +        return mNameEditOwner != null && mNameEditOwner == mInfo;
-@@ -344,7 +353,11 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -344,7 +354,11 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        post(new Runnable() {
 -            @Override
 -            public void run() {
@@ -6876,7 +6929,7 @@ index 85792d4..4ab7e40 100644
 +        mNameEditOwner = null;
 +        showBoundFolderName();
 +        mFolderName.clearFocus();
-@@ -356,2 +369,5 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -356,2 +370,5 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        // Convert to a string here to ensure that no other state associated with the text field
 -        // gets saved.
 +        if (!isEditingName()) return false;
@@ -6884,20 +6937,20 @@ index 85792d4..4ab7e40 100644
 +        // Retire before clearFocus can dispatch the same terminal callback synchronously.
 +        mNameEditOwner = null;
 +        // Keep only the plain name, without IME/editor spans.
-@@ -359,2 +375,3 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -359,2 +376,3 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        mInfo.setTitle(newTitle);
 -        mLauncher.getModelWriter().updateItemInDatabase(mInfo);
 +        owner.setTitle(newTitle);
 +        mLauncher.getModelWriter().updateItemInDatabase(owner);
 +        if (mInfo != owner || mNameEditOwner != null) return true;
-@@ -373 +389,0 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -373 +390,0 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        mIsEditingName = false;
-@@ -378 +394 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -378 +395 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        if (actionId == EditorInfo.IME_ACTION_DONE) {
 +        if (v == mFolderName && actionId == EditorInfo.IME_ACTION_DONE && isEditingName()) {
-@@ -398,0 +415 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -398,0 +416 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        if (mFolderIcon != icon) retireClassicFolderFooter();
-@@ -410,0 +428,17 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -410,0 +429,17 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +    @Override
 +    protected void onWindowVisibilityChanged(int visibility) {
 +        super.onWindowVisibilityChanged(visibility);
@@ -6915,13 +6968,13 @@ index 85792d4..4ab7e40 100644
 +        super.onDetachedFromWindow();
 +    }
 +
-@@ -430,0 +465,5 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -430,0 +466,5 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        retireClassicFolderFooter();
 +        // A delayed preview or initial cleanup never owns the next bind.
 +        mPendingDissolution = null;
 +        mDestroyed = false;
 +        retireFolderNameEdit();
-@@ -457,0 +497,16 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -457,0 +498,16 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        showBoundFolderName();
 +
 +        scheduleSparseFolderCleanup();
@@ -6938,7 +6991,7 @@ index 85792d4..4ab7e40 100644
 +    }
 +
 +    private void showBoundFolderName() {
-@@ -465,9 +519,0 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -465,9 +520,0 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -
 -        // In case any children didn't come across during loading, clean up the folder accordingly
 -        mFolderIcon.post(new Runnable() {
@@ -6948,28 +7001,28 @@ index 85792d4..4ab7e40 100644
 -                }
 -            }
 -        });
-@@ -509,0 +556,6 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -509,0 +557,6 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        mClassicAppearance.restoreAfter(a, () -> mContent.iterateOverItems((info, v) -> {
 +            if (v instanceof BubbleTextView) {
 +                ClassicFolderAppearance.restoreLabel((BubbleTextView) v);
 +            }
 +            return false;
 +        }));
-@@ -522 +574,3 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -522 +575,3 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -                mCurrentAnimator = null;
 +                if (!ClassicFolderPreviewLayoutRule.usesGrid() || mCurrentAnimator == animation) {
 +                    mCurrentAnimator = null;
 +                }
-@@ -588,0 +643,5 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -588,0 +644,5 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        // L3 admits only a closed native folder. During close mIsOpen is already
 +        // false, but the active animator still owns the existing folder and icon.
 +        if (mState != STATE_NONE && mState != STATE_SMALL) return;
 +        retireClassicFolderFooter();
 +        mClassicUnderlay.stop();
-@@ -621,0 +681,2 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -621,0 +682,2 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        final boolean classicOpen = ClassicFolderPreviewLayoutRule.usesGrid();
 +        final boolean ordinaryOpen = canUseClassicFolderUnderlay();
-@@ -633,0 +695,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -633,0 +696,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +            private boolean canceled;
 +
 +            @Override
@@ -6978,28 +7031,28 @@ index 85792d4..4ab7e40 100644
 +                if (mCurrentAnimator == animation && mIsOpen) mClassicUnderlay.stop();
 +            }
 +
-@@ -635,0 +705 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -635,0 +706 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +                startClassicUnderlay(ordinaryOpen);
-@@ -649,0 +720,6 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -649,0 +721,6 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +                if (classicOpen && (canceled || mCurrentAnimator != animation
 +                        || !mIsOpen || !isAttachedToWindow()
 +                        || getParent() != mLauncher.getDragLayer())) {
 +                    return;
 +                }
 +                // A temporary overlay does not cancel native opening or drop readiness.
-@@ -651 +726,0 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -651 +727,0 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -
-@@ -653 +728,3 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -653 +729,3 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -                mContent.setFocusOnFirstChild();
 +                if (!classicOpen || getTopOpenView(mLauncher) == Folder.this) {
 +                    mContent.setFocusOnFirstChild();
 +                }
-@@ -669,0 +747,4 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -669,0 +748,4 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +            final FolderInfo openingInfo = mInfo;
 +            final FolderIcon openingIcon = mFolderIcon;
 +            final Object footerVisit = classicOpen ? new Object() : null;
 +            if (classicOpen) mClassicFooterVisit = footerVisit;
-@@ -670,0 +752,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -670,0 +753,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +                private boolean finished;
 +
 +                @Override
@@ -7008,7 +7061,7 @@ index 85792d4..4ab7e40 100644
 +                        retireClassicFolderFooter();
 +                    }
 +                }
-@@ -674,0 +764,14 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -674,0 +765,14 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +                    if (classicOpen) {
 +                        if (finished || mClassicFooterVisit != footerVisit) return;
 +                        finished = true;
@@ -7023,12 +7076,12 @@ index 85792d4..4ab7e40 100644
 +                            return;
 +                        }
 +                    }
-@@ -682,2 +785,2 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -682,2 +786,2 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -                        mInfo.setOption(FolderInfo.FLAG_MULTI_PAGE_ANIMATION, true,
 -                                mLauncher.getModelWriter());
 +                        (classicOpen ? openingInfo : mInfo).setOption(
 +                                FolderInfo.FLAG_MULTI_PAGE_ANIMATION, true, mLauncher.getModelWriter());
-@@ -706,0 +810,66 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -706,0 +811,66 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +    private void retireClassicFolderFooter() {
 +        if (mClassicFooterVisit == null) return;
 +        mClassicFooterVisit = null;
@@ -7095,24 +7148,24 @@ index 85792d4..4ab7e40 100644
 +                && page.getParent() == workspace && page.isAttachedToWindow());
 +    }
 +
-@@ -723,0 +893,2 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -723,0 +894,2 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        retireClassicFolderFooter();
 +        final boolean returnUnderlay = animate && canUseClassicFolderUnderlay();
-@@ -724,0 +896 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -724,0 +897 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        if (!returnUnderlay) mClassicUnderlay.stop();
-@@ -738 +910,4 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -738 +911,4 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        if (!(getParent() instanceof DragLayer)) return;
 +        if (!(getParent() instanceof DragLayer)) {
 +            mClassicUnderlay.stop();
 +            return;
 +        }
-@@ -742 +917 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -742 +918 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -            animateClosed();
 +            animateClosed(returnUnderlay);
-@@ -763 +938 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -763 +939 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -    private void animateClosed() {
 +    private void animateClosed(boolean returnUnderlay) {
-@@ -767,0 +943,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -767,0 +944,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +            private boolean canceled;
 +
 +            @Override
@@ -7121,7 +7174,7 @@ index 85792d4..4ab7e40 100644
 +                if (mCurrentAnimator == animation) mClassicUnderlay.stop();
 +            }
 +
-@@ -770 +953,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -770 +954,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -                closeComplete(true);
 +                mClassicCompletingClose = !canceled && mCurrentAnimator == animation
 +                        && mClassicUnderlay.isReturning();
@@ -7130,19 +7183,27 @@ index 85792d4..4ab7e40 100644
 +                } finally {
 +                    mClassicCompletingClose = false;
 +                }
-@@ -773,0 +963,2 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -773,0 +964,2 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +                if (returnUnderlay && canUseClassicFolderUnderlay()) revealClassicUnderlay();
 +                else mClassicUnderlay.stop();
-@@ -827,0 +1019 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -827,0 +1020,3 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
++        // M115 private confirmations can only use their exact owned Home or dock destination.
++        if (d.dragSource instanceof ClassicShortcutPinDrag) return false;
 +        if (mLauncher.getWorkspace().alreadyPinned(d.dragInfo)) return false;
-@@ -881 +1073 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -836,0 +1032 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
++        if (d.dragSource instanceof ClassicShortcutPinDrag) return;
+@@ -856,0 +1053 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
++        if (d.dragSource instanceof ClassicShortcutPinDrag) return;
+@@ -881 +1078 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -                        mTargetRank + 1));
 +                        String.valueOf(mTargetRank + 1)));
-@@ -1088 +1280,2 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -949,0 +1147 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
++        if (d.dragSource instanceof ClassicShortcutPinDrag) return;
+@@ -1088 +1286,2 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        mLauncher.getModelWriter().moveItemsInDatabase(items, mInfo.id, 0);
 +        mLauncher.getModelWriter().editPlacement(
 +                () -> mLauncher.getModelWriter().moveItemsInDatabase(items, mInfo.id, 0));
-@@ -1122,21 +1315,6 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -1122,21 +1321,6 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        // We need to bound the folder to the currently visible workspace area
 -        mLauncher.getWorkspace().getPageAreaRelativeToDragLayer(sTempRect);
 -        int left = Math.min(Math.max(sTempRect.left, centeredLeft),
@@ -7170,7 +7231,7 @@ index 85792d4..4ab7e40 100644
 +            // Classic uses the profile's full window; the icon remains the animation origin.
 +            left = (grid.widthPx - width) / 2;
 +            top = (grid.heightPx - height) / 2;
-@@ -1144,5 +1322,28 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -1144,5 +1328,28 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -            // Folder height is less than page height, so bound it to the absolute open folder
 -            // bounds if necessary
 -            Rect folderBounds = grid.getAbsoluteOpenFolderBounds();
@@ -7204,7 +7265,7 @@ index 85792d4..4ab7e40 100644
 +                left = Math.max(folderBounds.left, Math.min(left, folderBounds.right - width));
 +                top = Math.max(folderBounds.top, Math.min(top, folderBounds.bottom - height));
 +            }
-@@ -1246,0 +1448,9 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -1246,0 +1454,9 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +    private boolean ownsDissolutionSlot(FolderInfo owner, FolderIcon icon) {
 +        if (owner == null || owner != mInfo || icon == null || icon != mFolderIcon
 +                || icon.getFolder() != this || icon.getTag() != owner || !icon.isAttachedToWindow()) {
@@ -7214,7 +7275,7 @@ index 85792d4..4ab7e40 100644
 +        return layout != null && icon.getParent() == layout.getShortcutsAndWidgets();
 +    }
 +
-@@ -1248,2 +1458,5 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -1248,2 +1464,5 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        // Add the last remaining child to the workspace in place of the folder
 -        Runnable onCompleteRunnable = new Runnable() {
 +        final FolderInfo owner = mInfo;
@@ -7222,7 +7283,7 @@ index 85792d4..4ab7e40 100644
 +        if (mDestroyed || !ownsDissolutionSlot(owner, icon) || owner.contents.size() > 1) return;
 +        // A completed drop, removal and closing animation may all report the same terminal state.
 +        Runnable complete = new Runnable() {
-@@ -1252,30 +1465,11 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -1252,30 +1471,11 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -                int itemCount = mInfo.contents.size();
 -                if (itemCount <= 1) {
 -                    View newIcon = null;
@@ -7264,9 +7325,9 @@ index 85792d4..4ab7e40 100644
 +                    mDestroyed = false;
 +                    icon.onItemsChanged(false);
 +                    return;
-@@ -1282,0 +1477 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -1282,0 +1483 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +                mLauncher.getModelWriter().editPlacement(() -> dissolveOwnedFolder(owner, icon));
-@@ -1285,3 +1480,4 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -1285,3 +1486,4 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        View finalChild = mContent.getLastItem();
 -        if (finalChild != null) {
 -            mFolderIcon.performDestroyAnimation(onCompleteRunnable);
@@ -7274,7 +7335,7 @@ index 85792d4..4ab7e40 100644
 +        mDestroyed = true;
 +        if (mContent.getLastItem() != null) {
 +            icon.performDestroyAnimation(complete);
-@@ -1289 +1485,21 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -1289 +1491,21 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -            onCompleteRunnable.run();
 +            complete.run();
 +        }
@@ -7297,14 +7358,18 @@ index 85792d4..4ab7e40 100644
 +            // The existing binding uses physical Home cells or the stored Hotseat rank.
 +            mLauncher.getWorkspace().addInScreenFromBind(replacement, owner);
 +            replacement.requestFocus();
-@@ -1291 +1506,0 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -1291 +1512,0 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        mDestroyed = true;
-@@ -1332,0 +1548,4 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -1332,0 +1554,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
++        if (d.dragSource instanceof ClassicShortcutPinDrag) {
++            d.deferDragViewCleanupPostAnimation = false;
++            return;
++        }
 +        mLauncher.getModelWriter().editPlacement(() -> placeDrop(d));
 +    }
 +
 +    private void placeDrop(DragObject d) {
-@@ -1548 +1767 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -1548 +1777 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -            } else {
 +            } else if (isEditingName()) {
 diff --git a/src/com/android/launcher3/folder/FolderAnimationManager.java b/src/com/android/launcher3/folder/FolderAnimationManager.java
@@ -8503,7 +8568,7 @@ index 4756edc..95a30ce 100644
 -
 -            ManagedProfileHeuristic.onAllAppsLoaded(mApp.getContext(), apps, user);
 diff --git a/src/com/android/launcher3/model/ModelWriter.java b/src/com/android/launcher3/model/ModelWriter.java
-index 032ed78..2033513 100644
+index 032ed780d6..79cf63d3ec 100644
 --- a/src/com/android/launcher3/model/ModelWriter.java
 +++ b/src/com/android/launcher3/model/ModelWriter.java
 @@ -16,0 +17 @@
@@ -8580,7 +8645,23 @@ index 032ed78..2033513 100644
 +            });
 +            return;
 +        }
-@@ -227,0 +283,32 @@ public class ModelWriter {
+@@ -227,0 +283,48 @@ public class ModelWriter {
++    /** A dock pin's durable vacancy assertion and favorite insert share one provider transaction. */
++    public boolean addConfirmedDockShortcut(com.android.launcher3.ConfirmedShortcutPin item, int rank) {
++        if (mHasVerticalHotseat || mPlacement.active() || rank < 0) return false;
++        com.android.launcher3.InvariantDeviceProfile profile = LauncherAppState.getIDP(mContext);
++        if (com.android.launcher3.config.FeatureFlags.NO_ALL_APPS_ICON
++                || rank >= profile.numHotseatIcons || rank == profile.getAllAppsButtonRank()) return false;
++        mPlacement.run(() -> {
++            mPlacement.add(() -> ContentProviderOperation.newAssertQuery(Favorites.CONTENT_URI)
++                    .withSelection(Favorites.CONTAINER + "=? AND " + Favorites.SCREEN + "=?",
++                            new String[]{Long.toString(Favorites.CONTAINER_HOTSEAT), Integer.toString(rank)})
++                    .withExpectedCount(0).build(), () -> {});
++            addItemToDatabase(item, Favorites.CONTAINER_HOTSEAT, rank, rank, 0);
++        });
++        return mBgDataModel.itemsIdMap.get(item.id) == item;
++    }
++
 +    /** One exact worker transaction for an automatic ordinary place and any new screen. */
 +    public CompanionTopologyRuntime.Binding addTypedOrdinaryFavorite(CompanionTopologyRuntime.Binding expected,
 +            List<Long> rank, Collection<Long> added, ItemInfo item, long screen, int x, int y) {
@@ -8613,7 +8694,7 @@ index 032ed78..2033513 100644
 +        }
 +    }
 +
-@@ -261,0 +349,9 @@ public class ModelWriter {
+@@ -261,0 +365,9 @@ public class ModelWriter {
 +        if (mPlacement.active()) {
 +            // Dissolution must not silently delete a child that failed to move out.
 +            mPlacement.add(() -> ContentProviderOperation.newDelete(Favorites.CONTENT_URI)
@@ -8623,7 +8704,7 @@ index 032ed78..2033513 100644
 +                    .withExpectedCount(1).build(), () -> mBgDataModel.removeItem(mContext, info));
 +            return;
 +        }
-@@ -275,0 +372,12 @@ public class ModelWriter {
+@@ -275,0 +388,12 @@ public class ModelWriter {
 +    private void submitUpdate(ItemInfo item, ContentWriter writer) {
 +        UpdateItemRunnable update = new UpdateItemRunnable(item, writer);
 +        if (!mPlacement.active()) {

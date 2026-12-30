@@ -9,6 +9,13 @@ import java.util.Locale;
 import java.util.TimeZone;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
+import java.util.function.IntFunction;
+import java.util.function.BiConsumer;
+import java.util.concurrent.atomic.AtomicInteger;
+import static org.mimikko.launcher.planner.AlarmTone.Mode;
 
 public final class ScheduleEditorPageProbe {
     static final ArrayDeque<Runnable> WORKER = new ArrayDeque<>(), UI = new ArrayDeque<>();
@@ -23,7 +30,7 @@ public final class ScheduleEditorPageProbe {
     }
     static class android {
         static class R {
-            static class string { static int cancel = -99; }
+            static class string { static int cancel = -99, ok = -98; }
             static class style { static int Theme_Material_Light_NoActionBar = 1; }
         }
         static class text {
@@ -34,7 +41,11 @@ public final class ScheduleEditorPageProbe {
     }
     static class Context { static final String INPUT_METHOD_SERVICE = "ime"; }
     static class Activity extends Context {
-        boolean finishing, destroyed, art;
+        static final int RESULT_OK = -1;
+        boolean finishing, destroyed, art, motor = true;
+        int audioPicks, lastRequest;
+        String getPackageName() { return "test.package"; }
+        void startActivityForResult(Intent intent, int request) { audioPicks++; lastRequest=request; }
         boolean isFinishing() { return finishing; }
         boolean isDestroyed() { return destroyed; }
         Resources getResources() { return new Resources(); }
@@ -159,13 +170,16 @@ public final class ScheduleEditorPageProbe {
     }
     static class RadioButton extends Button {
         RadioButton(Context owner) { super(owner); }
-        void setChecked(boolean state) { }
+        boolean checked;
+        void setChecked(boolean state) { checked=state; }
     }
     static class RadioGroup extends LinearLayout { RadioGroup(Context owner) { super(owner); } }
     interface SwitchChange { void changed(Switch control, boolean checked); }
     static class Switch extends RadioButton {
         Switch(Context owner) { super(owner); }
-        void setOnCheckedChangeListener(SwitchChange change) { }
+        SwitchChange changed;
+        void setOnCheckedChangeListener(SwitchChange change) { changed=change; }
+        @Override void setChecked(boolean value) { boolean old=checked; super.setChecked(value); if(old!=value&&changed!=null)changed.changed(this,value); }
     }
     static class WeekStrip extends LinearLayout {
         final int mask;
@@ -173,7 +187,25 @@ public final class ScheduleEditorPageProbe {
         int committed() { return mask; }
     }
     static class Bundle { }
-    static class Intent { }
+    static class Uri {
+        private final String value;
+        Uri(String value) { this.value=value; }
+        public String toString() { return value; }
+    }
+    static class ClipData {
+        Uri item; int getItemCount() { return 1; } ClipData getItemAt(int index) { return this; } Uri getUri() { return item; }
+    }
+    static class Intent {
+        static final int FLAG_GRANT_READ_URI_PERMISSION=1, FLAG_GRANT_PERSISTABLE_URI_PERMISSION=2;
+        static final String ACTION_OPEN_DOCUMENT="document", CATEGORY_OPENABLE="open", EXTRA_LOCAL_ONLY="local";
+        int flags; Uri data; ClipData clip;
+        Intent(String action) {}
+        Intent addCategory(String value) { return this; }
+        Intent putExtra(String key,boolean value) { return this; }
+        Intent setType(String value) { return this; }
+        Intent addFlags(int value) { flags |= value; return this; }
+        int getFlags() { return flags; } Uri getData() { return data; } ClipData getClipData(){return clip;}
+    }
     static class WindowManager {
         static class LayoutParams {
             static final int FLAG_SECURE = 8192, FLAG_ALT_FOCUSABLE_IM = 131072, SOFT_INPUT_ADJUST_RESIZE = 16, SOFT_INPUT_STATE_HIDDEN = 2;
@@ -215,7 +247,8 @@ public final class ScheduleEditorPageProbe {
         void show() { onCreate(null); showing = true; }
         void setOnDismissListener(Consumer<AlertDialog> onDismiss) { closed = onDismiss; }
         void setCancelable(boolean value) { cancelable = value; }
-        void dismiss() { showing = false; if (closed != null) closed.accept(this); }
+        void dismiss() { if (!showing) return; showing = false; onStop(); if (closed != null) closed.accept(this); }
+        public void onWindowFocusChanged(boolean focused) { window.decor.focused=focused; }
         public void onBackPressed() { if (cancelable) dismiss(); }
     }
     interface OnTime { void choose(View picker, int hour, int minute); }
@@ -246,21 +279,35 @@ public final class ScheduleEditorPageProbe {
     }
     static class Planner { static class StaleEdit extends IllegalStateException { } }
     static class AlarmToneGrants { static class Unavailable extends RuntimeException { } }
-    static class AlarmToneEditor {
-        AlarmTone chosen;
-        boolean pending;
-        AlarmToneEditor(Activity owner, AlarmTone tone, Roster.Template template, java.util.function.BooleanSupplier live,
-                Runnable refresh, java.util.function.IntConsumer fail) { chosen = tone; }
-        AlarmTone current() { return chosen; }
-        String incomingGrant() { return null; }
-        boolean waiting() { return pending; }
-        boolean hasMotor() { return true; }
-        int label(AlarmTone.Mode mode) { return mode.code; }
-        void vibration(boolean on) { chosen = chosen.withVibration(on); }
-        void open(Consumer<AlertDialog> show) { }
-        void retire() { }
-        void result(int request, int status, Intent data) { }
+    static class AlarmVibration { static Object device(Activity owner) { return owner.motor ? new Object() : null; } }
+    static class ClassicAlarmVoice {
+        static class Cue {
+            final String name;
+            Cue(String name) { this.name=name; }
+            static Cue roster(String name) { return name == null ? null : new Cue(name); }
+        }
+        static Object role;
+        static String supported;
+        static boolean available(Cue cue) { return role!=null && cue!=null && (supported==null || supported.equals(cue.name)); }
+        static BooleanSupplier defaultEligibility(Cue cue) {
+            Object exact=role;
+            return available(cue) ? () -> role==exact && available(cue) : null;
+        }
     }
+    static class AlarmToneSheet {
+        final AlertDialog dialog;
+        final IntPredicate available;
+        final BiConsumer<AlarmToneSheet,Integer> choose;
+        final int initial;
+        AlarmToneSheet(Activity owner, String[] labels, int initial, IntPredicate available,
+                IntFunction<Integer> action, BiConsumer<AlarmToneSheet,Integer> choose) {
+            this.dialog=new AlertDialog(owner); this.available=available; this.choose=choose; this.initial=initial;
+        }
+        void position() { check(dialog.isShowing(),"tone sheet not mounted"); }
+        void confirm(int index) { choose.accept(this,index); }
+    }
+
+$TONE_EDITOR
 
 $NATIVE
 
@@ -323,6 +370,186 @@ $NATIVE
         check(WORKER.isEmpty() && saved.size() == 1, "empty changed document committed a hidden preset");
         changed.title.setText("replacement"); changed.pageBack.click();
         check(WORKER.isEmpty() && saved.size() == 1 && !changed.saveConfirmed(), "Back committed the edit");
+    }
+
+    private static ScheduleEditor freshTyped(Activity host, Roster.Template type, ScheduleEditor.Commit commit) {
+        ScheduleDraft draft=new ScheduleDraft(type, "Reminder", ZonedDateTime.now().plusDays(3),
+                type==null?0:type.week);
+        ScheduleEditor page=new ScheduleEditor(host,777,draft,
+                AlarmTone.restore(-1,null,host.getPackageName()),false,commit);
+        page.open();
+        return page;
+    }
+
+    static void originalDraftDefaults() {
+        Activity host=new Activity();
+        ClassicAlarmVoice.role=new Object();ClassicAlarmVoice.supported=null;
+        List<AlarmTone> writes=new ArrayList<>();
+        ScheduleEditor.Commit commit=(r,t,g)->writes.add(t);
+        boolean matches=true;
+        for(Roster.Template type:Roster.Template.values()) {
+            ScheduleEditor page=freshTyped(host,type,commit);
+            boolean correct=page.toneEditor.current().mode==Mode.COMPANION && page.vibration.checked;
+            matches &= correct;
+            System.out.println("M221_FRESH_DEFAULT "+type+" tone="+page.toneEditor.current().mode+" vibrate="+page.vibration.checked);
+            page.pageBack.click();
+            check(WORKER.isEmpty()&&writes.isEmpty(),"opening/Back wrote reminder");
+        }
+        check(matches,"fresh manual typed M221 lost the original visible companion and vibration defaults");
+    }
+
+
+    private static void completeSave(ScheduleEditor page) {
+        page.pageSave.click();
+        check(WORKER.size()==1,"explicit current Save did not submit exactly once");
+        page.pageSave.click();
+        check(WORKER.size()==1,"duplicate Save queued");
+        WORKER.remove().run();
+        UI.remove().run();
+        check(page.saveConfirmed()&&!page.showing,"successful Save did not close");
+    }
+
+    private static boolean labeled(ScheduleEditor page,int label) {
+        return page.tone.getText().toString().contains("["+label+"]");
+    }
+
+    static void stagedDefaultControls() {
+        Activity host=new Activity();
+        List<AlarmTone> writes=new ArrayList<>();
+        ScheduleEditor.Commit commit=(r,t,g)-> {
+            check(g==null,"default illegally carried a media grant");
+            writes.add(t);
+        };
+        ClassicAlarmVoice.role=new Object();ClassicAlarmVoice.supported=null;
+        for(Roster.Template type:Roster.Template.values()) {
+            ScheduleEditor page=freshTyped(host,type,commit);
+            int before=writes.size();
+            check(page.toneEditor.current().mode==Mode.COMPANION && page.vibration.checked
+                    && labeled(page,R.string.schedule_tone_companion) && WORKER.isEmpty()
+                    && host.audioPicks==0,"unconfirmed staged choice or premature picker");
+            completeSave(page);
+            check(writes.size()==before+1 && writes.get(before).mode==Mode.COMPANION && writes.get(before).vibrate,
+                    "fresh explicit Save lost reviewed default");
+        }
+        host.motor=false;
+        ScheduleEditor noMotor=freshTyped(host,Roster.Template.BREAKFAST,commit);
+        check(noMotor.toneEditor.current().mode==Mode.COMPANION && !noMotor.vibration.checked
+                && !noMotor.vibration.enabled,"missing motor invented vibration");
+        completeSave(noMotor);
+        check(!writes.get(writes.size()-1).vibrate,"no-motor Save persisted new vibration");
+        host.motor=true;
+        ClassicAlarmVoice.role=null;
+        ScheduleEditor missing=freshTyped(host,Roster.Template.BREAKFAST,commit);
+        check(missing.toneEditor.current().mode==Mode.UNCHANGED && missing.vibration.checked
+                && labeled(missing,R.string.schedule_tone_default_companion_unavailable),
+                "missing original capability not shown as safe fallback");
+        ClassicAlarmVoice.role=new Object(); // Becoming qualified is not a new user choice.
+        missing.onWindowFocusChanged(true);
+        check(missing.toneEditor.current().mode==Mode.UNCHANGED
+                && labeled(missing,R.string.schedule_tone_default_companion_unavailable),
+                "new role automatically promoted fallback");
+        completeSave(missing);
+        check(writes.get(writes.size()-1).mode==Mode.UNCHANGED,"missing source saved a later automatic voice");
+
+        host.motor=false;ClassicAlarmVoice.role=null;
+        ScheduleEditor neither=freshTyped(host,Roster.Template.BIRTHDAY,commit);
+        check(neither.toneEditor.current().mode==Mode.UNCHANGED && !neither.vibration.checked
+                && labeled(neither,R.string.schedule_tone_default_companion_unavailable),
+                "missing role and motor staged a substitute signal");
+        neither.pageBack.click();
+        host.motor=true;ClassicAlarmVoice.role=new Object();ClassicAlarmVoice.supported="BREAKFAST";
+        ScheduleEditor unqualified=freshTyped(host,Roster.Template.LUNCH,commit);
+        check(unqualified.toneEditor.current().mode==Mode.UNCHANGED
+                && labeled(unqualified,R.string.schedule_tone_default_companion_unavailable),
+                "different available cue authorized the wrong template");
+        unqualified.pageBack.click();
+        ScheduleEditor exact=freshTyped(host,Roster.Template.BREAKFAST,commit);
+        check(exact.toneEditor.current().mode==Mode.COMPANION,"exact qualified typed cue unavailable");
+        exact.pageBack.click();
+        ClassicAlarmVoice.supported=null;
+
+        ScheduleEditor stale=freshTyped(host,Roster.Template.CUSTOM,commit);
+        int before=writes.size();
+        ClassicAlarmVoice.role=new Object(); // Replacement also has this cue, but not the old proof.
+        stale.pageSave.click();
+        check(WORKER.isEmpty()&&writes.size()==before&&stale.showing
+                && stale.toneEditor.current().mode==Mode.UNCHANGED
+                && labeled(stale,R.string.schedule_tone_default_companion_unavailable)
+                && stale.error.visibility==View.VISIBLE,"retired default Save committed or borrowed another role");
+        completeSave(stale);
+        check(writes.get(before).mode==Mode.UNCHANGED,"fresh reviewed fallback saved old role default");
+
+        ScheduleEditor covered=freshTyped(host,Roster.Template.BREAKFAST,commit);
+        before=writes.size();
+        covered.pageSave.focused=false;covered.onWindowFocusChanged(false);
+        covered.pageSave.click();
+        check(WORKER.isEmpty()&&writes.size()==before,"covered default wrote a reminder");
+        ClassicAlarmVoice.role=new Object();
+        covered.pageSave.focused=true;covered.onWindowFocusChanged(true);
+        check(covered.toneEditor.current().mode==Mode.UNCHANGED && covered.vibration.checked,
+                "cover return retained expired role or changed independent vibration");
+        covered.pageSave.click();
+        check(WORKER.isEmpty()&&writes.size()==before,"first stale confirmation after cover committed");
+        completeSave(covered);
+        check(writes.get(before).mode==Mode.UNCHANGED,"covered role default escaped fresh confirmation");
+
+        ScheduleEditor override=freshTyped(host,Roster.Template.BREAKFAST,commit);
+        override.tone.click(); AlarmToneSheet picker=override.toneEditor.chooser;
+        check(picker!=null&&picker.initial==0,"source default did not center companion choice");
+        picker.confirm(1);
+        override.vibration.setChecked(false);
+        ClassicAlarmVoice.role=null;override.onWindowFocusChanged(true);
+        check(override.toneEditor.current().mode==Mode.SYSTEM && !override.vibration.checked
+                && labeled(override,R.string.schedule_tone_system),"explicit tone/vibration override reset by role change");
+        completeSave(override);
+        check(writes.get(writes.size()-1).mode==Mode.SYSTEM && !writes.get(writes.size()-1).vibrate,
+                "explicit override was not the saved choice");
+
+        // A canceled custom document must not convert a missing default into a future role preference.
+        ScheduleEditor cancelFile=freshTyped(host,Roster.Template.BREAKFAST,commit);
+        cancelFile.tone.click(); cancelFile.toneEditor.chooser.confirm(2);
+        check(cancelFile.toneEditor.waiting()&&host.audioPicks==1&&WORKER.isEmpty(),
+                "explicit custom action did not remain a staged request");
+        cancelFile.toneResult(host.lastRequest,0,null);
+        check(cancelFile.toneEditor.current().mode==Mode.UNCHANGED
+                && labeled(cancelFile,R.string.schedule_tone_default_companion_unavailable),"canceled picker invented unavailable voice");
+        cancelFile.pageBack.click();
+        check(WORKER.isEmpty(),"custom cancel/Back wrote");
+
+        ClassicAlarmVoice.role=new Object();
+        ScheduleEditor retiredPicker=freshTyped(host,Roster.Template.BREAKFAST,commit);
+        retiredPicker.tone.click(); retiredPicker.toneEditor.chooser.confirm(2);
+        ClassicAlarmVoice.role=new Object(); retiredPicker.toneResult(host.lastRequest,0,null);
+        check(retiredPicker.toneEditor.current().mode==Mode.UNCHANGED && WORKER.isEmpty(),
+                "covered custom cancellation retained retired original default");
+        retiredPicker.pageSave.click();
+        check(WORKER.isEmpty(),"retired picker default bypassed fresh review");
+        retiredPicker.pageBack.click();
+
+        AlarmTone savedCompanion=AlarmTone.restore(0,null,host.getPackageName()).withVibration(false);
+        ClassicAlarmVoice.role=null;
+        ScheduleEditor reopened=new ScheduleEditor(host,777,
+                new ScheduleDraft(Roster.Template.BREAKFAST,"Saved",ZonedDateTime.now().plusDays(1),
+                        Roster.Template.BREAKFAST.week),savedCompanion,true,commit);
+        reopened.open();
+        check(reopened.toneEditor.current().equals(savedCompanion)&&!reopened.vibration.checked
+                && labeled(reopened,R.string.schedule_tone_companion_unavailable),
+                "existing choice changed despite a missing current role");
+        reopened.pageBack.click();
+        ScheduleEditor oldSilent=new ScheduleEditor(host,777,
+                new ScheduleDraft(Roster.Template.CUSTOM,"Saved",ZonedDateTime.now().plusDays(1),
+                        Roster.Template.CUSTOM.week),AlarmTone.restore(-1,null,host.getPackageName()),true,commit);
+        oldSilent.open();
+        check(oldSilent.toneEditor.current().mode==Mode.UNCHANGED&&!oldSilent.vibration.checked
+                && labeled(oldSilent,R.string.schedule_tone_unchanged),"existing silent reminder gained defaults");
+        oldSilent.pageBack.click();
+        ClassicAlarmVoice.role=new Object();
+        ScheduleEditor generic=freshTyped(host,null,commit);
+        check(generic.toneEditor.current().mode==Mode.UNCHANGED&&!generic.vibration.checked,
+                "generic planner reminder gained typed defaults");
+        generic.cancel.click();
+        check(WORKER.isEmpty(),"untyped Back wrote");
+        System.out.println("M221 fresh staged default ownership: "+assertions+" cumulative controls passed");
     }
 
     public static void main(String[] args) {
@@ -415,5 +642,7 @@ $NATIVE
         generic.cancel.click();
         check(!generic.showing && !generic.saveConfirmed() && writes.size() == 1, "generic cancel changed");
         System.out.println("Native schedule editor: " + assertions + " host controls passed");
+        originalDraftDefaults();
+        stagedDefaultControls();
     }
 }

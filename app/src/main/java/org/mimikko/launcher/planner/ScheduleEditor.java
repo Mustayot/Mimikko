@@ -127,7 +127,7 @@ final class ScheduleEditor extends AlertDialog {
         time = field(this::timePicker);
         date = field(this::datePicker);
         week = new WeekStrip(context, draft.defaultWeek);
-        toneEditor = new AlarmToneEditor(owner, initialTone, draft.template, this::liveForm, this::refresh, this::fail);
+        toneEditor = new AlarmToneEditor(owner, initialTone, draft.template, !reopening, this::liveForm, this::refresh, this::fail);
         tone = field(() -> toneEditor.open(this::showPicker));
         vibration = new Switch(context);
         vibration.setMinHeight(3 * inset);
@@ -316,6 +316,15 @@ final class ScheduleEditor extends AlertDialog {
                 && action.isAttachedToWindow() && action.isShown() && action.hasWindowFocus();
     }
 
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && toneEditor != null && liveForm() && picker == null && !toneEditor.waiting()
+                && toneEditor.refreshDefault()) {
+            refresh();
+            fail(R.string.schedule_tone_default_changed);
+        }
+    }
+
     @Override public void onBackPressed() {
         if (rosterPage == null) super.onBackPressed();
         else if (ownsPageAction(pageBack)) dismiss();
@@ -330,6 +339,7 @@ final class ScheduleEditor extends AlertDialog {
     }
 
     private void refresh() {
+        toneEditor.refreshDefault();
         once.setChecked(!draft.weekly());
         recurring.setChecked(draft.weekly());
         date.setVisibility(draft.weekly() ? View.GONE : View.VISIBLE);
@@ -339,7 +349,7 @@ final class ScheduleEditor extends AlertDialog {
         time.setText(owner.getString(R.string.schedule_form_time, clock));
         if (draft.template != null) previewTime.setText(clock);
         tone.setText(owner.getString(R.string.schedule_tone_row,
-                owner.getString(toneEditor.label(toneEditor.current().mode))));
+                owner.getString(toneEditor.currentLabel())));
         AlarmTone signal = toneEditor.current();
         vibration.setVisibility(signal.mode == AlarmTone.Mode.VIBRATE ? View.GONE : View.VISIBLE);
         vibration.setChecked(signal.vibrate);
@@ -434,6 +444,11 @@ final class ScheduleEditor extends AlertDialog {
 
     private void save() {
         if (!liveForm() || picker != null || toneEditor.waiting()) return;
+        if (!toneEditor.reviewForSave()) {
+            refresh();
+            fail(R.string.schedule_tone_default_changed);
+            return;
+        }
         ZonedDateTime now = ZonedDateTime.now();
         ScheduleDraft.Submit selected;
         try {

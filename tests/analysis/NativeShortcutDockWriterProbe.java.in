@@ -1,0 +1,344 @@
+import java.sql.*;
+import java.util.*;
+import java.util.concurrent.Executor;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+final class NativeShortcutDockWriterProbe {
+    static int controls;
+    static void check(boolean ok,String detail){controls++;if(!ok)throw new AssertionError(detail);}
+
+    static class Favorites {
+        static final long CONTAINER_DESKTOP=-100, CONTAINER_HOTSEAT=-101;
+        static final String CONTENT_URI="favorites",_ID="_id",ITEM_TYPE="itemType",CONTAINER="container",
+                SCREEN="screen",CELLX="cellX",CELLY="cellY",SPANX="spanX",SPANY="spanY",
+                RANK="rank",PROFILE_ID="profileId";
+        static final int ITEM_TYPE_APPLICATION=0,ITEM_TYPE_SHORTCUT=1,ITEM_TYPE_FOLDER=2,
+                ITEM_TYPE_APPWIDGET=4,ITEM_TYPE_CUSTOM_APPWIDGET=5,ITEM_TYPE_DEEP_SHORTCUT=6;
+    }
+    static class LauncherSettings {
+        static class Favorites extends NativeShortcutDockWriterProbe.Favorites {}
+    }
+    static class ContentWriter {
+        final Map<String,Object> values=new LinkedHashMap<>();
+        ContentWriter(Context context){}
+        ContentWriter put(String key,Object value){values.put(key,value);return this;}
+        Map<String,Object> getValues(Context c){return Map.copyOf(values);}
+    }
+    static class ItemInfo {
+        long id,screenId,container;
+        int cellX,cellY,itemType,spanX=1,spanY=1,rank;
+        String user="synthetic-personal";
+$ITEM
+    }
+    static class ShortcutInfo extends ItemInfo {}
+    static class ConfirmedShortcutPin extends ShortcutInfo {
+        boolean pinned=true;
+        int pinChecks;
+        Runnable afterSecondCheck;
+        ConfirmedShortcutPin(){itemType=Favorites.ITEM_TYPE_DEEP_SHORTCUT;}
+        boolean isStillPinned(Context context){
+            if(++pinChecks==2 && afterSecondCheck!=null)afterSecondCheck.run();
+            return pinned;
+        }
+    }
+    static class FolderInfo extends ItemInfo {void add(ShortcutInfo child,boolean animate){}}
+    static class LauncherAppWidgetInfo extends ItemInfo {}
+    static class Workspace {static final long EXTRA_EMPTY_SCREEN_ID=-201;}
+    record ShortcutKey(String key){
+        static ShortcutKey fromItemInfo(ItemInfo item){return new ShortcutKey("synthetic-pin");}
+    }
+    static class MutableInt {int value;MutableInt(int v){value=v;}}
+    static class DeepShortcutManager {
+        static DeepShortcutManager getInstance(Context c){return new DeepShortcutManager();}
+        void pinShortcut(ShortcutKey key){throw new AssertionError("Must not pin again");}
+    }
+    static class IdMap extends LinkedHashMap<Long,ItemInfo> implements Iterable<ItemInfo>{
+        public Iterator<ItemInfo> iterator(){return values().iterator();}
+    }
+    static class BgDataModel {
+        static final String TAG="BgDataModel";
+        final IdMap itemsIdMap=new IdMap();
+        final Map<Long,FolderInfo> folders=new HashMap<>();
+        final Map<ShortcutKey,MutableInt> pinnedShortcutCounts=new HashMap<>();
+        final List<ItemInfo> workspaceItems=new ArrayList<>(),appWidgets=new ArrayList<>();
+        Object companionTopology;
+        FolderInfo findOrMakeFolder(long id){throw new AssertionError("No folder create");}
+$MODEL_ADD
+    }
+    static class OperationApplicationException extends RuntimeException {
+        OperationApplicationException(String detail){super(detail);}
+    }
+    static class RemoteException extends RuntimeException {}
+    static class SQLiteException extends RuntimeException {
+        SQLiteException(Exception cause){super(cause);}
+    }
+    static class Log {
+        static void w(String tag,String message){}
+        static void d(String tag,String message){}
+        static void e(String tag,String message){throw new AssertionError(message);}
+    }
+    static class MainThreadExecutor {void execute(Runnable r){r.run();}}
+    static class ContentProviderOperation {
+        final String uri;
+        final boolean assertion;
+        String selection;
+        String[] arguments;
+        int count=-1;
+        Map<String,Object> values;
+        ContentProviderOperation(String uri,boolean assertion){this.uri=uri;this.assertion=assertion;}
+        static ContentProviderOperation newAssertQuery(String uri){return new ContentProviderOperation(uri,true);}
+        static ContentProviderOperation newInsert(String uri){return new ContentProviderOperation(uri,false);}
+        ContentProviderOperation withSelection(String where,String[] values){selection=where;arguments=values;return this;}
+        ContentProviderOperation withExpectedCount(int expected){count=expected;return this;}
+        ContentProviderOperation withValues(Map<String,Object> data){values=data;return this;}
+        ContentProviderOperation build(){return this;}
+    }
+    static class ContentProviderResult {}
+    static class SQLiteDatabase implements AutoCloseable {
+        final Connection connection;
+        boolean successful;
+        SQLiteDatabase(){
+            try{
+                connection=DriverManager.getConnection("jdbc:sqlite::memory:");
+                connection.createStatement().execute("CREATE TABLE favorites(_id INTEGER PRIMARY KEY,itemType INTEGER,container INTEGER,screen INTEGER,cellX INTEGER,cellY INTEGER,spanX INTEGER,spanY INTEGER,rank INTEGER,profileId TEXT)");
+            }catch(SQLException e){throw new AssertionError(e);}
+        }
+        void beginTransaction(){try{connection.setAutoCommit(false);successful=false;}catch(SQLException e){throw new SQLiteException(e);}}
+        void setTransactionSuccessful(){successful=true;}
+        void endTransaction(){
+            try{if(successful)connection.commit();else connection.rollback();connection.setAutoCommit(true);}
+            catch(SQLException e){throw new SQLiteException(e);}
+        }
+        long count(String condition,String... args){
+            try(PreparedStatement p=connection.prepareStatement("SELECT count(*) FROM favorites WHERE "+condition)){
+                for(int i=0;i<args.length;i++)p.setString(i+1,args[i]);
+                try(ResultSet rows=p.executeQuery()){rows.next();return rows.getLong(1);}
+            }catch(SQLException e){throw new SQLiteException(e);}
+        }
+        void insert(Map<String,Object> values){
+            String keys=String.join(",",values.keySet()), marks=String.join(",",Collections.nCopies(values.size(),"?"));
+            try(PreparedStatement p=connection.prepareStatement("INSERT INTO favorites("+keys+") VALUES("+marks+")")){
+                int i=1;for(Object value:values.values())p.setObject(i++,value);p.executeUpdate();
+            }catch(SQLException e){throw new SQLiteException(e);}
+        }
+        List<String> rows(){
+            try(ResultSet r=connection.createStatement().executeQuery("SELECT * FROM favorites ORDER BY _id")){
+                List<String> output=new ArrayList<>();
+                while(r.next()){List<String> values=new ArrayList<>();for(int i=1;i<=10;i++)values.add(r.getString(i));output.add(String.join("/",values));}
+                return output;
+            }catch(SQLException e){throw new SQLiteException(e);}
+        }
+        public void close(){try{connection.close();}catch(SQLException e){throw new AssertionError(e);}}
+    }
+$TRANSACTION
+    static class Helper {
+        final SQLiteDatabase db;
+        Helper(SQLiteDatabase db){this.db=db;}
+        SQLiteDatabase getWritableDatabase(){return db;}
+    }
+    static class BaseProvider {
+        final Helper mOpenHelper;
+        boolean failAfterInsert;
+        final List<List<ContentProviderOperation>> attempts=new ArrayList<>();
+        BaseProvider(SQLiteDatabase db){mOpenHelper=new Helper(db);}
+        public ContentProviderResult[] applyBatch(ArrayList<ContentProviderOperation> operations){
+            attempts.add(List.copyOf(operations));
+            check(operations.size()==2 && operations.get(0).assertion && !operations.get(1).assertion,
+                    "assertion and insert share one actual provider transaction");
+            for(ContentProviderOperation op:operations){
+                check(Favorites.CONTENT_URI.equals(op.uri),"exact native favorites uri");
+                if(op.assertion){
+                    check(op.count==0 && op.selection.equals("container=? AND screen=?") &&
+                            op.arguments[0].equals("-101"),"assert exact empty native dock rank");
+                    long count=mOpenHelper.db.count(op.selection,op.arguments);
+                    if(count!=op.count)throw new OperationApplicationException("rank occupied");
+                }else{
+                    mOpenHelper.db.insert(op.values);
+                    if(failAfterInsert)throw new OperationApplicationException("synthetic failure after insert");
+                }
+            }
+            return new ContentProviderResult[operations.size()];
+        }
+    }
+    static class LauncherProvider extends BaseProvider {
+        static final String AUTHORITY="synthetic-launcher";
+        LauncherProvider(SQLiteDatabase db){super(db);}
+        void createDbIfNotExists(){}
+        void reloadLauncherIfExternal(){}
+$PROVIDER
+    }
+    static class ContentResolver {
+        final LauncherProvider provider;
+        long lastId=100;
+        ContentResolver(LauncherProvider provider){this.provider=provider;}
+        void insert(String uri,Map<String,Object> row){throw new AssertionError("unbatched insert");}
+        void applyBatch(String authority,ArrayList<ContentProviderOperation> operations){
+            check(authority.equals(LauncherProvider.AUTHORITY),"native provider authority");
+            provider.applyBatch(operations);
+        }
+    }
+    static class Settings {
+        static final String METHOD_NEW_ITEM_ID="id",EXTRA_VALUE="value";
+        static IdValue call(ContentResolver cr,String method){return new IdValue(++cr.lastId);}
+    }
+    record IdValue(long value){long getLong(String name){return value;}}
+    static class Context {
+        final ContentResolver resolver;
+        final LauncherAppState app;
+        boolean home=true;
+        Context(LauncherProvider provider){resolver=new ContentResolver(provider);app=new LauncherAppState(this);}
+        ContentResolver getContentResolver(){return resolver;}
+    }
+    static class HomeChoice {static boolean held(Context context){return context.home;}}
+    static class FeatureFlags {static boolean NO_ALL_APPS_ICON,IS_DOGFOOD_BUILD;}
+    static class InvariantDeviceProfile {
+        int numHotseatIcons=5;
+$PROFILE
+    }
+    static class LauncherAppState {
+        final Context context;
+        final InvariantDeviceProfile profile=new InvariantDeviceProfile();
+        LauncherModel model;
+        LauncherAppState(Context context){this.context=context;}
+        static LauncherAppState getInstance(Context c){return c.app;}
+        static InvariantDeviceProfile getIDP(Context c){return c.app.profile;}
+        InvariantDeviceProfile getInvariantDeviceProfile(){return profile;}
+        Context getContext(){return context;}
+        LauncherModel getModel(){return model;}
+    }
+    static class Looper {
+        static final Looper WORKER=new Looper();
+        static Looper current;
+        static Looper myLooper(){return current;}
+    }
+    static class Handler {
+        final Looper looper;
+        Handler(Looper looper){this.looper=looper;}
+        Looper getLooper(){return looper;}
+        void post(Runnable r){throw new AssertionError("Expected actual same-worker synchronous commit");}
+    }
+    static class LooperExecutor implements Executor {
+        final Handler mHandler=new Handler(Looper.WORKER);
+$EXECUTOR
+    }
+    static class ModelWriter {
+        final Context mContext;
+        final BgDataModel mBgDataModel;
+        final Executor mWorkerExecutor=new LooperExecutor();
+        final PlacementBatch mPlacement;
+        final boolean mHasVerticalHotseat;
+        ModelWriter(Context c,BgDataModel data,boolean vertical){
+            mContext=c;mBgDataModel=data;mHasVerticalHotseat=vertical;mPlacement=new PlacementBatch(c,mWorkerExecutor);
+        }
+        void checkItemInfoLocked(long id,ItemInfo item,StackTraceElement[] stack){}
+$WRITER
+    }
+$BATCH
+    static class LauncherModel {
+        final ModelWriter writer;
+        boolean loaded=true;
+        int reloads;
+        LauncherModel(ModelWriter writer){this.writer=writer;}
+        ModelWriter getWriter(boolean vertical){check(!vertical,"native worker writer is horizontal canonical");return writer;}
+        boolean isModelLoaded(){return loaded;}
+        void forceReload(){reloads++;}
+    }
+    static class AllAppsList {}
+    static class BaseModelUpdateTask {
+        static final boolean DEBUG_TASKS=false;
+        static final String TAG="BaseModelUpdateTask";
+        LauncherAppState mApp;
+        LauncherModel mModel;
+        BgDataModel mDataModel;
+        AllAppsList mAllAppsList;
+        Executor mUiExecutor;
+        public void execute(LauncherAppState app,BgDataModel data,AllAppsList apps){}
+$BASE
+    }
+    static final class ShortcutDockDestination {
+        public final int rank,count,allAppsRank;
+$DESTINATION
+    }
+$TASK
+
+    static class Fixture implements AutoCloseable {
+        final SQLiteDatabase db=new SQLiteDatabase();
+        final LauncherProvider provider=new LauncherProvider(db);
+        final Context context=new Context(provider);
+        final BgDataModel data=new BgDataModel();
+        final ModelWriter writer=new ModelWriter(context,data,false);
+        final LauncherModel model=new LauncherModel(writer);
+        final ConfirmedShortcutPin pin=new ConfirmedShortcutPin();
+        final ShortcutDockDestination destination=new ShortcutDockDestination(0,5,2);
+        final ManualShortcutDockTask task=new ManualShortcutDockTask(pin,destination);
+        Fixture(){
+            context.app.model=model;
+            seed(17,Favorites.CONTAINER_HOTSEAT,1,true);
+            seed(18,Favorites.CONTAINER_DESKTOP,0,true);
+            task.init(context.app,model,data,new AllAppsList(),Runnable::run);
+        }
+        void seed(long id,long container,long screen,boolean inModel){
+            ItemInfo item=new ItemInfo();item.id=id;item.container=container;item.screenId=screen;
+            item.cellX=(int)screen;item.cellY=0;
+            ContentWriter values=new ContentWriter(context);item.onAddToDatabase(values);values.put(Favorites._ID,id);
+            db.insert(values.getValues(context));
+            if(inModel)data.addItem(context,item,false);
+        }
+        void run(){
+            Looper.current=Looper.WORKER;
+            task.run();task.run();
+            Looper.current=null;
+        }
+        public void close(){db.close();}
+    }
+    public static void main(String[] args){
+        try(Fixture f=new Fixture()){
+            List<String> original=f.db.rows();
+            f.run();
+            check(f.provider.attempts.size()==1,"one provider transaction on replayed task");
+            check(f.model.reloads==1,"only committed model reload");
+            check(f.db.rows().size()==3 && f.db.rows().containsAll(original),"existing Home and dock exactly retained");
+            check(f.db.count("_id=? AND container=? AND screen=? AND cellX=? AND cellY=? AND itemType=? AND profileId=?",
+                    "101","-101","0","0","0","6","synthetic-personal")==1,"native canonical dock row");
+            check(f.data.itemsIdMap.get(101L)==f.pin && f.data.workspaceItems.contains(f.pin),"native exact model insertion");
+            check(f.data.pinnedShortcutCounts.get(new ShortcutKey("synthetic-pin")).value==1,"confirmed pin counted without re-pin");
+            check(f.pin.pinChecks==2,"live platform pin checks at admission and write");
+        }
+        for(String cause:List.of("model occupied","durable occupied","insert failure","role","pin","profile",
+                "typed","unloaded","reserved","wrong rank","vertical writer","no All Apps","late profile","late role")){
+            try(Fixture f=new Fixture()){
+                ManualShortcutDockTask task=f.task;
+                switch(cause){
+                    case "model occupied" -> f.seed(19,Favorites.CONTAINER_HOTSEAT,0,true);
+                    case "durable occupied" -> f.seed(19,Favorites.CONTAINER_HOTSEAT,0,false);
+                    case "insert failure" -> f.provider.failAfterInsert=true;
+                    case "role" -> f.context.home=false;
+                    case "pin" -> f.pin.pinned=false;
+                    case "profile" -> f.context.app.profile.numHotseatIcons=7;
+                    case "late profile" -> f.pin.afterSecondCheck=()->f.context.app.profile.numHotseatIcons=7;
+                    case "late role" -> f.pin.afterSecondCheck=()->f.context.home=false;
+                    case "typed" -> f.data.companionTopology=new Object();
+                    case "unloaded" -> f.model.loaded=false;
+                    case "reserved" -> task=new ManualShortcutDockTask(f.pin,new ShortcutDockDestination(2,5,2));
+                    case "wrong rank" -> task=new ManualShortcutDockTask(f.pin,new ShortcutDockDestination(5,5,2));
+                    case "vertical writer" -> {
+                        ModelWriter vertical=new ModelWriter(f.context,f.data,true);
+                        LauncherModel other=new LauncherModel(vertical);f.context.app.model=other;
+                        task.init(f.context.app,other,f.data,new AllAppsList(),Runnable::run);
+                    }
+                    case "no All Apps" -> FeatureFlags.NO_ALL_APPS_ICON=true;
+                }
+                if(!cause.equals("vertical writer"))task.init(f.context.app,f.model,f.data,new AllAppsList(),Runnable::run);
+                List<String> before=f.db.rows();Looper.current=Looper.WORKER;task.run();task.run();Looper.current=null;
+                FeatureFlags.NO_ALL_APPS_ICON=false;
+                check(f.db.rows().equals(before),cause+" durable prior bytes unchanged");
+                check(!f.data.workspaceItems.contains(f.pin) && f.data.pinnedShortcutCounts.isEmpty(),cause+" no model publication");
+                boolean reached=List.of("durable occupied","insert failure").contains(cause);
+                check(f.provider.attempts.size()==(reached?1:0),cause+" correct durable transaction boundary");
+                check(f.model.reloads==(reached?1:0),cause+" native failure recovery only");
+            }
+        }
+        System.out.println("M115 actual native model/placement/provider/SQLite dock writer: "+controls+" controls PASS");
+    }
+}

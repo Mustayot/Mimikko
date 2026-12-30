@@ -1680,6 +1680,91 @@ public final class MyAssistantRouteProbe {
         System.out.println("M122_VOICE_WORKSPACE "+axis+" "+mode+" retained="+mode.equals("same")+" writes=0");
     }
 
+    private static void passiveOutfitCover(String mode) {
+        Context context = new Context();
+        View surface = new View();
+        ClassicReadiness.configured = true;
+        final ClassicWardrobeEntry.OutfitBookmark saved = new ClassicWardrobeEntry.OutfitBookmark() {};
+        ClassicWardrobeEntry.Owner[] exact={null};
+        ClassicWardrobeEntry.OutfitBookmark[] seen={null};
+        AlertDialog[] picker={null};
+        boolean[] passive={true}, admitted={true};
+        int[] opens={0};
+        ClassicWardrobeEntry projection=new ClassicWardrobeEntry() {
+            @Override public Profile currentProfile() { return new Profile("Known role",1); }
+            @Override public String currentLabel(Row row) { return "Known installed appearance"; }
+            @Override public boolean offersAppearanceActions(Row row) { return row==Row.OUTFIT || row==Row.COLOR; }
+            @Override public boolean openAppearance(Row row, Owner owner) {
+                check(owner.current(),"foreign parent issued outfit request");
+                exact[0]=owner; seen[0]=owner.outfitBookmark();
+                check(owner.outfitBookmark()==null,"outfit bookmark handed off more than once");
+                opens[0]++;
+                picker[0]=new AlertDialog.Builder(context).setTitle(R.string.classic_wardrobe_outfit).create();
+                picker[0].show();
+                return true;
+            }
+            @Override public OutfitBookmark outfitBookmarkForReturn(Owner owner) {
+                return passive[0] && admitted[0] && owner==exact[0] && picker[0]!=null && picker[0].isShowing() ? saved:null;
+            }
+            @Override public boolean acceptsOutfitBookmark(OutfitBookmark bookmark) {
+                return admitted[0] && bookmark==saved;
+            }
+            @Override public void closeAppearance(Owner owner) {
+                check(owner==exact[0],"wrong outfit chooser closed");
+                if(picker[0]!=null) picker[0].dismiss();
+            }
+        };
+        MyAssistantWorkspaceEntry entry=new MyAssistantWorkspaceEntry(context);
+        check(entry.openForeground(surface,projection,() -> false),"initial outfit profile unavailable");
+        AlertDialog original=AlertDialog.latest;
+        ScrollView before=original.content.findViewById(R.id.my_assistant_screen_scroll);
+        before.maxScroll=200; before.scrollTo(0,142);
+        original.content.<View>findViewById(R.id.my_assistant_outfit).performClick();
+        ClassicWardrobeEntry.Owner previous=exact[0];
+        check(opens[0]==1 && seen[0]==null,"fresh profile inherited an outfit check");
+        if(mode.equals("cancel")) picker[0].dismiss();
+        if(mode.equals("pending")) passive[0]=false;
+        MyAssistantWorkspaceEntry.ReturnPage destination=entry.pauseForReturn();
+        boolean captured=!mode.equals("cancel") && !mode.equals("pending");
+        check(destination==(captured?MyAssistantWorkspaceEntry.ReturnPage.OUTFIT_DRAFT:MyAssistantWorkspaceEntry.ReturnPage.PROFILE)
+                && !original.isShowing() && !picker[0].isShowing() && opens[0]==1
+                && context.prefs.writes==0,"cover retained action or missed passive destination");
+        check(entry.configurationReadingPosition(destination)==null,"outfit draft escaped to recreation");
+        if(mode.equals("recreation")) {entry.dispose(); entry=new MyAssistantWorkspaceEntry(context);}
+        if(mode.equals("lost-frame")||mode.equals("changed-binding")) admitted[0]=false;
+        View returnSurface=mode.equals("other-surface")?new View():surface;
+        if(mode.equals("manual")) {
+            check(entry.openForeground(returnSurface,projection,() -> false),"fresh profile unavailable");
+        } else {
+            check(entry.reopenForeground(returnSurface,projection,() -> false,destination),"covered profile unavailable");
+        }
+        AlertDialog resumed=AlertDialog.latest;
+        check(resumed!=original && resumed.isShowing() && opens[0]==1,"cover automatically opened outfit chooser");
+        if(mode.equals("same")) {
+            ScrollView restored=resumed.content.findViewById(R.id.my_assistant_screen_scroll);
+            restored.maxScroll=120; restored.getViewTreeObserver().draw();
+            check(restored.getScrollY()==120,"M122 profile reading position lost");
+        }
+        if(mode.equals("settings")) {settingsRow(resumed).performClick(); AlertDialog.latest.dismiss();}
+        if(mode.equals("repeat-cover")) {
+            MyAssistantWorkspaceEntry.ReturnPage again=entry.pauseForReturn();
+            check(again==MyAssistantWorkspaceEntry.ReturnPage.OUTFIT_DRAFT,"same admitted unopened bookmark lost");
+            check(entry.reopenForeground(returnSurface,projection,() -> false,again),"repeat profile unavailable");
+            resumed=AlertDialog.latest;
+        }
+        if(mode.equals("detach")) {returnSurface.attach(false); returnSurface.attach(true);
+            check(entry.openForeground(returnSurface,projection,() -> false),"new profile after detach unavailable");
+            resumed=AlertDialog.latest;}
+        int requested=mode.equals("other-row")?R.id.my_assistant_color:R.id.my_assistant_outfit;
+        resumed.content.<View>findViewById(requested).performClick();
+        boolean kept=mode.equals("same") || mode.equals("repeat-cover");
+        check(opens[0]==2 && exact[0]!=previous && seen[0]==(kept?saved:null)
+                && context.prefs.writes==0,"wrong passive outfit ownership "+mode);
+        check(previous.outfitBookmark()==null,"retired profile replayed bookmark");
+        picker[0].dismiss(); entry.dispose(); ClassicReadiness.configured=false;
+        System.out.println("M122_OUTFIT_WORKSPACE "+mode+" retained="+kept+" writes=0");
+    }
+
     private static void homeAppearanceReturn(String mode, ClassicWardrobeEntry.Row axis, int viewId) {
         homeAppearanceReturn(mode, axis, viewId, false);
     }
@@ -2732,5 +2817,6 @@ public final class MyAssistantRouteProbe {
         m128ConfigurationReadingPosition();
         m128ProfileViewport();
         ordinaryPassiveProfileIdentity();
+        for(String mode:new String[]{"same","repeat-cover","cancel","pending","other-row","other-surface","manual","recreation","lost-frame","changed-binding","settings","detach"}) passiveOutfitCover(mode);
     }
 }

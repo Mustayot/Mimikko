@@ -641,7 +641,9 @@ public final class FloatingAssistantPageProbe {
             ClassicForeground.frameUnavailable = false;
         }
         System.out.println(destination==MyAssistantWorkspaceEntry.ReturnPage.ROSTER
-                ? "M128 same-Activity passive roster return passed" : "M128 same-Activity passive voice route passed");
+                ? "M128 same-Activity passive roster return passed"
+                : destination==MyAssistantWorkspaceEntry.ReturnPage.VOICE_DRAFT
+                    ? "M128 same-Activity passive voice route passed" : "M128 same-Activity passive outfit route passed");
     }
 
     public static void main(String[] args) {
@@ -736,6 +738,7 @@ public final class FloatingAssistantPageProbe {
         assistantReturn();
         passiveChoiceReturn(MyAssistantWorkspaceEntry.ReturnPage.ROSTER);
         passiveChoiceReturn(MyAssistantWorkspaceEntry.ReturnPage.VOICE_DRAFT);
+        passiveChoiceReturn(MyAssistantWorkspaceEntry.ReturnPage.OUTFIT_DRAFT);
         configurationReturn(MyAssistantWorkspaceEntry.ReturnPage.SETTINGS);
         configurationReturn(MyAssistantWorkspaceEntry.ReturnPage.REMINDERS);
         configurationReadingScope();

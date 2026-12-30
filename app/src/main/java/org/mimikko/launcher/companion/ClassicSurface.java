@@ -90,7 +90,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         default void rememberGaze(ClassicGaze.Drawn shown) {}
         default void restoreGaze(ClassicGaze.Drawn shown) {}
         interface SettledMotion {}
-        default SettledMotion sampleSettledMotion(SettledMotion reusable) { return null; }
+        default SettledMotion sampleSettledMotion(SettledMotion shown, SettledMotion reusable) { return null; }
         default void restoreSettledMotion(SettledMotion shown) {}
         final class MotionHistory {
             SettledMotion shown, scratch; // Only the current serial GL scene publishes.
@@ -1051,7 +1051,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
                 }
                 model.rememberGaze(drawnGaze);
                 if (drawnSettledMotion != null) {
-                    Model.SettledMotion captured = model.sampleSettledMotion(drawnSettledMotion.scratch);
+                    Model.SettledMotion captured = model.sampleSettledMotion(
+                            drawnSettledMotion.shown, drawnSettledMotion.scratch);
                     if (live.getAsBoolean()) {
                         drawnSettledMotion.scratch = drawnSettledMotion.shown;
                         drawnSettledMotion.shown = captured;

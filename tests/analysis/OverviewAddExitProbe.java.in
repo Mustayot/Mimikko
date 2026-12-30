@@ -1,5 +1,6 @@
 import java.util.*;
-final class OverviewAddExitProbe {
+class OverviewAddExitProbe {
+    static class Workspace extends OverviewAddExitProbe {}
     static final long OVERVIEW_ADD_SCREEN_ID=-200, EXTRA_EMPTY_SCREEN_ID=-201;
     static final class HomePages { static final long COMPANION=0; }
     enum State {
@@ -63,17 +64,71 @@ final class OverviewAddExitProbe {
     final Map<Long, CellLayout> mWorkspaceScreens=new LinkedHashMap<>();
     final List<Long> mScreenOrder=new ArrayList<>();
     final OverviewAddExitProbe mLauncher=this, mDragController=this;
-    boolean focus=true, locked, switching, moving, toucher, reordering, dragging, accessibleDrag, modal;
+    boolean focus=true, locked, switching, toucher, reordering, dragging, accessibleDrag, modal;
     boolean shown=true, mIsSwitchingState;
     float mTransitionProgress=1; static final float FINISHED_SWITCHING_STATE_TRANSITION_PROGRESS=.5f;
-    int current, next, scrollX, snapDuration, snapCount, selections, removals, nativeTarget=-1;
+    static final int INVALID_PAGE=-1, TOUCH_STATE_REST=0, TOUCH_STATE_SCROLLING=1;
+    int mCurrentPage, mNextPage=INVALID_PAGE, scrollX, snapDuration, snapCount, selections,
+            removals, nativeTarget=-1, mTouchState=TOUCH_STATE_REST, began, ended, mOverScrollX;
+    boolean mIsPageInTransition, mFreeScroll, mWasInOverscroll;
+    final int[] mTempVisiblePagesRange=new int[2];
+    java.util.function.BooleanSupplier mCommittedRemovalScrollOwner;
+    interface TimeInterpolator {}
+    final TimeInterpolator mDefaultInterpolator=new TimeInterpolator(){};
+    static final class DesktopStore {static boolean fast; static boolean fast(){return fast;}}
+    static class Utilities {static int boundToRange(int n,int low,int high){return Math.max(low,Math.min(n,high));}}
+    final class Scroller {
+        boolean finished=true;int currentX,finalX;
+        boolean isFinished(){return finished;}
+        void abortAnimation(){currentX=finalX;finished=true;}
+        void forceFinished(boolean value){finished=value;}
+        void setFinalX(int x){finalX=x;}
+        int getCurrX(){return currentX;}
+        int getCurrY(){return 0;}
+        int getFinalX(){return finalX;}
+        void setInterpolator(TimeInterpolator ignored){}
+        void startScroll(int x,int y,int dx,int dy,int duration){
+            currentX=x;finalX=x+dx;finished=duration==0;
+            snapDuration=duration;snapCount++;
+        }
+        boolean computeScrollOffset(){
+            if(finished)return false;
+            currentX=finalX;finished=true;return true;
+        }
+    }
+    final Scroller mScroller=new Scroller();
+    static final class AccessibilityManager {boolean isEnabled(){return false;}}
+    static final class Context {static final String ACCESSIBILITY_SERVICE="accessibility";Object getSystemService(String ignored){return new AccessibilityManager();}}
+    Context getContext(){return new Context();}
+    void sendScrollAccessibilityEvent(){}
+    void announceForAccessibility(String ignored){}
+    String getCurrentPageDescription(){return "";}
+    void onPostReorderingAnimationCompleted(){}
+    Runnable onPageSwitch;
+    void notifyPageSwitchListener(int prior){
+        selections++;
+        Runnable callback=onPageSwitch;onPageSwitch=null;
+        if(callback!=null)callback.run();
+    }
+    void awakenScrollBars(int duration){}
+    void updatePageIndicator(){}
+    void invalidate(){}
+    float getScaleX(){return 1f;}
+    int getScrollY(){return 0;}
+    void scrollTo(int x,int y){scrollX=mOverScrollX=x;}
+    int getPageCount(){return getChildCount();}
+    void getFreeScrollPageRange(int[] range){range[0]=0;range[1]=getChildCount()-1;}
+    void onPageBeginTransition(){began++;}
+    void onPageEndTransition(){ended++;mWasInOverscroll=false;}
+    void computeScroll(){computeScrollHelper(true);}
+    void ticks(){for(int i=0;i<4;i++)computeScrollHelper(true);}
+
     final List<CellLayout> nativeAlpha=new ArrayList<>();
     CellLayout getOverviewAddPage(){return getScreenWithId(OVERVIEW_ADD_SCREEN_ID);}
     boolean isInOverviewMode(){return mState==State.OVERVIEW;}
     boolean hasWindowFocus(){return focus;}
     boolean isWorkspaceLocked(){return locked;}
     boolean isSwitchingState(){return switching;}
-    boolean isPageInTransition(){return moving;}
     boolean isTouchActive(){return toucher;}
     boolean isReordering(boolean ignored){return reordering;}
     boolean isDragging(){return dragging;}
@@ -87,15 +142,13 @@ final class OverviewAddExitProbe {
     int getScrollX(){return scrollX;}
     int getUnboundedScrollX(){return scrollX;}
     int getScrollForPage(int index){return index*100;}
-    int getCurrentPage(){return current;}
-    int getNextPage(){return next;}
+    int getCurrentPage(){return mCurrentPage;}
+    int getNextPage(){return mNextPage==INVALID_PAGE?mCurrentPage:mNextPage;}
     int getChildCount(){return mScreenOrder.size();}
     CellLayout getChildAt(int index){return index>=0&&index<getChildCount()?mWorkspaceScreens.get(mScreenOrder.get(index)):null;}
     int indexOfChild(CellLayout p){return p!=null&&mWorkspaceScreens.get(p.id)==p?mScreenOrder.indexOf(p.id):-1;}
     CellLayout getScreenWithId(long id){return mWorkspaceScreens.get(id);}
     long getScreenIdForPageIndex(int index){return index>=0&&index<getChildCount()?mScreenOrder.get(index):-1;}
-    void setCurrentPage(int index){current=next=index;scrollX=getScrollForPage(index);selections++;}
-    void snapToPage(int page,int duration){next=page;snapDuration=duration;snapCount++;}
     void removeView(CellLayout ignored){ignored.attached=false;removals++;}
     void retireWidgetResizeHandoff(){}
     void updateAccessibilityFlags(){}
@@ -105,9 +158,9 @@ final class OverviewAddExitProbe {
         if(getOverviewAddPage()==null) add(OVERVIEW_ADD_SCREEN_ID);
     }
     void add(long id){mScreenOrder.add(id);mWorkspaceScreens.put(id,new CellLayout(id));}
-    void disableFreeScroll(){snapToPage(getNextPage(),300);}
-    void enableFreeScroll(){}
-    int getPageNearestToCenterOfScreen(){return current;}
+    void disableFreeScroll(){mFreeScroll=false;snapToPage(getNextPage(),300);}
+    void enableFreeScroll(){mFreeScroll=true;}
+    int getPageNearestToCenterOfScreen(){return mCurrentPage;}
     int numCustomPages(){return 0;}
     class TransitionStates {
         boolean oldStateIsOverview,stateIsOverview,stateIsNormal,stateIsOverviewHidden,stateIsNormalHidden;
@@ -141,7 +194,7 @@ $METHODS
 
     static void check(boolean value,String why){if(!value)throw new AssertionError(why);}
     static OverviewAddExitProbe seeded(boolean extra){
-        var w=new OverviewAddExitProbe();
+        var w=new Workspace();
         w.add(0);w.add(7);if(extra)w.add(EXTRA_EMPTY_SCREEN_ID);
         w.add(OVERVIEW_ADD_SCREEN_ID);w.setCurrentPage(w.getChildCount()-1);
         return w;
@@ -152,7 +205,7 @@ $METHODS
             var w=seeded(extra);var add=w.getOverviewAddPage();var prior=w.getScreenWithId(7);
             var transition=w.leave(true);
             check(w.getOverviewAddPage()==add,"selected Add removed before concurrent native exit");
-            check(w.current==w.getChildCount()-1&&w.next==1&&w.snapDuration==400&&w.snapCount==2,
+            check(w.mCurrentPage==w.getChildCount()-1&&w.mNextPage==1&&w.snapDuration==400&&w.snapCount==2,
                 "native exit did not start exact 400 ms predecessor snap");
             check(w.nativeTarget==1&&w.nativeAlpha.contains(prior)&&!w.nativeAlpha.contains(add),
                 "native transition still fades the wrong page or shares Add alpha");
@@ -161,8 +214,11 @@ $METHODS
                 "native transition does not own delayed 150 ms two-channel fade");
             check(!w.isFinishedSwitchingState(),"transient Add accepted new active input before fade ended");
             transition.end();
+            w.ticks();
+            check(!w.isPageInTransition()&&w.began==1&&w.ended==1,
+                "early Add retirement stranded the native page transition across later frames");
             check(w.isFinishedSwitchingState(),"settled native return did not release its input gate");
-            check(w.getOverviewAddPage()==null&&w.getScreenIdForPageIndex(w.current)==7&&w.removals==1,
+            check(w.getOverviewAddPage()==null&&w.getScreenIdForPageIndex(w.mCurrentPage)==7&&w.removals==1,
                 "final removal did not preserve the exact settled predecessor");
             transition.end();
             check(w.removals==1,"late repeat removed another page");
@@ -174,15 +230,71 @@ $METHODS
         check(interrupted.getOverviewAddPage()==fresh,"retired fade removed replacement Add");
         var canceled=seeded(false); var pending=canceled.leave(true);
         pending.cancel(); // Cancel before the delayed fade child is started.
-        check(canceled.getOverviewAddPage()==null&&canceled.getScreenIdForPageIndex(canceled.current)==7,
+        check(canceled.getOverviewAddPage()==null&&canceled.getScreenIdForPageIndex(canceled.mCurrentPage)==7,
                 "native parent cancel left the delayed Add owner mounted");
+        canceled.ticks();
+        check(!canceled.isPageInTransition()&&canceled.began==canceled.ended,
+                "parent cancellation stranded a native transition");
+        var natural=seeded(false);var naturalExit=natural.leave(true);natural.ticks();
+        check(!natural.isPageInTransition()&&natural.ended==1,"natural snap did not settle");
+        naturalExit.end();check(natural.ended==1,"fade ended an already settled snap twice");
+
+        var noFrame=seeded(false);var noFrameExit=noFrame.leave(true);
+        noFrame.computeScrollHelper(false);noFrame.computeScrollHelper(false);
+        check(noFrame.isPageInTransition()&&noFrame.mNextPage==1,
+                "non-invalidating poll prematurely completed native pending page");
+        noFrameExit.cancel();noFrame.ticks();
+        check(!noFrame.isPageInTransition()&&noFrame.ended==1,
+                "finished scroller without publishing its pending page lost the claimed receipt");
+
+        // A new snap to the same predecessor is not the Add departure's receipt.
+        var same=seeded(false);var sameExit=same.leave(true);same.snapToPage(1,250);sameExit.end();
+        check(same.mNextPage==1&&!same.mScroller.isFinished()&&same.isPageInTransition()&&same.ended==0,
+                "Add retirement stole a newer same-destination native snap");
+        same.ticks();check(!same.isPageInTransition()&&same.ended==1,"new snap lost native completion");
+
+        var newer=seeded(false);var newerExit=newer.leave(true);newer.snapToPage(0,250);newerExit.end();
+        check(newer.mNextPage==0&&!newer.mScroller.isFinished()&&newer.isPageInTransition()&&newer.ended==0,
+                "Add retirement stole a newer different-destination native snap");
+        newer.ticks();check(newer.mCurrentPage==0&&newer.ended==1,"new destination failed to settle");
+
+        var touch=seeded(false);var touchExit=touch.leave(true);touch.abortScrollerAnimation(false);
+        touch.mTouchState=TOUCH_STATE_SCROLLING;touchExit.end();
+        check(touch.isPageInTransition()&&touch.ended==0,"retirement closed a rival gesture transition");
+        touch.mTouchState=TOUCH_STATE_REST;touch.snapToPage(0,250);touch.ticks();
+        check(!touch.isPageInTransition()&&touch.ended==1,"rival gesture lost native completion");
+
         var rival=seeded(false);var old=rival.leave(true);rival.setCurrentPage(0);old.end();
-        check(rival.getScreenIdForPageIndex(rival.current)==0,"departure stole a newer native Home target");
+        check(rival.getScreenIdForPageIndex(rival.mCurrentPage)==0,"departure stole a newer native Home target");
+        check(!rival.isPageInTransition()&&rival.ended==1,
+                "direct Home selection did not balance exactly its interrupted Add snap");
+
+        var reentrant=seeded(false);var reentrantExit=reentrant.leave(true);
+        reentrant.onPageSwitch=()->reentrant.snapToPage(0,250);
+        reentrantExit.end();
+        check(reentrant.mNextPage==0&&!reentrant.mScroller.isFinished()
+                &&reentrant.isPageInTransition()&&reentrant.ended==0,
+                "page-switch callback installed a new native snap but old retirement ended it");
+        reentrant.ticks();check(reentrant.mCurrentPage==0&&reentrant.ended==1,
+                "reentrant destination did not complete normally");
+
+        var reopen=seeded(false);var outgoing=reopen.getOverviewAddPage();
+        var reopenExit=reopen.leave(true);
+        reopen.onPageSwitch=()->reopen.setStateWithAnimation(State.OVERVIEW,true,new AnimationLayerSet());
+        reopenExit.end();
+        check(reopen.getOverviewAddPage()!=null&&reopen.getOverviewAddPage()!=outgoing
+                &&reopen.mState==State.OVERVIEW,
+                "reentrant Overview return reused or removed the retired Add page");
+
+        var unclaimed=seeded(false);
+        unclaimed.snapToPage(1,400);unclaimed.setCurrentPage(0);
+        check(unclaimed.isPageInTransition()&&unclaimed.ended==0,
+                "unclaimed ordinary scroller transition was changed by the Add-specific receipt");
         for(int gate=0;gate<7;gate++){
             var w=seeded(false);
             if(gate==0)w.focus=false;
             if(gate==1)w.dragging=true;
-            if(gate==2)w.moving=true;
+            if(gate==2)w.mIsPageInTransition=true;
             if(gate==3)w.toucher=true;
             if(gate==4)w.switching=true;
             if(gate==5)w.setCurrentPage(1);
@@ -191,6 +303,12 @@ $METHODS
             check(w.getOverviewAddPage()==null&&a.fade()==null&&w.snapCount==1,
                 "unsupported departure took animated path gate="+gate);
         }
+        DesktopStore.fast=true;
+        var reduced=seeded(false);var reducedExit=reduced.leave(true);
+        check(reduced.snapDuration==100,"existing fast profile snap cap did not apply");
+        reducedExit.cancel();reduced.ticks();check(!reduced.isPageInTransition()&&reduced.ended==1,
+                "fast profile stranded interrupted transition");
+        DesktopStore.fast=false;
         var disabled=seeded(false);var immediate=disabled.leave(false);
         check(immediate.fade()==null&&disabled.getOverviewAddPage()==null&&disabled.snapCount==1,
                 "disabled animation changed immediate route");

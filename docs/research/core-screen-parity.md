@@ -636,13 +636,29 @@ Nonselected Add, incomplete movement, disabled animation and other exits
 retain immediate cleanup. There are no new saved pages, writes or role
 changes.
 
+Early retirement captures the exact active native snap receipt. The
+native direct-page setter clears the pending page before future scroll
+ticks can conclude the transition, so it balances that captured Add
+transition itself. A newer native snap, even to the same predecessor,
+direct Home selection, a gesture or a reentrant page-switch callback
+cannot be mistaken for the old snap. Native natural completion stays
+independent; an unclaimed pager transition retains its existing behavior.
+
 **Verified, host only.** The existing [applied Overview probe](../../tests/analysis/run-overview-add-probe.py)
 now executes the real maintained Workspace transition and state-animation
 hooks on synthetic pages and animation doubles. The exact parent removes
 the selected Add before the state animator runs. Candidate controls
 pass for predecessor identity with/without a drag slot, requested timings
 and distinct alpha ownership, input gating, canceled parent, old/replaced
-owners, newer navigation and ordinary fallbacks. Both affected native
+owners, newer navigation and ordinary fallbacks. The expanded probe
+executes PagedView's actual snap, direct selection, abort, force-finish,
+scroll completion and transition begin/end methods rather than assuming
+a settled page. It reproduces the intermediate candidate's stranded
+transition over four later ticks. The forward repair passes interruption,
+natural completion, a finished clock with an unpublished target,
+same-destination and different-destination successor snaps, direct Home
+selection, reentrant Overview/navigation, active touch, unclaimed motion
+and the existing fast-profile duration cap. All three affected native
 patch sections apply and reverse against the pinned Launcher3 revision.
 Actual Android frame duration, platform animation scaling, touch/accessibility
 and paired official 2.7.6 remain **NOT_RUN**.

@@ -159,6 +159,32 @@ final class OverviewInputOwnerProbe {
             return target >= mTempVisiblePagesRange[0] && target <= mTempVisiblePagesRange[1] ? target : -1;
         }
     }
+    static class Dialog {
+        boolean showing;
+        boolean isShowing() { return showing; }
+    }
+    static class AlertDialog extends Dialog {}
+    static class HomeMenuDialog extends AlertDialog {}
+    static class DesktopBottomPage extends Dialog {}
+    static class Floating {
+        boolean proxyMenu;
+        boolean hasProxyMenu() { return proxyMenu; }
+    }
+    static class Menu {
+        AlertDialog dialog;
+        DesktopBottomPage bottomPage;
+        Floating floating = new Floating();
+        $MENU_QUERIES
+    }
+    static class DrawerWindow extends Dialog {}
+    static class SecureNotesDrawer {
+        DrawerWindow current;
+        $SECURE_QUERY
+    }
+    static class NotesDrawerTouch {
+        final SecureNotesDrawer drawer = new SecureNotesDrawer();
+        $NOTES_QUERY
+    }
     static final class Launcher {
         enum State { WORKSPACE, APPS }
         final Workspace mWorkspace = new Workspace(this);
@@ -169,6 +195,8 @@ final class OverviewInputOwnerProbe {
         boolean isWorkspaceLoading() { return false; }
         void finishOverviewPageDrop() {}
         void cancelOverviewPageDrop() {}
+        Menu mWorkspaceMenu = new Menu();
+        NotesDrawerTouch mNotesDrawerTouch = new NotesDrawerTouch();
         final Hotseat mHotseat = new Hotseat();
         final DragController mDragController = new DragController();
         final Accessibility mAccessibilityDelegate = new Accessibility();
@@ -179,7 +207,7 @@ final class OverviewInputOwnerProbe {
         State mState = State.WORKSPACE;
         boolean mHomeResumed = true, mHasFocus = true, finishing, destroyed, locked;
         float mLastDispatchTouchEventX;
-        int entries, exits, shortcutClicks;
+        int entries, exits, shortcutClicks, folderClicks, appsClicks, appInfoClicks, widgetClicks;
         Object mPendingRequestArgs;
         View cover;
         boolean isDraggingEnabled() { return !locked; }
@@ -188,10 +216,10 @@ final class OverviewInputOwnerProbe {
         boolean isDestroyed() { return destroyed; }
         boolean isHotseatLayout(View view) { return view == mHotseat.layout; }
         void onClickAppShortcut(View view) { shortcutClicks++; }
-        void onClickFolderIcon(View view) {}
-        void onClickAllAppsButton(View view) {}
-        void startAppShortcutOrInfoActivity(View view) {}
-        void onClickPendingWidget(PendingAppWidgetHostView view) {}
+        void onClickFolderIcon(View view) { folderClicks++; }
+        void onClickAllAppsButton(View view) { appsClicks++; }
+        void startAppShortcutOrInfoActivity(View view) { appInfoClicks++; }
+        void onClickPendingWidget(PendingAppWidgetHostView view) { widgetClicks++; }
         void showOverviewMode(boolean animated) { entries++; mWorkspace.state = Workspace.State.OVERVIEW; }
         void showWorkspace(boolean animated) { exits++; mWorkspace.state = Workspace.State.NORMAL; }
         EventLog getUserEventDispatcher() { return log; }
@@ -391,8 +419,91 @@ final class OverviewInputOwnerProbe {
                 "ordinary ID 1000 was never claimed by a role");
     }
 
+    // View.performClick can be queued before the showing layer takes focus.
+    // Reenter the actual native Launcher.onClick through its ordinary tagged views.
+    static void nativeClicks(Launcher l) {
+        View shortcut = new View();
+        shortcut.tag = new ShortcutInfo();
+        View app = new View();
+        app.tag = new AppInfo();
+        FolderIcon folder = new FolderIcon();
+        folder.tag = new FolderInfo();
+        PendingAppWidgetHostView pending = new PendingAppWidgetHostView();
+        pending.tag = new LauncherAppWidgetInfo();
+        for (View source : new View[]{shortcut, app, folder, l.mAllAppsButton,
+                new PageIndicator(), pending}) l.onClick(source);
+    }
+
+    static void checkNativeClicks(Launcher l, int count, String context) {
+        check(l.shortcutClicks == count && l.appInfoClicks == count
+                && l.folderClicks == count && l.appsClicks == 2 * count
+                && l.widgetClicks == count,
+                context + ": shortcut=" + l.shortcutClicks + " app=" + l.appInfoClicks
+                        + " folder=" + l.folderClicks + " drawer=" + l.appsClicks
+                        + " pending widget=" + l.widgetClicks);
+    }
+
+    static void gestureLayerClick(boolean notes) {
+        Launcher l = new Launcher();
+        Dialog owner;
+        if (notes) {
+            DrawerWindow window = new DrawerWindow();
+            l.mNotesDrawerTouch.drawer.current = window;
+            owner = window;
+        } else {
+            HomeMenuDialog window = new HomeMenuDialog();
+            l.mWorkspaceMenu.dialog = window;
+            owner = window;
+        }
+        owner.showing = true;
+        // Window publication may precede the launcher's asynchronous focus callback.
+        check(l.mHasFocus, "must not rely on a window-focus loss");
+        nativeClicks(l);
+        checkNativeClicks(l, 0, notes ? "showing Notes layer delegated a queued Home click"
+                : "showing Quick Menu delegated a queued Home click");
+        check(owner.showing, "stale native click must not dismiss the showing layer");
+        l.mHasFocus = false;
+        nativeClicks(l);
+        checkNativeClicks(l, 0, "showing owner lost click refusal after focus delivery");
+        l.mHasFocus = true;
+        owner.showing = false; // Reference retained; showing state is the receipt.
+        nativeClicks(l);
+        checkNativeClicks(l, 1, "closed layer swallowed a fresh native click");
+
+        Dialog replacement;
+        if (notes) {
+            DrawerWindow window = new DrawerWindow();
+            l.mNotesDrawerTouch.drawer.current = window;
+            replacement = window;
+        } else {
+            HomeMenuDialog window = new HomeMenuDialog();
+            l.mWorkspaceMenu.dialog = window;
+            replacement = window;
+        }
+        replacement.showing = true;
+        nativeClicks(l);
+        checkNativeClicks(l, 1, "retired owner allowed a click through a newer showing layer");
+        replacement.showing = false;
+        nativeClicks(l);
+        checkNativeClicks(l, 2, "next deliberate click lost after replacement closes");
+
+        // The not-yet-mounted edge peek is not a committed drawer. Unrelated
+        // maintained dialog/toolbar owners keep their existing native routes.
+        l.mWorkspaceMenu.dialog = new AlertDialog();
+        l.mWorkspaceMenu.dialog.showing = true;
+        l.mWorkspaceMenu.bottomPage = new DesktopBottomPage();
+        l.mWorkspaceMenu.bottomPage.showing = true;
+        l.mWorkspaceMenu.floating.proxyMenu = true;
+        nativeClicks(l);
+        checkNativeClicks(l, 3, "unrelated compatibility layer changed native click admission");
+        l.mWorkspaceMenu = null;
+        l.mNotesDrawerTouch = null;
+        nativeClicks(l);
+        checkNativeClicks(l, 4, "early native click without optional owners changed");
+    }
+
     public static void main(String[] args) {
-        for (String mode : args.length == 0 ? new String[]{"entry", "reorder", "tap", "accepted", "parked", "role-boundaries"} : args) {
+        for (String mode : args.length == 0 ? new String[]{"entry", "reorder", "tap", "accepted", "parked", "role-boundaries", "quick-menu-click", "notes-layer-click"} : args) {
             switch (mode) {
                 case "entry": invalidHolds(); break;
                 case "reorder": invalidReorder(); break;
@@ -400,6 +511,8 @@ final class OverviewInputOwnerProbe {
                 case "accepted": accepted(); break;
                 case "parked": reorderWhenParked(false); reorderWhenParked(true); break;
                 case "role-boundaries": roleBoundaries(); break;
+                case "quick-menu-click": gestureLayerClick(false); break;
+                case "notes-layer-click": gestureLayerClick(true); break;
                 default: throw new AssertionError(mode);
             }
             System.out.println("Native Overview input: " + mode + " PASS");

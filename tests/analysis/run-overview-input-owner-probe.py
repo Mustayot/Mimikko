@@ -44,6 +44,14 @@ def run(native, modes):
     topo_path = Path(__file__).resolve().parents[2] / "app/src/main/java/com/android/launcher3/CompanionPageTopology.java"
     topology = topo_path.read_text()
     topology = "static " + topology[topology.index("final class CompanionPageTopology"):]
+    java_root = topo_path.parent
+    menu_source = (java_root / "WorkspaceMenu.java").read_text()
+    menu_queries = "\n".join(extract(menu_source, method, required=False) for method in (
+        "boolean hasShowingQuickMenu()", "boolean hasFloatingModeMenu()",
+    ))
+    note_query = extract((java_root / "NotesDrawerTouch.java").read_text(),
+                         "boolean hasHomeIntentOverlay()")
+    secure_query = extract((java_root / "SecureNotesDrawer.java").read_text(), "boolean isOpen()")
     template = Path(__file__).with_name("OverviewInputOwnerProbe.java.in").read_text()
     with tempfile.TemporaryDirectory(prefix="mimikko-overview-input-") as scratch:
         source = Path(scratch) / "OverviewInputOwnerProbe.java"
@@ -51,6 +59,9 @@ def run(native, modes):
                                           + extract(launcher, "public long companionScreenId()"))
                           .replace("$REORDER", native_reorder).replace("$RANGE", extract(paged, range_signature))
                           .replace("$WORKSPACE", work).replace("$TOPOLOGY", topology)
+                          .replace("$MENU_QUERIES", menu_queries)
+                          .replace("$NOTES_QUERY", note_query)
+                          .replace("$SECURE_QUERY", secure_query)
                           .replace("$READ_RANGE", "getReorderingPageRange(mTempVisiblePagesRange, mDragView);"
                                    if "View source" in range_signature
                                    else "getReorderingPageRange(mTempVisiblePagesRange);"))

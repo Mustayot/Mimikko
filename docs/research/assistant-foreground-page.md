@@ -211,6 +211,46 @@ verify fallback/retirement and fresh proof. The retained TextureView is not
 proof Android composited its last buffer: installed OS behavior, original
 role rendering and paired 2.7.6 remain **NOT_RUN**.
 
+### Settled authored parameters and an ordinary same-Activity cover
+
+**PROVISIONAL #11/#32/#33, M128; verification pending.** In L3
+[ServantPageActivity](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java)
+creates one view presenter in onCreate. Its existing presenter starts and pauses
+the same bound manager; [the manager](../../reference/source/def/ServantManager.java)
+sends the same client resume and pause notifications, not a model reload.
+[Live2dView](../../reference/source/com/mimikko/live2d/view/Live2dView.java)
+retains the manager while it is merely shown or hidden, but an actual
+detach and reattach requests a reload. [Live2dModel.update](../../reference/source/def/Live2dModel.java)
+restores, updates and saves the authored parameter buffer every draw; a
+settled value not changed by the next motion can therefore survive an
+ordinary cover of that same original bound model.
+
+The maintained page retires all native playback when covered and requires a
+fresh held frame. The proposed recovery keeps only the last fully settled,
+unmasked scalar snapshot from an atomically quiescent old producer, under the
+same attached Activity, exact committed binding and visual identity. The
+shared original type-1 factory must explicitly enable L3 draw orders; its
+separate foreground capability never changes the Home-only
+`usesL3Activities()` policy. The receipt holds no view, model, file provider,
+order, audio, input or sensor lease. The old texture/version/attachment epoch
+must still match synchronously after release; a deliberate visibility hide
+before release does not count as detach. A reentrant replacement or changed
+cover generation cannot publish the old receipt. The new held frame must
+qualify independently; only its first subsequent unmasked draw may consume
+the receipt once. Pending choices, active or undrawn motion, stale or hidden
+views, failed native proof, changed source or pack, detach and recreation
+cannot transfer it. The independent hidden-Home visit and non-L3 page keep
+their existing isolation. No installed visual parity or active-blend
+continuity is claimed.
+
+The proposed [staged body/mouth](../../experiments/classic-runtime/test_motion_enqueue.py)
+with fresh real session/performer, [foreground owner](../../tests/ci/test_classic_foreground_page.py)
+with reentrant release and native loss, and the [actual playback factory
+policy](../../tests/ci/test_classic_home_return_order.py) tests are
+**NOT_RUN** until the exact candidate executes. The generated
+fixtures contain no original art, voice or motion. Android installation,
+actual original media and paired official 2.7.6 remain **NOT_RUN**.
+
 ## My Assistant profile and Settings return
 
 The original [ServantPageActivity.aE](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java)

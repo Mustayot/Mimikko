@@ -109,10 +109,27 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
         session = re.search(r"ClassicSession session = (new ClassicSession\([^;]+\));", playback)
         self.assertIsNotNone(session)
         admission = next((line for line in pack.splitlines() if "Admission admission =" in line), "")
+        # Use the real overloads and private constructor, replacing Android-only
+        # platform types with inert peers. Parent-compatible absence of the new
+        # policy is false; no fake foreground truthiness is injected.
+        has_basis = "boolean canCarryForegroundBasis(" in playback
+        caller_methods = "\n".join(method(playback, name) for name in
+                    ("static ClassicHomePlayback create(HomeCompanion", "static ClassicHomePlayback createPage(",
+                     "private static ClassicHomePlayback create(", "private ClassicHomePlayback("))
+        caller_methods = (caller_methods.replace("HomeCompanion", "Home")
+                          .replace("View view", "Home view").replace("SharedPreferences", "CompanionVoiceControls.Settings")
+                          .replace("ClassicPack pack", "ClassicHomeReturnOrderProbe.Pack pack"))
+        caller_methods += ("\nstatic ClassicHomePlayback createPageForBasis(CallerSurface s, boolean l3, boolean shared) {"
+                           "return createPage(s.view().getContext(), s, s.pack().actionTiming(Collections.emptyList(), l3),"
+                           "l3, () -> false, () -> false, f -> {}, () -> {}, new Object()"
+                           + (", shared" if has_basis else "") + ");}")
+        caller_methods += ("\n" + method(playback, "boolean canCarryForegroundBasis(") if has_basis else
+                           "\nboolean canCarryForegroundBasis() { return false; }")
         probe = (PROBE.read_text(encoding="utf-8").replace("// PLAYBACK_FIELD", field)
                  .replace("// CLASSIC_PACK_ADMISSION", admission)
                  .replace("null /* PRODUCTION_SESSION */", session[1])
                  .replace("// PLAYBACK_INPUT_INIT", input_init)
+                 .replace("// PLAYBACK_CALLERS", caller_methods)
                  .replace("// CLASSIC_PACK_TIMING", timing)
                  .replace("// PLAYBACK_METHODS", "\n".join(method(playback, name) for name in
                           ("boolean usesL3Activities(", "boolean isForegroundPage(", "void nativeViewResumed(", "void activityFrame(",
@@ -132,6 +149,7 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
             self.assertEqual(probe_run.returncode, 0, probe_run.stdout + probe_run.stderr)
             self.assertIn("Classic client handoff:", probe_run.stdout)
             self.assertIn("M128 same-manager admission:", probe_run.stdout)
+            self.assertIn("M128_FACTORY_BASIS home=false l3=true shared=true allowed=true", probe_run.stdout)
             self.assertIn("M128 night actions:", probe_run.stdout)
             self.assertIn("M128 device reactions:", probe_run.stdout)
             for mode in ("battery", "network", "notice-off"):

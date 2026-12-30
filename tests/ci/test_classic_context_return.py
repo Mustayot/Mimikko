@@ -143,14 +143,21 @@ final class ClassicSurfaceContextProbe {
     ClassicGaze.Drawn gazeHistory;
     interface Model {
         final class HairHistory {}
-        final class MotionHistory {}
+        interface SettledMotion { default boolean fullySettled(){return false;} }
+        final class MotionHistory { SettledMotion shown; }
     }
+    static final class VisualIdentity { final Object paintIdentity=new Object(); }
+    static final class NativePack { final VisualIdentity visual=new VisualIdentity(); }
+    final NativePack pack = new NativePack();
+    // FOREGROUND_BASIS_FIELDS
     static final class ResizedLook {}
     Model.HairHistory hairHistory;
     Model.MotionHistory settledMotionHistory;
     PausedPaint pausedPaint;
     Model.MotionHistory resumedPaint;
     boolean foregroundPage = true;
+    // The EGL-only peer has no admitted shared-original page draw-order policy.
+    boolean drawOrders = false;
     long viewportVersion;
     Runnable duringSwap;
     final class ClassicHomePlayback {
@@ -158,6 +165,7 @@ final class ClassicSurfaceContextProbe {
         void stopActivities(){cueStops++;}
         boolean isForegroundPage(){return foregroundPage;}
         boolean usesL3Activities(){return !foregroundPage;}
+        boolean canCarryForegroundBasis(){return false;}
     }
     final class Graphics { static ClassicRenderLoop LOOP; }
     boolean isAttachedToWindow(){return attached;}
@@ -174,6 +182,7 @@ final class ClassicSurfaceContextProbe {
         final Model.HairHistory hair = hairHistory;
         final Model.MotionHistory settledMotion = settledMotionHistory;
         Model.MotionHistory continuedPaint;
+        Model.SettledMotion foregroundBasis;
         final ClassicGlWindow egl=new ClassicGlWindow();
         final List<String> motion=new ArrayList<>();
         Scene(SurfaceTexture surface,int width,int height, ClassicShake.Roll resizedRoll,
@@ -497,6 +506,7 @@ class ClassicContextReturnTest(unittest.TestCase):
                       "public void lip(", "private boolean recoverContext(", "private boolean ownsFailedScene(",
                       "private void stop()", "private void stopInputs()", "public void pause()",
                       "private static final class PausedPaint", "private boolean sameNativePaint(",
+                      "private static final class ForegroundBasis",
                       "private PausedPaint paintForPause(", "private Model.MotionHistory takePausedPaint(",
                       "public BooleanSupplier retireForPassiveBackdrop()")
         adapter = "\n".join(block(base, signature) for signature in signatures if signature in base)
@@ -506,7 +516,11 @@ class ClassicContextReturnTest(unittest.TestCase):
                                "private void clearContinuingVoice(", "private void speak(",
                                "private boolean ownsSpeech("))
         probe = (PROBE.replace("// PRESENTATION", block(performer, "static final class Presentation"))
-                 .replace("// WINDOW_CALLBACKS", callbacks).replace("// LIFECYCLE", adapter))
+                 .replace("// WINDOW_CALLBACKS", callbacks).replace("// LIFECYCLE", adapter)
+                 .replace("// FOREGROUND_BASIS_FIELDS",
+                          "ForegroundBasis retiredForegroundBasis; Model.SettledMotion offeredForegroundBasis; "
+                          "long foregroundBasisDetachEpoch;"
+                          if "private static final class ForegroundBasis" in base else ""))
         with tempfile.TemporaryDirectory() as out:
             paths = []
             for name, java in dict(PEERS, ClassicSurfaceContextProbe=probe).items():

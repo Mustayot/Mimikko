@@ -162,6 +162,9 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private Slot slot;
     private View passiveView;
     private BooleanSupplier passiveNative;
+    private Object coverBasis;
+    private ClassicReadiness.Snapshot coverBasisSnapshot;
+    private long coverBasisGeneration;
     private InitialPreparation initialPreparation;
     private Object admitted;
     private long admissionEpoch;
@@ -430,6 +433,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             int announcement, WaitingChoice waiting, ClassicWardrobeEntry.Row appliedRow,
             BiFunction<Consumer<ClassicReadiness.Trial>, Runnable, ClassicReadiness.Request> stage) {
         profileRecovery = null;
+        clearCoverBasis();
         Selection requested = new Selection(base, origin, announcement, waiting, appliedRow);
         selection = requested;
         ClassicReadiness.Request began = stage.apply(trial -> stageSelection(requested, trial),
@@ -739,13 +743,40 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         profileRecovery = null;
     }
 
+    private void clearCoverBasis() {
+        coverBasisGeneration++;
+        coverBasis = null;
+        coverBasisSnapshot = null;
+    }
+
+    private boolean ownsCoverScope() {
+        // Unlike window ownership, this is only an in-memory reading identity
+        // during the original attached Activity visit. No readiness grant.
+        return !closed && !failed && source != null && source == last && source.visit == this
+                && !source.independent && source.snapshot != null && source.snapshot == ClassicReadiness.current()
+                && observer != null && mount.isAttachedToWindow() && mount.isShown()
+                && !activity.isFinishing() && !activity.isDestroyed() && !activity.isChangingConfigurations()
+                && selection == null && profileRecovery == null;
+    }
+
     private void update() {
+        boolean coverScope = ownsCoverScope();
+        if (!coverScope || (coverBasisSnapshot != null && coverBasisSnapshot != source.snapshot)) {
+            clearCoverBasis();
+        }
         if (source != null && source.independent && source.local == null) {
             if (focusedVisit()) prepareInitialSource();
             else cancelInitialPreparation();
             return;
         }
         if (!currentSource()) {
+            if (passiveView != null && !passiveNative.getAsBoolean()) clearCoverBasis();
+            // A real Pause may arrive before focus loss. Retire the same
+            // quiescent frame here too, without keeping its native backdrop.
+            if (coverScope && slot != null && admitted == source.snapshot
+                    && retireToBackdrop(slot, true) && (currentSource() || slot != null)) {
+                return; // Reentrant resume or a fresh attachment owns the rest of this update.
+            }
             clearPassiveBackdrop();
             retireAdmission();
             dismissChoice();
@@ -758,11 +789,13 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                 clearPassiveBackdrop();
                 stopSlot();
             } else if (slot != null) {
-                if (!retireToBackdrop(slot)) stopSlot();
+                if (!retireToBackdrop(slot, coverScope)) stopSlot();
             } else if (passiveView != null && !passiveNative.getAsBoolean()) {
+                clearCoverBasis();
                 clearPassiveBackdrop();
             }
         } else if (slot == null) {
+            if (passiveView != null && !passiveNative.getAsBoolean()) clearCoverBasis();
             clearPassiveBackdrop();
             Selection pending = selection;
             if (pending == null) mountSlot(selected(), null);
@@ -777,26 +810,44 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                 && (!focused || !activity.hasWindowFocus()) && admitted == acceptedIdentity();
     }
 
-    private boolean retireToBackdrop(Slot previous) {
+    private boolean retireToBackdrop(Slot previous, boolean mayCaptureBasis) {
         if (previous.frame == null || !previous.frame.getAsBoolean() || previous.change != null) return false;
         View view = previous.playback.view;
         if (view.getParent() != mount || !view.isAttachedToWindow() || !view.isShown()) return false;
+        long basisGeneration = coverBasisGeneration;
+        ClassicReadiness.Snapshot basisSnapshot = mayCaptureBasis && ownsCoverScope()
+                && admitted == source.snapshot ? source.snapshot : null;
         BooleanSupplier nativeLease = previous.playback.retireForPassiveBackdrop();
         if (nativeLease == null) return false;
+        if (slot != previous) return true; // A reentrant retirement already decided the old owner's lifetime.
+        BooleanSupplier basisNative = basisSnapshot != null && basisGeneration == coverBasisGeneration
+                && ownsCoverScope() && source.snapshot == basisSnapshot && admitted == basisSnapshot
+                ? previous.playback.retiredForegroundBasisNative() : null;
+        Object basis = basisNative == null ? null : previous.playback.takeRetiredForegroundBasis();
 
         // The producer is already revoked. Now retire the whole session and
         // discard its frame. Nothing from it grants input or media authority.
         slot = null;
         clearDeadline(previous);
         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        boolean backdrop = currentSource() && mayKeepPassiveBackdrop();
+        if (!backdrop) view.setVisibility(View.INVISIBLE); // Real Pause keeps its existing cleanup order.
         boolean released = releasePlayback(previous);
-        if (released && currentSource() && mayKeepPassiveBackdrop() && nativeLease.getAsBoolean()) {
+        if (released && basis != null && slot == null && basisGeneration == coverBasisGeneration
+                && ownsCoverScope() && source.snapshot == basisSnapshot && admitted == basisSnapshot
+                && view.getParent() == mount && basisNative.getAsBoolean()
+                && (!backdrop || nativeLease.getAsBoolean())) {
+            coverBasis = basis;
+            coverBasisSnapshot = basisSnapshot;
+        }
+        if (backdrop && released && slot == null && basisGeneration == coverBasisGeneration
+                && currentSource() && mayKeepPassiveBackdrop() && nativeLease.getAsBoolean()) {
             passiveView = view;
             passiveNative = nativeLease;
         } else {
-            view.setVisibility(View.INVISIBLE);
+            if (backdrop) view.setVisibility(View.INVISIBLE);
             if (view.getParent() == mount) mount.removeView(view);
-            unavailable.setVisibility(View.VISIBLE);
+            if (slot == null) unavailable.setVisibility(View.VISIBLE);
         }
         return true;
     }
@@ -812,6 +863,10 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     }
 
     private void mountSlot(ClassicReadiness.Prepared binding, Selection change) {
+        ClassicReadiness.Snapshot basisSnapshot = coverBasisSnapshot;
+        Object basis = change == null && ownsCoverScope() && source.snapshot == basisSnapshot
+                ? coverBasis : null;
+        clearCoverBasis(); // A failed, covered or changed fresh trial cannot replay it.
         Slot candidate = new Slot();
         candidate.change = change;
         slot = candidate;
@@ -840,8 +895,13 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             candidate.playback = ClassicHomePlayback.createPage(activity, surface, timing,
                     binding.l3Activities(), () -> owns(candidate) && candidate.change == null,
                     () -> owns(candidate) && candidate.change == null && CompanionDisplayControls.allowsTouch(settings),
-                    proof -> visible(candidate, proof), () -> mount.post(() -> fail(candidate)), admissionClient);
+                    proof -> visible(candidate, proof), () -> mount.post(() -> fail(candidate)), admissionClient,
+                    !source.independent);
             candidate.playback.holdPresentation();
+            if (basis != null && owns(candidate) && ownsCoverScope()
+                    && source.snapshot == basisSnapshot && binding == selected()) {
+                candidate.playback.offerForegroundBasis(basis);
+            }
             view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             mount.addView(view, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
             if (!awaitFrame(candidate)) return;

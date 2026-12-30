@@ -243,6 +243,17 @@ class ClassicForegroundPageTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="mimikko-m128-owner-") as scratch:
             fixture = Path(scratch) / "ClassicForegroundPageProbe.java"
             fixture.write_text(probe, encoding="utf-8")
+            cover = subprocess.run(["java", str(fixture), "settled-cover"],
+                                   capture_output=True, text=True, timeout=30)
+            self.assertEqual(cover.returncode, 0, cover.stdout + cover.stderr)
+            self.assertEqual(cover.stdout.count("M128_COVER_SCOPE "), 19)
+            for mode in ("focus-only", "pause-first", "actual-cover", "second-cover-before-proof"):
+                self.assertIn(f"M128_COVER_SCOPE {mode} offered=true", cover.stdout)
+            for mode in ("unproved", "busy", "active", "undrawn", "native-loss", "hidden", "detached",
+                         "changed-source", "pending-choice", "new-pack", "recreated", "non-l3",
+                         "reentrant-release", "native-loss-on-release", "detach-cycle-on-release"):
+                self.assertIn(f"M128_COVER_SCOPE {mode} offered=false", cover.stdout)
+            print(cover.stdout.strip())
             passive_outfit = subprocess.run(["java", str(fixture), "passive-outfit"], capture_output=True, text=True, timeout=30)
             self.assertEqual(passive_outfit.returncode, 0, passive_outfit.stdout + passive_outfit.stderr)
             self.assertEqual(passive_outfit.stdout.count("M128_OUTFIT_PASSIVE "), 9)

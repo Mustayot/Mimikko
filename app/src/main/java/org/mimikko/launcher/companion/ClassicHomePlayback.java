@@ -24,6 +24,9 @@ final class ClassicHomePlayback {
         ClassicPack pack();
         default Runnable foregroundPositionReset() { return null; }
         default BooleanSupplier retireForPassiveBackdrop() { return null; }
+        default Object takeRetiredForegroundBasis() { return null; }
+        default BooleanSupplier retiredForegroundBasisNative() { return null; }
+        default void offerForegroundBasis(Object basis) {}
         void holdPresentation();
         void acceptPresentation(BooleanSupplier presented);
         void setWorkspaceWindowListener(Consumer<BooleanSupplier> listener);
@@ -41,6 +44,7 @@ final class ClassicHomePlayback {
     private final ClassicShakeInput shake;
     private final ClassicPowerInput power;
     private final ClassicNetworkInput network;
+    private final boolean sharedOriginalForeground;
     private final SharedPreferences settings;
     private boolean idleFrameReady;
     private long motionAfter = Long.MAX_VALUE;
@@ -58,22 +62,22 @@ final class ClassicHomePlayback {
         return create(home, home.getContext(), surface,
                 surface.pack().actionTiming(schedule, l3Activities), l3Activities,
                 () -> home.canDispatchClassic(view), () -> home.canUseClassicTouch(view),
-                presented, released, null);
+                presented, released, null, false);
     }
 
     static ClassicHomePlayback createPage(Context context, PreparedSurface surface,
             ClassicActionTiming timing, boolean l3Activities, BooleanSupplier canPresent,
             BooleanSupplier canTouch, Consumer<BooleanSupplier> presented, Runnable released,
-            Object admissionClient) {
+            Object admissionClient, boolean sharedOriginal) {
         // The original type-1 view can receive system cues, but does not own Home return or app launch.
         return create(null, context, surface, timing, l3Activities, canPresent, canTouch,
-                presented, released, admissionClient);
+                presented, released, admissionClient, sharedOriginal);
     }
 
     private static ClassicHomePlayback create(HomeCompanion home, Context context, PreparedSurface surface,
             ClassicActionTiming timing, boolean l3Activities, BooleanSupplier canPresent,
             BooleanSupplier canTouch, Consumer<BooleanSupplier> presented, Runnable released,
-            Object admissionClient) {
+            Object admissionClient, boolean sharedOriginal) {
         if (Looper.myLooper() != Looper.getMainLooper()) throw new IllegalStateException("UI only");
         ClassicPack pack = surface.pack();
         View view = surface.view();
@@ -95,7 +99,8 @@ final class ClassicHomePlayback {
                     voice::canSpeak, surface, voice);
             ClassicSession session = new ClassicSession(performer, clock, released,
                     l3Activities ? pack.admission : null, admissionClient);
-            ClassicHomePlayback playback = new ClassicHomePlayback(home, performer, surface, view, session, settings, l3Activities, canTouch);
+            ClassicHomePlayback playback = new ClassicHomePlayback(home, performer, surface, view, session, settings,
+                    l3Activities, canTouch, sharedOriginal);
             performer.bind(session);
             performer.onWindowPresented(presented);
             surface.bind(playback);
@@ -109,7 +114,7 @@ final class ClassicHomePlayback {
 
     private ClassicHomePlayback(HomeCompanion home, ClassicPerformer performer, PreparedSurface surface,
             View view, ClassicSession session, SharedPreferences settings, boolean l3Activities,
-            BooleanSupplier canTouch) {
+            BooleanSupplier canTouch, boolean sharedOriginal) {
         this.home = home;
         this.canTouch = canTouch;
         this.performer = performer;
@@ -120,6 +125,7 @@ final class ClassicHomePlayback {
         shake = l3Activities ? new ClassicShakeInput(view.getContext(), view) : null;
         power = l3Activities ? new ClassicPowerInput(view.getContext()) : null;
         network = l3Activities ? new ClassicNetworkInput(view.getContext()) : null;
+        sharedOriginalForeground = sharedOriginal && l3Activities;
         if (usesL3Activities()) performer.waitForIdleUntil(() -> idleFrameReady);
         else if (isForegroundPage() && shake != null) {
             performer.waitForIdleUntil(() -> pageIdleWindow != null
@@ -134,6 +140,21 @@ final class ClassicHomePlayback {
     BooleanSupplier retireForPassiveBackdrop() {
         return isForegroundPage() ? surface.retireForPassiveBackdrop() : null;
     }
+
+    Object takeRetiredForegroundBasis() {
+        return canCarryForegroundBasis() ? surface.takeRetiredForegroundBasis() : null;
+    }
+
+    BooleanSupplier retiredForegroundBasisNative() {
+        return canCarryForegroundBasis() ? surface.retiredForegroundBasisNative() : null;
+    }
+
+    void offerForegroundBasis(Object basis) {
+        if (canCarryForegroundBasis()) surface.offerForegroundBasis(basis);
+    }
+
+    /** The same shared original type-1 visit only; never a Home-return or a hidden preparation grant. */
+    boolean canCarryForegroundBasis() { return isForegroundPage() && sharedOriginalForeground; }
 
     void holdPresentation() { surface.holdPresentation(); }
 

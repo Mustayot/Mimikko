@@ -7,6 +7,8 @@ import java.util.Map;
 /** Verified geometry for a backend. This type cannot provide voice, timing or readiness. */
 final class ClassicVisualPack {
     private final ClassicVerifiedFiles files;
+    // Identity only; a settled-paint receipt has no reference back to these files.
+    final Object paintIdentity = new Object();
     final ClassicGeometry geometry;
     final ClassicPose.Definition pose;
 

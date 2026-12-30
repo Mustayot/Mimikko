@@ -263,7 +263,8 @@ final class ClassicHomeReturnOrderProbe {
         System.out.println("M128 night actions: wake, mute, retired input, missing row, resume bounds and day reset passed");
     }
 
-    private static final class Pack {
+    static final class Pack {
+        final ClassicActions actions = new ClassicActions(Collections.emptyList(), "role", "zh", 1, "", new Random(1));
         // CLASSIC_PACK_TIMING
         // CLASSIC_PACK_ADMISSION
     }
@@ -646,6 +647,7 @@ final class ClassicHomeReturnOrderProbe {
     }
 
     public static void main(String[] args) {
+        callerBuiltForegroundBasis();
         automaticOutfitReturnOnLiveSystemInput();
         outfitCueMayHaveNoAdmittedAction();
         pageIdleRequiresItsOwnUnmaskedUpdate();
@@ -889,26 +891,62 @@ final class ClassicHomeReturnOrderProbe {
         System.out.println("M128 device reactions: battery and network dispatch with lease and settings controls passed");
     }
 
+    private static void callerBuiltForegroundBasis() {
+        for (boolean ordinary : new boolean[]{true,false}) {
+            for (boolean l3 : new boolean[]{true,false}) {
+                for (boolean shared : new boolean[]{true,false}) {
+                    ClassicHomePlayback.CallerSurface surface = new ClassicHomePlayback.CallerSurface();
+                    ClassicHomePlayback made = ordinary
+                            ? ClassicHomePlayback.create(new ClassicHomePlayback.Home(), surface,
+                                    Collections.emptyList(), l3, frame -> {}, () -> {})
+                            : ClassicHomePlayback.createPageForBasis(surface, l3, shared);
+                    require(made.session != null && surface.bound == made && surface.drawOrders == l3,
+                            "factory did not create/bind the real session/draw policy");
+                    require(made.usesL3Activities() == (ordinary && l3), "Home-only L3 policy changed");
+                    System.out.println("M128_FACTORY_BASIS home="+ordinary+" l3="+l3+" shared="+shared
+                            +" allowed="+made.canCarryForegroundBasis());
+                    require(made.canCarryForegroundBasis() == (!ordinary && l3 && shared),
+                            "M128_FACTORY_BASIS incorrect shared original foreground capability");
+                    require(surface.resumes == 0 && surface.releases == 0,
+                            "construction borrowed playback");
+                    made.session.release();
+                    require(surface.releases == 1, "ordinary session release did not retire its output");
+                }
+            }
+        }
+    }
+
     void frame() { playback.activityFrame(window.lease(), true); }
 }
 
 final class SystemClock {
     static long now;
     static long uptimeMillis() { return now; }
+    static long elapsedRealtime() { return now; }
 }
 
 final class ClassicHomePlayback {
     final ClassicPerformer performer;
     final Home home;
-    final Home view = new Home();
+    final Home view;
+    final PreparedSurface surface;
+    final ClassicSession session;
+    final BooleanSupplier canTouch;
+    boolean sharedOriginalForeground;
     final ClassicShakeInput shake;
     final ClassicPowerInput power;
     final ClassicNetworkInput network;
-    final CompanionVoiceControls.Settings settings = new CompanionVoiceControls.Settings();
+    final CompanionVoiceControls.Settings settings;
     // PLAYBACK_FIELD
 
     ClassicHomePlayback(ClassicPerformer performer, boolean ordinaryHome, String cue, boolean l3Activities) {
         this.performer = performer;
+        view = new Home();
+        surface = null;
+        session = null;
+        canTouch = () -> false;
+        settings = new CompanionVoiceControls.Settings();
+        boolean sharedOriginal = false;
         home = ordinaryHome ? new Home() : null;
         if (home != null) home.returnInput = new ReturnInput(cue);
         // PLAYBACK_INPUT_INIT
@@ -916,6 +954,7 @@ final class ClassicHomePlayback {
 
     void offerOutfitCue(Runnable cue) { pageOutfitCue = cue; }
 
+    // PLAYBACK_CALLERS
     // PLAYBACK_METHODS
 
     static final class ClassicShakeInput {
@@ -972,7 +1011,55 @@ final class ClassicHomePlayback {
     }
     static final class Home {
         ReturnInput returnInput;
-        Object getContext() { return this; }
+        Context getContext() { return new Context(); }
+        boolean canDispatchClassic(Home view) { return false; }
+        boolean canUseClassicTouch(Home view) { return false; }
+    }
+
+    static final class Context {
+        <T> T getSystemService(Class<T> service) { return null; }
+    }
+    static final class AudioManager {}
+    static final class Looper {
+        private static final Looper OWNER = new Looper();
+        static Looper myLooper() { return OWNER; }
+        static Looper getMainLooper() { return OWNER; }
+    }
+    static final class Handler {
+        Handler(Looper looper) {}
+        boolean postDelayed(Runnable callback, long delay) { throw new AssertionError("construction scheduled work"); }
+        void removeCallbacks(Runnable callback) {}
+    }
+    static final class ClassicVoice implements ClassicPerformer.Speaker {
+        ClassicVoice(ClassicHomeReturnOrderProbe.Pack pack, AudioManager audio, CompanionVoiceControls.Settings settings) {}
+        boolean canSpeak(ClassicPerformer.VoiceSource source) { return false; }
+        public void play(String key, long at, int duration, ClassicPerformer.VoiceSource source, BooleanSupplier live) {
+            throw new AssertionError("construction dispatched speech");
+        }
+        public void stop() {}
+        public void release() {}
+    }
+    interface PreparedSurface extends ClassicPerformer.Surface {
+        Home view();
+        ClassicHomeReturnOrderProbe.Pack pack();
+        void bind(ClassicHomePlayback playback);
+    }
+    static final class CallerSurface implements PreparedSurface {
+        final Home view = new Home();
+        final ClassicHomeReturnOrderProbe.Pack pack = new ClassicHomeReturnOrderProbe.Pack();
+        ClassicHomePlayback bound;
+        boolean drawOrders;
+        int resumes, releases;
+        public Home view() { return view; }
+        public ClassicHomeReturnOrderProbe.Pack pack() { return pack; }
+        public void bind(ClassicHomePlayback playback) { bound = playback; }
+        public void useDrawOrders() { drawOrders = true; }
+        public void resume(ClassicPerformer.Presentation current) { resumes++; }
+        public void pause() {}
+        public void release() { releases++; }
+        public void idle() { throw new AssertionError("construction queued idle"); }
+        public void body(String key, int in, int out, long at, int duration) { throw new AssertionError("construction queued body"); }
+        public void lip(String key, long at, int duration) { throw new AssertionError("construction queued lip"); }
     }
     static final class ReturnInput {
         String cue;
@@ -986,6 +1073,7 @@ final class ClassicHomePlayback {
 }
 final class CompanionVoiceControls {
     static final class Settings { Boolean notices = true; }
+    static Settings preferences(ClassicHomePlayback.Context context) { return new Settings(); }
     static boolean systemNoticesEnabled(Settings settings) {
         if (settings.notices == null) throw new ClassCastException("invalid saved type");
         return settings.notices;

@@ -927,6 +927,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant Home committed color return: 5 native route controls passed", result.stdout)
             self.assertIn("Assistant Home quiet outfit return: 5 native route controls passed", result.stdout)
             self.assertIn("Assistant Home failed outfit return: 5 native route controls passed", result.stdout)
+            self.assertIn("Assistant Home failed voice return: 15 native route controls passed", result.stdout)
             self.assertIn("Home M124 role picker: five native profile/return owner paths", result.stdout)
             self.assertIn("M128 failed M124 roster: seven native profile/return owner paths", result.stdout)
             self.assertIn("Assistant M128 background return: 16 assertions passed", result.stdout)

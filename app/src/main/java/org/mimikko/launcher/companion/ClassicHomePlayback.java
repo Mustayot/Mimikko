@@ -149,6 +149,7 @@ final class ClassicHomePlayback {
         applyOutfitCue(before, after, window, () -> awaitHomeOutfitFrame(returnWhenShown));
     }
 
+    /** One-shot Home profile return proof, shared with handed-off voice failure recovery. */
     void awaitHomeOutfitFrame(Consumer<BooleanSupplier> continuation) {
         if (usesL3Activities()) homeOutfitReturn = continuation;
     }

@@ -1,0 +1,330 @@
+import java.util.*;
+
+public final class DrawerElasticStretchProbe {
+    static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+    static void near(float actual, float expected, String message) {
+        check(Math.abs(actual-expected) < 0.0001f, message + ": " + actual + " expected " + expected);
+    }
+
+    static Canvas draw(AllAppsRecyclerView view) {
+        Canvas canvas = new Canvas();
+        view.draw(canvas);
+        check(canvas.stack.isEmpty(), "canvas state escaped the native drawer draw");
+        near(canvas.scale, 1f, "outer scale leaked");
+        near(canvas.translation, 0f, "outer translation leaked");
+        check(canvas.draws == 1, "native child draw must occur exactly once");
+        return canvas;
+    }
+    static void pose(AllAppsRecyclerView view, float scale, float pivot) {
+        Canvas canvas = draw(view);
+        near(canvas.drawScale, scale, "donor vertical stretch (native translation="+canvas.drawTranslation+")");
+        if (scale != 1f) near(canvas.drawPivot, pivot, "donor edge pivot");
+        near(canvas.drawTranslation, 0f, "stock content translation must not accompany stretch");
+    }
+    static AllAppsRecyclerView bottom() {
+        AllAppsRecyclerView view = new AllAppsRecyclerView();
+        view.canUp = true;
+        view.canDown = false;
+        check(!view.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN)),
+                "native DOWN should not newly steal the child");
+        check(view.drag(-25), "existing native bottom pull must be admitted");
+        check(view.drag(-225), "existing native bottom pull must remain admitted");
+        return view;
+    }
+
+    // Do not make a local paint receipt an extra native SwipeDetector ownership veto.
+    // The original pinned native listener remains in overscroll through these real
+    // callbacks when the same pointer continues. Parent stock translation is not a
+    // neutral-canvas comparison: only native scale and return values are compared here.
+    static void nativeArbitrationAfterReset(String mode, boolean verifyNeutralPaint) {
+        AllAppsRecyclerView view = bottom();
+        if (mode.equals("resize-arbitration")) {
+            view.height = 360;
+            view.onSizeChanged(400,360,400,400);
+        } else if (mode.equals("search-arbitration")) {
+            view.onSearchResultsChanged();
+            check(view.scrollTops == 1, "search reset must keep native scroll-to-top");
+        } else if (mode.equals("focus-arbitration")) {
+            view.focus = false;
+            view.onWindowFocusChanged(false);
+            view.focus = true;
+            view.onWindowFocusChanged(true);
+        } else if (mode.equals("visibility-arbitration")) {
+            view.shown = false;
+            view.onVisibilityChanged(view,4);
+            view.shown = true;
+            view.onVisibilityChanged(view,View.VISIBLE);
+        } else {
+            throw new AssertionError(mode);
+        }
+        boolean listener = view.drag(-245);
+        boolean intercept = view.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE));
+        check(listener && intercept, mode + ": continued native listener=" + listener
+                + " native intercept=" + intercept + " (expected true/true)");
+        Canvas retired = draw(view);
+        near(retired.drawScale,1f,mode + " retired stretch must stay neutral");
+        if (verifyNeutralPaint) near(retired.drawTranslation,0f,mode + " retired canvas must stay neutral");
+        if (mode.equals("resize-arbitration")) view.end();
+        else view.cancelDrag();
+        check(!view.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE)),
+                mode + ": native terminal must release the gesture");
+        System.out.println("Native " + mode + " continued listener/intercept true/true and terminal released PASS");
+    }
+
+    public static void main(String[] args) {
+        if (args.length > 0) {
+            for (String mode : args) nativeArbitrationAfterReset(mode, false);
+            return;
+        }
+        // Original L3 height ratio=1, max scale=1.1, default decelerate factor=1.
+        AllAppsRecyclerView bottom = bottom();
+        pose(bottom, 1.075f, 400f); // exact-parent stock translation is nonzero, scale stays 1.
+        bottom.drag(-825);
+        pose(bottom, 1.1f, 400f);
+        bottom.drag(-225);
+        pose(bottom, 1.075f, 400f);
+        bottom.scrollY = 7;
+        pose(bottom, 1.075f, 407f);
+        bottom.scrollY = 0;
+        bottom.drag(-10);
+        pose(bottom, 1f, 0f); // Reversal cannot stretch the opposite pivot.
+        bottom.drag(-225);
+
+        bottom.end();
+        ValueAnimator release = ValueAnimator.latest;
+        check(release != null && release.duration == 250 && release.running,
+                "donor drag return must use its own 250ms clock");
+        bottom.end();
+        check(ValueAnimator.latest == release && release.running,
+                "duplicate native terminal must not replace or retire the release");
+        release.sample(.5f);
+        float fraction = .5f * (float)Math.cos(Math.PI / 4);
+        pose(bottom, 1+.1f*(1-(1-fraction)*(1-fraction)), 400f);
+        release.finish();
+        pose(bottom, 1f, 0f);
+
+        AllAppsRecyclerView top = new AllAppsRecyclerView();
+        top.canUp = true;
+        top.currentScrollY = 30;
+        top.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN));
+        check(!top.drag(20), "native content can still scroll toward the top");
+        top.canUp = false;
+        top.currentScrollY = 0;
+        check(top.drag(40) && top.drag(240), "native scrolling-to-top edge still admits");
+        pose(top, 1.075f, 0f);
+        top.canUp = true;
+        check(!top.drag(10), "native reversal returned to list");
+        pose(top, 1f, 0f);
+
+        AllAppsRecyclerView atTop = new AllAppsRecyclerView();
+        atTop.canUp = false;
+        atTop.currentScrollY = 0;
+        atTop.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN));
+        check(!atTop.drag(120), "resting top remains available to existing drawer close ownership");
+        pose(atTop, 1f, 0f);
+
+        AllAppsRecyclerView rail = new AllAppsRecyclerView();
+        rail.canDown = false;
+        rail.mScrollbar.dragging = true;
+        rail.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN));
+        check(!rail.drag(-220), "native fast-scroll thumb must not acquire elastic motion");
+        pose(rail, 1f, 0f);
+
+        AllAppsRecyclerView covered = bottom();
+        covered.end();
+        ValueAnimator retired = ValueAnimator.latest;
+        retired.sample(.25f);
+        covered.focus = false;
+        covered.onWindowFocusChanged(false);
+        pose(covered, 1f, 0f);
+        check(!retired.running, "focus loss must retire its return clock");
+        covered.focus = true;
+        covered.onWindowFocusChanged(true);
+        check(covered.drag(-450) && covered.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE)),
+                "native continuation survives the retired visual receipt");
+        pose(covered, 1f, 0f); // stale stream must not donate motion after focus return.
+        covered.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN));
+        check(covered.drag(-25), "fresh eligible paint must use normal native admission");
+        pose(covered, 1f, 0f); // The native helper retains its old displacement, not our paint origin.
+        covered.drag(-225);
+        pose(covered, 1.075f, 400f);
+        retired.sample(.5f); // even late posted listener cannot clear a newer pull.
+        pose(covered, 1.075f, 400f);
+        covered.onSearchResultsChanged();
+        check(covered.scrollTops == 1, "ordinary search still resets to top");
+        pose(covered, 1f, 0f);
+
+        AllAppsRecyclerView moved = bottom();
+        moved.end();
+        ValueAnimator abandoned = ValueAnimator.latest;
+        moved.onScrolled(0, 5); // The native rail or list advanced to another position.
+        pose(moved, 1f, 0f);
+        check(!abandoned.running, "native scroll must retire an earlier return");
+        abandoned.sample(.5f);
+        pose(moved, 1f, 0f);
+
+        AllAppsRecyclerView canceled = bottom();
+        canceled.cancelDrag();
+        check(ValueAnimator.latest.running && ValueAnimator.latest.duration == 250,
+                "native canceled drag must safely return the visual pose");
+        ValueAnimator.latest.finish();
+        pose(canceled, 1f, 0f);
+
+        AllAppsRecyclerView resized = bottom();
+        resized.height = 320;
+        resized.onSizeChanged(400,320,400,400);
+        pose(resized, 1f, 0f);
+        AllAppsRecyclerView hidden = bottom();
+        hidden.shown = false;
+        hidden.onVisibilityChanged(hidden, 4);
+        pose(hidden, 1f, 0f);
+        AllAppsRecyclerView detached = bottom();
+        detached.attached = false;
+        detached.onDetachedFromWindow();
+        pose(detached, 1f, 0f);
+
+        AllAppsRecyclerView reduced = bottom();
+        ValueAnimator.enabled = false;
+        reduced.end();
+        pose(reduced, 1f, 0f);
+        ValueAnimator.enabled = true;
+
+        AllAppsRecyclerView tap = bottom();
+        tap.end();
+        tap.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN));
+        pose(tap, 1f, 0f);
+        tap.setContentTranslationY(12);
+        near(draw(tap).drawTranslation, 12f, "legacy explicit translation contract preserved");
+        for (String mode : new String[]{"resize-arbitration", "search-arbitration",
+                "focus-arbitration", "visibility-arbitration"}) nativeArbitrationAfterReset(mode, true);
+        System.out.println("Native drawer elastic stretch: top/bottom, curve, return, owner and adjacent controls PASS");
+    }
+}
+
+class Canvas {
+    static class State {
+        final float scale, pivot, translation;
+        State(float scale, float pivot, float translation) {
+            this.scale=scale; this.pivot=pivot; this.translation=translation;
+        }
+    }
+    final ArrayList<State> stack = new ArrayList<>();
+    float scale=1, pivot, translation;
+    float drawScale, drawPivot, drawTranslation;
+    int draws;
+    int save() { stack.add(new State(scale,pivot,translation)); return stack.size(); }
+    void restoreToCount(int count) {
+        State old = stack.remove(count-1);
+        scale=old.scale; pivot=old.pivot; translation=old.translation;
+    }
+    void scale(float sx, float sy, float px, float py) { scale*=sy; pivot=py; }
+    void translate(float x, float y) { translation+=y; }
+    void record() { draws++; drawScale=scale; drawPivot=pivot; drawTranslation=translation; }
+}
+class View {
+    static final int VISIBLE=0;
+    int height=400, scrollY;
+    boolean focus=true, attached=true, shown=true;
+    int invalidates;
+    int getHeight() { return height; }
+    int getScrollY() { return scrollY; }
+    boolean hasWindowFocus() { return focus; }
+    boolean isShown() { return shown; }
+    boolean isAttachedToWindow() { return attached; }
+    void invalidate() { invalidates++; }
+    public void draw(Canvas canvas) { dispatchDraw(canvas); }
+    protected void dispatchDraw(Canvas canvas) { canvas.record(); }
+    public void onWindowFocusChanged(boolean hasWindowFocus) {}
+    protected void onVisibilityChanged(View changedView,int visibility) {}
+    protected void onDetachedFromWindow() {}
+    protected void onSizeChanged(int w,int h,int oldw,int oldh) {}
+    public void onScrolled(int dx,int dy) {}
+    public boolean onTouchEvent(MotionEvent e) { return true; }
+    public boolean onInterceptTouchEvent(MotionEvent e) { return false; }
+}
+class AllAppsRecyclerView extends View {
+    /* FIELD */
+    final OverScrollHelper mOverScrollHelper = new OverScrollHelper();
+    final SwipeDetector mPullDetector = new SwipeDetector();
+    final Scrollbar mScrollbar = new Scrollbar();
+    final SpringAnimationHandler mSpringAnimationHandler = new SpringAnimationHandler();
+    static final Object CONTENT_TRANS_Y = new Object();
+    float mContentTranslationY;
+    int currentScrollY;
+    int scrollTops;
+    boolean canUp=true, canDown=true;
+    boolean canScrollVertically(int direction) { return direction < 0 ? canUp : canDown; }
+    int getCurrentScrollY() { return currentScrollY; }
+    void scrollToPosition(int position) { scrollTops++; }
+    boolean drag(float displacement) { return mOverScrollHelper.onDrag(displacement,0); }
+    void end() {
+        mOverScrollHelper.onDragEnd(0,false);
+        onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP));
+    }
+    void cancelDrag() {
+        mOverScrollHelper.onDragEnd(0,false);
+        onTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL));
+    }
+    /* MEMBERS */
+}
+class Scrollbar {
+    boolean dragging;
+    boolean isDraggingThumb() { return dragging; }
+    void reattachThumbToScroll() {}
+}
+class SwipeDetector {
+    interface Listener {
+        void onDragStart(boolean start);
+        boolean onDrag(float displacement,float velocity);
+        void onDragEnd(float velocity,boolean fling);
+    }
+    void onTouchEvent(MotionEvent e) {}
+}
+class MotionEvent {
+    static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3;
+    final int action;
+    MotionEvent(int action) { this.action=action; }
+    int getActionMasked() { return action; }
+}
+class FeatureFlags { static final boolean LAUNCHER3_PHYSICS=false; }
+class SpringAnimationHandler {
+    void addMovement(MotionEvent e) {}
+    void animateToPositionWithVelocity(int a,int b,float c) {}
+}
+class ObjectAnimator {
+    static ObjectAnimator ofFloat(AllAppsRecyclerView owner,Object property,float value) {
+        return new ObjectAnimator();
+    }
+    ObjectAnimator setDuration(long duration) { return this; }
+    void start() {}
+}
+class Animator {}
+class AnimatorListenerAdapter {
+    public void onAnimationEnd(Animator animator) {}
+}
+class LinearInterpolator {}
+class ValueAnimator extends Animator {
+    interface AnimatorUpdateListener { void onAnimationUpdate(ValueAnimator animator); }
+    static boolean enabled=true;
+    static ValueAnimator latest;
+    long duration;
+    float sample;
+    boolean running;
+    AnimatorUpdateListener update;
+    AnimatorListenerAdapter listener;
+    static boolean areAnimatorsEnabled() { return enabled; }
+    static ValueAnimator ofFloat(float a,float b) { latest=new ValueAnimator(); return latest; }
+    ValueAnimator setDuration(long duration) { this.duration=duration; return this; }
+    void setInterpolator(LinearInterpolator linear) {}
+    void addUpdateListener(AnimatorUpdateListener update) { this.update=update; }
+    void addListener(AnimatorListenerAdapter listener) { this.listener=listener; }
+    Object getAnimatedValue() { return sample; }
+    void start() { running=true; }
+    void cancel() { running=false; if (listener != null) listener.onAnimationEnd(this); }
+    void sample(float t) { sample=t; if (update!=null) update.onAnimationUpdate(this); }
+    void finish() { sample(1f); running=false; if (listener!=null) listener.onAnimationEnd(this); }
+}
+/* HELPER */
+/* DAMPING */

@@ -156,6 +156,8 @@ final class ClassicSurfaceContextProbe {
     PausedPaint pausedPaint;
     Model.MotionHistory resumedPaint;
     boolean foregroundPage = true;
+    // The EGL-only peer has no admitted shared-original page draw-order policy.
+    boolean drawOrders = false;
     long viewportVersion;
     Runnable duringSwap;
     final class ClassicHomePlayback {

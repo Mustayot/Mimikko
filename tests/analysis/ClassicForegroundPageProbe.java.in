@@ -275,6 +275,12 @@ final class ClassicForegroundPageProbe {
     private static void settledCoverBasisScope(String mode) {
         Fixture f = new Fixture();
         if (mode.equals("non-l3")) f.binding.l3=false;
+        if (mode.equals("pending-choice")) {
+            // Match the real actionable colorChoice fixture: the default one-look
+            // catalog deliberately has no Color sheet.
+            f.binding.catalog.offered=true;
+            f.binding.catalog.includeTint=true;
+        }
         f.open(true); f.present();
         ClassicHomePlayback original=ClassicHomePlayback.last;
         if (!mode.equals("unproved")) original.presented.accept(() -> true);
@@ -312,14 +318,18 @@ final class ClassicForegroundPageProbe {
             } else if (mode.equals("pending-choice")) {
                 ClassicWardrobeEntry entry=f.visit.profileEntry();
                 Origin origin=new Origin();
+                check(original.surface.capturedBasis!=null, "pending-choice test lacked a settled cover receipt");
                 check(entry.openAppearance(ClassicWardrobeEntry.Row.COLOR,origin),
                         "original passive profile could not open Color");
                 check(AlertDialog.last.chooseColor(1) && ClassicReadiness.pending!=null,
                         "choice did not reach an explicit pending local trial");
+                ClassicReadiness.Trial stale=ClassicReadiness.pending;
                 origin.current=false;
                 entry.closeAppearance(origin);
-                check(ClassicReadiness.pending==null && ClassicReadiness.writes==0,
-                        "test did not cancel the exact choice");
+                stale.loaded.accept(stale); // Even a late successful read cannot revive the canceled receipt.
+                check(ClassicReadiness.pending==null && ClassicReadiness.writes==0 && origin.departures==0,
+                        "test did not cancel the exact choice or accepted its retired callback");
+                System.out.println("M128_COVER_PENDING canceled=true lateWrites=0");
             }
             if (mode.equals("actual-cover")) f.cover();
         }

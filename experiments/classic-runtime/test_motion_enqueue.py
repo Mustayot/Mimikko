@@ -2891,14 +2891,30 @@ public final class Probe {
             } else if (mode.equals("held")) {
                 old.holdPresentation=true; old.draw(1950);
             } else if (mode.equals("failed")) {
+                // Real lifecycle uses the real one-shot recovery, unlike the older
+                // direct TextureRun.open helper with optional recovery disabled.
+                check(!old.contextRetried && old.loop.inputWindow(old.target)!=null && !old.frames.isEmpty(),
+                        "old loss test lacked an admitted draw");
+                TextureRun.Scene beforeLoss=old.latest;
                 old.loseSwap=true; old.draw(1950);
-                check(old.errors==1,"failed old swap did not fail");
+                check(!old.loseSwap && old.contextRetried && old.latest!=beforeLoss
+                        && old.errors==0 && old.loop.inputWindow(old.target)==null && !old.work.isEmpty(),
+                        "first old failed swap did not queue the existing one-shot recovery");
+                old.loseSwap=true; old.flush(); // Fail the queued replacement's actual first swap too.
+                check(!old.loseSwap && old.contextRetried && old.errors==1
+                        && old.loop.inputWindow(old.target)==null,
+                        "failed old recovery swap did not terminate its native proof");
             } else if (mode.equals("retired")) old.loop.stop(old.target);
             else if (mode.equals("hidden")) old.shown=false;
             else if (mode.equals("detached")) old.attached=false;
             BooleanSupplier backdrop = old.retireForPassiveBackdrop();
             BooleanSupplier coverNative = backdrop == null ? null : old.coverNative();
             Object basis = coverNative == null ? null : old.takeCover();
+            if (mode.equals("failed")) {
+                check(backdrop==null && coverNative==null && basis==null,
+                        "terminal old failure retained a passive producer or CPU receipt");
+                System.out.println("M128_OLD_NATIVE_TERMINAL recovery=true errors="+old.errors+" receipt=false");
+            }
             // The production Activity deliberately hides its old layer before a real Pause.
             old.shown=false;
             if (mode.equals("native-replaced-after-stop")) {

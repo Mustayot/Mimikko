@@ -14,4 +14,6 @@
     <string name="schedule_tone_vibrate">Vibrate only</string>
     <string name="schedule_vibration">Vibrate</string>
     <string name="schedule_vibration_unavailable">Vibration unavailable</string>
+    <string name="schedule_tone_default_companion_unavailable">No additional sound (default Companion voice unavailable)</string>
+    <string name="schedule_tone_default_changed">The default Companion voice is no longer available. Review the sound choice, then Save again.</string>
 </resources>

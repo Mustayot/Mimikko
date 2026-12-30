@@ -110,6 +110,15 @@ public final class ClassicAlarmVoice {
         return source != null && source.supports(cue);
     }
 
+    /** UI only. A fresh roster draft can inspect this exact qualified role, not select media. */
+    public static BooleanSupplier defaultEligibility(Cue cue) {
+        if (cue == null) return null;
+        ClassicReadiness.Snapshot snapshot = ClassicReadiness.current();
+        Source source = source(snapshot);
+        if (source == null || !source.supports(cue) || ClassicReadiness.current() != snapshot) return null;
+        return () -> ClassicReadiness.current() == snapshot;
+    }
+
     /** UI only. One eligible source is selected once when the exact due screen is shown. */
     public static Clip select(Context context, Cue cue) {
         return select(context, cue, LocalTime.now());

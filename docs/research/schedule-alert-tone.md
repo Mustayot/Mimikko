@@ -81,6 +81,52 @@ posting, scheduling, and the existing exact-generation action
 transactions are unchanged. This is not background ringing or native
 lock-screen wake.
 
+### Fresh manual roster form defaults (M220 → M221)
+
+[Verified, L3 static] [ScheduleNewTaskActivity.j](../../reference/source/com/mimikko/schedule/activity/ScheduleNewTaskActivity.java)
+uses the first twelve visible types and passes
+[ScheduleUtils.produceSchedule](../../reference/source/com/mimikko/mimikkoui/schedule_library/utils/ScheduleUtils.java)
+to the editor with `initSchedule=true`. Its entity starts with SERVANT,
+vibration enabled and no custom path. The injected fresh editor reads that
+entity, selects the vibration switch in `awQ`, and [layout be](../../archived/decoded/res/layout/be.xml)
+starts the signal row with `zl` (助手语音). This is the manual M220 route,
+not the separate automatic GOODNIGHT scheduling helper.
+
+[Provisional] A newly opened typed roster form stages the Companion voice
+choice only when the currently qualified immutable role supplies an eligible
+awake cue for that exact template. Discovery obtains a read-only identity
+check without selecting or opening a recording. If unavailable, the row
+explicitly displays **No additional sound (default Companion voice
+unavailable)**; this is a safe adaptation to missing original content, not
+a substitute signal or a promise of future speech. A later qualified role
+does not automatically promote this fallback. If the original staged role
+is retired, even by another eligible role, the default falls back visibly;
+the next Save requires another explicit review, never silently borrows the
+replacement. An actual user selection from the current tone sheet remains
+the separate existing choice path.
+
+The original vibration default is staged visibly only on a motor-capable
+device, and can be switched off. Opening, canceling, covering the form or
+retrieving a document cannot write the draft or play a signal. A canceled
+custom picker retains this fresh default (or its visibly unavailable
+fallback); only an explicit current Save commits the reviewed choice.
+Existing saved reminders, edited tasks, untyped Planner forms, permission
+grants, reminder/notification scheduling and foreground signal policies
+are unchanged.
+
+The [native form probe](../../tests/ci/test_schedule_editor_page.py) compiles
+both production editor classes; before this change, all twelve manual
+templates displayed UNCHANGED with vibration off despite an eligible role
+and motor. The corrected forms display the original staged defaults. The
+host covers each explicit Save, Back, missing/foreign role or cue, no motor,
+retired role and cover, fresh review, user tone/vibration override, custom
+document cancellation, generic and preexisting form boundaries. The
+[role source probe](../../tests/ci/test_classic_roster_alarm_voice.py) also
+checks all twelve exact cue proofs and their invalidation without reading
+media or choosing an action. These are synthetic platform and role inputs;
+actual installed vibration, role playback and paired official 2.7.6 remain
+**NOT_RUN**.
+
 ### An original roster voice on the due screen
 
 **PROVISIONAL #11 / #14 / M218 → M222.**

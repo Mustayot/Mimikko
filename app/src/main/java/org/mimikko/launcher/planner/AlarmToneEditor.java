@@ -36,13 +36,25 @@ final class AlarmToneEditor {
     private int code;
     private String incomingGrant;
     private AlarmToneSheet chooser;
+    private BooleanSupplier freshRole;
+    private boolean unavailableDefault, defaultNeedsReview;
 
-    AlarmToneEditor(Activity owner, AlarmTone initial, Roster.Template template,
+    AlarmToneEditor(Activity owner, AlarmTone initial, Roster.Template template, boolean fresh,
             BooleanSupplier showsForm, Runnable refresh, IntConsumer failed) {
         this.owner = owner;
         cue = template == null ? null : ClassicAlarmVoice.Cue.roster(template.name());
         motor = AlarmVibration.device(owner) != null;
-        this.draft = new AlarmTone.Draft(initial);
+        AlarmTone staged = initial;
+        // M220 produces SERVANT + vibrate; only its new, typed draft owns these defaults.
+        if (fresh && cue != null && initial.mode == Mode.UNCHANGED && !initial.vibrate) {
+            freshRole = ClassicAlarmVoice.defaultEligibility(cue);
+            unavailableDefault = freshRole == null;
+            if (!unavailableDefault) {
+                staged = AlarmTone.restore(Mode.COMPANION.code, null, owner.getPackageName());
+            }
+            staged = staged.withVibration(motor);
+        }
+        this.draft = new AlarmTone.Draft(staged);
         this.showsForm = showsForm;
         this.refresh = refresh;
         this.failed = failed;
@@ -70,9 +82,42 @@ final class AlarmToneEditor {
         }
     }
 
+    int currentLabel() {
+        return unavailableDefault ? R.string.schedule_tone_default_companion_unavailable : label(current().mode);
+    }
+
+    private boolean hasFreshDefault() {
+        return freshRole != null || unavailableDefault;
+    }
+
+    // The initial qualified role is not a grant for any future role. No automatic promotion.
+    boolean refreshDefault() {
+        if (waiting() || freshRole == null || freshRole.getAsBoolean()) return false;
+        if (!draft.select(AlarmTone.restore(Mode.UNCHANGED.code, null, owner.getPackageName()))) return false;
+        freshRole = null;
+        unavailableDefault = true;
+        defaultNeedsReview = true;
+        return true;
+    }
+
+    /** A changed default needs a newly reviewed Save, never a silent substitution. */
+    boolean reviewForSave() {
+        refreshDefault();
+        if (!defaultNeedsReview) return true;
+        defaultNeedsReview = false;
+        return false;
+    }
+
+    private void userToneChosen() {
+        freshRole = null;
+        unavailableDefault = false;
+        defaultNeedsReview = false;
+    }
+
     void open(Consumer<AlertDialog> show) {
         if (!showsForm.getAsBoolean() || waiting()
                 || (chooser != null && chooser.dialog.isShowing())) return;
+        if (refreshDefault()) refresh.run();
         String[] labels = new String[MODES.length];
         int selected = -1;
         for (int i = 0; i < MODES.length; i++) {
@@ -100,6 +145,7 @@ final class AlarmToneEditor {
         if (mode == Mode.CUSTOM) {
             pick();
         } else if (draft.select(AlarmTone.restore(mode.code, null, owner.getPackageName()))) {
+            userToneChosen();
             incomingGrant = null;
             refresh.run();
         }
@@ -145,15 +191,17 @@ final class AlarmToneEditor {
         // not evidence of an empty path. Neither branch writes before Save.
         boolean empty = previous.source == null && previous.mode != Mode.UNAVAILABLE;
         AlarmTone value = accepted ? read(data) : null;
-        if (!accepted && empty && previous.mode != Mode.COMPANION) {
+        if (!accepted && empty && previous.mode != Mode.COMPANION && !hasFreshDefault()) {
             value = AlarmTone.restore(Mode.COMPANION.code, null, owner.getPackageName());
         }
         if (!draft.complete(owned, value)) return;
         if (value != null) {
+            userToneChosen();
             incomingGrant = accepted ? value.source : null;
             refresh.run();
-        } else if (accepted) {
-            failed.accept(R.string.schedule_tone_unavailable);
+        } else {
+            if (refreshDefault()) refresh.run();
+            if (accepted) failed.accept(R.string.schedule_tone_unavailable);
         }
     }
 

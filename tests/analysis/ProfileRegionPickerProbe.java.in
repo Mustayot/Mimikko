@@ -3,11 +3,34 @@ import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
+import java.io.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 
 // Actual M188 adapter, plus actual locale-independent city model and synthetic Android ports.
 class ProfileRegionPickerProbe {
     static final class Context {
+        boolean classic = true;
+        byte[] projection;
+        WeatherCityIndex classicIndex;
+        int projectionOpens, classicLoads;
         Context getApplicationContext() { return this; }
+        Context getAssets() { return this; }
+        InputStream open(String path) throws IOException {
+            check(path.equals("weather-cities.tsv"), "unexpected packaged catalog access");
+            projectionOpens++;
+            if (projection == null) throw new IOException("projection absent");
+            return new ByteArrayInputStream(projection);
+        }
+        static Context ordinary(byte[] bytes) {
+            Context app = new Context();
+            app.classic = false;
+            app.projection = bytes;
+            return app;
+        }
     }
     static final class android {
         static final class R { static final class string { static final int cancel = 1; } }
@@ -30,12 +53,13 @@ class ProfileRegionPickerProbe {
         static final class Builder {
             final AlertDialog dialog = new AlertDialog();
             Builder(Context context) {}
-            Builder setTitle(int id) { return this; }
+            Builder setTitle(int id) { dialog.title = id; return this; }
             Builder setNegativeButton(int id, Object ignored) { return this; }
             AlertDialog create() { return dialog; }
         }
         final Window window = new Window();
         boolean showing;
+        int title;
         WeatherCityBrowser content;
         Consumer<Object> dismissed;
         void setView(WeatherCityBrowser view) { content = view; }
@@ -54,13 +78,20 @@ class ProfileRegionPickerProbe {
         void post(Runnable next) { queued.add(next); }
     }
     static final class WeatherCityAsset {
+        // The separate pinned SQLite access is a recording peer; the ordinary
+        // projection dispatcher and its digest parser below are actual code.
         static WeatherCityIndex load(Context app) {
+            app.classicLoads++;
+            if (!app.classic) return WeatherCityIndex.fallback();
+            if (app.classicIndex != null) return app.classicIndex;
             List<String[]> rows = new ArrayList<>();
             for (WeatherCities c : WeatherCities.values()) rows.add(new String[]{c.name, c.key});
             rows.add(new String[]{"西安", "xian"});
             return WeatherCityIndex.fromRows(rows, rows.size());
         }
+        $LOAD_WEATHER
     }
+    static $PROJECTION
     static final class WeatherCityBrowser {
         final WeatherCityBrowser view = this;
         final Consumer<WeatherCityIndex.City> select;
@@ -79,9 +110,91 @@ class ProfileRegionPickerProbe {
     static $CITIES
     static $INDEX
     static $PICKER
+    static final class ProfileField {
+        $REGION_RULE
+    }
 
     private static void check(boolean pass, String cause) { if (!pass) throw new AssertionError(cause); }
-    public static void main(String[] args) {
+    private static void ordinaryProjection(byte[] projection) {
+        WeatherCityIndex exact = WeatherCityProjection.read(new ByteArrayInputStream(projection));
+        check(exact.isComplete() && exact.all().size() == 374 && exact.letters().size() == 22,
+                "test input was not the exact qualified projection");
+        ArrayDeque<Runnable> jobs = new ArrayDeque<>();
+        Executor worker = jobs::add;
+        List<String> results = new ArrayList<>();
+        Context app = Context.ordinary(projection);
+        AlertDialog canceled = LocalProfileRegionPicker.show(app, worker, (owner, name) -> results.add(name));
+        check(canceled.title == R.string.launcher_info_choose_region && canceled.content.loading,
+                "wrong ordinary Region heading or initial loading state");
+        canceled.dismiss();
+        jobs.remove().run(); Handler.queued.remove().run();
+        check(canceled.content.closed && canceled.content.updates == 0 && results.isEmpty(),
+                "canceled ordinary projection updated a retired region");
+        for (int position = 0; position < 374; position++) {
+            Context ordinary = Context.ordinary(projection);
+            AlertDialog live = LocalProfileRegionPicker.show(ordinary, worker, (owner, name) -> {
+                check(owner.isShowing(), "selection did not supply current live Region owner");
+                results.add(name);
+            });
+            WeatherCityIndex.City fallback = live.content.index.find("beijing");
+            jobs.remove().run(); Handler.queued.remove().run();
+            WeatherCityIndex data = live.content.index;
+            check(data.isComplete() && data.all().size() == 374
+                    && ordinary.projectionOpens == 1 && ordinary.classicLoads == 0,
+                    "ordinary M188 did not use the packaged qualified 374-city projection");
+            WeatherCityIndex.City city = data.all().get(position), original = exact.all().get(position);
+            check(city.key.equals(original.key) && city.name.equals(original.name)
+                    && city.pinyin.equals(original.pinyin) && data.find(city.key) == city
+                    && data.search(city.name).contains(city) && data.search(city.pinyin.toUpperCase(Locale.ROOT)).contains(city)
+                    && ProfileField.validRegion(city.name),
+                    "indexed city identity, actual Han/pinyin search or profile field validation differed");
+            live.content.select.accept(fallback);
+            live.window.focused = false;
+            live.content.select.accept(city);
+            check(results.size() == position && live.isShowing(), "old or covered row staged a Region");
+            live.window.focused = true;
+            live.content.select.accept(city);
+            check(results.size() == position + 1 && results.get(position).equals(city.name)
+                    && !live.isShowing() && live.content.closed, "exact city did not stage once");
+            live.content.select.accept(city);
+            check(results.size() == position + 1, "retired Region returned a second value");
+        }
+
+        // Ordinary sparse/corrupt input preserves truthful nine-city handling.
+        byte[] tampered = projection.clone();
+        tampered[0] ^= 1;
+        for (byte[] bytes : new byte[][] {null, tampered,
+                Arrays.copyOf(projection, projection.length - 1), Arrays.copyOf(projection, projection.length + 1)}) {
+            Context missing = Context.ordinary(bytes);
+            AlertDialog fallback = LocalProfileRegionPicker.show(missing, worker,
+                    (owner, name) -> { throw new AssertionError("fallback Cancel staged Region"); });
+            jobs.remove().run(); Handler.queued.remove().run();
+            check(!fallback.content.index.isComplete() && fallback.content.index.popular().size() == 9
+                    && fallback.content.index.search("xian").isEmpty()
+                    && missing.projectionOpens == 1 && missing.classicLoads == (bytes == null ? 1 : 0),
+                    "unqualified projection exposed partial data or wrong fallback");
+            fallback.dismiss();
+        }
+
+        // Missing ordinary projection still goes through the already qualified Classic reader.
+        Context classic = new Context();
+        classic.classicIndex = exact;
+        AlertDialog classicPicker = LocalProfileRegionPicker.show(classic, worker,
+                (owner, name) -> results.add(name));
+        jobs.remove().run(); Handler.queued.remove().run();
+        check(classicPicker.content.index == exact && classic.classicLoads == 1 && classic.projectionOpens == 1,
+                "missing projection did not retain the Classic reader");
+        classicPicker.content.select.accept(exact.find("index:xian"));
+        check(results.size() == 375 && results.get(374).equals("西安"),
+                "Classic canonical Region choice changed");
+        System.out.println("M188 ordinary Region: all 374 exact rows, Han/pinyin, owner, fallback and Classic controls passed");
+    }
+
+    public static void main(String[] args) throws Exception {
+        if (args.length != 0) {
+            ordinaryProjection(Files.readAllBytes(Path.of(args[0])));
+            return;
+        }
         ArrayDeque<Runnable> jobs = new ArrayDeque<>();
         Executor worker = jobs::add;
         List<String> results = new ArrayList<>();

@@ -1,0 +1,119 @@
+package org.mimikko.launcher.companion;
+
+import java.time.LocalTime;
+import java.util.*;
+import java.util.function.BooleanSupplier;
+
+/** Exact performer/session ownership with synthetic draw acknowledgments and no real audio. */
+final class ClassicDressupReturnProbe {
+    static final class Clock implements ClassicSession.Timer {
+        final Map<Runnable,Long> deadlines = new LinkedHashMap<>();
+        long now;
+        public long now() { return now; }
+        public boolean schedule(Runnable callback, long delay) { deadlines.put(callback,now+delay); return true; }
+        public void cancel(Runnable callback) { deadlines.remove(callback); }
+        void advance(long target) {
+            while (true) {
+                Map.Entry<Runnable,Long> first = deadlines.entrySet().stream()
+                        .min(Map.Entry.comparingByValue()).orElse(null);
+                if (first==null || first.getValue()>target) break;
+                Runnable next=first.getKey();
+                now=first.getValue();
+                deadlines.remove(next);
+                next.run();
+            }
+            now=target;
+        }
+    }
+    static final class Stage implements ClassicPerformer.Surface {
+        ClassicPerformer.Presentation owner;
+        ClassicPerformer.OrderFrame order;
+        long start;
+        int requests;
+        boolean live = true;
+        final BooleanSupplier lease = () -> live;
+        public void resume(ClassicPerformer.Presentation next) { owner=next; }
+        public void pause() { live=false; }
+        public void release() { live=false; }
+        public void idle() {}
+        public void lip(String key, long at, int duration) { throw new AssertionError("unexpected fallback"); }
+        public void body(String key,int in,int out,long at,int duration) { throw new AssertionError("unexpected fallback"); }
+        public boolean queueOrder(ClassicSession.Order value,long at,boolean input,ClassicPerformer.OrderFrame drawn) {
+            requests++;
+            order=drawn;
+            start=at;
+            return true;
+        }
+        void show() { owner.present(null,lease); }
+        void draw(long at) { order.shown(lease,at,start); }
+    }
+    static final class Speaker implements ClassicPerformer.Speaker {
+        int starts;
+        public void play(String key,long at,int duration,ClassicPerformer.VoiceSource source,BooleanSupplier live) {
+            check(live.getAsBoolean(), "offscreen audio");
+            starts++;
+        }
+        public void stop() {}
+        public void release() {}
+    }
+    static final class Fixture {
+        final Clock clock = new Clock();
+        final Stage stage = new Stage();
+        final Speaker speaker = new Speaker();
+        final ClassicPerformer performer;
+        final ClassicSession session;
+        int returns;
+        boolean active=true;
+        Fixture(boolean allowed, boolean row) {
+            List<ClassicActions.Row> rows=new ArrayList<>();
+            if(row) rows.add(action("dressup",2,70));
+            rows.add(action("higher",3,20)); rows.add(action("lower",1,20));
+            ClassicActions actions=new ClassicActions(rows,"s","zh",1,"默认称呼",new Random(0));
+            performer=new ClassicPerformer(actions,new ClassicActionTiming(List.of()),clock,
+                    () -> LocalTime.NOON,() -> active,ignored -> allowed,stage,speaker);
+            session=new ClassicSession(performer,clock,() -> {});
+            performer.bind(session);
+            session.resume(); stage.show(); clock.advance(0);
+        }
+        ClassicActions.Row action(String category,int priority,int length) {
+            return new ClassicActions.Row(category,"s","zh",1,"默认称呼",
+                    new ClassicSession.Order(priority,length,"test-voice",null,"test-body",10,10));
+        }
+        boolean save() { return performer.outfitChanged(new ClassicAppearance("s","old","blue"),
+                new ClassicAppearance("s","new","blue"),() -> returns++); }
+    }
+    static void check(boolean condition,String message) { if(!condition) throw new AssertionError(message); }
+    public static void main(String[] args) {
+        for(boolean audible:new boolean[]{true,false}) {
+            Fixture f=new Fixture(audible,true);
+            check(f.save(),"outfit request refused");
+            f.clock.advance(35);
+            check(f.returns==0 && f.speaker.starts==0,"completion or sound before draw");
+            f.stage.draw(35);
+            check(f.returns==0 && f.speaker.starts==(audible?1:0),"wrong sound or early navigation");
+            f.clock.advance(114); check(f.returns==0,"completion before natural deadline");
+            f.clock.advance(115); check(f.returns==1,"missing exact natural completion");
+            f.clock.advance(999); check(f.returns==1,"duplicate return");
+        }
+        for(String kind:List.of("pause","release","lost","preempt","unpresented","inactive","refused","lower")) {
+            Fixture f=new Fixture(true,!kind.equals("refused"));
+            if(kind.equals("refused")) {
+                check(!f.save(),"invented action");
+            } else {
+                check(f.save(),"missing candidate");
+                if(!kind.equals("unpresented")) f.stage.draw(0);
+                switch(kind) {
+                    case "pause": f.session.pause(); break;
+                    case "release": f.session.release(); break;
+                    case "lost": f.stage.owner.lost(); f.stage.show(); break;
+                    case "preempt": check(f.performer.request("higher"),"replacement refused"); f.stage.draw(0); break;
+                    case "inactive": f.active=false; break;
+                    case "lower": check(!f.performer.request("lower"),"lower order unexpectedly accepted"); break;
+                }
+            }
+            f.clock.advance(1000);
+            check(f.returns==(kind.equals("lower")?1:0),"invalid completion: "+kind);
+        }
+        System.out.println("10 exact foreground dress-up natural-end controls passed");
+    }
+}

@@ -569,10 +569,12 @@ actions becoming available.
 
 [M126](companion-audio-settings.md#returning-to-m126-inside-the-dedicated-assistant)
 has its own nested navigation step; [Exchange rules](#return-to-exchange-rules-after-cover)
-belongs only to the same existing surface. A reset acknowledgment and
-outfit or voice drafts are not replayed. Exit, a different task, a cold
-launch or process restoration cannot replay a bookmark. Nothing in these
-reading bookmarks carries a role binding, capability or provider token or admits a renderer. If Settings returns before its
+belongs only to the same existing surface. Outfit drafts and pending voice
+requests are not replayed. A [passive checked voice identity](#keep-a-passive-voice-check-across-the-same-activity-cover)
+may be remembered separately for an explicit reopen of its original row.
+Exit, a different task, a cold launch or process restoration cannot replay
+a bookmark. Nothing in the reading-position bookmarks carries a role binding,
+capability or provider token or admits a renderer. If Settings returns before its
 current M128 view has proved a frame, Reset reports that it is
 unavailable. Back through My Assistant to the tabs and an explicit
 reopen after a proved frame restores the qualified control. An M128
@@ -697,6 +699,50 @@ The [profile](../../tests/ci/test_my_assistant_entry.py),
 previous collapse to M122, passive-only capture, fresh proof/focus, viewport and old
 callbacks, timeout, revoked selection, a further cover and explicit tab changes.
 Installed Android task/focus dispatch and paired 2.7.6 are **NOT_RUN**.
+
+### Keep a passive voice check across the same Activity cover
+
+**PROVISIONAL #11/#33, M128 → M122.** The original
+[voice dialog](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java)
+creates a `bgh` holding the checked row; its row listener changes only that
+identity, while the positive button dispatches the corresponding
+`VoicePackageInfo` through presenter `d` or `e`. Dialog dismissal clears
+the original references. Its
+[onResume implementation](../../archived/decoded/smali_classes2/com/mimikko/servant/function/myservant/MyServantActivity.smali)
+delegates to the presenter without dismissing the dialog. This is evidence
+for a surviving passive choice on the same Activity, not for resuming an
+apply request or a different installed package.
+
+The maintained dedicated route still closes the original modal on ordinary
+cover and returns to the same M122 profile after the current role proves
+its fresh frame. Only when the user explicitly reopens the original Language,
+Level or Form of Address row may the same installed package be checked.
+The temporary identity has no renderer lease, request, write, cue or action.
+The exact foreground visit and unchanged snapshot, same surface, axis,
+binding and installed package must all agree; labels and list indices are
+not the identity. Fresh OK remains required to begin the existing selection
+transaction. Choosing the committed row then OK or Cancel makes no write.
+A pending or already attempted apply (including a refusal), removed/replaced
+package, foreign axis/role/visit, stale dialog, another tab, manual profile
+visit, repeated cover without reopening, or task recreation never replays
+the bookmark. The in-memory token is consumed once; configuration/task state
+contains no checked package. M122's temporary dialog handoff is a local
+adaptation: unlike the donor's existing modal, the candidate does not
+automatically reopen the voice picker.
+
+The [actual native chooser host](../../tests/ci/test_classic_voice_chooser.py)
+reproduced the committed check replacing the pending check on all three
+axes at exact parent `8bfa8d55` with no selection requests. The repaired
+native-signature chooser passes 124 controls, including duplicate-label
+reordering, old OK, explicit OK, Cancel, unchanged selection and package or
+binding replacement. The [foreground transaction host](../../tests/ci/test_classic_foreground_page.py)
+passes 18 passive capture/owner cases in addition to the existing scoped
+foreground suite; the [native profile](../../tests/ci/test_my_assistant_entry.py)
+passes 27 same-surface/foreign-owner continuation paths. The
+[Activity host](../../tests/ci/test_floating_assistant_entry.py) checks
+deferred fresh-frame routing, unavailable frame, another explicit tab and
+task recreation using the actual Activity source. Installed focus, audio,
+native role rendering and paired official 2.7.6 are **NOT_RUN**.
 
 ### Recover the same profile if an installed voice cannot apply
 

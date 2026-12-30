@@ -49,6 +49,7 @@ public final class ServantProxyActivity extends Activity {
                 ReadingReturn reading) {
             this.task = task;
             this.destination = destination == MyAssistantWorkspaceEntry.ReturnPage.ROSTER
+                    || destination == MyAssistantWorkspaceEntry.ReturnPage.VOICE_DRAFT
                     ? MyAssistantWorkspaceEntry.ReturnPage.PROFILE : destination;
             this.foreground = foreground;
             this.reading = reading;
@@ -258,7 +259,7 @@ public final class ServantProxyActivity extends Activity {
                 }
             }
         }
-        foreground.pause(); // Snapshot passive M124 navigation before retiring that chooser.
+        foreground.pause(); // Snapshot passive M124/M122 reading or checked identity before retiring the chooser.
         super.onPause();
     }
 
@@ -294,8 +295,9 @@ public final class ServantProxyActivity extends Activity {
         View surface = findViewById(R.id.floating_assistant_surface);
         if (!surface.isAttachedToWindow() || !surface.isShown() || !surface.hasWindowFocus()) return;
         MyAssistantWorkspaceEntry.ReturnPage destination = assistantReturn;
-        if (destination == MyAssistantWorkspaceEntry.ReturnPage.ROSTER && foreground.awaitRosterWindow(
-                this::restoreAssistant)) return;
+        if ((destination == MyAssistantWorkspaceEntry.ReturnPage.ROSTER
+                || destination == MyAssistantWorkspaceEntry.ReturnPage.VOICE_DRAFT)
+                && foreground.awaitRosterWindow(this::restoreAssistant)) return;
         assistantReturn = null; // The old dialogs are gone; this bookmark cannot replay.
         ReadingReturn reading = readingReturn;
         readingReturn = null;
@@ -326,7 +328,8 @@ public final class ServantProxyActivity extends Activity {
             dispatching = true;
             try {
                 if (route.open()) {
-                    if (assistantReturn == MyAssistantWorkspaceEntry.ReturnPage.ROSTER) assistantReturn = null;
+                    if (assistantReturn == MyAssistantWorkspaceEntry.ReturnPage.ROSTER
+                            || assistantReturn == MyAssistantWorkspaceEntry.ReturnPage.VOICE_DRAFT) assistantReturn = null;
                     readingReturn = null;
                     readingFromConfiguration = false;
                     return;

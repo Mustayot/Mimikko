@@ -166,6 +166,22 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private Object admitted;
     private long admissionEpoch;
     private AlertDialog choiceDialog;
+    private ClassicVoiceChooser.Draft voiceDraft;
+    private final Object voiceBookmarkVisit = new Object();
+
+    private static final class VoiceReturn implements ClassicWardrobeEntry.VoiceBookmark {
+        final Object visit;
+        final ClassicReadiness.Snapshot snapshot;
+        final ClassicWardrobeEntry.VoiceBookmark checked;
+
+        VoiceReturn(Object visit, ClassicReadiness.Snapshot snapshot, ClassicWardrobeEntry.VoiceBookmark checked) {
+            this.visit = visit;
+            this.snapshot = snapshot;
+            this.checked = checked;
+        }
+
+        @Override public ClassicWardrobeEntry.Row row() { return checked.row(); }
+    }
     private ClassicWardrobeEntry.Owner chooserOwner;
     private Selection selection;
     private ProfileRecovery profileRecovery;
@@ -244,6 +260,13 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                 return roster.isShowing() && !roster.preparing() ? roster.scrollForReturn() : -1;
             }
 
+            @Override public VoiceBookmark voiceBookmarkForReturn(Owner owner) {
+                if (chooserOwner != owner || selection != null || admittedBinding() == null
+                        || voiceDraft == null) return null;
+                VoiceBookmark checked = voiceDraft.bookmark(choiceDialog);
+                return checked == null ? null : new VoiceReturn(voiceBookmarkVisit, source.snapshot, checked);
+            }
+
             @Override public void closeAppearance(Owner owner) {
                 if (chooserOwner == owner) dismissChoice();
                 Selection pending = selection;
@@ -304,11 +327,22 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private boolean openVoices(ClassicWardrobeEntry.Row row, ClassicWardrobeEntry.Owner origin) {
         ClassicReadiness.Snapshot base = source.snapshot;
         ClassicWardrobe.Binding binding = base.wardrobe();
-        return ClassicVoiceChooser.openPreparing(activity, binding, row, dialog -> showChoice(dialog, origin),
+        ClassicWardrobeEntry.VoiceBookmark prior = origin.voiceBookmark();
+        ClassicWardrobeEntry.VoiceBookmark restored = null;
+        if (prior instanceof VoiceReturn) {
+            VoiceReturn exact = (VoiceReturn) prior;
+            if (exact.visit == voiceBookmarkVisit && exact.snapshot == base) restored = exact.checked;
+        }
+        ClassicVoiceChooser.Draft draft = new ClassicVoiceChooser.Draft();
+        voiceDraft = draft;
+        boolean opened = ClassicVoiceChooser.openPreparing(activity, binding, row, dialog -> showChoice(dialog, origin),
                 shown -> ownsChoice(shown, origin, base),
                 (pending, target) -> beginSelection(base, origin, R.string.classic_voice_changed,
                         new WaitingChoice(pending.dialog, pending::canLeaveForApply, pending::retry), row,
-                        (ready, aborted) -> ClassicReadiness.switchVoice(base, target, ready, aborted)));
+                        (ready, aborted) -> ClassicReadiness.switchVoice(base, target, ready, aborted)),
+                restored, draft);
+        if (!opened && voiceDraft == draft) voiceDraft = null;
+        return opened;
     }
 
     private boolean openColors(ClassicWardrobeEntry.Owner origin) {
@@ -377,6 +411,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             if (choiceDialog == dialog) {
                 choiceDialog = null;
                 chooserOwner = null;
+                voiceDraft = null;
                 Selection pending = selection;
                 if (pending != null && pending.waiting != null && pending.waiting.dialog == dialog && !pending.departing && !pending.returned) {
                     cancelSelection(pending, false);
@@ -390,6 +425,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         AlertDialog previous = choiceDialog;
         choiceDialog = null;
         chooserOwner = null;
+        voiceDraft = null;
         if (previous != null) previous.dismiss();
     }
 

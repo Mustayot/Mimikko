@@ -310,7 +310,7 @@ DOUBLES = {
         }""",
     "MyAssistantWorkspaceEntry.java": """package org.mimikko.launcher.assistant;
         public final class MyAssistantWorkspaceEntry {
-            public enum ReturnPage { PROFILE, SETTINGS, REMINDERS, ROSTER }
+            public enum ReturnPage { PROFILE, SETTINGS, REMINDERS, ROSTER, VOICE_DRAFT }
             public static int opened, disposed, reopened, effectiveDisposals;
             public static ReturnPage active, restored;
             public static boolean canOpen = true;
@@ -570,6 +570,7 @@ class FloatingAssistantEntryTest(unittest.TestCase):
             self.assertIn("M123/M126 configuration reading scope controls passed", result.stdout.decode())
             self.assertIn("M123/M126 interrupted configuration reading scopes passed", result.stdout.decode())
             self.assertIn("M128 same-Activity passive roster return passed", result.stdout.decode())
+            self.assertIn("M128 same-Activity passive voice route passed", result.stdout.decode())
             for api in (27, 28, 29, 30, 33, 34, 35):
                 self.assertIn(f"M128_VIEWPORT API{api} full=true status=0 navigation=0",
                               result.stdout.decode())

@@ -934,6 +934,10 @@ final class ClassicForegroundPageProbe {
     private static final class Origin implements ClassicWardrobeEntry.Owner {
         final View row = new View();
         boolean current = true;
+        ClassicWardrobeEntry.VoiceBookmark incoming;
+        @Override public ClassicWardrobeEntry.VoiceBookmark voiceBookmark() {
+            ClassicWardrobeEntry.VoiceBookmark old=incoming; incoming=null; return old;
+        }
         int departures, colorReturns, voiceReturns, roleReturns, outfitFailures, outfitReturns;
         BooleanSupplier colorReset, voiceReset, roleReset, outfitFailureReset, outfitReset;
         int colorFailures, voiceFailures, roleFailures;
@@ -1271,6 +1275,62 @@ final class ClassicForegroundPageProbe {
             check(parent.voiceReturns == 0, "retired voice reopened the profile after " + outcome);
         }
         f.done();
+    }
+
+    private static void passiveVoiceProvider(ClassicWardrobeEntry.Row row, String mode) {
+        Fixture f=new Fixture();
+        f.binding.voiceRow=row;
+        f.open(true); f.present();
+        ClassicHomePlayback oldFrame=ClassicHomePlayback.last;
+        oldFrame.presented.accept(() -> true);
+        ClassicWardrobeEntry profile=f.visit.profileEntry();
+        Origin origin=new Origin();
+        f.page.focus=false; f.visit.focus(false);
+        check(profile.openAppearance(row,origin),"qualified voice picker unavailable");
+        AlertDialog old=AlertDialog.last;
+        old.checkVoice(f.binding.nextVoice);
+        check(old.checkedVoice==f.binding.nextVoice && ClassicReadiness.writes==0
+                && profile.voiceBookmarkForReturn(new Origin())==null,"foreign owner captured passive check");
+        if (mode.equals("pending")) old.chooseVoice(f.binding.nextVoice);
+        if (mode.equals("cancel")) old.dismiss();
+        if (mode.equals("unchanged")) old.checkVoice(f.binding.baseVoice);
+        ClassicWardrobeEntry.VoiceBookmark saved=profile.voiceBookmarkForReturn(origin);
+        boolean captured=!List.of("pending","cancel","unchanged").contains(mode);
+        check((saved!=null)==captured,"wrong passive capture eligibility: "+mode);
+        profile.closeAppearance(origin);
+        check(profile.voiceBookmarkForReturn(origin)==null,"retired owner captured passive check");
+        f.cover();
+        if (mode.equals("new-visit")) {
+            f.visit.destroy();
+            ClassicForeground.revoke(f.token);
+            f.open(true);
+        }
+        if (mode.equals("changed-role")) {
+            Binding replacement=new Binding(); replacement.voiceRow=row;
+            ClassicReadiness.current=new ClassicReadiness.Snapshot(replacement);
+            f.ready.accept(ClassicReadiness.current);
+            f.visit.destroy(); ClassicForeground.revoke(f.token); f.open(true);
+        }
+        f.present();
+        ClassicHomePlayback fresh=ClassicHomePlayback.last;
+        Origin reopened=new Origin(); reopened.incoming=saved;
+        ClassicWardrobeEntry again=f.visit.profileEntry();
+        check(!again.openAppearance(row,reopened),"unproved replacement frame could reopen voice picker");
+        oldFrame.presented.accept(() -> true);
+        check(!again.openAppearance(row,reopened),"retired frame authorized passive choice");
+        fresh.presented.accept(() -> true);
+        f.page.focus=false; f.visit.focus(false);
+        check(again.openAppearance(row,reopened),"fresh admitted frame did not allow explicit voice reopen");
+        AlertDialog exact=AlertDialog.last;
+        boolean retained=mode.equals("same");
+        check(exact!=old && exact.checkedVoice==(mode.equals("changed-role")
+                        ? ClassicReadiness.current().wardrobe().baseVoice : retained ? f.binding.nextVoice : f.binding.baseVoice)
+                && !exact.preparingVoice() && ClassicReadiness.writes==0,
+                "wrong checked identity or automatic request after cover: "+mode);
+        check(!old.chooseVoice(f.binding.nextVoice) && exact.isShowing(),"stale chooser submitted");
+        again.closeAppearance(reopened);
+        f.done();
+        System.out.println("M128_VOICE_PASSIVE "+row+" "+mode+" captured="+captured+" retained="+retained+" writes=0");
     }
 
     private static void voiceFailureReturn(ClassicWardrobeEntry.Row row, String mode) {
@@ -2013,6 +2073,15 @@ final class ClassicForegroundPageProbe {
     }
 
     public static void main(String... args) {
+        if (args.length==1 && args[0].equals("passive-voice")) {
+            for (ClassicWardrobeEntry.Row row : List.of(ClassicWardrobeEntry.Row.LANGUAGE,
+                    ClassicWardrobeEntry.Row.LEVEL,ClassicWardrobeEntry.Row.SALUTATION)) {
+                for (String mode : List.of("same","pending","cancel","unchanged","new-visit","changed-role")) {
+                    passiveVoiceProvider(row,mode);
+                }
+            }
+            return;
+        }
         if (args.length >= 1 && args[0].equals("role-failure")) {
             for (String mode : List.of("refused", "timeout", "trial-deadline", "trial-deadline-native",
                     "trial-deadline-frame", "surface-failure", "superseded-trial", "superseded-native",
@@ -2484,10 +2553,14 @@ class AlertDialog implements DialogInterface {
     BiPredicate<AlertDialog,ClassicWardrobe.Role> selected;
     BiPredicate<AlertDialog,ClassicWardrobe.Voice> voice;
     ClassicVoiceChooser.Preparation waitingVoice;
+    ClassicWardrobe.Voice checkedVoice;
+    boolean attemptedVoice;
+    void checkVoice(ClassicWardrobe.Voice value) { if (showing && focus && !preparingVoice()) checkedVoice=value; }
     BiPredicate<ClassicVoiceChooser.Preparation,ClassicWardrobe.Voice> prepareVoice;
     boolean preparingVoice() { return waitingVoice != null; }
     boolean chooseVoice(ClassicWardrobe.Voice value) {
         if (!showing || !focus || preparingVoice()) return false;
+        attemptedVoice=true;
         if (prepareVoice != null) {
             ClassicVoiceChooser.Preparation trial = new ClassicVoiceChooser.Preparation(this);
             waitingVoice = trial;
@@ -2571,11 +2644,44 @@ class ClassicVoiceChooser {
         boolean canLeaveForApply() { return dialog.showing && dialog.focus && dialog.waitingVoice == this; }
         void retry() { if (dialog.showing && dialog.waitingVoice == this) dialog.waitingVoice = null; }
     }
+    static final class PeerBookmark implements ClassicWardrobeEntry.VoiceBookmark {
+        final ClassicWardrobe.Binding binding;
+        final ClassicWardrobeEntry.Row row;
+        final ClassicWardrobe.Voice checked;
+        PeerBookmark(ClassicWardrobe.Binding binding, ClassicWardrobeEntry.Row row, ClassicWardrobe.Voice checked) {
+            this.binding=binding; this.row=row; this.checked=checked;
+        }
+        public ClassicWardrobeEntry.Row row() { return row; }
+    }
+    static final class Draft {
+        AlertDialog dialog;
+        java.util.function.Supplier<ClassicWardrobeEntry.VoiceBookmark> capture;
+        ClassicWardrobeEntry.VoiceBookmark bookmark(AlertDialog shown) {
+            return shown==dialog && capture!=null ? capture.get() : null;
+        }
+    }
     static boolean openPreparing(Activity context, ClassicWardrobe.Binding binding, ClassicWardrobeEntry.Row row,
             Consumer<AlertDialog> show, Predicate<AlertDialog> owns,
             BiPredicate<Preparation,ClassicWardrobe.Voice> apply) {
+        return openPreparing(context,binding,row,show,owns,apply,null,null);
+    }
+    static boolean openPreparing(Activity context, ClassicWardrobe.Binding binding, ClassicWardrobeEntry.Row row,
+            Consumer<AlertDialog> show, Predicate<AlertDialog> owns,
+            BiPredicate<Preparation,ClassicWardrobe.Voice> apply,
+            ClassicWardrobeEntry.VoiceBookmark restored, Draft draft) {
         if (binding.voices(row).size() < 2) return false;
         AlertDialog dialog = new AlertDialog();
+        dialog.checkedVoice=binding.baseVoice;
+        if (restored instanceof PeerBookmark) {
+            PeerBookmark p=(PeerBookmark)restored;
+            if (p.binding==binding && p.row==row && binding.canUseVoice(p.checked)) dialog.checkedVoice=p.checked;
+        }
+        if (draft!=null) {
+            draft.dialog=dialog;
+            draft.capture=() -> dialog.showing && !dialog.attemptedVoice && !dialog.preparingVoice()
+                    && owns.test(dialog) && binding.canUseVoice(dialog.checkedVoice)
+                    ? new PeerBookmark(binding,row,dialog.checkedVoice) : null;
+        }
         dialog.prepareVoice = (hold, choice) -> owns.test(hold.dialog) && binding.canUseVoice(choice)
                 && apply.test(hold, choice);
         show.accept(dialog);

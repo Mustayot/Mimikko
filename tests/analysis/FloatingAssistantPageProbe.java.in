@@ -588,10 +588,10 @@ public final class FloatingAssistantPageProbe {
         System.out.println("M123/M126 configuration reading scope controls passed");
     }
 
-    private static void passiveRosterReturn() {
+    private static void passiveChoiceReturn(MyAssistantWorkspaceEntry.ReturnPage destination) {
         for (String mode : new String[]{"frame", "unavailable", "another-tab", "configuration"}) {
             ServantProxyActivity page = openProfile();
-            MyAssistantWorkspaceEntry.active = MyAssistantWorkspaceEntry.ReturnPage.ROSTER;
+            MyAssistantWorkspaceEntry.active = destination;
             int before = MyAssistantWorkspaceEntry.reopened;
             if (mode.equals("configuration")) {
                 Object token = end(page, true);
@@ -632,7 +632,7 @@ public final class FloatingAssistantPageProbe {
                 ClassicForeground.frameUnavailable = mode.equals("unavailable");
                 delayed.run(); delayed.run();
                 check(MyAssistantWorkspaceEntry.reopened == before + 1
-                        && MyAssistantWorkspaceEntry.restored == MyAssistantWorkspaceEntry.ReturnPage.ROSTER
+                        && MyAssistantWorkspaceEntry.restored == destination
                         && (MyAssistantWorkspaceEntry.reset != null) == mode.equals("frame"),
                         "current frame or definite unavailability did not hand off the roster bookmark once");
             }
@@ -640,7 +640,8 @@ public final class FloatingAssistantPageProbe {
             ClassicForeground.frameProved = true;
             ClassicForeground.frameUnavailable = false;
         }
-        System.out.println("M128 same-Activity passive roster return passed");
+        System.out.println(destination==MyAssistantWorkspaceEntry.ReturnPage.ROSTER
+                ? "M128 same-Activity passive roster return passed" : "M128 same-Activity passive voice route passed");
     }
 
     public static void main(String[] args) {
@@ -733,7 +734,8 @@ public final class FloatingAssistantPageProbe {
         check(legacy.enter == R.anim.servant_page_close_enter && legacy.leave == R.anim.servant_page_close_exit,
                 "API27 closing transition");
         assistantReturn();
-        passiveRosterReturn();
+        passiveChoiceReturn(MyAssistantWorkspaceEntry.ReturnPage.ROSTER);
+        passiveChoiceReturn(MyAssistantWorkspaceEntry.ReturnPage.VOICE_DRAFT);
         configurationReturn(MyAssistantWorkspaceEntry.ReturnPage.SETTINGS);
         configurationReturn(MyAssistantWorkspaceEntry.ReturnPage.REMINDERS);
         configurationReadingScope();

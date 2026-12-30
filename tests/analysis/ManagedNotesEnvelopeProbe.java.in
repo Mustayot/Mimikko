@@ -1,0 +1,119 @@
+package com.android.launcher3;
+
+import org.mimikko.launcher.planner.ManagedNotesArchive;
+import org.mimikko.launcher.planner.ManagedNotesFixture;
+import java.io.*;
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.util.Arrays;
+
+final class ManagedNotesEnvelopeProbe {
+    private static int controls;
+    interface Op { void run() throws Exception; }
+    static void check(boolean value) {
+        controls++;
+        if (!value) throw new AssertionError("case " + controls);
+    }
+    static void reject(Op op) throws Exception {
+        controls++;
+        try { op.run(); } catch (IOException expected) { return; }
+        throw new AssertionError("Accepted invalid case " + controls);
+    }
+    static ManagedBackupCopy read(byte[] bytes) throws Exception {
+        return ManagedBackupCopy.read(new ByteArrayInputStream(bytes));
+    }
+    static byte[] packet(byte[] body) throws Exception {
+        return ByteBuffer.allocate(body.length + 32).put(body)
+                .put(MessageDigest.getInstance("SHA-256").digest(body)).array();
+    }
+    static byte[] envelope(int scope, byte[] desktop, byte[] notes) throws Exception {
+        return packet(ByteBuffer.allocate(13 + desktop.length + notes.length)
+                .putInt(0x4d4d4409).put((byte)scope).putInt(desktop.length).putInt(notes.length)
+                .put(desktop).put(notes).array());
+    }
+    static InputStream prefixOnly(byte[] wire, int length) {
+        return new InputStream() {
+            int pos;
+            @Override public int read() {
+                if (pos >= length) throw new AssertionError("A private payload was read without authority");
+                return wire[pos++] & 255;
+            }
+        };
+    }
+    public static void main(String[] args) throws Exception {
+        byte[] notesWire = ManagedNotesFixture.wire();
+        ManagedNotesArchive notes = ManagedNotesArchive.decode(notesWire);
+        check(notes.folders() == 1 && notes.memos() == 1 && notes.checklists() == 1);
+        check(Arrays.equals(notesWire, notes.encode()));
+
+        DesktopSnapshot home = new DesktopSnapshot(135, true,
+                DesktopSnapshot.Options.EMPTY.with(1, 100).with(32, 1));
+        home.add(new DesktopSnapshot.Spot("synthetic/Only", 2, 1, 3));
+        DesktopSnapshot image = DesktopSnapshot.wallpaper(new byte[]{-1,-40,13,21,-1,-39});
+        DesktopSnapshot desktop = DesktopSnapshot.combine(home, image);
+        ManagedBackupCopy all = new ManagedBackupCopy(desktop, notes);
+        for (int mask=1;mask<16;mask++) {
+            ManagedBackupCopy first=all.select(mask);
+            byte[] wire=first.encode();
+            check(first.sections == mask);
+            check(ManagedBackupCopy.declaredSections(new ByteArrayInputStream(wire), wire.length) == mask);
+            ManagedBackupCopy reopened=read(wire);
+            check(reopened.sections==mask && Arrays.equals(wire,reopened.encode()));
+            if ((mask & 8)==0) {
+                check(Arrays.equals(desktop.select(mask).encode(),wire));
+                check(DesktopSnapshot.read(new ByteArrayInputStream(wire)).sections==mask);
+            } else {
+                reject(() -> DesktopSnapshot.read(prefixOnly(wire, 4)));
+                check(ManagedBackupCopy.declaredSections(prefixOnly(wire, 13),wire.length)==mask);
+            }
+            for (int chosen=1;chosen<16;chosen++) {
+                int scope=chosen;
+                if ((mask & scope)!=scope) { reject(() -> reopened.select(scope)); continue; }
+                ManagedBackupCopy selected=read(reopened.select(chosen).encode());
+                check(selected.sections==scope);
+                check((scope&8)==0 ? selected.notes==null : Arrays.equals(selected.notes.encode(),notesWire));
+                int d=scope&7;
+                check(d==0 ? selected.desktop==null : Arrays.equals(selected.desktop.encode(),desktop.select(d).encode()));
+            }
+            reject(() -> reopened.select(0));
+            reject(() -> reopened.select(16));
+            reject(() -> read(Arrays.copyOf(wire,wire.length-1)));
+            reject(() -> read(Arrays.copyOf(wire,wire.length+1)));
+            byte[] damaged=wire.clone(); damaged[damaged.length-1]^=1;
+            reject(() -> read(damaged));
+        }
+
+        byte[] valid=all.encode();
+        byte[] body=Arrays.copyOf(valid,valid.length-32);
+        for (int mask : new int[]{0,1,7,8,9,10,11,12,13,14,16,255}) {
+            byte[] malformed=body.clone(); malformed[4]=(byte)mask;
+            reject(() -> read(packet(malformed)));
+        }
+        for (int size : new int[]{-1,0,1,39,Integer.MAX_VALUE,DesktopSnapshot.MAX_DESKTOP_COPY+1}) {
+            byte[] malformed=body.clone(); ByteBuffer.wrap(malformed).putInt(5,size);
+            reject(() -> read(packet(malformed)));
+        }
+        for (int size : new int[]{-1,0,1,38,ManagedNotesArchive.MAX_BYTES+1,Integer.MAX_VALUE}) {
+            byte[] malformed=body.clone(); ByteBuffer.wrap(malformed).putInt(9,size);
+            reject(() -> read(packet(malformed)));
+        }
+        reject(() -> read(envelope(15, valid, notesWire))); // nested envelopes prohibited
+        reject(() -> read(envelope(15, desktop.encode(), desktop.encode())));
+        reject(() -> read(envelope(9, desktop.select(2).encode(),notesWire)));
+        reject(() -> read(envelope(8,home.encode(),notesWire)));
+        reject(() -> read(envelope(9,new byte[0],notesWire)));
+        reject(() -> read(notesWire)); // standalone MNB1 is not a managed .mmd
+        byte[] corruptedNotes=notesWire.clone(); corruptedNotes[corruptedNotes.length-1]^=1;
+        reject(() -> read(envelope(15,desktop.encode(),corruptedNotes)));
+        byte[] unsupported=Arrays.copyOf(notesWire,notesWire.length-32);
+        unsupported[7]=99; // unsupported row kind, despite both recomputed digests
+        reject(() -> read(envelope(15,desktop.encode(),packet(unsupported))));
+        byte[] data=Arrays.copyOf(notesWire,notesWire.length-32);
+        data[8]=(byte)0xff; data[9]=(byte)0x9a; // diary root -102 is not ordinary
+        reject(() -> read(envelope(15,desktop.encode(),packet(data))));
+        reject(() -> new ManagedBackupCopy(null,null));
+        reject(() -> ManagedNotesArchive.decode(null));
+
+        System.out.println("Managed private Notes envelope: "+controls+" controls passed.");
+    }
+}

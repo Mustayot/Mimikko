@@ -205,10 +205,14 @@ voiceless order that is actually drawn still lets the last drawn mouth
 and a permitted same-window recording run to their own ends. Successful
 swaps, not undrawn submissions, determine the mouth and body recovered by
 a replacement frame. The matching current window receives the audio
-request after a successful unmasked swap. Named requests retain their
-admitted elapsed start for seeking. For an actual Classic gesture selecting
-an order, the first native sample after its body and mouth reads is the
-shared timeline origin for the two tracks, voice eligibility and resize. That swap requirement is a local safety adaptation,
+request after a successful unmasked swap. All ordinary next-slot orders
+(including non-hit idle, return, shake, battery, network and non-forced
+app cues) share the first native sample after their body and mouth reads
+as the timeline origin for both tracks, recording eligibility and resize.
+The [native sampler](../../reference/source/jp/live2d/motion/a.java)
+sets both entry timestamps only on its first update. The separate dotted
+priority-2 force-update route retains its existing request clock and
+immediate voice opportunity. That swap requirement is a local safety adaptation,
 not measured official audio onset. Muting stops or suppresses recording
 without discarding the authored mouth; re-enabling does not re-arm that
 pending recording. The existing same-window app-launch voice opportunity
@@ -250,9 +254,10 @@ the UI thread has not begun an outgoing fade.
 A qualified Home or M128 native draw now records when its next body
 actually enters the queue, after its MTN is read and parsed. An old
 body that is still running does not snap away just because the next
-draw or track load was late. The incoming body,
-authored mouth, voice, forced-app path, controller admission and idle
-retain their existing clocks and gates. A failed, hidden or retired
+draw or track load was late. The initial ordinary incoming body, authored
+mouth and receipt use the same post-read native sample, while the
+forced-app path, existing active curves, controller admission and idle
+retain their separate clocks and gates. A failed, hidden or retired
 swap does not record a fade. Rebuilding the same admitted native scene
 restores each successful prior fade at its own native time, including
 when several bodies overlap. It cannot extend the previous clip beyond
@@ -260,12 +265,14 @@ its natural end. The legacy single-channel path is unchanged.
 
 The [staged renderer regression](../../experiments/classic-runtime/test_motion_enqueue.py)
 drives the real candidate bridge and the original Cubism queue with
-synthetic tracks. On a delayed replacement, the predecessor's first
-blend contribution was 0 before the change and is now 1 while the
-incoming sample remains 0.56. A 250 ms synthetic track-open delay also
-preserves the full outgoing weight on that first visible frame, the
-incoming 0.8 sample, and the exact 400 ms fade boundary on rebuild.
-Simulated swap failure, resize, multiple overlapping tails and the existing 851 native
+synthetic tracks. The earlier fade repair changed the predecessor's
+first blend contribution from 0 to 1, while the then-maintained incoming
+request-clock sample was 0.56. With the ordinary first-sample correction
+below, the predecessor remains 1, the incoming sample is 0, and its next
+100 ms sample is 0.2. A 250 ms synthetic track-open delay likewise keeps
+the outgoing weight at 1 and the incoming sample at 0; the exact 400 ms
+outgoing fade boundary survives native rebuild. Simulated swap failure,
+resize, multiple overlapping tails and the existing 851 native
 continuity controls run without original media. Installed animation,
 audio and paired official 2.7.6 remain **NOT_RUN**.
 
@@ -276,6 +283,32 @@ The donor next slot and maintained path now both sample body/mouth at
 A delayed MTN read, exact receipt expiry, mute, failed swap, named-action
 control and same-owner resize are checked separately. No original recording
 was played; installed timing, acoustic sync and official paired fidelity are untested.
+
+### Begin ordinary body, mouth and speech at the consumed sample
+
+**PROVISIONAL C1–C9 / #11, P1/M128.** The donor's
+[ordinary callback](../../archived/decoded/smali_classes3/def/bkx%242.smali)
+writes the generic next-order slot rather than invoking immediate dispatch.
+The [manager draw](../../reference/source/com/mimikko/live2d/view/a.java)
+consumes it before model update, and the [motion entry](../../reference/source/jp/live2d/motion/a.java)
+initializes its start/fade epoch when first sampled. This applies regardless
+of the ordinary action's origin; only the existing dotted priority-2
+force-update route is separate.
+
+The native host comparison on exact parent `ed1886cd` covers named
+interaction, Home return, shake, charging, Wi-Fi, non-forced dotted app
+launch and automatic idle. The first six, requested at 1100 ms but drawn
+at 1360 ms, sampled 0.36/0.65 rather than the donor's 0/0 and lost the
+180 ms speech; the pending idle also started pre-aged (0.46/0.60).
+All seven now match the donor's 0/0 initial sample and 0.15/0.125
+at +50 ms, with exactly one speech request at epoch 1360 after current
+unmasked swap acknowledgement. The source distinction replaces the
+previous named-request-clock control rather than changing a restored
+motion's elapsed origin. Existing force, delayed reads, mute, stale and
+failed receipt, expiry after the consumed sample, and active/settled native
+history controls passed; the separate 851 blend comparison remains
+unchanged. This is synthetic motion and a request sink, not installed
+Android rendering, original audio, or paired 2.7.6 (**NOT_RUN**).
 
 ## An ordinary reaction gets its frame before automatic idle
 

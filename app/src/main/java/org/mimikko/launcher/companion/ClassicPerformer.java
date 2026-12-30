@@ -85,7 +85,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
         void body(String key, int fadeIn, int fadeOut, long start, int duration);
         default void omitBody() {}
         default void useDrawOrders() {}
-        default boolean queueOrder(ClassicSession.Order order, long start, boolean inputFrame,
+        default boolean queueOrder(ClassicSession.Order order, long start, boolean consumeAtDraw,
                 OrderFrame drawn) { return false; }
     }
 
@@ -117,7 +117,6 @@ final class ClassicPerformer implements ClassicSession.Backend {
     private long start;
     private int duration;
     private VoiceSource voiceSource = VoiceSource.REGULAR;
-    private boolean physicalHit; // True only during synchronous gesture selection.
     private boolean forcePackageRequest; // Synchronous selection only; retain no package name.
     private Speech currentVoice;
     // Only currentVoice can follow a replacement texture. A silent order may
@@ -171,13 +170,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
     }
 
     private boolean hitAction(String action) {
-        boolean previous = physicalHit;
-        physicalHit = true;
-        try {
-            return request(action);
-        } finally {
-            physicalHit = previous;
-        }
+        return request(action);
     }
 
     boolean request(String action) {
@@ -361,9 +354,12 @@ final class ClassicPerformer implements ClassicSession.Backend {
         // L3 ServantControllerService forces a dotted request only at its selected
         // category's priority 2. Other app orders use their own shown frame.
         // A silent launch affects continuing speech only after its successful draw.
-        boolean immediate = source == VoiceSource.APP_LAUNCH && forcePackageRequest
-                && order.priority == 2 && speech != null;
-        if (!surface.queueOrder(order, start, physicalHit, (live, swappedAt, trackStart) -> {
+        boolean forced = source == VoiceSource.APP_LAUNCH && forcePackageRequest && order.priority == 2;
+        boolean immediate = forced && speech != null;
+        // The ordinary manager consumes its one next-order slot inside draw. Its
+        // native curves begin at their first sample, not this request's UI tick.
+        // Keep the separate forced-package clocks and immediate sound opportunity.
+        if (!surface.queueOrder(order, start, !forced, (live, swappedAt, trackStart) -> {
             if (immediate) return;
             // A successful old window can deliver after EGL replacement on this
             // same presentation. That proves consumption, not a new audio lease.

@@ -6,6 +6,7 @@ $ROUTE
     }
 
     static void exerciseManual() {
+        exerciseDock();
         for (String cause : List.of("covered preview", "detached preview", "paused preview", "canceled preview")) {
             Fixture f = new Fixture();
             f.open();
@@ -84,7 +85,7 @@ $ROUTE
                 case "retired page" -> f.launcher.workspace.rebound = new CellLayout(f.launcher.workspace, 8);
                 case "busy" -> f.launcher.busy = true;
                 case "temporary" -> f.launcher.workspace.page.screen = -201;
-                case "hotseat" -> f.launcher.hotseat = true;
+                case "hotseat" -> f.launcher.workspace.mDropToLayout = f.launcher.dock.getLayout();
                 case "wrong pin" -> f.apps.results = List.of(new ShortcutInfo("source.app","id","Wrong"));
                 case "rejected" -> f.request.accepted = false;
                 case "worker occupied", "worker lost pin", "worker wrong binding", "worker reissued binding",
@@ -121,6 +122,16 @@ $ROUTE
         check(legacy.launcher.model.placed != null, "legacy worker still places the confirmed pin");
         legacy.launcher.layer.event(DragEvent.ACTION_DRAG_ENDED, legacy.clip);
         exerciseGridGeometry();
+        Fixture staleDock = new Fixture();
+        staleDock.open();
+        staleDock.launcher.workspace.rawDockPointer=true;
+        check(staleDock.previewCell.hold()
+                && staleDock.launcher.layer.event(DragEvent.ACTION_DRAG_STARTED, staleDock.clip),
+                "stale dock target setup");
+        check(!staleDock.launcher.layer.event(DragEvent.ACTION_DROP,staleDock.clip)
+                && staleDock.actions.isEmpty() && staleDock.launcher.model.placed==null,
+                "raw dock pointer must not fall back to a stale valid Home cell");
+        staleDock.launcher.layer.event(DragEvent.ACTION_DRAG_ENDED,staleDock.clip);
         Fixture refused = new Fixture();
         refused.rejectVisualDrag = true;
         refused.open();
@@ -129,6 +140,84 @@ $ROUTE
         refused.add.press();
         check(refused.placement == refused.pinned, "automatic fallback requires its separate Add confirmation");
         System.out.println("M115 manual preview, native drop admission and worker ownership PASS");
+    }
+
+    static void exerciseDock() {
+        for (boolean vertical : new boolean[]{false,true}) {
+            for (boolean rtl : new boolean[]{false,true}) {
+                for (int physical=0;physical<5;physical++) {
+                    int expected = vertical ? 4-physical : rtl ? 4-physical : physical;
+                    float x = vertical ? 15f : 14f+physical*28;
+                    float y = vertical ? 10f+physical*20 : 10f;
+                    dockDrop("rank "+physical+" vertical="+vertical+" rtl="+rtl, vertical, rtl,
+                            x, y, "", expected == 2 ? -1 : expected, expected != 2);
+                }
+            }
+        }
+        // Exact half-open layout and actual cell edges, not nearest-cell snap.
+        for (float[] point : new float[][]{{10.75f,10},{151.0f,10},{153f,10},{12,5.75f},
+                {12,26f},{12,27f},{Float.NaN,10},{12,Float.NaN}}) {
+            dockDrop("outside "+Arrays.toString(point),false,false,point[0],point[1],"",-1,false);
+        }
+        for(String failure:List.of("occupied","retired","detached","hidden","transparent","typed",
+                "lost role","changed request","rejected","wrong pin","worker occupied",
+                "worker lost pin","worker role","worker typed","worker profile","worker write","outside touch",
+                "no apps button","bad grid","singular transform")) {
+            boolean accepted=List.of("rejected","wrong pin","worker occupied","worker lost pin","worker role",
+                    "worker typed","worker profile","worker write").contains(failure);
+            dockDrop(failure,false,false,14f,10f,failure,-1,accepted);
+        }
+        dockDrop("fractional transform",false,false,14,10,"transform",0,true);
+        dockDrop("stale vertical mapping",true,false,14,10,"stale orientation",-1,false);
+        dockDrop("negative clipped child",false,false,-.25f,10,"clipped outside",-1,false);
+        System.out.println("M115 vacant dock: exact native ranks, system request and worker fences PASS");
+    }
+
+    static void dockDrop(String label, boolean vertical, boolean rtl, float x, float y,
+            String fault, int rank, boolean accepts) {
+        Fixture f = new Fixture();
+        Launcher l=f.launcher;
+        l.bindOwner=null;
+        l.model.data.companionTopology=null;
+        l.profile.vertical=vertical;
+        l.dock.configure(vertical);
+        l.workspace.mDropToLayout=l.dock.getLayout();
+        l.dock.getLayout().grid.inverted=rtl && !vertical;
+        l.workspace.dropX=x; l.workspace.dropY=y;
+        f.open();
+        check(f.previewCell.hold() && l.layer.event(DragEvent.ACTION_DRAG_STARTED,f.clip),label+" preview");
+        switch(fault){
+            case "occupied" -> l.dock.getLayout().vacant=false;
+            case "retired" -> l.dock.configure(vertical);
+            case "detached" -> l.dock.getLayout().attached=false;
+            case "hidden" -> l.dock.gone=true;
+            case "transparent" -> l.dock.alpha=0;
+            case "typed" -> l.bindOwner=new CompanionTopologyRuntime.Binding(new CompanionPageTopology.Snapshot()).issue();
+            case "lost role" -> f.home=false;
+            case "changed request" -> f.request.item=new ShortcutInfo("source.app","id","Changed");
+            case "rejected" -> f.request.accepted=false;
+            case "wrong pin" -> f.apps.results=List.of(new ShortcutInfo("source.app","id","Wrong"));
+            case "outside touch" -> l.workspace.outsideDockTouch=true;
+            case "no apps button" -> FeatureFlags.NO_ALL_APPS_ICON=true;
+            case "bad grid" -> l.profile.inv.numHotseatIcons=7;
+            case "singular transform" -> l.dock.matrix.a.setToScale(0,1);
+            case "transform" -> l.dock.matrix.a.setToTranslation(.3,.4);
+            case "stale orientation" -> l.dock.mHasVerticalHotseat=false;
+            case "clipped outside" -> {
+                l.dock.getLayout().grid.extraLeft=-20;
+                l.workspace.forceInsideDockTouch=true;
+            }
+            default -> l.model.workerFault=fault;
+        }
+        l.layer.event(DragEvent.ACTION_DROP,f.clip);
+        l.layer.event(DragEvent.ACTION_DROP,f.clip); // No second acceptance, even after late failure.
+        l.layer.event(DragEvent.ACTION_DRAG_ENDED,f.clip);
+        FeatureFlags.NO_ALL_APPS_ICON=false;
+        check(f.actions.stream().filter("accept"::equals).count()==(accepts?1:0),label+" accept "+f.actions);
+        check(l.model.placedDockRank==rank && l.model.placed==null && !f.actions.contains("queue"),
+                label+" exact rank "+l.model.placedDockRank+" "+f.actions);
+        check(l.model.reloads==(rank>=0?1:0),label+" reload only committed rank");
+        check(l.layer.dragListener==null,label+" cleared listener");
     }
 
     static void exerciseGridGeometry() {
@@ -180,9 +269,11 @@ $ROUTE
     static final class Launcher extends Activity {
         static final int EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT = 500;
         final Layer layer = new Layer();
+        final DeviceProfile profile=new DeviceProfile();
+        final Hotseat dock=new Hotseat(this);
         final Workspace workspace = new Workspace(this);
         final Model model = new Model(this);
-        boolean hotseat, busy;
+        boolean busy;
         CompanionTopologyRuntime.Binding bindOwner = model.data.companionTopology.issue();
         Launcher(Fixture f){super(f);}
         Layer getDragLayer(){return layer;}
@@ -190,17 +281,22 @@ $ROUTE
         Launcher getDragController(){return this;}
         boolean isDragging(){return false;}
         boolean isWorkspaceLocked(){return busy;}
-        boolean isHotseatLayout(CellLayout view){return hotseat;}
+        boolean isHotseatLayout(CellLayout view){return view==dock.getLayout();}
+        Hotseat getHotseat(){return dock;}
+        DeviceProfile getDeviceProfile(){return profile;}
         long companionScreenId(){return 1000;}
         CompanionTopologyRuntime.Binding companionBindOwner(){return bindOwner;}
         void exitSpringLoadedDragModeDelayed(boolean ok,int timeout,Object after){workspace.exits++;}
     }
-    static final class Workspace {
+    static final class Workspace extends View {
         final Launcher mLauncher;
         final CellLayout page = new CellLayout(this,8);
         CellLayout mDropToLayout = page, rebound=page;
         int exits;
-        Workspace(Launcher s){mLauncher=s;}
+        boolean outsideDockTouch,rawDockPointer,forceInsideDockTouch;
+        boolean isPointInSelfOverHotseat(int x,int y){return rawDockPointer||y>=500;}
+        Workspace(Launcher s){super((View)null); mLauncher=s;}
+        @Override ViewParent getParent(){return mLauncher.layer;}
         boolean transitionStateShouldAllowDrop(){return true;}
         long getIdForScreen(CellLayout page){return page.screen;}
         CellLayout getScreenWithId(long id){return rebound;}
@@ -218,17 +314,21 @@ $EXTERNAL
 $WORKSPACE
     }
     static final class CellLayout extends View {
-        final Workspace parent;
+        final View parent;
         long screen;
-        final int mCountX=4, mCountY=4, mCellWidth=28, mCellHeight=20;
-        final int left=17, top=13, width=129, height=97;
+        final int mCountX, mCountY, mCellWidth=28, mCellHeight=20;
+        final int left=17, top=13, width, height;
         final int[] mTmpPoint=new int[2];
         final Stack<Rect> mTempRectStack=new Stack<>();
-        final GridOccupancy mOccupied=new GridOccupancy(4,4);
+        final GridOccupancy mOccupied;
         final ShortcutAndWidgetContainer grid=new ShortcutAndWidgetContainer(this);
         boolean vacant=true;
-        CellLayout(Workspace parent,long screen){super((View)null);this.parent=parent;this.screen=screen;}
-        Workspace getParent(){return parent;}
+        CellLayout(View parent,long screen){this(parent,screen,4,4,129,97);}
+        CellLayout(View parent,long screen,int c,int r,int w,int h){
+            super((View)null);this.parent=parent;this.screen=screen;
+            mCountX=c;mCountY=r;width=w;height=h;mOccupied=new GridOccupancy(c,r);
+        }
+        @Override ViewParent getParent(){return parent;}
         int getPaddingLeft(){return 9;}
         int getPaddingRight(){return 5;}
         int getPaddingTop(){return 6;}
@@ -245,9 +345,10 @@ $NATIVE_CELL_LAYOUT
     static final class ShortcutAndWidgetContainer extends View {
         final CellLayout page;
         boolean inverted;
+        int extraLeft;
         ShortcutAndWidgetContainer(CellLayout page){super((View)null);this.page=page;}
         int rounding(){return (int) Math.ceil(page.getUnusedHorizontalSpace() / 2f);}
-        @Override int getLeft(){return page.getPaddingLeft() + rounding();}
+        @Override int getLeft(){return page.getPaddingLeft() + rounding() + extraLeft;}
         @Override int getTop(){return page.getPaddingTop();}
         int getRight(){return page.getWidth() - page.getPaddingRight() - rounding();}
         int getBottom(){return page.getHeight() - page.getPaddingBottom();}
@@ -260,12 +361,36 @@ $NATIVE_CELL_LAYOUT
             final ItemInfo dragInfo;
             final Workspace workspace;
             boolean deferDragViewCleanupPostAnimation=true,cancelled;
-            DragObject(Object source,ItemInfo item,Workspace w){dragSource=source;dragInfo=item;workspace=w;}
-            float[] getVisualCenter(float[] coords){
-                coords[0] = workspace.page.getLeft() + workspace.dropX;
-                coords[1] = workspace.page.getTop() + workspace.dropY;
+            DragObject(Object source,ItemInfo item,Workspace w){
+                dragSource=source;dragInfo=item;workspace=w;
+                float[] touch=touch();x=(int)touch[0];y=(int)touch[1];
+            }
+            final int x,y;
+            float[] touch(){
+                if(workspace.outsideDockTouch) return new float[]{0,0};
+                if(workspace.forceInsideDockTouch) return new float[]{
+                        workspace.mLauncher.dock.getLeft()+workspace.mDropToLayout.getLeft()+15,
+                        workspace.mLauncher.dock.getTop()+workspace.mDropToLayout.getTop()+10};
+                return center(new float[2],true);
+            }
+            float[] center(float[] coords,boolean pointer){
+                CellLayout page=workspace.mDropToLayout;
+                if(page.getParent() instanceof Hotseat) {
+                    Hotseat dock=(Hotseat)page.getParent();
+                    coords[0]=page.getLeft()+workspace.dropX;
+                    coords[1]=page.getTop()+workspace.dropY;
+                    dock.matrix.mapPoints(coords);
+                    coords[0]+=dock.getLeft();coords[1]+=dock.getTop();
+                } else {
+                    coords[0]=workspace.page.getLeft()+workspace.dropX;
+                    coords[1]=workspace.page.getTop()+workspace.dropY;
+                }
+                if(pointer && (!Float.isFinite(coords[0])||!Float.isFinite(coords[1]))){
+                    coords[0]=100;coords[1]=520;
+                }
                 return coords;
             }
+            float[] getVisualCenter(float[] coords){return center(coords,false);}
         }
     }
     static class CompanionPageTopology { static class Snapshot {} }
@@ -278,8 +403,41 @@ $OWNED_TICKET
         CompanionTopologyRuntime.Binding companionTopology=new CompanionTopologyRuntime.Binding(new CompanionPageTopology.Snapshot());
     }
     static final class InvariantDeviceProfile {
-        int numRows=4,numColumns=4;
+        int numRows=4,numColumns=4,numHotseatIcons=5;
         Object getDeviceProfile(Context context){return this;}
+$ALL_APPS_RANK
+    }
+    static final class DeviceProfile {
+        final InvariantDeviceProfile inv=new InvariantDeviceProfile();
+        boolean vertical;
+        boolean isVerticalBarLayout(){return vertical;}
+    }
+    static final class FeatureFlags {
+        static boolean NO_ALL_APPS_ICON,IS_DOGFOOD_BUILD;
+    }
+    interface ViewParent {}
+    static final class Matrix {
+        final java.awt.geom.AffineTransform a=new java.awt.geom.AffineTransform();
+        void postTranslate(float x,float y){a.preConcatenate(java.awt.geom.AffineTransform.getTranslateInstance(x,y));}
+        void postConcat(Matrix other){a.preConcatenate(other.a);}
+        boolean invert(Matrix out){try{out.a.setTransform(a.createInverse());return true;}
+            catch(java.awt.geom.NoninvertibleTransformException e){return false;}}
+        void mapPoints(float[] p){a.transform(p,0,p,0,1);}
+    }
+    static final class Hotseat extends View {
+        final Launcher launcher;
+        CellLayout mContent;
+        boolean mHasVerticalHotseat;
+        Hotseat(Launcher l){super((View)null);launcher=l;configure(false);}
+        void configure(boolean vertical){
+            mHasVerticalHotseat=vertical;
+            mContent=new CellLayout(this,-1,vertical?1:5,vertical?5:1,vertical?45:157,vertical?117:37);
+        }
+        CellLayout getLayout(){return mContent;}
+        @Override ViewParent getParent(){return launcher.layer;}
+        @Override int getLeft(){return 60;}
+        @Override int getTop(){return 500;}
+$HOTSEAT_RANK
     }
     static final class GridOccupancy {
         final boolean[][] cells;
@@ -288,7 +446,7 @@ $OWNED_TICKET
         boolean isRegionVacant(int x,int y,int sx,int sy){return x>=0 && y>=0 && x<cells.length && y<cells[0].length && !cells[x][y];}
     }
     static final class LauncherSettings {
-        static class Favorites {static final long CONTAINER_DESKTOP=-100;}
+        static class Favorites {static final long CONTAINER_DESKTOP=-100, CONTAINER_HOTSEAT=-101;}
     }
     record Pair<A,B>(A first,B second) {
         static <A,B> Pair<A,B> create(A a,B b){return new Pair<>(a,b);}
@@ -299,8 +457,46 @@ $OWNED_TICKET
 $WORKER
     }
 $NATIVE_PROVIDER
+    static class AllAppsList {}
+    static class BaseModelUpdateTask {
+        Model model;
+        public void execute(LauncherAppState app,BgDataModel data,AllAppsList apps){}
+        ModelWriter getModelWriter(){return new ModelWriter(model);}
+    }
+    static class ModelWriter {
+        final Model model;
+        ModelWriter(Model m){model=m;}
+        boolean addConfirmedDockShortcut(ConfirmedShortcutPin pin,int rank){
+            if(model.workerFault.equals("worker write")) return false;
+            check(model.placedDockRank<0,"one dock writer invocation");
+            model.placedDockRank=rank;
+            model.launch.f.actions.add("place-dock");
+            return true;
+        }
+    }
     static class Model {
         final Launcher launch;
+        int placedDockRank=-1,reloads;
+        void forceReload(){reloads++;}
+        void enqueueModelUpdateTask(ManualShortcutDockTask task){
+            Fixture f=launch.f;
+            f.actions.add("queue-dock");
+            switch(workerFault){
+                case "worker occupied" -> {
+                    ItemInfo other=new ItemInfo();
+                    other.container=LauncherSettings.Favorites.CONTAINER_HOTSEAT;
+                    other.screenId=task.destination.rank;data.itemsIdMap.add(other);
+                }
+                case "worker lost pin" -> f.apps.results=List.of();
+                case "worker role" -> f.home=false;
+                case "worker typed" -> data.companionTopology=new CompanionTopologyRuntime.Binding(new CompanionPageTopology.Snapshot());
+                case "worker profile" -> launch.profile.inv.numHotseatIcons=7;
+            }
+            task.model=this;
+            LauncherAppState app=new LauncherAppState(launch);
+            task.execute(app,data,new AllAppsList());
+            task.execute(app,data,new AllAppsList()); // A consumed native task cannot write again.
+        }
         final BgDataModel data=new BgDataModel();
         AddWorkspaceItemsTask.ManualCell placed;
         String workerFault="";

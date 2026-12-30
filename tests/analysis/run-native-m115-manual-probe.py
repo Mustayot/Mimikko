@@ -69,7 +69,16 @@ def expand_fixture(code):
         boolean hasShortcutHostPermission(){return true;}""",
         "        final View root=new View(null);": "        final View root=new View((View)null);",
         "        static final int GONE=8;": "        static final int GONE=8, DRAG_FLAG_GLOBAL=256;",
+        "    static class View {": "    static class View implements ViewParent {",
         "        View(View root){this.root=root;}": """        View(View root){this.root=root;}
+        ViewParent getParent(){return null;}
+        int scrollX,scrollY;
+        float alpha=1f;
+        Matrix matrix=new Matrix();
+        int getScrollX(){return scrollX;}
+        int getScrollY(){return scrollY;}
+        Matrix getMatrix(){return matrix;}
+        float getAlpha(){return alpha;}
         View(Context c){this.root=null;}
         void setTag(Object value){tag=value;}
         Object tag;
@@ -105,7 +114,8 @@ def expand_fixture(code):
         LauncherAppState(Context context){this.context=context;}
         static LauncherAppState getInstance(BaseActivity a){return new LauncherAppState(a);}
         Context getContext(){return context;}
-        InvariantDeviceProfile getInvariantDeviceProfile(){return new InvariantDeviceProfile();}
+        InvariantDeviceProfile getInvariantDeviceProfile(){return context instanceof Launcher ? ((Launcher)context).profile.inv : new InvariantDeviceProfile();}
+        Model getModel(){return ((Launcher)context).model;}
 """,
         "        LauncherAppState getInvariantDeviceProfile(){return this;}": "",
         "    static class LauncherAppState {": "    static class LauncherAppState {",
@@ -166,23 +176,30 @@ def main(native):
     binding_end = topology.index("        public boolean matchesOrder(", binding_start)
     binding = topology[binding_start:binding_end] + "    }"
     owner_check = "public static boolean ownsManualPlacement(Binding model, Binding owner)"
+    hotseat = (native / "Hotseat.java").read_text()
+    profile = (native / "InvariantDeviceProfile.java").read_text()
     for k, v in {
         "$NATIVE_BINDING": binding,
         "$OWNED_TICKET": method(topology, owner_check) if owner_check in topology else "",
-        "$ACCEPT": accept.split("\n")[2],
+        "$ACCEPT": re.search(r"        if \(d.dragSource instanceof ClassicShortcutPinDrag\).*?;", accept, re.S).group(),
         "$NATIVE_MAP": mapping,
         "$NATIVE_WORKSPACE_NEAREST": nearest,
         "$NATIVE_CELL_LAYOUT": cell_geometry,
         "$EXTERNAL": "\n".join(external.split("\n")[1:5]),
         "$WORKSPACE": "\n".join(method(workspace, signature)
                                 for signature in ("private int[] manualShortcutCell(DragObject drag)",
+                                                  "private int[] manualShortcutCellFor(DragObject drag, CellLayout page, boolean dropping)",
                                                   "private void dropManualShortcut(DragObject drag)")),
         "$NATIVE_PROVIDER": provider,
         "$WORKER": worker_ctor + "\n" + worker_class + "\n" + method(task,
                      "private Pair<Long, int[]> manualCellIfCurrent(LauncherAppState app, BgDataModel dataModel,\n            ArrayList<Long> workspaceScreens)"),
         "$ROUTE": guard,
+        "$HOTSEAT_RANK": "\n".join(method(hotseat, signature) for signature in (
+            "int getOrderInHotseat(int x, int y)", "int getCellXFromOrder(int rank)", "int getCellYFromOrder(int rank)"
+        )),
+        "$ALL_APPS_RANK": method(profile, "public int getAllAppsButtonRank()"),
     }.items():
-        manual = manual.replace(k, v).replace("(DragObject drag)", "(DropTarget.DragObject drag)")
+        manual = manual.replace(k, v).replace("(DragObject drag", "(DropTarget.DragObject drag")
     code = expand_fixture(Path(__file__).with_name("NativeShortcutPinProbe.java.in").read_text())
     home = (ROOT / "app/src/main/java/org/mimikko/launcher/HomeChoice.java").read_text()
     owner, = re.findall(r"\bpublic static boolean held\((\w+) \w+\)", home)
@@ -193,7 +210,10 @@ def main(native):
     code = code.replace("$OWNER", body(SOURCE / "dragndrop/ClassicShortcutPinActivity.java",
                                       "ClassicShortcutPinActivity"))
     code = code[:code.rfind("}")] + manual + "\n" + info + "\n" + body(
-            SOURCE / "dragndrop/ClassicShortcutPinDrag.java", "ClassicShortcutPinDrag") + "\n}\n"
+            SOURCE / "dragndrop/ClassicShortcutPinDrag.java", "ClassicShortcutPinDrag") + "\n" + body(
+            SOURCE / "ShortcutDockDestination.java", "ShortcutDockDestination") + "\n" + body(
+            SOURCE / "model/ManualShortcutDockTask.java", "ManualShortcutDockTask").replace(
+                "Favorites.", "LauncherSettings.Favorites.") + "\n}\n"
     code = code.replace("    static final class ClassicShortcutPinDrag {",
                         "    static final class UnusedAutomaticDragPeer {", 1)
     code = code[:code.rfind("}")] + """

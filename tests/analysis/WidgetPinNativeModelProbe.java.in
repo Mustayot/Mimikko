@@ -168,10 +168,29 @@
         ShortcutAndWidgetContainer getShortcutsAndWidgets(){return grid;}
         boolean isRegionVacant(int x,int y,int sx,int sy){return vacant&&x>=0&&y>=0&&x+sx<=columns&&y+sy<=rows;}
         void revertTempState(){}
+        void visualizeDropLocation(View child,DragPreviewProvider outline,int x,int y,int sx,int sy,
+                boolean resize,DropTarget.DragObject drag){
+            throw new AssertionError("widget entered shortcut outline");
+        }
         void clearDragOutlines(){mDragCell[0]=mDragCell[1]=-1;}
         String getItemMoveDescription(int x,int y){return x+","+y;}
         static class CellInfo{View cell;}
         $NATIVE_OUTLINE
+    }
+    static class Hotseat extends View {
+        int getCellXFromOrder(int rank){throw new AssertionError("widget entered shortcut dock rank");}
+        int getCellYFromOrder(int rank){throw new AssertionError("widget entered shortcut dock rank");}
+    }
+    static class ShortcutDockDestination {
+        int rank;
+        static ShortcutDockDestination preview(Launcher home, Workspace workspace, CellLayout page,
+                DropTarget.DragObject drag, boolean canDrop){
+            throw new AssertionError("widget entered shortcut dock hover");
+        }
+        static ShortcutDockDestination selection(Launcher home, Workspace workspace, CellLayout page,
+                DropTarget.DragObject drag, boolean canDrop){
+            throw new AssertionError("widget entered shortcut dock path");
+        }
     }
     static class Workspace extends View implements DropTarget {
         final Launcher mLauncher;
@@ -193,6 +212,10 @@
         long getIdForScreen(CellLayout p){return p.screen;}
         boolean alreadyPinned(ItemInfo item){return false;}
         int[] manualShortcutCell(DropTarget.DragObject d){throw new AssertionError("widget entered shortcut path");}
+        int[] manualShortcutCellFor(DropTarget.DragObject d,CellLayout page,boolean dropping){
+            throw new AssertionError("widget entered shortcut hover");
+        }
+        void dropManualShortcut(DropTarget.DragObject d){throw new AssertionError("widget entered shortcut drop");}
         boolean setDropLayoutForDragObject(DropTarget.DragObject d,float x,float y){return false;}
         void setCurrentDropOverCell(int x,int y){}
         void onExternalFallback(){throw new AssertionError("manual drop entered ordinary placement");}
@@ -245,7 +268,7 @@
         final View layer=new View();final DragController dragController=new DragController(this);
         Intent intent=new Intent(Intent.ACTION_MAIN);
         View getDragLayer(){return layer;}DragController getDragController(){return dragController;}
-        View getHotseat(){return rawHotseat?new View():null;}
+        Hotseat getHotseat(){return rawHotseat?new Hotseat():null;}
         Intent getIntent(){return intent;}void setIntent(Intent i){intent=i;}
         UserEventDispatcher getUserEventDispatcher(){return new UserEventDispatcher();}
         ModelWriter getModelWriter(){return new ModelWriter();}

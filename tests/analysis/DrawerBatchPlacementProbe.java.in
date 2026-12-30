@@ -49,10 +49,16 @@ final class DrawerBatchPlacementProbe {
     record IdValue(long id) { long getLong(String key) { return id; } }
     static final class ContentResolver {
         final List<List<ContentProviderOperation>> transactions = new ArrayList<>();
+        final Map<Long, Map<String,Object>> persisted = new HashMap<>();
         long lastId = 40;
         void insert(String uri, Map<String, Object> row) { throw new AssertionError("unbatched insert"); }
         void applyBatch(String authority, ArrayList<ContentProviderOperation> operations) {
             check(authority.equals(LauncherProvider.AUTHORITY), "native provider authority");
+            for (ContentProviderOperation operation : operations) {
+                long id = (long) operation.values().get(Favorites._ID);
+                check(!persisted.containsKey(id), "A queued explicit copy must get a fresh native ID");
+                persisted.put(id, operation.values());
+            }
             transactions.add(List.copyOf(operations));
         }
     }
@@ -200,7 +206,72 @@ $DRAWER
                 && v.get(Favorites.PROFILE_ID).equals(profile), "wrong native insert: " + v);
     }
 
+    /** Actual pinned ModelWriter and PlacementBatch; retain an existing synthetic dock row. */
+    static void explicitPinnedPlacement() {
+        for (boolean classic : new boolean[]{false, true}) {
+            var route = new DrawerBatchPlacementProbe();
+            route.classicPlacement = classic;
+            var nativePage = route.home.workspace.page;
+            var writer = route.home.writer;
+            var resolver = route.home.resolver;
+            var browser = route.catalog.get("a");
+            var settings = new AppInfo("settings", "personal");
+            route.catalog.put("settings", settings);
+            ShortcutInfo dock = browser.makeShortcut();
+            dock.id = 17L; dock.container = Favorites.CONTAINER_HOTSEAT; dock.screenId = 0;
+            dock.cellX = 0; dock.cellY = 0;
+            ContentWriter existing = new ContentWriter(route.home);
+            dock.onAddToDatabase(existing);
+            var dockValues = existing.getValues(route.home);
+            resolver.persisted.put(dock.id, dockValues);
+            writer.mBgDataModel.addItem(route.home, dock, false);
+            route.home.workspace.pinned = Set.of(browser.key(), settings.key());
+
+            check(route.submit(0, nativePage, List.of("a"), null),
+                    "Ordinary P4 explicitly selected existing dock browser must enqueue a Home copy");
+            check(resolver.transactions.isEmpty() && writer.tasks.size() == 1 && route.closed == 1,
+                    "Only one native transaction is queued for explicit Add");
+            writer.drain();
+            var add = resolver.transactions.getFirst();
+            check(add.size() == 1 && resolver.persisted.size() == 2
+                    && resolver.persisted.get(dock.id).equals(dockValues)
+                    && writer.mBgDataModel.items.getFirst() == dock,
+                    "Original dock record/model identity remains; only a new Home row is inserted");
+            row(add.getFirst(), Favorites.CONTAINER_DESKTOP, 0, 1, 0, 0, "personal");
+            long newId = (long) add.getFirst().values().get(Favorites._ID);
+            check(newId != dock.id && ((ShortcutInfo) route.home.workspace.bound.getFirst()).key.equals("a"),
+                    "Explicit selected exact component receives its own distinct Home ID");
+            nativePage.reserve(1); // The newly bound Home copy now occupies its native vacancy.
+
+            check(route.submit(0, nativePage, List.of("a", "settings"), "Selected folder"),
+                    "Create Folder can explicitly choose Browser and Settings even when pinned");
+            check(writer.tasks.size() == 1 && route.closed == 2, "One native parent/children transaction");
+            writer.drain();
+            var folder = resolver.transactions.get(1);
+            check(folder.size() == 3 && resolver.persisted.size() == 5
+                    && resolver.persisted.get(dock.id).equals(dockValues)
+                    && resolver.persisted.get(newId).equals(add.getFirst().values()),
+                    "Original dock and Home copies survive the new folder insert");
+            row(folder.getFirst(), Favorites.CONTAINER_DESKTOP, 0, 0, 1, 0, "personal");
+            long folderId = (long)folder.getFirst().values().get(Favorites._ID);
+            row(folder.get(1), folderId, 0, 0, 0, 0, "personal");
+            row(folder.get(2), folderId, 0, 1, 0, 1, "personal");
+            var boundFolder = (FolderInfo)route.home.workspace.bound.get(1);
+            check(boundFolder.title.equals("Selected folder") && boundFolder.contents.get(0).key.equals("a")
+                    && boundFolder.contents.get(1).key.equals("settings"), "Selected folder owns exact ordered copies");
+            check(!route.submit(0, nativePage, List.of("a", "a"), null),
+                    "Duplicate exact selection keys cannot queue two copies accidentally");
+            route.unavailableApps = Set.of("a");
+            check(!route.submit(0,nativePage,List.of("a"),null), "Pinned but no longer launchable cannot copy");
+            route.catalog.remove("settings");
+            check(!route.submit(0,nativePage,List.of("settings"),"Hidden or unavailable"), "Missing catalog entry cannot copy");
+            check(writer.tasks.isEmpty() && resolver.transactions.size()==2, "Failed attempts leave existing copies intact");
+        }
+        System.out.println("Explicit selected pinned copies: native Add/Folder, retained original dock and unique IDs PASS");
+    }
+
     public static void main(String[] args) {
+        explicitPinnedPlacement();
         var f = new DrawerBatchPlacementProbe();
         var page = f.home.workspace.page;
         var writer = f.home.writer;
@@ -218,7 +289,7 @@ $DRAWER
         check(!f.submit(0, page, List.of("a"), null), "removed activity must not write");
         f.launchable = true;
         f.home.workspace.pinned = Set.of("a");
-        check(!f.submit(0, page, List.of("a"), null), "new existing pin must not write");
+        check(!f.submit(0, page, List.of("a", "a"), null), "duplicate selected key, even pinned, must not write");
         check(writer.tasks.isEmpty() && rows.isEmpty() && f.closed == 0, "negative effects");
         f.home.workspace.pinned = Set.of();
 
@@ -282,7 +353,9 @@ $DRAWER
         check(!negatives.submit(0, owned, List.of("a/work", "a/work"), null),
                 "duplicate exact profile fails the entire submission");
         negatives.home.workspace.pinned = Set.of("a");
-        check(!negatives.submit(0, owned, selected, null), "ordinary single-copy policy covers the suffix");
+        negatives.unavailableApps = Set.of("a");
+        check(!negatives.submit(0, owned, selected, null), "pinned but unavailable suffix still fails");
+        negatives.unavailableApps = Set.of();
         negatives.home.workspace.pinned = Set.of();
         owned.reserve(3);
         check(!negatives.submit(0, owned, selected, null)
@@ -290,6 +363,16 @@ $DRAWER
                 "no real vacancy creates no Home item, even without bound placeholder views");
         check(negatives.closed == 0 && negatives.home.writer.tasks.isEmpty()
                 && negatives.home.workspace.bound.isEmpty(), "negative selection left placement and UI unchanged");
+
+        var ordinaryPrefix = new DrawerBatchPlacementProbe();
+        ordinaryPrefix.home.workspace.pinned = Set.of("a");
+        ordinaryPrefix.home.workspace.page.reserve(1, 2);
+        check(ordinaryPrefix.submit(0, ordinaryPrefix.home.workspace.page, selected, null),
+                "A valid pinned suffix does not disqualify the surviving explicit prefix");
+        ordinaryPrefix.home.writer.drain();
+        var ordinaryRows = ordinaryPrefix.home.resolver.transactions.getFirst();
+        check(ordinaryRows.size() == 1, "Ordinary commits only the available prefix");
+        row(ordinaryRows.getFirst(), Favorites.CONTAINER_DESKTOP, 0, 1, 1, 0, "work");
 
         var classic = new DrawerBatchPlacementProbe();
         classic.classicPlacement = true;

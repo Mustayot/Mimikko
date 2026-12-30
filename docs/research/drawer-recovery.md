@@ -221,7 +221,7 @@ Installed Android and paired official 2.7.6 are **NOT_RUN**.
 
 [provisional] [Add apps](../../app/src/main/java/com/android/launcher3/allapps/DrawerBatchEntry.java) changes the existing header to an inline remaining-count, Confirm and Cancel control. It clears and temporarily disables the existing search field; Cancel restores that field without writing. Touch, keyboard or accessibility activation of a drawer icon toggles its selection instead of launching the app, and a long press cannot start a drag in selection mode. During selection the existing accessibility delegate keeps standard focus, scrolling into view and click-to-toggle on those drawer cells; custom launcher actions resume when selection ends. The same native recycler and current catalog stay bound. A catalog update or hidden/detached header cancels the selection. The borderless controls and circular marks are maintained adaptations, not the original glyphs or measured geometry.
 
-[provisional] [DrawerBatchAdd](../../app/src/main/java/com/android/launcher3/DrawerBatchAdd.java) uses the same current visible catalog and exact component/profile lookup as the earlier picker, then rechecks the same page instance, vacancy and all selected launch targets before queuing the existing placement transaction. A stale selection, an already pinned shortcut under the ordinary single-copy policy, an unbound/special page, or no free cell fails closed. When the still-owned page has fewer vacancies, Add keeps the ordered prefix that fits on that page. Create Folder uses one real cell and preserves its complete checked list; multi-hide is a separate route.
+[provisional] [DrawerBatchAdd](../../app/src/main/java/com/android/launcher3/DrawerBatchAdd.java) uses the same current visible catalog and exact component/profile lookup as the earlier picker, then rechecks the same page instance, vacancy and all selected launch targets before queuing the existing placement transaction. A stale or unavailable selection, an unbound/special page, or no free cell fails closed. An existing pin is not an exclusion for an explicitly selected Add or Create Folder operation. When the still-owned page has fewer vacancies, Add keeps the ordered prefix that fits on that page. Create Folder uses one real cell and preserves its complete checked list; multi-hide is a separate route.
 
 [verified, isolated] Three JVM selection cases cover ordered selection, shared vacancy limits, release, absence and reopen. The existing planner checks remain in place. Native header sizing, focus, TalkBack, Back, launch suppression, scroll/recycling, widget span occupancy, confirmation/rollback and cold reopen are **Android NOT_RUN**; paired 2.7.6 is **NOT_RUN**. Verify with synthetic apps in two profiles, a hidden and an uninstalled app, a spanned widget, narrow and RTL profiles, and one vacant cell. Compare icon and header art separately.
 
@@ -254,10 +254,18 @@ indicator. Explicit Cancel keeps the drawer open and restores keyboard focus
 to the originating control without opening the search IME. System Back leaves
 the drawer. Asynchronous withdrawal (pause, model update or detach) does not
 restore focus.
-The standalone profile retains its existing pin exclusion. Local Classic
-admits already pinned apps in both modes. Confirm still rechecks the exact
-live catalog, original page and free cells. Other profiles and distinct
-activities remain separate. Drag and accessibility copies are unchanged.
+Both ordinary and local Classic now admit already pinned apps in the explicit
+Add and Create Folder modes. The recorded L1 Browser dock-to-Home copy and the
+two-app folder, together with [ayr.aF](../../archived/decoded/smali_classes3/def/ayr.smali#L764-L839),
+support this behavior. Confirm still rechecks the exact live catalog, original
+page and free cells. Other profiles and distinct activities remain separate.
+The existing dock shortcut stays in place; a selected copy gets its own native
+ID. Automatic placement, drag, accessibility and widget behavior are unchanged.
+Actual parent entry and native placement probes rejected the pinned Browser;
+both now pass in ordinary and local Classic, including full/foreign pages,
+duplicate or stale keys, unavailable entries, cancel, one-use confirmation
+and ordered folder children. These are synthetic host checks, not an updated
+installed or paired replay.
 
 [provisional, #12/#18] L3 [ayg.bl](../../archived/decoded/smali/def/ayg.smali#L126)
 and [ayf.lo](../../archived/decoded/smali/def/ayf.smali#L196) enter Add Apps
@@ -294,7 +302,7 @@ and consumes them for confirmation. The [presenter](../../archived/decoded/smali
 separately handles mode changes and confirmation. Classic already retained
 marks across Back; the ordinary profile now also returns Home from either
 placement mode and offers the marks at the next placement entry on the same
-bound page. Ordinary pin exclusions are unchanged. Back never places an app
+bound page. Explicitly selected pinned entries can retain their exact marks. Back never places an app
 by itself, carries a folder name, relaunches an app, or saves a draft to
 disk. The next mode takes the whole selection only when every prior app
 object is still eligible with the same component/profile key and they all
@@ -369,9 +377,9 @@ catalog/profile and current native occupancy after preparing preview
 views. A reserved cell is not available merely because it has no bound
 child. The valid prefix uses the existing placement writer as one
 transaction, without displacing an item or creating a page. No valid
-vacancy or a changed owner/catalog means no write. The ordinary
-single-copy policy, local Classic dock copies and the indivisible
-Create Folder path stay separate. A database failure is not treated as
+vacancy or a changed owner/catalog means no write. Explicit selected copies
+are allowed in both profiles. The indivisible Create Folder path and other
+placement routes stay separate. A database failure is not treated as
 a successful prefix; the writer retains its existing recovery behavior.
 
 [Verified, host] The [placement probe](../../tests/analysis/run-drawer-batch-placement-probe.py)
@@ -382,8 +390,10 @@ two-app selection when only one attached cell remained. The control
 checks the first work-profile app in the surviving native row, a
 reservation without a bound child, an occupancy change during preview
 inflation, stale or duplicate keys, a replaced page/catalog, the
-ordinary single-copy gate, local Classic dock copies and a full
-two-child folder in one free cell. The ordinary header/cancel probe
+exact selected copies in both profiles and a full two-child folder in one
+free cell. The explicit copy fixture retains the original dock row and native
+ID while inserting an independently identified Home copy and ordered folder
+children. The ordinary header/cancel probe
 does not prove placement. Installed Android, concurrent external
 writer behavior, cold reopen and paired official 2.7.6 capacity-shrink
 behavior are **NOT_RUN**. Compare two checked apps against one actual

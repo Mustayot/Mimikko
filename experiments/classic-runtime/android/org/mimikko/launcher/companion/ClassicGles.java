@@ -505,13 +505,20 @@ final class ClassicGles implements ClassicSurface.Model {
     }
 
     @Override public ClassicSurface.Model.SettledMotion sampleSettledMotion(
-            ClassicSurface.Model.SettledMotion reusable) {
-        // While either queue still runs, the existing exact track restore owns
-        // its blend. An accepted new motion supersedes any earlier settled base.
-        if (authoredParameters == 0 || !body.aLY().isEmpty() || !lip.aLY().isEmpty()) return null;
+            ClassicSurface.Model.SettledMotion shown, ClassicSurface.Model.SettledMotion reusable) {
+        if (authoredParameters == 0) return null;
+        SettledFrame previous = shown instanceof SettledFrame ? (SettledFrame) shown : null;
         SettledFrame frame = reusable instanceof SettledFrame ? (SettledFrame) reusable : null;
-        if (frame == null || frame.source != visual) frame = new SettledFrame(visual);
-        frame.values = ClassicSavedParameters.capture(model, authoredParameters, frame.values);
+        if (frame == null || frame == previous || frame.source != visual) frame = new SettledFrame(visual);
+        if (body.aLY().isEmpty() && lip.aLY().isEmpty()) {
+            frame.values = ClassicSavedParameters.capture(model, authoredParameters, frame.values);
+        } else {
+            // Do not seed a running curve with its own already sampled blend.
+            // Only values unchanged since the last fully settled shown buffer
+            // can coexist with the existing native track/fade restoration.
+            frame.values = ClassicSavedParameters.retainUnchanged(model, authoredParameters,
+                    previous != null && previous.source == visual ? previous.values : null, frame.values);
+        }
         return frame.values == null ? null : frame;
     }
 

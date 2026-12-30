@@ -154,14 +154,18 @@ public final class VisualSyntheticFixtureHost {
         btw live = btw.F(new ByteArrayInputStream(moc));
         btw rebuilt = btw.F(new ByteArrayInputStream(moc));
         String authored = "HOST_AUTHORED";
+        String independent = "HOST_INDEPENDENT";
         String alias = "HOST_LATE_ALIAS";
         // Both contexts get the same explicit parameter at the synthetic load boundary.
         live.aLj().a(bur.mO(authored), 0f, -1f, 1f);
         rebuilt.aLj().a(bur.mO(authored), 0f, -1f, 1f);
+        live.aLj().a(bur.mO(independent), 0f, -1f, 1f);
+        rebuilt.aLj().a(bur.mO(independent), 0f, -1f, 1f);
         int count = ClassicSavedParameters.authoredCount(live);
         check(count > 0 && count == ClassicSavedParameters.authoredCount(rebuilt), "authored count");
 
         live.d(authored, .8f);
+        live.d(independent, .6f);
         live.d(alias, .75f);
         live.aLf();
         live.d(authored, -.3f); // A post-save draw-only effect must not be copied.
@@ -179,6 +183,37 @@ public final class VisualSyntheticFixtureHost {
 
         live.d(authored, .15f);
         live.aLf();
+        live.d(independent, -.3f); // Post-save effect cannot invalidate a stable authored value.
+        check(ClassicSavedParameters.retainUnchanged(live, count + 1, snapshot, null) == null,
+                "foreign parameter count qualified an inherited basis");
+        check(ClassicSavedParameters.retainUnchanged(live, count, null, null) == null,
+                "an active frame created a basis without a settled snapshot");
+        ClassicSavedParameters partial = ClassicSavedParameters.retainUnchanged(live, count, snapshot, snapshot);
+        check(partial != null && partial != snapshot, "attempted reuse mutated the shown basis");
+        rebuilt.d(authored, -.2f);
+        rebuilt.d(independent, -.1f);
+        rebuilt.aLf();
+        partial.restore(rebuilt, count);
+        rebuilt.aLe();
+        check(rebuilt.mG(authored) == -.2f && rebuilt.mG(independent) == .6f && rebuilt.mG(alias) == .2f,
+                "partial basis restored a changed parameter, post-save effect or late alias");
+        snapshot.restore(rebuilt, count);
+        rebuilt.aLe();
+        check(rebuilt.mG(authored) == .8f && rebuilt.mG(independent) == .6f,
+                "partial capture mutated the already shown settled basis");
+        live.aLe();
+        live.d(authored, .8f);
+        live.aLf();
+        ClassicSavedParameters second = ClassicSavedParameters.retainUnchanged(live, count, partial, null);
+        check(second != null, "independent parameter was lost on a later active frame");
+        rebuilt.d(authored, -.4f);
+        rebuilt.aLf();
+        second.restore(rebuilt, count);
+        rebuilt.aLe();
+        check(rebuilt.mG(authored) == -.4f && rebuilt.mG(independent) == .6f,
+                "changed then matching active parameter resurrected its old settled value");
+        live.d(authored, .15f);
+        live.aLf();
         check(ClassicSavedParameters.capture(live, count, snapshot) == snapshot, "buffer did not reuse storage");
         snapshot.restore(rebuilt, count);
         rebuilt.aLe();
@@ -186,7 +221,7 @@ public final class VisualSyntheticFixtureHost {
         check(ClassicSavedParameters.capture(live, 4097, null) == null, "unsupported capture width");
         live.aLh();
         rebuilt.aLh();
-        System.out.println("PASS: real Cubism saved authored parameters exclude post-save effects and late aliases");
+        System.out.println("PASS: real Cubism full and unchanged partial saved authored parameters exclude post-save effects and late aliases");
     }
 
     private static ClassicPose bindPose(ClassicPose.Definition definition, btw model) {

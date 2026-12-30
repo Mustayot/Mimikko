@@ -50,6 +50,26 @@ class HomeTintPanelTest(unittest.TestCase):
                 self.assertEqual(en.findtext(f"item[@name='tint_card_{name}']"), "@android:color/transparent")
         self.assertIn("new File(res, 'drawable-xxhdpi')", art)
 
+    def test_slider_uses_the_donor_row_relationships(self):
+        donor = ET.parse(LEGACY / "layout/kf.xml").getroot()
+        target = ET.parse(RES / "layout/desktop_sizing_slider.xml").getroot()
+        android = "{http://schemas.android.com/apk/res/android}"
+        self.assertEqual((donor.tag, target.tag), ("RelativeLayout", "RelativeLayout"))
+        self.assertEqual(donor.attrib[android + "minHeight"].replace(".0dip", "dp"),
+                         target.attrib[android + "minHeight"])
+        caption, value, seek = list(target)
+        old_caption, old_value, old_seek = list(donor)
+        self.assertEqual([v.tag for v in target], [v.tag for v in donor])
+        for row, title, percent, bar in ((target, caption, value, seek),
+                                         (donor, old_caption, old_value, old_seek)):
+            with self.subTest(layout=row.attrib[android + "minHeight"]):
+                self.assertEqual(percent.attrib[android + "layout_below"],
+                                 title.attrib[android + "id"].replace("@+", "@"))
+                self.assertEqual(bar.attrib[android + "layout_below"],
+                                 title.attrib[android + "id"].replace("@+", "@"))
+                self.assertEqual(bar.attrib[android + "layout_toEndOf"],
+                                 percent.attrib[android + "id"].replace("@+", "@"))
+
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_original_and_ordinary_panel_callbacks_and_reopen(self):
         probe = (ROOT / "tests/analysis/HomeTintPanelProbe.java.in").read_text(encoding="utf-8")
@@ -61,7 +81,7 @@ class HomeTintPanelTest(unittest.TestCase):
         self.assertIsNotNone(warm)
         probe = probe.replace("$WARM", warm[1])
         resources = []
-        for kind in ("id", "string", "drawable", "bool"):
+        for kind in ("id", "string", "drawable", "bool", "layout"):
             names = sorted(set(re.findall(rf"R\.{kind}\.(\w+)", probe)))
             values = " ".join(f"static final int {name} = {i};" for i, name in enumerate(names, 1))
             resources.append("static class " + kind + " {" + values + "}")

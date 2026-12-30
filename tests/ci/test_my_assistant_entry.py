@@ -702,6 +702,20 @@ class MyAssistantEntryTest(unittest.TestCase):
         self.assertIn("->onResume()V", resume)
         self.assertNotIn("->dismissDialog()V", resume)
 
+    def test_donor_m124_uses_an_existing_roster_on_an_ordinary_cover(self):
+        folder = Path("com/mimikko/servant/function/choose")
+        donor = (ROOT / "reference/source" / folder / "ServantChooseActivity.java").read_text(encoding="utf-8")
+        smali = (ROOT / "archived/decoded/smali_classes2" / folder /
+                 "ServantChooseActivity.smali").read_text(encoding="utf-8")
+        self.assertIn("this.mRecyclerView.setAdapter(this.dga);", method(donor, "void aca()"))
+        self.assertIn("dismissDialog();", method(donor, "void onDestroy()"))
+        self.assertNotRegex(smali, r"(?m)^\.method[^\n]+on(?:Pause|Stop)\(\)V")
+        manifest = ElementTree.parse(ROOT / "archived/decoded/AndroidManifest.xml").getroot()
+        ns = "{http://schemas.android.com/apk/res/android}"
+        roster = next(item for item in manifest.findall("application/activity")
+                      if item.get(ns + "name", "").endswith(".ServantChooseActivity"))
+        self.assertEqual(roster.get(ns + "finishOnTaskLaunch"), "true")
+
     def test_donor_m126_is_a_separate_assistant_settings_activity(self):
         a = "{http://schemas.android.com/apk/res/android}"
         manifest = ElementTree.parse(ROOT / "archived/decoded/AndroidManifest.xml").getroot()
@@ -839,6 +853,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant M123 and M126 inflation contexts passed", result.stdout)
             self.assertIn("Assistant M128 read-only profile and settings return passed", result.stdout)
             self.assertIn("Assistant M128 Current assistant entry passed", result.stdout)
+            self.assertIn("M128 passive M124 roster cover return passed", result.stdout)
             self.assertIn("Assistant M122 Settings row preserves the covered outfit owner", result.stdout)
             self.assertIn("Assistant M128 exact voice row passed", result.stdout)
             self.assertIn("Assistant M128 Outfit entry passed", result.stdout)

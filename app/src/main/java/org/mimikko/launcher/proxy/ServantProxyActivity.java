@@ -33,7 +33,8 @@ public final class ServantProxyActivity extends Activity {
 
         ConfigurationReturn(int task, MyAssistantWorkspaceEntry.ReturnPage destination, Object foreground) {
             this.task = task;
-            this.destination = destination;
+            this.destination = destination == MyAssistantWorkspaceEntry.ReturnPage.ROSTER
+                    ? MyAssistantWorkspaceEntry.ReturnPage.PROFILE : destination;
             this.foreground = foreground;
         }
 
@@ -210,7 +211,6 @@ public final class ServantProxyActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
-        foreground.pause();
         if (assistant != null) {
             if (isFinishing() || isDestroyed()) {
                 assistantReturn = null;
@@ -220,6 +220,7 @@ public final class ServantProxyActivity extends Activity {
                 if (destination != null) assistantReturn = destination;
             }
         }
+        foreground.pause(); // Snapshot passive M124 navigation before retiring that chooser.
         super.onPause();
     }
 
@@ -243,6 +244,8 @@ public final class ServantProxyActivity extends Activity {
         View surface = findViewById(R.id.floating_assistant_surface);
         if (!surface.isAttachedToWindow() || !surface.isShown() || !surface.hasWindowFocus()) return;
         MyAssistantWorkspaceEntry.ReturnPage destination = assistantReturn;
+        if (destination == MyAssistantWorkspaceEntry.ReturnPage.ROSTER && foreground.awaitRosterWindow(
+                this::restoreAssistant)) return;
         assistantReturn = null; // The old dialogs are gone; this bookmark cannot replay.
         dispatching = true;
         if (!assistant.reopenForeground(surface, foreground.profileEntry(), foreground.positionResetAction(),
@@ -266,7 +269,10 @@ public final class ServantProxyActivity extends Activity {
                     || !view.isAttachedToWindow() || !view.isShown() || !view.hasWindowFocus()) return;
             dispatching = true;
             try {
-                if (route.open()) return;
+                if (route.open()) {
+                    if (assistantReturn == MyAssistantWorkspaceEntry.ReturnPage.ROSTER) assistantReturn = null;
+                    return;
+                }
             } catch (ActivityNotFoundException | SecurityException unavailable) {
                 // No substitute destination when the exact route cannot open.
             }

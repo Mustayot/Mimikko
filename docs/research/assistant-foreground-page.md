@@ -581,6 +581,28 @@ checks its visible pending control and Back implementation. No Home
 policy, role data/receipt, voice or appearance chooser is changed.
 Android original frame, playback and paired 2.7.6 are **NOT_RUN**.
 
+### Return to the passive installed-assistant roster after an ordinary cover
+
+The original [M124 Activity](../../reference/source/com/mimikko/servant/function/choose/ServantChooseActivity.java)
+mounts the roster once and dismisses its dialog on destruction. It has no separate pause/stop
+handler that discards the list. Its [manifest](../../archived/decoded/AndroidManifest.xml)
+specifies finish on task relaunch, so this is static support for retaining the viewport of the
+existing Activity only, not replay after task relaunch or recreation.
+
+A same-instance M128 cover now remembers only the open, passive M124 viewport. It closes
+the old dialogs and still cancels any in-flight preparation. On return it leaves M128
+uncovered until the exact current role supplies its own frame, then opens M122 and
+recreates M124 after the profile gains focus. A failed, timed-out or replaced role falls
+back to M122; an explicit tab, Back, a new surface or recreation cannot replay the
+roster. This never saves a selection, retains old controls, or restores a pending trial.
+
+The [profile](../../tests/ci/test_my_assistant_entry.py),
+[Activity](../../tests/ci/test_floating_assistant_entry.py) and
+[foreground owner](../../tests/ci/test_classic_foreground_page.py) JVM probes cover the
+previous collapse to M122, passive-only capture, fresh proof/focus, viewport and old
+callbacks, timeout, revoked selection, a further cover and explicit tab changes.
+Installed Android task/focus dispatch and paired 2.7.6 are **NOT_RUN**.
+
 ### Recover the same profile if an installed voice cannot apply
 
 **PROVISIONAL #11/#33, M128 → M122.** The original

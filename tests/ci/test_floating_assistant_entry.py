@@ -172,7 +172,13 @@ DOUBLES = {
             private final Object profile = nextProfile;
             public Object profileEntry() { return profile; }
             public static final java.util.function.BooleanSupplier RESET = () -> true;
-            public static boolean frameProved = true;
+            public static boolean frameProved = true, frameUnavailable;
+            public static Runnable rosterReady;
+            public boolean awaitRosterWindow(Runnable ready) {
+                if (frameProved || frameUnavailable) return false;
+                rosterReady = ready;
+                return true;
+            }
             public java.util.function.BooleanSupplier positionResetAction() { return frameProved ? RESET : null; }
             public static String offer(android.app.Activity owner) { return SAMPLE; }
             public static void revoke(String value) {}
@@ -186,7 +192,7 @@ DOUBLES = {
             public void start() { started++; }
             public void resume() { resumed++; }
             public void focus(boolean yes) { focused++; }
-            public void pause() { paused++; }
+            public void pause() { paused++; rosterReady = null; }
             public void stop() { stopped++; }
             public void destroy() { destroyed++; }
         }""",
@@ -296,7 +302,7 @@ DOUBLES = {
         }""",
     "MyAssistantWorkspaceEntry.java": """package org.mimikko.launcher.assistant;
         public final class MyAssistantWorkspaceEntry {
-            public enum ReturnPage { PROFILE, SETTINGS, REMINDERS }
+            public enum ReturnPage { PROFILE, SETTINGS, REMINDERS, ROSTER }
             public static int opened, disposed, reopened, effectiveDisposals;
             public static ReturnPage active, restored;
             public static boolean canOpen = true;
@@ -527,6 +533,7 @@ class FloatingAssistantEntryTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout.decode() + result.stderr.decode())
             self.assertIn("page, lifecycle, return and offline controls passed", result.stdout.decode())
             self.assertIn("M128 same-task configuration return controls passed", result.stdout.decode())
+            self.assertIn("M128 same-Activity passive roster return passed", result.stdout.decode())
             for api in (27, 28, 29, 30, 33, 34, 35):
                 self.assertIn(f"M128_VIEWPORT API{api} full=true status=0 navigation=0",
                               result.stdout.decode())

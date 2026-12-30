@@ -1,0 +1,166 @@
+import java.util.*;
+final class ManualShortcutTargetFenceProbe {
+    static int controls;
+    static void check(boolean ok,String label){controls++;if(!ok)throw new AssertionError(label);}
+    static class View {}
+    static class ClassicShortcutPinDrag {}
+    static class ClassicWidgetPinDrag {}
+    static class DragOptions {boolean isAccessibleDrag;}
+    static class FeatureFlags {static boolean IS_DOGFOOD_BUILD;}
+    static class LauncherSettings {
+        static class Favorites {
+            static final int ITEM_TYPE_APPLICATION=0,ITEM_TYPE_SHORTCUT=1,ITEM_TYPE_DEEP_SHORTCUT=6;
+        }
+    }
+    static class ItemInfo {int itemType=1,spanX=1,spanY=1;}
+    static class DragView {int getDragRegionWidth(){return 48;}}
+    static class DragObject {
+        final Object dragSource;final ItemInfo dragInfo=new ItemInfo();final DragView dragView=new DragView();
+        boolean dragComplete,deferDragViewCleanupPostAnimation=true;
+        int xOffset;
+        DragObject(Object source){dragSource=source;}
+        float[] getVisualCenter(float[] coord){return coord;}
+    }
+    static class Alarm {
+        int events;
+        void cancelAlarm(){events++;}
+        void setOnAlarmListener(Object listener){events++;}
+        void setAlarm(int delay){events++;}
+    }
+    static class FolderContent {int resets;void clearScrollHint(){resets++;}}
+    static class Writer {int edits;void editPlacement(Runnable r){edits++;r.run();}}
+    static class Folder {
+        static final int REORDER_DELAY=250,ON_EXIT_CLOSE_DELAY=400,SCROLL_NONE=0;
+        int mPrevTargetRank=9,mScrollAreaOffset,mScrollHintDir=SCROLL_NONE,hover,drop;
+        final Alarm mOnExitAlarm=new Alarm(),mReorderAlarm=new Alarm(),
+                mOnScrollHintAlarm=new Alarm(),mScrollPauseAlarm=new Alarm();
+        final Object mOnExitAlarmListener=new Object();
+        final FolderContent mContent=new FolderContent();
+        final Launcher mLauncher=new Launcher();
+        boolean isFull(){return false;}
+        void onDragOver(DragObject d,int delay){hover++;}
+        void placeDrop(DragObject d){drop++;}
+$FOLDER
+    }
+    static class Hotseat {
+        int getCellXFromOrder(int rank){return rank;}
+        int getCellYFromOrder(int rank){return 0;}
+    }
+    static class Launcher {
+        final Writer writer=new Writer();
+        final Workspace workspace=new Workspace(this);
+        final Hotseat dock=new Hotseat();
+        Workspace getWorkspace(){return workspace;}
+        Writer getModelWriter(){return writer;}
+        boolean isHotseatLayout(CellLayout layout){return layout!=null&&layout.dock;}
+        Hotseat getHotseat(){return dock;}
+    }
+    static class CellLayout {
+        boolean dock;
+        int reverts,clears,outlines;
+        void revertTempState(){reverts++;}
+        void clearDragOutlines(){clears++;}
+        void visualizeDropLocation(View child,Object outline,int x,int y,int sx,int sy,boolean resize,DragObject d){outlines++;}
+        void visualizeManualWidgetDrop(WidgetPinDestination destination,Object outline,DragObject d){
+            throw new AssertionError("shortcut entered widget outline");
+        }
+        static class CellInfo{View cell;}
+    }
+    static class WidgetPinDestination {int cellX,cellY;}
+    static class ShortcutDockDestination {
+        final int rank;
+        ShortcutDockDestination(int rank){this.rank=rank;}
+        static ShortcutDockDestination preview(Launcher home,Workspace workspace,CellLayout layout,DragObject drag,boolean enabled){
+            return layout!=null&&layout.dock&&workspace.vacant&&enabled?new ShortcutDockDestination(0):null;
+        }
+    }
+    static class SpringLoadedDragController {
+        void cancel(){}
+        void setAlarm(CellLayout layout){}
+    }
+    static class Workspace {
+        final Launcher mLauncher;
+        final CellLayout mDragTargetLayout=new CellLayout();
+        final SpringLoadedDragController mSpringLoadedDragController=new SpringLoadedDragController();
+        float[] mDragViewVisualCenter=new float[2];
+        CellLayout.CellInfo mDragInfo;
+        final Object mOutlineProvider=new Object();
+        boolean vacant=true,allow=true,mDeferRemoveExtraEmptyScreen=true;
+        int genericHover,x,y,shortcutDrops,ordinaryDrops,widgetDrops;
+        void dropManualShortcut(DragObject d){shortcutDrops++;}
+        void dropManualWidget(DragObject d){widgetDrops++;}
+        void placeDrop(DragObject d){ordinaryDrops++;}
+        Workspace(Launcher l){mLauncher=l;}
+        boolean alreadyPinned(ItemInfo item){return false;}
+        boolean transitionStateShouldAllowDrop(){return allow;}
+        boolean setDropLayoutForDragObject(DragObject d,float x,float y){return false;}
+        void setCurrentDropOverCell(int x,int y){this.x=x;this.y=y;}
+        WidgetPinDestination manualWidgetDestination(DragObject d,CellLayout layout,boolean dropping){
+            throw new AssertionError("shortcut entered widget route");
+        }
+        int[] manualShortcutCellFor(DragObject d,CellLayout page,boolean dropping){
+            if(page.dock||dropping)throw new AssertionError("wrong Home preview");
+            return vacant?new int[]{1,0}:null;
+        }
+        boolean addExtra(DragObject dragObject,DragOptions options){
+$EXTRA_PAGE
+            return addNewPage;
+        }
+$HOVER
+$WORKSPACE_DROP
+    }
+    static void folder(){
+        Folder folder=new Folder();
+        DragObject manual=new DragObject(new ClassicShortcutPinDrag());
+        check(!folder.acceptDrop(manual),"private M115 shortcut must never enter generic Folder accept");
+        folder.onDragEnter(manual);folder.onDragOver(manual);folder.onDragExit(manual);folder.onDrop(manual);
+        check(folder.mPrevTargetRank==9 && folder.mOnExitAlarm.events==0 &&
+                folder.mReorderAlarm.events==0 && folder.hover==0&&folder.drop==0&&folder.mLauncher.writer.edits==0,
+                "private source starts no Folder hover, reorder, configuration or write");
+        DragObject ordinary=new DragObject(new Object());
+        check(folder.acceptDrop(ordinary),"ordinary native shortcut Folder remains available");
+        folder.onDragEnter(ordinary);folder.onDragOver(ordinary);folder.onDragExit(ordinary);folder.onDrop(ordinary);
+        check(folder.mPrevTargetRank==-1 && folder.mOnExitAlarm.events>0 &&
+                folder.mReorderAlarm.events>0 && folder.hover==1&&folder.drop==1&&folder.mLauncher.writer.edits==1,
+                "ordinary native Folder callbacks unchanged");
+    }
+    static void hover(){
+        Workspace ws=new Launcher().workspace;
+        DragObject manual=new DragObject(new ClassicShortcutPinDrag());
+        for(boolean dock:new boolean[]{false,true}){
+            ws.mDragTargetLayout.dock=dock;
+            for(boolean vacant:new boolean[]{true,false}){
+                ws.vacant=vacant;
+                int before=ws.mDragTargetLayout.outlines,clear=ws.mDragTargetLayout.clears;
+                ws.onDragOver(manual);
+                check(ws.genericHover==0,"private M115 hover must not reach native folder/reorder fallback");
+                check(ws.mDragTargetLayout.reverts>0 &&
+                        ws.mDragTargetLayout.outlines==before+(vacant?1:0) &&
+                        ws.mDragTargetLayout.clears==clear+(vacant?0:1),"exact vacant-only feedback "+dock+"/"+vacant);
+            }
+        }
+        ws.allow=false;int before=ws.mDragTargetLayout.clears;
+        ws.onDragOver(manual);check(ws.mDragTargetLayout.clears==before+1,"ineligible transition retires private outline");
+        ws.allow=true;
+        ws.onDragOver(new DragObject(new Object()));
+        check(ws.genericHover==1,"ordinary native hover keeps its stock fallback");
+        ws.onDrop(manual);
+        check(ws.shortcutDrops==1&&ws.mLauncher.writer.edits==0&&ws.ordinaryDrops==0,
+                "private native drop does not enter generic edit or relocate");
+        ws.onDrop(new DragObject(new ClassicWidgetPinDrag()));
+        ws.onDrop(new DragObject(new Object()));
+        check(ws.widgetDrops==1&&ws.mLauncher.writer.edits==1&&ws.ordinaryDrops==1,
+                "existing widget and ordinary native drop owners unchanged");
+    }
+    static void extra(){
+        Workspace ws=new Launcher().workspace;
+        check(!ws.addExtra(new DragObject(new ClassicShortcutPinDrag()),new DragOptions()) &&
+                !ws.mDeferRemoveExtraEmptyScreen,"private shortcut does not create an extra page");
+        check(!ws.addExtra(new DragObject(new ClassicWidgetPinDrag()),new DragOptions()),"widget guard remains");
+        check(ws.addExtra(new DragObject(new Object()),new DragOptions()),"ordinary stock drag keeps extra-page behavior");
+    }
+    public static void main(String[] args){
+        for(String name:args)switch(name){case "folder" -> folder();case "hover" -> hover();case "extra" -> extra();}
+        System.out.println("M115 exact native target/hover fence: "+controls+" controls PASS");
+    }
+}

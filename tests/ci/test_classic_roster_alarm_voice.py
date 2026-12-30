@@ -38,6 +38,7 @@ DOUBLES = {
         import android.media.MediaPlayer;
         import java.time.LocalTime;
         import java.util.Arrays;
+        import java.util.ArrayList;
         import java.util.List;
         import java.util.Random;
 
@@ -123,6 +124,33 @@ DOUBLES = {
                     require(ClassicAlarmVoice.Cue.roster(cue.name()) == cue
                             && cue.action.equals(keys[cue.ordinal()]), "source name " + cue);
                 }
+                List<ClassicActions.Row> all = new ArrayList<>();
+                for (ClassicAlarmVoice.Cue cue : ClassicAlarmVoice.Cue.values()) {
+                    all.add(row(cue.action, "zh", "sealed-default"));
+                }
+                ClassicPack defaults=install(true,true,all,ClassicActionTiming.l3NamedActionBands());
+                List<java.util.function.BooleanSupplier> defaultProofs = new ArrayList<>();
+                for (ClassicAlarmVoice.Cue cue : ClassicAlarmVoice.Cue.values()) {
+                    java.util.function.BooleanSupplier proof=ClassicAlarmVoice.defaultEligibility(cue);
+                    require(proof!=null&&proof.getAsBoolean(),"fresh draft lacked exact eligible template "+cue);
+                    defaultProofs.add(proof);
+                }
+                require(defaults.picks==0 && defaults.reads==0,"draft default selected/read a recording");
+                ClassicPack replacement=install(true,true,all,ClassicActionTiming.l3NamedActionBands());
+                for (java.util.function.BooleanSupplier proof : defaultProofs) {
+                    require(!proof.getAsBoolean(),"replacement profile inherited old draft proof despite same cue");
+                }
+                require(replacement.picks==0 && replacement.reads==0,"proof retirement selected/read media");
+                install(false,true,true);
+                require(ClassicAlarmVoice.defaultEligibility(BREAKFAST)==null,"non-L3 default qualified");
+                install(true,true,false);
+                require(ClassicAlarmVoice.defaultEligibility(BREAKFAST)==null,"foreign profile default qualified");
+                install(true,true,true);
+                require(ClassicAlarmVoice.defaultEligibility(null)==null
+                        && ClassicAlarmVoice.defaultEligibility(ClassicAlarmVoice.Cue.LUNCH)==null,
+                        "untyped or missing cue default qualified");
+                ClassicReadiness.active = new ClassicReadiness.Snapshot();
+                require(ClassicAlarmVoice.defaultEligibility(BREAKFAST)==null,"stock role default qualified");
                 require(ClassicAlarmVoice.Cue.roster("generic-alarm") == null
                         && ClassicAlarmVoice.Cue.roster(null) == null, "untagged alarm guessed a category");
                 Context app = new Context();
@@ -258,3 +286,4 @@ class ClassicRosterAlarmVoiceTest(unittest.TestCase):
                                     capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Original roster role signal: ", result.stdout)
+            print(result.stdout.strip())

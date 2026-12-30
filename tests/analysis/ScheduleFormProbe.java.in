@@ -152,6 +152,9 @@ $RESOURCES
         boolean motor = true;
         boolean hasMotor() { return motor; }
         int label(AlarmTone.Mode mode) { return mode.code; }
+        int currentLabel() { return label(current().mode); }
+        boolean refreshDefault() { return false; }
+        boolean reviewForSave() { return true; }
     }
     interface Commit { void write(ScheduleDraft.Submit submitted, AlarmTone tone, String grant); }
 

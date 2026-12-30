@@ -42,6 +42,9 @@ public final class AlarmToneDocumentProbe {
         final java.util.function.BooleanSupplier showsForm = () -> visible;
         final Runnable refresh = () -> updated++;
         final java.util.function.IntConsumer failed = resource -> errors++;
+        boolean hasFreshDefault() { return false; }
+        boolean refreshDefault() { return false; }
+        void userToneChosen() { }
         void begin(int code) { this.code = code; request = draft.request(); }
 $BINDINGS
     }

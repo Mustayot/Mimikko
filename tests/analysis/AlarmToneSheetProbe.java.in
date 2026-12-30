@@ -59,6 +59,8 @@ final class AlarmToneSheetProbe {
     int label(Mode mode) { return mode.code; }
     AlarmTone current() { return draft.current(); }
     boolean waiting() { return pending; }
+    boolean refreshDefault() { return false; }
+    void userToneChosen() { }
     void pick() { picks++; pending = true; }
     void show(AlertDialog dialog) { opened++; dialog.showing = true; }
 

@@ -331,14 +331,17 @@ profile owner can return to that profile at its saved, clamped reading
 position. It reads the old committed label, does not reopen the picker or
 report a successful selection, and continues to use the ordinary Home
 Settings reset. A retired, false, covered, replaced or superseded result
-cannot return. Before-handoff cancellation, picker preparation and error
-feedback remain scoped. No second selection write, voice audition,
+cannot return. A rejected held-frame lease is not a selection failure and
+does not report an error. Genuine native, deadline or persistence failures
+retain their existing focused feedback. Before-handoff cancellation and
+picker preparation remain scoped. No second selection write, voice audition,
 background playback, grant, download or automatic retry is introduced.
 
 The [Home host](../../tests/ci/test_classic_role_chooser.py) observed zero
 writes and zero returns on the exact parent's refused installed voice.
-The candidate exercises 57 failure/ownership cases over all three axes:
-12 genuine failure returns and 45 non-return controls. The rollback
+The candidate exercises 69 failure/ownership cases over all three axes:
+12 genuine failure returns and 57 non-return controls, including competing
+role and outfit selections. The rollback
 reuses the existing one-shot Home frame handoff, independent of outfit
 cues. The [native profile host](../../tests/ci/test_my_assistant_entry.py)
 checks 15 ordinary failure routes, including old labels, clamped scroll,

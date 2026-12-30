@@ -1127,13 +1127,23 @@ final class ClassicRoleChooserProbe {
                 ? new ClassicVoiceProfile("ja",1,"默认称呼")
                 : axis==ClassicWardrobeEntry.Row.LEVEL ? new ClassicVoiceProfile("zh",2,"默认称呼")
                 : new ClassicVoiceProfile("zh",1,"Guest");
-        ClassicWardrobe.Voice first=new ClassicWardrobe.Voice("first","Chinese","Lv1",firstProfile,
-                role("same","Same",firstProfile).wardrobe);
+        ClassicWardrobe.Choice firstLook=role("same","Same",firstProfile).wardrobe.defaultChoice;
+        ClassicAppearance alternateLook=new ClassicAppearance("same","alternate","color");
+        ClassicWardrobe.Choice alternate=new ClassicWardrobe.Choice(alternateLook,"Alternative outfit","Local color",
+                () -> new ClassicReadiness.Prepared() {
+                    public ClassicAppearance appearance() { return alternateLook; }
+                    public ClassicVoiceProfile voiceProfile() { return firstProfile; }
+                });
+        ClassicWardrobe firstCatalog=new ClassicWardrobe("r1",List.of(firstLook,alternate),firstLook.look);
+        ClassicWardrobe.Voice first=new ClassicWardrobe.Voice("first","Chinese","Lv1",firstProfile,firstCatalog);
         ClassicWardrobe.Voice target=new ClassicWardrobe.Voice("chosen","Selected language","Lv2",targetProfile,
                 role("same","Same",targetProfile).wardrobe);
         Disk disk=new Disk();
         ClassicWardrobe.Role role=new ClassicWardrobe.Role("Same",Arrays.asList(first,target));
-        ClassicWardrobe.Binding binding=new ClassicWardrobe.Roster(Collections.singletonList(role)).loadSelected(disk);
+        ClassicWardrobe.Role competing=role("other","Competing role",firstProfile);
+        ClassicWardrobe.Binding binding=new ClassicWardrobe.Roster(List.of(role,competing)).loadSelected(disk);
+        check(binding.canSwitch(competing) && binding.catalog.option(alternateLook)==alternate,
+                "competing role or outfit is not in the committed catalog");
         HomeSwitch home=new HomeSwitch(binding);
         ClassicAttachment old=home.classic;
         old.playback.performer.eligible=() -> home.canDispatchClassic(old.view());
@@ -1192,10 +1202,18 @@ final class ClassicRoleChooserProbe {
             case "superseded-native":
             case "superseded-proof":
             case "superseded-notice":
+            case "superseded-role-native":
+            case "superseded-outfit-native":
                 request.cancel();
-                ClassicReadiness.switchVoice(home.base,target,ignored -> {},() -> {});
+                if (mode.equals("superseded-role-native")) {
+                    ClassicReadiness.switchRole(home.base,competing,ignored -> {},() -> {});
+                } else if (mode.equals("superseded-outfit-native")) {
+                    ClassicReadiness.selectFromColorSheet(home.base,alternate,ignored -> {},() -> {});
+                } else {
+                    ClassicReadiness.switchVoice(home.base,target,ignored -> {},() -> {});
+                }
                 ClassicReadiness.Trial.expired=true;
-                if (mode.equals("superseded-native")) home.failAttachment(staged);
+                if (mode.endsWith("-native")) home.failAttachment(staged);
                 if (mode.equals("superseded-proof")) home.presented(staged,staged.heldWindow());
                 request.abort.run();
                 ClassicReadiness.Trial.expired=false;
@@ -1233,19 +1251,27 @@ final class ClassicRoleChooserProbe {
         if(mode.equals("lost-frame")) live[0]=false;
         if(mode.equals("superseded-after-proof")) {
             ClassicReadiness.switchVoice(home.base,target,ignored -> {},() -> {});
+        } else if (mode.equals("superseded-role-after-proof")) {
+            ClassicReadiness.switchRole(home.base,competing,ignored -> {},() -> {});
+        } else if (mode.equals("superseded-outfit-after-proof")) {
+            ClassicReadiness.selectFromColorSheet(home.base,alternate,ignored -> {},() -> {});
         }
         if(mode.equals("changed-binding")) ClassicReadiness.ready=new ClassicReadiness.Snapshot(binding);
         home.deliverPosts();
         if(!mode.equals("no-frame")) old.playback.shown(() -> true);
         home.deliverPosts();
+        if (mode.startsWith("superseded-")) {
+            check(!ClassicReadiness.last.cancelled, "old voice failure canceled a live competing selection");
+        }
         int expected=List.of("native","refused","deadline","deadline-on-frame").contains(mode) ? 1 : 0;
-        System.out.println("M122_HOME_VOICE_FAILURE "+axis+" "+mode+" writes="+disk.writes+" returns="+returns[0]);
+        System.out.println("M122_HOME_VOICE_FAILURE "+axis+" "+mode+" writes="+disk.writes+" returns="+returns[0]+" errors="+home.errors);
         check(disk.writes==0 && returns[0]==expected && home.workspace.returns==expected
                 && old.playback.performer.outfitCues==0 && staged.playback.performer.outfitCues==0,
                 "failed voice dropped or replayed its owned old-profile continuation: "+axis+"/"+mode);
         if(expected==1) check(home.errors==1, "genuine current voice failure lost or repeated feedback");
-        if ((mode.startsWith("superseded-") && !mode.equals("superseded-after-proof"))
-                || mode.equals("retired-trial") || mode.equals("covered-at-failure")) {
+        if ((mode.startsWith("superseded-") && !mode.endsWith("-after-proof"))
+                || mode.equals("retired-trial") || mode.equals("covered-at-failure")
+                || mode.equals("retired-proof")) {
             check(home.errors==0, "retired, superseded or covered voice reported an owned failure: "+mode);
         }
     }
@@ -1278,7 +1304,7 @@ final class ClassicRoleChooserProbe {
                             "focus-only return must resume the same held Home candidate");
                 }
                 if (attachment) home.failAttachment(staged);
-                else pending.abort.run();
+                else pending.deadline();
                 check(home.candidate==null && home.wardrobeRequest==null && staged.released && pending.cancelled
                         && home.navigations==1 && disk.writes==0,
                         "failed voice selection did not retire resources without another departure or a write");
@@ -1315,7 +1341,7 @@ final class ClassicRoleChooserProbe {
                 later[0]=ClassicReadiness.last;
             };
             if (attachment) superseded.failAttachment(oldSurface);
-            else old.abort.run();
+            else old.deadline();
             superseded.failAttachment(oldSurface);
             old.abort.run();
             check(old.cancelled && oldSurface.released && later[0]!=null && !later[0].cancelled
@@ -1742,7 +1768,9 @@ final class ClassicRoleChooserProbe {
                 for (String mode : List.of("refused","native","deadline","deadline-on-frame","covered-at-failure",
                         "cover-before-resume","cover","newer-profile","left-services","no-frame",
                         "ineligible-frame","lost-frame","retired-proof","retired-trial","superseded-native",
-                        "superseded-proof","superseded-notice","superseded-after-proof","changed-binding")) {
+                        "superseded-proof","superseded-notice","superseded-after-proof","changed-binding",
+                        "superseded-role-native","superseded-outfit-native",
+                        "superseded-role-after-proof","superseded-outfit-after-proof")) {
                     if (args.length==1 || args[1].equals(mode)) failedHomeVoice(axis,mode);
                 }
             }

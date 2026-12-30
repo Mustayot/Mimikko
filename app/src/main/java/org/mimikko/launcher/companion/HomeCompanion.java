@@ -1223,7 +1223,9 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             ClassicReadiness.Trial trial = owner.trial;
             ClassicReadiness.Snapshot base = trial == null ? null : trial.base;
             boolean failedVoice = owner.voiceReplacement;
-            boolean reportVoice = failedVoice && trial != null && trial.canRecoverFailure() && ownsCommittedHome(base);
+            // A rejected held-frame lease is not a genuine selection failure.
+            boolean reportVoice = failedVoice && genuineSelectionFailure && trial != null
+                    && trial.canRecoverFailure() && ownsCommittedHome(base);
             Owner failedProfile = (owner.outfitProfileSelection || failedVoice) && genuineSelectionFailure
                     && trial != null && trial.canRecoverFailure() && ownsCommittedHome(base)
                     ? wardrobeProfileReturn : null;

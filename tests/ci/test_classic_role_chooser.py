@@ -176,15 +176,21 @@ class ClassicRoleChooserTest(unittest.TestCase):
             failed_voices = subprocess.run(["java", str(source), "failed-voices"],
                                            capture_output=True, text=True, timeout=30)
             self.assertEqual(failed_voices.returncode, 0, failed_voices.stdout + failed_voices.stderr)
-            self.assertEqual(failed_voices.stdout.count("M122_HOME_VOICE_FAILURE "), 57)
+            self.assertEqual(failed_voices.stdout.count("M122_HOME_VOICE_FAILURE "), 69)
             for axis in ("LANGUAGE", "LEVEL", "SALUTATION"):
                 for mode in ("refused","native","deadline","deadline-on-frame","covered-at-failure",
                              "cover-before-resume","cover","newer-profile","left-services","no-frame",
                              "ineligible-frame","lost-frame","retired-proof","retired-trial","superseded-native",
-                             "superseded-proof","superseded-notice","superseded-after-proof","changed-binding"):
+                             "superseded-proof","superseded-notice","superseded-after-proof","changed-binding",
+                             "superseded-role-native","superseded-outfit-native",
+                             "superseded-role-after-proof","superseded-outfit-after-proof"):
                     returns = int(mode in ("refused", "native", "deadline", "deadline-on-frame"))
                     self.assertIn(f"M122_HOME_VOICE_FAILURE {axis} {mode} writes=0 returns={returns}",
                                   failed_voices.stdout)
+                    if mode in ("retired-proof", "retired-trial", "covered-at-failure") or (
+                            mode.startswith("superseded-") and not mode.endswith("-after-proof")):
+                        self.assertIn(f"M122_HOME_VOICE_FAILURE {axis} {mode} writes=0 returns=0 errors=0",
+                                      failed_voices.stdout)
             failed = subprocess.run(["java", str(source), "failed-outfits"], capture_output=True, text=True,
                                     timeout=30)
             self.assertEqual(failed.returncode, 0, failed.stdout + failed.stderr)

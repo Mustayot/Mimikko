@@ -92,8 +92,11 @@ $RESOURCES
         Path state;
         boolean finishing, destroyed, focused=true;
         Intent asked;
+        final List<Button> buttons=new ArrayList<>();
         int request;
         File getNoBackupFilesDir() { return state.toFile(); }
+        File getCacheDir() { return state.toFile(); }
+        Activity getApplicationContext() { return this; }
         String getPackageName() { return "org.mimikko.test"; }
         Resources getResources() { return new Resources(); }
         String getString(int n) { return Integer.toString(n); }
@@ -168,7 +171,7 @@ $RESOURCES
         void setTextSize(int n) { }
     }
     static class Button extends TextView {
-        Button(Activity activity) { super(activity); }
+        Button(Activity activity) { super(activity); activity.buttons.add(this); }
         void setAllCaps(boolean value) { }
     }
     static class ImageView extends View {
@@ -204,6 +207,7 @@ $RESOURCES
             fixture.setRGB(w/2,h/2,0xffa944);
             return new Bitmap(fixture);
         }
+        void recycle() { }
         int getWidth() { return image.getWidth(); }
         int getHeight() { return image.getHeight(); }
         boolean compress(CompressFormat type,int quality,OutputStream out) {
@@ -307,6 +311,125 @@ $RESOURCES
         drain(ui);
         check(owner.confirmation!=null && owner.confirmation.isShowing(),"explicit second confirmation");
     }
+    static $CAPTURE_FILE
+    $CAPTURE
+    static final class CameraProvider {
+        static File output;
+        static boolean denied, missingHandler;
+        static int reaps;
+        static void reap(Activity owner, File pending) { reaps++; }
+        static Intent request(Activity owner, File file) {
+            output=file;
+            if(missingHandler) throw new IllegalStateException("no camera handler");
+            return new Intent("camera");
+        }
+        static boolean revoke(Activity owner,String name) { return !denied; }
+        static void discard(Activity owner,File file) {
+            if (file!=null) { revoke(owner,file.getName()); file.delete(); }
+        }
+    }
+    static class PhotoActivity {
+        static Bitmap decode(InputStream in) throws IOException {
+            if(in.available()>12*1024*1024) throw new IOException("oversize fixture");
+            BufferedImage image=ImageIO.read(in);
+            if(image==null) throw new IOException();
+            return new Bitmap(image);
+        }
+    }
+    static Button cameraButton(GuestAvatarActivity owner) {
+        return owner.buttons.stream().filter(button -> button.text==R.string.photo_capture)
+                .findFirst().orElseThrow(() -> new AssertionError("Mine has no actual Take a photo control"));
+    }
+    static void cameraJourney(Path space) throws Exception {
+        Path state=Files.createDirectory(space.resolve("camera"));
+        GuestAvatarStore record=new GuestAvatarStore(state);
+        GuestAvatarActivity owner=enter(state,null);
+        cameraButton(owner); // Actual original Activity has no such control.
+        check(CameraProvider.reaps>0,"avatar entry asks existing private reaper");
+        CameraProvider.missingHandler=true;
+        cameraButton(owner).tap();
+        CameraProvider.missingHandler=false;
+        check(!CameraProvider.output.exists() && cameraButton(owner).isEnabled(),"no handler retires and cleans output");
+        cameraButton(owner).tap();
+        check(owner.asked.action.equals("camera"),"avatar camera path");
+        File output=CameraProvider.output;
+        int request=owner.request;
+        ImageIO.write(Bitmap.synthetic(320,240).image,"jpg",output);
+        owner.onPause();
+        owner.onWindowFocusChanged(false);
+        owner.onActivityResult(request+1,Activity.RESULT_OK,result(new Uri("content://hostile.invalid/image"),1));
+        check(output.exists() && owner.crop==null,"wrong request cannot consume app output");
+        owner.onActivityResult(request,Activity.RESULT_OK,result(new Uri("content://hostile.invalid/image"),1));
+        owner.onActivityResult(request,Activity.RESULT_OK,null);
+        check(owner.crop==null && output.exists(),"camera result waits for original owner");
+        owner.onResume();
+        owner.onWindowFocusChanged(true);
+        drain(io); drain(ui);
+        check(owner.crop!=null && owner.review==null && !output.exists() && record.read().generation==0,
+                "captured still auto-enters crop; no durable mutation");
+        owner.crop.cancel.tap();
+        drain(ui);
+        check(cameraButton(owner).isEnabled() && record.read().generation==0,"crop cancellation");
+        cameraButton(owner).tap();
+        output=CameraProvider.output;
+        owner.onActivityResult(owner.request,0,null);
+        check(!output.exists() && owner.crop==null && record.read().generation==0,"camera cancel cleanup");
+        for (int corrupt=0;corrupt<2;corrupt++) {
+            cameraButton(owner).tap();
+            output=CameraProvider.output;
+            if(corrupt==0) Files.write(output.toPath(),new byte[]{1,2,3});
+            else try(RandomAccessFile oversized=new RandomAccessFile(output,"rw")) {
+                oversized.setLength(12*1024*1024+1L);
+            }
+            owner.onActivityResult(owner.request,Activity.RESULT_OK,
+                    result(new Uri("content://picked.example/hostile"),1));
+            drain(io);drain(ui);
+            check(owner.crop==null && !output.exists() && record.read().generation==0,
+                    "invalid private output cannot fall back to a hostile result URI");
+        }
+        cameraButton(owner).tap();
+        output=CameraProvider.output;
+        ImageIO.write(Bitmap.synthetic(320,240).image,"jpg",output);
+        owner.onActivityResult(owner.request,Activity.RESULT_OK,null);
+        owner.onWindowFocusChanged(false);
+        drain(io); drain(ui);
+        owner.onWindowFocusChanged(true);
+        check(owner.crop==null && record.read().generation==0 && !output.exists(),"cover during decoding retires result");
+        cameraButton(owner).tap();
+        output=CameraProvider.output;
+        ImageIO.write(Bitmap.synthetic(320,240).image,"jpg",output);
+        CameraProvider.denied=true;
+        owner.onActivityResult(owner.request,Activity.RESULT_OK,null);
+        CameraProvider.denied=false;
+        check(owner.crop==null && !output.exists(),"revocation failure denies decode");
+        cameraButton(owner).tap();
+        output=CameraProvider.output;
+        ImageIO.write(Bitmap.synthetic(320,240).image,"jpg",output);
+        owner.lock.locked=true;
+        owner.onActivityResult(owner.request,Activity.RESULT_OK,null);
+        owner.lock.locked=false;
+        owner.onWindowFocusChanged(true);
+        check(owner.crop==null && !output.exists(),"locked receipt rejected");
+        cameraButton(owner).tap();
+        output=CameraProvider.output;
+        ImageIO.write(Bitmap.synthetic(320,240).image,"jpg",output);
+        request=owner.request;
+        owner.onDestroy();
+        GuestAvatarActivity fresh=enter(state,null);
+        fresh.onActivityResult(request,Activity.RESULT_OK,null);
+        check(fresh.crop==null && !output.exists(),"recreation never resumes a capture");
+        cameraButton(fresh).tap();
+        ImageIO.write(Bitmap.synthetic(320,240).image,"jpg",CameraProvider.output);
+        fresh.onActivityResult(fresh.request,Activity.RESULT_OK,null);
+        drain(io); drain(ui);
+        fresh.crop.accept.tap();
+        drain(ui);
+        check(fresh.confirmation!=null && record.read().generation==0,"captured crop still needs Save");
+        fresh.confirmation.accept.tap();
+        drain(io); drain(ui);
+        check(record.read().generation==1 && fresh.finishing,"captured avatar explicit Save");
+    }
+
     public static void main(String[] args) throws Exception {
         Path space=Path.of(args[0]), state=Files.createDirectory(space.resolve("main"));
         GuestAvatarStore record=new GuestAvatarStore(state);
@@ -446,6 +569,7 @@ $RESOURCES
         drain(io); drain(ui);
         check(mine.image==null && mine.resource==30 && p9.image==null && p9.resource==40,
                 "both return-time binders restore their own fallback");
+        cameraJourney(space);
         System.out.println(assertions + " avatar journey and display host controls passed");
     }
 }

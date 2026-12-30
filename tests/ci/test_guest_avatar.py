@@ -31,9 +31,18 @@ class GuestAvatarTest(unittest.TestCase):
                 ("ACTIVITY", app / "GuestAvatarActivity.java", "public final class "),
                 ("SELECTION", app / "GuestAvatarSelection.java", "final class "),
                 ("DISPLAY", STORAGE.with_name("GuestAvatarDisplay.java"), "public final class "),
-                ("GEOMETRY", app / "SquareCrop.java", "final class ")):
+                ("GEOMETRY", app / "SquareCrop.java", "final class "),
+                ("CAPTURE_FILE", app / "CaptureFile.java", "final class ")):
             source = file.read_text(encoding="utf-8")
             code = code.replace("$" + marker, source[source.index(declaration + file.stem):])
+        capture = app / "OwnedStillCapture.java"
+        # The exact old Activity compiles with the same Button-recording fixture. Missing
+        # capture entry is a behavioral RED, not an absent helper compilation failure.
+        if capture.is_file():
+            helper = capture.read_text(encoding="utf-8")
+            code = code.replace("$CAPTURE", "static " + helper[helper.index("final class OwnedStillCapture"):])
+        else:
+            code = code.replace("$CAPTURE", "")
         resources = []
         for kind in ("drawable", "string"):
             names = sorted(set(re.findall(rf"(?<!android\.)R\.{kind}\.(\w+)", code)))

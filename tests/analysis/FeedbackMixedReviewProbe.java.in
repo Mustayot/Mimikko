@@ -4,7 +4,12 @@ import java.io.*;
 
 /** Android-facing code runs against in-memory controls and a synthetic native retriever. */
 class FeedbackMixedReviewProbe {
-    static class Uri {}
+    static class Uri {
+        final String scheme;
+        Uri(){this("content");}
+        Uri(String value){scheme=value;}
+        String getScheme(){return scheme;}
+    }
     static class Bitmap {int w=128,h=72;boolean recycled;
         int getWidth(){return w;}int getHeight(){return h;}void recycle(){recycled=true;}}
     static class CancellationSignal { boolean cancel; void throwIfCanceled(){if(cancel)throw new IllegalStateException();} }
@@ -57,20 +62,32 @@ class FeedbackMixedReviewProbe {
         void display(Bitmap b){frame=b;}}
     static class WindowManager {static class LayoutParams {static int FLAG_SECURE=64;}}
     static class Dialog {
-        int flags; boolean showing;
+        int flags; boolean showing, retired;
+        final FeedbackDraftActivity owner;
         View decor=new View();
         View[] v={null,new FrameLayout(),new TextView(),new TextView(),new Button(),new Button(),new CheckBox(),new Button(),new Button()};
-        Dialog(Object a,int t){} Dialog getWindow(){return this;}
+        Dialog(Object a,int t){owner=(FeedbackDraftActivity)a;} Dialog getWindow(){return this;}
         void setLayout(int w,int h){} void addFlags(int f){flags|=f;}
         void setContentView(int l){check(flags==64,"review inflated before FLAG_SECURE");}
         void setCanceledOnTouchOutside(boolean b){} View getDecorView(){return decor;}
         @SuppressWarnings("unchecked") <T extends View>T findViewById(int id){return (T)v[id];}
-        boolean isShowing(){return showing;} void dismiss(){showing=false;}
+        boolean isShowing(){return showing;}
+        void open(){check(!retired && !showing,"retired window reopened");showing=true;decor.focus(true);}
+        void dismiss(){
+            if(!showing)return;
+            showing=false;retired=true;
+            if(owner.active!=null && owner.active.window==this){
+                FeedbackMediaReview review=owner.active;
+                owner.active=null; owner.offeredCapture=null;
+                review.release();
+            }
+        }
     }
-    static class PhotoAlbumInfo {static boolean granted(FeedbackDraftActivity a,Uri u){return a.revoked!=u;}}
+    static class PhotoAlbumInfo {static boolean granted(FeedbackDraftActivity a,Uri u){return u!=null && "content".equals(u.getScheme()) && a.revoked!=u;}}
     static class FeedbackDraftActivity {
-        FeedbackMediaReview active; Uri revoked;
-        boolean ownsReview(FeedbackMediaReview review){return review==active;}
+        FeedbackMediaReview active; Uri revoked, offeredCapture;
+        boolean ownsReview(FeedbackMediaReview review){return review==active && review.window.isShowing();}
+        boolean attachmentAvailable(Uri item){return item!=null && (item==offeredCapture || PhotoAlbumInfo.granted(this,item));}
         String getString(int id,int a,int b){return a+"/"+b;}
     }
     $SELECTION
@@ -82,7 +99,7 @@ class FeedbackMixedReviewProbe {
         Map<Uri,Bitmap> offered=new LinkedHashMap<>();offered.put(a,one);offered.put(b,two);
         FeedbackDraftActivity owner=new FeedbackDraftActivity();List<List<Uri>> finishes=new ArrayList<>();
         FeedbackMediaReview review=new FeedbackMediaReview(owner,offered,Map.of(b,3661001L),(sender,list)->finishes.add(list));
-        owner.active=review; Dialog d=review.window;d.showing=true; d.decor.focus(true);
+        owner.active=review; Dialog d=review.window;d.open();
         PhotoReviewImage img=((FrameLayout)d.v[1]).image; TextView pos=(TextView)d.v[2],dur=(TextView)d.v[3];
         check(img.frame==one && "1/2".equals(pos.text) && dur.visibility==View.GONE,"wrong still page");
         d.v[6].tap(); img.swipe.accept(1);
@@ -91,11 +108,45 @@ class FeedbackMixedReviewProbe {
         d.decor.focus(false);check(img.frame==null,"covered page retained frame");d.v[7].tap();
         check(finishes.isEmpty(),"covered Finish changed selection");d.decor.focus(true);
         d.v[7].tap();check(finishes.equals(List.of(List.of(b))) && !d.showing,"wrong commit or return");
-        d.showing=true;d.v[4].tap();d.v[8].tap();check(finishes.size()==1 && !d.showing,"Back published a selection");
-        d.showing=true;owner.active=null;d.v[7].tap();check(finishes.size()==1,"retired review committed");
-        owner.active=review;d.showing=true;owner.revoked=b;d.decor.focus(true);
-        check(!d.showing && img.frame==null && finishes.size()==1,"revoked review disclosed or published");
+        FeedbackMediaReview backReview=new FeedbackMediaReview(owner,new LinkedHashMap<>(Map.of(a,one,b,two)),Map.of(b,3661001L),
+                (sender,list)->finishes.add(list));
+        owner.active=backReview; Dialog backWindow=backReview.window;backWindow.open();
+        backWindow.v[4].tap();backWindow.v[8].tap();
+        check(finishes.size()==1 && !backWindow.showing,"Back published a selection");
+        backWindow.v[7].tap();check(finishes.size()==1,"retired review committed");
+        FeedbackMediaReview revokedReview=new FeedbackMediaReview(owner,new LinkedHashMap<>(Map.of(a,one,b,two)),Map.of(),
+                (sender,list)->finishes.add(list));
+        owner.active=revokedReview;owner.revoked=b;Dialog revokedWindow=revokedReview.window;revokedWindow.open();
+        check(!revokedWindow.showing && ((FrameLayout)revokedWindow.v[1]).image.frame==null && finishes.size()==1,
+                "revoked review disclosed or published");
 
+        // Real review controls receive a local identity that cannot pass the ordinary grant gate.
+        Uri local=new Uri("urn"), forged=new Uri("urn");
+        Map<Uri,Bitmap> stillOffer=new LinkedHashMap<>();
+        stillOffer.put(local,new Bitmap());
+        List<List<Uri>> stillFinishes=new ArrayList<>();
+        FeedbackMediaReview stillReview=new FeedbackMediaReview(owner,stillOffer,Map.of(),
+                (sender,list)->stillFinishes.add(list));
+        owner.active=stillReview; owner.offeredCapture=local;
+        check(!PhotoAlbumInfo.granted(owner,local) && owner.attachmentAvailable(local)
+                && !owner.attachmentAvailable(forged),"only exact capture identity is available");
+        Dialog stillWindow=stillReview.window;
+        stillWindow.open();
+        check(stillFinishes.isEmpty() && "1/1".equals(((Button)stillWindow.v[7]).text),
+                "still capture is prechecked but not appended automatically");
+        stillWindow.v[8].tap();
+        check(stillFinishes.isEmpty() && !owner.attachmentAvailable(local),"still Back must retire identity");
+        Uri freshLocal=new Uri("urn");
+        Map<Uri,Bitmap> freshOffer=new LinkedHashMap<>();
+        freshOffer.put(freshLocal,new Bitmap());
+        FeedbackMediaReview freshReview=new FeedbackMediaReview(owner,freshOffer,Map.of(),
+                (sender,list)->stillFinishes.add(list));
+        owner.active=freshReview;owner.offeredCapture=freshLocal;
+        freshReview.window.open();
+        stillWindow.v[7].tap();
+        check(stillFinishes.isEmpty(),"stale capture Finish");
+        freshReview.window.v[7].tap();
+        check(stillFinishes.equals(List.of(List.of(freshLocal))),"explicit still Finish");
         ContentResolver resolver=new ContentResolver();CancellationSignal c=new CancellationSignal();
         FeedbackVideoPoster poster=FeedbackVideoPoster.read(resolver,b,c,768);
         check(poster.durationMs==3661001L && !poster.bitmap.recycled && resolver.fd.closes==1

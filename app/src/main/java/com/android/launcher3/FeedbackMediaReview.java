@@ -77,7 +77,7 @@ final class FeedbackMediaReview {
     }
 
     private boolean owns() { return owner.ownsReview(this) && window.isShowing() && window.getWindow().getDecorView().hasWindowFocus(); }
-    private boolean granted(Uri item) { return PhotoAlbumInfo.granted(owner, item); }
+    private boolean granted(Uri item) { return owner.attachmentAvailable(item); }
     private boolean grants() {
         for (Uri item : order) if (!granted(item)) { image.display(null); window.dismiss(); return false; }
         return true;

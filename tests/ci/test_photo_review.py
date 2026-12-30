@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app/src/main/java/com/android/launcher3"
 SOURCES = ("PhotoActivity", "PhotoSession", "PhotoReviewDialog", "PhotoReviewLoad",
            "PhotoReviewSelection", "PhotoReviewImage", "PhotoReviewViewport", "PhotoFilter", "PhotoOrientation",
-           "PhotoAlbumSelection")
+           "PhotoAlbumSelection", "CameraProvider", "CaptureFile")
 DOUBLES = {
     "MotionEvent": """package android.view;
         public class MotionEvent {
@@ -126,6 +126,14 @@ DOUBLES = {
     "Context": """package android.content;
         public class Context {
             public Context getApplicationContext() { return this; }
+            public java.io.File getCacheDir() { return new java.io.File("."); }
+            public final java.util.List<android.net.Uri> revoked = new java.util.ArrayList<>();
+            public boolean denyRevocation;
+            public void revokeUriPermission(android.net.Uri uri,int flags) {
+                if (flags!=3) throw new AssertionError("camera widened grant");
+                if (denyRevocation) throw new SecurityException("synthetic");
+                revoked.add(uri);
+            }
             public String getPackageName() { return "example.editor"; }
             public String getString(int id, Object... values) {
                 return id + (values.length == 0 ? "" : java.util.Arrays.toString(values));
@@ -262,6 +270,9 @@ DOUBLES = {
             public static final String ACTION_OPEN_DOCUMENT = "open", ACTION_CREATE_DOCUMENT = "copy",
                 CATEGORY_OPENABLE = "openable", EXTRA_LOCAL_ONLY = "local", EXTRA_TITLE = "title",
                 EXTRA_ALLOW_MULTIPLE = "multiple";
+            public static final int FLAG_GRANT_READ_URI_PERMISSION=1, FLAG_GRANT_WRITE_URI_PERMISSION=2;
+            public int flags;
+            public Intent addFlags(int value) { flags|=value;return this; }
             public String action, type;
             public final Map<String,Object> extras = new HashMap<>();
             private Uri data;
@@ -280,6 +291,7 @@ DOUBLES = {
         public class ClipData {
             private final android.net.Uri[] uris;
             public ClipData(android.net.Uri... uris) { this.uris = uris; }
+            public static ClipData newRawUri(String label,android.net.Uri uri) {return new ClipData(uri);}
             public int getItemCount() { return uris.length; }
             public Item getItemAt(int i) { return new Item(uris[i]); }
             public static class Item {
@@ -294,6 +306,13 @@ DOUBLES = {
             private final String text;
             public Uri(String text) { this.text = text; value = java.net.URI.create(text); }
             public String getScheme() { return value.getScheme(); }
+            public static final class Builder {
+                String s,a; final java.util.List<String> paths=new java.util.ArrayList<>();
+                public Builder scheme(String value){s=value;return this;}
+                public Builder authority(String value){a=value;return this;}
+                public Builder appendPath(String value){paths.add(value);return this;}
+                public Uri build(){return new Uri(s+"://"+a+"/"+String.join("/",paths));}
+            }
             public String getAuthority() {
                 return text.startsWith("content:///") ? "" : value.getAuthority();
             }
@@ -314,7 +333,8 @@ DOUBLES = {
         public class Build { public static class VERSION { public static int SDK_INT = 35; } }""",
     "MediaStore": """package android.provider;
         public class MediaStore {
-            public static final String ACTION_PICK_IMAGES = "pick", EXTRA_PICK_IMAGES_MAX = "max";
+            public static final String ACTION_PICK_IMAGES = "pick", EXTRA_PICK_IMAGES_MAX = "max",
+                    ACTION_IMAGE_CAPTURE="capture", EXTRA_OUTPUT="output";
         }""",
     "R": """package android;
         public class R { public static class string { public static final int cancel = 1; } }""",
@@ -612,28 +632,20 @@ DOUBLES = {
                     && !"camera".equals(uri.getAuthority());
             }
         }""",
-    "CameraProvider": """package com.android.launcher3;
-        final class CameraProvider {
-            static void discard(android.content.Context c, java.io.File f) {
-                if (f != null) f.delete();
-            }
-            static void reap(android.content.Context c, java.io.File f) {}
-            static int revoked;
-            static boolean revoke(android.content.Context c, String s) { revoked++; return true; }
-            static android.content.Intent request(android.app.Activity a,java.io.File f) {
-                return new android.content.Intent("capture");
+    "BuildConfig": """package com.android.launcher3;
+        final class BuildConfig { static final String APPLICATION_ID="example.editor"; }""",
+    "FileProvider": """package android.support.v4.content;
+        public class FileProvider {
+            public static android.net.Uri getUriForFile(android.content.Context context,String authority,
+                                                        java.io.File file) {
+                return new android.net.Uri.Builder().scheme("content").authority(authority)
+                        .appendPath("shot").appendPath(file.getName()).build();
             }
         }""",
-    "CaptureFile": """package com.android.launcher3;
-        final class CaptureFile {
-            static java.io.File last;
-            static java.io.File find(java.io.File dir,String s) throws java.io.IOException {
-                return last != null && last.getName().equals(s) && last.isFile() ? last : null;
-            }
-            static java.io.File create(java.io.File dir) throws java.io.IOException {
-                last = java.io.File.createTempFile("capture-fixture-", ".jpg", dir);
-                return last;
-            }
+    "SystemClock": """package android.os;
+        public final class SystemClock {
+            public static volatile long now=1000;
+            public static long elapsedRealtime() { return now; }
         }""",
     "PhotoAlbumInfo": """package com.android.launcher3;
         final class PhotoAlbumInfo {

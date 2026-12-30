@@ -125,6 +125,8 @@ class FeedbackDraftRecoveryProbe {
         private FeedbackDraft draft() { return edit; }
         private void returnToMine() { finishing = true; }
         private void message(int label) { error = label; }
+        private final CaptureStub capture = new CaptureStub();
+        private static final class CaptureStub { void deliver() {} }
         private void preparePhotos() {}
         private void displayPhotos() {}
 $ROUTES

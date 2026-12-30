@@ -3,6 +3,8 @@ import os
 from pathlib import Path
 import runpy
 import unittest
+import tempfile
+import subprocess
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
@@ -75,3 +77,15 @@ class CameraScopeTest(unittest.TestCase):
                         dump + "  E: cache-path (line=5)\n"]:
             with self.assertRaises(SystemExit):
                 check(changed)
+
+    def test_all_photo_owners_protect_actual_active_capture_during_reap(self):
+        sources = ROOT / "app/src/main/java/com/android/launcher3"
+        fixture = (ROOT / "tests/analysis/CameraReapProbe.java.in").read_text()
+        for marker, name, declaration in (("PROVIDER", "CameraProvider", "public final class "),
+                                          ("FILES", "CaptureFile", "final class ")):
+            source = (sources / (name + ".java")).read_text()
+            fixture = fixture.replace("$" + marker, "static " + source[source.index(declaration + name):])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "CameraReapProbe.java"
+            path.write_text(fixture)
+            subprocess.run(["java", str(path), tmp], check=True, timeout=30)

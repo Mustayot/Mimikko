@@ -56,13 +56,13 @@ public final class PhotoActivity extends Activity {
             session.restorePending(request);
             if (request == CAMERA.code) {
                 try {
-                    if (name != null) pending = CaptureFile.find(getCacheDir(), name);
+                    if (name != null) pending = CameraProvider.restore(this, name);
                 } catch (IOException | RuntimeException unavailable) {
                     // Never accept an alternative output supplied by a caller.
                 }
                 if (pending == null) {
                     session.finish(CAMERA.code);
-                    if (name != null) CameraProvider.revoke(this, name);
+                    if (name != null) CameraProvider.revokeMissing(this, name);
                     message(R.string.tool_failed);
                 }
             }
@@ -141,6 +141,7 @@ public final class PhotoActivity extends Activity {
         if (oldAlbum != null) oldAlbum.close();
         if (pickerReview != null) pickerReview.close();
         if (isFinishing()) CameraProvider.discard(this, pending);
+        else CameraProvider.handoff(this, pending);
         pending = null;
         super.onDestroy();
     }
@@ -180,7 +181,7 @@ public final class PhotoActivity extends Activity {
                 try (InputStream input = new FileInputStream(file)) {
                     image = decode(input);
                 } finally {
-                    file.delete();
+                    CameraProvider.finishRead(this, file);
                 }
                 runOnUiThread(() -> review(image, null));
             });

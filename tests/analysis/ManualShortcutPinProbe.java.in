@@ -18,6 +18,12 @@ $ROUTE
             }
             check(!f.previewCell.hold() && f.clip == null && f.actions.isEmpty(), cause);
         }
+        Fixture widgetOccupied = new Fixture();
+        widgetOccupied.open();
+        ClassicWidgetPinDrag.widgetPinActive = true;
+        check(!widgetOccupied.previewCell.hold() && widgetOccupied.nav == null
+                && widgetOccupied.actions.isEmpty(), "another native widget transfer owns global drag");
+        ClassicWidgetPinDrag.widgetPinActive = false;
         Fixture good = new Fixture();
         good.open();
         check(!good.previewCell.longPress() && good.clip == null, "no manual route without a native pointer");

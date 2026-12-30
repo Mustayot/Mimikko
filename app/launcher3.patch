@@ -446,7 +446,7 @@ index ac842f92..32d737d6 100644
 +    }
 +
 diff --git a/src/com/android/launcher3/CellLayout.java b/src/com/android/launcher3/CellLayout.java
-index a75c6d1..167a68f 100644
+index a75c6d1..ba6921d 100644
 --- a/src/com/android/launcher3/CellLayout.java
 +++ b/src/com/android/launcher3/CellLayout.java
 @@ -16,0 +17 @@
@@ -496,13 +496,39 @@ index a75c6d1..167a68f 100644
 +        }
 @@ -854,0 +896 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
 +        if (mUnderlay != null) mUnderlay.layout(0, 0, r - l, b - t);
-@@ -1066 +1108 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
+@@ -1062,0 +1105,25 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
++    /** Exact manual widget outline follows the laid-out whole grid, including RTL and rounding. */
++    void visualizeManualWidgetDrop(WidgetPinDestination destination,
++            DragPreviewProvider outlineProvider, DropTarget.DragObject dragObject) {
++        if (outlineProvider == null || outlineProvider.generatedDragOutline == null) return;
++        int physicalX = mShortcutsAndWidgets.invertLayoutHorizontally()
++                ? destination.columns - destination.cellX - destination.spanX : destination.cellX;
++        int y = destination.cellY;
++        if (mDragCell[0] == physicalX && mDragCell[1] == y) return;
++        mDragCell[0] = physicalX;
++        mDragCell[1] = y;
++        mDragOutlineAnims[mDragOutlineCurrent].animateOut();
++        mDragOutlineCurrent = (mDragOutlineCurrent + 1) % mDragOutlines.length;
++        Rect r = mDragOutlines[mDragOutlineCurrent];
++        int left = mShortcutsAndWidgets.getLeft() + physicalX * mCellWidth;
++        int top = mShortcutsAndWidgets.getTop() + y * mCellHeight;
++        r.set(left, top, left + destination.spanX * mCellWidth,
++                top + destination.spanY * mCellHeight);
++        Utilities.scaleRectAboutCenter(r, mChildScale);
++        mDragOutlineAnims[mDragOutlineCurrent].setTag(outlineProvider.generatedDragOutline);
++        mDragOutlineAnims[mDragOutlineCurrent].animateIn();
++        if (dragObject.stateAnnouncer != null) {
++            dragObject.stateAnnouncer.announce(getItemMoveDescription(destination.cellX, y));
++        }
++    }
++
+@@ -1066 +1133 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
 -                    Math.max(cellX, cellY) + 1);
 +                    String.valueOf(Math.max(cellX, cellY) + 1));
-@@ -1069 +1111 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
+@@ -1069 +1136 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
 -                    cellY + 1, cellX + 1);
 +                    String.valueOf(cellY + 1), String.valueOf(cellX + 1));
-@@ -2114,0 +2157,4 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
+@@ -2114,0 +2182,4 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
 +        mLauncher.getModelWriter().editPlacement(this::saveTempPlacement);
 +    }
 +
@@ -3904,7 +3930,7 @@ index b6876f6..7000ddd 100644
 -        return true;
 +        return context.getSystemService(WallpaperManager.class).isSetWallpaperAllowed();
 diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher3/Workspace.java
-index 37ee6d7..a8adebe 100644
+index 37ee6d7..b39eef4 100644
 --- a/src/com/android/launcher3/Workspace.java
 +++ b/src/com/android/launcher3/Workspace.java
 @@ -16,0 +17 @@
@@ -3921,51 +3947,57 @@ index 37ee6d7..a8adebe 100644
 +import android.view.accessibility.AccessibilityNodeInfo;
 @@ -60,0 +68 @@ import com.android.launcher3.accessibility.AccessibleDragListenerAdapter;
 +import com.android.launcher3.allapps.AllAppsContainerView;
-@@ -67,0 +76 @@ import com.android.launcher3.config.FeatureFlags;
+@@ -67,0 +76,2 @@ import com.android.launcher3.config.FeatureFlags;
 +import com.android.launcher3.dragndrop.ClassicShortcutPinDrag;
-@@ -92,0 +102 @@ import java.util.ArrayList;
++import com.android.launcher3.dragndrop.ClassicWidgetPinDrag;
+@@ -92,0 +103 @@ import java.util.ArrayList;
 +import java.util.Collections;
-@@ -94,0 +105 @@ import java.util.Set;
+@@ -94,0 +106 @@ import java.util.Set;
 +import java.util.function.BooleanSupplier;
-@@ -128 +139 @@ public class Workspace extends PagedView
+@@ -128 +140 @@ public class Workspace extends PagedView
 -    public static final long FIRST_SCREEN_ID = 0;
 +    public static final long FIRST_SCREEN_ID = HomePages.COMPANION;
-@@ -130 +141 @@ public class Workspace extends PagedView
+@@ -130 +142 @@ public class Workspace extends PagedView
 -    private final static long CUSTOM_CONTENT_SCREEN_ID = -301;
 +    private final static long CUSTOM_CONTENT_SCREEN_ID = HomePages.SERVICE;
-@@ -176,0 +188 @@ public class Workspace extends PagedView
+@@ -176,0 +189 @@ public class Workspace extends PagedView
 +    private Runnable mPendingExternalDrop;
-@@ -230,0 +243 @@ public class Workspace extends PagedView
+@@ -230,0 +244 @@ public class Workspace extends PagedView
 +    private final float[] mPageTranslation = new float[2];
-@@ -239,0 +253,5 @@ public class Workspace extends PagedView
+@@ -239,0 +254,5 @@ public class Workspace extends PagedView
 +    private final WorkspacePageEffects mPageEffects = new WorkspacePageEffects();
 +    private Runnable mCommittedRemovalReveal;
 +    private final WorkspaceOverviewPinch mOverviewPinch = new WorkspaceOverviewPinch();
 +    private boolean mOverviewAccessibilityMoveInProgress;
 +    private final ClassicWorkspaceDock mClassicDock = new ClassicWorkspaceDock();
-@@ -253,0 +272,2 @@ public class Workspace extends PagedView
+@@ -253,0 +273,2 @@ public class Workspace extends PagedView
 +    private long mWidgetResizeHandoffGeneration;
 +    private Runnable mSettlingWidgetResize;
-@@ -261,0 +282,3 @@ public class Workspace extends PagedView
+@@ -261,0 +283,3 @@ public class Workspace extends PagedView
 +    private FolderIcon mFolderCreationMeasure;
 +    private DragObject mClassicFolderDrag;
 +    private FolderCreationAlarmListener mClassicFolderHover;
-@@ -355 +378 @@ public class Workspace extends PagedView
+@@ -355 +379 @@ public class Workspace extends PagedView
 -        setMotionEventSplittingEnabled(true);
 +        setMotionEventSplittingEnabled(false);
-@@ -420,0 +444,6 @@ public class Workspace extends PagedView
+@@ -420,0 +445,6 @@ public class Workspace extends PagedView
 +        if (!FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON) {
 +            resetClassicFolderHover(true);
 +            mClassicFolderDrag = dragObject;
 +        }
 +        mPendingExternalDrop = null;
 +        retireWidgetResizeHandoff();
-@@ -480,0 +510,2 @@ public class Workspace extends PagedView
+@@ -447 +477,3 @@ public class Workspace extends PagedView
+-        boolean addNewPage = !(options.isAccessibleDrag && dragObject.dragSource != this);
++        boolean manualWidget = dragObject.dragSource instanceof ClassicWidgetPinDrag;
++        boolean addNewPage = !manualWidget && !(options.isAccessibleDrag && dragObject.dragSource != this);
++        if (manualWidget) mDeferRemoveExtraEmptyScreen = false;
+@@ -480,0 +513,2 @@ public class Workspace extends PagedView
 +        // A configured shortcut may still complete a valid, already accepted drop.
 +        resetClassicFolderHover(false);
-@@ -499,0 +531 @@ public class Workspace extends PagedView
+@@ -499,0 +534 @@ public class Workspace extends PagedView
 +        drainWidgetResizeHandoff();
-@@ -527,2 +559,5 @@ public class Workspace extends PagedView
+@@ -527,2 +562,5 @@ public class Workspace extends PagedView
 -    private int getDefaultPage() {
 -        return numCustomPages();
 +    int getDefaultPage() {
@@ -3973,7 +4005,7 @@ index 37ee6d7..a8adebe 100644
 +        if (typedHome >= 0) return typedHome;
 +        return new HomePageChoice(mLauncher.getSharedPrefs()).defaultIndex(
 +                this::getPageIndexForScreenId, numCustomPages());
-@@ -615,0 +651,208 @@ public class Workspace extends PagedView
+@@ -615,0 +654,208 @@ public class Workspace extends PagedView
 +    // L3 workspace_screen_edit uses -200, separate from the normal drag extra screen.
 +    static final long OVERVIEW_ADD_SCREEN_ID = -200;
 +
@@ -4182,55 +4214,55 @@ index 37ee6d7..a8adebe 100644
 +        super.onChildViewRemoved(parent, child);
 +    }
 +
-@@ -616,0 +860,6 @@ public class Workspace extends PagedView
+@@ -616,0 +863,6 @@ public class Workspace extends PagedView
 +        mOverviewAddExit = mOverviewAddExitPredecessor = null;
 +        mOverviewAddExitSnap = 0;
 +        resetClassicFolderHover(true);
 +        // Clearing children also retires an untyped drop whose numeric screen ID may reappear.
 +        mPendingExternalDrop = null;
 +        retireWidgetResizeHandoff();
-@@ -650,3 +899,2 @@ public class Workspace extends PagedView
+@@ -650,3 +902,2 @@ public class Workspace extends PagedView
 -        if (insertIndex < 0) {
 -            insertIndex = mScreenOrder.size();
 -        }
 +        if (insertIndex < 0) insertIndex = mScreenOrder.indexOf(OVERVIEW_ADD_SCREEN_ID);
 +        if (insertIndex < 0) insertIndex = mScreenOrder.size();
-@@ -657 +905,2 @@ public class Workspace extends PagedView
+@@ -657 +908,2 @@ public class Workspace extends PagedView
 -        insertNewWorkspaceScreen(screenId, getChildCount());
 +        int index = mScreenOrder.indexOf(OVERVIEW_ADD_SCREEN_ID);
 +        insertNewWorkspaceScreen(screenId, index < 0 ? getChildCount() : index);
-@@ -759,0 +1009,4 @@ public class Workspace extends PagedView
+@@ -759,0 +1012,4 @@ public class Workspace extends PagedView
 +    private long preferredHomeForPrune() {
 +        return new HomePageChoice(mLauncher.getSharedPrefs()).preferred();
 +    }
 +
-@@ -772 +1025,2 @@ public class Workspace extends PagedView
+@@ -772 +1028,2 @@ public class Workspace extends PagedView
 -            if (indexOfChild(cl) == getChildCount() - 1) {
 +            if (indexOfChild(cl) == getChildCount() - 1
 +                    && !HomePages.keepWhenEmpty(getIdForScreen(cl), preferredHomeForPrune())) {
-@@ -777 +1031 @@ public class Workspace extends PagedView
+@@ -777 +1034 @@ public class Workspace extends PagedView
 -        // If this is the last item on the final screen
 +        // A protected final page cannot be recycled when its last item moves.
-@@ -803 +1057,3 @@ public class Workspace extends PagedView
+@@ -803 +1060,3 @@ public class Workspace extends PagedView
 -        if (finalScreenId == CUSTOM_CONTENT_SCREEN_ID) return;
 +        if (finalScreenId == OVERVIEW_ADD_SCREEN_ID
 +                || WorkspacePageRemoval.ownsPendingScreen(finalScreenId)
 +                || HomePages.keepWhenEmpty(finalScreenId, preferredHomeForPrune())) return;
-@@ -816,2 +1072 @@ public class Workspace extends PagedView
+@@ -816,2 +1075 @@ public class Workspace extends PagedView
 -            // Update the model if we have changed any screens
 -            LauncherModel.updateWorkspaceScreenOrder(mLauncher, mScreenOrder);
 +            LauncherModel.pruneWorkspaceScreens(mLauncher, Collections.singleton(finalScreenId));
-@@ -919,0 +1175,2 @@ public class Workspace extends PagedView
+@@ -919,0 +1178,2 @@ public class Workspace extends PagedView
 +        int previousIndex = mScreenOrder.indexOf(EXTRA_EMPTY_SCREEN_ID);
 +        if (cl == null || previousIndex < 0) return -1;
-@@ -927 +1184 @@ public class Workspace extends PagedView
+@@ -927 +1187 @@ public class Workspace extends PagedView
 -        mScreenOrder.add(newId);
 +        mScreenOrder.add(previousIndex, newId);
-@@ -930 +1187,2 @@ public class Workspace extends PagedView
+@@ -930 +1190,2 @@ public class Workspace extends PagedView
 -        LauncherModel.updateWorkspaceScreenOrder(mLauncher, mScreenOrder);
 +        LauncherModel.updateWorkspaceScreenOrderWithNewScreens(
 +                mLauncher, mScreenOrder, Collections.singleton(newId));
-@@ -961,0 +1220,44 @@ public class Workspace extends PagedView
+@@ -961,0 +1223,44 @@ public class Workspace extends PagedView
 +    /** The worker has already removed this exact screen and its entries from the store. */
 +    void applyCommittedPageRemoval(long screen, long reveal, BooleanSupplier visit) {
 +        CellLayout page = mWorkspaceScreens.get(screen);
@@ -4275,21 +4307,21 @@ index 37ee6d7..a8adebe 100644
 +        if (visible && continuation != null) continuation.run();
 +    }
 +
-@@ -974,0 +1277 @@ public class Workspace extends PagedView
+@@ -974,0 +1280 @@ public class Workspace extends PagedView
 +        long preferredHome = preferredHomeForPrune();
-@@ -980,2 +1283,2 @@ public class Workspace extends PagedView
+@@ -980,2 +1286,2 @@ public class Workspace extends PagedView
 -            // FIRST_SCREEN_ID can never be removed.
 -            if ((!FeatureFlags.QSB_ON_FIRST_SCREEN || id > FIRST_SCREEN_ID)
 +            if (id != OVERVIEW_ADD_SCREEN_ID && !WorkspacePageRemoval.ownsPendingScreen(id)
 +                    && !HomePages.keepWhenEmpty(id, preferredHome)
-@@ -1018,2 +1321 @@ public class Workspace extends PagedView
+@@ -1018,2 +1324 @@ public class Workspace extends PagedView
 -            // Update the model if we have changed any screens
 -            LauncherModel.updateWorkspaceScreenOrder(mLauncher, mScreenOrder);
 +            LauncherModel.pruneWorkspaceScreens(mLauncher, removeScreens);
-@@ -1139,0 +1442,2 @@ public class Workspace extends PagedView
+@@ -1139,0 +1445,2 @@ public class Workspace extends PagedView
 +        // This overview page is not an icon grid: its only click is the Add action.
 +        if (v == getOverviewAddPage()) return false;
-@@ -1147,0 +1452,35 @@ public class Workspace extends PagedView
+@@ -1147,0 +1455,35 @@ public class Workspace extends PagedView
 +    /** Settled bound Services anchor for Daily Share's passive entry refresh. */
 +    public boolean isDailySharePageSettled() {
 +        if (mState != State.NORMAL || mIsSwitchingState || isPageInTransition()
@@ -4325,17 +4357,17 @@ index 37ee6d7..a8adebe 100644
 +                && getScreenIdForPageIndex(getCurrentPage()) == mLauncher.companionScreenId();
 +    }
 +
-@@ -1155,2 +1494,2 @@ public class Workspace extends PagedView
+@@ -1155,2 +1497,2 @@ public class Workspace extends PagedView
 -        return !mIsSwitchingState
 -                || (mTransitionProgress > FINISHED_SWITCHING_STATE_TRANSITION_PROGRESS);
 +        return mOverviewAddExit == null && (!mIsSwitchingState
 +                || (mTransitionProgress > FINISHED_SWITCHING_STATE_TRANSITION_PROGRESS));
-@@ -1159,0 +1499,4 @@ public class Workspace extends PagedView
+@@ -1159,0 +1502,4 @@ public class Workspace extends PagedView
 +        if (visibility != VISIBLE) {
 +            retireOverviewAddExit();
 +            retireWidgetResizeHandoff();
 +        }
-@@ -1169 +1512,211 @@ public class Workspace extends PagedView
+@@ -1169 +1515,211 @@ public class Workspace extends PagedView
 -        return super.dispatchUnhandledMove(focused, direction);
 +        if (direction != View.FOCUS_LEFT && direction != View.FOCUS_RIGHT) {
 +            return super.dispatchUnhandledMove(focused, direction);
@@ -4548,34 +4580,34 @@ index 37ee6d7..a8adebe 100644
 +            }
 +        }
 +        return mOverviewPinch.isCaptured();
-@@ -1173,0 +1727 @@ public class Workspace extends PagedView
+@@ -1173,0 +1730 @@ public class Workspace extends PagedView
 +        if (updateOverviewPinch(ev, false)) return true;
-@@ -1184 +1738,2 @@ public class Workspace extends PagedView
+@@ -1184 +1741,2 @@ public class Workspace extends PagedView
 -                if (currentPage != null) {
 +                // Do not turn a child action into a second wallpaper command.
 +                if (currentPage != null && currentPage != getOverviewAddPage() && !HomePages.reserved(getIdForScreen(currentPage))) {
-@@ -1228,0 +1784,2 @@ public class Workspace extends PagedView
+@@ -1228,0 +1787,2 @@ public class Workspace extends PagedView
 +        if (mLauncher.keepsCompanionPlacement(ev)) return;
 +
-@@ -1280,0 +1838 @@ public class Workspace extends PagedView
+@@ -1280,0 +1841 @@ public class Workspace extends PagedView
 +        mLauncher.cancelCompanionWorkspaceTouch();
-@@ -1285,0 +1844 @@ public class Workspace extends PagedView
+@@ -1285,0 +1847 @@ public class Workspace extends PagedView
 +        mPageEffects.reset();
-@@ -1286,0 +1846 @@ public class Workspace extends PagedView
+@@ -1286,0 +1849 @@ public class Workspace extends PagedView
 +        invalidate(); // Re-evaluate the settled companion even after the final scroll frame.
-@@ -1309,0 +1870 @@ public class Workspace extends PagedView
+@@ -1309,0 +1873 @@ public class Workspace extends PagedView
 +        drainWidgetResizeHandoff();
-@@ -1469,0 +2031,2 @@ public class Workspace extends PagedView
+@@ -1469,0 +2034,2 @@ public class Workspace extends PagedView
 +        // Return the previous page pose before another controller writes its alpha/translation.
 +        mPageEffects.reset();
-@@ -1470,0 +2034 @@ public class Workspace extends PagedView
+@@ -1470,0 +2037 @@ public class Workspace extends PagedView
 +        mPageTranslation[direction.ordinal()] = translation;
-@@ -1543,0 +2108,2 @@ public class Workspace extends PagedView
+@@ -1543,0 +2111,2 @@ public class Workspace extends PagedView
 +        mLauncher.rememberWorkspacePage();
 +        mLauncher.updateOverviewHomePage();
-@@ -1544,0 +2111 @@ public class Workspace extends PagedView
+@@ -1544,0 +2114 @@ public class Workspace extends PagedView
 +            mLauncher.cancelCompanionWorkspaceTouch();
-@@ -1610,0 +2178,58 @@ public class Workspace extends PagedView
+@@ -1610,0 +2181,58 @@ public class Workspace extends PagedView
 +    @Override
 +    protected void snapToPage(int whichPage, int delta, int duration, boolean immediate,
 +            TimeInterpolator interpolator) {
@@ -4634,7 +4666,7 @@ index 37ee6d7..a8adebe 100644
 +        mClassicDock.update(hotseat.getLayout(), hotseat.getHeight(), held);
 +    }
 +
-@@ -1635,0 +2261,18 @@ public class Workspace extends PagedView
+@@ -1635,0 +2264,18 @@ public class Workspace extends PagedView
 +    /** Unclaimed system Back targets physical page one, not the user's chosen Home. */
 +    void snapToClassicBackAnchor() {
 +        if (!mLauncher.canOpenHomeMenu() || mLauncher.isFinishing() || mLauncher.isDestroyed()
@@ -4653,9 +4685,9 @@ index 37ee6d7..a8adebe 100644
 +                && page.getParent() == this;
 +    }
 +
-@@ -1683,0 +2327 @@ public class Workspace extends PagedView
+@@ -1683,0 +2330 @@ public class Workspace extends PagedView
 +            if (scrollRange == 0) return; // The custom page may bind before layout.
-@@ -1731,0 +2376,10 @@ public class Workspace extends PagedView
+@@ -1731,0 +2379,10 @@ public class Workspace extends PagedView
 +        retireOverviewAddExit();
 +        resetClassicFolderHover(true);
 +        mCommittedRemovalReveal = null;
@@ -4666,9 +4698,9 @@ index 37ee6d7..a8adebe 100644
 +        mOverviewPinch.reset();
 +        mPageEffects.reset();
 +        mClassicDock.reset();
-@@ -1736,0 +2391 @@ public class Workspace extends PagedView
+@@ -1736,0 +2394 @@ public class Workspace extends PagedView
 +        mPageEffects.refresh(this);
-@@ -1737,0 +2393,7 @@ public class Workspace extends PagedView
+@@ -1737,0 +2396,7 @@ public class Workspace extends PagedView
 +        mWallpaperOffset.setScrollEnabled(WallpaperBehaviorSettings.scroll(getContext()));
 +        mWallpaperOffset.syncWithScroll();
 +    }
@@ -4676,11 +4708,11 @@ index 37ee6d7..a8adebe 100644
 +    /** Exact page identity; the wallpaper adapter does not infer edit pages from child count. */
 +    public int getWallpaperOverviewAddPageIndex() {
 +        return getPageIndexForScreenId(OVERVIEW_ADD_SCREEN_ID);
-@@ -1741,0 +2404 @@ public class Workspace extends PagedView
+@@ -1741,0 +2407 @@ public class Workspace extends PagedView
 +        if (changed) mPageEffects.reset();
-@@ -1750,0 +2414 @@ public class Workspace extends PagedView
+@@ -1750,0 +2417 @@ public class Workspace extends PagedView
 +        finishCommittedRemovalLayout(right > left && bottom > top);
-@@ -1888,0 +2553,62 @@ public class Workspace extends PagedView
+@@ -1888,0 +2556,62 @@ public class Workspace extends PagedView
 +    @Override protected void getReorderingPageRange(int[] range, View source) {
 +        super.getReorderingPageRange(range, source);
 +        int origin = source == null ? -1 : indexOfChild(source);
@@ -4743,11 +4775,11 @@ index 37ee6d7..a8adebe 100644
 +        mLauncher.cancelOverviewPageDrop();
 +    }
 +
-@@ -1890,0 +2617 @@ public class Workspace extends PagedView
+@@ -1890,0 +2620 @@ public class Workspace extends PagedView
 +        mLauncher.beginOverviewPageDrop();
-@@ -1899,0 +2627 @@ public class Workspace extends PagedView
+@@ -1899,0 +2630 @@ public class Workspace extends PagedView
 +            mLauncher.cancelOverviewPageDrop();
-@@ -1903 +2631,9 @@ public class Workspace extends PagedView
+@@ -1903 +2634,9 @@ public class Workspace extends PagedView
 -        ArrayList<Long> prevScreenOrder = (ArrayList<Long>) mScreenOrder.clone();
 +        writeOverviewPageOrder();
 +
@@ -4758,51 +4790,54 @@ index 37ee6d7..a8adebe 100644
 +
 +    private void writeOverviewPageOrder() {
 +        ArrayList<Long> prevScreenOrder = new ArrayList<>(mScreenOrder);
-@@ -1918,3 +2653,0 @@ public class Workspace extends PagedView
+@@ -1918,3 +2656,0 @@ public class Workspace extends PagedView
 -
 -        // Re-enable auto layout transitions for page deletion.
 -        enableLayoutTransitions();
-@@ -1977,0 +2711,2 @@ public class Workspace extends PagedView
+@@ -1977,0 +2714,2 @@ public class Workspace extends PagedView
 +        mPageEffects.reset();
 +        retireOverviewAddExit();
-@@ -1978,0 +2714,2 @@ public class Workspace extends PagedView
+@@ -1978,0 +2717,2 @@ public class Workspace extends PagedView
 +        boolean leavingSelectedAdd = animated && fromState == State.OVERVIEW
 +                && toState == State.NORMAL && prepareOverviewAddExit();
-@@ -1979,0 +2717,4 @@ public class Workspace extends PagedView
+@@ -1979,0 +2720,4 @@ public class Workspace extends PagedView
 +        // Only the existing spring-loaded return can keep a post-drop resize.
 +        if (toState != State.NORMAL && toState != State.SPRING_LOADED) {
 +            retireWidgetResizeHandoff();
 +        }
-@@ -1981,0 +2723,2 @@ public class Workspace extends PagedView
+@@ -1981,0 +2726,2 @@ public class Workspace extends PagedView
 +        if (toState == State.OVERVIEW) ensureOverviewAddPage();
 +        else if (!leavingSelectedAdd) removeOverviewAddPage();
-@@ -2035 +2778,3 @@ public class Workspace extends PagedView
+@@ -2035 +2781,3 @@ public class Workspace extends PagedView
 -            page.setContentDescription(getPageDescription(pageNo));
 +            boolean add = page == getOverviewAddPage();
 +            page.setContentDescription(add ? getContext().getText(R.string.desktop_overview_add_page)
 +                    : getPageDescription(pageNo));
-@@ -2073,0 +2819 @@ public class Workspace extends PagedView
+@@ -2073,0 +2822 @@ public class Workspace extends PagedView
 +        drainWidgetResizeHandoff();
-@@ -2182,0 +2929,4 @@ public class Workspace extends PagedView
+@@ -2182,0 +2932,4 @@ public class Workspace extends PagedView
 +            PopupContainerWithArrow.DrawerIconOwner drawerOwner =
 +                    source instanceof AllAppsContainerView
 +                        ? ((AllAppsContainerView) source).getDrawerPopupOwner(child, dragOptions)
 +                        : null;
-@@ -2184 +2934 @@ public class Workspace extends PagedView
+@@ -2184 +2937 @@ public class Workspace extends PagedView
 -                    .showForIcon((BubbleTextView) child);
 +                    .showForIcon((BubbleTextView) child, drawerOwner);
-@@ -2194 +2944,4 @@ public class Workspace extends PagedView
+@@ -2194 +2947,4 @@ public class Workspace extends PagedView
 -        dv.setIntrinsicIconScaleFactor(source.getIntrinsicIconScaleFactor());
 +        float intrinsicScale = source == mLauncher.getAppsView() && child instanceof BubbleTextView
 +                ? (float) ((BubbleTextView) child).getIconSize() / grid.iconSizePx
 +                : source.getIntrinsicIconScaleFactor();
 +        dv.setIntrinsicIconScaleFactor(intrinsicScale);
-@@ -2207,0 +2961,2 @@ public class Workspace extends PagedView
+@@ -2207,0 +2964,5 @@ public class Workspace extends PagedView
 +        if (alreadyPinned(d.dragInfo)) return false;
 +        if (d.dragSource instanceof ClassicShortcutPinDrag) return manualShortcutCell(d) != null;
-@@ -2209,0 +2965 @@ public class Workspace extends PagedView
++        if (d.dragSource instanceof ClassicWidgetPinDrag) {
++            return manualWidgetDestination(d, mDropToLayout, true) != null;
++        }
+@@ -2209,0 +2971 @@ public class Workspace extends PagedView
 +        if (dropTargetLayout != null && dropTargetLayout == getOverviewAddPage()) return false;
-@@ -2260,3 +3016,9 @@ public class Workspace extends PagedView
+@@ -2260,3 +3022,9 @@ public class Workspace extends PagedView
 -            mTargetCell = dropTargetLayout.performReorder((int) mDragViewVisualCenter[0],
 -                    (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
 -                    null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
@@ -4815,7 +4850,48 @@ index 37ee6d7..a8adebe 100644
 +                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
 +                        null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
 +            }
-@@ -2279,0 +3042,42 @@ public class Workspace extends PagedView
+@@ -2279,0 +3048,83 @@ public class Workspace extends PagedView
++    private WidgetPinDestination manualWidgetDestination(DragObject drag, CellLayout page,
++            boolean dropping) {
++        ClassicWidgetPinDrag transfer = (ClassicWidgetPinDrag) drag.dragSource;
++        if (page == null || !page.isAttachedToWindow() || page.getParent() != this
++                || drag.cancelled || mLauncher.isWorkspaceLocked()
++                || !transitionStateShouldAllowDrop() || isSwitchingState()
++                || isPageInTransition() || getCurrentPage() != getNextPage()
++                || page != getChildAt(getCurrentPage())
++                || mLauncher.isHotseatLayout(page)
++                || (mLauncher.getHotseat() != null && isPointInSelfOverHotseat(drag.x, drag.y))
++                || (dropping ? !drag.dragComplete || !transfer.ownsDrop(mLauncher, drag.dragInfo)
++                        : !transfer.ownsHover(mLauncher, drag.dragInfo))) return null;
++        long screen = getIdForScreen(page);
++        if (screen <= 0 || screen == mLauncher.companionScreenId()
++                || getScreenWithId(screen) != page) return null;
++        float[] center = drag.getVisualCenter(new float[2]);
++        mapPointFromSelfToChild(page, center);
++        ShortcutAndWidgetContainer grid = page.getShortcutsAndWidgets();
++        WidgetPinDestination destination = WidgetPinDestination.fromCenter(screen,
++                center[0], center[1], grid.getLeft(), grid.getTop(), grid.getRight(), grid.getBottom(),
++                page.getWidth(), page.getHeight(), page.getCellWidth(), page.getCellHeight(),
++                page.getCountX(), page.getCountY(), grid.invertLayoutHorizontally(),
++                drag.dragInfo.spanX, drag.dragInfo.spanY);
++        return ManualWidgetPinConsent.vacant(mLauncher, destination) ? destination : null;
++    }
++
++    private void dropManualWidget(DragObject drag) {
++        drag.deferDragViewCleanupPostAnimation = false;
++        WidgetPinDestination destination = manualWidgetDestination(drag, mDropToLayout, true);
++        if (destination == null) return;
++        ClassicWidgetPinDrag transfer = (ClassicWidgetPinDrag) drag.dragSource;
++        WidgetPinRequestController controller = transfer.takeForDrop(mLauncher, drag.dragInfo);
++        if (controller == null) return;
++        boolean accepted = false;
++        try {
++            accepted = ManualWidgetPinConsent.begin(mLauncher, controller, destination);
++        } finally {
++            transfer.completeDrop(accepted);
++        }
++    }
++
 +    private int[] manualShortcutCell(DragObject drag) {
 +        ClassicShortcutPinDrag transfer = (ClassicShortcutPinDrag) drag.dragSource;
 +        CellLayout page = mDropToLayout;
@@ -4858,7 +4934,7 @@ index 37ee6d7..a8adebe 100644
 +        }
 +    }
 +
-@@ -2420,0 +3225,31 @@ public class Workspace extends PagedView
+@@ -2420,0 +3272,31 @@ public class Workspace extends PagedView
 +    /** Snapshot the same copy policy without one toast or grid walk per drawer row. */
 +    Set<com.android.launcher3.util.ComponentKey> pinnedDrawerTargets() {
 +        Set<com.android.launcher3.util.ComponentKey> apps = new HashSet<>();
@@ -4890,15 +4966,19 @@ index 37ee6d7..a8adebe 100644
 +        return found[0];
 +    }
 +
-@@ -2421,0 +3257,4 @@ public class Workspace extends PagedView
+@@ -2421,0 +3304,8 @@ public class Workspace extends PagedView
++        if (d.dragSource instanceof ClassicWidgetPinDrag) {
++            dropManualWidget(d);
++            return;
++        }
 +        mLauncher.getModelWriter().editPlacement(() -> placeDrop(d));
 +    }
 +
 +    private void placeDrop(DragObject d) {
-@@ -2553 +3392 @@ public class Workspace extends PagedView
+@@ -2553 +3443 @@ public class Workspace extends PagedView
 -                        if (pInfo != null && pInfo.resizeMode != AppWidgetProviderInfo.RESIZE_NONE
 +                        if (LauncherAppWidgetInfo.permitsResize(info, pInfo)
-@@ -2555,8 +3394,2 @@ public class Workspace extends PagedView
+@@ -2555,8 +3445,2 @@ public class Workspace extends PagedView
 -                            mDelayedResizeRunnable = new Runnable() {
 -                                public void run() {
 -                                    if (!isPageInTransition()) {
@@ -4909,7 +4989,7 @@ index 37ee6d7..a8adebe 100644
 -                            };
 +                            mDelayedResizeRunnable = widgetResizeAfterDrop(
 +                                    hostView, cellLayout, screenId, pInfo);
-@@ -2628,0 +3462,55 @@ public class Workspace extends PagedView
+@@ -2628,0 +3513,55 @@ public class Workspace extends PagedView
 +    private void retireWidgetResizeHandoff() {
 +        mWidgetResizeHandoffGeneration++;
 +        mDelayedResizeRunnable = null;
@@ -4965,17 +5045,17 @@ index 37ee6d7..a8adebe 100644
 +        };
 +    }
 +
-@@ -2695 +3583,3 @@ public class Workspace extends PagedView
+@@ -2695 +3634,3 @@ public class Workspace extends PagedView
 -            mCreateUserFolderOnDrop = true;
 +            mCreateUserFolderOnDrop = FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON
 +                    || (d.dragComplete && mClassicFolderHover != null
 +                            && mClassicFolderHover.ownsTarget(d));
-@@ -2759,0 +3650,4 @@ public class Workspace extends PagedView
+@@ -2759,0 +3701,4 @@ public class Workspace extends PagedView
 +            // A queued create alarm has not changed NONE to CREATE yet.
 +            if (mDragMode == DRAG_MODE_NONE && mClassicFolderHover != null) {
 +                cleanupFolderCreation();
 +            }
-@@ -2785,0 +3680,17 @@ public class Workspace extends PagedView
+@@ -2785,0 +3731,17 @@ public class Workspace extends PagedView
 +    private void resetClassicFolderHover(boolean invalidateDrop) {
 +        if (FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON) return;
 +        retireClassicFolderHover();
@@ -4993,15 +5073,43 @@ index 37ee6d7..a8adebe 100644
 +        }
 +    }
 +
-@@ -2786,0 +3698 @@ public class Workspace extends PagedView
+@@ -2786,0 +3749 @@ public class Workspace extends PagedView
 +        mClassicFolderHover = null;
-@@ -3009 +3921,4 @@ public class Workspace extends PagedView
+@@ -2858,2 +3821,7 @@ public class Workspace extends PagedView
+-        // Skip drag over events while we are dragging over side pages
+-        if (!transitionStateShouldAllowDrop()) return;
++        // Skip drag over events while we are dragging over side pages.
++        if (!transitionStateShouldAllowDrop()) {
++            if (d.dragSource instanceof ClassicWidgetPinDrag && mDragTargetLayout != null) {
++                mDragTargetLayout.clearDragOutlines();
++            }
++            return;
++        }
+@@ -2881,0 +3850,17 @@ public class Workspace extends PagedView
++        if (d.dragSource instanceof ClassicWidgetPinDrag) {
++            // The exact manual rectangle owns feedback as well as release. Do
++            // not run nearest-vacancy resizing, neighbor reorder or folder hover.
++            WidgetPinDestination destination = manualWidgetDestination(d, mDragTargetLayout, false);
++            if (mDragTargetLayout != null) {
++                mDragTargetLayout.revertTempState();
++                if (destination == null) {
++                    setCurrentDropOverCell(-1, -1);
++                    mDragTargetLayout.clearDragOutlines();
++                } else {
++                    setCurrentDropOverCell(destination.cellX, destination.cellY);
++                    mDragTargetLayout.visualizeManualWidgetDrop(destination, mOutlineProvider, d);
++                }
++            }
++            return;
++        }
++
+@@ -3009 +3994,4 @@ public class Workspace extends PagedView
 -        if (distance > mMaxDistanceForFolderCreation) return;
 +        if (distance > mMaxDistanceForFolderCreation) {
 +            retireClassicFolderHover();
 +            return;
 +        }
-@@ -3017,2 +3932,5 @@ public class Workspace extends PagedView
+@@ -3017,2 +4005,5 @@ public class Workspace extends PagedView
 -            FolderCreationAlarmListener listener = new
 -                    FolderCreationAlarmListener(targetLayout, targetCell[0], targetCell[1]);
 +            final boolean classic = !FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON;
@@ -5009,26 +5117,26 @@ index 37ee6d7..a8adebe 100644
 +            FolderCreationAlarmListener listener = new FolderCreationAlarmListener(
 +                    targetLayout, targetCell[0], targetCell[1], dragObject);
 +            if (classic) mClassicFolderHover = listener;
-@@ -3061,0 +3980,4 @@ public class Workspace extends PagedView
+@@ -3061,0 +4053,4 @@ public class Workspace extends PagedView
 +        final BubbleTextView target;
 +        final DragObject drag;
 +        final DragSource source;
 +        final ItemInfo item;
-@@ -3065 +3987 @@ public class Workspace extends PagedView
+@@ -3065 +4060 @@ public class Workspace extends PagedView
 -        public FolderCreationAlarmListener(CellLayout layout, int cellX, int cellY) {
 +        public FolderCreationAlarmListener(CellLayout layout, int cellX, int cellY, DragObject drag) {
-@@ -3068,0 +3991,3 @@ public class Workspace extends PagedView
+@@ -3068,0 +4064,3 @@ public class Workspace extends PagedView
 +            this.drag = drag;
 +            source = drag.dragSource;
 +            item = drag.dragInfo;
-@@ -3070,2 +3995,4 @@ public class Workspace extends PagedView
+@@ -3070,2 +4068,4 @@ public class Workspace extends PagedView
 -            BubbleTextView cell = (BubbleTextView) layout.getChildAt(cellX, cellY);
 -            bg.setup(mLauncher, null, cell.getMeasuredWidth(), cell.getPaddingTop());
 +            target = (BubbleTextView) layout.getChildAt(cellX, cellY);
 +            if (FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON) {
 +                bg.setup(mLauncher, null, target.getMeasuredWidth(), target.getPaddingTop());
 +            }
-@@ -3076,0 +4004,9 @@ public class Workspace extends PagedView
+@@ -3076,0 +4077,9 @@ public class Workspace extends PagedView
 +        boolean ownsTarget(DragObject event) {
 +            return mClassicFolderHover == this && mClassicFolderDrag == drag && event == drag
 +                    && !drag.cancelled && source != null && drag.dragSource == source
@@ -5038,7 +5146,7 @@ index 37ee6d7..a8adebe 100644
 +                    && layout.getChildAt(cellX, cellY) == target;
 +        }
 +
-@@ -3077,0 +4014,9 @@ public class Workspace extends PagedView
+@@ -3077,0 +4087,9 @@ public class Workspace extends PagedView
 +            if (!FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON) {
 +                if (!ownsTarget(drag) || !mDragController.isDragging() || drag.dragComplete
 +                        || mDragMode != DRAG_MODE_NONE) return;
@@ -5048,12 +5156,16 @@ index 37ee6d7..a8adebe 100644
 +                mFolderCreationMeasure.setupCreationPreview(bg, layout, cellX, cellY,
 +                        !mLauncher.isHotseatLayout(layout));
 +            }
-@@ -3141,0 +4087,4 @@ public class Workspace extends PagedView
+@@ -3141,0 +4160,8 @@ public class Workspace extends PagedView
 +        if (d.dragSource instanceof ClassicShortcutPinDrag) {
 +            dropManualShortcut(d);
 +            return;
 +        }
-@@ -3202,3 +4151,11 @@ public class Workspace extends PagedView
++        if (d.dragSource instanceof ClassicWidgetPinDrag) {
++            dropManualWidget(d);
++            return;
++        }
+@@ -3202,3 +4228,11 @@ public class Workspace extends PagedView
 -                mTargetCell = cellLayout.performReorder((int) mDragViewVisualCenter[0],
 -                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 -                        null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
@@ -5068,7 +5180,7 @@ index 37ee6d7..a8adebe 100644
 +                            (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 +                            null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
 +                }
-@@ -3213,14 +4170,9 @@ public class Workspace extends PagedView
+@@ -3213,14 +4247,9 @@ public class Workspace extends PagedView
 -            Runnable onAnimationCompleteRunnable = new Runnable() {
 -                @Override
 -                public void run() {
@@ -5092,12 +5204,12 @@ index 37ee6d7..a8adebe 100644
 +            }
 +            Runnable onAnimationCompleteRunnable = armPendingExternalDrop(pendingInfo,
 +                    container, screenId, cellLayout, mTargetCell, item.spanX, item.spanY);
-@@ -3239,4 +4190,0 @@ public class Workspace extends PagedView
+@@ -3239,4 +4267,0 @@ public class Workspace extends PagedView
 -            if (isWidget && ((PendingAddWidgetInfo) pendingInfo).info != null &&
 -                    ((PendingAddWidgetInfo) pendingInfo).getHandler().needsConfigure()) {
 -                animationStyle = ANIMATE_INTO_POSITION_AND_REMAIN;
 -            }
-@@ -3315,0 +4264,40 @@ public class Workspace extends PagedView
+@@ -3315,0 +4341,40 @@ public class Workspace extends PagedView
 +    private Runnable armPendingExternalDrop(PendingAddItemInfo pending, long container,
 +            long screenId, CellLayout layout, int[] target, int spanX, int spanY) {
 +        final int[] cell = target.clone();
@@ -5138,11 +5250,11 @@ index 37ee6d7..a8adebe 100644
 +                        || layout.isRegionVacant(cell[0], cell[1], spanX, spanY));
 +    }
 +
-@@ -3802,2 +4790 @@ public class Workspace extends PagedView
+@@ -3802,2 +4867 @@ public class Workspace extends PagedView
 -        // Strip all the empty screens
 -        stripEmptyScreens();
 +        // Package reconciliation changes matched items, not the user's desktop pages.
-@@ -4151,0 +5139,6 @@ public class Workspace extends PagedView
+@@ -4151,0 +5216,6 @@ public class Workspace extends PagedView
 +        @Override
 +        public void onAnimationCancel(Animator animation) {
 +            // A canceled return must not mount just before another surface takes over.
@@ -6547,40 +6659,25 @@ index 524f266..9140acd 100644
 -        }
 +        int colorHints = android.os.Build.VERSION.SDK_INT >= 31 ? colors.getColorHints() : 0;
 diff --git a/src/com/android/launcher3/dragndrop/DragController.java b/src/com/android/launcher3/dragndrop/DragController.java
-index b852714..5b10e4c 100644
+index b852714..17b86e3 100644
 --- a/src/com/android/launcher3/dragndrop/DragController.java
 +++ b/src/com/android/launcher3/dragndrop/DragController.java
-@@ -31,6 +31,7 @@ import android.view.inputmethod.InputMethodManager;
-
- import com.android.launcher3.DragSource;
- import com.android.launcher3.DropTarget;
+@@ -33,0 +34 @@ import com.android.launcher3.DropTarget;
 +import com.android.launcher3.UninstallDropTarget;
- import com.android.launcher3.ItemInfo;
- import com.android.launcher3.Launcher;
- import com.android.launcher3.R;
-@@ -133,6 +134,7 @@ public class DragController implements DragDriver.EventListener, TouchController
-     public DragView startDrag(Bitmap b, int dragLayerX, int dragLayerY,
-             DragSource source, ItemInfo dragInfo, Point dragOffset, Rect dragRegion,
-             float initialDragViewScale, DragOptions options) {
+@@ -135,0 +137 @@ public class DragController implements DragDriver.EventListener, TouchController
 +        mLauncher.revokeWeeklyWallpaperVisit();
-         if (PROFILE_DRAWING_DURING_DRAG) {
-             android.os.Debug.startMethodTracing("Launcher");
-         }
-@@ -573,6 +575,10 @@ public class DragController implements DragDriver.EventListener, TouchController
-         if (dropTarget != null) {
-             dropTarget.onDragExit(mDragObject);
-             if (dropTarget.acceptDrop(mDragObject)) {
+@@ -257,0 +260,5 @@ public class DragController implements DragDriver.EventListener, TouchController
++    /** Only the exact private external drag may cancel its own native driver. */
++    void cancelDragFrom(DragSource source) {
++        if (mDragObject != null && mDragObject.dragSource == source && isDragging()) cancelDrag();
++    }
++
+@@ -575,0 +583,4 @@ public class DragController implements DragDriver.EventListener, TouchController
 +                if (UninstallDropTarget.opensPackageConfirmation(dropTarget)) {
 +                    if (!mIsInPreDrag) completeUninstallDrop((View) dropTarget);
 +                    return;
 +                }
-                 if (flingAnimation != null) {
-                     flingAnimation.run();
-                 } else if (!mIsInPreDrag) {
-@@ -589,6 +595,29 @@ public class DragController implements DragDriver.EventListener, TouchController
-         }
-     }
-
+@@ -591,0 +603,23 @@ public class DragController implements DragDriver.EventListener, TouchController
 +    private void completeUninstallDrop(View target) {
 +        final DropTarget.DragObject settled = mDragObject;
 +        final ItemInfo item = settled.dragInfo;
@@ -6604,9 +6701,6 @@ index b852714..5b10e4c 100644
 +        });
 +    }
 +
-     private DropTarget findDropTarget(int x, int y, int[] dropCoordinates) {
-         final Rect r = mRectTemp;
-
 diff --git a/src/com/android/launcher3/dragndrop/DragLayer.java b/src/com/android/launcher3/dragndrop/DragLayer.java
 index fde7995..e6332e7 100644
 --- a/src/com/android/launcher3/dragndrop/DragLayer.java
@@ -7548,23 +7642,24 @@ index 06dc7ac..a3741f5 100644
 -        int saveCount = canvas.save(Canvas.MATRIX_SAVE_FLAG);
 +        int saveCount = canvas.save();
 diff --git a/src/com/android/launcher3/model/AddWorkspaceItemsTask.java b/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
-index 42926fa..62de410 100644
+index 42926fa..9b4f5c4 100644
 --- a/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
 +++ b/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
 @@ -15,0 +16 @@
 +// Modified for the independent Mimikko Home port.
-@@ -25,0 +27,3 @@ import android.util.Pair;
+@@ -25,0 +27,4 @@ import android.util.Pair;
 +import com.android.launcher3.CompanionTopologyRuntime;
 +import com.android.launcher3.ConfirmedShortcutPin;
 +import com.android.launcher3.ConfirmedWidgetPin;
-@@ -42,0 +47 @@ import java.util.ArrayList;
++import com.android.launcher3.WidgetPinDestination;
+@@ -42,0 +48 @@ import java.util.ArrayList;
 +import java.util.Collections;
-@@ -44,0 +50,2 @@ import java.util.List;
+@@ -44,0 +51,2 @@ import java.util.List;
 +import org.mimikko.launcher.HomeChoice;
 +
-@@ -50,0 +58 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -50,0 +59 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +    private final ManualCell mManualCell;
-@@ -56,0 +65,21 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -56,0 +66,21 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +        mManualCell = null;
 +    }
 +
@@ -7586,7 +7681,7 @@ index 42926fa..62de410 100644
 +            this.x = x;
 +            this.y = y;
 +        }
-@@ -61,0 +91,14 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -61,0 +92,14 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +        try {
 +            executeItems(app, dataModel, workspaceApps);
 +        } finally {
@@ -7601,30 +7696,34 @@ index 42926fa..62de410 100644
 +
 +    private void executeItems(LauncherAppState app, BgDataModel dataModel,
 +            List<Pair<ItemInfo, Object>> workspaceApps) {
-@@ -66,0 +110,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -66,0 +111,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +        boolean onlyWidgetPins = true;
 +        for (Pair<ItemInfo, Object> entry : workspaceApps) {
 +            if (!(entry.first instanceof ConfirmedWidgetPin)) onlyWidgetPins = false;
 +        }
-@@ -74 +121,2 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -74 +122,2 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -        ArrayList<Long> workspaceScreens = LauncherModel.loadWorkspaceScreensDb(context);
 +        ArrayList<Long> durableScreens = LauncherModel.loadWorkspaceScreensDb(context);
 +        final boolean typed;
-@@ -75,0 +124,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -75,0 +125,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +            CompanionTopologyRuntime.Binding binding = dataModel.companionTopology;
 +            typed = binding != null;
 +            ArrayList<Long> workspaceScreens = CompanionTopologyRuntime.ordinaryPlacementOrder(binding, durableScreens);
 +            if (workspaceScreens == null) return;
-@@ -77,0 +130,2 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -76,0 +130,3 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
++            // A manual receipt names an already durable page, never one appended by
++            // another item in this batch.
++            List<Long> initialScreens = new ArrayList<>(workspaceScreens);
+@@ -77,0 +134,2 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +            java.util.HashSet<com.android.launcher3.util.ComponentKey> incoming =
 +                    new java.util.HashSet<>();
-@@ -88,0 +143,3 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -88,0 +147,3 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +                    if (item.getTargetComponent() == null || item.user == null
 +                            || !incoming.add(new com.android.launcher3.util.ComponentKey(
 +                                    item.getTargetComponent(), item.user))) continue;
-@@ -93,0 +151 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -93,0 +155 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +                        if (typed) continue;
-@@ -113,0 +172,10 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -113,0 +176,10 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +                // Icon preparation and earlier placements could outlive the confirmed pin.
 +                if (item instanceof ConfirmedShortcutPin
 +                        && !((ConfirmedShortcutPin) item).isStillPinned(context)) continue;
@@ -7635,15 +7734,19 @@ index 42926fa..62de410 100644
 +                // conversion must stay on hold until its folder/child writer is atomic too.
 +                if (typed && !Process.myUserHandle().equals(item.user)) continue;
 +                int previouslyAllocated = addedWorkspaceScreensFinal.size();
-@@ -115,2 +183,5 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -115,2 +187,9 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -                Pair<Long, int[]> coords = findSpaceForItem(app, dataModel, workspaceScreens,
 -                        addedWorkspaceScreensFinal, item.spanX, item.spanY);
-+                Pair<Long, int[]> coords = mManualCell == null
-+                        ? findSpaceForItem(app, dataModel, workspaceScreens, addedWorkspaceScreensFinal,
-+                                item.spanX, item.spanY)
-+                        : manualCellIfCurrent(app, dataModel, workspaceScreens);
++                WidgetPinDestination destination = item instanceof ConfirmedWidgetPin
++                        ? ((ConfirmedWidgetPin) item).destination() : null;
++                Pair<Long, int[]> coords = destination != null
++                        ? manualWidgetCellIfCurrent(app, dataModel, initialScreens, destination)
++                        : mManualCell == null
++                            ? findSpaceForItem(app, dataModel, workspaceScreens, addedWorkspaceScreensFinal,
++                                    item.spanX, item.spanY)
++                            : manualCellIfCurrent(app, dataModel, workspaceScreens);
 +                if (coords == null) continue;
-@@ -130,4 +201,60 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -130,4 +209,60 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -                // Add the shortcut to the db
 -                getModelWriter().addItemToDatabase(itemInfo,
 -                        LauncherSettings.Favorites.CONTAINER_DESKTOP, screenId,
@@ -7708,17 +7811,17 @@ index 42926fa..62de410 100644
 +                            LauncherSettings.Favorites.CONTAINER_DESKTOP, screenId,
 +                            cordinates[0], cordinates[1]);
 +                }
-@@ -139,0 +267,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -139,0 +275,4 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 +        if (typed) {
 +            if (!addedItemsFinal.isEmpty()) app.getModel().forceReload();
 +            return; // Provider already committed ranks and favorites together.
 +        }
-@@ -141 +272,3 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -141 +280,3 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -        updateScreens(context, workspaceScreens);
 +        if (!onlyWidgetPins) {
 +            if (mManualCell == null) updateScreens(context, durableScreens, addedWorkspaceScreensFinal);
 +        }
-@@ -171,2 +304,39 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -171,2 +312,54 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -    protected void updateScreens(Context context, ArrayList<Long> workspaceScreens) {
 -        LauncherModel.updateWorkspaceScreenOrder(context, workspaceScreens);
 +    private boolean hasModelWidgetId(BgDataModel dataModel, ConfirmedWidgetPin pin) {
@@ -7757,16 +7860,31 @@ index 42926fa..62de410 100644
 +                ? Pair.create(cell.screen, new int[]{cell.x, cell.y}) : null;
 +    }
 +
++    private Pair<Long, int[]> manualWidgetCellIfCurrent(LauncherAppState app, BgDataModel dataModel,
++            List<Long> workspaceScreens, WidgetPinDestination cell) {
++        if (dataModel.companionTopology != null || !HomeChoice.held(app.getContext())
++                || !workspaceScreens.contains(cell.screen)) return null;
++        InvariantDeviceProfile profile = app.getInvariantDeviceProfile();
++        if (cell.columns != profile.numColumns || cell.rows != profile.numRows) return null;
++        GridOccupancy occupied = new GridOccupancy(profile.numColumns, profile.numRows);
++        for (ItemInfo item : dataModel.itemsIdMap) {
++            if (item.container == LauncherSettings.Favorites.CONTAINER_DESKTOP
++                    && item.screenId == cell.screen) occupied.markCells(item, true);
++        }
++        return occupied.isRegionVacant(cell.cellX, cell.cellY, cell.spanX, cell.spanY)
++                ? Pair.create(cell.screen, new int[]{cell.cellX, cell.cellY}) : null;
++    }
++
 +    protected void updateScreens(Context context, ArrayList<Long> workspaceScreens,
 +            ArrayList<Long> addedScreens) {
 +        LauncherModel.updateWorkspaceScreenOrderWithNewScreens(context, workspaceScreens, addedScreens);
-@@ -266 +436 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -266 +459 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -            found = findNextAvailableIconSpaceInScreen(
 +            found = screenId > 0 && findNextAvailableIconSpaceInScreen(
-@@ -272 +442 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -272 +465 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -            for (int screen = 1; screen < screenCount; screen++) {
 +            for (int screen = 0; screen < screenCount; screen++) {
-@@ -274 +444 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -274 +467 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -                if (findNextAvailableIconSpaceInScreen(
 +                if (screenId > 0 && findNextAvailableIconSpaceInScreen(
 diff --git a/src/com/android/launcher3/model/GridSizeMigrationTask.java b/src/com/android/launcher3/model/GridSizeMigrationTask.java
@@ -9458,8 +9576,9 @@ index 0370777..28e1f58 100644
 @@ -635,0 +677 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
 +            installQueue.addAll(ConfirmedWidgetPin.claimReady(mContext));
 diff --git a/src/com/android/launcher3/dragndrop/PinItemDragListener.java b/src/com/android/launcher3/dragndrop/PinItemDragListener.java
-index b9d97ac5ab..b087f4dbab 100644
+index b9d97ac..eac37c1 100644
 --- a/src/com/android/launcher3/dragndrop/PinItemDragListener.java
 +++ b/src/com/android/launcher3/dragndrop/PinItemDragListener.java
-@@ -136,0 +137 @@ public class PinItemDragListener extends BaseItemDragListener implements Parcela
+@@ -136,0 +137,2 @@ public class PinItemDragListener extends BaseItemDragListener implements Parcela
 +        if (ClassicShortcutPinDrag.attach(launcher)) return true;
++        if (ClassicWidgetPinDrag.attach(launcher)) return true;

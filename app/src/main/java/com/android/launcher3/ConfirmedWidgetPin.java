@@ -78,6 +78,8 @@ public final class ConfirmedWidgetPin extends LauncherAppWidgetInfo {
         return result;
     }
 
+    public WidgetPinDestination destination() { return claim.target.destination; }
+
     public boolean isStillBound(Context context) {
         try {
             return WidgetPinRequestController.owner(context).owns(claim)
@@ -128,6 +130,9 @@ public final class ConfirmedWidgetPin extends LauncherAppWidgetInfo {
                 provider,actual.provider,user,actual.getProfile(),user)) return null;
         LauncherAppWidgetProviderInfo info = LauncherAppWidgetProviderInfo.fromProviderInfo(context,actual);
         InvariantDeviceProfile grid = LauncherAppState.getIDP(context);
+        WidgetPinDestination destination = r.destination;
+        if (destination != null && (destination.columns != grid.numColumns
+                || destination.rows != grid.numRows)) return null;
         int minX = (info.resizeMode & AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0
                 ? info.minSpanX : info.spanX;
         int minY = (info.resizeMode & AppWidgetProviderInfo.RESIZE_VERTICAL) != 0

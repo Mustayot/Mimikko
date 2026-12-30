@@ -196,6 +196,13 @@ def main(native):
             SOURCE / "dragndrop/ClassicShortcutPinDrag.java", "ClassicShortcutPinDrag") + "\n}\n"
     code = code.replace("    static final class ClassicShortcutPinDrag {",
                         "    static final class UnusedAutomaticDragPeer {", 1)
+    code = code[:code.rfind("}")] + """
+    static final class ClassicWidgetPinDrag {
+        static boolean widgetPinActive;
+        static boolean hasActive(){return widgetPinActive;}
+    }
+    }
+    """
     fields = sorted(set(re.findall(r"(?<!android\.)R\.(\w+)\.(\w+)", code)))
     declarations = []
     for kind in sorted({k for k, _ in fields}):

@@ -45,10 +45,12 @@ public final class ClassicShortcutPinDrag extends BaseItemDragListener {
         this.displayed = displayed;
     }
 
+    static boolean hasActive() { return active != null; }
+
     static boolean begin(ClassicShortcutPinActivity source, LivePreviewWidgetCell preview,
             PinItemRequest request, ShortcutInfo shown, float x, float y) {
         // The private confirmation has already qualified the live, current-profile request.
-        if (active != null) return false;
+        if (active != null || ClassicWidgetPinDrag.hasActive()) return false;
         WidgetImageView widget = preview.getWidgetView();
         Bitmap bitmap = widget.getBitmap();
         if (bitmap == null || widget.getWidth() <= 0) return false;

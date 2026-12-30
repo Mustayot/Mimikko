@@ -1,0 +1,323 @@
+    static Launcher dragHome;
+    static ClipDescription globalClip;
+    static Intent homeNavigation;
+    static boolean rejectGlobal, rejectNavigation, absentBitmap;
+    static final List<Runnable> MAIN=new ArrayList<>(), TIMEOUTS=new ArrayList<>();
+    static void drainMain(){while(!MAIN.isEmpty())MAIN.remove(0).run();}
+    static void drainTimeouts(){while(!TIMEOUTS.isEmpty())TIMEOUTS.remove(0).run();}
+    static class Bitmap {int getWidth(){return 56;}int getHeight(){return 60;}}
+    static class Canvas {}
+    static class Point {int x,y;Point(){}Point(int x,int y){set(x,y);}void set(int x,int y){this.x=x;this.y=y;}}
+    static class Parcel {int readInt(){return 0;}String readString(){return null;}void writeInt(int n){}void writeString(String s){}}
+    interface Parcelable {}
+    static class ClipDescription {
+        final String[] types;ClipDescription(String label,String[] types){this.types=types;}
+        boolean hasMimeType(String mime){return Arrays.asList(types).contains(mime);}
+    }
+    static class ClipData {
+        final ClipDescription description;final Item item;
+        ClipData(ClipDescription description,Item item){this.description=description;this.item=item;}
+        static class Item{final String value;Item(String v){value=v;}}
+    }
+    static class DragEvent {
+        static final int ACTION_DRAG_STARTED=1,ACTION_DRAG_LOCATION=2,ACTION_DROP=3,ACTION_DRAG_ENDED=4;
+        final int action;final ClipDescription clip;final int x,y;
+        DragEvent(int action,ClipDescription clip,int x,int y){this.action=action;this.clip=clip;this.x=x;this.y=y;}
+        int getAction(){return action;}ClipDescription getClipDescription(){return clip;}
+        float getX(){return x;}float getY(){return y;}
+    }
+    static class SystemClock {static long uptimeMillis(){return 1;}}
+    static class Resources {int getColor(int color){return color;}}
+    static class DragOptions {
+        Point systemDndStartPoint;PreDragCondition preDragCondition;boolean isAccessibleDrag;
+        interface PreDragCondition {
+            boolean shouldStartDrag(double distance);
+            void onPreDragStart(DropTarget.DragObject d);
+            void onPreDragEnd(DropTarget.DragObject d,boolean started);
+        }
+    }
+    interface DragSource {
+        boolean supportsAppInfoDropTarget();boolean supportsDeleteDropTarget();float getIntrinsicIconScaleFactor();
+        void onDropCompleted(View target,DropTarget.DragObject d,boolean fling,boolean success);
+        void fillInLogContainerData(View v,ItemInfo i,LauncherLogProto.Target location,LauncherLogProto.Target parent);
+    }
+    static class LauncherLogProto {static class Target{int containerType;}static class ContainerType{static final int PINITEM=1;}}
+    static class DragView {
+        Rect region=new Rect(0,0,56,60);
+        Rect getDragRegion(){return region;}void setColor(int color){}
+    }
+    static class Announcer {String latest;void announce(String text){latest=text;}}
+    interface DropTarget {
+        void onDragEnter(DragObject d);void onDragExit(DragObject d);
+        boolean acceptDrop(DragObject d);void onDrop(DragObject d);
+        class DragObject {
+            DragSource dragSource;ItemInfo dragInfo;
+            boolean deferDragViewCleanupPostAnimation=true,cancelled,dragComplete;
+            int x,y,xOffset=28,yOffset=30;
+            DragView dragView=new DragView();Announcer stateAnnouncer=new Announcer();
+            $VISUAL_CENTER
+        }
+    }
+    static class DeleteDropTarget extends View {}
+    static class Folder extends View {}
+    static class UninstallDropTarget {
+        static boolean opensPackageConfirmation(DropTarget d){return false;}
+    }
+    static class UserEventDispatcher {void logDragNDrop(DropTarget.DragObject d,View target){}}
+    static class WidgetImageView extends View {
+        Bitmap getBitmap(){return absentBitmap?null:new Bitmap();}
+        Rect getBitmapBounds(){return new Rect(3,5,59,65);}
+        int getWidth(){return 62;}
+    }
+    static class PendingItemDragHelper {
+        final View source;
+        PendingItemDragHelper(View source){this.source=source;}
+        void startDrag(Rect rect,int bitmapWidth,int viewWidth,Point down,DragSource owner,DragOptions options){
+            check(source.tag instanceof PendingAddWidgetInfo&&bitmapWidth==56&&viewWidth==62
+                    &&rect.width()==56&&options.systemDndStartPoint==down,"actual native drag helper did not use preview and widget");
+            DragController controller=dragHome.getDragController();
+            controller.start(owner,(ItemInfo)source.tag,options);
+        }
+    }
+    static class DragController {
+        final Launcher mLauncher;DropTarget.DragObject mDragObject;DropTarget mLastDropTarget;
+        boolean mIsInPreDrag,lastAccepted;
+        final int[] mCoordinatesTemp=new int[2];
+        DragController(Launcher l){mLauncher=l;}
+        boolean isDragging(){return mDragObject!=null;}
+        void start(DragSource owner,ItemInfo item,DragOptions options){
+            check(!isDragging(),"duplicate native drag");
+            mDragObject=new DropTarget.DragObject();mDragObject.dragSource=owner;mDragObject.dragInfo=item;
+            mIsInPreDrag=!options.preDragCondition.shouldStartDrag(0);
+            check(!mLauncher.workspace.addsExtraPage(mDragObject,options),"manual drag allocated/hunted another page");
+            InstallShortcutReceiver.enableInstallQueue(InstallShortcutReceiver.FLAG_DRAG_AND_DROP);
+        }
+        boolean onDragEvent(long time,DragEvent e) {
+            if(mDragObject==null)return false;
+            mCoordinatesTemp[0]=e.x;mCoordinatesTemp[1]=e.y;
+            mDragObject.x=e.x;mDragObject.y=e.y;
+            if(e.action==DragEvent.ACTION_DRAG_LOCATION){
+                mLastDropTarget=mLauncher.workspace;mLauncher.workspace.onDragOver(mDragObject);return true;
+            }
+            if(e.action==DragEvent.ACTION_DROP){
+                drop(mLauncher.workspace,null);
+                InstallShortcutReceiver.disableAndFlushInstallQueue(InstallShortcutReceiver.FLAG_DRAG_AND_DROP,CTX);
+                return lastAccepted;
+            }
+            if(e.action==DragEvent.ACTION_DRAG_ENDED){
+                if(!mDragObject.dragComplete){mDragObject.cancelled=true;mDragObject.dragSource.onDropCompleted(null,mDragObject,false,false);}
+                mDragObject=null;mLastDropTarget=null;
+                InstallShortcutReceiver.disableAndFlushInstallQueue(InstallShortcutReceiver.FLAG_DRAG_AND_DROP,CTX);
+                return true;
+            }
+            return false;
+        }
+        void completeUninstallDrop(View v){throw new AssertionError("manual widget entered uninstall");}
+        void cancelDrag(){
+            if(mDragObject==null)return;
+            if(!mDragObject.dragComplete){mDragObject.cancelled=true;mDragObject.dragComplete=true;
+                mDragObject.dragSource.onDropCompleted(null,mDragObject,false,false);}
+            mDragObject=null;mLastDropTarget=null;
+            InstallShortcutReceiver.disableAndFlushInstallQueue(InstallShortcutReceiver.FLAG_DRAG_AND_DROP,CTX);
+        }
+        $NATIVE_CANCEL
+        $NATIVE_DROP
+    }
+    static class DragPreviewProvider {Bitmap generatedDragOutline=new Bitmap();}
+    static class OutlineAnimation {
+        Object tag;int incoming,outgoing;void animateOut(){outgoing++;}void animateIn(){incoming++;}
+        void setTag(Object tag){this.tag=tag;}
+    }
+    static class SpringLoadedDragController {void cancel(){}void setAlarm(CellLayout c){}}
+    static class ClassicShortcutPinDrag {
+        static boolean occupied;
+        static boolean hasActive(){return occupied;}
+        static boolean attach(Launcher launcher){return occupied;}
+    }
+    static class ClassicShortcutPinActivity {static boolean ownsHome(Context c){return held&&USERS.unlocked;}}
+    static class Utilities {
+        static final boolean ATLEAST_OREO=true;
+        static void scaleRectAboutCenter(Rect r,float scale){check(scale==1f,"fixture only uses native unscaled outline");}
+    }
+    static class FeatureFlags {static final boolean IS_DOGFOOD_BUILD=true;}
+    static class PinItemDragListener implements Parcelable,View.OnDragListener {
+        void setLauncher(Launcher launcher){throw new AssertionError("caller parcel routed");}
+        public boolean onDrag(View view,DragEvent e){return false;}
+        static final String EXTRA_PIN_ITEM_DRAG_LISTENER="pin_item_drag_listener";
+        $NATIVE_HOME_ROUTE
+    }
+    $BASE_DRAG
+    $WIDGET_DRAG
+    static MotionEvent touch(int action,int count,int pointer,int flags,float x,float y){
+        return new MotionEvent(action,count,pointer,flags,x,y);
+    }
+    static LivePreviewWidgetCell preview(ClassicWidgetPinActivity a){return a.findViewById(R.id.widget_cell);}
+    static boolean hold(ClassicWidgetPinActivity a){
+        preview(a).touch(touch(MotionEvent.ACTION_DOWN,1,1,0,24,25));return preview(a).longClick();
+    }
+    static boolean event(Launcher home,int type,ClipDescription clip,int x,int y){
+        View.OnDragListener listener=home.layer.dragListener;
+        return listener!=null&&listener.onDrag(home.layer,new DragEvent(type,clip,x,y));
+    }
+    static Launcher dragFixture(long screen){
+        dragHome=new Launcher();
+        dragHome.workspace.page(screen);
+        if(!SCREENS.contains(screen))SCREENS.add(screen);
+        globalClip=null;homeNavigation=null;
+        rejectGlobal=false;rejectNavigation=false;absentBitmap=false;ClassicShortcutPinDrag.occupied=false;
+        return dragHome;
+    }
+    static void endDrag(Launcher home,ClipDescription clip){
+        event(home,DragEvent.ACTION_DRAG_ENDED,clip,0,0);
+        drainMain();drainTimeouts();drain();
+        check(home.layer.dragListener==null&&!ClassicWidgetPinDrag.hasActive(),"global drag ownership did not retire");
+    }
+    static void manualDragJourney(){
+        int before=allocations;
+        for(String cause:List.of("focus","detach","pause","cancel-touch","multi","pointer-change","obscured","partial","outside","role","shortcut-active","absent-bitmap","os-refused","nav-failed","no-pointer","auto-pending")){
+            Launcher home=dragFixture(12000+SCREENS.size());
+            PinItemRequest token=new PinItemRequest();ClassicWidgetPinActivity a=open(token);
+            LivePreviewWidgetCell view=preview(a);
+            int n=allocations;
+            if(cause.equals("focus"))view.focus=false;
+            if(cause.equals("detach"))view.attached=false;
+            if(cause.equals("pause"))a.onPause();
+            if(cause.equals("role"))held=false;
+            if(cause.equals("shortcut-active"))ClassicShortcutPinDrag.occupied=true;
+            if(cause.equals("absent-bitmap"))absentBitmap=true;
+            if(cause.equals("os-refused"))rejectGlobal=true;
+            if(cause.equals("nav-failed"))rejectNavigation=true;
+            if(!cause.equals("no-pointer")){
+                view.touch(touch(MotionEvent.ACTION_DOWN,1,1,0,24,25));
+                if(cause.equals("cancel-touch"))view.touch(touch(MotionEvent.ACTION_CANCEL,1,1,0,24,25));
+                if(cause.equals("multi"))view.touch(touch(MotionEvent.ACTION_POINTER_DOWN,2,1,0,24,25));
+                if(cause.equals("pointer-change"))view.touch(touch(MotionEvent.ACTION_MOVE,1,2,0,24,25));
+                if(cause.equals("obscured"))view.touch(touch(MotionEvent.ACTION_MOVE,1,1,1,24,25));
+                if(cause.equals("partial"))view.touch(touch(MotionEvent.ACTION_MOVE,1,1,2,24,25));
+                if(cause.equals("outside"))view.touch(touch(MotionEvent.ACTION_MOVE,1,1,0,121,25));
+            }
+            if(cause.equals("auto-pending")){MANAGER.direct=false;add(a).click();n=allocations;}
+            check(!view.longClick()&&allocations==n&&token.called==0&&!ClassicWidgetPinDrag.hasActive(),
+                    "unqualified preview started or allocated "+cause);
+            held=true;
+            if(cause.equals("os-refused")){
+                MANAGER.direct=true;add(a).click();
+                assertQueued(allocated(),token);
+                // Explicit separate Add is still allowed; settle this fixture before the next drag.
+                runTasks();
+            }else{a.onBackPressed();drain();}
+        }
+        for(String cause:List.of("direct","consent","consent-deny","rtl","wrong-mime","wrong-drop-mime","global-cancel",
+                "no-home-event","foreign-owner","replaced-preview","replaced-started","source-recreate","late-token","late-role","companion","side-page",
+                "raw-hotseat","occupied","clipped","outside","screen-rebound","page-moving","typed","late-model","write-failed","late-release","different-release","transition")){
+            long screen=13000+SCREENS.size();
+            if(cause.equals("companion"))screen=0;
+            Launcher home=dragFixture(screen);
+            CellLayout page=home.workspace.mDropToLayout;
+            PinItemRequest token=new PinItemRequest();ClassicWidgetPinActivity a=open(token);
+            int n=allocations,writes=modelWrites,rank=SCREENS.size();
+            MANAGER.direct=!cause.startsWith("consent");
+            check(hold(a)&&globalClip!=null&&home.layer.dragListener!=null
+                    &&homeNavigation!=null&&homeNavigation.extras.isEmpty()
+                    &&homeNavigation.token==null&&token.called==0&&allocations==n,
+                    "actual preview hold did not navigate-only to native Home "+cause);
+            ClipDescription clip=globalClip;
+            Bundle transferred=new Bundle();a.onSaveInstanceState(transferred);
+            a.onPause();a.onDestroy();add(a).click();
+            check(a.finishing&&allocations==n&&token.called==0,"old source retained auto Add");
+            if(cause.equals("source-recreate")){
+                ClassicWidgetPinActivity recreated=new ClassicWidgetPinActivity();
+                recreated.incoming=a.incoming;recreated.onCreate(transferred);
+                check(recreated.finishing&&token.called==0,"recreated transferred Activity revived confirmation");
+            }
+            if(cause.equals("replaced-preview")){
+                a.onNewIntent(new Intent(LauncherApps.ACTION_CONFIRM_PIN_APPWIDGET));
+                check(!ClassicWidgetPinDrag.hasActive()&&home.layer.dragListener==null&&allocations==n,"replaced preview retained transfer");continue;
+            }
+            if(cause.equals("no-home-event")){
+                drainTimeouts();check(!ClassicWidgetPinDrag.hasActive()&&home.layer.dragListener==null&&allocations==n,"unstarted transfer leaked");continue;
+            }
+            if(cause.equals("foreign-owner")){
+                Launcher replacement=new Launcher();
+                check(!ClassicWidgetPinDrag.attach(replacement)&&!ClassicWidgetPinDrag.hasActive()&&allocations==n,
+                        "different Home acquired old global drag");continue;
+            }
+            if(cause.equals("wrong-mime")){
+                check(!event(home,DragEvent.ACTION_DRAG_STARTED,new ClipDescription("",new String[]{"text/plain"}),84,69),"foreign MIME admitted");
+                drainMain();check(!ClassicWidgetPinDrag.hasActive()&&allocations==n,"foreign MIME leaked source");continue;
+            }
+            check(event(home,DragEvent.ACTION_DRAG_STARTED,clip,84,69)&&allocations==n&&token.called==0,
+                    "native drag start allocated before drop "+cause);
+            if(cause.equals("global-cancel")){endDrag(home,clip);check(allocations==n&&token.called==0,"global cancel allocated");continue;}
+            if(cause.equals("replaced-started")){
+                a.onNewIntent(new Intent(LauncherApps.ACTION_CONFIRM_PIN_APPWIDGET));drainMain();
+                check(!home.dragController.isDragging()&&InstallShortcutReceiver.sInstallQueueDisabledFlags==0
+                        &&!ClassicWidgetPinDrag.hasActive()&&allocations==n,"replaced started preview retained native driver/queue lock");
+                continue;
+            }
+            if(cause.equals("late-token"))token.valid=false;
+            if(cause.equals("late-role"))held=false;
+            if(cause.equals("side-page"))home.workspace.otherPage=true;
+            if(cause.equals("raw-hotseat"))home.rawHotseat=true;
+            if(cause.equals("occupied"))page.vacant=false;
+            if(cause.equals("clipped"))page.grid.right=94;
+            if(cause.equals("screen-rebound"))home.workspace.pages.put(screen,new CellLayout());
+            if(cause.equals("page-moving"))home.workspace.moving=true;
+            if(cause.equals("typed"))home.separate=true;
+            if(cause.equals("rtl"))page.grid.inverted=true;
+            int x=cause.equals("outside")?10:cause.equals("rtl")?56:84,y=69;
+            event(home,DragEvent.ACTION_DRAG_LOCATION,clip,x,y);
+            boolean good=List.of("direct","consent","consent-deny","rtl","source-recreate","late-model","write-failed","wrong-drop-mime","late-release","different-release","transition").contains(cause);
+            if(good){
+                Rect outline=page.mDragOutlines[page.mDragOutlineCurrent];
+                int left=cause.equals("rtl")?11:39;
+                check(outline.left==left&&outline.top==26&&outline.right==left+56&&outline.bottom==86,
+                        "hover outline did not use whole laid-out grid rectangle "+cause);
+            }else check(page.mDragCell[0]==-1,"invalid candidate advertised a vacancy "+cause);
+            if(cause.equals("wrong-drop-mime")){
+                check(!event(home,DragEvent.ACTION_DROP,new ClipDescription("",new String[]{"text/plain"}),x,y)
+                        &&allocations==n&&token.called==0,"foreign drop MIME allocated");
+                endDrag(home,clip);continue;
+            }
+            if(cause.equals("transition")){
+                home.workspace.allowTransition=false;
+                event(home,DragEvent.ACTION_DRAG_LOCATION,clip,x,y);
+                check(page.mDragCell[0]==-1,"withdrawn native transition left stale vacancy outline");
+            }
+            if(cause.equals("late-release"))page.vacant=false;
+            if(cause.equals("different-release"))x=112; // final coordinates, not stale hover
+            event(home,DragEvent.ACTION_DROP,clip,x,y);
+            if(!good||cause.equals("late-release")||cause.equals("transition")){
+                held=true;
+                check(allocations==n&&token.called==0&&modelWrites==writes,"invalid native drop allocated/redirected "+cause);
+                endDrag(home,clip);continue;
+            }
+            int id=allocated();
+            check(allocations==n+1,"actual destination did not allocate exactly once "+cause);
+            event(home,DragEvent.ACTION_DROP,clip,x,y);
+            check(allocations==n+1,"duplicate native drop allocated");
+            endDrag(home,clip);
+            if(cause.startsWith("consent")){
+                check(home.pending!=null&&home.launched.getIntExtra("id",-1)==id&&token.called==0
+                        &&IDS.contains(id),"drag end discarded active system consent");
+                MANAGER.bound.put(id,token.info);
+                new ReconcileHost(home).result(home.pending,home.launchedCode,cause.endsWith("deny")?0:-1,null);
+            }
+            if(cause.equals("late-model")){
+                ItemInfo fill=new ItemInfo();fill.id=50000+screen;fill.screenId=screen;fill.cellX=1;fill.cellY=1;fill.spanX=2;fill.spanY=3;
+                DATA.itemsIdMap.rows.put(fill.id,fill);
+            }
+            if(cause.equals("write-failed"))failWrite=true;
+            runTasks();failWrite=false;
+            if(List.of("consent-deny","late-model","write-failed").contains(cause)){
+                check(modelWrites==writes&&DELETED.contains(id)&&!SAVED.contains(id)&&SCREENS.size()==rank,
+                        "late invalidation placed or leaked "+cause);
+            }else{
+                ItemInfo actual=null;
+                for(ItemInfo row:DATA.itemsIdMap)if(row instanceof LauncherAppWidgetInfo&&((LauncherAppWidgetInfo)row).appWidgetId==id)actual=row;
+                check(modelWrites==writes+1&&actual!=null&&actual.screenId==screen&&actual.cellX==(cause.equals("rtl")||cause.equals("different-release")?2:1)
+                        &&actual.cellY==1&&actual.spanX==2&&actual.spanY==3&&SCREENS.size()==rank&&token.called==1,
+                        "native drag did not reach exact owned rectangle "+cause);
+            }
+        }
+    }

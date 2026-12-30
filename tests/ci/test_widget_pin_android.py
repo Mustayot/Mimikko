@@ -14,7 +14,7 @@ class WidgetPinAndroidTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_native_consent_and_allocated_id_ownership(self):
         probe=(ROOT / "tests/analysis/WidgetPinAndroidProbe.java.in").read_text(encoding="utf-8")
-        for mark,path in (("CORE","WidgetPinOwnership.java"),("STORE","WidgetPinReceiptStore.java"),
+        for mark,path in (("DESTINATION","WidgetPinDestination.java"),("CORE","WidgetPinOwnership.java"),("STORE","WidgetPinReceiptStore.java"),
                           ("DROP","WidgetDrop.java"),("CONTROLLER","WidgetPinRequestController.java"),
                           ("ACTIVITY","dragndrop/ClassicWidgetPinActivity.java")):
             source=(SRC / path).read_text(encoding="utf-8")

@@ -221,6 +221,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         ClassicReadiness.Trial trial;
         boolean voiceReplacement;
         boolean outfitProfileSelection;
+        boolean colorProfileSelection;
         int roleRosterScroll = -1;
         ClassicHomePlayback playback;
         boolean resumed;
@@ -923,6 +924,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 }
                 staged.voiceReplacement = voiceVisit != null;
                 staged.outfitProfileSelection = option != null && !returnColor && origin != null;
+                staged.colorProfileSelection = option != null && returnColor && origin != null;
                 if (target != null && waiting != null && origin != null) {
                     staged.roleRosterScroll = waiting.scrollForReturn();
                 }
@@ -970,7 +972,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         Runnable abort = () -> {
             if (wardrobeOwner != owner) return;
             if (handedOff[0] && candidate != null
-                    && (candidate.outfitProfileSelection || candidate.voiceReplacement)) {
+                    && (candidate.outfitProfileSelection || candidate.voiceReplacement
+                            || candidate.colorProfileSelection || candidate.roleRosterScroll >= 0)) {
                 failAttachment(candidate, candidate.trial.abortedForDeadline());
                 return;
             }
@@ -1153,7 +1156,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             if (classic == owner && canDispatchClassic(owner.view())) {
                 if (owner.outfitProfileSelection && profileReturn != null) {
                     owner.playback.outfitApplied(previous.snapshot, accepted, live,
-                            shown -> post(() -> returnToHomeProfile(owner, profileReturn, accepted, shown, null, false)));
+                            shown -> post(() -> returnToHomeProfile(owner, profileReturn, accepted, shown, null, null)));
                 } else {
                     owner.playback.outfitApplied(previous.snapshot, accepted, live);
                 }
@@ -1166,13 +1169,13 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         announceForAccessibility(getContext().getString(switched ? R.string.classic_role_changed
                 : changedVoice ? R.string.classic_voice_changed : R.string.classic_wardrobe_applied));
         if (profileReturn != null && !owner.outfitProfileSelection && (owner.roleRosterScroll < 0 || switched)) {
-            post(() -> returnToHomeProfile(owner, profileReturn, accepted, live, null, false));
+            post(() -> returnToHomeProfile(owner, profileReturn, accepted, live, null, null));
         }
         invalidate();
     }
 
     private void returnToHomeProfile(ClassicAttachment owner, Owner origin, ClassicReadiness.Snapshot accepted,
-            BooleanSupplier live, ClassicReadiness.Trial rejected, boolean voiceFailure) {
+            BooleanSupplier live, ClassicReadiness.Trial rejected, Runnable failedReturn) {
         if (classic != owner || owner.snapshot != accepted || !owner.resumed || wardrobeOwner != null
                 || wardrobeDialog != null || !canDispatchClassic(owner.view()) || !live.getAsBoolean()
                 || (rejected != null && !rejected.isLatestSelection())) return;
@@ -1194,8 +1197,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 && origin.homeProfileReturnSource() == source
                 && (rejected == null || rejected.isLatestSelection())) {
             if (rejected != null) {
-                if (voiceFailure) origin.homeVoiceApplyFailed();
-                else origin.homeOutfitApplyFailed();
+                if (failedReturn != null) failedReturn.run();
             } else if (owner.roleRosterScroll >= 0) origin.homeRoleApplied(owner.roleRosterScroll);
             else if (owner.outfitProfileSelection) origin.homeQuietOutfitApplied();
             else if (owner.voiceReplacement) origin.homeVoiceApplied();
@@ -1223,24 +1225,32 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             ClassicReadiness.Trial trial = owner.trial;
             ClassicReadiness.Snapshot base = trial == null ? null : trial.base;
             boolean failedVoice = owner.voiceReplacement;
+            boolean failedColor = owner.colorProfileSelection;
+            int failedRosterScroll = owner.roleRosterScroll;
+            boolean scopedFailure = failedVoice || failedColor || failedRosterScroll >= 0;
             // A rejected held-frame lease is not a genuine selection failure.
-            boolean reportVoice = failedVoice && genuineSelectionFailure && trial != null
+            boolean reportScoped = scopedFailure && genuineSelectionFailure && trial != null
                     && trial.canRecoverFailure() && ownsCommittedHome(base);
-            Owner failedProfile = (owner.outfitProfileSelection || failedVoice) && genuineSelectionFailure
+            Owner failedProfile = (owner.outfitProfileSelection || scopedFailure) && genuineSelectionFailure
                     && trial != null && trial.canRecoverFailure() && ownsCommittedHome(base)
                     ? wardrobeProfileReturn : null;
             ClassicAttachment previous = classic;
             cancelWardrobe();
             invalidate();
             // The failed renderer cannot certify return. Reuse the existing
-            // one-shot Home profile proof on the exact old committed owner.
+            // one-shot Home profile proof on the exact old committed owner,
+            // capturing only the failed route and its passive roster offset.
             if (failedProfile != null && classic == previous && wardrobeOwner == null
                     && trial.isLatestSelection() && ownsCommittedHome(base)) {
+                Runnable failedReturn = failedVoice ? failedProfile::homeVoiceApplyFailed
+                        : failedColor ? failedProfile::homeColorApplyFailed
+                        : failedRosterScroll >= 0 ? () -> failedProfile.homeRoleApplyFailed(failedRosterScroll)
+                        : failedProfile::homeOutfitApplyFailed;
                 previous.playback.awaitHomeOutfitFrame(shown ->
-                        post(() -> returnToHomeProfile(previous, failedProfile, base, shown, trial, failedVoice)));
+                        post(() -> returnToHomeProfile(previous, failedProfile, base, shown, trial, failedReturn)));
                 if (owner.outfitProfileSelection) wardrobeFailed();
             }
-            if (!owner.outfitProfileSelection && (!failedVoice || (reportVoice && wardrobeOwner == null
+            if (!owner.outfitProfileSelection && (!scopedFailure || (reportScoped && wardrobeOwner == null
                     && trial.isLatestSelection() && ownsCommittedHome(base)))) {
                 wardrobeFailed();
             }

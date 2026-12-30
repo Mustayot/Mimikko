@@ -43,7 +43,8 @@ def main():
         "protected Pair<Long, int[]> findSpaceForItem(", "private boolean findNextAvailableIconSpaceInScreen("))
     extra=extra.replace("$ALLOCATOR",methods.replace("com.android.launcher3.util.ComponentKey","ComponentKey"))
     extra=extra.replace("$RUN",method(base,"public final void run("))
-    extra=extra.replace("$FLUSH",method(receiver,"static void flushInstallQueue("))
+    extra=extra.replace("$FLUSH","\n".join(method(receiver,m) for m in ("static void flushInstallQueue(",
+                    "public static void enableInstallQueue(", "public static void disableAndFlushInstallQueue(")))
     start=receiver.index("private static class LazyShortcutsProvider")
     extra=extra.replace("$LAZY",method(receiver[start:],"public ArrayList<Pair<ItemInfo, Object>> get("))
     extra=extra.replace("$GRID","static "+grid[grid.index("public class GridOccupancy"):])
@@ -62,10 +63,91 @@ def main():
     assert "HostedWidgets.handles(requestCode)" in route and "mHostedWidgets.result(mPendingRequestArgs" in route
     assert "requestCode != pendingCode" in route and "mHostedWidgets.abandonForCompanionEpoch(stale)" in route
     original=original.replace("static class PendingAddWidgetInfo { int spanX,spanY;PendingAddWidgetInfo(LauncherAppWidgetProviderInfo i){} }",
-        "static class PendingAddWidgetInfo extends ItemInfo { PendingAddWidgetInfo(LauncherAppWidgetProviderInfo i){itemType=4;user=i.getProfile();} }")
-    original=original.replace("final String action; PinItemRequest token;", "String action; PinItemRequest token; ComponentName component;")
-    original=original.replace("Intent(String action){this.action=action;}", "Intent(){} Intent(String action){this.action=action;} Intent setComponent(ComponentName c){component=c;return this;} ComponentName getComponent(){return component;}")
-    original=original.replace("action=i.action;token=i.token;","action=i.action;token=i.token;component=i.component;")
+        "static class PendingAddWidgetInfo extends ItemInfo { final LauncherAppWidgetProviderInfo info; PendingAddWidgetInfo(LauncherAppWidgetProviderInfo i){info=i;itemType=4;user=i.getProfile();} }")
+    drag_probe=(ROOT / "tests/analysis/WidgetPinManualDragProbe.java.in").read_text()
+    workspace=(root / "Workspace.java").read_text()
+    cell=(root / "CellLayout.java").read_text()
+    drop=(root / "dragndrop/DragController.java").read_text()
+    base_drag=(root / "dragndrop/BaseItemDragListener.java").read_text()
+    pin=(root / "dragndrop/PinItemDragListener.java").read_text()
+    widget_drag=(APP / "dragndrop/ClassicWidgetPinDrag.java").read_text()
+    extra=extra.replace("$NATIVE_OUTLINE",method(cell,"void visualizeManualWidgetDrop("))
+    start=method(workspace,"public void onDragStart(")
+    extra=extra.replace("$NATIVE_ADD_PAGE",start[start.index("boolean manualWidget ="):start.index("        if (addNewPage)")])
+    accept=method(workspace,"public boolean acceptDrop(")
+    accept=accept[:accept.index("        // If it's an external drop")]+"        throw new AssertionError(\"ordinary accept fallback\");\n    }"
+    hover=method(workspace,"public void onDragOver(")
+    hover=hover[:hover.index("        // Handle the drag over")]+"        throw new AssertionError(\"ordinary hover fallback\");\n    }"
+    ws="\n".join((method(workspace,"void mapPointFromSelfToChild("),
+                     method(workspace,"private WidgetPinDestination manualWidgetDestination("),
+                     method(workspace,"private void dropManualWidget("),
+                     method(workspace,"public void onDrop("),accept,hover))
+    extra=extra.replace("$NATIVE_WORKSPACE",ws)
+    drag_probe=drag_probe.replace("$NATIVE_DROP",method(drop,"private void drop(DropTarget dropTarget, Runnable flingAnimation)")
+        .replace("        final View dropTargetAsView", "        lastAccepted = accepted;\n        final View dropTargetAsView"))
+    drag_probe=drag_probe.replace("$NATIVE_CANCEL",method(drop,"void cancelDragFrom("))
+    assert "InstallShortcutReceiver.enableInstallQueue(InstallShortcutReceiver.FLAG_DRAG_AND_DROP)" in start
+    assert "InstallShortcutReceiver.disableAndFlushInstallQueue(" in method(workspace,"public void onDragEnd(")
+    drag_probe=drag_probe.replace("$NATIVE_HOME_ROUTE",method(pin,"public static boolean handleDragRequest("))
+    drag_probe=drag_probe.replace("$VISUAL_CENTER",method((root / "DropTarget.java").read_text(),"public final float[] getVisualCenter("))
+    drag_probe=drag_probe.replace("$BASE_DRAG","static "+base_drag[base_drag.index("public abstract class BaseItemDragListener"):])
+    drag_probe=drag_probe.replace("$WIDGET_DRAG","static "+widget_drag[widget_drag.index("public final class ClassicWidgetPinDrag"):])
+    extra=extra.replace("$MANUAL_DRAG_PROBE",drag_probe)
+    # The shared automatic-only probe substitutes no global drag. The native
+    # journey above replaces that seam with the actual two transferred owners.
+    original=original.replace(method(original,"static final class ClassicWidgetPinDrag"),"")
+    original=original.replace("final String action; PinItemRequest token;", "String action; PinItemRequest token; ComponentName component; String category; Class<?> activityClass;")
+    original=original.replace("Intent(String action){this.action=action;}", """
+        static final String ACTION_MAIN="android.intent.action.MAIN",CATEGORY_HOME="android.intent.category.HOME";
+        static final int FLAG_ACTIVITY_NEW_TASK=1;
+        Intent(){} Intent(String action){this.action=action;} Intent(Context from,Class<?> to){activityClass=to;}
+        Intent setAction(String v){action=v;return this;}Intent addCategory(String v){category=v;return this;}
+        Intent addFlags(int flags){return this;}Parcelable getParcelableExtra(String k){return null;}
+        Intent setComponent(ComponentName c){component=c;return this;} ComponentName getComponent(){return component;}
+        void removeExtra(String key){extras.remove(key);}
+        """)
+    original=original.replace("action=i.action;token=i.token;","action=i.action;token=i.token;component=i.component;category=i.category;activityClass=i.activityClass;")
+    original=original.replace("static class Looper { static Looper myLooper(){return new Looper();}}",
+        "static class Looper { static final Looper MAIN_LOOP=new Looper(); static Looper getMainLooper(){return MAIN_LOOP;} static Looper myLooper(){return new Looper();}}")
+    original=original.replace("static class Handler { Handler(Looper l){check(l==LauncherModel.looper,\"wrong cleanup worker\");} boolean post(Runnable r){WORK.add(r);return true;} }",
+        """static class Handler {
+            final Looper looper;
+            Handler(Looper l){looper=l;check(l==LauncherModel.looper||l==Looper.MAIN_LOOP,"incorrect native looper");}
+            boolean post(Runnable r){(looper==Looper.MAIN_LOOP?MAIN:WORK).add(r);return true;}
+            boolean postDelayed(Runnable r,long delay){check(looper==Looper.MAIN_LOOP&&delay==5000L,"wrong drag timeout");TIMEOUTS.add(r);return true;}
+        }""")
+    original=original.replace("static final int GONE=8;", """static final int GONE=8,DRAG_FLAG_GLOBAL=256;
+        View(){} View(Context c){}
+        Object tag;void setTag(Object t){tag=t;}void setAlpha(float opacity){}
+        int getLeft(){return 0;}int getTop(){return 0;}
+        interface OnDragListener{boolean onDrag(View view,DragEvent event);}
+        OnDragListener dragListener;void setOnDragListener(OnDragListener l){dragListener=l;}
+        static class DragShadowBuilder{
+            DragShadowBuilder(View v){}
+            public void onDrawShadow(Canvas c){}public void onProvideShadowMetrics(Point size,Point touch){}
+        }""")
+    original=original.replace("PackageManager getPackageManager(){return PM;}","PackageManager getPackageManager(){return PM;} Resources getResources(){return new Resources();}")
+    original=original.replace("static class string {static final int widget_not_added=6;}", "static class string {static final int widget_not_added=6;} static class color {static final int delete_target_hover_tint=7;}")
+    original=original.replace("        void startActivityForResult(Intent i,int code){", """        void startActivity(Intent intent){
+            if(rejectNavigation)throw new IllegalStateException();
+            homeNavigation=intent;
+            check(intent.activityClass==Launcher.class&&Intent.ACTION_MAIN.equals(intent.action)
+                    &&Intent.CATEGORY_HOME.equals(intent.category)&&intent.extras.isEmpty(),"public Home navigation carried pin authority");
+            check(PinItemDragListener.handleDragRequest(dragHome,intent),"native Home entry did not attach private widget owner");
+        }
+        void startActivityForResult(Intent i,int code){""")
+    original=original.replace("        void ensurePreview(){}", """        void ensurePreview(){}
+        WidgetImageView getWidgetView(){return new WidgetImageView();}
+        boolean startDragAndDrop(ClipData clip,DragShadowBuilder shadow,Object local,int flags){
+            check(local==null&&flags==DRAG_FLAG_GLOBAL&&clip.item.value.isEmpty(),"global drag exposed pin authority");
+            if(rejectGlobal)return false;
+            globalClip=clip.description;
+            check(dragListener.onDrag(this,new DragEvent(DragEvent.ACTION_DRAG_STARTED,globalClip,24,25)),
+                    "source rejected its own native MIME");
+            return true;
+        }
+        void cancelDragAndDrop(){globalClip=null;}
+        """)
     original=original.replace("    static class InstallShortcutReceiver { static void flushInstallQueue(Context c) {} }","")
     original=original.replace("static class LauncherModel { static Looper looper=new Looper(); static Looper getWorkerLooper(){return looper;}}",
         """static class LauncherModel {

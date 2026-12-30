@@ -13,7 +13,18 @@
     static class ArrayMap<K,V> extends HashMap<K,V>{}
     static class LongSparseArray<T> extends HashMap<Long,T>{}
     static class ComponentKey { ComponentKey(Object component,Object user){} }
-    static class Rect { int left,top;int width(){return 1;}int height(){return 1;} }
+    static class Rect {
+        int left,top,right,bottom;
+        Rect(){} Rect(int l,int t,int r,int b){set(l,t,r,b);}
+        Rect(Rect r){set(r.left,r.top,r.right,r.bottom);}
+        void set(int l,int t,int r,int b){left=l;top=t;right=r;bottom=b;}
+        void offset(int x,int y){left+=x;right+=x;top+=y;bottom+=y;}
+        int width(){return right-left;}int height(){return bottom-top;}
+        boolean isEmpty(){return width()<=0||height()<=0;}
+        void writeToParcel(Parcel p,int i){}
+        static final RectCreator CREATOR=new RectCreator();
+        static class RectCreator{Rect createFromParcel(Parcel p){return new Rect();}}
+    }
     static class CellAndSpan {int cellX,cellY,spanX,spanY;}
     static class ItemInfo {
         int itemType,spanX=1,spanY=1,minSpanX,minSpanY,cellX,cellY;
@@ -92,7 +103,7 @@
             return b;
         }
     }
-    static class Log { static void d(String tag,String what){} }
+    static class Log { static void d(String tag,String what){} static void e(String tag,String what){} }
     static class BaseModelUpdateTask {
         static final boolean DEBUG_TASKS=false;static final String TAG="Model";
         final LauncherModel mModel=new LauncherModel();
@@ -123,6 +134,7 @@
     static class TextUtils {static boolean isEmpty(CharSequence s){return s==null||s.length()==0;}}
     static class InstallShortcutReceiver {
         static final boolean DBG=false;static final String TAG="Receiver";
+        static final int FLAG_DRAG_AND_DROP=4;
         static int sInstallQueueDisabledFlags;
         static ArrayList<PendingInstallShortcutInfo> getAndClearInstallQueue(Context c){return new ArrayList<>();}
         $FLUSH
@@ -136,16 +148,63 @@
     $GRID
     $CONFIRMED
     static class WorkspacePageRemoval {static boolean removing;static boolean pending(){return removing;}}
-    static class CellLayout {
-        int columns=4,rows=5;boolean attached=true,hotseat=false,vacant=true;Workspace parent;
+    static class ShortcutAndWidgetContainer extends View {
+        boolean inverted;int right=123;
+        int getLeft(){return 11;}int getTop(){return 6;}int getRight(){return right;}int getBottom(){return 106;}
+        boolean invertLayoutHorizontally(){return inverted;}
+    }
+    static class CellLayout extends View {
+        long screen;int columns=4,rows=5,mCellWidth=28,mCellHeight=20;
+        boolean attached=true,hotseat=false,vacant=true;Workspace parent;
+        final ShortcutAndWidgetContainer grid=new ShortcutAndWidgetContainer(),mShortcutsAndWidgets=grid;
+        final int[] mDragCell={-1,-1};
+        final OutlineAnimation[] mDragOutlineAnims={new OutlineAnimation(),new OutlineAnimation()};
+        final Rect[] mDragOutlines={new Rect(),new Rect()};
+        int mDragOutlineCurrent;float mChildScale=1;
         Object getParent(){return parent;}boolean isAttachedToWindow(){return attached;}
         int getCountX(){return columns;}int getCountY(){return rows;}
+        int getLeft(){return 17;}int getTop(){return 13;}int getWidth(){return 129;}int getHeight(){return 112;}
+        int getCellWidth(){return mCellWidth;}int getCellHeight(){return mCellHeight;}
+        ShortcutAndWidgetContainer getShortcutsAndWidgets(){return grid;}
         boolean isRegionVacant(int x,int y,int sx,int sy){return vacant&&x>=0&&y>=0&&x+sx<=columns&&y+sy<=rows;}
+        void revertTempState(){}
+        void clearDragOutlines(){mDragCell[0]=mDragCell[1]=-1;}
+        String getItemMoveDescription(int x,int y){return x+","+y;}
+        static class CellInfo{View cell;}
+        $NATIVE_OUTLINE
     }
-    static class Workspace {
+    static class Workspace extends View implements DropTarget {
+        final Launcher mLauncher;
+        Workspace(Launcher l){mLauncher=l;}
         Map<Long,CellLayout> pages=new HashMap<>();
+        CellLayout mDropToLayout,mDragTargetLayout;
+        boolean moving,otherPage,allowTransition=true;
+        float[] mDragViewVisualCenter=new float[2];
+        CellLayout.CellInfo mDragInfo;
+        DragPreviewProvider mOutlineProvider=new DragPreviewProvider();
+        SpringLoadedDragController mSpringLoadedDragController=new SpringLoadedDragController();
         CellLayout getScreenWithId(long id){return pages.get(id);}
-        CellLayout page(long id){CellLayout p=new CellLayout();p.parent=this;pages.put(id,p);return p;}
+        CellLayout page(long id){CellLayout p=new CellLayout();p.parent=this;p.screen=id;pages.put(id,p);mDropToLayout=mDragTargetLayout=p;return p;}
+        boolean transitionStateShouldAllowDrop(){return allowTransition;}
+        boolean isSwitchingState(){return false;}boolean isPageInTransition(){return moving;}
+        int getCurrentPage(){return 0;}int getNextPage(){return otherPage?1:0;}
+        View getChildAt(int i){return mDropToLayout;}
+        boolean isPointInSelfOverHotseat(int x,int y){return mLauncher.rawHotseat;}
+        long getIdForScreen(CellLayout p){return p.screen;}
+        boolean alreadyPinned(ItemInfo item){return false;}
+        int[] manualShortcutCell(DropTarget.DragObject d){throw new AssertionError("widget entered shortcut path");}
+        boolean setDropLayoutForDragObject(DropTarget.DragObject d,float x,float y){return false;}
+        void setCurrentDropOverCell(int x,int y){}
+        void onExternalFallback(){throw new AssertionError("manual drop entered ordinary placement");}
+        void placeDrop(DropTarget.DragObject d){onExternalFallback();}
+        @Override public void onDragEnter(DropTarget.DragObject d){}
+        @Override public void onDragExit(DropTarget.DragObject d){}
+        boolean addsExtraPage(DropTarget.DragObject dragObject,DragOptions options){
+            boolean mDeferRemoveExtraEmptyScreen=true;
+            $NATIVE_ADD_PAGE
+            return addNewPage;
+        }
+        $NATIVE_WORKSPACE
     }
     static class PendingRequestArgs extends ItemInfo {
         Intent identity;int code;long revision=-1;
@@ -158,10 +217,18 @@
         long companionDestinationRevision(){return revision;}
     }
     static class Launcher extends Context {
-        boolean current=true,loading,finishing,destroyed,separate,throwLaunch;
+        boolean current=true,loading,finishing,destroyed,separate,throwLaunch,rawHotseat;
         PendingRequestArgs pending;Intent launched;int launchedCode,exits;
         boolean lastExit;
-        Workspace workspace=new Workspace();
+        Workspace workspace=new Workspace(this);
+        final View layer=new View();final DragController dragController=new DragController(this);
+        Intent intent=new Intent(Intent.ACTION_MAIN);
+        View getDragLayer(){return layer;}DragController getDragController(){return dragController;}
+        View getHotseat(){return rawHotseat?new View():null;}
+        Intent getIntent(){return intent;}void setIntent(Intent i){intent=i;}
+        UserEventDispatcher getUserEventDispatcher(){return new UserEventDispatcher();}
+        ModelWriter getModelWriter(){return new ModelWriter();}
+        static final int EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT=500;
         boolean isWorkspaceLocked(){return loading||pending!=null||WorkspacePageRemoval.pending();}
         boolean isWorkspaceLoading(){return loading;}
         boolean isFinishing(){return finishing;} boolean isDestroyed(){return destroyed;}
@@ -341,6 +408,7 @@
         check(modelWrites==beforeManual+1&&SAVED.contains(914)&&IDS.contains(914)
                 &&SCREENS.size()==beforeRanks&&PREFS.values.isEmpty(),"valid deferred manual receipt not placed");
         manualHomeJourney();
+        manualDragJourney();
         System.out.println("Widget pin native model total controls: "+controls);
     }
 
@@ -462,3 +530,5 @@
         PendingRequestArgs ordinary=new PendingRequestArgs();ordinary.code=11;ordinary.identity=new Intent("ordinary");
         route.result(ordinary,11,-1,null);check(route.ordinaryResults==1,"ordinary widget fallback changed");
     }
+
+$MANUAL_DRAG_PROBE

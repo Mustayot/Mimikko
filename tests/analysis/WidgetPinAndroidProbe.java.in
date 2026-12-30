@@ -201,6 +201,13 @@ public final class WidgetPinAndroidProbe {
         static final int GONE=8;
         boolean attached=true,shown=true,enabled=true,focus=true; Object root;
         Consumer<View> listener;
+        java.util.function.BiPredicate<View,MotionEvent> touches;
+        java.util.function.Predicate<View> hold;
+        void setOnTouchListener(java.util.function.BiPredicate<View,MotionEvent> handler){touches=handler;}
+        void setOnLongClickListener(java.util.function.Predicate<View> handler){hold=handler;}
+        int getWidth(){return 120;}int getHeight(){return 120;}
+        boolean longClick(){return hold!=null&&hold.test(this);}
+        boolean touch(MotionEvent event){return touches!=null&&touches.test(this,event);}
         void setFilterTouchesWhenObscured(boolean b){check(b,"obscured touch unfiltered");}
         void setOnClickListener(Consumer<View> c){listener=c;}
         void setVisibility(int v){shown=v!=GONE;}
@@ -211,6 +218,23 @@ public final class WidgetPinAndroidProbe {
         boolean hasWindowFocus(){return focus;}
         Object getRootView(){return root;}
         void click(){listener.accept(this);}
+    }
+    static class MotionEvent {
+        static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3,ACTION_POINTER_DOWN=5,
+                FLAG_WINDOW_IS_OBSCURED=1,FLAG_WINDOW_IS_PARTIALLY_OBSCURED=2;
+        final int action, count, pointer, flags;final float x,y;
+        MotionEvent(int action,int count,int pointer,int flags,float x,float y){
+            this.action=action;this.count=count;this.pointer=pointer;this.flags=flags;this.x=x;this.y=y;
+        }
+        int getActionMasked(){return action;}int getPointerCount(){return count;}int getPointerId(int n){return pointer;}
+        int getFlags(){return flags;}float getX(){return x;}float getY(){return y;}
+    }
+    // Automatic-only host suite does not synthesize a global drag. The separate
+    // native model/drag runner substitutes the actual private transfer here.
+    static final class ClassicWidgetPinDrag {
+        static ClassicWidgetPinDrag begin(ClassicWidgetPinActivity a,LivePreviewWidgetCell p,
+                WidgetPinRequestController c,float x,float y){return null;}
+        void removeListener(){}
     }
     static class Window { Object decor=new Object(); Object getDecorView(){return decor;} }
     static class Activity extends Context {
@@ -363,7 +387,8 @@ public final class WidgetPinAndroidProbe {
         // Success through an actual permitted bind in the platform double; no system success claimed.
         PinItemRequest direct=new PinItemRequest();MANAGER.direct=true;
         ClassicWidgetPinActivity a=open(direct);
-        check(!a.finishing && !a.findViewById(R.id.shortcut_pin_drag_hint).isShown(),"missing native preview/unsupported drag shown");
+        check(!a.finishing && a.findViewById(R.id.shortcut_pin_drag_hint).isShown()
+                && a.findViewById(R.id.widget_cell).hold!=null,"native preview has no manual long-hold action");
         add(a).focus=false;add(a).click();check(allocations==0,"covered action allocated");
         add(a).focus=true;add(a).click();assertQueued(allocated(),direct);
         int old=allocated();add(a).click();drain();check(allocations==1&&!DELETED.contains(old),"duplicate action allocated or deleted accepted widget");

@@ -322,6 +322,19 @@ runs the exact grid setup for first and late committed cards and exercises order
 accessibility state, explicit activation, stale input and reopening. Installed Android scroll,
 keyboard and accessibility behavior, and paired 2.7.6 are **NOT_RUN**.
 
+The same grid retains the original square cover rectangle when an approved cover
+resource is absent or fails resolution. [gu](../../archived/decoded/res/layout/gu.xml)
+specifies a 1:1 StaticRatioImageView and a 13dp bottom/end check mark inset 7dp;
+[StaticRatioImageView.onMeasure](../../reference/source/com/mimikko/mimikkoui/toolkit/widget/StaticRatioImageView.java)
+takes its measured height from the width, independently of image content.
+The maintained card leaves absent artwork invisible (not GONE), never fabricates
+a cover or shifts the marker to the center. This preserves the row pitch and
+selection affordance for both art-bearing and art-free local outfits.
+The executed synthetic card regression covers 12 recycling cases, unknown and
+absent resource IDs, two measurement widths at each of three densities, exact
+marker positioning and checked/accessibility identity. Android layout measurement,
+pixels and paired official 2.7.6 remain **NOT_RUN**.
+
 ### Return to My Assistant after a quiet outfit change
 
 **PROVISIONAL #11/#33; M128 → M122 → M127.** The

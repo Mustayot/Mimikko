@@ -99,6 +99,27 @@ class ClassicOutfitChooserTest(unittest.TestCase):
                     self.assertGreaterEqual(contrast(blend(overlay, rgb(color)), blend(overlay, white)), 3)
 
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
+    def test_absent_cover_keeps_original_square_and_selection_marker(self):
+        ns = "{http://schemas.android.com/apk/res/android}"
+        donor = ET.parse(ROOT / "archived/decoded/res/layout/gu.xml").getroot()
+        self.assertEqual(donor[0].get("{http://schemas.android.com/apk/res-auto}rb"), "1.0")
+        self.assertEqual(donor[1].get(ns + "layout_width"), "13.0dip")
+        self.assertEqual(donor[1].get(ns + "layout_height"), "13.0dip")
+        self.assertEqual(donor[1].get(ns + "layout_marginBottom"), "7.0dip")
+        self.assertEqual(donor[1].get(ns + "layout_marginEnd"), "7.0dip")
+        ratio = (ROOT / "reference/source/com/mimikko/mimikkoui/toolkit/widget/StaticRatioImageView.java"
+                 ).read_text(encoding="utf-8")
+        self.assertIn("setMeasuredDimension(size, (int) (size * this.chI))", ratio)
+        grid = (SRC / "ClassicOutfitGrid.java").read_text(encoding="utf-8")
+        probe = (ROOT / "tests/analysis/ClassicOutfitCardGeometryProbe.java.in").read_text(encoding="utf-8")
+        dp = grid[grid.index("    private static int dp("):grid.index("    @Override public int getCount()")]
+        card = grid[grid.index("    private static final class Card"):grid.rindex("\n}")]
+        with tempfile.TemporaryDirectory() as work:
+            java = Path(work) / "ClassicOutfitCardGeometryProbe.java"
+            java.write_text(probe.replace("$DP", dp).replace("$CARD", card), encoding="utf-8")
+            subprocess.run(["java", str(java)], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_back_rejection_and_exact_original_trial_owner(self):
         home = (SRC / "HomeCompanion.java").read_text(encoding="utf-8")
         wardrobe = (SRC / "ClassicWardrobe.java").read_text(encoding="utf-8")

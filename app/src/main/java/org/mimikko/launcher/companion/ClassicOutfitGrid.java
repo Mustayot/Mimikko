@@ -104,14 +104,14 @@ final class ClassicOutfitGrid extends BaseAdapter {
                 }
             }
             cover.setImageDrawable(image);
-            cover.setVisibility(image == null ? GONE : VISIBLE);
-            int size = dp(getContext(), image == null ? 24 : 13);
-            FrameLayout.LayoutParams placement = new FrameLayout.LayoutParams(size, size, Gravity.CENTER);
-            if (image != null) {
-                placement.gravity = Gravity.BOTTOM | Gravity.END;
-                placement.bottomMargin = dp(getContext(), 7);
-                placement.setMarginEnd(placement.bottomMargin);
-            }
+            // gu's square is part of the card geometry, not conditional on a loaded image.
+            // An unavailable cover stays empty and preserves the original row pitch.
+            cover.setVisibility(image == null ? INVISIBLE : VISIBLE);
+            int size = dp(getContext(), 13);
+            FrameLayout.LayoutParams placement = new FrameLayout.LayoutParams(
+                    size, size, Gravity.BOTTOM | Gravity.END);
+            placement.bottomMargin = dp(getContext(), 7);
+            placement.setMarginEnd(placement.bottomMargin);
             mark.setLayoutParams(placement);
             label.setText(choice.outfit);
             setContentDescription(choice.outfit);

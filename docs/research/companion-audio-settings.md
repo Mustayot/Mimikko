@@ -541,8 +541,10 @@ destination. After either parent or the replacement M126 has not yet drawn,
 another cover preserves the still-pending offset instead of reading zero.
 Only the current attached child applies it on its first laid-out draw,
 clamped to its own range. Back discards M126's offset while keeping M123;
-another surface, configuration replacement, fresh entry and cold launch
-do not inherit it. The independent M122 and M123 reading positions are unchanged.
+an unrelated surface, fresh entry and cold launch do not inherit it. A
+[same-task configuration replacement](assistant-foreground-page.md#return-to-my-assistant-or-assistant-settings-after-a-cover)
+can restore the M123 and M126 offsets for the matching offer and committed
+role or stock page, without restoring M122's reading position.
 
 The [route controls](../../tests/ci/test_my_assistant_entry.py) execute
 the actual reminder binding and account-free cover/reopen journey. The
@@ -551,8 +553,11 @@ the exact queued M126 destination through the existing same-task handoff.
 The production-route host test reproduced a lost 420-pixel position, then
 kept it through delayed profile/Settings and an undrawn reminder child,
 applied the new 310-pixel bound once, and preserved a committed category
-without an additional write. Stale draws, other surfaces, configuration
-replacement and Back followed by explicit entry do not replay the offset.
+without an additional write. Stale draws, unrelated surfaces and Back followed by explicit entry do
+not replay the offset. Configuration host checks cover both nested
+positions, delayed focus, repeated cover and recreation, changed role,
+foreign task and cold entry. Original device row-anchor behavior and paired
+2.7.6 remain NOT_RUN.
 Installed Android focus, gestures, private preference persistence,
 original sound and paired official 2.7.6 are **NOT_RUN**.
 

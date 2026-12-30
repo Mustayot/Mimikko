@@ -111,6 +111,26 @@ final class ClassicForegroundPageProbe {
         }
     }
 
+    private static void configurationReadingRole() {
+        Fixture f = new Fixture(); f.open(true); f.present();
+        check("role-alpha".equals(f.visit.configurationReadingRole()), "reading scope lost committed role identity");
+        f.cover();
+        check("role-alpha".equals(f.visit.configurationReadingRole()), "ordinary cover lost reading-only identity");
+        Binding other = new Binding(); other.roleId = "role-beta";
+        ClassicReadiness.current = new ClassicReadiness.Snapshot(other);
+        check(f.visit.configurationReadingRole() == null, "retired offer supplied a changed role's identity");
+        f.done();
+        check(f.visit.configurationReadingRole() == null, "destroyed Activity still supplied a role key");
+        Fixture stock = new Fixture(); stock.open(false); stock.present();
+        check(stock.visit.configurationReadingRole() == null, "unowned role acquired a reading scope");
+        stock.done();
+        Fixture noOffer = new Fixture();
+        noOffer.visit = new ClassicForeground(noOffer.page, noOffer.mount, noOffer.fallback, null, null);
+        noOffer.present();
+        check(noOffer.visit.configurationReadingRole() == null, "stock Activity acquired a role key");
+        noOffer.done();
+    }
+
     private static void lifecycle() {
         Fixture f = new Fixture();
         f.open(true);
@@ -1871,6 +1891,7 @@ final class ClassicForegroundPageProbe {
         desktopHideKeepsDedicatedEntry();
         coldHiddenPage();
         independentPageBoundaries();
+        configurationReadingRole();
         lifecycle();
         passiveRosterProof();
         for (String mode : List.of("return", "busy", "unproved", "native-loss", "hidden", "replaced", "stopped")) {
@@ -2243,6 +2264,8 @@ class ClassicWardrobe {
         String colorLabel;
         final Role active=roster.roles.get(0);
         String name="Qualified role", voiceLabel;
+        String roleId="role-alpha";
+        String committedRoleId() { return roleId; }
         ClassicWardrobeEntry.Row voiceRow;
         final Voice nextVoice=new Voice(), baseVoice=new Voice();
         Binding stagedVoice;

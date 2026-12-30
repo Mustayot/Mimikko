@@ -418,6 +418,8 @@ final class ClassicWardrobe {
                     && store.replace(expected, staged.expected);
         }
 
+        String committedRoleId() { return active.id(); }
+
         @Override public ClassicAppearance appearance() { return prepared.appearance(); }
 
         @Override public ClassicVoiceProfile voiceProfile() { return prepared.voiceProfile(); }

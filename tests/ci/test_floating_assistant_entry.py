@@ -170,6 +170,9 @@ DOUBLES = {
             public static final Object PROFILE = new Object();
             public static Object nextProfile = PROFILE;
             private final Object profile = nextProfile;
+            public static String readingRole = "role-a";
+            private final String role;
+            public String configurationReadingRole() { return role; }
             public Object profileEntry() { return profile; }
             public static final java.util.function.BooleanSupplier RESET = () -> true;
             public static boolean frameProved = true, frameUnavailable;
@@ -187,6 +190,7 @@ DOUBLES = {
             public ClassicForeground(android.app.Activity activity, android.widget.FrameLayout view,
                     android.view.View hint, String token, Object retained) {
                 captured = token;
+                role = token == null ? null : readingRole;
                 launchGrant = retained;
             }
             public void start() { started++; }
@@ -306,6 +310,24 @@ DOUBLES = {
             public static int opened, disposed, reopened, effectiveDisposals;
             public static ReturnPage active, restored;
             public static boolean canOpen = true;
+            public static int settingsOffset, reminderOffset, restoredSettingsOffset, restoredReminderOffset;
+            public static final class ReadingPosition {
+                final int settings, reminders;
+                ReadingPosition(int settings, int reminders) {
+                    this.settings=settings; this.reminders=reminders;
+                }
+            }
+            private ReadingPosition savedReading;
+            private android.view.View readingSurface;
+            public ReadingPosition configurationReadingPosition(ReturnPage page) {
+                if (page == ReturnPage.SETTINGS || page == ReturnPage.REMINDERS) return savedReading;
+                return null;
+            }
+            public void restoreConfigurationReadingPosition(android.view.View view, ReturnPage page, ReadingPosition value) {
+                if (page == ReturnPage.SETTINGS || page == ReturnPage.REMINDERS) {
+                    savedReading=value; readingSurface=view;
+                }
+            }
             public static android.view.View source;
             public static Object profile;
             public static java.util.function.BooleanSupplier reset;
@@ -318,18 +340,26 @@ DOUBLES = {
             public boolean reopenForeground(android.view.View view, Object entry, java.util.function.BooleanSupplier action, ReturnPage saved) {
                 reopened++;
                 source = view; profile = entry; reset = action; restored = saved;
+                restoredSettingsOffset = savedReading != null && readingSurface == view ? savedReading.settings : 0;
+                restoredReminderOffset = savedReading != null && readingSurface == view ? savedReading.reminders : 0;
+                savedReading = null; readingSurface = null;
                 active = canOpen ? saved : null;
                 return canOpen;
             }
             public ReturnPage pauseForReturn() {
                 ReturnPage saved = active;
                 dispose();
+                if (saved == ReturnPage.SETTINGS || saved == ReturnPage.REMINDERS) {
+                    savedReading = new ReadingPosition(settingsOffset, saved == ReturnPage.REMINDERS ? reminderOffset : 0);
+                }
+                settingsOffset = reminderOffset = 0;
                 return saved;
             }
             public void dispose() {
                 disposed++;
                 if (active != null) effectiveDisposals++;
                 active = null;
+                savedReading = null; readingSurface = null;
             }
         }""",
     "BangumiCenterActivity.java": """package org.mimikko.launcher.bangumi;
@@ -533,6 +563,7 @@ class FloatingAssistantEntryTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout.decode() + result.stderr.decode())
             self.assertIn("page, lifecycle, return and offline controls passed", result.stdout.decode())
             self.assertIn("M128 same-task configuration return controls passed", result.stdout.decode())
+            self.assertIn("M123/M126 configuration reading scope controls passed", result.stdout.decode())
             self.assertIn("M128 same-Activity passive roster return passed", result.stdout.decode())
             for api in (27, 28, 29, 30, 33, 34, 35):
                 self.assertIn(f"M128_VIEWPORT API{api} full=true status=0 navigation=0",

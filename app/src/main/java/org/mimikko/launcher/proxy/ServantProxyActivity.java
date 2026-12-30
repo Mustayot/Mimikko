@@ -22,20 +22,42 @@ import org.mimikko.launcher.bangumi.BangumiCenterActivity;
 import org.mimikko.launcher.companion.ClassicForeground;
 import org.mimikko.launcher.planner.PlannerActivity;
 
+import java.util.Objects;
+
 /** Native M266 page. Its local routes do not require a renderer, account or network. */
 public final class ServantProxyActivity extends Activity {
     private static final String FOREGROUND = "org.mimikko.launcher.foreground.offer";
+    private static final class ReadingReturn {
+        final String offer, role;
+        final MyAssistantWorkspaceEntry.ReadingPosition position;
+
+        ReadingReturn(String offer, String role, MyAssistantWorkspaceEntry.ReadingPosition position) {
+            this.offer = offer;
+            this.role = role;
+            this.position = position;
+        }
+    }
+
     /** Android hands these process-local capabilities to the replacement of the same record. */
     private static final class ConfigurationReturn {
         private final int task;
         private MyAssistantWorkspaceEntry.ReturnPage destination;
         private Object foreground;
+        private ReadingReturn reading;
 
-        ConfigurationReturn(int task, MyAssistantWorkspaceEntry.ReturnPage destination, Object foreground) {
+        ConfigurationReturn(int task, MyAssistantWorkspaceEntry.ReturnPage destination, Object foreground,
+                ReadingReturn reading) {
             this.task = task;
             this.destination = destination == MyAssistantWorkspaceEntry.ReturnPage.ROSTER
                     ? MyAssistantWorkspaceEntry.ReturnPage.PROFILE : destination;
             this.foreground = foreground;
+            this.reading = reading;
+        }
+
+        ReadingReturn takeReading(int currentTask) {
+            ReadingReturn result = reading;
+            reading = null;
+            return task == currentTask ? result : null;
         }
 
         Object takeForeground(int currentTask) {
@@ -54,6 +76,8 @@ public final class ServantProxyActivity extends Activity {
     private MyAssistantWorkspaceEntry assistant;
     private MyAssistantWorkspaceEntry.ReturnPage assistantReturn;
     private ClassicForeground foreground;
+    private ReadingReturn readingReturn;
+    private boolean readingFromConfiguration;
     private String offer;
     private boolean resumed;
     private boolean dispatching;
@@ -93,7 +117,11 @@ public final class ServantProxyActivity extends Activity {
         foreground = new ClassicForeground(this, stage, unavailable, offer,
                 retained == null ? null : retained.takeForeground(getTaskId()));
         assistant = new MyAssistantWorkspaceEntry(this);
-        if (retained != null) assistantReturn = retained.take(getTaskId());
+        if (retained != null) {
+            assistantReturn = retained.take(getTaskId());
+            readingReturn = retained.takeReading(getTaskId());
+            readingFromConfiguration = readingReturn != null;
+        }
         action(R.id.floating_assistant_mine, 0xffff8194,
                 () -> assistant.openForeground(surface, foreground.profileEntry(), foreground.positionResetAction()));
         action(R.id.floating_assistant_bangumi, 0xffffb22f, () -> {
@@ -214,10 +242,18 @@ public final class ServantProxyActivity extends Activity {
         if (assistant != null) {
             if (isFinishing() || isDestroyed()) {
                 assistantReturn = null;
+                readingReturn = null;
                 assistant.dispose();
             } else {
                 MyAssistantWorkspaceEntry.ReturnPage destination = assistant.pauseForReturn();
-                if (destination != null) assistantReturn = destination;
+                if (destination != null) {
+                    assistantReturn = destination;
+                    MyAssistantWorkspaceEntry.ReadingPosition position =
+                            assistant.configurationReadingPosition(destination);
+                    readingReturn = position == null ? null
+                            : new ReadingReturn(offer, foreground.configurationReadingRole(), position);
+                    readingFromConfiguration = false;
+                }
             }
         }
         foreground.pause(); // Snapshot passive M124 navigation before retiring that chooser.
@@ -247,6 +283,14 @@ public final class ServantProxyActivity extends Activity {
         if (destination == MyAssistantWorkspaceEntry.ReturnPage.ROSTER && foreground.awaitRosterWindow(
                 this::restoreAssistant)) return;
         assistantReturn = null; // The old dialogs are gone; this bookmark cannot replay.
+        ReadingReturn reading = readingReturn;
+        readingReturn = null;
+        if (readingFromConfiguration && reading != null && Objects.equals(reading.offer, offer)
+                && (offer == null || reading.role != null)
+                && Objects.equals(reading.role, foreground.configurationReadingRole())) {
+            assistant.restoreConfigurationReadingPosition(surface, destination, reading.position);
+        }
+        readingFromConfiguration = false;
         dispatching = true;
         if (!assistant.reopenForeground(surface, foreground.profileEntry(), foreground.positionResetAction(),
                 destination)) dispatching = false;
@@ -271,6 +315,8 @@ public final class ServantProxyActivity extends Activity {
             try {
                 if (route.open()) {
                     if (assistantReturn == MyAssistantWorkspaceEntry.ReturnPage.ROSTER) assistantReturn = null;
+                    readingReturn = null;
+                    readingFromConfiguration = false;
                     return;
                 }
             } catch (ActivityNotFoundException | SecurityException unavailable) {
@@ -296,13 +342,15 @@ public final class ServantProxyActivity extends Activity {
         if (task < 0) return null;
         Object role = foreground == null ? null : foreground.retainForConfiguration();
         if (assistantReturn == null && role == null) return null;
-        ConfigurationReturn retained = new ConfigurationReturn(task, assistantReturn, role);
+        ConfigurationReturn retained = new ConfigurationReturn(task, assistantReturn, role, readingReturn);
         assistantReturn = null;
+        readingReturn = null;
         return retained;
     }
 
     @Override protected void onDestroy() {
         assistantReturn = null;
+        readingReturn = null;
         if (foreground != null) foreground.destroy();
         if (assistant != null) assistant.dispose();
         super.onDestroy();

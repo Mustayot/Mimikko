@@ -1413,6 +1413,10 @@ public final class MyAssistantRouteProbe {
         boolean refused = mode.equals("refused-color");
         if (!refused && !failedVoice) committed[0] = "Applied selection";
         BooleanSupplier fresh = () -> { newReset[0]++; return true; };
+        if (ordinary == null) {
+            applied.homeVoiceApplyFailed();
+            check(AlertDialog.latest == current, "Home voice failure reopened the dedicated profile");
+        }
         if (axis == ClassicWardrobeEntry.Row.COLOR) {
             applied.voiceApplied(fresh);
             applied.voiceApplyFailed(fresh);
@@ -1609,9 +1613,11 @@ public final class MyAssistantRouteProbe {
         boolean valid = mode.equals("valid");
         check(color.homeProfileReturnSource() == (valid ? source : null), "wrong original Services return source");
         if (voice) {
-            color.voiceApplied(null); // The M128 callback must not take over an ordinary profile.
+            if (applyFailed) color.voiceApplyFailed(null);
+            else color.voiceApplied(null); // The M128 callback must not take over an ordinary profile.
             check(AlertDialog.latest == prior, "wrong voice return channel");
-            color.homeVoiceApplied();
+            if (applyFailed) color.homeVoiceApplyFailed();
+            else color.homeVoiceApplied();
         } else if (outfit) {
             color.outfitApplied(null); // The dedicated Assistant cannot reopen the ordinary Home route.
             check(AlertDialog.latest == prior, "outfit borrowed the dedicated return channel");
@@ -1644,7 +1650,8 @@ public final class MyAssistantRouteProbe {
         }
         AlertDialog last = AlertDialog.latest;
         source.focused = true;
-        if (voice) color.homeVoiceApplied();
+        if (voice && applyFailed) color.homeVoiceApplyFailed();
+        else if (voice) color.homeVoiceApplied();
         else if (outfit && applyFailed) color.homeOutfitApplyFailed();
         else if (outfit) color.homeQuietOutfitApplied();
         else color.colorApplied(null);
@@ -2503,11 +2510,15 @@ public final class MyAssistantRouteProbe {
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.LANGUAGE, R.id.my_assistant_language);
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.LEVEL, R.id.my_assistant_level);
             homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.SALUTATION, R.id.my_assistant_salutation);
+            homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.LANGUAGE, R.id.my_assistant_language, true);
+            homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.LEVEL, R.id.my_assistant_level, true);
+            homeAppearanceReturn(mode, ClassicWardrobeEntry.Row.SALUTATION, R.id.my_assistant_salutation, true);
         }
         System.out.println("Assistant Home committed color return: 5 native route controls passed");
         System.out.println("Assistant Home quiet outfit return: 5 native route controls passed");
         System.out.println("Assistant Home failed outfit return: 5 native route controls passed");
         System.out.println("Assistant Home committed voice return: 15 native route controls passed");
+        System.out.println("Assistant Home failed voice return: 15 native route controls passed");
         m128BackgroundNavigation();
         m128RulesNavigation();
         m128ReminderNavigation();

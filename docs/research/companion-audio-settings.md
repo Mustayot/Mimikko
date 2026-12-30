@@ -302,16 +302,49 @@ qualify the staged voice. A successful save now returns to the same bound
 Services page and reopens the originating My Assistant profile at its previous
 reading position, with the newly committed label. It no longer leaves the user
 on the role desktop. This applies to the existing Language, Level and Form of
-Address choices for prepared installed packages. Cancel, failed writes, lost
-proof, a different page or profile, and a newer selection cannot reopen the
-old profile. Reopening makes no second write and does not borrow the dedicated
-Assistant's reset control. The failure route remains unchanged; no original
-download, voice audition or install timing is inferred.
+Address choices for prepared installed packages. Cancel, lost proof,
+a different page or profile, and a newer selection cannot reopen the old
+profile. Reopening makes no second write and does not borrow the dedicated
+Assistant's reset control. No original download, voice audition or install
+timing is inferred. Genuine handed-off failures have a separate return
+described below.
 
 The [Home host](../../tests/ci/test_classic_role_chooser.py) reproduces a successful
 write with zero returns on the previous implementation. The [M122 host](../../tests/ci/test_my_assistant_entry.py)
 checks refreshed labels, prior scroll, Back, and the original Home reset owner.
 Installed Android windows, playback and the official 2.7.6 paired journey are **NOT_RUN**.
+
+### Recover the ordinary profile after a failed installed Home voice
+
+**PROVISIONAL #11/#33, P9 → M122.** The original
+[voice confirmation](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L473-L511)
+dispatches into the existing profile; the
+[presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java#L374-L422)
+does not apply an unavailable or processing package as a new voice.
+The original does not have the maintained temporary Home/held-frame
+transaction, so its exact failure timing is not inferred.
+
+A genuine failed handed-off Language, Level or Form of Address selection
+now waits for the previous committed role's next exact unmasked Home
+frame. Only the still-current selection epoch and unchanged Services
+profile owner can return to that profile at its saved, clamped reading
+position. It reads the old committed label, does not reopen the picker or
+report a successful selection, and continues to use the ordinary Home
+Settings reset. A retired, false, covered, replaced or superseded result
+cannot return. Before-handoff cancellation, picker preparation and error
+feedback remain scoped. No second selection write, voice audition,
+background playback, grant, download or automatic retry is introduced.
+
+The [Home host](../../tests/ci/test_classic_role_chooser.py) observed zero
+writes and zero returns on the exact parent's refused installed voice.
+The candidate exercises 57 failure/ownership cases over all three axes:
+12 genuine failure returns and 45 non-return controls. The rollback
+reuses the existing one-shot Home frame handoff, independent of outfit
+cues. The [native profile host](../../tests/ci/test_my_assistant_entry.py)
+checks 15 ordinary failure routes, including old labels, clamped scroll,
+Back, and the ordinary Settings reset, and rejects the dedicated return
+channel. Installed Android, original playback and paired 2.7.6 are
+**NOT_RUN**.
 
 ### Return to the ordinary profile after a quiet outfit change
 

@@ -398,7 +398,11 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
                         && canReturnProfile() ? servicePage : null;
             }
 
-            @Override public void homeVoiceApplied() {
+            @Override public void homeVoiceApplied() { returnAfterHomeVoice(); }
+
+            @Override public void homeVoiceApplyFailed() { returnAfterHomeVoice(); }
+
+            private void returnAfterHomeVoice() {
                 if (foregroundReset == null && voiceRow(choice)) returnAfterApply(null);
             }
 

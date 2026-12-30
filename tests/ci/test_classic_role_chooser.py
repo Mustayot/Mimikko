@@ -117,7 +117,7 @@ class ClassicRoleChooserTest(unittest.TestCase):
                 "private void openOutfits(", "private boolean openColors(", "private boolean selectClassic(", "private void presented(",
                 "private boolean startSelection(", "private void cancelWardrobe(", "public void closeAppearance(",
                 "private boolean owns(ClassicAttachment", "private void failAttachment(",
-                "private void failAttachment(ClassicAttachment owner, boolean genuineOutfitFailure)",
+                "private void failAttachment(ClassicAttachment owner, boolean genuineSelectionFailure)",
                 "private void stop()", "public boolean onPreDraw(",
                 "\n    public void onWindowFocusChanged("))
             marker = "private boolean startSelection(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option,"
@@ -173,6 +173,18 @@ class ClassicRoleChooserTest(unittest.TestCase):
             self.assertIn("M127_HOME_QUIET enabled-no-cue-lost-frame writes=1 returns=0 cues=0", quiet.stdout)
             self.assertEqual(quiet.stdout.count("M127_HOME_QUIET "), 18)
             print(quiet.stdout.strip())
+            failed_voices = subprocess.run(["java", str(source), "failed-voices"],
+                                           capture_output=True, text=True, timeout=30)
+            self.assertEqual(failed_voices.returncode, 0, failed_voices.stdout + failed_voices.stderr)
+            self.assertEqual(failed_voices.stdout.count("M122_HOME_VOICE_FAILURE "), 57)
+            for axis in ("LANGUAGE", "LEVEL", "SALUTATION"):
+                for mode in ("refused","native","deadline","deadline-on-frame","covered-at-failure",
+                             "cover-before-resume","cover","newer-profile","left-services","no-frame",
+                             "ineligible-frame","lost-frame","retired-proof","retired-trial","superseded-native",
+                             "superseded-proof","superseded-notice","superseded-after-proof","changed-binding"):
+                    returns = int(mode in ("refused", "native", "deadline", "deadline-on-frame"))
+                    self.assertIn(f"M122_HOME_VOICE_FAILURE {axis} {mode} writes=0 returns={returns}",
+                                  failed_voices.stdout)
             failed = subprocess.run(["java", str(source), "failed-outfits"], capture_output=True, text=True,
                                     timeout=30)
             self.assertEqual(failed.returncode, 0, failed.stdout + failed.stderr)

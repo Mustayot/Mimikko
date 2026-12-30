@@ -1121,6 +1121,135 @@ final class ClassicRoleChooserProbe {
                 && disk.writes==writes, "ordinary voice commit lost its owned profile return: "+axis+"/"+mode);
     }
 
+    static void failedHomeVoice(ClassicWardrobeEntry.Row axis, String mode) throws IOException {
+        ClassicVoiceProfile firstProfile=new ClassicVoiceProfile("zh",1,"默认称呼");
+        ClassicVoiceProfile targetProfile=axis==ClassicWardrobeEntry.Row.LANGUAGE
+                ? new ClassicVoiceProfile("ja",1,"默认称呼")
+                : axis==ClassicWardrobeEntry.Row.LEVEL ? new ClassicVoiceProfile("zh",2,"默认称呼")
+                : new ClassicVoiceProfile("zh",1,"Guest");
+        ClassicWardrobe.Voice first=new ClassicWardrobe.Voice("first","Chinese","Lv1",firstProfile,
+                role("same","Same",firstProfile).wardrobe);
+        ClassicWardrobe.Voice target=new ClassicWardrobe.Voice("chosen","Selected language","Lv2",targetProfile,
+                role("same","Same",targetProfile).wardrobe);
+        Disk disk=new Disk();
+        ClassicWardrobe.Role role=new ClassicWardrobe.Role("Same",Arrays.asList(first,target));
+        ClassicWardrobe.Binding binding=new ClassicWardrobe.Roster(Collections.singletonList(role)).loadSelected(disk);
+        HomeSwitch home=new HomeSwitch(binding);
+        ClassicAttachment old=home.classic;
+        old.playback.performer.eligible=() -> home.canDispatchClassic(old.view());
+        View profilePage=new View(); profilePage.parent=home.workspace.service;
+        boolean[] bookmark={true}, live={true};
+        int[] returns={0};
+        HomeSwitch.Origin origin=home.new Origin() {
+            @Override public View homeProfileReturnSource() {
+                return !current && bookmark[0] && profilePage.isAttachedToWindow() ? profilePage : null;
+            }
+            public void homeVoiceApplyFailed() {
+                check(home.workspace.current==2 && home.workspace.next==2 && !current()
+                        && home.classic==old && home.base==ClassicReadiness.current() && disk.writes==0
+                        && home.classic.snapshot.wardrobe().voiceProfile().equals(firstProfile),
+                        "failure returned the wrong Home profile/voice: "+axis);
+                returns[0]++;
+                bookmark[0]=false;
+            }
+            @Override public void homeVoiceApplied() { throw new AssertionError("failure looked successful"); }
+            @Override public void voiceApplyFailed(BooleanSupplier reset) {
+                throw new AssertionError("Home borrowed the dedicated Assistant failure route");
+            }
+            @Override public void homeOutfitApplyFailed() { throw new AssertionError("voice used the outfit callback"); }
+        };
+        home.wardrobeOrigin=origin;
+        check(home.openVoices(home.base,binding,axis),"eligible voice choices not mounted: "+axis);
+        AlertDialog picker=home.wardrobeDialog;
+        origin.source.focus(false);
+        picker.checkRow(1); picker.positive.tap();
+        ClassicReadiness.Request request=ClassicReadiness.last;
+        request.succeed(binding.switchVoice(target));
+        origin.source.focus(true);
+        ClassicAttachment staged=home.candidate;
+        check(staged!=null && !origin.current() && !picker.isShowing() && home.navigations==1
+                && disk.writes==0,"voice did not reach exact handed-off trial");
+        home.workspace.current=home.workspace.next=1;
+        home.onPreDraw();
+        check(staged.resumed && !old.resumed, "original voice did not yield the held frame");
+        home.deferPosts=true;
+        switch (mode) {
+            case "refused":
+                disk.deny=true;
+                home.presented(staged,staged.heldWindow());
+                break;
+            case "deadline":
+                request.deadline();
+                break;
+            case "deadline-on-frame":
+                ClassicReadiness.Trial.expired=true;
+                home.presented(staged,staged.heldWindow());
+                ClassicReadiness.Trial.expired=false;
+                break;
+            case "retired-proof":
+                home.presented(staged,() -> false);
+                break;
+            case "superseded-native":
+            case "superseded-proof":
+            case "superseded-notice":
+                request.cancel();
+                ClassicReadiness.switchVoice(home.base,target,ignored -> {},() -> {});
+                ClassicReadiness.Trial.expired=true;
+                if (mode.equals("superseded-native")) home.failAttachment(staged);
+                if (mode.equals("superseded-proof")) home.presented(staged,staged.heldWindow());
+                request.abort.run();
+                ClassicReadiness.Trial.expired=false;
+                check(!ClassicReadiness.last.cancelled, "failed voice canceled the successor trial");
+                break;
+            case "covered-at-failure":
+                home.focusHome(false);
+                home.failAttachment(staged);
+                home.focusHome(true);
+                break;
+            case "retired-trial":
+                request.cancel();
+                home.failAttachment(staged);
+                break;
+            default:
+                home.failAttachment(staged);
+        }
+        check(staged.released && home.classic==old && home.candidate==null && home.base==ClassicReadiness.current(),
+                "failed voice displaced its prior committed role");
+        home.deliverPosts();
+        check(returns[0]==0, "failed voice returned before any shown old-role frame");
+        if (mode.equals("cover-before-resume")) { home.focusHome(false); home.focusHome(true); }
+        home.onPreDraw();
+        check(old.resumed,"previous committed role did not resume");
+        old.playback.shown(null);
+        staged.playback.shown(() -> true);
+        home.deliverPosts();
+        check(returns[0]==0, "failed or masked frame restored the old profile");
+        if(mode.equals("cover")) { home.focusHome(false); home.focusHome(true); home.onPreDraw(); }
+        if(mode.equals("newer-profile")) bookmark[0]=false;
+        if(mode.equals("left-services")) profilePage.parent=null;
+        if(mode.equals("ineligible-frame")) home.settled=false;
+        if(!mode.equals("no-frame")) old.playback.shown(() -> live[0]);
+        if(mode.equals("ineligible-frame")) home.settled=true;
+        if(mode.equals("lost-frame")) live[0]=false;
+        if(mode.equals("superseded-after-proof")) {
+            ClassicReadiness.switchVoice(home.base,target,ignored -> {},() -> {});
+        }
+        if(mode.equals("changed-binding")) ClassicReadiness.ready=new ClassicReadiness.Snapshot(binding);
+        home.deliverPosts();
+        if(!mode.equals("no-frame")) old.playback.shown(() -> true);
+        home.deliverPosts();
+        int expected=List.of("native","refused","deadline","deadline-on-frame").contains(mode) ? 1 : 0;
+        System.out.println("M122_HOME_VOICE_FAILURE "+axis+" "+mode+" writes="+disk.writes+" returns="+returns[0]);
+        check(disk.writes==0 && returns[0]==expected && home.workspace.returns==expected
+                && old.playback.performer.outfitCues==0 && staged.playback.performer.outfitCues==0,
+                "failed voice dropped or replayed its owned old-profile continuation: "+axis+"/"+mode);
+        if(expected==1) check(home.errors==1, "genuine current voice failure lost or repeated feedback");
+        if ((mode.startsWith("superseded-") && !mode.equals("superseded-after-proof"))
+                || mode.equals("retired-trial") || mode.equals("covered-at-failure")) {
+            check(home.errors==0, "retired, superseded or covered voice reported an owned failure: "+mode);
+        }
+    }
+
     static void homeVoiceFailureAfterHandoff() throws IOException {
         ClassicVoiceProfile zh=new ClassicVoiceProfile("zh",1,"默认称呼");
         ClassicVoiceProfile ja=new ClassicVoiceProfile("ja",1,"默认称呼");
@@ -1605,6 +1734,18 @@ final class ClassicRoleChooserProbe {
                 catch (AssertionError refused) { failures++; refused.printStackTrace(); }
             }
             check(failures == 0, "failed outfit controls: " + failures);
+            return;
+        }
+        if (args.length>=1 && args[0].equals("failed-voices")) {
+            for (ClassicWardrobeEntry.Row axis : List.of(ClassicWardrobeEntry.Row.LANGUAGE,
+                    ClassicWardrobeEntry.Row.LEVEL, ClassicWardrobeEntry.Row.SALUTATION)) {
+                for (String mode : List.of("refused","native","deadline","deadline-on-frame","covered-at-failure",
+                        "cover-before-resume","cover","newer-profile","left-services","no-frame",
+                        "ineligible-frame","lost-frame","retired-proof","retired-trial","superseded-native",
+                        "superseded-proof","superseded-notice","superseded-after-proof","changed-binding")) {
+                    if (args.length==1 || args[1].equals(mode)) failedHomeVoice(axis,mode);
+                }
+            }
             return;
         }
         if (args.length==2 && args[0].equals("failed-outfits")) {

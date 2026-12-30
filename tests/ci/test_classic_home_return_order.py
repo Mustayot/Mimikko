@@ -49,6 +49,34 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
         callback = live.split("this.bQN = new Runnable()", 1)[1].split("this.bQO = new Runnable()", 1)[0]
         self.assertLess(callback.index("bQI.stop()"), callback.index("bQI.start()"))
 
+    def test_original_dedicated_manager_keeps_its_generated_client_on_cover(self):
+        reference = ROOT / "reference/source"
+        servant = reference / "com/mimikko/servant"
+        page = (servant / "function/servant/ServantPageActivity.java").read_text(encoding="utf-8")
+        presenter = (reference / "def/ServantViewPresenter.java").read_text(encoding="utf-8")
+        manager = (reference / "def/ServantManager.java").read_text(encoding="utf-8")
+        provider = (servant / "provider/ServantProvider.java").read_text(encoding="utf-8")
+        provider_client = (reference / "com/mimikko/mimikkoui/servant_library/utils/c.java").read_text(encoding="utf-8")
+        controller = (servant / "service/ServantControllerService.java").read_text(encoding="utf-8")
+        self.assertIn("this.dhH = new bkz(this);", method(page, "void onCreate("))
+        self.assertIn("this.dhI.run();", method(page, "void onStart("))
+        self.assertIn("this.dhJ.run();", method(page, "void onStop("))
+        self.assertIn("this.dhH.atu();", method(page, "void onDestroy("))
+        self.assertIn("this.dia = new ServantManager(this.mContext);", method(presenter, "View ayr()"))
+        self.assertIn("this.dia.b(this.dif);", method(presenter, "void onResume("))
+        self.assertIn("this.dia.onPause();", method(presenter, "void onPause("))
+        self.assertIn("this.dia = null;", method(presenter, "void ays()"))
+        self.assertIn("this.mId = com.mimikko.mimikkoui.servant_library.utils.c.fD(context);", manager)
+        self.assertEqual(manager.count("this.mId ="), 1)
+        self.assertIn("sendClientResumedNotification(this.mId);", method(manager, "void onResume("))
+        self.assertIn("sendClientPausedNotification(this.mId);", method(manager, "void onPause("))
+        self.assertIn('cOF = "generate_view_id"', provider_client)
+        self.assertIn("Bundle R = R(context, cOF);", method(provider_client, "int fD("))
+        self.assertIn("this.dih++;", provider)
+        self.assertIn('bundle5.putInt("value", this.dih);', provider)
+        self.assertIn("this.diM.diZ = intValue;", controller)
+        self.assertIn("this.diM.diZ != this.diK && !this.diM.dja", controller)
+
     def test_initial_home_cue_precedes_equal_priority_idle(self):
         playback = (COMPANION / "ClassicHomePlayback.java").read_text(encoding="utf-8")
         surface = (COMPANION / "ClassicSurface.java").read_text(encoding="utf-8")
@@ -103,6 +131,7 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
                 capture_output=True, text=True, timeout=30)
             self.assertEqual(probe_run.returncode, 0, probe_run.stderr)
             self.assertIn("Classic client handoff:", probe_run.stdout)
+            self.assertIn("M128 same-manager admission:", probe_run.stdout)
             self.assertIn("M128 night actions:", probe_run.stdout)
             self.assertIn("M128 device reactions:", probe_run.stdout)
             print(probe_run.stdout.strip())

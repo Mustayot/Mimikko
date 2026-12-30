@@ -64,13 +64,14 @@ final class ClassicSession {
     }
 
     private static final class Accepted {
-        final Object owner;
+        final Object owner, admissionClient;
         final int client, priority;
         final boolean audible;
         long end; // UI only: provisional until this exact ordinary order is acknowledged.
 
-        Accepted(Object owner, int client, int priority, boolean audible, long end) {
+        Accepted(Object owner, Object admissionClient, int client, int priority, boolean audible, long end) {
             this.owner = owner;
+            this.admissionClient = admissionClient;
             this.client = client;
             this.priority = priority;
             this.audible = audible;
@@ -82,6 +83,7 @@ final class ClassicSession {
     private final Timer timer;
     private final Runnable onReleased;
     private final Object owner = new Object();
+    private final Object admissionClient;
     private final Admission admission;
     private final boolean retainAdmission;
     private boolean active;
@@ -95,11 +97,18 @@ final class ClassicSession {
     }
 
     ClassicSession(Backend backend, Timer timer, Runnable onReleased, Admission sharedAdmission) {
+        this(backend, timer, onReleased, sharedAdmission, null);
+    }
+
+    /** A logical manager identity fences priority only; the actual session always owns its own output. */
+    ClassicSession(Backend backend, Timer timer, Runnable onReleased, Admission sharedAdmission,
+            Object logicalClient) {
         this.backend = backend;
         this.timer = timer;
         this.onReleased = onReleased;
         retainAdmission = sharedAdmission != null;
         admission = retainAdmission ? sharedAdmission : new Admission();
+        admissionClient = retainAdmission && logicalClient != null ? logicalClient : owner;
     }
 
     boolean closed() { return closed; }
@@ -154,7 +163,7 @@ final class ClassicSession {
     private boolean admits(int client, int value) {
         Accepted previous = admission.accepted;
         return previous == null || value > previous.priority || timer.now() >= previous.end
-                || ((previous.owner != owner || previous.client != client) && !previous.audible);
+                || ((previous.admissionClient != admissionClient || previous.client != client) && !previous.audible);
     }
 
     /** Preserve the legacy voice-key exception; even a declared lip file does not run for it. */
@@ -173,7 +182,7 @@ final class ClassicSession {
             backend.dispatch(order, audible, timer.now());
 
             // Until a draw is acknowledged, retain the existing bounded admission cutoff.
-            Accepted accepted = new Accepted(owner, client, order.priority, audible,
+            Accepted accepted = new Accepted(owner, admissionClient, client, order.priority, audible,
                     timer.now() + order.duration);
             if (backend.awaitsOrderFrame() || scheduleIdle(accepted, order.duration + 10L)) {
                 admission.accepted = accepted;

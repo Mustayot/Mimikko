@@ -297,18 +297,22 @@ force-update route is separate.
 
 The native host comparison on exact parent `ed1886cd` covers named
 interaction, Home return, shake, charging, Wi-Fi, non-forced dotted app
-launch and automatic idle. The first six, requested at 1100 ms but drawn
-at 1360 ms, sampled 0.36/0.65 rather than the donor's 0/0 and lost the
-180 ms speech; the pending idle also started pre-aged (0.46/0.60).
-All seven now match the donor's 0/0 initial sample and 0.15/0.125
-at +50 ms, with exactly one speech request at epoch 1360 after current
-unmasked swap acknowledgement. The source distinction replaces the
-previous named-request-clock control rather than changing a restored
-motion's elapsed origin. Existing force, delayed reads, mute, stale and
-failed receipt, expiry after the consumed sample, and active/settled native
-history controls passed; the separate 851 blend comparison remains
-unchanged. This is synthetic motion and a request sink, not installed
-Android rendering, original audio, or paired 2.7.6 (**NOT_RUN**).
+launch, automatic idle and the real outfit-change request route. Seven
+non-idle orders requested at 1100 ms but drawn at 1360 ms sampled
+0.36/0.65 rather than the donor's 0/0 and lost the 180 ms speech; the
+pending idle also started pre-aged (0.46/0.60). All eight now match the
+donor's 0/0 initial sample and 0.15/0.125 at +50 ms, with exactly one
+speech request at epoch 1360 after current unmasked swap acknowledgement.
+The dress-up completion remains one-shot at the existing sampled
+catalogue deadline. The source distinction replaces the previous
+named-request-clock control, not a restored motion's elapsed origin.
+Forty-eight source-specific slow-read, expiry, mute, failed, retired and
+covered receipt controls, all nine native/source test methods, the
+existing 851 blend comparison and eight adjacent context, dress-up,
+Home-return and direct foreground-input tests passed. The forced
+clock and active/settled native history controls remain intact. This
+is synthetic motion and a request sink, not installed Android
+rendering, original audio, or paired 2.7.6 (**NOT_RUN**).
 
 ## An ordinary reaction gets its frame before automatic idle
 

@@ -1387,39 +1387,48 @@ public final class Probe {
         near(run.engine.model.get("mouth"), nextMouth, "resized touch lip epoch");
     }
 
+    private static TextureRun ordinaryOnset(String mode, int[] complete) {
+        TextureRun run = wholeOrderTexture();
+        run.touchOnset = true;
+        run.speechDuration = 180;
+        run.delayUi = true;
+        run.onsetSource = mode.equals("named") ? ClassicPerformer.VoiceSource.TOUCH
+                : mode.equals("shake") ? ClassicPerformer.VoiceSource.SHAKE
+                : mode.equals("battery") ? ClassicPerformer.VoiceSource.BATTERY
+                : mode.equals("network") ? ClassicPerformer.VoiceSource.NETWORK
+                : mode.equals("package") ? ClassicPerformer.VoiceSource.APP_LAUNCH
+                : ClassicPerformer.VoiceSource.REGULAR;
+        orders(run, mode.equals("idle"));
+        run.drainUi();
+        if (mode.equals("idle")) {
+            run.orderClock.through(1100);
+        } else {
+            run.orderClock.time = 1100;
+            boolean admitted;
+            switch (mode) {
+                case "named": admitted = run.performer.request("tap_face"); break;
+                case "return": admitted = run.performer.requestReturn("morning_resume", LocalTime.NOON); break;
+                case "shake": admitted = run.performer.shake(); break;
+                case "battery": admitted = run.performer.power(ClassicPower.Action.CHARGING); break;
+                case "network": admitted = run.performer.connectivity(ClassicConnectivity.Action.WIFI_ON); break;
+                case "package": admitted = run.performer.appLaunch("com.example.ordinary"); break;
+                case "dressup": admitted = run.performer.outfitChanged(
+                        new ClassicAppearance("role", "old", "color"),
+                        new ClassicAppearance("role", "new", "color"), () -> complete[0]++); break;
+                default: throw new AssertionError("unknown ordinary source");
+            }
+            check(admitted, "ordinary source refused: " + mode);
+        }
+        return run;
+    }
+
     private static void selectedOrdinaryOrdersStartOnTheirNativeFrame() {
         boolean equal = true;
-        for (String mode : Arrays.asList("named", "return", "shake", "battery", "network", "package", "idle")) {
-            TextureRun run = wholeOrderTexture();
-            run.touchOnset = true;
-            run.speechDuration = 180;
-            run.delayUi = true;
-            run.onsetSource = mode.equals("named") ? ClassicPerformer.VoiceSource.TOUCH
-                    : mode.equals("shake") ? ClassicPerformer.VoiceSource.SHAKE
-                    : mode.equals("battery") ? ClassicPerformer.VoiceSource.BATTERY
-                    : mode.equals("network") ? ClassicPerformer.VoiceSource.NETWORK
-                    : mode.equals("package") ? ClassicPerformer.VoiceSource.APP_LAUNCH
-                    : ClassicPerformer.VoiceSource.REGULAR;
-            orders(run, mode.equals("idle"));
-            run.drainUi();
+        for (String mode : Arrays.asList("named", "return", "shake", "battery", "network", "package", "idle", "dressup")) {
+            int[] complete = {0};
+            TextureRun run = ordinaryOnset(mode, complete);
             LegacyTouchOnset donor = new LegacyTouchOnset();
             donor.bQz = new LegacyTouchOnset.ServantOrder();
-            if (mode.equals("idle")) {
-                run.orderClock.through(1100);
-            } else {
-                run.orderClock.time = 1100;
-                boolean admitted;
-                switch (mode) {
-                    case "named": admitted = run.performer.request("tap_face"); break;
-                    case "return": admitted = run.performer.requestReturn("morning_resume", LocalTime.NOON); break;
-                    case "shake": admitted = run.performer.shake(); break;
-                    case "battery": admitted = run.performer.power(ClassicPower.Action.CHARGING); break;
-                    case "network": admitted = run.performer.connectivity(ClassicConnectivity.Action.WIFI_ON); break;
-                    case "package": admitted = run.performer.appLaunch("com.example.ordinary"); break;
-                    default: throw new AssertionError("unknown ordinary source");
-                }
-                check(admitted, "ordinary source refused: " + mode);
-            }
             check(run.audible.isEmpty() && donor.count == 0, "ordinary order spoke before its frame");
             run.orderClock.time = 1360;
             donor.sample(1360);
@@ -1440,8 +1449,69 @@ public final class Probe {
                     && Math.abs(run.engine.model.get("body") - donor.engine.model.get("body")) < .0001f
                     && Math.abs(run.engine.model.get("mouth") - donor.engine.model.get("mouth")) < .0001f
                     && run.speech == 1 && run.touchAudioStart == donor.spoken;
+            if (mode.equals("dressup")) {
+                run.orderClock.through(1549);
+                check(complete[0] == 0, "outfit completion anticipated its consumed catalogue deadline");
+                run.orderClock.through(1550);
+                check(complete[0] == 1, "shown dress-up order did not finish exactly once");
+                run.orderClock.through(1650);
+                check(complete[0] == 1, "shown dress-up order repeated navigation");
+            }
         }
         check(equal, "ordinary next-order timing differed from the donor's consumed frame");
+    }
+
+    private static void ordinaryReceiptBoundaries() {
+        int checked = 0;
+        for (String source : Arrays.asList("named", "return", "shake", "battery", "network", "package", "idle", "dressup")) {
+            for (String mode : Arrays.asList("slow-read", "expired", "muted", "failed", "retired", "covered")) {
+                int[] complete = {0};
+                TextureRun run = ordinaryOnset(source, complete);
+                // Relevant foreground cues can have the dedicated role owner, not a Home cue lease.
+                if (!source.equals("return") && !source.equals("package"))
+                    run.playback.foreground = true;
+                check(run.speech == 0, "unconsumed ordinary order spoke: " + source);
+                run.orderClock.time = 1360;
+                if (mode.equals("slow-read")) run.delayNextTapOpen = 240;
+                if (mode.equals("failed")) run.loseSwap = true;
+                if (mode.equals("covered")) run.loop.stop(run.target);
+                run.draw(1360);
+                check(run.speech == 0 && complete[0] == 0, "unacknowledged ordinary frame escaped: " + source);
+                if (mode.equals("slow-read")) {
+                    check(TextureRun.SystemClock.time == 1600, "ordinary track read was not delayed");
+                    near(run.engine.model.get("body"), 0f, "delayed native body pre-aged: " + source);
+                    near(run.engine.model.get("mouth"), 0f, "delayed native mouth pre-aged: " + source);
+                    run.orderClock.time = 1600;
+                }
+                if (mode.equals("expired")) run.orderClock.time = 1540;
+                if (mode.equals("muted")) {
+                    run.permitsVoice = false;
+                    run.performer.voicePolicyChanged();
+                    run.permitsVoice = true;
+                    run.performer.voicePolicyChanged();
+                }
+                if (mode.equals("retired")) run.loop.stop(run.target);
+                run.drainUi();
+                if (mode.equals("slow-read")) {
+                    check(run.speech == 1 && run.touchAudioStart == 1600,
+                            "slow-read receipt lost its own source and sample clock: " + source);
+                    run.orderClock.time = 1650;
+                    run.draw(1650);
+                    near(run.engine.model.get("body"), .15f, "slow-read next ordinary sample");
+                    near(run.engine.model.get("mouth"), .125f, "slow-read next ordinary mouth");
+                } else {
+                    check(run.speech == 0, mode + " revived ordinary speech: " + source);
+                    if (mode.equals("failed")) check(run.errors == 1, "ordinary failure did not exercise swap");
+                    if (mode.equals("covered") || mode.equals("retired") || mode.equals("failed")) {
+                        // A retired visit must not execute its dress-up completion on a late timer.
+                        run.orderClock.through(1800);
+                        check(complete[0] == 0, mode + " revived ordinary completion");
+                    }
+                }
+                checked++;
+            }
+        }
+        System.out.println("PASS: " + checked + " ordinary-source receipt controls, slow reads, expiry, mute, failed and retired windows");
     }
 
     private static void physicalReceiptBoundaries() {
@@ -3069,6 +3139,7 @@ public final class Probe {
 
     public static void main(String[] arguments) throws Exception {
         selectedOrdinaryOrdersStartOnTheirNativeFrame();
+        ordinaryReceiptBoundaries();
         gazeSurvivesNativeSceneReplacement();
         heldForegroundLookSurvivesNativeResize();
         hairSurvivesNativeSceneReplacement();

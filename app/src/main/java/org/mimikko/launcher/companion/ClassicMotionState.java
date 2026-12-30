@@ -108,6 +108,9 @@ final class ClassicMotionState {
         String mouth() { return ClassicSession.usesLip(order.voice) ? order.lip : null; }
     }
 
+    /** A not-yet-consumed body or whole order cannot certify an ordinary warm paint. */
+    synchronized boolean hasUndrawnOrder() { return pending != null || nextOrder != null; }
+
     synchronized void clear() {
         epoch++;
         fading.clear();

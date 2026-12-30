@@ -1,0 +1,199 @@
+import java.util.*;
+final class OverviewAddExitProbe {
+    static final long OVERVIEW_ADD_SCREEN_ID=-200, EXTRA_EMPTY_SCREEN_ID=-201;
+    static final class HomePages { static final long COMPANION=0; }
+    enum State {
+        OVERVIEW, NORMAL, SPRING_LOADED, NORMAL_HIDDEN;
+        final boolean shouldUpdateWidget=true, hasMultipleVisiblePages=false;
+    }
+    static class View { static final Object ALPHA=new Object(); }
+    static final class CellLayout extends View {
+        final long id;
+        boolean attached=true, laidOut=true;
+        float alpha=1, backgroundAlpha=1;
+        CellLayout(long id){this.id=id;}
+        boolean isAttachedToWindow(){return attached;}
+        boolean isLaidOut(){return laidOut;}
+        void setImportantForAccessibility(int value){}
+        Object getParent(){return null;}
+    }
+    static final class AnimationLayerSet {}
+    static class Animator {
+        long duration, delay;
+        final List<AnimatorListenerAdapter> listeners=new ArrayList<>();
+        Animator setDuration(long value){ duration=value; return this; }
+        void setStartDelay(long value){delay=value;}
+        void addListener(AnimatorListenerAdapter listener){listeners.add(listener);}
+        void end(){listeners.forEach(l->l.onAnimationEnd(this));}
+        void cancel(){listeners.forEach(l->l.onAnimationCancel(this));end();}
+    }
+    static class AnimatorListenerAdapter {
+        public void onAnimationStart(Animator a){}
+        public void onAnimationCancel(Animator a){}
+        public void onAnimationEnd(Animator a){}
+    }
+    static class PropertyValuesHolder {
+        static PropertyValuesHolder ofFloat(Object key,float... value){
+            check(value.length==1&&value[0]==0,"not a fade to zero");return new PropertyValuesHolder();
+        }
+    }
+    static class ObjectAnimator extends Animator {
+        CellLayout target;
+        static ObjectAnimator ofPropertyValuesHolder(CellLayout page, PropertyValuesHolder... holders){
+            check(holders.length==2,"departure must fade both channels");
+            ObjectAnimator a=new ObjectAnimator();a.target=page;return a;
+        }
+    }
+    static final class AnimatorSet extends Animator {
+        List<Animator> children=new ArrayList<>();
+        void play(Animator a){children.add(a);}
+        ObjectAnimator fade(){return children.stream().filter(ObjectAnimator.class::isInstance)
+                .map(ObjectAnimator.class::cast).findFirst().orElse(null);}
+    }
+    static class ValueAnimator extends Animator {
+        static ValueAnimator ofFloat(float a,float b){return new ValueAnimator();}
+        void addUpdateListener(StateTransitionListener listener){}
+    }
+    class StateTransitionListener extends AnimatorListenerAdapter {
+        public void onAnimationEnd(Animator a){switching=mIsSwitchingState=false;}
+    }
+    static class Effects { void reset(){} }
+    final Effects mPageEffects=new Effects();
+    State mState=State.OVERVIEW;
+    final Map<Long, CellLayout> mWorkspaceScreens=new LinkedHashMap<>();
+    final List<Long> mScreenOrder=new ArrayList<>();
+    final OverviewAddExitProbe mLauncher=this, mDragController=this;
+    boolean focus=true, locked, switching, moving, toucher, reordering, dragging, accessibleDrag, modal;
+    boolean shown=true, mIsSwitchingState;
+    float mTransitionProgress=1; static final float FINISHED_SWITCHING_STATE_TRANSITION_PROGRESS=.5f;
+    int current, next, scrollX, snapDuration, snapCount, selections, removals, nativeTarget=-1;
+    final List<CellLayout> nativeAlpha=new ArrayList<>();
+    CellLayout getOverviewAddPage(){return getScreenWithId(OVERVIEW_ADD_SCREEN_ID);}
+    boolean isInOverviewMode(){return mState==State.OVERVIEW;}
+    boolean hasWindowFocus(){return focus;}
+    boolean isWorkspaceLocked(){return locked;}
+    boolean isSwitchingState(){return switching;}
+    boolean isPageInTransition(){return moving;}
+    boolean isTouchActive(){return toucher;}
+    boolean isReordering(boolean ignored){return reordering;}
+    boolean isDragging(){return dragging;}
+    OverviewAddExitProbe getAccessibilityDelegate(){return this;}
+    boolean isInAccessibleDrag(){return accessibleDrag;}
+    static class AbstractFloatingView {
+        static Object getTopOpenView(OverviewAddExitProbe w){return w.modal?w:null;}
+    }
+    boolean isAttachedToWindow(){return shown;}
+    boolean isShown(){return shown;}
+    int getScrollX(){return scrollX;}
+    int getUnboundedScrollX(){return scrollX;}
+    int getScrollForPage(int index){return index*100;}
+    int getCurrentPage(){return current;}
+    int getNextPage(){return next;}
+    int getChildCount(){return mScreenOrder.size();}
+    CellLayout getChildAt(int index){return index>=0&&index<getChildCount()?mWorkspaceScreens.get(mScreenOrder.get(index)):null;}
+    int indexOfChild(CellLayout p){return p!=null&&mWorkspaceScreens.get(p.id)==p?mScreenOrder.indexOf(p.id):-1;}
+    CellLayout getScreenWithId(long id){return mWorkspaceScreens.get(id);}
+    long getScreenIdForPageIndex(int index){return index>=0&&index<getChildCount()?mScreenOrder.get(index):-1;}
+    void setCurrentPage(int index){current=next=index;scrollX=getScrollForPage(index);selections++;}
+    void snapToPage(int page,int duration){next=page;snapDuration=duration;snapCount++;}
+    void removeView(CellLayout ignored){ignored.attached=false;removals++;}
+    void retireWidgetResizeHandoff(){}
+    void updateAccessibilityFlags(){}
+    void notifyWidgetProvidersChanged(){}
+    void onPrepareStateTransition(boolean ignored){switching=mIsSwitchingState=true;}
+    void ensureOverviewAddPage(){
+        if(getOverviewAddPage()==null) add(OVERVIEW_ADD_SCREEN_ID);
+    }
+    void add(long id){mScreenOrder.add(id);mWorkspaceScreens.put(id,new CellLayout(id));}
+    void disableFreeScroll(){snapToPage(getNextPage(),300);}
+    void enableFreeScroll(){}
+    int getPageNearestToCenterOfScreen(){return current;}
+    int numCustomPages(){return 0;}
+    class TransitionStates {
+        boolean oldStateIsOverview,stateIsOverview,stateIsNormal,stateIsOverviewHidden,stateIsNormalHidden;
+        TransitionStates(State from, State to){oldStateIsOverview=from==State.OVERVIEW;
+            stateIsOverview=to==State.OVERVIEW;stateIsNormal=to==State.NORMAL;
+            stateIsNormalHidden=to==State.NORMAL_HIDDEN;}
+    }
+    final OverviewAddExitProbe mWorkspace=this;
+    final class NativeAnimation {
+        AnimatorSet mStateAnimator;
+        boolean mWorkspaceFadeInAdjacentScreens=true;
+        AnimatorSet getAnimationToState(State from,State to,boolean animated,AnimationLayerSet ignored){
+            mStateAnimator=new AnimatorSet();
+            TransitionStates states=new TransitionStates(from,to);
+            int childCount=getChildCount(), customPageCount=numCustomPages();
+            nativeAlpha.clear();
+$NATIVE_FREE_SCROLL
+$NATIVE_TARGET
+            for(int i=0;i<childCount;i++){
+                final CellLayout cl=mWorkspace.getChildAt(i);
+$NATIVE_FADE
+                nativeAlpha.add(cl);
+            }
+            nativeTarget=toPage;
+            return mStateAnimator;
+        }
+    }
+    final NativeAnimation mStateTransitionAnimation=new NativeAnimation();
+
+$METHODS
+
+    static void check(boolean value,String why){if(!value)throw new AssertionError(why);}
+    static OverviewAddExitProbe seeded(boolean extra){
+        var w=new OverviewAddExitProbe();
+        w.add(0);w.add(7);if(extra)w.add(EXTRA_EMPTY_SCREEN_ID);
+        w.add(OVERVIEW_ADD_SCREEN_ID);w.setCurrentPage(w.getChildCount()-1);
+        return w;
+    }
+    AnimatorSet leave(boolean animated){return (AnimatorSet)setStateWithAnimation(State.NORMAL,animated,new AnimationLayerSet());}
+    public static void main(String[] args){
+        for(boolean extra : new boolean[]{false,true}){
+            var w=seeded(extra);var add=w.getOverviewAddPage();var prior=w.getScreenWithId(7);
+            var transition=w.leave(true);
+            check(w.getOverviewAddPage()==add,"selected Add removed before concurrent native exit");
+            check(w.current==w.getChildCount()-1&&w.next==1&&w.snapDuration==400&&w.snapCount==2,
+                "native exit did not start exact 400 ms predecessor snap");
+            check(w.nativeTarget==1&&w.nativeAlpha.contains(prior)&&!w.nativeAlpha.contains(add),
+                "native transition still fades the wrong page or shares Add alpha");
+            var fade=transition.fade();
+            check(fade!=null&&fade.target==add&&fade.delay==400&&fade.duration==150,
+                "native transition does not own delayed 150 ms two-channel fade");
+            check(!w.isFinishedSwitchingState(),"transient Add accepted new active input before fade ended");
+            transition.end();
+            check(w.isFinishedSwitchingState(),"settled native return did not release its input gate");
+            check(w.getOverviewAddPage()==null&&w.getScreenIdForPageIndex(w.current)==7&&w.removals==1,
+                "final removal did not preserve the exact settled predecessor");
+            transition.end();
+            check(w.removals==1,"late repeat removed another page");
+        }
+        var interrupted=seeded(false);var departure=interrupted.leave(true);
+        interrupted.setStateWithAnimation(State.OVERVIEW,true,new AnimationLayerSet());
+        var fresh=interrupted.getOverviewAddPage();check(fresh!=null,"re-enter missing Add tile");
+        departure.cancel();
+        check(interrupted.getOverviewAddPage()==fresh,"retired fade removed replacement Add");
+        var canceled=seeded(false); var pending=canceled.leave(true);
+        pending.cancel(); // Cancel before the delayed fade child is started.
+        check(canceled.getOverviewAddPage()==null&&canceled.getScreenIdForPageIndex(canceled.current)==7,
+                "native parent cancel left the delayed Add owner mounted");
+        var rival=seeded(false);var old=rival.leave(true);rival.setCurrentPage(0);old.end();
+        check(rival.getScreenIdForPageIndex(rival.current)==0,"departure stole a newer native Home target");
+        for(int gate=0;gate<7;gate++){
+            var w=seeded(false);
+            if(gate==0)w.focus=false;
+            if(gate==1)w.dragging=true;
+            if(gate==2)w.moving=true;
+            if(gate==3)w.toucher=true;
+            if(gate==4)w.switching=true;
+            if(gate==5)w.setCurrentPage(1);
+            if(gate==6)w.scrollX-=5;
+            AnimatorSet a=w.leave(true);
+            check(w.getOverviewAddPage()==null&&a.fade()==null&&w.snapCount==1,
+                "unsupported departure took animated path gate="+gate);
+        }
+        var disabled=seeded(false);var immediate=disabled.leave(false);
+        check(immediate.fade()==null&&disabled.getOverviewAddPage()==null&&disabled.snapCount==1,
+                "disabled animation changed immediate route");
+        System.out.println("P6 Overview Add departure ownership, native snap/fade and fallbacks PASS");
+    }
+}

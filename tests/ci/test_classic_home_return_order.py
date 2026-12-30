@@ -129,9 +129,12 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
             probe_run = subprocess.run(
                 ["java", "-cp", temp, "org.mimikko.launcher.companion.ClassicHomeReturnOrderProbe"],
                 capture_output=True, text=True, timeout=30)
-            self.assertEqual(probe_run.returncode, 0, probe_run.stderr)
+            self.assertEqual(probe_run.returncode, 0, probe_run.stdout + probe_run.stderr)
             self.assertIn("Classic client handoff:", probe_run.stdout)
             self.assertIn("M128 same-manager admission:", probe_run.stdout)
             self.assertIn("M128 night actions:", probe_run.stdout)
             self.assertIn("M128 device reactions:", probe_run.stdout)
+            for mode in ("battery", "network", "notice-off"):
+                self.assertIn(f"M128_SYSTEM_OUTFIT {mode} returns=1", probe_run.stdout)
+            self.assertIn("M128_SYSTEM_OUTFIT covered returns=0", probe_run.stdout)
             print(probe_run.stdout.strip())

@@ -40,6 +40,8 @@ final class ClassicHomeReturnOrderProbe {
     final ClassicHomePlayback playback;
     ClassicPerformer.Presentation window;
     boolean presentable = true;
+    final List<String> drawnRequests = new ArrayList<>();
+    ClassicPerformer.OrderFrame pendingDraw;
 
     ClassicHomeReturnOrderProbe(boolean home, String cue) {
         this(home, cue, true);
@@ -50,19 +52,31 @@ final class ClassicHomeReturnOrderProbe {
     }
 
     ClassicHomeReturnOrderProbe(boolean home, String cue, boolean l3Activities, boolean dressUpRow) {
+        this(home, cue, l3Activities, dressUpRow, false);
+    }
+
+    ClassicHomeReturnOrderProbe(boolean home, String cue, boolean l3Activities, boolean dressUpRow, boolean drawOrders) {
         List<ClassicActions.Row> rows = new ArrayList<>(Arrays.asList(
                 row("idle"), row("morning_resume"), row("shake"), row("wifi_yes"), row("charging")));
         if (dressUpRow) rows.add(row("dressup"));
         ClassicActions actions = new ClassicActions(rows, "role", "zh", 1, "", new Random(1));
         ClassicPerformer performer = new ClassicPerformer(actions,
                 new ClassicActionTiming(Collections.emptyList()), clock, () -> LocalTime.NOON,
-                () -> presentable, source -> true, new ClassicPerformer.Surface() {
+                () -> presentable, source -> !drawOrders, new ClassicPerformer.Surface() {
                     public void resume(ClassicPerformer.Presentation p) { window = p; }
                     public void pause() {}
                     public void release() {}
                     public void idle() {}
                     public void body(String key, int in, int out, long start, int duration) {}
                     public void lip(String key, long start, int duration) {}
+                    public boolean queueOrder(ClassicSession.Order order, long start, boolean ordinary,
+                            ClassicPerformer.OrderFrame callback) {
+                        if (!drawOrders) return false;
+                        require(ordinary, "automatic cue used forced-app order path");
+                        drawnRequests.add(order.voice);
+                        pendingDraw = callback;
+                        return true;
+                    }
                 }, new ClassicPerformer.Speaker() {
                     public void play(String key, long start, int duration, ClassicPerformer.VoiceSource source,
                             BooleanSupplier live) {
@@ -87,6 +101,13 @@ final class ClassicHomeReturnOrderProbe {
         session.resume();
         playback.nativeViewResumed(); // Exact source hook checked against ClassicSurface.resume.
         window.present(null, () -> true);
+    }
+
+    void drawPending() {
+        require(pendingDraw != null, "no admitted native order");
+        ClassicPerformer.OrderFrame exact = pendingDraw;
+        pendingDraw = null;
+        exact.shown(window.lease(), clock.now, clock.now);
     }
 
     static void require(boolean pass, String message) {
@@ -574,7 +595,58 @@ final class ClassicHomeReturnOrderProbe {
         }
     }
 
+    private static void automaticOutfitReturnOnLiveSystemInput() {
+        for (String mode : Arrays.asList("battery", "network", "covered", "notice-off")) {
+            ClassicHomeReturnOrderProbe page = new ClassicHomeReturnOrderProbe(false, null, true, true, true);
+            int[] returns = {0};
+            page.show();
+            page.playback.offerOutfitCue(() -> require(page.playback.performer.outfitChanged(
+                    new ClassicAppearance("role","old","plain"), new ClassicAppearance("role","new","plain"),
+                    () -> returns[0]++), "committed outfit did not admit dress-up"));
+            page.playback.activityFrame(page.window.lease(), false);
+            require(page.drawnRequests.isEmpty() && !page.playback.power.subscribed()
+                    && !page.playback.network.subscribed() && returns[0]==0, "masked page issued work");
+            page.playback.activityFrame(page.window.lease(), true);
+            require(page.drawnRequests.equals(Collections.singletonList("dressup"))
+                    && page.playback.power.subscribed() && page.playback.network.subscribed(), "no admitted outfit/current system route");
+            page.drawPending();
+            page.clock.now += 10;
+            if (mode.equals("notice-off")) {
+                page.playback.settings.notices=false;
+                page.playback.activityFrame(page.window.lease(), true);
+            }
+            if (mode.equals("network")) page.playback.network.emit(ClassicConnectivity.Action.WIFI_ON);
+            else page.playback.power.connect();
+            if (mode.equals("notice-off")) {
+                require(page.drawnRequests.equals(Collections.singletonList("dressup")), "disabled notice admitted a cue");
+            } else {
+                require(page.drawnRequests.equals(Arrays.asList("dressup", mode.equals("network")?"wifi_yes":"charging"))
+                        && returns[0]==0 && page.clock.task==null, "automatic cue or return before successor draw");
+                page.clock.now += 10;
+                page.drawPending();
+                if(mode.equals("covered")) {
+                    page.window.lost();
+                    page.session.pause();
+                    page.playback.stopActivities();
+                }
+            }
+            if(mode.equals("covered")) {
+                page.clock.advance();
+                require(returns[0]==0, "retired Stage returned a profile");
+            } else {
+                require(returns[0]==0 && page.clock.task!=null,"early navigation/no current deadline");
+                page.clock.advance();
+                require(returns[0]==1,"same admitted outfit profile did not return after exact live system route "+mode);
+                page.clock.advance();
+                require(returns[0]==1,"outfit return replayed");
+            }
+            require(page.voices.isEmpty(),"muted synthetic route played speech");
+            System.out.println("M128_SYSTEM_OUTFIT "+mode+" returns="+returns[0]);
+        }
+    }
+
     public static void main(String[] args) {
+        automaticOutfitReturnOnLiveSystemInput();
         outfitCueMayHaveNoAdmittedAction();
         pageIdleRequiresItsOwnUnmaskedUpdate();
         samePackClientHandoff();

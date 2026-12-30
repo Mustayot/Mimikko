@@ -238,6 +238,20 @@ final class ClassicSession {
         return false;
     }
 
+    /** Read-only ownership of this exact completion slot. */
+    boolean ownsCompletion(Runnable callback) {
+        return callback != null && active && !closed && completion == callback
+                && completionOrder != null && completionOrder == admission.accepted;
+    }
+
+    /** A queued callback can still own its slot after its acknowledged natural deadline. */
+    boolean canInheritCompletion(Runnable callback) {
+        // No timer exists until an ordinary queued order receives its own shown frame.
+        // Once scheduled, equality at the natural deadline is already too late to transfer.
+        return ownsCompletion(callback)
+                && (pending == null || timer.now() < completionOrder.end + 10L);
+    }
+
     // A retired native window may not carry its navigation into a replacement view.
     void cancelCompletion() {
         completionOrder = null;

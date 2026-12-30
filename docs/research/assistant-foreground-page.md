@@ -459,14 +459,66 @@ without transferring playback authority to a covered window.
 
 No-cue and refused requests still return on the first current unmasked frame.
 An accepted cue waits for its ordinary drawn-order deadline, not a fabricated
-timer or substitute action. A new accepted action, lost native window, pause,
-release, stale/replaced role or invalid profile owner cannot deliver the old
-return. The synthetic exact-session probe checks current/muted cue completion,
-no completion before frame or deadline, refusal, a lower rejected request, a
-higher replacement, loss, inactive owner, pause and release. The foreground
-route fixture checks one durable write and one profile return after natural end,
-including late cover, stale binding and lost proof denials. Actual audible/outfit
-playback, Android navigation timing and paired official 2.7.6 are **NOT_RUN**.
+timer or substitute action. An explicit accepted action, lost native window,
+pause, release, stale/replaced role or invalid profile owner cannot deliver
+the old return. The synthetic exact-session probe checks current/muted cue
+completion, no completion before frame or deadline, refusal, a lower rejected
+request, a higher explicit replacement, loss, inactive owner, pause and release.
+The foreground route fixture checks one durable write and one profile return
+after natural end, including late cover, stale binding and lost proof denials.
+
+#### Return after a live automatic successor
+
+The [original controller](../../reference/source/com/mimikko/servant/service/ServantControllerService.java)
+allows a higher-priority category before the current order's elapsed cutoff.
+The [battery](../../reference/source/com/mimikko/servant/receivers/BatteryReceiver.java)
+and [network](../../reference/source/com/mimikko/servant/receivers/NetworkReceiver.java)
+receivers submit ordinary character orders. In the maintained foreground path,
+a genuinely admitted automatic successor could cancel the only navigation
+continuation and strand a user whose changed outfit had already committed.
+The original outfit child always finishes independently of this controller.
+The exact original category priorities are not available; this correction
+applies only when the existing qualified scheduler actually admits such an
+order, not to hypothetical or fabricated battery/network events.
+
+A navigation-only intent for that committed M128 outfit/current profile visit
+now has a fresh ticket for each admitted battery/network successor. The
+ordinary session's existing exact completion ownership is inspected read-only;
+the old ticket is not reused. An acknowledged predecessor is transferable only
+strictly before its existing natural timer deadline, even if the main looper
+has not yet executed the callback. This does not expire a not-yet-shown
+ordinary order against its provisional admission cutoff, and without an
+admitted successor the existing queued completion may still execute normally.
+Only the latest successor's own successful
+current draw receipt and ordinary natural deadline may deliver that same
+still-owned profile once. Rejecting an automatic order leaves the previous
+valid deadline alone. Multiple admitted automatic successors do not replay
+old audio, consume an older frame, reapply the outfit or request a new cue.
+A failed/invalidated receipt, non-draw fallback, canceled or expired
+completion, explicit accepted action, lost presentation, pause/release,
+replaced role/snapshot or invalid visit cannot deliver or transfer the old
+intent. No change to the scheduler's priority, duration, idle, source,
+mute, motion or speech policy, and no additional write or renderer authority.
+
+The [actual performer/session tests](../../tests/ci/test_classic_dressup_return.py)
+reproduced both admitted battery and network successors, two requests and two
+synthetic speaker starts but zero returns. The fixed cases return once after
+the new exact deadline, with unchanged request/speech counts. The 26
+automatic-successor cases and ten prior natural-end controls cover mute,
+silent/repeated/delayed successors, missing/refused orders, unshown and
+invalidated receipts, fallback and queue failure, expiry, accepted explicit
+actions, lost ownership and old callbacks. Nine additional queued-main-deadline
+controls reproduce and fence both the acknowledged dressup and an acknowledged
+automatic predecessor at and after the cutoff while their callbacks remain
+queued, preserve both just-before-cutoff transfers, and preserve delayed natural
+completion with no admitted successor, and a valid successor across an
+unacknowledged predecessor's provisional cutoff. The [connected system-input probe](../../tests/ci/test_classic_home_return_order.py)
+runs the real first-unmasked-frame activity method and live battery/network
+subscriptions with synthetic native receipts (including disabled notices
+and cover). The actual EGL context extraction and complete foreground
+owner/profile return tests retain their prior retirement fences.
+Actual audible/outfit playback, Android navigation timing, original category
+priorities and paired official 2.7.6 remain **NOT_RUN**.
 
 ### Return to the original profile when a handed-off outfit cannot apply
 

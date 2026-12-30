@@ -65,6 +65,13 @@ final class ClassicPerformer {
     Presentation presentation=new Presentation(this::windowChanged);
     Speech currentVoice, continuingVoice;
     Runnable continuingEnd;
+    OutfitReturn outfitReturn;
+    void seedNavigation() {
+        OutfitReturn intent=new OutfitReturn(presentation,()->{throw new AssertionError("old navigation ran");});
+        intent.ticket=new ReturnTicket(intent,true);
+        outfitReturn=intent;
+    }
+    boolean hasNavigation(){return outfitReturn!=null;}
     final Consumer<BooleanSupplier> onWindowPresented = lease -> {
         ClassicSurfaceContextProbe.check(lease.getAsBoolean(),"readiness got a retired lease");
         readiness++;
@@ -315,13 +322,14 @@ final class ClassicSurfaceContextProbe {
         deliver(gl); deliver(ui);
         check(player.readiness==1,"did not initialize ordinary presentation");
         player.currentVoice=new ClassicPerformer.Speech("line",SystemClock.now,1000,ClassicPerformer.VoiceSource.TOUCH);
+        player.seedNavigation();
         player.session.completionOrder=new Object();
         player.session.completion=() -> {throw new AssertionError("retired navigation ran");};
         BooleanSupplier old=target.lease();
         next(EGL11.EGL_CONTEXT_LOST);
         deliver(ui);
         check(player.session.completionOrder==null && player.session.completion==null
-                && player.session.retiredCompletions==1,
+                && player.session.retiredCompletions==1 && !player.hasNavigation(),
                 "old window lost without retiring its pending dress-up completion");
         missingPose=true;
         deliver(gl); deliver(ui);
@@ -493,7 +501,8 @@ class ClassicContextReturnTest(unittest.TestCase):
                       "public BooleanSupplier retireForPassiveBackdrop()")
         adapter = "\n".join(block(base, signature) for signature in signatures if signature in base)
         callbacks = "\n".join(block(performer, signature) for signature in
-                              ("interface OrderFrame", "static final class Speech", "private void windowChanged(",
+                              ("interface OrderFrame", "static final class Speech", "private static final class OutfitReturn",
+                               "private static final class ReturnTicket", "private boolean ownsOutfitReturn(", "private void windowChanged(",
                                "private void clearContinuingVoice(", "private void speak(",
                                "private boolean ownsSpeech("))
         probe = (PROBE.replace("// PRESENTATION", block(performer, "static final class Presentation"))

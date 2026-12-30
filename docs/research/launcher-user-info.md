@@ -125,11 +125,23 @@ role/date return, persisted cold reopen, and paired official 2.7.6 are
 
 **PROVISIONAL, candidate-only M188.** Guest **Personal info** now adds Region and Gender without changing M143, sign-in, account preferences, weather, location permission or Home role. The [donor chooser](../../reference/source/com/mimikko/user/function/userinfo/UserInfoActivity.java#L224-L229) opens the city picker for its request; its [result](../../reference/source/com/mimikko/user/function/userinfo/UserInfoActivity.java#L526-L531) accepts the expected request and OK and displays the picked city name. Its [gender chooser](../../reference/source/com/mimikko/user/function/userinfo/UserInfoActivity.java#L384-L416) orders male, female and confirms via OK. [Donor field mapping](../../archived/decoded/smali_classes3/def/blw.smali) maps male/female to 1/2 and an empty value to 0. The scrolling form preserves the donor's Gender → Region → occupation → birthday order. The native chooser uses the donor gender-specific label instead of the call site's shared chooser title. English is the maintained fallback translation.
 
-The native Region dialog browses the existing local M309 city model and qualified local catalog (hot-city fallback if unavailable). It returns the canonical city name to the exact live M188 draft only; selecting a city does not edit weather or write a profile. Gender starts unselected if not set. Untouched OK does not follow the donor scratch index default. Cancel or a retired/replaced picker changes nothing. An earlier choice stays staged after Cancel; neither field persists until the parent **Save** or dirty Back → **Save**. **Discard** drops both. The existing Mine recreation recreates only a same-revision draft and preserves a pending gender choice separately from a confirmed value. It keeps a confirmed Region choice but does not restore a dismissed/unconfirmed Region search.
+The native Region dialog browses the same checked M309 city index as the local
+widget and Services pickers: the packaged ordinary debug projection of 374
+source Han/pinyin rows, or the pinned local Classic reader when that projection
+is absent. The nine original popular rows are the explicit fallback for
+missing or unqualified catalog material. No extra catalog, location request,
+network call or weather setting is involved. It returns the canonical city name to the exact live M188 draft only; selecting a city does not edit weather or write a profile. Gender starts unselected if not set. Untouched OK does not follow the donor scratch index default. Cancel or a retired/replaced picker changes nothing. An earlier choice stays staged after Cancel; neither field persists until the parent **Save** or dirty Back → **Save**. **Discard** drops both. The existing Mine recreation recreates only a same-revision draft and preserves a pending gender choice separately from a confirmed value. It keeps a confirmed Region choice but does not restore a dismissed/unconfirmed Region search.
 
 Store optional Region as the city name and explicitly selected Gender as 1/2 in the same application-private transaction as launcher name, occupation and birthday. Missing keys are not initialized or migrated; unrelated edits keep an unrecognized numeric gender unchanged. An ill-typed optional value is not auto-repaired. Include the raw optional values in stale and revision checks; on a failed commit restore the former staged keys or their absence. This is local candidate behavior, not an implementation of the donor's remote account update or exact signed-in UI.
 
-Host fixtures use the real editor handlers, model, Region adapter and offline city model with disposable view and storage doubles. Android UI, real disk, official 2.7.6 interaction and device accessibility remain **NOT_RUN**.
+The Region adapter's projected-catalog host control uses the existing checked
+build projection and actual loader dispatcher, parser and city model. It
+checks all 374 canonical return names, Han/pinyin search, retired and covered
+rows, malformed/absent fallback, and the Classic loader handoff. The parent
+editor still owns the same staged choice and explicit save through the
+existing synthetic view/storage tests; no profile or weather record is read.
+The added projected-catalog control is part of Repository integrity;
+its execution evidence is recorded with the corresponding pull request. Android UI, real disk, official 2.7.6 interaction and device accessibility remain **NOT_RUN**.
 
 ### Confirm a field only in its current picker
 

@@ -13,6 +13,7 @@ def method(source, signature):
 
 def run(root, group):
     drawer = (root / "allapps/AllAppsContainerView.java").read_text()
+    app_info = (root / "AppInfo.java").read_text()
     adapter = (root / "allapps/AllAppsGridAdapter.java").read_text()
     drag = (root / "dragndrop/DragController.java").read_text()
     workspace = (root / "Workspace.java").read_text()
@@ -47,9 +48,15 @@ def run(root, group):
     inner += "\n".join(method(drawer, signature) for signature in (
         "public boolean isExplicitDrawerCopy(DropTarget.DragObject drag)",
         "public boolean ownsExplicitDrawerCopy(DropTarget.DragObject drag)",
-        "public boolean consumeExplicitDrawerCopy(DropTarget.DragObject drag)"))
+        "private boolean matchesExplicitDrawerCopyShortcut(",
+        "public boolean rememberExplicitDrawerCopyShortcut(",
+        "public void rejectExplicitDrawerCopy(DropTarget.DragObject drag)",
+        "public boolean consumeExplicitDrawerCopy(DropTarget.DragObject drag,"))
+    inner = inner.replace("com.android.launcher3.ShortcutInfo", "ShortcutInfo")
+    inner = inner.replace("com.android.launcher3.LauncherSettings", "LauncherSettings")
     p = Path(__file__).with_name("DrawerDragSourceProbe.java.in")
     code = p.read_text().replace("$LONG", offer).replace("$OWNER", inner).replace("$BIND", icon_bind)
+    code = code.replace("$APP_COPY", method(app_info, "public ShortcutInfo makeShortcut()"))
     code = code.replace("$POPUP_PATH", popup_opening[popup_start:popup_end])
     code = code.replace("$POPUP_METHODS", "\n".join(popup_methods))
     code = code.replace("$POPUP_REVOKE", "this::retireDrawerIcon"

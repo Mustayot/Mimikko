@@ -4862,7 +4862,7 @@ diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher
 +                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
 +                        null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
 +            }
-@@ -2279,0 +3052,126 @@ public class Workspace extends PagedView
+@@ -2279,0 +3052,139 @@ public class Workspace extends PagedView
 +    private WidgetPinDestination manualWidgetDestination(DragObject drag, CellLayout page,
 +            boolean dropping) {
 +        ClassicWidgetPinDrag transfer = (ClassicWidgetPinDrag) drag.dragSource;
@@ -4905,13 +4905,26 @@ diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher
 +    }
 +
 +    /** A deliberate copy belongs only to the actual native Drawer and its admitted drag. */
++    private AllAppsContainerView explicitDrawerCopySource(DragObject drag) {
++        if (drag == null || !(drag.dragSource instanceof AllAppsContainerView)) return null;
++        AllAppsContainerView source = (AllAppsContainerView) drag.dragSource;
++        return source.isExplicitDrawerCopy(drag) ? source : null;
++    }
++
 +    public boolean isExplicitDrawerCopy(DragObject drag) {
-+        return drag != null && mLauncher.getAppsView() != null && drag.dragSource == mLauncher.getAppsView()
-+                && mLauncher.getAppsView().isExplicitDrawerCopy(drag);
++        return explicitDrawerCopySource(drag) != null;
++    }
++
++    private void rejectExplicitDrawerCopy(AllAppsContainerView source, DragObject drag) {
++        source.rejectExplicitDrawerCopy(drag);
++        drag.deferDragViewCleanupPostAnimation = false;
++        mLauncher.exitSpringLoadedDragModeDelayed(false,
++                Launcher.EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT, null);
 +    }
 +
 +    private int[] explicitDrawerCopyCell(DragObject drag, CellLayout page) {
-+        if (!isExplicitDrawerCopy(drag) || !mLauncher.getAppsView().ownsExplicitDrawerCopy(drag)
++        AllAppsContainerView source = explicitDrawerCopySource(drag);
++        if (source == null || !source.ownsExplicitDrawerCopy(drag)
 +                || mLauncher.getWorkspace() != this || mLauncher.companionBindOwner() != null
 +                || drag.cancelled || mLauncher.isWorkspaceLocked()
 +                || !transitionStateShouldAllowDrop() || isSwitchingState() || isPageInTransition()
@@ -4989,7 +5002,7 @@ diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher
 +        }
 +    }
 +
-@@ -2420,0 +3319,38 @@ public class Workspace extends PagedView
+@@ -2420,0 +3332,38 @@ public class Workspace extends PagedView
 +    /** Snapshot the same copy policy without one toast or grid walk per drawer row. */
 +    Set<com.android.launcher3.util.ComponentKey> pinnedDrawerTargets() {
 +        Set<com.android.launcher3.util.ComponentKey> apps = new HashSet<>();
@@ -5028,7 +5041,7 @@ diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher
 +        return found;
 +    }
 +
-@@ -2421,0 +3358,12 @@ public class Workspace extends PagedView
+@@ -2421,0 +3371,12 @@ public class Workspace extends PagedView
 +        if (d.dragSource instanceof ClassicWidgetPinDrag) {
 +            dropManualWidget(d);
 +            return;
@@ -5041,10 +5054,10 @@ diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher
 +    }
 +
 +    private void placeDrop(DragObject d) {
-@@ -2553 +3501 @@ public class Workspace extends PagedView
+@@ -2553 +3514 @@ public class Workspace extends PagedView
 -                        if (pInfo != null && pInfo.resizeMode != AppWidgetProviderInfo.RESIZE_NONE
 +                        if (LauncherAppWidgetInfo.permitsResize(info, pInfo)
-@@ -2555,8 +3503,2 @@ public class Workspace extends PagedView
+@@ -2555,8 +3516,2 @@ public class Workspace extends PagedView
 -                            mDelayedResizeRunnable = new Runnable() {
 -                                public void run() {
 -                                    if (!isPageInTransition()) {
@@ -5055,7 +5068,7 @@ diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher
 -                            };
 +                            mDelayedResizeRunnable = widgetResizeAfterDrop(
 +                                    hostView, cellLayout, screenId, pInfo);
-@@ -2628,0 +3571,55 @@ public class Workspace extends PagedView
+@@ -2628,0 +3584,55 @@ public class Workspace extends PagedView
 +    private void retireWidgetResizeHandoff() {
 +        mWidgetResizeHandoffGeneration++;
 +        mDelayedResizeRunnable = null;
@@ -5111,17 +5124,17 @@ diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher
 +        };
 +    }
 +
-@@ -2695 +3692,3 @@ public class Workspace extends PagedView
+@@ -2695 +3705,3 @@ public class Workspace extends PagedView
 -            mCreateUserFolderOnDrop = true;
 +            mCreateUserFolderOnDrop = FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON
 +                    || (d.dragComplete && mClassicFolderHover != null
 +                            && mClassicFolderHover.ownsTarget(d));
-@@ -2759,0 +3759,4 @@ public class Workspace extends PagedView
+@@ -2759,0 +3772,4 @@ public class Workspace extends PagedView
 +            // A queued create alarm has not changed NONE to CREATE yet.
 +            if (mDragMode == DRAG_MODE_NONE && mClassicFolderHover != null) {
 +                cleanupFolderCreation();
 +            }
-@@ -2785,0 +3789,17 @@ public class Workspace extends PagedView
+@@ -2785,0 +3802,17 @@ public class Workspace extends PagedView
 +    private void resetClassicFolderHover(boolean invalidateDrop) {
 +        if (FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON) return;
 +        retireClassicFolderHover();
@@ -5139,9 +5152,9 @@ diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher
 +        }
 +    }
 +
-@@ -2786,0 +3807 @@ public class Workspace extends PagedView
+@@ -2786,0 +3820 @@ public class Workspace extends PagedView
 +        mClassicFolderHover = null;
-@@ -2858,2 +3879,9 @@ public class Workspace extends PagedView
+@@ -2858,2 +3892,9 @@ public class Workspace extends PagedView
 -        // Skip drag over events while we are dragging over side pages
 -        if (!transitionStateShouldAllowDrop()) return;
 +        // Skip drag over events while we are dragging over side pages.
@@ -5153,7 +5166,7 @@ diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher
 +            }
 +            return;
 +        }
-@@ -2881,0 +3910,60 @@ public class Workspace extends PagedView
+@@ -2881,0 +3923,60 @@ public class Workspace extends PagedView
 +        if (isExplicitDrawerCopy(d)) {
 +            // The duplicate-only route has exact vacancy feedback, not ordinary reorder/folder hints.
 +            if (mDragTargetLayout != null) {
@@ -5214,13 +5227,13 @@ diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher
 +            return;
 +        }
 +
-@@ -3009 +4097,4 @@ public class Workspace extends PagedView
+@@ -3009 +4110,4 @@ public class Workspace extends PagedView
 -        if (distance > mMaxDistanceForFolderCreation) return;
 +        if (distance > mMaxDistanceForFolderCreation) {
 +            retireClassicFolderHover();
 +            return;
 +        }
-@@ -3017,2 +4108,5 @@ public class Workspace extends PagedView
+@@ -3017,2 +4121,5 @@ public class Workspace extends PagedView
 -            FolderCreationAlarmListener listener = new
 -                    FolderCreationAlarmListener(targetLayout, targetCell[0], targetCell[1]);
 +            final boolean classic = !FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON;
@@ -5228,26 +5241,26 @@ diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher
 +            FolderCreationAlarmListener listener = new FolderCreationAlarmListener(
 +                    targetLayout, targetCell[0], targetCell[1], dragObject);
 +            if (classic) mClassicFolderHover = listener;
-@@ -3061,0 +4156,4 @@ public class Workspace extends PagedView
+@@ -3061,0 +4169,4 @@ public class Workspace extends PagedView
 +        final BubbleTextView target;
 +        final DragObject drag;
 +        final DragSource source;
 +        final ItemInfo item;
-@@ -3065 +4163 @@ public class Workspace extends PagedView
+@@ -3065 +4176 @@ public class Workspace extends PagedView
 -        public FolderCreationAlarmListener(CellLayout layout, int cellX, int cellY) {
 +        public FolderCreationAlarmListener(CellLayout layout, int cellX, int cellY, DragObject drag) {
-@@ -3068,0 +4167,3 @@ public class Workspace extends PagedView
+@@ -3068,0 +4180,3 @@ public class Workspace extends PagedView
 +            this.drag = drag;
 +            source = drag.dragSource;
 +            item = drag.dragInfo;
-@@ -3070,2 +4171,4 @@ public class Workspace extends PagedView
+@@ -3070,2 +4184,4 @@ public class Workspace extends PagedView
 -            BubbleTextView cell = (BubbleTextView) layout.getChildAt(cellX, cellY);
 -            bg.setup(mLauncher, null, cell.getMeasuredWidth(), cell.getPaddingTop());
 +            target = (BubbleTextView) layout.getChildAt(cellX, cellY);
 +            if (FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON) {
 +                bg.setup(mLauncher, null, target.getMeasuredWidth(), target.getPaddingTop());
 +            }
-@@ -3076,0 +4180,9 @@ public class Workspace extends PagedView
+@@ -3076,0 +4193,9 @@ public class Workspace extends PagedView
 +        boolean ownsTarget(DragObject event) {
 +            return mClassicFolderHover == this && mClassicFolderDrag == drag && event == drag
 +                    && !drag.cancelled && source != null && drag.dragSource == source
@@ -5257,7 +5270,7 @@ diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher
 +                    && layout.getChildAt(cellX, cellY) == target;
 +        }
 +
-@@ -3077,0 +4190,9 @@ public class Workspace extends PagedView
+@@ -3077,0 +4203,9 @@ public class Workspace extends PagedView
 +            if (!FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON) {
 +                if (!ownsTarget(drag) || !mDragController.isDragging() || drag.dragComplete
 +                        || mDragMode != DRAG_MODE_NONE) return;
@@ -5267,7 +5280,7 @@ diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher
 +                mFolderCreationMeasure.setupCreationPreview(bg, layout, cellX, cellY,
 +                        !mLauncher.isHotseatLayout(layout));
 +            }
-@@ -3141,0 +4263,19 @@ public class Workspace extends PagedView
+@@ -3141,0 +4276,18 @@ public class Workspace extends PagedView
 +        if (d.dragSource instanceof ClassicShortcutPinDrag) {
 +            dropManualShortcut(d);
 +            return;
@@ -5276,18 +5289,17 @@ diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher
 +            dropManualWidget(d);
 +            return;
 +        }
-+        final boolean explicitDrawerCopy = isExplicitDrawerCopy(d);
++        final AllAppsContainerView explicitCopySource = explicitDrawerCopySource(d);
++        final boolean explicitDrawerCopy = explicitCopySource != null;
 +        final int[] explicitCopyCell = explicitDrawerCopy
 +                ? explicitDrawerCopyCell(d, cellLayout) : null;
 +        final long explicitCopyScreen = explicitCopyCell == null ? -1 : getIdForScreen(cellLayout);
 +        if (explicitDrawerCopy && (touchXY == null || cellLayout != mDropToLayout
 +                || explicitCopyCell == null)) {
-+            d.deferDragViewCleanupPostAnimation = false;
-+            mLauncher.exitSpringLoadedDragModeDelayed(false,
-+                    Launcher.EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT, null);
++            rejectExplicitDrawerCopy(explicitCopySource, d);
 +            return;
 +        }
-@@ -3202,3 +4342,11 @@ public class Workspace extends PagedView
+@@ -3202,3 +4354,11 @@ public class Workspace extends PagedView
 -                mTargetCell = cellLayout.performReorder((int) mDragViewVisualCenter[0],
 -                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 -                        null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
@@ -5302,7 +5314,7 @@ diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher
 +                            (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 +                            null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
 +                }
-@@ -3213,14 +4361,9 @@ public class Workspace extends PagedView
+@@ -3213,14 +4373,9 @@ public class Workspace extends PagedView
 -            Runnable onAnimationCompleteRunnable = new Runnable() {
 -                @Override
 -                public void run() {
@@ -5326,31 +5338,37 @@ diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher
 +            }
 +            Runnable onAnimationCompleteRunnable = armPendingExternalDrop(pendingInfo,
 +                    container, screenId, cellLayout, mTargetCell, item.spanX, item.spanY);
-@@ -3239,4 +4381,0 @@ public class Workspace extends PagedView
+@@ -3239,4 +4393,0 @@ public class Workspace extends PagedView
 -            if (isWidget && ((PendingAddWidgetInfo) pendingInfo).info != null &&
 -                    ((PendingAddWidgetInfo) pendingInfo).getHandler().needsConfigure()) {
 -                animationStyle = ANIMATE_INTO_POSITION_AND_REMAIN;
 -            }
-@@ -3271 +4410,15 @@ public class Workspace extends PagedView
+@@ -3255 +4406,6 @@ public class Workspace extends PagedView
+                     info = ((AppInfo) info).makeShortcut();
++                    if (explicitDrawerCopy
++                            && !explicitCopySource.rememberExplicitDrawerCopyShortcut(d, (ShortcutInfo) info)) {
++                        rejectExplicitDrawerCopy(explicitCopySource, d);
++                        return;
++                    }
+@@ -3271 +4427,14 @@ public class Workspace extends PagedView
 +                if (explicitDrawerCopy) {
 +                    int[] current = explicitDrawerCopyCell(d, cellLayout);
 +                    if (current == null || cellLayout != mDropToLayout
 +                            || getIdForScreen(cellLayout) != explicitCopyScreen
 +                            || current[0] != explicitCopyCell[0]
 +                            || current[1] != explicitCopyCell[1]
-+                            || !mLauncher.getAppsView().consumeExplicitDrawerCopy(d)) {
-+                        d.deferDragViewCleanupPostAnimation = false;
-+                        mLauncher.exitSpringLoadedDragModeDelayed(false,
-+                                Launcher.EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT, null);
++                            || !(info instanceof ShortcutInfo)
++                            || !explicitCopySource.consumeExplicitDrawerCopy(d, (ShortcutInfo) info)) {
++                        rejectExplicitDrawerCopy(explicitCopySource, d);
 +                        return;
 +                    }
 +                    mTargetCell = current;
 +                } else {
                  mTargetCell = findNearestArea(touchXY[0], touchXY[1], spanX, spanY,
-@@ -3290 +4443,2 @@ public class Workspace extends PagedView
+@@ -3290 +4459,2 @@ public class Workspace extends PagedView
                          null, mTargetCell, null, CellLayout.MODE_ON_DROP_EXTERNAL);
 +                }
-@@ -3315,0 +4470,40 @@ public class Workspace extends PagedView
+@@ -3315,0 +4486,40 @@ public class Workspace extends PagedView
 +    private Runnable armPendingExternalDrop(PendingAddItemInfo pending, long container,
 +            long screenId, CellLayout layout, int[] target, int spanX, int spanY) {
 +        final int[] cell = target.clone();
@@ -5391,11 +5409,11 @@ diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher
 +                        || layout.isRegionVacant(cell[0], cell[1], spanX, spanY));
 +    }
 +
-@@ -3802,2 +4996 @@ public class Workspace extends PagedView
+@@ -3802,2 +5012 @@ public class Workspace extends PagedView
 -        // Strip all the empty screens
 -        stripEmptyScreens();
 +        // Package reconciliation changes matched items, not the user's desktop pages.
-@@ -4151,0 +5345,6 @@ public class Workspace extends PagedView
+@@ -4151,0 +5361,6 @@ public class Workspace extends PagedView
 +        @Override
 +        public void onAnimationCancel(Animator animation) {
 +            // A canceled return must not mount just before another surface takes over.
@@ -5690,29 +5708,30 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 @@ -55,0 +61,2 @@ import com.android.launcher3.util.PackageUserKey;
 +import java.util.ArrayList;
 +import java.util.HashSet;
-@@ -72,0 +80,9 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -72,0 +80,10 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +    private DrawerSectionRail mSectionRail;
 +    private DrawerRailMotion mRailMotion;
 +    private DrawerDragOrigin mDrawerDragOrigin;
 +    private java.lang.ref.WeakReference<DropTarget.DragObject> mExplicitDrawerCopyDrag = new java.lang.ref.WeakReference<>(null);
 +    private AppInfo mExplicitDrawerCopyApp;
++    private com.android.launcher3.ShortcutInfo mExplicitDrawerCopyShortcut;
 +    private long mExplicitDrawerCopyRevision = -1;
 +    private boolean mExplicitDrawerCopyConsumed;
 +    private DrawerDragOrigin mDrawerPopupOrigin;
 +    private final Runnable mRefreshSections = this::refreshSections;
-@@ -128,0 +145 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -128,0 +146 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +        mSearchUiManager.refreshSearchResult();
-@@ -167,0 +185,3 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -167,0 +186,3 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +        if (mSectionRail.isShown() &&
 +                mLauncher.getDragLayer().isEventOverView(mSectionRail, ev)) return false;
 +
-@@ -174 +194,2 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -174 +195,2 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 -        if (mAppsRecyclerView.getScrollBar().shouldBlockIntercept(point[0], point[1])) {
 +        if (mAppsRecyclerView.getScrollBar().isShown()
 +                && mAppsRecyclerView.getScrollBar().shouldBlockIntercept(point[0], point[1])) {
-@@ -189,0 +211 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -189,0 +212 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +        cancelRailMotion();
-@@ -194,0 +217,12 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -194,0 +218,12 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +    @Override
 +    public void onWindowFocusChanged(boolean hasWindowFocus) {
 +        super.onWindowFocusChanged(hasWindowFocus);
@@ -5725,7 +5744,7 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 +        super.onDetachedFromWindow();
 +    }
 +
-@@ -225,0 +260,23 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -225,0 +261,23 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +        mSectionRail = findViewById(R.id.drawer_section_rail);
 +        ClassicDrawerSearchChrome.bind(findViewById(R.id.search_container_all_apps));
 +        mRailMotion = new DrawerRailMotion(dy -> mAppsRecyclerView.scrollBy(0, dy),
@@ -5749,10 +5768,10 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 +                highlightVisibleSections();
 +            }
 +        });
-@@ -228,0 +286,2 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -228,0 +287,2 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +        mAppsRecyclerView.enableClassicSectionPadding();
 +        mAppsRecyclerView.addItemDecoration(new DrawerGridSectionDecoration(mApps, mLauncher));
-@@ -236,0 +296,73 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -236,0 +297,73 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +    public void refreshDrawerBatchRows() {
 +        // Refresh the actual recycled cells, not a second catalog or selection list.
 +        for (int i = 0; i < mAppsRecyclerView.getChildCount(); i++) {
@@ -5826,7 +5845,7 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 +        if (mNumAppsPerRow != DrawerLayoutSettings.columns(getContext())) requestLayout();
 +    }
 +
-@@ -245,0 +378,17 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -245,0 +379,17 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +    @Override
 +    protected boolean containsContentTouch(float x, float y) {
 +        // Recycler, search and rail are siblings. Use the content-relative bounds for all three.
@@ -5844,7 +5863,7 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 +        return x >= left && x < left + child.getWidth() && y >= top && y < top + child.getHeight();
 +    }
 +
-@@ -249,7 +398,5 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -249,7 +399,5 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 -        // Update the number of items in the grid before we measure the view
 -        grid.updateAppsViewNumCols();
 -
@@ -5857,7 +5876,7 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 +        grid.allAppsNumCols = grid.allAppsNumPredictiveCols = columns;
 +        if (mNumAppsPerRow != columns || mNumPredictedAppsPerRow != columns) {
 +            mNumAppsPerRow = mNumPredictedAppsPerRow = columns;
-@@ -279,6 +426,85 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -279,6 +427,113 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 -        // Start the drag
 -        final DragController dragController = mLauncher.getDragController();
 -        dragController.addDragListener(new DragController.DragListener() {
@@ -5870,6 +5889,7 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 +        if (mDrawerDragOrigin != null) mDrawerDragOrigin.retire();
 +        mExplicitDrawerCopyDrag.clear();
 +        mExplicitDrawerCopyApp = null;
++        mExplicitDrawerCopyShortcut = null;
 +        mExplicitDrawerCopyRevision = -1;
 +        mExplicitDrawerCopyConsumed = false;
 +        DragController controller = mLauncher.getDragController();
@@ -5911,14 +5931,41 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 +
 +    public boolean ownsExplicitDrawerCopy(DropTarget.DragObject drag) {
 +        return isExplicitDrawerCopy(drag) && !mExplicitDrawerCopyConsumed && !drag.cancelled
-+                && mExplicitDrawerCopyApp != null && drag.dragInfo == mExplicitDrawerCopyApp
++                && mExplicitDrawerCopyApp != null
++                && (mExplicitDrawerCopyShortcut == null ? drag.dragInfo == mExplicitDrawerCopyApp
++                        : (drag.dragInfo == mExplicitDrawerCopyApp
++                                || drag.dragInfo == mExplicitDrawerCopyShortcut)
++                                && matchesExplicitDrawerCopyShortcut(mExplicitDrawerCopyShortcut))
 +                && mLauncher.getAppsView() == this
 +                && mLauncher.getDragController().ownsDrawerCopyDrag(drag)
 +                && mLauncher.ownsExplicitDrawerApp(mExplicitDrawerCopyApp, mExplicitDrawerCopyRevision);
 +    }
 +
-+    public boolean consumeExplicitDrawerCopy(DropTarget.DragObject drag) {
-+        if (!ownsExplicitDrawerCopy(drag)) return false;
++    private boolean matchesExplicitDrawerCopyShortcut(com.android.launcher3.ShortcutInfo copy) {
++        AppInfo app = mExplicitDrawerCopyApp;
++        return app != null && copy != null && copy.id == -1 && copy.container == -1
++                && copy.itemType == com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
++                && copy.spanX == 1 && copy.spanY == 1
++                && app.user != null && app.user.equals(copy.user)
++                && app.componentName != null && app.componentName.equals(copy.getTargetComponent());
++    }
++
++    /** Called only at the stock native AppInfo.makeShortcut conversion, before dragInfo changes. */
++    public boolean rememberExplicitDrawerCopyShortcut(DropTarget.DragObject drag,
++            com.android.launcher3.ShortcutInfo copy) {
++        if (mExplicitDrawerCopyShortcut != null || !ownsExplicitDrawerCopy(drag)
++                || !matchesExplicitDrawerCopyShortcut(copy)) return false;
++        mExplicitDrawerCopyShortcut = copy;
++        return true;
++    }
++
++    public void rejectExplicitDrawerCopy(DropTarget.DragObject drag) {
++        if (drag != null && mExplicitDrawerCopyDrag.get() == drag) mExplicitDrawerCopyConsumed = true;
++    }
++
++    public boolean consumeExplicitDrawerCopy(DropTarget.DragObject drag,
++            com.android.launcher3.ShortcutInfo copy) {
++        if (copy == null || copy != mExplicitDrawerCopyShortcut || !ownsExplicitDrawerCopy(drag)) return false;
 +        mExplicitDrawerCopyConsumed = true;
 +        return true;
 +    }
@@ -5949,8 +5996,8 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 +                    || drag.dragInfo != item || icon.getTag() != item || !icon.isAttachedToWindow()) {
 +                retire();
 +                return;
-@@ -285,0 +512,9 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
-+            if (explicitCopyRevision >= 0
+@@ -285,0 +541,9 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
++            if (explicitCopyRevision >= 0 && mExplicitDrawerCopyDrag.get() == null
 +                    && mLauncher.ownsExplicitDrawerApp((AppInfo) item, explicitCopyRevision)) {
 +                mExplicitDrawerCopyDrag = new java.lang.ref.WeakReference<>(drag);
 +                mExplicitDrawerCopyApp = (AppInfo) item;
@@ -5959,7 +6006,7 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 +            }
 +            hideDrawing();
 +        }
-@@ -287,4 +522,12 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -287,4 +551,12 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 -            @Override
 -            public void onDragEnd() {
 -                v.setVisibility(VISIBLE);
@@ -5976,7 +6023,7 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 +        @Override public void bindPopup(Runnable close) {
 +            if (mDrawerPopupOrigin != null && mDrawerPopupOrigin != this) {
 +                mDrawerPopupOrigin.invalidateBinding();
-@@ -292,3 +535,62 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -292,3 +564,62 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 -        });
 -        mLauncher.getWorkspace().beginDragShared(v, this, new DragOptions());
 -        return false;
@@ -6042,7 +6089,7 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 +                icon.invalidate();
 +            }
 +        }
-@@ -338,3 +640,6 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -338,3 +669,6 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 -        mAppsRecyclerView.setPadding(
 -                mAppsRecyclerView.getPaddingLeft(), mAppsRecyclerView.getPaddingTop(),
 -                mAppsRecyclerView.getPaddingRight(), insets.bottom);

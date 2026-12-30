@@ -8,18 +8,24 @@ final class DrawerCopyPlacementProbe {
     static class ItemInfo {
         final String user,component;
         int itemType=0,spanX=1,spanY=1;
+        long id=-1,container=-1;
         ItemInfo(String user,String component){this.user=user;this.component=component;}
         String getTargetComponent(){return component;}
     }
     static final class AppInfo extends ItemInfo {
         final String componentName;
         AppInfo(String user,String component){super(user,component);componentName=component;}
+$NATIVE_MAKE_SHORTCUT
     }
     static final class ShortcutInfo extends ItemInfo {
-        long id,container,screen;
+        long screen;
         int cellX,cellY;
         ShortcutInfo(String user,String component,long id,long container){
             super(user,component);this.id=id;this.container=container;
+        }
+        ShortcutInfo(AppInfo app){
+            this(app.user,app.component,app.id,app.container);
+            itemType=app.itemType;spanX=app.spanX;spanY=app.spanY;
         }
     }
     static final class LauncherSettings {
@@ -85,28 +91,44 @@ final class DrawerCopyPlacementProbe {
         float[] getVisualCenter(float[] center){center[0]=centerX;center[1]=centerY;return center;}
     }
     // Receipt behavior is exercised with the real native origin/controller by the separate Drawer probe.
-    static class AppsView {
+    static class AllAppsContainerView {
+        final Launcher owner;
+        AllAppsContainerView(Launcher home){owner=home;}
         DragObject exact;
         AppInfo app;
+        ShortcutInfo converted;
         boolean current=true,active=true,consumed;
-        void begin(DragObject d,AppInfo value){exact=d;app=value;current=active=true;consumed=false;}
+        void begin(DragObject d,AppInfo value){exact=d;app=value;converted=null;current=active=true;consumed=false;}
         boolean isExplicitDrawerCopy(DragObject d){return d==exact;}
-        boolean ownsExplicitDrawerCopy(DragObject d){
-            return d==exact&&d.dragInfo==app&&current&&active&&!d.cancelled&&!consumed;
+        boolean matches(ShortcutInfo copy){
+            return copy!=null&&copy.id==-1&&copy.container==-1&&copy.spanX==1&&copy.spanY==1
+                    &&copy.itemType==LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
+                    &&app.user.equals(copy.user)&&app.componentName.equals(copy.getTargetComponent());
         }
-        boolean consumeExplicitDrawerCopy(DragObject d){
-            if(!ownsExplicitDrawerCopy(d))return false;
+        boolean ownsExplicitDrawerCopy(DragObject d){
+            return d==exact&&(converted==null?d.dragInfo==app:
+                    (d.dragInfo==app||d.dragInfo==converted)&&matches(converted))
+                    &&owner.getAppsView()==this&&current&&active&&!d.cancelled&&!consumed;
+        }
+        boolean rememberExplicitDrawerCopyShortcut(DragObject d,ShortcutInfo copy){
+            if(converted!=null||!ownsExplicitDrawerCopy(d)||!matches(copy))return false;
+            converted=copy;return true;
+        }
+        void rejectExplicitDrawerCopy(DragObject d){if(d==exact)consumed=true;}
+        boolean consumeExplicitDrawerCopy(DragObject d,ShortcutInfo copy){
+            if(copy==null||copy!=converted||!ownsExplicitDrawerCopy(d))return false;
             consumed=true;return true;
         }
     }
     static class Launcher {
-        final AppsView apps=new AppsView();
+        final AllAppsContainerView apps=new AllAppsContainerView(this);
+        AllAppsContainerView currentApps=apps;
         final Workspace workspace=new Workspace(this);
         final Hotseat hotseat=new Hotseat();
         boolean locked,typed;
         int warnings,failedExits;
         static final int EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT=500;
-        AppsView getAppsView(){return apps;}
+        AllAppsContainerView getAppsView(){return currentApps;}
         Workspace getWorkspace(){return workspace;}
         boolean isWorkspaceLocked(){return locked;}
         Object companionBindOwner(){return typed?this:null;}
@@ -154,14 +176,16 @@ $NATIVE_ACCEPT
 $OLD_ACCEPT
         void external(DragObject d, CellLayout cellLayout, int[] touchXY,Runnable beforeTarget){
 $NATIVE_EXTERNAL_ENTRY
-            // Substitute only native view preparation and terminal; exact receipt/geometry branch below.
+            ItemInfo info=d.dragInfo;
+$NATIVE_CONVERSION
+            // Substitute only remaining native view preparation and terminal; exact conversion and gate are native.
             beforeTarget.run();
 $NATIVE_EXTERNAL_CHOICE
                     generic++;
                     return;
                 }
-            AppInfo source=(AppInfo)d.dragInfo;
-            ShortcutInfo copy=new ShortcutInfo(source.user,source.component,nextId++,-100);
+            ShortcutInfo copy=(ShortcutInfo)info;
+            copy.id=nextId++;copy.container=-100;
             copy.screen=cellLayout.screen;copy.cellX=mTargetCell[0];copy.cellY=mTargetCell[1];
             cellLayout.occupied[copy.cellX][copy.cellY]=true;
             placed.add(copy);
@@ -195,7 +219,7 @@ $NATIVE_EXTERNAL_CHOICE
         place(home,d,()->{});
         check(w.placed.size()==1&&w.placed.get(0).cellX==1&&w.placed.get(0).cellY==0,
                 "exact geometry selects canonical cell");
-        check(w.placed.get(0).id!=original.id&&w.placed.get(0).user.equals(app.user)
+        check(w.placed.get(0)==home.apps.converted&&w.placed.get(0).id!=original.id&&w.placed.get(0).user.equals(app.user)
                 &&w.placed.get(0).component.equals(app.component)&&original.container==-101
                 &&w.nativeRows.get(0)==original,"new exact copy leaves original dock row unchanged");
         check(!w.acceptDrop(d),"consumed receipt cannot accept again");
@@ -256,20 +280,42 @@ $NATIVE_EXTERNAL_CHOICE
         check(n.placed.isEmpty()&&n.generic==0&&negative.failedExits==1,
                 "late occupied cell fails without generic fallback");
         n.page.occupied[1][0]=false;
+        place(negative,denied,()->{});
+        check(n.placed.isEmpty()&&n.generic==0&&negative.failedExits==2,
+                "failed late cell receipt cannot retry even after vacancy reopens");
         DragObject stale=offer(negative,app,53,17);
         check(n.acceptDrop(stale),"late publication fixture accepts once");
         place(negative,stale,()->negative.apps.current=false);
-        check(n.placed.isEmpty()&&n.generic==0&&negative.failedExits==2,
+        check(n.placed.isEmpty()&&n.generic==0&&negative.failedExits==3,
                 "late catalog invalidation fails before terminal");
         DragObject staleScreen=offer(negative,app,53,17);
         check(n.acceptDrop(staleScreen),"late screen fixture accepts once");
         place(negative,staleScreen,()->n.page.screen=9);
-        check(n.placed.isEmpty()&&n.generic==0&&negative.failedExits==3,
+        check(n.placed.isEmpty()&&n.generic==0&&negative.failedExits==4,
                 "same view with changed durable screen fails before terminal");
         n.page.screen=8;
         DragObject missingTouch=offer(negative,app,53,17);
         n.external(missingTouch,n.page,null,()->{throw new AssertionError("invalid touch reached preparation");});
-        check(n.placed.isEmpty()&&negative.failedExits==4,"null external coordinate never falls back");
+        check(n.placed.isEmpty()&&negative.failedExits==5,"null external coordinate never falls back");
+        DragObject replaced=offer(negative,app,53,17);
+        check(n.acceptDrop(replaced),"late exact conversion identity fixture accepts once");
+        place(negative,replaced,()->replaced.dragInfo=app.makeShortcut());
+        check(n.placed.isEmpty()&&n.generic==0&&negative.failedExits==6,
+                "arbitrary fresh matching shortcut denied after native conversion");
+        DragObject oldOwner=offer(negative,app,53,17);
+        check(n.acceptDrop(oldOwner),"old owner fixture accepts once");
+        place(negative,oldOwner,()->negative.currentApps=new AllAppsContainerView(negative));
+        check(n.placed.isEmpty()&&n.generic==0&&negative.failedExits==7,
+                "converted stale Drawer owner remains fenced from generic terminal");
+        negative.currentApps=negative.apps;
+        place(negative,oldOwner,()->{});
+        check(n.placed.isEmpty()&&n.generic==0&&negative.failedExits==8,
+                "restored owner cannot retry a failed converted receipt");
+        DragObject distinct=offer(negative,app,53,17);
+        check(n.acceptDrop(distinct),"fresh distinct explicit event after rejection");
+        place(negative,distinct,()->{});
+        check(n.placed.size()==1&&n.placed.get(0)==negative.apps.converted&&n.generic==0,
+                "fresh distinct event still reaches its exact native-equivalent terminal");
         System.out.println("P4 exact parent pin gate and actual native copy cell/receipt branch: "+controls+" controls PASS (stock terminal peer)");
     }
 }

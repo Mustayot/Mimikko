@@ -22,6 +22,13 @@ class DrawerOverlayTest(unittest.TestCase):
                           "private int bandAt(", "private void scrub("):
             start = source.index("    " + signature)
             methods.append(source[start:source.index("\n    }", start) + len("\n    }")])
+        for signature in ("@Override public void onWindowFocusChanged(",
+                          "@Override protected void onVisibilityChanged(",
+                          "@Override protected void onWindowVisibilityChanged("):
+            # The untouched parent inherits only View's lifecycle methods.
+            if "    " + signature in source:
+                start = source.index("    " + signature)
+                methods.append(source[start:source.index("\n    }", start) + len("\n    }")])
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "DrawerRailOverlayProbe.java"
             path.write_text(template.replace("$METHODS", "\n".join(methods)).replace(

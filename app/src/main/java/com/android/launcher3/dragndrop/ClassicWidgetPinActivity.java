@@ -14,7 +14,6 @@ import com.android.launcher3.model.WidgetItem;
 
 /** Automatic widget placement confirmation for one genuine Android pin request. */
 public final class ClassicWidgetPinActivity extends BaseActivity {
-    private static final int BIND = 1;
     private static final String PENDING = "widgetPinConsentPending";
     private WidgetPinRequestController controller;
     private View add;
@@ -24,13 +23,15 @@ public final class ClassicWidgetPinActivity extends BaseActivity {
         super.onCreate(state);
         try {
             Object previous = getLastNonConfigurationInstance();
-            if (state != null && state.getBoolean(PENDING)) {
-                // After process death the UI does not have its original request/allocated
-                // ID owner. Never resume by trusting a saved numeric ID.
-                if (!(previous instanceof WidgetPinRequestController)) { close(); return; }
+            boolean pending = state != null && state.getBoolean(PENDING);
+            if (previous instanceof WidgetPinRequestController) {
+                // Retain the real request and its callback sequence, including a refused
+                // consent visit waiting for an explicit retry.
                 controller = (WidgetPinRequestController) previous;
-                if (!controller.awaitingConsent()) { close(); return; }
+                if (pending != controller.awaitingConsent()) { close(); return; }
             } else {
+                // Process death cannot recover an original pending ID/request owner.
+                if (pending) { close(); return; }
                 controller = new WidgetPinRequestController(this, getIntent());
             }
             LauncherAppWidgetProviderInfo info = controller.preview();
@@ -85,8 +86,8 @@ public final class ClassicWidgetPinActivity extends BaseActivity {
         if (next == WidgetPinRequestController.Next.CONSENT) {
             try {
                 Intent consent = controller.consentIntent();
-                if (consent != null) {
-                    startActivityForResult(consent, BIND);
+                if (consent != null && controller.consentRequestCode() > 0) {
+                    startActivityForResult(consent, controller.consentRequestCode());
                     return;
                 }
             } catch (RuntimeException unavailable) {
@@ -99,19 +100,22 @@ public final class ClassicWidgetPinActivity extends BaseActivity {
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
-        if (request != BIND) {
-            super.onActivityResult(request, result, data);
-            return;
-        }
         if (!closed && !isFinishing() && !isDestroyed()
-                && controller != null && controller.awaitingConsent()) {
-            complete(controller.consentResult(result, data));
+                && controller != null && controller.awaitingConsent()
+                && request == controller.consentRequestCode()) {
+            complete(controller.consentResult(request, result, data));
+        } else {
+            super.onActivityResult(request, result, data);
         }
     }
 
     private void complete(WidgetPinRequestController.Next next) {
         if (next == WidgetPinRequestController.Next.QUEUED) close();
-        else failed();
+        else if (next == WidgetPinRequestController.Next.RETRY && controller.valid()) {
+            // A platform result may be delivered before onResume. That callback will
+            // revalidate and re-enable Add; never launch another bind here.
+            add.setEnabled(resumed);
+        } else failed();
     }
 
     private void failed() {
@@ -125,7 +129,7 @@ public final class ClassicWidgetPinActivity extends BaseActivity {
     }
 
     @Override public Object onRetainNonConfigurationInstance() {
-        retained = !closed && controller != null && controller.awaitingConsent();
+        retained = !closed && controller != null && controller.retainConsentVisit();
         return retained ? controller : null;
     }
 

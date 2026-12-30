@@ -157,44 +157,49 @@
         // Activity host controls below leave two genuinely accepted synthetic receipts.
         List<Integer> acceptedIds=new ArrayList<>();
         for(String id:PREFS.values.keySet())acceptedIds.add(Integer.parseInt(id));
-        check(acceptedIds.size()==2,"fixture has wrong accepted queue");
+        check(acceptedIds.size()==3,"fixture has wrong accepted queue");
         ReconcileHost sweep=new ReconcileHost();
         IDS.add(902);IDS.add(903);sweep.REBIND_PROMPTS.add(903);
         sweep.reconcile();drain();flushUi();
         check(DELETED.contains(902)&&IDS.contains(903)&&IDS.contains(900)
                 &&IDS.containsAll(acceptedIds),"reconcile swept queued or unrelated saved/rebind ID");
         loaded=false;runTasks();
-        check(PREFS.values.size()==2&&modelWrites==0&&ConfirmedWidgetPin.protectedIds(CTX).containsAll(acceptedIds),
+        check(PREFS.values.size()==3&&modelWrites==0&&ConfirmedWidgetPin.protectedIds(CTX).containsAll(acceptedIds),
                 "unloaded native model consumed accepted widget receipts");
         // The orphan sweep's worker snapshot arrives before commit; its UI callback arrives after.
         sweep.reconcile();drain();
         loaded=true;InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();flushUi();
-        check(modelWrites==2&&callbacks==2&&PREFS.values.isEmpty()&&SAVED.containsAll(acceptedIds),
-                "accepted native path did not write/bind exactly two widget favorites: "+modelWrites+"/"+callbacks+" prefs="+PREFS.values+" saved="+SAVED+" ids="+IDS);
+        check(modelWrites==3&&callbacks==3&&PREFS.values.isEmpty()&&SAVED.containsAll(acceptedIds),
+                "accepted native path did not write/bind exactly three widget favorites: "+modelWrites+"/"+callbacks+" prefs="+PREFS.values+" saved="+SAVED+" ids="+IDS);
         check(IDS.containsAll(acceptedIds),"committed widget ID was discarded");
         InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
-        check(modelWrites==2,"durable receipt replayed");
+        check(modelWrites==3,"durable receipt replayed");
         // New owned request accepted, but a late binding change cannot create an item.
         MANAGER.direct=true;PinItemRequest vanished=new PinItemRequest();ClassicWidgetPinActivity a=open(vanished);
         add(a).click();int id=allocated();MANAGER.bound.remove(id);runTasks();
-        check(!SAVED.contains(id)&&DELETED.contains(id)&&modelWrites==2&&PREFS.values.isEmpty(),"late binding loss placed or leaked");
+        check(!SAVED.contains(id)&&DELETED.contains(id)&&modelWrites==3&&PREFS.values.isEmpty(),"late binding loss placed or leaked");
         // A saved widget ID cannot create a second favorite even when the queue survives.
         PinItemRequest duplicate=new PinItemRequest();ClassicWidgetPinActivity b=open(duplicate);
         add(b).click();int dupe=allocated();SAVED.add(dupe);runTasks();
-        check(IDS.contains(dupe)&&!DELETED.contains(dupe)&&modelWrites==2&&PREFS.values.isEmpty(),"already-saved ID duplicated/deleted");
+        check(IDS.contains(dupe)&&!DELETED.contains(dupe)&&modelWrites==3&&PREFS.values.isEmpty(),"already-saved ID duplicated/deleted");
         PinItemRequest failed=new PinItemRequest();ClassicWidgetPinActivity c=open(failed);
         add(c).click();int rejected=allocated();failWrite=true;runTasks();failWrite=false;
-        check(!SAVED.contains(rejected)&&DELETED.contains(rejected)&&modelWrites==2&&callbacks==2
+        check(!SAVED.contains(rejected)&&DELETED.contains(rejected)&&modelWrites==3&&callbacks==3
                 &&PREFS.values.isEmpty(),"failed provider batch published/silently retained widget");
         // Force a full workspace and verify ordinary allocation ranks before insertion.
-        ItemInfo occupied=new ItemInfo();occupied.id=999;occupied.screenId=1;occupied.cellX=0;occupied.cellY=0;
-        occupied.spanX=4;occupied.spanY=5;DATA.itemsIdMap.rows.put(occupied.id,occupied);
+        for(long screen:List.copyOf(SCREENS)){
+            if(screen==0)continue;
+            ItemInfo occupied=new ItemInfo();occupied.id=2000+screen;occupied.screenId=screen;
+            occupied.cellX=0;occupied.cellY=0;occupied.spanX=4;occupied.spanY=5;
+            DATA.itemsIdMap.rows.put(occupied.id,occupied);
+        }
+        int beforeExtraRanks=SCREENS.size();
         PinItemRequest extra=new PinItemRequest();ClassicWidgetPinActivity d=open(extra);add(d).click();int extraId=allocated();
-        runTasks();check(SAVED.contains(extraId)&&modelWrites==3&&callbacks==3&&SCREENS.size()>2,"full grid did not allocate a ranked widget page");
+        runTasks();check(SAVED.contains(extraId)&&modelWrites==4&&callbacks==4&&SCREENS.size()==beforeExtraRanks+1,"full grid did not allocate a ranked widget page");
         // A posted native model update sees changed Home role and retires before writing.
         PinItemRequest lost=new PinItemRequest();ClassicWidgetPinActivity e=open(lost);add(e).click();int lostId=allocated();
         held=false;runTasks();held=true;
-        check(DELETED.contains(lostId)&&!SAVED.contains(lostId)&&modelWrites==3,"role revoked before placement");
+        check(DELETED.contains(lostId)&&!SAVED.contains(lostId)&&modelWrites==4,"role revoked before placement");
         // Force every existing ordinary page full. A late loss occurring in native
         // screen allocation must not publish a row or leave the tentative screen.
         for(long screen:List.copyOf(SCREENS)){
@@ -205,21 +210,21 @@
         int ranks=SCREENS.size();
         PinItemRequest stale=new PinItemRequest();ClassicWidgetPinActivity f=open(stale);add(f).click();int staleId=allocated();
         lateRevoke=staleId;runTasks();lateRevoke=-1;
-        check(DELETED.contains(staleId)&&!SAVED.contains(staleId)&&SCREENS.size()==ranks&&modelWrites==3,
+        check(DELETED.contains(staleId)&&!SAVED.contains(staleId)&&SCREENS.size()==ranks&&modelWrites==4,
                 "binding lost during allocation published tentative rank or widget");
         PinItemRequest badRank=new PinItemRequest();ClassicWidgetPinActivity g=open(badRank);add(g).click();int rankId=allocated();
         failRank=true;runTasks();failRank=false;
-        check(DELETED.contains(rankId)&&!SAVED.contains(rankId)&&SCREENS.size()==ranks&&modelWrites==3,
+        check(DELETED.contains(rankId)&&!SAVED.contains(rankId)&&SCREENS.size()==ranks&&modelWrites==4,
                 "failed rank write published geometry or leaked ID");
         PinItemRequest resize=new PinItemRequest();ClassicWidgetPinActivity h=open(resize);add(h).click();int resized=allocated();
         LauncherAppState.GRID.numColumns=1;runTasks();LauncherAppState.GRID.numColumns=4;
-        check(DELETED.contains(resized)&&!SAVED.contains(resized)&&modelWrites==3,"changed grid silently reshaped widget");
+        check(DELETED.contains(resized)&&!SAVED.contains(resized)&&modelWrites==4,"changed grid silently reshaped widget");
         DATA.companionTopology=new CompanionTopologyRuntime.Binding();
         PinItemRequest rejectTyped=new PinItemRequest();ClassicWidgetPinActivity i=open(rejectTyped);add(i).click();int t=allocated();
         failTyped=true;runTasks();failTyped=false;
-        check(DELETED.contains(t)&&!SAVED.contains(t)&&modelWrites==3&&PREFS.values.isEmpty(),"typed failed commit leaked or published");
+        check(DELETED.contains(t)&&!SAVED.contains(t)&&modelWrites==4&&PREFS.values.isEmpty(),"typed failed commit leaked or published");
         PinItemRequest okTyped=new PinItemRequest();ClassicWidgetPinActivity j=open(okTyped);add(j).click();int t2=allocated();
-        runTasks();check(SAVED.contains(t2)&&modelWrites==4&&IDS.contains(t2)&&PREFS.values.isEmpty(),"typed atomic acceptance lost");
+        runTasks();check(SAVED.contains(t2)&&modelWrites==5&&IDS.contains(t2)&&PREFS.values.isEmpty(),"typed atomic acceptance lost");
         DATA.companionTopology=null;
         // Unreadable receipt ledger cannot be interpreted as no protected allocations.
         IDS.add(904);PREFS.values.put("malformed","invalid");

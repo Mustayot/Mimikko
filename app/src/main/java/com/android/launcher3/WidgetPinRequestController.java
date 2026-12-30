@@ -27,7 +27,7 @@ import org.mimikko.launcher.assistant.WeatherClock;
 
 /** The Android side of a current-profile M115 request. Nothing here grants Home or widget access. */
 public final class WidgetPinRequestController {
-    public enum Next { FAILED, CONSENT, QUEUED }
+    public enum Next { FAILED, CONSENT, QUEUED, RETRY }
 
     private static WidgetPinOwnership owner;
     static synchronized WidgetPinOwnership owner(Context context) {
@@ -75,6 +75,7 @@ public final class WidgetPinRequestController {
     private boolean finished;
     private boolean started;
     private boolean consentIssued;
+    private int consentSequence;
 
     public WidgetPinRequestController(Context ownerContext, Intent incoming) {
         context = ownerContext.getApplicationContext();
@@ -167,7 +168,8 @@ public final class WidgetPinRequestController {
                         .putExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS, options);
                 ResolveInfo target = context.getPackageManager().resolveActivity(intent,
                         PackageManager.MATCH_DEFAULT_ONLY | PackageManager.MATCH_SYSTEM_ONLY);
-                if (target != null && target.activityInfo != null) {
+                if (target != null && target.activityInfo != null && consentSequence < 0xffff) {
+                    consentSequence++;
                     consent = intent.setClassName(target.activityInfo.packageName, target.activityInfo.name);
                     return Next.CONSENT;
                 }
@@ -187,9 +189,30 @@ public final class WidgetPinRequestController {
         return new Intent(consent);
     }
 
-    public Next consentResult(int result, Intent data) {
-        if (!awaitingConsent() || !consentIssued) return Next.FAILED;
+    /** A late result for a refused earlier allocation cannot own the next system subrequest. */
+    public int consentRequestCode() {
+        return awaitingConsent() && consentIssued ? consentSequence : -1;
+    }
+
+    public boolean retainConsentVisit() {
+        return consentSequence > 0 && valid();
+    }
+
+    public Next consentResult(int requestCode, int result, Intent data) {
+        if (!awaitingConsent() || !consentIssued || requestCode != consentRequestCode()) return Next.FAILED;
         consent = null;
+        if (result == Activity.RESULT_CANCELED) {
+            // L3 AddItemActivity returns to the same confirmation after the system bind
+            // subrequest is refused. Retire only this allocated ID; a new explicit Add
+            // is the sole authority to allocate/bind again.
+            retireAttempt();
+            if (!valid()) {
+                cancel();
+                return Next.FAILED;
+            }
+            started = false;
+            return Next.RETRY;
+        }
         if (result != Activity.RESULT_OK) {
             cancel();
             return Next.FAILED;
@@ -224,6 +247,7 @@ public final class WidgetPinRequestController {
             finished = true;
             attempt = null;
             consent = null;
+            consentIssued = false;
             options = null;
         }
     }
@@ -237,9 +261,14 @@ public final class WidgetPinRequestController {
 
     public void cancel() {
         finished = true;
+        retireAttempt();
+    }
+
+    private void retireAttempt() {
         ownership.cancel(attempt, id -> discardUnused(context, id));
         attempt = null;
         consent = null;
+        consentIssued = false;
         options = null;
     }
 

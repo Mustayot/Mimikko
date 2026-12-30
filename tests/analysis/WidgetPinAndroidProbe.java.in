@@ -17,7 +17,7 @@ public final class WidgetPinAndroidProbe {
     static final List<Runnable> WORK=new ArrayList<>();
     static int nextId=100, resultStatus;
     static boolean held=true, unreadable;
-    static int allocations, accepts;
+    static int allocations, accepts, toasts, consentLaunches;
     static void drain() { while(!WORK.isEmpty()) WORK.remove(0).run(); }
     static class UserHandle {
         final int id; UserHandle(int id){this.id=id;}
@@ -214,8 +214,9 @@ public final class WidgetPinAndroidProbe {
     }
     static class Window { Object decor=new Object(); Object getDecorView(){return decor;} }
     static class Activity extends Context {
-        static final int RESULT_OK=-1;
+        static final int RESULT_OK=-1,RESULT_CANCELED=0;
         Intent incoming, launched;
+        int launchedCode;
         boolean finishing,destroyed,changing,throwLaunch;
         Object prior;
         Window window=new Window();
@@ -241,9 +242,9 @@ public final class WidgetPinAndroidProbe {
         boolean isChangingConfigurations(){return changing;}
         void finish(){finishing=true;}
         void startActivityForResult(Intent i,int code){
-            check(code==1 && "system.settings".equals(i.packageName),"not exact system consent");
+            check(code>0 && code<=65535 && "system.settings".equals(i.packageName),"not exact system consent");
             if(throwLaunch)throw new IllegalStateException();
-            launched=i;
+            launched=i; launchedCode=code; consentLaunches++;
         }
     }
     static class BaseActivity extends Activity { Object mDeviceProfile; }
@@ -255,7 +256,7 @@ public final class WidgetPinAndroidProbe {
     static class Toast {
         static final int LENGTH_SHORT=0;
         static Toast makeText(Context c,int text,int duration){return new Toast();}
-        void show(){}
+        void show(){toasts++;}
     }
 
     $CORE
@@ -295,14 +296,14 @@ public final class WidgetPinAndroidProbe {
         MANAGER.bound.put(pending,consent.info);rotated.onActivityResult(1,-1,null);assertQueued(pending,consent);
         b.onActivityResult(1,-1,null);check(consent.called==1,"old Activity replayed receipt");
         MANAGER.deny=false;
-        for(String scenario:List.of("cancel","wrong-id","malformed-id","provider","foreign-profile","role","binding","refused","throw-launch")){
+        for(String scenario:List.of("invalid-cancel","wrong-id","malformed-id","provider","foreign-profile","role","binding","refused","throw-launch")){
             PinItemRequest token=new PinItemRequest();
             ClassicWidgetPinActivity c=open(token);
             c.throwLaunch=scenario.equals("throw-launch");add(c).click();int id=allocated();
             if(!c.throwLaunch){
                 MANAGER.bound.put(id,token.info);
                 Intent returned=new Intent("result");int ok=-1;
-                if(scenario.equals("cancel"))ok=0;
+                if(scenario.equals("invalid-cancel")){ok=0;token.valid=false;}
                 if(scenario.equals("wrong-id"))returned.putExtra("id",old);
                 if(scenario.equals("malformed-id"))returned.putExtra("id","not numeric");
                 if(scenario.equals("provider")){AppWidgetProviderInfo changed=new AppWidgetProviderInfo();changed.provider=new ComponentName("other","Other");MANAGER.bound.put(id,changed);}
@@ -331,10 +332,71 @@ public final class WidgetPinAndroidProbe {
         WidgetPinRequestController stage=new WidgetPinRequestController(CTX,directRequest);
         check(stage.begin()==WidgetPinRequestController.Next.CONSENT,"fixture consent missing");
         int stageId=allocated();MANAGER.bound.put(stageId,notLaunched.info);
-        check(stage.consentResult(-1,null)==WidgetPinRequestController.Next.FAILED&&notLaunched.called==0,
+        check(stage.consentResult(1,-1,null)==WidgetPinRequestController.Next.FAILED&&notLaunched.called==0,
                 "consent result before system intent taken");
         check(stage.consentIntent()!=null&&stage.consentIntent()==null,"consent launch replayed");
         stage.cancel();drain();check(DELETED.contains(stageId),"unlaunched stage leaked allocation");
+        // Donor cancellation ends only the binding subrequest, not the confirmation.
+        PinItemRequest retryToken=new PinItemRequest();ClassicWidgetPinActivity retryView=open(retryToken);
+        add(retryView).click();int deniedId=allocated(),firstCode=retryView.launchedCode,beforeRetry=allocations;
+        int beforeToast=toasts,beforeLaunch=consentLaunches;
+        retryView.onPause();
+        retryView.onActivityResult(firstCode,0,null);
+        drain();
+        check(!retryView.finishing && DELETED.contains(deniedId) && !DELETED.contains(old)
+                && retryToken.called==0 && allocations==beforeRetry
+                && consentLaunches==beforeLaunch && toasts==beforeToast
+                && !PREFS.values.containsKey(Integer.toString(deniedId)),
+                "system consent cancellation ended the confirmation or authorized another binding");
+        retryView.onResume();
+        check(add(retryView).enabled,"valid confirmation did not enable explicit Add retry");
+        // Rotation after refusal preserves the original token and spent callback code.
+        Bundle retryState=new Bundle(); retryView.onSaveInstanceState(retryState);
+        Object retryRetained=retryView.onRetainNonConfigurationInstance();
+        retryView.changing=true; retryView.onDestroy();
+        ClassicWidgetPinActivity retryRotated=new ClassicWidgetPinActivity();
+        retryRotated.incoming=retryView.incoming;retryRotated.prior=retryRetained;
+        retryRotated.onCreate(retryState);retryRotated.onResume();
+        retryView=retryRotated;
+        add(retryView).click();int retryId=allocated(),secondCode=retryView.launchedCode;
+        check(retryId!=deniedId&&allocations==beforeRetry+1&&consentLaunches==beforeLaunch+1&&firstCode!=secondCode,
+                "explicit retry did not own a fresh allocation and callback stage");
+        MANAGER.bound.put(retryId,retryToken.info);
+        retryView.onActivityResult(firstCode,-1,null);
+        retryView.onActivityResult(firstCode,0,null);drain();
+        check(retryToken.called==0&&IDS.contains(retryId)&&!retryView.finishing,
+                "retired consent result acted on the new allocation");
+        retryView.onActivityResult(secondCode,-1,null);assertQueued(retryId,retryToken);
+        PinItemRequest twice=new PinItemRequest();ClassicWidgetPinActivity twiceView=open(twice);
+        add(twiceView).click();int aId=allocated(),aCode=twiceView.launchedCode;
+        twiceView.onActivityResult(aCode,0,new Intent("result").putExtra("id",old));drain();
+        check(!twiceView.finishing&&add(twiceView).enabled&&DELETED.contains(aId)&&!DELETED.contains(old),
+                "resumed denial deleted a foreign ID or closed the visit");
+        add(twiceView).click();int bId=allocated(),bCode=twiceView.launchedCode;
+        twiceView.onActivityResult(bCode,0,null);drain();
+        check(!twiceView.finishing&&DELETED.contains(bId)&&twice.called==0,"second denial was terminal");
+        twiceView.onBackPressed();
+        twiceView.onActivityResult(bCode,-1,null);
+        check(twiceView.finishing&&twice.called==0,"whole Back did not retire the denied visit");
+        PinItemRequest invalidAfter=new PinItemRequest();ClassicWidgetPinActivity invalidView=open(invalidAfter);
+        add(invalidView).click();int invalidId=allocated();
+        invalidAfter.valid=false;
+        invalidView.onActivityResult(invalidView.launchedCode,0,null);drain();
+        check(invalidView.finishing&&DELETED.contains(invalidId)&&invalidAfter.called==0,
+                "revoked request retained a retry action");
+        PinItemRequest replacedAfter=new PinItemRequest();ClassicWidgetPinActivity staleView=open(replacedAfter);
+        add(staleView).click();int staleId=allocated(),staleCode=staleView.launchedCode;
+        staleView.onActivityResult(staleCode,0,null);drain();
+        staleView.onNewIntent(new Intent(LauncherApps.ACTION_CONFIRM_PIN_APPWIDGET));
+        int beforeStale=allocations;
+        add(staleView).click();staleView.onActivityResult(staleCode,-1,null);
+        check(staleView.finishing&&allocations==beforeStale&&replacedAfter.called==0&&DELETED.contains(staleId),
+                "replaced confirmation revived a refused owner");
+        PinItemRequest roleAfter=new PinItemRequest();ClassicWidgetPinActivity roleView=open(roleAfter);
+        add(roleView).click();int roleId=allocated();
+        roleView.onPause();roleView.onActivityResult(roleView.launchedCode,0,null);drain();
+        held=false;roleView.onResume();held=true;
+        check(roleView.finishing&&DELETED.contains(roleId)&&roleAfter.called==0,"role loss after denial retained retry");
         // Explicit cancellation and process-death pending state without original token owner.
         PinItemRequest canceled=new PinItemRequest();ClassicWidgetPinActivity d=open(canceled);add(d).click();int id=allocated();
         d.onBackPressed();drain();check(DELETED.contains(id)&&canceled.called==0,"Back did not retire own pending ID");

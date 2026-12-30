@@ -45,8 +45,16 @@ binding Activity owns consent. Wrong/malformed returned IDs are rejected, not
 used as deletion targets; an omitted ID uses only the original allocation.
 The retained controller owns the actual request and allocation across an
 in-process Activity rotation. A dead process cannot restore an unaccepted ID
-or request from a saved Bundle. Cancel, Back, replacement Intent, failed
-consent/launch, missing binding or a revoked role never queue an item.
+or request from a saved Bundle. Refusing the Android binding subrequest with RESULT_CANCELED retires and
+cleans only that allocation. The same still-valid confirmation remains open,
+without an error toast or automatic retry; a later explicit Add starts a fresh
+allocation. Each consent uses its own Activity result code (positive, within the
+16-bit range) retained with the original controller during an in-process
+rotation, so an old cancel/success, including an absent-ID result, cannot act on
+a newer allocation. A revoked request/provider/profile/role remains terminal;
+whole-confirmation Cancel or Back and replacement Intent still end the visit.
+Failed consent launch, missing binding or an invalid request never queues an
+item.
 Acceptance supplies the controller's own options and allocated numeric ID to
 the real PinItemRequest. Android's [requestPinAppWidget contract](https://developer.android.com/reference/android/appwidget/AppWidgetManager#requestPinAppWidget(android.content.ComponentName,android.os.Bundle,android.app.PendingIntent))
 leaves provider configuration to the requesting app; the old drawer drop's
@@ -92,7 +100,7 @@ No process death, disk or provider runtime guarantee is inferred.
   repository SHA-256 tree digest `146ac17e5ac9ccb965e76586bff69d6f0ca74e692e26b290438d667adf968009`.
   The regenerated two zero-context native patch sections strictly reapplied.
 - `python -B tests/analysis/run-widget-pin-native-model-probe.py NATIVE_ROOT`
-  against the materialized overlay passed **344** controls running the actual
+  against the materialized overlay passed **428** controls running the actual
   Activity/controller, lazy native queue, BaseModelUpdateTask.run, allocator,
   GridOccupancy and reconciliation methods against synthetic platform/model
   peers. Includes unloaded/cold-ready queue, duplicate/stale result/receipt,
@@ -101,7 +109,12 @@ No process death, disk or provider runtime guarantee is inferred.
   disposition, and unreadable receipt refusal.
 - Existing `run-native-shortcut-pin-queue-probe.py NATIVE_ROOT JSON_JAR` passed
   its 21 original native shortcut cases with the widget owner isolated.
-- Three isolated host suites passed 198 Android-controller, 41 receipt ownership,
+- The exact previous checkpoint `59018f6` failed the valid system denial
+  journey: it ended the confirmation instead of allowing the original request's
+  explicit retry. The forward repair passes same-owner retry, no automatic
+  consent or toast, old callback, repeated refusal, whole Back, invalidation and
+  replacement controls.
+- Three isolated host suites passed 275 Android-controller, 41 receipt ownership,
   and 31 exact-store controls. The negative SharedPreferences failure-mutates-
   memory fixture failed before restoring/quarantining the prior value.
 - Twelve targeted unittest methods passed, including the existing shortcut

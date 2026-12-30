@@ -792,7 +792,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             candidate.playback.queuePageOutfitCue(change.base, applied,
                     () -> owns(candidate) && source.snapshot == applied
                             && candidate.frame == proof && proof.getAsBoolean(),
-                    () -> returnAfterQuietOutfit(change, candidate, proof, applied));
+                    () -> returnAfterOutfitCue(change, candidate, proof, applied));
         }
         candidate.playback.acceptPresentation(proof);
         candidate.playback.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
@@ -818,10 +818,10 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         releaseRosterWait();
     }
 
-    private void returnAfterQuietOutfit(Selection change, Slot candidate, BooleanSupplier proof,
+    private void returnAfterOutfitCue(Selection change, Slot candidate, BooleanSupplier proof,
             ClassicReadiness.Snapshot applied) {
-        // The original picker finishes after Save without a cue when dress-up
-        // is off. The current unmasked frame has already taken that decision.
+        // L3 finishes the child regardless of the optional cue. Keep the dedicated
+        // foreground cue audible before returning; never lend an old window its profile.
         mount.post(() -> {
             if (owns(candidate) && selection == null && source.snapshot == applied
                     && candidate.frame == proof && proof.getAsBoolean()) {

@@ -349,6 +349,28 @@ archive includes a separately annotated local-save patch; this result
 does not promote its persistence to L1 or establish installed Android,
 audible or official 2.7.6 behavior. All remain **NOT_RUN**.
 
+### Return after an accepted foreground dress-up cue
+
+The [original Save](../../reference/source/com/mimikko/servant/function/appearance/b.java)
+request conditionally submits dress-up, then always finishes the outfit child.
+The maintained dedicated route previously left the user on the Assistant stage
+when that request was accepted. It now returns to the same M122 profile after
+the exact admitted foreground order's existing natural idle deadline. This delay
+is provisional: the archive finishes the picker immediately; the local renderer
+and audio are foreground-owned, so the route preserves the cue's opportunity
+without transferring playback authority to a covered window.
+
+No-cue and refused requests still return on the first current unmasked frame.
+An accepted cue waits for its ordinary drawn-order deadline, not a fabricated
+timer or substitute action. A new accepted action, lost native window, pause,
+release, stale/replaced role or invalid profile owner cannot deliver the old
+return. The synthetic exact-session probe checks current/muted cue completion,
+no completion before frame or deadline, refusal, a lower rejected request, a
+higher replacement, loss, inactive owner, pause and release. The foreground
+route fixture checks one durable write and one profile return after natural end,
+including late cover, stale binding and lost proof denials. Actual audible/outfit
+playback, Android navigation timing and paired official 2.7.6 are **NOT_RUN**.
+
 ### Return to the original profile when a handed-off outfit cannot apply
 
 **PROVISIONAL #11/#33, M128 → M122 → M127.** The donor
@@ -366,8 +388,7 @@ the unchanged outfit and its own prior reading position; the rejected trial
 is not retained and no dress-up cue or extra write is issued. Back before
 handoff and retry within the preparing chooser still act there. A covered,
 retired, replaced or subsequently invalidated source cannot reopen an old
-profile or lend its reset action. The enabled outfit cue handoff is
-unchanged; no claim is made about its final navigation timing.
+profile or lend its reset action. The enabled outfit cue timing remains provisional as described above.
 
 The [foreground owner](../../tests/ci/test_classic_foreground_page.py) and
 [My Assistant route](../../tests/ci/test_my_assistant_entry.py) host probes

@@ -41,6 +41,16 @@ sweep authorization. Safe cleanup must preserve an already committed favorite.
 compiled the actual core with Java 8 source/target and passed 41 synthetic
 owner/store controls (no device, no Android service or real consent).
 
+[WidgetPinReceiptStore](../../app/src/main/java/com/android/launcher3/WidgetPinReceiptStore.java)
+adds the private SharedPreferences CAS backing with a strict canonical
+component/profile/footprint/phase record. Its synchronous commit must succeed
+before ownership advances. The failed-commit control reproduces changed
+process memory even though disk commit reports failure; the store restores the
+prior value or quarantines all process-local reads and sweeps if rollback is
+also uncertain. The isolated store test passed 31 controls; the preceding 41
+ownership controls still pass. This is a synthetic preferences test, not an
+Android disk durability observation.
+
 ## Remaining integration before any manifest route
 
 1. Separate unexported widget confirmation Activity, requesting current Home
@@ -52,8 +62,8 @@ owner/store controls (no device, no Android service or real consent).
    across legitimate platform callback transitions. The requesting app owns
    configuration for Android's requestPinAppWidget contract; the existing
    widget-picker configure path remains separate. See [Android API documentation](https://developer.android.com/reference/android/appwidget/AppWidgetManager#requestPinAppWidget(android.content.ComponentName,android.os.Bundle,android.app.PendingIntent)).
-2. Implement the app-private receipt store with checked synchronous exact
-   replacement and one process-wide owner. The accepted receipt must be
+2. Connect the tested app-private receipt store with one process-wide owner.
+   The accepted receipt must be
    created only after the actual PinItemRequest.accept succeeds, and have
    no arbitrary caller payload, token, or options persisted.
 3. Connect the existing native install flush and model allocator: don't

@@ -318,7 +318,7 @@ IME, rotation/resizing, process death and paired official comparison:
 
 ## Ordinary debug offline catalog
 
-For Services and the per-widget picker, ordinary debug uses only the 374 name/pinyin
+For Services, the per-widget picker and the M188 Region field, ordinary debug uses only the 374 name/pinyin
 pairs in ID order from the repository's existing city database. The packaged UTF-8
 projection is 5,812 bytes, SHA-256
 `664874c1e8884a0a3f7ddbe42993bc56eb983bdd9eaa9b4f5cbd7d4fbde2593e`.
@@ -327,7 +327,9 @@ tracked, and no upstream AAR, location SDK, database or weather client is packag
 See [CityPicker attribution](../../THIRD_PARTY_NOTICES.md#citypicker-weather-index).
 Sparse local builds lacking the source have limited coverage; bad source bytes do
 not qualify, and a missing or invalid runtime catalog cannot erase a saved selection.
-M188 still uses only the local Classic reader. The nine popular choices stay in
+The M188 Region route uses the same checked local loader without changing
+weather settings or committing a profile before the parent form's Save.
+The nine popular choices stay in
 their original order. Installed Android interaction and paired 2.7.6: NOT_RUN.
 
 ## Qualified input and local result

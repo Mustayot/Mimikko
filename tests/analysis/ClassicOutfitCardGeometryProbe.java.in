@@ -1,0 +1,141 @@
+import java.util.*;
+
+// Execute the maintained Card and its width-based measurement against small platform peers.
+// No installed resources or character assets are loaded.
+final class ClassicOutfitCardGeometryProbe {
+    static class R { static class drawable { static final int classic_outfit_choice_indicator = 1; } }
+    static class android { static class R { static class attr { static final int state_checked=1; } } }
+    static class Drawable {}
+    static class Resources {
+        static class NotFoundException extends RuntimeException {}
+        static class Metrics { float density; }
+        final Metrics metrics = new Metrics();
+        Metrics getDisplayMetrics() { return metrics; }
+    }
+    static class Context {
+        final Resources resources = new Resources();
+        final Drawable valid = new Drawable();
+        int loads;
+        Context(float density) { resources.metrics.density = density; }
+        Resources getResources() { return resources; }
+        Drawable getDrawable(int id) {
+            loads++;
+            if (id == 5) return valid;
+            throw new Resources.NotFoundException();
+        }
+    }
+    static class Gravity { static final int CENTER=1, BOTTOM=2, END=4; }
+    static class TextUtils { enum TruncateAt { MARQUEE } }
+    static class AccessibilityNodeInfo {
+        void setClassName(CharSequence name) {}
+        void setCheckable(boolean value) {}
+        void setChecked(boolean value) {}
+    }
+    static class RadioButton {}
+    interface Checkable { void setChecked(boolean state); boolean isChecked(); void toggle(); }
+    static class ClassicWardrobe {
+        static class Choice {
+            final int coverRes;
+            final String outfit;
+            Choice(int res, String name) { coverRes = res; outfit = name; }
+        }
+    }
+    static class View {
+        static final int VISIBLE=0, INVISIBLE=4, GONE=8, IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS=4,
+                IMPORTANT_FOR_ACCESSIBILITY_NO=2;
+        final Context context;
+        int visibility=VISIBLE, width, height;
+        Object params;
+        CharSequence description;
+        View(Context context) { this.context=context; }
+        Context getContext() { return context; }
+        void setVisibility(int value) { visibility=value; }
+        void setImportantForAccessibility(int value) {}
+        void setContentDescription(CharSequence value) { description=value; }
+        void setLayoutParams(Object value) { params=value; }
+        void setMeasuredDimension(int w, int h) { width=w; height=h; }
+        static class MeasureSpec { static int getSize(int value) { return value; } }
+        protected void onMeasure(int w, int h) {}
+        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {}
+    }
+    static class LinearLayout extends View {
+        static final int VERTICAL=1;
+        static class LayoutParams {
+            static final int MATCH_PARENT=-1, WRAP_CONTENT=-2;
+            int topMargin;
+            LayoutParams(int w, int h) {}
+        }
+        LinearLayout(Context context) { super(context); }
+        void setOrientation(int value) {}
+        void setMinimumHeight(int value) {}
+        void addView(View view, int w, int h) {}
+        void addView(View view, LayoutParams params) {}
+    }
+    static class FrameLayout extends View {
+        static class LayoutParams {
+            int width,height,gravity,bottomMargin,marginEnd;
+            LayoutParams(int w,int h,int g) { width=w; height=h; gravity=g; }
+            void setMarginEnd(int value) { marginEnd=value; }
+        }
+        FrameLayout(Context context) { super(context); }
+        void addView(View view, int w, int h) {}
+        void addView(View view) {}
+    }
+    static class ImageView extends View {
+        enum ScaleType { CENTER, FIT_CENTER }
+        Drawable drawable;
+        int[] state;
+        ImageView(Context context) { super(context); }
+        void setScaleType(ScaleType value) {}
+        void setImageResource(int value) {}
+        void setImageDrawable(Drawable value) { drawable=value; }
+        void setImageState(int[] value, boolean invalidate) { state=value; }
+    }
+    static class TextView extends View {
+        CharSequence text;
+        boolean selected;
+        TextView(Context context) { super(context); }
+        void setSingleLine(boolean value) {}
+        void setEllipsize(TextUtils.TruncateAt value) {}
+        void setGravity(int value) {}
+        void setTextSize(int value) {}
+        void setTextColor(int value) {}
+        void setText(CharSequence value) { text=value; }
+        void setSelected(boolean value) { selected=value; }
+    }
+$DP
+$CARD
+    static void check(boolean state, String message) { if (!state) throw new AssertionError(message); }
+    public static void main(String[] args) {
+        int cases=0;
+        for(float density:new float[]{1f, 1.5f, 2.75f}) {
+            Context context=new Context(density);
+            Card card=new Card(context);
+            // Same recycled card: present art, bad ID, no ID, then present art.
+            int[] ids={5, 17, 0, 5};
+            for(int i=0;i<ids.length;i++) {
+                int id=ids[i], before=context.loads;
+                boolean selected=i%2==0;
+                String name="Outfit " + i;
+                card.bind(new ClassicWardrobe.Choice(id,name),selected);
+                check(card.cover.drawable==(id==5?context.valid:null),"Stale or invented cover");
+                check(context.loads-before==(id==0?0:1),"Unexpected resource access");
+                check(card.cover.visibility!=View.GONE,"Missing cover collapsed the original square");
+                check(card.cover.visibility==(id==5?View.VISIBLE:View.INVISIBLE),"Incorrect cover visibility");
+                for (int width:new int[]{117,213}) {
+                    card.cover.onMeasure(width,0);
+                    check(card.cover.width==width && card.cover.height==width,"Non-square donor cover");
+                }
+                FrameLayout.LayoutParams marker=(FrameLayout.LayoutParams)card.mark.params;
+                check(marker.width==Math.round(13*density) && marker.height==marker.width,"Selection marker changed size");
+                check(marker.gravity==(Gravity.BOTTOM|Gravity.END),"Selection marker moved away from bottom/end");
+                check(marker.bottomMargin==Math.round(7*density) && marker.marginEnd==marker.bottomMargin,"Marker inset changed");
+                check(card.isChecked()==selected && card.label.selected==selected &&
+                        card.mark.state.length==(selected?1:0),"Recycled choice lost checked state");
+                check(name.equals(card.label.text) && name.equals(card.description),"Stale label or accessibility identity");
+                cases++;
+            }
+        }
+        System.out.println(cases+" recycled native-card geometry controls passed");
+    }
+}

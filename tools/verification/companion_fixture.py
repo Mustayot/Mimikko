@@ -586,25 +586,46 @@ def verified_device(serial, apk):
     return device
 
 
+def missing_failure_evidence(error):
+    if isinstance(error, FixtureEvidenceError) and isinstance(error.evidence, Evidence):
+        return error.evidence.value
+    if isinstance(error, FixtureAssertion):
+        return "expected-state-not-settled"
+    if isinstance(error, FixtureBoundaryError):
+        return "owner-or-boundary"
+    if isinstance(error, (OSError, subprocess.SubprocessError)):
+        return "device-command"
+    if isinstance(error, ET.ParseError):
+        return Evidence.XML.value
+    return "unclassified"
+
+
 def run_missing_renderer(device):
+    known_stages = {
+        "missing-renderer-open-settings", "missing-renderer-omit-locate",
+        "missing-renderer-omit-tap", "missing-renderer-omit-confirm",
+        "missing-renderer-omit-return-locate", "missing-renderer-omit-return-tap",
+        "missing-renderer-workspace", "missing-renderer-navigate",
+        "missing-renderer-restore", "missing-renderer-restored-teal",
+    }
+    known_evidence = {value.value for value in Evidence} | {
+        "expected-state-not-settled", "owner-or-boundary", "device-command", "unclassified",
+    }
     try:
-        from companion_missing_renderer import run
-        run(device)
-    except Exception as error:
-        # The adapter hides raw output. Accept only its known synthetic stages as diagnostics.
-        prefix = "Missing-renderer fixture blocked at "
-        known_stages = {
-            "missing-renderer-open-settings", "missing-renderer-omit",
-            "missing-renderer-workspace", "missing-renderer-navigate",
-            "missing-renderer-restore", "missing-renderer-restored-teal",
-        }
-        stage = error.args[0].removeprefix(prefix) if (
-            type(error) is ValueError and len(error.args) == 1
-            and isinstance(error.args[0], str) and error.args[0].startswith(prefix)
-        ) else ""
-        if stage not in known_stages:
-            stage = "execution-or-evidence"
-        print("BLOCKED candidate-only missing-renderer at " + stage, file=sys.stderr)
+        from companion_missing_renderer import MissingRendererFailure, run
+        try:
+            run(device, caller_evidence=missing_failure_evidence)
+        except MissingRendererFailure as error:
+            # Accept fixed stage and reason only. No raw UI, device text or exception messages.
+            if (type(error) is MissingRendererFailure and type(error.stage) is str
+                    and type(error.evidence) is str and error.stage in known_stages
+                    and error.evidence in known_evidence):
+                print("BLOCKED candidate-only missing-renderer at " + error.stage
+                      + " (evidence=" + error.evidence + ")", file=sys.stderr)
+                return 2
+            raise
+    except Exception:
+        print("BLOCKED candidate-only missing-renderer at execution-or-evidence", file=sys.stderr)
         return 2
     return 0
 

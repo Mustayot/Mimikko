@@ -1584,6 +1584,102 @@ public final class MyAssistantRouteProbe {
         ClassicReadiness.configured = false;
     }
 
+    private static void passiveVoiceCover(String mode, ClassicWardrobeEntry.Row axis, int rowId) {
+        Context context=new Context();
+        View surface=new View();
+        ClassicReadiness.configured=true;
+        final ClassicWardrobeEntry.VoiceBookmark saved=() -> axis;
+        ClassicWardrobeEntry.Owner[] exact={null};
+        ClassicWardrobeEntry.VoiceBookmark[] seen={null};
+        AlertDialog[] picker={null}, parent={null};
+        int[] opens={0};
+        boolean[] passive={true};
+        ClassicWardrobeEntry projection=new ClassicWardrobeEntry() {
+            @Override public Profile currentProfile() { return new Profile("Known role",1); }
+            @Override public String currentLabel(Row row) { return "Known installed voice"; }
+            @Override public boolean offersAppearanceActions(Row row) {
+                return row==Row.LANGUAGE || row==Row.LEVEL || row==Row.SALUTATION;
+            }
+            @Override public boolean hasVoiceChoices(Row row) { return offersAppearanceActions(row); }
+            @Override public boolean openAppearance(Row row, Owner owner) {
+                check(owner.current(),"foreign parent issued voice request");
+                exact[0]=owner;
+                seen[0]=owner.voiceBookmark();
+                check(owner.voiceBookmark()==null,"voice bookmark handed off more than once");
+                opens[0]++;
+                parent[0]=AlertDialog.latest;
+                picker[0]=new AlertDialog.Builder(context).setTitle(R.string.classic_role_current).create();
+                picker[0].show();
+                return true;
+            }
+            @Override public VoiceBookmark voiceBookmarkForReturn(Owner owner) {
+                return passive[0] && owner==exact[0] && picker[0]!=null && picker[0].isShowing() ? saved : null;
+            }
+            @Override public void closeAppearance(Owner owner) {
+                check(owner==exact[0],"wrong voice owner closed");
+                if (picker[0]!=null) picker[0].dismiss();
+            }
+        };
+        MyAssistantWorkspaceEntry entry=new MyAssistantWorkspaceEntry(context);
+        check(entry.openForeground(surface,projection,() -> false),"initial voice cover profile unavailable");
+        AlertDialog original=AlertDialog.latest;
+        ScrollView before=original.content.findViewById(R.id.my_assistant_screen_scroll);
+        before.maxScroll=200; before.scrollTo(0,142);
+        original.content.<View>findViewById(rowId).performClick();
+        ClassicWardrobeEntry.Owner previous=exact[0];
+        check(opens[0]==1 && seen[0]==null,"fresh visit inherited a passive check");
+        if (mode.equals("cancel")) picker[0].dismiss();
+        if (mode.equals("pending")) passive[0]=false;
+        MyAssistantWorkspaceEntry.ReturnPage destination=entry.pauseForReturn();
+        boolean captured=!mode.equals("cancel") && !mode.equals("pending");
+        check(destination==(captured ? MyAssistantWorkspaceEntry.ReturnPage.VOICE_DRAFT
+                : MyAssistantWorkspaceEntry.ReturnPage.PROFILE) && !original.isShowing() && !picker[0].isShowing()
+                && opens[0]==1 && context.prefs.writes==0,
+                "cover did not capture only passive identity");
+        check(entry.configurationReadingPosition(destination)==null,
+                "voice draft escaped into recreation reading-position state");
+        if (mode.equals("recreation")) { entry.dispose(); entry=new MyAssistantWorkspaceEntry(context); }
+        View returnSurface=mode.equals("other-surface") ? new View() : surface;
+        if (mode.equals("manual")) {
+            check(entry.openForeground(returnSurface,projection,() -> false),"new visit unavailable");
+        } else {
+            check(entry.reopenForeground(returnSurface,projection,() -> false,destination),"covered profile unavailable");
+        }
+        AlertDialog resumed=AlertDialog.latest;
+        check(resumed!=original && resumed.isShowing() && opens[0]==1,
+                "cover automatically reopened the voice chooser");
+        if (mode.equals("same")) {
+            ScrollView restored=resumed.content.findViewById(R.id.my_assistant_screen_scroll);
+            restored.maxScroll=120;
+            restored.getViewTreeObserver().draw();
+            check(restored.getScrollY()==120,"voice cover lost profile reading position");
+        }
+        if (mode.equals("settings")) {
+            settingsRow(resumed).performClick();
+            AlertDialog settings=AlertDialog.latest;
+            check(settings!=resumed && settings.isShowing(),"settings not independently reachable");
+            settings.dismiss();
+        }
+        if (mode.equals("repeat-cover")) {
+            MyAssistantWorkspaceEntry.ReturnPage again=entry.pauseForReturn();
+            check(again==MyAssistantWorkspaceEntry.ReturnPage.PROFILE,"unopened passive check replayed another cover");
+            check(entry.reopenForeground(returnSurface,projection,() -> false,again),"second profile unavailable");
+            resumed=AlertDialog.latest;
+        }
+        int requested=mode.equals("other-axis")
+                ? (axis==ClassicWardrobeEntry.Row.LANGUAGE ? R.id.my_assistant_level : R.id.my_assistant_language)
+                : rowId;
+        resumed.content.<View>findViewById(requested).performClick();
+        check(opens[0]==2 && exact[0]!=previous
+                && seen[0]==(mode.equals("same")?saved:null) && context.prefs.writes==0,
+                "passive choice crossed a new visit, foreign row or covered owner: "+mode);
+        check(previous.voiceBookmark()==null,"retired owner recreated a passive identity");
+        picker[0].dismiss();
+        entry.dispose();
+        ClassicReadiness.configured=false;
+        System.out.println("M122_VOICE_WORKSPACE "+axis+" "+mode+" retained="+mode.equals("same")+" writes=0");
+    }
+
     private static void homeAppearanceReturn(String mode, ClassicWardrobeEntry.Row axis, int viewId) {
         homeAppearanceReturn(mode, axis, viewId, false);
     }
@@ -2556,6 +2652,12 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant Home failed outfit return: 5 native route controls passed");
         System.out.println("Assistant Home committed voice return: 15 native route controls passed");
         System.out.println("Assistant Home failed voice return: 15 native route controls passed");
+        for (String mode : java.util.List.of("same","cancel","pending","other-axis","other-surface",
+                "manual","recreation","settings","repeat-cover")) {
+            passiveVoiceCover(mode,ClassicWardrobeEntry.Row.LANGUAGE,R.id.my_assistant_language);
+            passiveVoiceCover(mode,ClassicWardrobeEntry.Row.LEVEL,R.id.my_assistant_level);
+            passiveVoiceCover(mode,ClassicWardrobeEntry.Row.SALUTATION,R.id.my_assistant_salutation);
+        }
         m128BackgroundNavigation();
         m128RulesNavigation();
         m128ReminderNavigation();

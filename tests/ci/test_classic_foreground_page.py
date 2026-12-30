@@ -164,6 +164,32 @@ class ClassicForegroundPageTest(unittest.TestCase):
             self.assertIn("M128 per-role placement " + phase + " passed", run.stdout)
         self.assertIn("M128 original reset cold readback passed", run.stdout)
 
+    def test_voice_cover_is_a_passive_same_activity_bookmark(self):
+        donor = ROOT / "reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java"
+        original = donor.read_text(encoding="utf-8")
+        choose = method(original, "public void a(final List<VoicePackageInfo> list, int i, int i2)")
+        self.assertIn("new bgh(i)", choose)
+        self.assertIn("bgh.this.value = i3", choose)
+        confirm = method(original, "void c(bgh bghVar, List list, DialogInterface dialogInterface, int i)")
+        self.assertIn("list.get(bghVar.value)", confirm)
+        self.assertNotIn("dismissDialog", method(original, "protected void onResume()"))
+        smali = ROOT / "archived/decoded/smali_classes2/com/mimikko/servant/function/myservant/MyServantActivity.smali"
+        resume = smali.read_text(encoding="utf-8").split(".method protected onResume()V")[1].split(".end method")[0]
+        self.assertIn("->onResume()V", resume)
+        self.assertNotIn("->dismissDialog", resume)
+        activity = (COM.parent / "proxy/ServantProxyActivity.java").read_text(encoding="utf-8")
+        pause = method(activity, "protected void onPause()")
+        self.assertLess(pause.index("assistant.pauseForReturn()"), pause.index("foreground.pause()"))
+        restore = method(activity, "private void restoreAssistant()")
+        self.assertLess(restore.index("ReturnPage.VOICE_DRAFT"), restore.index("foreground.awaitRosterWindow("))
+        self.assertLess(restore.index("foreground.awaitRosterWindow("), restore.index("assistant.reopenForeground("))
+        configuration = method(activity, "ConfigurationReturn(int task,")
+        self.assertIn("ReturnPage.VOICE_DRAFT", configuration)
+        self.assertIn("? MyAssistantWorkspaceEntry.ReturnPage.PROFILE : destination", configuration)
+        action = method(activity, "private void action(int id,")
+        self.assertIn("ReturnPage.VOICE_DRAFT", action)
+        self.assertIn("assistantReturn = null", action)
+
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_exact_synthetic_foreground_owner_and_matrix(self):
         probe = (ROOT / "tests/analysis/ClassicForegroundPageProbe.java.in").read_text(encoding="utf-8")
@@ -220,6 +246,20 @@ class ClassicForegroundPageTest(unittest.TestCase):
                 with self.subTest(regression=regression):
                     result = subprocess.run(["java", str(fixture), regression], capture_output=True, text=True, timeout=30)
                     self.assertEqual(result.returncode, 0, result.stderr)
+            passive_voices = subprocess.run(["java", str(fixture), "passive-voice"],
+                                           capture_output=True, text=True, timeout=30)
+            self.assertEqual(passive_voices.returncode, 0, passive_voices.stdout + passive_voices.stderr)
+            self.assertEqual(passive_voices.stdout.count("M128_VOICE_PASSIVE "), 18)
+            for axis in ("LANGUAGE", "LEVEL", "SALUTATION"):
+                self.assertIn(f"M128_VOICE_PASSIVE {axis} same captured=true retained=true writes=0",
+                              passive_voices.stdout)
+                for mode in ("pending", "cancel", "unchanged"):
+                    self.assertIn(f"M128_VOICE_PASSIVE {axis} {mode} captured=false retained=false writes=0",
+                                  passive_voices.stdout)
+                for mode in ("new-visit", "changed-role"):
+                    self.assertIn(f"M128_VOICE_PASSIVE {axis} {mode} captured=true retained=false writes=0",
+                                  passive_voices.stdout)
+            print(passive_voices.stdout.strip())
             failed_roles = subprocess.run(["java", str(fixture), "role-failure"],
                                            capture_output=True, text=True, timeout=30)
             self.assertEqual(failed_roles.returncode, 0, failed_roles.stdout + failed_roles.stderr)

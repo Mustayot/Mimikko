@@ -31,6 +31,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private ClassicWardrobeEntry wardrobe;
     private BooleanSupplier foregroundReset;
     private ClassicWardrobeEntry.Owner appearance, profileReturn;
+    private ClassicWardrobeEntry.VoiceBookmark coveredVoice;
     private ScrollView profileViewport;
     private Runnable removeProfileScroll;
     private int pendingProfileScroll;
@@ -212,6 +213,16 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         return rosterScrollForReturn() >= 0 ? ReturnPage.ROSTER : ReturnPage.PROFILE;
     }
 
+    ClassicWardrobeEntry.VoiceBookmark voiceBookmarkForReturn() {
+        if (foregroundReset == null || menu == null || !interactiveParent(menu)
+                || wardrobe == null || appearance == null) return null;
+        return wardrobe.voiceBookmarkForReturn(appearance);
+    }
+
+    void restoreVoiceBookmark(ClassicWardrobeEntry.VoiceBookmark bookmark) {
+        if (foregroundReset != null && menu == null && !disposed) coveredVoice = bookmark;
+    }
+
     int rosterScrollForReturn() {
         if (foregroundReset == null || menu == null || !interactiveParent(menu) || wardrobe == null) return -1;
         if (roleChooserOnFocus == menu) return pendingRosterScroll;
@@ -304,11 +315,13 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
     private void requestExchange(AlertDialog parent) {
         if (!interactiveParent(parent) || !originalSource() || wardrobe.currentProfile() == null) return;
+        coveredVoice = null;
         Toast.makeText(context, R.string.my_assistant_exchange_unavailable, Toast.LENGTH_SHORT).show();
     }
 
     private void openRules(AlertDialog parent) {
         if (!interactiveParent(parent)) return;
+        coveredVoice = null;
         rulesOnFocus = null;
         AlertDialog prompt = new AlertDialog.Builder(context)
                 .setTitle(R.string.my_assistant_exchange_rules_title)
@@ -363,11 +376,19 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private void openAppearance(AlertDialog parent, View row, ClassicWardrobeEntry.Row choice, int rosterScroll) {
         ClassicWardrobeEntry route = wardrobe;
         if (route == null) return;
+        ClassicWardrobeEntry.VoiceBookmark prior = coveredVoice;
+        coveredVoice = null; // Exactly one explicitly reopened row can consume the passive check.
         ClassicWardrobeEntry.Owner owner = new ClassicWardrobeEntry.Owner() {
             private int profileOffset;
+            private ClassicWardrobeEntry.VoiceBookmark restoredVoice = prior;
 
             @Override public View source() { return row; }
             @Override public int roleChooserScroll() { return rosterScroll; }
+            @Override public ClassicWardrobeEntry.VoiceBookmark voiceBookmark() {
+                ClassicWardrobeEntry.VoiceBookmark bookmark = restoredVoice;
+                restoredVoice = null;
+                return bookmark != null && bookmark.row() == choice ? bookmark : null;
+            }
 
             @Override public boolean current() {
                 return wardrobe == route && interactiveParent(parent) && originalSource()
@@ -488,6 +509,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
     private void openSettings(AlertDialog parent) {
         if (!interactiveParent(parent)) return;
+        coveredVoice = null;
         if (settingsOnFocus == parent) settingsOnFocus = null;
         rulesOnFocus = null;
         AlertDialog.Builder page = new AlertDialog.Builder(context, R.style.ClassicAssistantPage);
@@ -719,6 +741,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
     private void close(ClassicWardrobeEntry.Owner returnOwner) {
         profileReturn = returnOwner;
+        coveredVoice = null;
         clearProfileScroll();
         profileViewport = null;
         AlertDialog child = settings, help = rules, parent = menu;

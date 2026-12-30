@@ -99,7 +99,7 @@ public final class ClassicWidgetPinActivity extends BaseActivity {
         }
     }
 
-    @Override protected void onActivityResult(int request, int result, Intent data) {
+    @Override public void onActivityResult(int request, int result, Intent data) {
         if (!closed && !isFinishing() && !isDestroyed()
                 && controller != null && controller.awaitingConsent()
                 && request == controller.consentRequestCode()) {

@@ -28,6 +28,13 @@ def main():
     model=(root / "model/AddWorkspaceItemsTask.java").read_text()
     receiver=(root / "InstallShortcutReceiver.java").read_text()
     base=(root / "model/BaseModelUpdateTask.java").read_text()
+    # The pinned Launcher3 BaseActivity widens Android Activity's callback to public.
+    # Compare the exact callback (not just Android's protected superclass signature).
+    native_callback=method((root / "BaseActivity.java").read_text(),"public void onActivityResult(")
+    peer_callback=method(original[original.index("static class BaseActivity extends Activity"):],
+                         "public void onActivityResult(")
+    if re.sub(r"\s+","",native_callback)!=re.sub(r"\s+","",peer_callback):
+        raise AssertionError("Pinned BaseActivity callback ABI/body drifted from host peer")
     grid=(root / "util/GridOccupancy.java").read_text()
     methods="\n".join(method(model,m) for m in (
         "public void execute(", "private void executeItems(", "private boolean hasModelWidgetId(",

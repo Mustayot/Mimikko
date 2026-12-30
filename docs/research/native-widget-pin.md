@@ -126,8 +126,12 @@ No process death, disk or provider runtime guarantee is inferred.
   `ce757091f933b7ac646bf197ce8957cc73b95614`, android.jar SHA-256
   `aec874bb691a604a64b93c907b65c26bcc1311050e09413cf050bc5bd9e68488`)
   compiled the actual new Android-facing classes and extracted reconciliation
-  methods with narrow launcher-side signature peers. This is not a full APK
-  build, install, Android consent observation or device test.
+  methods with narrow launcher-side signature peers. The exact previous
+  checkpoint `2e7ba7f` failed both the host and API35 compilers against the
+  pinned BaseActivity's public onActivityResult override (weaker access).
+  The corrected public override compiles against that exact parent callback,
+  which the native model probe now checks against its peer. This is not a
+  full APK build, install, Android consent observation or device test.
 
 On a later authorized disposable API 28/current Android test, select Mimikko
 Home and use a disposable app's actual requestPinAppWidget API, not a forced

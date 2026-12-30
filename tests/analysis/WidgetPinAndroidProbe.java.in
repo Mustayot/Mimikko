@@ -247,7 +247,12 @@ public final class WidgetPinAndroidProbe {
             launched=i; launchedCode=code; consentLaunches++;
         }
     }
-    static class BaseActivity extends Activity { Object mDeviceProfile; }
+    static class BaseActivity extends Activity {
+        Object mDeviceProfile;
+        @Override public void onActivityResult(int requestCode, int resultCode, Intent data) {
+            super.onActivityResult(requestCode, resultCode, data);
+        }
+    }
     static class LivePreviewWidgetCell extends View {
         void applyFromCellItem(WidgetItem i,Object c){}
         void ensurePreview(){}

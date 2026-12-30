@@ -568,8 +568,13 @@ trims only the submitted value and clears the input when leaving the mode.
 Both Notebook hosts now keep the same native text field during a result-folder
 visit. An unsubmitted edit remains editable across nested folder taps and Back;
 browsing does not reopen the keyboard or implicitly search. Explicit nonempty
-Search can show new global title results from that folder; File list returns to
-the current directory. The existing local search filter, locked-title handling,
+Search can show new global title results from that folder without changing its
+toolbar title, even when nothing matches. A whitespace-only submission does not
+clear the applied query or replace populated rows: only an existing empty
+placeholder becomes the search hint. A new nonempty submission or deliberate
+navigation renders its own empty state. File list returns to the current
+directory; a deleted search origin drops its stale folder heading. The existing
+local search filter, locked-title handling,
 folder admission and storage paths are unchanged. The original and candidate
 navigation stacks are not claimed identical in every repeated-search case.
 
@@ -578,6 +583,10 @@ failed against exact parent `40e98c8` for both Home and Planner when opening a
 matched folder detached the search field and discarded a pending edit. It drives
 the real navigation, fields and row binder with synthetic folder data, including
 nested refinement, covered-input refusal, stale rows and exit without writes.
+The second exact checkpoint `94ba1be` failed six independent regressions for
+both hosts (matching and missing title refinement, and whitespace at an empty
+nested folder); the repair passes these plus blank submit with populated rows,
+root search, new search, Back, retired fields, and deletion of a search origin.
 Installed keyboard, composition, focus, and paired official 2.7.6 are NOT_RUN.
 
 ## Naming and renaming a Notebook folder

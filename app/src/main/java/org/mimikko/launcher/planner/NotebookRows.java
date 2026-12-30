@@ -66,7 +66,7 @@ final class NotebookRows {
         return row;
     }
 
-    void empty(Kind state, int text) {
+    View empty(Kind state, int text) {
         TextView tip = new TextView(activity);
         tip.setText(text);
         tip.setGravity(Gravity.CENTER);
@@ -77,6 +77,7 @@ final class NotebookRows {
             tip.setCompoundDrawablesWithIntrinsicBounds(0, assets[state.ordinal()], 0, 0);
         }
         rows.addView(tip, -1, -2);
+        return tip;
     }
 
     private int dp(int value) {

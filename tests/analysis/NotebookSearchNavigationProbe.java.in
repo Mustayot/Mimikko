@@ -193,7 +193,7 @@ public final class NotebookSearchNavigationProbe {
             row.setText(title+(count.isEmpty() ? "" : " / "+count));
             rows.addView(row); return row;
         }
-        void empty(Kind state, int text) { add(state, activity.getString(text), ""); }
+        View empty(Kind state, int text) { return add(state, activity.getString(text), ""); }
     }
     final class Dialogs {
         int opened, parent;
@@ -211,7 +211,7 @@ public final class NotebookSearchNavigationProbe {
     }
     static final class Planner {
         static final class StaleEdit extends RuntimeException { }
-        final FolderIndex index=new FolderIndex(Arrays.asList(
+        FolderIndex index=new FolderIndex(Arrays.asList(
                 new FolderIndex.Folder(10, Notebook.MEMOS, 1, "Current folder"),
                 new FolderIndex.Folder(11, Notebook.MEMOS, 1, "Result folder"),
                 new FolderIndex.Folder(12, 11, 1, "Nested folder")));
@@ -225,7 +225,7 @@ public final class NotebookSearchNavigationProbe {
             return files.getOrDefault(parent, List.of());
         }
         List<FolderIndex.Folder> folders(int parent, String query, Visit visit) {
-            return List.of(index.get(10), index.get(11), index.get(12)).stream()
+            return java.util.stream.IntStream.of(10, 11, 12).filter(index::contains).mapToObj(index::get)
                     .filter(folder -> query==null ? folder.parent==parent : folder.title.contains(query)).toList();
         }
         void moveFile(FolderIndex before, Reminder source, int destination) {
@@ -259,6 +259,7 @@ public final class NotebookSearchNavigationProbe {
     TextView heading;
     EditText searchInput;
     TextView searchHeading;
+    View emptyRow;
     boolean released;
     boolean admit=true;
     int refreshes, editorOpens;
@@ -413,6 +414,110 @@ public final class NotebookSearchNavigationProbe {
         check(refreshes==before,"retired field reissued a search");
     }
 
+    TextView toolbarTitle() {
+        return page.children.get(0).children.stream()
+                .filter(v -> v instanceof TextView && !(v instanceof Button))
+                .map(v -> (TextView)v).findFirst().orElseThrow();
+    }
+
+    EditText enterNestedSearch() {
+        actualMoveRows=true;
+        book.enter(Notebook.MEMOS);
+        show();
+        buttonIn(page,R.string.book_search).click();
+        EditText input=field();
+        input.text="Result";
+        input.ime.run(input,EditorInfo.IME_ACTION_SEARCH,null);
+        check(toolbarTitle().text.equals(activity.getString(R.string.book_search_title)),
+                "initial search did not use search heading");
+        rowWith("Result folder").click();
+        rowWith("Nested folder").click();
+        check(toolbarTitle().text.equals("Nested folder"), "folder navigation did not set nested heading");
+        return input;
+    }
+
+    void nestedHeadingJourney(boolean match) {
+        EditText input=enterNestedSearch();
+        input.text=match ? "Current" : "Missing";
+        input.ime.run(input,EditorInfo.IME_ACTION_SEARCH,null);
+        check(book.results() && book.parent()==12 && toolbarTitle().text.equals("Nested folder"),
+                "explicit refinement changed the browsed folder heading");
+        check(rowWith(match ? "Current folder" : activity.getString(R.string.book_no_results))!=null,
+                "refinement did not update the global result list");
+        View shown=rows.children.get(0);
+        String applied=book.query();
+        input.text=" ";
+        input.ime.run(input,EditorInfo.IME_ACTION_SEARCH,null);
+        check(applied.equals(book.query()) && book.results() && toolbarTitle().text.equals("Nested folder"),
+                "blank submit cleared the applied query or changed route/heading");
+        if (match) check(rows.children.get(0)==shown, "blank submit replaced visible matching rows");
+        else check(rowWith(activity.getString(R.string.book_search_hint))!=null, "blank submit did not show hint");
+        input.text=match ? "Missing" : "Current";
+        input.ime.run(input,EditorInfo.IME_ACTION_SEARCH,null);
+        check(toolbarTitle().text.equals("Nested folder")
+                && rowWith(match ? activity.getString(R.string.book_no_results) : "Current folder")!=null,
+                "subsequent explicit search did not reset empty hint or title");
+        buttonIn(page.children.get(0),R.string.book_back).click();
+        check(!book.searching() && book.parent()==12 && toolbarTitle().text.equals("Nested folder")
+                && rowWith(activity.getString(R.string.book_empty))!=null && field()==null,
+                "Back did not restore the browsed list and normal empty state");
+        int before=refreshes;
+        input.ime.run(input,EditorInfo.IME_ACTION_SEARCH,null);
+        check(refreshes==before,"retired search submitted after Back");
+    }
+
+    void emptySearchJourney() {
+        EditText input=enterNestedSearch();
+        check(rowWith(activity.getString(R.string.book_empty))!=null,"fixture not an empty folder");
+        int before=refreshes;
+        input.text=" ";
+        input.windowFocus=false;
+        input.ime.run(input,EditorInfo.IME_ACTION_SEARCH,null);
+        check(rowWith(activity.getString(R.string.book_empty))!=null && refreshes==before,"covered field changed empty state");
+        input.windowFocus=true;
+        input.ime.run(input,EditorInfo.IME_ACTION_SEARCH,null);
+        check(rowWith(activity.getString(R.string.book_search_hint))!=null,
+                "explicit whitespace did not select search hint for empty browsed folder");
+        check(!book.results() && book.parent()==12 && "Result".equals(book.submittedQuery())
+                && toolbarTitle().text.equals("Nested folder") && " ".equals(input.text) && field()==input,
+                "whitespace changed folder, query, draft or heading");
+        buttonIn(page.children.get(0),R.string.book_back).click();
+        check(book.parent()==11 && rowWith("Nested folder")!=null, "Back did not retain normal parent rows");
+        View populated=rows.children.get(0);
+        input.ime.run(input,EditorInfo.IME_ACTION_SEARCH,null);
+        check(rows.children.get(0)==populated && !book.results() && "Result".equals(book.submittedQuery()),
+                "whitespace replaced populated browse rows");
+        buttonIn(page.children.get(0),R.string.book_back).click();
+        check(book.results() && rowWith("Result folder")!=null && "Result".equals(book.query()),
+                "Back did not return last applied search results");
+        buttonIn(page.children.get(0),R.string.book_files).click();
+        buttonIn(page.children.get(0),R.string.book_search).click();
+        EditText fresh=field();
+        check(fresh!=input && fresh.text.isEmpty() && rowWith(activity.getString(R.string.book_search_hint))!=null,
+                "fresh search inherited old field/query");
+        fresh.text="Current";
+        fresh.ime.run(fresh,EditorInfo.IME_ACTION_SEARCH,null);
+        View rootMatch=rowWith("Current folder");
+        fresh.text=" ";
+        fresh.ime.run(fresh,EditorInfo.IME_ACTION_SEARCH,null);
+        check(rootMatch!=null && rowWith("Current folder")==rootMatch && "Current".equals(book.query())
+                && toolbarTitle().text.equals(activity.getString(R.string.book_search_title)),
+                "blank root search replaced matching rows or heading");
+    }
+
+    void removedOriginJourney() {
+        EditText input=enterNestedSearch();
+        input.text="Current";
+        input.ime.run(input,EditorInfo.IME_ACTION_SEARCH,null);
+        check(toolbarTitle().text.equals("Nested folder"), "fixture missing refinement title");
+        planner.index=new FolderIndex(List.of(planner.index.get(10),planner.index.get(11)));
+        refresh();
+        check(book.results() && book.parent()==Notebook.ROOT && rowWith("Current folder")!=null
+                && toolbarTitle().text.equals(activity.getString(R.string.book_search_title)),
+                "removed folder retained stale title or invalid origin");
+        check(field()==input && "Current".equals(input.text),"reconcile discarded the query field");
+    }
+
     void folderJourney() {
         book.enter(Notebook.MEMOS);
         book.open(planner.index.get(10));
@@ -491,6 +596,10 @@ public final class NotebookSearchNavigationProbe {
         if ("keyboard".equals(args[1])) probe.keyboardJourney();
         else if ("modes".equals(args[1])) probe.modeJourney();
         else if ("refine".equals(args[1])) probe.refineJourney();
+        else if ("headingMatch".equals(args[1])) probe.nestedHeadingJourney(true);
+        else if ("headingMiss".equals(args[1])) probe.nestedHeadingJourney(false);
+        else if ("emptySearch".equals(args[1])) probe.emptySearchJourney();
+        else if ("removedOrigin".equals(args[1])) probe.removedOriginJourney();
         else if ("folder".equals(args[1])) probe.folderJourney();
         else if ("move".equals(args[1])) probe.moveJourney();
         else throw new AssertionError();

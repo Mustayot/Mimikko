@@ -900,9 +900,20 @@ not the identity. Fresh OK remains required to begin the existing selection
 transaction. Choosing the committed row then OK or Cancel makes no write.
 A pending or already attempted apply (including a refusal), removed/replaced
 package, foreign axis/role/visit, stale dialog, another tab, manual profile
-visit, repeated cover without reopening, or task recreation never replays
-the bookmark. The in-memory token is consumed once; configuration/task state
-contains no checked package. M122's temporary dialog handoff is a local
+visit, or task recreation never replays the bookmark. The proposed repeated
+cover refinement retains the still-unopened temporary check only across
+successive ordinary covers of that same attached committed Activity and
+independently proved role. The L3 [single-choice dialog](../../reference/source/def/PromptDialog.java)
+and [controller](../../reference/source/def/PromptDialogController.java)
+retain the row callback's local selection without dismissal; the
+[base Activity lifecycle](../../reference/source/com/mimikko/mimikkoui/ui_toolkit_library/view/base/activities/BaseActivity.java)
+does not dismiss it on pause/resume. The maintained route revalidates its
+exact installed package at every restore and forward. An observed foreign
+snapshot, recreated/rebound visit, actual detach, failed source or new
+selection irreversibly invalidates the temporary identity, even if the old
+source is later restored. Nothing opens or applies until the user's fresh
+explicit choice. The in-memory token is consumed once; configuration/task
+state contains no checked package. M122's temporary dialog handoff is a local
 adaptation: unlike the donor's existing modal, the candidate does not
 automatically reopen the voice picker.
 
@@ -918,7 +929,12 @@ passes 27 same-surface/foreign-owner continuation paths. The
 [Activity host](../../tests/ci/test_floating_assistant_entry.py) checks
 deferred fresh-frame routing, unavailable frame, another explicit tab and
 task recreation using the actual Activity source. Installed focus, audio,
-native role rendering and paired official 2.7.6 are **NOT_RUN**.
+native role rendering and paired official 2.7.6 are **NOT_RUN**. The proposed
+repeated-cover tests use the actual native chooser policy, foreground
+provider and workspace/profile route, including successive covers, observed
+source/detach cycles, removal/replacement, attempted preparation and stale
+callbacks. Exact new candidate execution is **NOT_RUN** pending verification;
+the historical single-cover controls above remain separate evidence.
 
 ### Recover the same profile if an installed voice cannot apply
 

@@ -109,6 +109,9 @@ public interface ClassicWardrobeEntry {
     /** A passive checked installed package only, never an in-flight trial. */
     default VoiceBookmark voiceBookmarkForReturn(Owner owner) { return null; }
 
+    /** Revalidate a passive voice identity without consuming it or authorizing an apply. */
+    default boolean acceptsVoiceBookmark(VoiceBookmark bookmark) { return false; }
+
     default OutfitBookmark outfitBookmarkForReturn(Owner owner) { return null; }
 
     /** Only an admitted current visit can retain the opaque passive bookmark. */

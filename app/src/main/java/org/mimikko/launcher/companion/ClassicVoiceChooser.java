@@ -70,6 +70,13 @@ final class ClassicVoiceChooser {
         @Override public ClassicWardrobeEntry.Row row() { return row; }
     }
 
+    static boolean acceptsBookmark(ClassicWardrobe.Binding binding, ClassicWardrobeEntry.VoiceBookmark saved) {
+        if (!(saved instanceof Bookmark) || binding == null) return false;
+        Bookmark exact = (Bookmark) saved;
+        return !exact.consumed && exact.binding == binding && binding.canUseVoice(exact.checked)
+                && binding.voices(exact.row).contains(exact.checked);
+    }
+
     private static boolean open(Context context, ClassicWardrobe.Binding binding, ClassicWardrobeEntry.Row row,
             Consumer<AlertDialog> show, Predicate<DialogInterface> owns,
             BiPredicate<DialogInterface, ClassicWardrobe.Voice> apply,

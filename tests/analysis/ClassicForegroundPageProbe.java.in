@@ -1407,14 +1407,34 @@ final class ClassicForegroundPageProbe {
         check(old.checkedVoice==f.binding.nextVoice && ClassicReadiness.writes==0
                 && profile.voiceBookmarkForReturn(new Origin())==null,"foreign owner captured passive check");
         if (mode.equals("pending")) old.chooseVoice(f.binding.nextVoice);
+        if (mode.equals("attempt")) {
+            check(old.chooseVoice(f.binding.nextVoice) && ClassicReadiness.pending!=null,
+                    "attempt control did not stage an actual preparation");
+            ClassicReadiness.pending.abort.run();
+            check(ClassicReadiness.pending==null && old.isShowing() && !old.preparingVoice(),
+                    "attempt control did not return from the rejected preparation");
+        }
         if (mode.equals("cancel")) old.dismiss();
         if (mode.equals("unchanged")) old.checkVoice(f.binding.baseVoice);
         ClassicWardrobeEntry.VoiceBookmark saved=profile.voiceBookmarkForReturn(origin);
-        boolean captured=!List.of("pending","cancel","unchanged").contains(mode);
+        boolean captured=!List.of("pending","attempt","cancel","unchanged").contains(mode);
         check((saved!=null)==captured,"wrong passive capture eligibility: "+mode);
         profile.closeAppearance(origin);
         check(profile.voiceBookmarkForReturn(origin)==null,"retired owner captured passive check");
         f.cover();
+        if (mode.equals("source-cycle")) {
+            ClassicReadiness.Snapshot base=ClassicReadiness.current;
+            Binding alternate=new Binding(); alternate.voiceRow=row;
+            ClassicReadiness.current=new ClassicReadiness.Snapshot(alternate);
+            f.visit.onPreDraw(); // Observe a real mismatch, even though the old pointer is restored later.
+            ClassicReadiness.current=base;
+        }
+        if (mode.equals("detach-cycle")) {
+            f.mount.attached=false;
+            f.visit.onViewDetachedFromWindow(f.mount);
+            f.mount.attached=true;
+            f.visit.onViewAttachedToWindow(f.mount);
+        }
         if (mode.equals("new-visit")) {
             f.visit.destroy();
             ClassicForeground.revoke(f.token);
@@ -1433,17 +1453,62 @@ final class ClassicForegroundPageProbe {
         check(!again.openAppearance(row,reopened),"unproved replacement frame could reopen voice picker");
         oldFrame.presented.accept(() -> true);
         check(!again.openAppearance(row,reopened),"retired frame authorized passive choice");
+        check(!again.acceptsVoiceBookmark(saved),"unproved replacement accepted a passive check");
         fresh.presented.accept(() -> true);
+        if (mode.equals("repeat-cover")) {
+            for (int cover=0; cover<2; cover++) {
+                check(again.acceptsVoiceBookmark(saved),"same qualified visit lost its unopened passive check");
+                f.cover();
+                f.present();
+                fresh=ClassicHomePlayback.last;
+                check(!again.acceptsVoiceBookmark(saved),"repeat cover borrowed an old native frame");
+                fresh.presented.accept(() -> true);
+            }
+        }
+        if (mode.equals("validate-source-cycle")) {
+            ClassicReadiness.Snapshot base=ClassicReadiness.current;
+            Binding alternate=new Binding(); alternate.voiceRow=row;
+            ClassicReadiness.current=new ClassicReadiness.Snapshot(alternate);
+            check(!again.acceptsVoiceBookmark(saved),"validation accepted a foreign current source");
+            ClassicReadiness.current=base;
+        }
+        if (mode.equals("hidden-cycle")) {
+            f.mount.visibility=View.INVISIBLE;
+            f.visit.onPreDraw(); // A hidden role while this Activity is focused is not ordinary cover.
+            f.mount.visibility=View.VISIBLE;
+            f.visit.onPreDraw(); f.mount.flush();
+            fresh=ClassicHomePlayback.last;
+            fresh.presented.accept(() -> true);
+        }
+        if (mode.equals("removed") || mode.equals("replaced")) {
+            f.binding.offeredVoice=mode.equals("removed") ? null : new ClassicWardrobe.Voice();
+            check(!again.acceptsVoiceBookmark(saved),"removed or replaced package accepted old identity");
+            f.binding.offeredVoice=f.binding.nextVoice; // Even the same restored object cannot revive the receipt.
+        }
+        if (mode.equals("other-axis")) {
+            f.binding.voiceRow=row==ClassicWardrobeEntry.Row.LANGUAGE
+                    ? ClassicWardrobeEntry.Row.LEVEL : ClassicWardrobeEntry.Row.LANGUAGE;
+            check(!again.acceptsVoiceBookmark(saved),"foreign voice axis accepted the old checked package");
+            f.binding.voiceRow=row;
+        }
+        boolean retained=mode.equals("same") || mode.equals("repeat-cover");
+        check(again.acceptsVoiceBookmark(saved)==retained,"wrong passive identity eligibility after current proof: "+mode);
         f.page.focus=false; f.visit.focus(false);
         check(again.openAppearance(row,reopened),"fresh admitted frame did not allow explicit voice reopen");
         AlertDialog exact=AlertDialog.last;
-        boolean retained=mode.equals("same");
         check(exact!=old && exact.checkedVoice==(mode.equals("changed-role")
                         ? ClassicReadiness.current().wardrobe().baseVoice : retained ? f.binding.nextVoice : f.binding.baseVoice)
-                && !exact.preparingVoice() && ClassicReadiness.writes==0,
+                && !exact.preparingVoice() && ClassicReadiness.pending==null && ClassicReadiness.writes==0,
                 "wrong checked identity or automatic request after cover: "+mode);
+        check(!again.acceptsVoiceBookmark(saved),"explicit reopen did not consume its passive identity");
         check(!old.chooseVoice(f.binding.nextVoice) && exact.isShowing(),"stale chooser submitted");
+        if (mode.equals("repeat-cover")) {
+            check(exact.chooseVoice(f.binding.nextVoice) && ClassicReadiness.pending!=null
+                    && ClassicReadiness.writes==0,"fresh explicit OK did not start exactly its owned trial");
+            reopened.current=false;
+        }
         again.closeAppearance(reopened);
+        check(ClassicReadiness.pending==null && ClassicReadiness.writes==0,"passive control left a request or write");
         f.done();
         System.out.println("M128_VOICE_PASSIVE "+row+" "+mode+" captured="+captured+" retained="+retained+" writes=0");
     }
@@ -2261,7 +2326,9 @@ final class ClassicForegroundPageProbe {
         if (args.length==1 && args[0].equals("passive-voice")) {
             for (ClassicWardrobeEntry.Row row : List.of(ClassicWardrobeEntry.Row.LANGUAGE,
                     ClassicWardrobeEntry.Row.LEVEL,ClassicWardrobeEntry.Row.SALUTATION)) {
-                for (String mode : List.of("same","pending","cancel","unchanged","new-visit","changed-role")) {
+                for (String mode : List.of("same","repeat-cover","pending","attempt","cancel","unchanged",
+                        "new-visit","changed-role","source-cycle","validate-source-cycle","detach-cycle","hidden-cycle",
+                        "removed","replaced","other-axis")) {
                     passiveVoiceProvider(row,mode);
                 }
             }
@@ -2706,6 +2773,7 @@ class ClassicWardrobe {
         String committedRoleId() { return roleId; }
         ClassicWardrobeEntry.Row voiceRow;
         final Voice nextVoice=new Voice(), baseVoice=new Voice();
+        Voice offeredVoice=nextVoice;
         Binding stagedVoice;
         Binding switchVoice(Voice voice) throws IOException { return canUseVoice(voice) ? stagedVoice : null; }
         Binding stagedRole;
@@ -2719,9 +2787,10 @@ class ClassicWardrobe {
             return true;
         }
         List<Voice> voices(ClassicWardrobeEntry.Row row){
-            return row==voiceRow?Arrays.asList(baseVoice,nextVoice):Collections.emptyList();
+            if (row!=voiceRow) return Collections.emptyList();
+            return offeredVoice==null?Collections.singletonList(baseVoice):Arrays.asList(baseVoice,offeredVoice);
         }
-        boolean canUseVoice(Voice voice){return voice==nextVoice && voiceRow!=null;}
+        boolean canUseVoice(Voice voice){return voice!=null && voice==offeredVoice && voiceRow!=null;}
         boolean canSwitch(Role who){ return who!=active && roster.roles.contains(who); }
         String currentLabel(ClassicWardrobeEntry.Row row) {
             if (row==ClassicWardrobeEntry.Row.COLOR && colorLabel!=null) return colorLabel;
@@ -2836,10 +2905,17 @@ class ClassicVoiceChooser {
         final ClassicWardrobe.Binding binding;
         final ClassicWardrobeEntry.Row row;
         final ClassicWardrobe.Voice checked;
+        boolean consumed;
         PeerBookmark(ClassicWardrobe.Binding binding, ClassicWardrobeEntry.Row row, ClassicWardrobe.Voice checked) {
             this.binding=binding; this.row=row; this.checked=checked;
         }
         public ClassicWardrobeEntry.Row row() { return row; }
+    }
+    static boolean acceptsBookmark(ClassicWardrobe.Binding binding, ClassicWardrobeEntry.VoiceBookmark saved) {
+        if (!(saved instanceof PeerBookmark) || binding==null) return false;
+        PeerBookmark exact=(PeerBookmark)saved;
+        return !exact.consumed && exact.binding==binding && binding.canUseVoice(exact.checked)
+                && binding.voices(exact.row).contains(exact.checked);
     }
     static final class Draft {
         AlertDialog dialog;
@@ -2862,7 +2938,8 @@ class ClassicVoiceChooser {
         dialog.checkedVoice=binding.baseVoice;
         if (restored instanceof PeerBookmark) {
             PeerBookmark p=(PeerBookmark)restored;
-            if (p.binding==binding && p.row==row && binding.canUseVoice(p.checked)) dialog.checkedVoice=p.checked;
+            if (p.row==row && acceptsBookmark(binding,p)) dialog.checkedVoice=p.checked;
+            p.consumed=true;
         }
         if (draft!=null) {
             draft.dialog=dialog;

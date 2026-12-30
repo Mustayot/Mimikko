@@ -40,7 +40,7 @@ public final class LocalProfileRegionPicker {
         Context app = owner.getApplicationContext();
         Handler main = new Handler(Looper.getMainLooper());
         worker.execute(() -> {
-            WeatherCityIndex index = WeatherCityAsset.load(app);
+            WeatherCityIndex index = WeatherCityAsset.loadWeather(app);
             main.post(() -> {
                 if (!dialog.isShowing()) return;
                 current[0] = index;

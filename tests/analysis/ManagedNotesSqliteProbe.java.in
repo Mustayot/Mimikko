@@ -1,0 +1,134 @@
+package org.mimikko.launcher.planner;
+
+import android.content.Context;
+import android.database.Cursor;
+import android.database.DatabaseUtils;
+import android.database.sqlite.SQLiteDatabase;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.Collections;
+import java.io.IOException;
+
+/** Synthetic Context/lock metadata, exact Planner gates, actual NotebookBackupStore and SQLite. */
+final class Planner {
+    static Planner current;
+    static Planner get(Context context) { return current; }
+    static final class StaleEdit extends IllegalStateException {}
+    final SQLiteDatabase db;
+    final Protection noteProtection = new Protection();
+    int changes;
+    Planner(SQLiteDatabase db) { this.db=db; current=this; }
+    SQLiteDatabase getReadableDatabase(){return db;}
+    SQLiteDatabase getWritableDatabase(){return db;}
+    void changed(){changes++;}
+    static final class Protection {
+        NotebookLockIndex locks = new NotebookLockIndex(Collections.emptyMap());
+        long revision;
+        NotebookLockIndex index(){return locks;}
+        long lockRevision(){return revision;}
+    }
+    synchronized void lock() {
+        noteProtection.locks=new NotebookLockIndex(Collections.singletonMap(
+                NotebookLockIndex.file(1),++noteProtection.revision));
+    }
+    synchronized void unlock(){noteProtection.locks=new NotebookLockIndex(Collections.emptyMap());}
+    $PLANNER_METHODS
+}
+final class NotebookBackupOutput {
+    interface Admission { void verify() throws IOException; }
+}
+
+final class ManagedNotesSqliteProbe {
+    interface Op { void run() throws Exception; }
+    static int checks;
+    static void check(boolean good){checks++;if(!good)throw new AssertionError("sqlite "+checks);}
+    static void reject(Op op)throws Exception {
+        checks++;
+        try{op.run();}catch(IOException | RuntimeException expected){return;}
+        throw new AssertionError("Unexpected admission");
+    }
+    static long count(SQLiteDatabase db,String table){return DatabaseUtils.longForQuery(db,"SELECT count(*) FROM "+table,null);}
+    static void unchanged(SQLiteDatabase db, long rows, long folders) {
+        check(count(db,"entries")==rows && count(db,"note_folders")==folders);
+    }
+    static void originalRows(SQLiteDatabase db, String originalMemo) {
+        try(Cursor row=db.rawQuery("SELECT id,kind,body,note_document,note_parent FROM entries WHERE id<=3 ORDER BY id",null)){
+            check(row.moveToNext() && row.getLong(0)==1 && "NOTE".equals(row.getString(1))
+                    && "Prior memo".equals(row.getString(2)) && originalMemo.equals(row.getString(3))
+                    && row.getLong(4)==Notebook.MEMOS);
+            check(row.moveToNext() && row.getLong(0)==2 && "TODO".equals(row.getString(1))
+                    && "Prior list".equals(row.getString(2)) && row.getLong(4)==Notebook.CHECKLISTS);
+            check(row.moveToNext() && row.getLong(0)==3 && "ALARM".equals(row.getString(1))
+                    && "Unrelated".equals(row.getString(2)) && !row.moveToNext());
+        }
+    }
+    public static void main(String[] args)throws Exception{
+        Path path=Paths.get(args[0]);
+        String memo=NoteDocument.plain("Prior synthetic memo").encode();
+        Context context=new Context();
+        try(SQLiteDatabase db=SQLiteDatabase.open(path)){
+            db.execSQL($SCHEMA);
+            FolderStore.create(db);
+            db.execSQL("PRAGMA user_version="+$JOURNAL_VERSION);
+            db.execSQL("INSERT INTO entries(id,kind,body,version,state,due,note_parent,note_document) VALUES"
+                    +"(1,'NOTE','Prior memo',1,'LOCAL',0,-100,'"+memo+"'),"
+                    +"(2,'TODO','Prior list',1,'DONE',0,-101,NULL),"
+                    +"(3,'ALARM','Unrelated',1,'LOCAL',0,-100,NULL)");
+            Planner planner=new Planner(db);
+            planner.lock();
+            reject(()->ManagedNotesBackup.capture(context,new ManagedNotesBackup.Lease()));
+            unchanged(db,3,0);
+            planner.unlock();
+            ManagedNotesBackup.Capture old=ManagedNotesBackup.capture(context,new ManagedNotesBackup.Lease());
+            check(old.memos()==1 && old.checklists()==1 && old.folders()==0);
+            planner.lock(); planner.unlock();
+            reject(()->old.publish((archive,owner)->{throw new AssertionError("stale lock revision");}));
+
+            ManagedNotesBackup.Capture offer=ManagedNotesBackup.capture(context,new ManagedNotesBackup.Lease());
+            ManagedNotesArchive[] copy={null};
+            offer.publish((archive,owner)->{owner.claim();copy[0]=archive;});
+            check(copy[0]!=null && copy[0].memos()==1 && copy[0].checklists()==1);
+            unchanged(db,3,0);
+            ManagedNotesArchive decoded=ManagedNotesArchive.decode(copy[0].encode());
+            planner.lock(); // additive preview/restore never captures protected destination data.
+            ManagedNotesBackup.Lease cancel=new ManagedNotesBackup.Lease();
+            ManagedNotesBackup.Preview cancelled=ManagedNotesBackup.preview(context,decoded,"Restored Notes",cancel);
+            check(cancelled.memoFolder()!=null && cancelled.checklistFolder()!=null);
+            cancel.retire();
+            reject(cancelled::restore);
+            unchanged(db,3,0);
+            ManagedNotesBackup.Preview stale=ManagedNotesBackup.preview(context,decoded,"Restored Notes",new ManagedNotesBackup.Lease());
+            db.execSQL("UPDATE entries SET version=version+1 WHERE id=1");
+            reject(stale::restore);
+            unchanged(db,3,0);
+            ManagedNotesBackup.Preview broken=ManagedNotesBackup.preview(context,decoded,"Restored Notes",new ManagedNotesBackup.Lease());
+            db.execSQL("CREATE TRIGGER deny_check BEFORE INSERT ON entries WHEN NEW.kind='TODO' "
+                    +"BEGIN SELECT RAISE(ABORT,'synthetic Notes rollback'); END");
+            reject(broken::restore);
+            unchanged(db,3,0);
+            db.execSQL("DROP TRIGGER deny_check");
+            reject(broken::restore);
+            unchanged(db,3,0);
+            check(planner.changes==0);
+            ManagedNotesBackup.Preview fresh=ManagedNotesBackup.preview(context,decoded,"Restored Notes",new ManagedNotesBackup.Lease());
+            fresh.restore();
+            reject(fresh::restore);
+            unchanged(db,5,2);
+            originalRows(db,memo);
+            check(planner.changes==1);
+            try(Cursor row=db.rawQuery("SELECT id,kind,note_parent,todo_document FROM entries WHERE id>3 ORDER BY id",null)){
+                check(row.moveToNext() && "NOTE".equals(row.getString(1)) && row.getLong(2)>0);
+                check(row.moveToNext() && "TODO".equals(row.getString(1)) && row.getLong(2)>0
+                        && TodoCodec.decode("Prior list",row.getString(3)).rows.get(0).completed);
+                check(!row.moveToNext());
+            }
+            check(planner.noteProtection.index().hasAny()); // no auth/lock change.
+        }
+        try(SQLiteDatabase reopened=SQLiteDatabase.open(path)){
+            unchanged(reopened,5,2);
+            originalRows(reopened,memo);
+        }
+        System.out.println("Managed Notes actual SQLite owner, cancellation, stale, rollback and additive reopen: "+checks+" controls passed");
+    }
+}

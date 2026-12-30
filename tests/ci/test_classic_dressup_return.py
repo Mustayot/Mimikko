@@ -40,5 +40,13 @@ class ClassicDressupReturnTest(unittest.TestCase):
             result = subprocess.run(["java", "-cp", str(target),
                                      "org.mimikko.launcher.companion.ClassicDressupReturnProbe"],
                                     capture_output=True, text=True, timeout=30)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("10 exact foreground dress-up natural-end controls passed", result.stdout)
+            self.assertIn("26 exact automatic-successor navigation controls passed", result.stdout)
+            self.assertEqual(result.stdout.count("M128_AUTOMATIC_OUTFIT "), 26)
+            for mode in ("battery", "network", "muted", "silent", "repeated", "delayed", "expired", "rejected", "missing", "undrawn-repeated"):
+                self.assertIn(f"M128_AUTOMATIC_OUTFIT {mode} returns=1", result.stdout)
+            for mode in ("no-dressup", "fallback", "failed-queue", "stale-receipt", "undrawn", "explicit", "tap", "shake", "app",
+                         "lost", "replacement", "pause", "release", "inactive", "cancel-completion", "inactive-expired"):
+                self.assertIn(f"M128_AUTOMATIC_OUTFIT {mode} returns=0", result.stdout)
+            print(result.stdout.strip())

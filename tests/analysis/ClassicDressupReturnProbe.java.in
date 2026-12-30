@@ -30,22 +30,26 @@ final class ClassicDressupReturnProbe {
         ClassicPerformer.OrderFrame order;
         long start;
         int requests;
-        boolean live = true;
+        boolean live = true, direct, ordinary, failQueue;
+        int fallbackBodies;
         final BooleanSupplier lease = () -> live;
         public void resume(ClassicPerformer.Presentation next) { owner=next; }
         public void pause() { live=false; }
         public void release() { live=false; }
         public void idle() {}
-        public void lip(String key, long at, int duration) { throw new AssertionError("unexpected fallback"); }
-        public void body(String key,int in,int out,long at,int duration) { throw new AssertionError("unexpected fallback"); }
+        public void lip(String key, long at, int duration) { check(direct,"unexpected fallback lip"); }
+        public void body(String key,int in,int out,long at,int duration) { check(direct,"unexpected fallback body"); fallbackBodies++; }
         public boolean queueOrder(ClassicSession.Order value,long at,boolean input,ClassicPerformer.OrderFrame drawn) {
             requests++;
+            if(failQueue)throw new IllegalStateException("synthetic retired renderer");
+            if(direct)return false;
             order=drawn;
+            ordinary=input;
             start=at;
             return true;
         }
         void show() { owner.present(null,lease); }
-        void draw(long at) { order.shown(lease,at,start); }
+        void draw(long at) { order.shown(lease,at,ordinary?at:start); }
     }
     static final class Speaker implements ClassicPerformer.Speaker {
         int starts;
@@ -68,6 +72,12 @@ final class ClassicDressupReturnProbe {
             List<ClassicActions.Row> rows=new ArrayList<>();
             if(row) rows.add(action("dressup",2,70));
             rows.add(action("higher",3,20)); rows.add(action("lower",1,20));
+            rows.add(action("charging",3,40)); rows.add(action("wifi_yes",4,40));
+            rows.add(action("lowpower",1,20));
+            rows.add(action("user_after",5,20)); rows.add(action("tap_face",5,20));
+            rows.add(action("shake",5,20)); rows.add(action("com.example",5,20));
+            rows.add(new ClassicActions.Row("wifi_no","s","zh",1,"默认称呼",
+                    new ClassicSession.Order(4,40,null,null,"test-body",10,10)));
             ClassicActions actions=new ClassicActions(rows,"s","zh",1,"默认称呼",new Random(0));
             performer=new ClassicPerformer(actions,new ClassicActionTiming(List.of()),clock,
                     () -> LocalTime.NOON,() -> active,ignored -> allowed,stage,speaker);
@@ -83,6 +93,145 @@ final class ClassicDressupReturnProbe {
                 new ClassicAppearance("s","new","blue"),() -> returns++); }
     }
     static void check(boolean condition,String message) { if(!condition) throw new AssertionError(message); }
+    private static boolean automatic(Fixture f,String mode) {
+        if(mode.equals("battery"))return f.performer.power(ClassicPower.Action.CHARGING);
+        return f.performer.connectivity(ClassicConnectivity.Action.WIFI_ON);
+    }
+
+    private static void automaticSuccessor(String mode) {
+        Fixture f=new Fixture(!mode.equals("muted"),!mode.equals("no-dressup"));
+        if(mode.equals("no-dressup")) {
+            check(!f.save() && automatic(f,"battery"),"unavailable dress-up or available battery");
+            f.stage.draw(0); f.clock.advance(1000);
+            check(f.returns==0,"automatic cue invented an outfit return");
+            System.out.println("M128_AUTOMATIC_OUTFIT "+mode+" returns=0 requests="+f.stage.requests+" speech="+f.speaker.starts);
+            return;
+        }
+        check(f.save(),"changed outfit refused");
+        ClassicPerformer.OrderFrame oldFrame=f.stage.order;
+        f.stage.draw(0);
+        Runnable oldDeadline=f.clock.deadlines.entrySet().stream().filter(entry->entry.getValue()==80)
+                .map(Map.Entry::getKey).findFirst().orElseThrow();
+        f.clock.advance(10);
+        if(mode.equals("expired")) {
+            f.clock.advance(80); check(f.returns==1,"old completed outfit did not return");
+            check(automatic(f,"battery"),"late automatic request refused");
+            f.stage.draw(80); f.clock.advance(1000);
+            check(f.returns==1,"automatic cue replayed consumed navigation");
+            System.out.println("M128_AUTOMATIC_OUTFIT "+mode+" returns=1 requests="+f.stage.requests+" speech="+f.speaker.starts);
+            return;
+        }
+        if(mode.equals("rejected") || mode.equals("missing")) {
+            check(!f.performer.power(mode.equals("rejected")?ClassicPower.Action.LOW_POWER:ClassicPower.Action.CHARGED),
+                    "an absent or lower automatic action was unexpectedly admitted");
+            f.clock.advance(79);check(f.returns==0,"early original deadline");
+            f.clock.advance(80);check(f.returns==1,"rejected automatic cue canceled original return");
+            System.out.println("M128_AUTOMATIC_OUTFIT "+mode+" returns=1 requests="+f.stage.requests+" speech="+f.speaker.starts);
+            return;
+        }
+        if(mode.equals("failed-queue")) {
+            f.stage.failQueue=true;
+            check(!automatic(f,"battery"),"failed native queue was admitted");
+            oldDeadline.run();oldFrame.shown(f.stage.lease,10,0);f.clock.advance(1000);
+            check(f.returns==0 && !f.stage.live,"failed native queue revived old navigation");
+            System.out.println("M128_AUTOMATIC_OUTFIT "+mode+" returns=0 requests="+f.stage.requests+" speech="+f.speaker.starts);
+            return;
+        }
+        if(mode.equals("fallback"))f.stage.direct=true;
+        boolean accepted=mode.equals("silent")?f.performer.connectivity(ClassicConnectivity.Action.WIFI_OFF)
+                : automatic(f,mode.equals("network")?"network":"battery");
+        check(accepted,"higher automatic cue not admitted "+mode);
+        oldDeadline.run(); oldFrame.shown(f.stage.lease,10,0);
+        check(f.returns==0,"revived earlier timer or cue "+mode);
+        if(mode.equals("fallback")) {
+            check(f.stage.fallbackBodies==1,"did not exercise non-draw fallback");
+            f.stage.direct=false;
+            f.clock.advance(20);check(automatic(f,"network"),"post-fallback successor refused");
+            f.stage.draw(20);f.clock.advance(1000);
+            check(f.returns==0,"fallback receipt lent the navigation to a later order");
+            System.out.println("M128_AUTOMATIC_OUTFIT "+mode+" returns=0 requests="+f.stage.requests+" speech="+f.speaker.starts);
+            return;
+        }
+        if(mode.equals("stale-receipt")) {
+            f.stage.order.shown(()->false,10,10); // elapsed consumption is not a current visible receipt.
+            f.clock.advance(20);check(automatic(f,"network"),"later automatic request refused");
+            f.stage.draw(20);f.clock.advance(1000);
+            check(f.returns==0,"failed shown proof lent navigation to a later cue");
+            System.out.println("M128_AUTOMATIC_OUTFIT "+mode+" returns=0 requests="+f.stage.requests+" speech="+f.speaker.starts);
+            return;
+        }
+        if(mode.equals("undrawn-repeated")) {
+            ClassicPerformer.OrderFrame undrawn=f.stage.order;
+            f.clock.advance(20);check(automatic(f,"network"),"new automatic successor refused");
+            undrawn.shown(()->false,20,20); // An invalidated undrawn order has no current receipt.
+            f.stage.draw(20);f.clock.advance(69);check(f.returns==0,"superseded undrawn cue returned early");
+            f.clock.advance(70);check(f.returns==1,"latest automatic shown cue lost return");
+            f.clock.advance(1000);check(f.returns==1 && f.stage.requests==3 && f.speaker.starts==2,
+                    "undrawn order delivered another navigation or speech");
+            System.out.println("M128_AUTOMATIC_OUTFIT "+mode+" returns=1 requests="+f.stage.requests+" speech="+f.speaker.starts);
+            return;
+        }
+        if(mode.equals("undrawn")) {
+            f.clock.advance(1000);
+            check(f.returns==0,"unshown successor returned the profile");
+            System.out.println("M128_AUTOMATIC_OUTFIT "+mode+" returns=0 requests="+f.stage.requests+" speech="+f.speaker.starts);
+            return;
+        }
+        if(mode.equals("delayed")) {
+            f.clock.advance(100);
+            check(f.returns==0,"undrawn successor used old admission deadline");
+            f.stage.draw(100);f.clock.advance(149);check(f.returns==0,"new sampled deadline too early");
+            f.clock.advance(150);check(f.returns==1 && f.speaker.starts==2,"new exact sampled deadline or speech opportunity lost");
+            f.clock.advance(1000);check(f.returns==1,"duplicate delayed return");
+            System.out.println("M128_AUTOMATIC_OUTFIT "+mode+" returns=1 requests="+f.stage.requests+" speech="+f.speaker.starts);
+            return;
+        }
+        f.stage.draw(10);
+        long deadline=60;
+        if(mode.equals("repeated")) {
+            Runnable previousDeadline=f.clock.deadlines.entrySet().stream().filter(entry->entry.getValue()==60)
+                    .map(Map.Entry::getKey).findFirst().orElseThrow();
+            ClassicPerformer.OrderFrame prior=f.stage.order;
+            f.clock.advance(20);
+            check(automatic(f,"network"),"repeated automatic successor refused");
+            previousDeadline.run();prior.shown(f.stage.lease,20,10);
+            f.stage.draw(20); deadline=70;
+            check(f.returns==0,"old automatic ticket returned");
+        }
+        if(List.of("explicit","tap","shake","app","lost","replacement","pause","release","inactive","cancel-completion","inactive-expired").contains(mode)) {
+            f.clock.advance(20);
+            switch(mode) {
+                case "explicit": check(f.performer.request("user_after"),"explicit successor refused");f.stage.draw(20);break;
+                case "tap": check(f.performer.request("tap_face"),"tap successor refused");f.stage.draw(20);break;
+                case "shake": check(f.performer.shake(),"shake successor refused");f.stage.draw(20);break;
+                case "app": check(f.performer.appLaunch("com.example"),"explicit launch successor refused");f.stage.draw(20);break;
+                case "lost": f.stage.owner.lost();f.stage.show();break;
+                case "replacement": f.stage.owner.present(null,()->f.stage.live);break;
+                case "pause": f.session.pause();break;
+                case "release": f.session.release();break;
+                case "inactive": f.active=false;break;
+                case "cancel-completion": f.session.cancelCompletion();break;
+                case "inactive-expired": f.active=false;break;
+            }
+            f.clock.advance(1000); f.active=true;f.clock.advance(1100);
+            if(mode.equals("cancel-completion") || mode.equals("inactive-expired")) {
+                check(automatic(f,"network"),"new automatic action refused after navigation expiry");
+                f.stage.draw(1100);f.clock.advance(1200);
+            }
+            check(f.returns==0,"retired/explicit cue returned "+mode);
+            System.out.println("M128_AUTOMATIC_OUTFIT "+mode+" returns=0 requests="+f.stage.requests+" speech="+f.speaker.starts);
+            return;
+        }
+        f.clock.advance(deadline-1);check(f.returns==0,"early automatic return "+mode);
+        f.clock.advance(deadline);check(f.returns==1,"admitted automatic successor stranded the committed outfit profile "+mode);
+        f.clock.advance(999);check(f.returns==1,"duplicate automatic return "+mode);
+        if(mode.equals("muted"))check(f.speaker.starts==0,"muted automatic return played speech");
+        if(mode.equals("silent"))check(f.speaker.starts==1,"silent successor replayed speech");
+        if(mode.equals("battery")||mode.equals("network")||mode.equals("delayed")) check(f.speaker.starts==2,"extra or missing speech");
+        if(mode.equals("repeated"))check(f.speaker.starts==3,"extra or missing repeated speech");
+        System.out.println("M128_AUTOMATIC_OUTFIT "+mode+" returns="+f.returns+" requests="+f.stage.requests+" speech="+f.speaker.starts);
+    }
+
     public static void main(String[] args) {
         for(boolean audible:new boolean[]{true,false}) {
             Fixture f=new Fixture(audible,true);
@@ -115,5 +264,8 @@ final class ClassicDressupReturnProbe {
             check(f.returns==(kind.equals("lower")?1:0),"invalid completion: "+kind);
         }
         System.out.println("10 exact foreground dress-up natural-end controls passed");
+        for(String mode:List.of("battery","network","muted","silent","repeated","delayed","expired","rejected","missing",
+                "no-dressup","fallback","failed-queue","stale-receipt","undrawn","undrawn-repeated","explicit","tap","shake","app","lost","replacement","pause","release","inactive","cancel-completion","inactive-expired")) automaticSuccessor(mode);
+        System.out.println("26 exact automatic-successor navigation controls passed");
     }
 }

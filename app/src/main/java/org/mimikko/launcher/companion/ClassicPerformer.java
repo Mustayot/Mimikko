@@ -126,6 +126,35 @@ final class ClassicPerformer implements ClassicSession.Backend {
     private long nextOrder, heardOrder, pendingDrawOrder, pendingIdleOrder;
     private final long[] voicePolicy = new long[VoiceSource.values().length];
 
+    // Navigation belongs to the already committed outfit visit, not to any
+    // sound, track or order. Only a new accepted automatic cue may carry it.
+    private OutfitReturn outfitReturn;
+
+    private static final class OutfitReturn {
+        final Presentation owner;
+        final BooleanSupplier window;
+        final Runnable navigation;
+        ReturnTicket ticket;
+
+        OutfitReturn(Presentation owner, Runnable navigation) {
+            this.owner = owner;
+            window = owner.lease();
+            this.navigation = navigation;
+        }
+    }
+
+    private static final class ReturnTicket {
+        final OutfitReturn intent;
+        final boolean automatic;
+        long order;
+        Runnable callback;
+
+        ReturnTicket(OutfitReturn intent, boolean automatic) {
+            this.intent = intent;
+            this.automatic = automatic;
+        }
+    }
+
     ClassicPerformer(ClassicActions actions, ClassicActionTiming timing, ClassicSession.Timer clock,
             Supplier<LocalTime> localTime, BooleanSupplier canPresent, Predicate<VoiceSource> voiceAllowed,
             Surface surface, Speaker speaker) {
@@ -202,11 +231,35 @@ final class ClassicPerformer implements ClassicSession.Backend {
         if (!canDispatch() || !previous.servant.equals(selected.servant) || previous.skin.equals(selected.skin)) {
             return false;
         }
-        Presentation owner = presentation;
-        BooleanSupplier window = owner.lease();
-        return request("dressup", onNaturalEnd == null ? null : () -> {
-            if (presentation == owner && window.getAsBoolean() && canDispatch()) onNaturalEnd.run();
-        });
+        if (onNaturalEnd == null) return request("dressup");
+        OutfitReturn intent = new OutfitReturn(presentation, onNaturalEnd);
+        ReturnTicket ticket = returnTicket(intent, false);
+        boolean admitted = request("dressup", ticket.callback);
+        if (admitted && ownsOutfitReturn(intent) && session.ownsCompletion(ticket.callback)) {
+            ticket.order = nextOrder;
+            intent.ticket = ticket;
+            outfitReturn = intent;
+        }
+        return admitted;
+    }
+
+    private boolean ownsOutfitReturn(OutfitReturn intent) {
+        return intent != null && presentation == intent.owner && intent.window.getAsBoolean() && canDispatch();
+    }
+
+    private ReturnTicket returnTicket(OutfitReturn intent, boolean automatic) {
+        ReturnTicket exact = new ReturnTicket(intent, automatic);
+        exact.callback = () -> {
+            OutfitReturn owned = exact.intent;
+            if (outfitReturn != owned || owned.ticket != exact) return;
+            outfitReturn = null;
+            // A transferred return needs the new automatic order's own shown frame.
+            // In particular an old consumption receipt or a non-draw fallback cannot prove it.
+            if (ownsOutfitReturn(owned) && (!exact.automatic || heardOrder == exact.order)) {
+                owned.navigation.run();
+            }
+        };
+        return exact;
     }
 
     boolean shake() {
@@ -244,7 +297,30 @@ final class ClassicPerformer implements ClassicSession.Backend {
         boolean previous = forcePackageRequest;
         forcePackageRequest = source == VoiceSource.APP_LAUNCH && action.indexOf('.') > 0;
         try {
-            return session.submitAction(0, actions, action, sleeping, timing.timeCode(now), audible, onNaturalEnd);
+            OutfitReturn previousReturn = outfitReturn;
+            if (previousReturn != null && (!ownsOutfitReturn(previousReturn)
+                    || !session.ownsCompletion(previousReturn.ticket.callback))) {
+                // An expired, canceled or replaced scheduler slot is not a pending navigation.
+                if (outfitReturn == previousReturn) outfitReturn = null;
+                previousReturn = null;
+            }
+            ReturnTicket successor = (source == VoiceSource.BATTERY || source == VoiceSource.NETWORK)
+                    && ownsOutfitReturn(previousReturn) ? returnTicket(previousReturn, true) : null;
+            boolean admitted = session.submitAction(0, actions, action, sleeping, timing.timeCode(now), audible,
+                    successor != null ? successor.callback : onNaturalEnd);
+            if (admitted && outfitReturn == previousReturn) {
+                if (successor != null && ownsOutfitReturn(previousReturn)
+                        && session.ownsCompletion(successor.callback)
+                        && (pendingIdleOrder == nextOrder || heardOrder == nextOrder)) {
+                    successor.order = nextOrder;
+                    previousReturn.ticket = successor;
+                } else {
+                    // Explicit accepted actions and non-draw successors cannot carry the return.
+                    outfitReturn = null;
+                    if (successor != null && session.ownsCompletion(successor.callback)) session.cancelCompletion();
+                }
+            }
+            return admitted;
         } finally {
             forcePackageRequest = previous;
         }
@@ -265,6 +341,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
     private boolean allowsVoice(VoiceSource source) { return voiceAllowed.test(source); }
 
     @Override public void resume() {
+        outfitReturn = null;
         presentation = new Presentation(this::windowChanged);
         surface.resume(presentation);
     }
@@ -273,11 +350,13 @@ final class ClassicPerformer implements ClassicSession.Backend {
         if (presentation != source) return;
         try {
             if (!visible) {
+                outfitReturn = null;
                 session.cancelCompletion();
                 cancelIdle();
                 clearContinuingVoice();
                 speaker.stop();
             } else {
+                if (outfitReturn != null && !ownsOutfitReturn(outfitReturn)) outfitReturn = null;
                 Speech interrupted = currentVoice;
                 onWindowPresented.accept(source.lease());
                 if (!canDispatch()) return;
@@ -299,6 +378,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
         currentVoice = null;
         idleDue = true;
         if (canDispatch()) scheduleIdle();
+        else outfitReturn = null;
     }
 
     void refreshPresentation() {
@@ -370,6 +450,14 @@ final class ClassicPerformer implements ClassicSession.Backend {
             Speech shown = speech != null && trackStart != start
                     ? new Speech(speech.key, trackStart, speech.duration, source) : speech;
             heard(number, owner, live, shown, policy, allowed);
+            OutfitReturn intent = outfitReturn;
+            if (intent != null && intent.ticket.automatic && intent.ticket.order == number
+                    && heardOrder != number) {
+                // The scheduler may still observe old consumption timing, but a failed
+                // presentation receipt cannot hand navigation to another later cue.
+                outfitReturn = null;
+                if (session.ownsCompletion(intent.ticket.callback)) session.cancelCompletion();
+            }
         })) {
             pendingIdleOrder = 0;
             ClassicSession.Backend.super.dispatch(order, audible, start);
@@ -542,6 +630,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
     }
 
     @Override public void pause() {
+        outfitReturn = null;
         presentation = null;
         pendingIdleOrder = pendingDrawOrder = 0;
         idleDue = false;
@@ -553,6 +642,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
     }
 
     @Override public void release() {
+        outfitReturn = null;
         presentation = null;
         pendingIdleOrder = pendingDrawOrder = 0;
         idleDue = false;

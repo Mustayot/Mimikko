@@ -238,6 +238,12 @@ final class ClassicSession {
         return false;
     }
 
+    /** Read-only receipt: a canceled, expired or superseded completion cannot be inherited. */
+    boolean ownsCompletion(Runnable callback) {
+        return callback != null && active && !closed && completion == callback
+                && completionOrder != null && completionOrder == admission.accepted;
+    }
+
     // A retired native window may not carry its navigation into a replacement view.
     void cancelCompletion() {
         completionOrder = null;

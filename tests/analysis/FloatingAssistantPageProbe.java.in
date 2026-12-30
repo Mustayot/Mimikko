@@ -414,6 +414,124 @@ public final class FloatingAssistantPageProbe {
         return end(original, true);
     }
 
+    private static void interruptedReadingScopes() {
+        String offer = ClassicForeground.SAMPLE;
+        String[][] scopes = {
+            {"offer A→B→A", offer, "role-a", "other-offer", "role-a"},
+            {"offer A→stock→A", offer, "role-a", null, null},
+            {"stock→offer A→stock", null, null, offer, "role-a"},
+            {"role A→B→A", offer, "role-a", offer, "role-b"},
+            {"unresolved role at forwarding", offer, "role-a", offer, null},
+        };
+        StringBuilder borrowed = new StringBuilder();
+        for (String[] scope : scopes) {
+            int before = MyAssistantWorkspaceEntry.reopened;
+            ClassicForeground.readingRole = scope[2];
+            Object original = readingHandoff(scope[1]);
+            ClassicForeground.readingRole = scope[4];
+            ServantProxyActivity middle = fresh(7, original, null, scope[3]);
+            middle.onResume();
+            Object forwarded = end(middle, true);
+            check(MyAssistantWorkspaceEntry.reopened == before,
+                    "unfocused intermediate Activity reopened the route: " + scope[0]);
+            ClassicForeground.readingRole = scope[2];
+            ServantProxyActivity restored = fresh(7, forwarded, null, scope[1]);
+            restored.onResume();
+            restored.onWindowFocusChanged(true);
+            check(MyAssistantWorkspaceEntry.reopened == before + 1
+                    && MyAssistantWorkspaceEntry.restored == MyAssistantWorkspaceEntry.ReturnPage.REMINDERS,
+                    "interrupted reading scope dropped destination-only return: " + scope[0]);
+            if (MyAssistantWorkspaceEntry.restoredSettingsOffset != 0
+                    || MyAssistantWorkspaceEntry.restoredReminderOffset != 0) {
+                borrowed.append(scope[0]).append(" borrowed ")
+                        .append(MyAssistantWorkspaceEntry.restoredSettingsOffset).append("/")
+                        .append(MyAssistantWorkspaceEntry.restoredReminderOffset).append("; ");
+            }
+            check(ClassicForeground.launchGrant == null, "reading bookmarks granted a foreground: " + scope[0]);
+            end(restored, false);
+        }
+        ClassicForeground.readingRole = "role-a";
+        for (String lateRole : new String[]{"role-b", null}) {
+            int before = MyAssistantWorkspaceEntry.reopened;
+            Object original = readingHandoff(offer);
+            ServantProxyActivity middle = fresh(7, original, null, offer);
+            middle.onResume();
+            // The replacement had a matching role at receipt, but not at its next handoff.
+            ClassicForeground.readingRoleOverridden = true;
+            ClassicForeground.readingRoleOverride = lateRole;
+            Object next = end(middle, true);
+            ClassicForeground.readingRoleOverridden = false;
+            ServantProxyActivity restored = fresh(7, next, null, offer);
+            restored.onResume(); restored.onWindowFocusChanged(true);
+            check(MyAssistantWorkspaceEntry.reopened == before + 1
+                    && MyAssistantWorkspaceEntry.restored == MyAssistantWorkspaceEntry.ReturnPage.REMINDERS
+                    && MyAssistantWorkspaceEntry.restoredSettingsOffset == 0
+                    && MyAssistantWorkspaceEntry.restoredReminderOffset == 0,
+                    "role changed after receipt but before forwarding: " + lateRole);
+            end(restored, false);
+        }
+        // A role definitively wrong at receipt cannot regain the old bookmark by resolving
+        // to the original role before focus or before forwarding.
+        for (boolean forward : new boolean[]{false, true}) {
+            int before = MyAssistantWorkspaceEntry.reopened;
+            Object original = readingHandoff(offer);
+            ClassicForeground.readingRole = "role-b";
+            ServantProxyActivity middle = fresh(7, original, null, offer);
+            middle.onResume();
+            ClassicForeground.readingRoleOverridden = true;
+            ClassicForeground.readingRoleOverride = "role-a";
+            ServantProxyActivity restored = middle;
+            if (forward) {
+                Object next = end(middle, true);
+                ClassicForeground.readingRoleOverridden = false;
+                ClassicForeground.readingRole = "role-a";
+                restored = fresh(7, next, null, offer);
+                restored.onResume();
+            }
+            restored.onWindowFocusChanged(true);
+            check(MyAssistantWorkspaceEntry.reopened == before + 1
+                    && MyAssistantWorkspaceEntry.restored == MyAssistantWorkspaceEntry.ReturnPage.REMINDERS
+                    && MyAssistantWorkspaceEntry.restoredSettingsOffset == 0
+                    && MyAssistantWorkspaceEntry.restoredReminderOffset == 0,
+                    "known foreign role at receipt became eligible again: forward=" + forward);
+            ClassicForeground.readingRoleOverridden = false;
+            end(restored, false);
+            ClassicForeground.readingRole = "role-a";
+        }
+        // Role-free stock pages can also keep a same-scope pending position across rotations.
+        int stockBefore = MyAssistantWorkspaceEntry.reopened;
+        Object stockReading = readingHandoff(null);
+        ServantProxyActivity stockMiddle = fresh(7, stockReading, null);
+        stockMiddle.onResume();
+        Object stockNext = end(stockMiddle, true);
+        ServantProxyActivity stockRestored = fresh(7, stockNext, null);
+        stockRestored.onResume(); stockRestored.onWindowFocusChanged(true);
+        check(MyAssistantWorkspaceEntry.reopened == stockBefore + 1
+                && MyAssistantWorkspaceEntry.restoredSettingsOffset == 385
+                && MyAssistantWorkspaceEntry.restoredReminderOffset == 420,
+                "same-scope stock page lost its reading position during repeated configuration");
+        end(stockRestored, false);
+
+        // An unresolved role with the same offer may resolve before fresh focus.
+        int before = MyAssistantWorkspaceEntry.reopened;
+        Object original = readingHandoff(offer);
+        ClassicForeground.readingRole = null;
+        ServantProxyActivity resolving = fresh(7, original, null, offer);
+        resolving.onResume();
+        ClassicForeground.readingRoleOverridden = true;
+        ClassicForeground.readingRoleOverride = "role-a";
+        resolving.onWindowFocusChanged(true);
+        check(MyAssistantWorkspaceEntry.reopened == before + 1
+                && MyAssistantWorkspaceEntry.restoredSettingsOffset == 385
+                && MyAssistantWorkspaceEntry.restoredReminderOffset == 420,
+                "same-scope role that resolved before focus lost the reading position");
+        ClassicForeground.readingRoleOverridden = false;
+        end(resolving, false);
+        ClassicForeground.readingRole = "role-a";
+        check(borrowed.length() == 0, "interrupted reading scopes resurrected: " + borrowed);
+        System.out.println("M123/M126 interrupted configuration reading scopes passed");
+    }
+
     private static void configurationReadingScope() {
         int before = MyAssistantWorkspaceEntry.reopened;
         String offer = ClassicForeground.SAMPLE;
@@ -619,6 +737,7 @@ public final class FloatingAssistantPageProbe {
         configurationReturn(MyAssistantWorkspaceEntry.ReturnPage.SETTINGS);
         configurationReturn(MyAssistantWorkspaceEntry.ReturnPage.REMINDERS);
         configurationReadingScope();
+        interruptedReadingScopes();
         keepTheExplicitConfigurationGrant();
         System.out.println("page, lifecycle, return and offline controls passed");
     }

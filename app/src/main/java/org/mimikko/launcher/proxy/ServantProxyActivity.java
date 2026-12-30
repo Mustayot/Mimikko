@@ -120,6 +120,8 @@ public final class ServantProxyActivity extends Activity {
         if (retained != null) {
             assistantReturn = retained.take(getTaskId());
             readingReturn = retained.takeReading(getTaskId());
+            // A definitely foreign scope must not become transferable on another recreation.
+            if (!matchesReadingScope(readingReturn, true)) readingReturn = null;
             readingFromConfiguration = readingReturn != null;
         }
         action(R.id.floating_assistant_mine, 0xffff8194,
@@ -274,6 +276,18 @@ public final class ServantProxyActivity extends Activity {
         }
     }
 
+    /**
+     * Read-only scope check. A matching offer can still be resolving its committed role
+     * at creation, but unresolved or foreign roles cannot forward or apply offsets.
+     */
+    private boolean matchesReadingScope(ReadingReturn reading, boolean allowUnresolvedRole) {
+        if (reading == null || foreground == null || !Objects.equals(reading.offer, offer)) return false;
+        String currentRole = foreground.configurationReadingRole();
+        if (offer == null) return reading.role == null && currentRole == null;
+        if (reading.role == null) return false;
+        return currentRole == null ? allowUnresolvedRole : reading.role.equals(currentRole);
+    }
+
     private void restoreAssistant() {
         if (assistantReturn == null || assistant == null || !resumed || dispatching
                 || isFinishing() || isDestroyed() || !hasWindowFocus()) return;
@@ -285,9 +299,7 @@ public final class ServantProxyActivity extends Activity {
         assistantReturn = null; // The old dialogs are gone; this bookmark cannot replay.
         ReadingReturn reading = readingReturn;
         readingReturn = null;
-        if (readingFromConfiguration && reading != null && Objects.equals(reading.offer, offer)
-                && (offer == null || reading.role != null)
-                && Objects.equals(reading.role, foreground.configurationReadingRole())) {
+        if (readingFromConfiguration && matchesReadingScope(reading, false)) {
             assistant.restoreConfigurationReadingPosition(surface, destination, reading.position);
         }
         readingFromConfiguration = false;
@@ -342,7 +354,8 @@ public final class ServantProxyActivity extends Activity {
         if (task < 0) return null;
         Object role = foreground == null ? null : foreground.retainForConfiguration();
         if (assistantReturn == null && role == null) return null;
-        ConfigurationReturn retained = new ConfigurationReturn(task, assistantReturn, role, readingReturn);
+        ReadingReturn reading = matchesReadingScope(readingReturn, false) ? readingReturn : null;
+        ConfigurationReturn retained = new ConfigurationReturn(task, assistantReturn, role, reading);
         assistantReturn = null;
         readingReturn = null;
         return retained;

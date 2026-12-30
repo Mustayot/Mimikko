@@ -532,9 +532,14 @@ their read-only offsets, scoped to the existing offer and committed
 role identifier (or the stock role-free page). The replacement consumes
 them once for the matching task, offer and role after fresh surface
 focus, then reclamps each on the fresh child layout. A second recreation
-before focus may retain that same pending bookmark. An unqualified
-offer cannot restore these offsets. Absolute offsets approximate the
-original row-anchor state; changed font and layout behavior remain
+before focus may retain that same pending bookmark only when the
+intermediate Activity positively matches its scope. A foreign offer
+or definitively changed role at receipt discards its offsets; an
+unresolved role may resolve before focus but cannot forward the
+offsets through another configuration before it matches. The destination
+alone remains transferable. An unqualified offer cannot restore these
+offsets. Absolute offsets approximate the original row-anchor state;
+changed font and layout behavior remain
 unverified. No intent extra, saved-instance state, preference or static
 map stores the reading position or step. Old dialog ownership
 is retired, and reopening reads the new profile and reset eligibility.

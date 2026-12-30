@@ -172,7 +172,11 @@ DOUBLES = {
             private final Object profile = nextProfile;
             public static String readingRole = "role-a";
             private final String role;
-            public String configurationReadingRole() { return role; }
+            public static boolean readingRoleOverridden;
+            public static String readingRoleOverride;
+            public String configurationReadingRole() {
+                return readingRoleOverridden ? readingRoleOverride : role;
+            }
             public Object profileEntry() { return profile; }
             public static final java.util.function.BooleanSupplier RESET = () -> true;
             public static boolean frameProved = true, frameUnavailable;
@@ -564,6 +568,7 @@ class FloatingAssistantEntryTest(unittest.TestCase):
             self.assertIn("page, lifecycle, return and offline controls passed", result.stdout.decode())
             self.assertIn("M128 same-task configuration return controls passed", result.stdout.decode())
             self.assertIn("M123/M126 configuration reading scope controls passed", result.stdout.decode())
+            self.assertIn("M123/M126 interrupted configuration reading scopes passed", result.stdout.decode())
             self.assertIn("M128 same-Activity passive roster return passed", result.stdout.decode())
             for api in (27, 28, 29, 30, 33, 34, 35):
                 self.assertIn(f"M128_VIEWPORT API{api} full=true status=0 navigation=0",

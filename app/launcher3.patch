@@ -6626,81 +6626,32 @@ index cc0e0be..b0fd8c5 100644
 -    }
 -
 diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/launcher3/folder/Folder.java
-index 85792d4c..9af9b032 100644
+index 85792d4..4ab7e40 100644
 --- a/src/com/android/launcher3/folder/Folder.java
 +++ b/src/com/android/launcher3/folder/Folder.java
-@@ -14,6 +14,7 @@
-  * limitations under the License.
-  */
-
+@@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
- package com.android.launcher3.folder;
-
- import android.animation.Animator;
-@@ -64,6 +65,7 @@ import com.android.launcher3.R;
- import com.android.launcher3.ShortcutInfo;
- import com.android.launcher3.UninstallDropTarget.DropTargetSource;
- import com.android.launcher3.Utilities;
+@@ -66,0 +68 @@ import com.android.launcher3.Utilities;
 +import com.android.launcher3.Workspace;
- import com.android.launcher3.Workspace.ItemOperator;
- import com.android.launcher3.accessibility.AccessibleDragListenerAdapter;
- import com.android.launcher3.anim.AnimationLayerSet;
-@@ -136,6 +138,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-     @Thunk final ArrayList<View> mItemsInReadingOrder = new ArrayList<View>();
-
-     private AnimatorSet mCurrentAnimator;
+@@ -138,0 +141 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +    private Object mClassicFooterVisit;
-
-     private final int mExpandDuration;
-     public final int mMaterialExpandDuration;
-@@ -150,6 +153,9 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-     @Thunk FolderPagedView mContent;
-     public ExtendedEditText mFolderName;
-     private PageIndicatorDots mPageIndicator;
+@@ -152,0 +156,3 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +    private ClassicFolderAppearance mClassicAppearance;
 +    private final ClassicFolderUnderlay mClassicUnderlay = new ClassicFolderUnderlay();
 +    private boolean mClassicCompletingClose;
-
-     private View mFooter;
-     private int mFooterHeight;
-@@ -176,10 +182,11 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-     private boolean mItemAddedBackToSelfViaIcon = false;
-     @Thunk float mFolderIconPivotX;
-     @Thunk float mFolderIconPivotY;
+@@ -179 +185 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -    private boolean mIsEditingName = false;
 +    private FolderInfo mNameEditOwner;
-
-     @ViewDebug.ExportedProperty(category = "launcher")
-     private boolean mDestroyed;
+@@ -182,0 +189 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +    private Runnable mPendingDissolution;
-
-     @Thunk Runnable mDeferredAction;
-     private boolean mDeferDropAfterUninstall;
-@@ -226,6 +233,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-
-         mPageIndicator = (PageIndicatorDots) findViewById(R.id.folder_page_indicator);
-         mFolderName = (ExtendedEditText) findViewById(R.id.folder_name);
+@@ -228,0 +236 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        mClassicAppearance = ClassicFolderAppearance.bind(this, mContent, mFolderName, mPageIndicator);
-         mFolderName.setOnBackKeyListener(this);
-         mFolderName.setOnFocusChangeListener(this);
-
-@@ -324,6 +332,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-             }
-         }
-         mDragInProgress = true;
+@@ -326,0 +335 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        mClassicUnderlay.refresh();
-         mItemAddedBackToSelfViaIcon = false;
-     }
-
-@@ -337,27 +346,35 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-     }
-
-     public boolean isEditingName() {
+@@ -340 +349 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        return mIsEditingName;
 +        return mNameEditOwner != null && mNameEditOwner == mInfo;
-     }
-
-     public void startEditingFolderName() {
+@@ -344,7 +353,11 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        post(new Runnable() {
 -            @Override
 -            public void run() {
@@ -6719,11 +6670,7 @@ index 85792d4c..9af9b032 100644
 +        mNameEditOwner = null;
 +        showBoundFolderName();
 +        mFolderName.clearFocus();
-     }
-
-
-     @Override
-     public boolean onBackKey() {
+@@ -356,2 +369,5 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        // Convert to a string here to ensure that no other state associated with the text field
 -        // gets saved.
 +        if (!isEditingName()) return false;
@@ -6731,41 +6678,20 @@ index 85792d4c..9af9b032 100644
 +        // Retire before clearFocus can dispatch the same terminal callback synchronously.
 +        mNameEditOwner = null;
 +        // Keep only the plain name, without IME/editor spans.
-         String newTitle = mFolderName.getText().toString();
+@@ -359,2 +375,3 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        mInfo.setTitle(newTitle);
 -        mLauncher.getModelWriter().updateItemInDatabase(mInfo);
 +        owner.setTitle(newTitle);
 +        mLauncher.getModelWriter().updateItemInDatabase(owner);
 +        if (mInfo != owner || mNameEditOwner != null) return true;
-
-         mFolderName.setHint(sDefaultFolderName.contentEquals(newTitle) ? sHintText : null);
-
-@@ -370,12 +387,11 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-         mFolderName.clearFocus();
-
-         Selection.setSelection(mFolderName.getText(), 0, 0);
+@@ -373 +389,0 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        mIsEditingName = false;
-         return true;
-     }
-
-     public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
+@@ -378 +394 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        if (actionId == EditorInfo.IME_ACTION_DONE) {
 +        if (v == mFolderName && actionId == EditorInfo.IME_ACTION_DONE && isEditingName()) {
-             mFolderName.dispatchBackKey();
-             return true;
-         }
-@@ -396,6 +412,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-     }
-
-     public void setFolderIcon(FolderIcon icon) {
+@@ -398,0 +415 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        if (mFolderIcon != icon) retireClassicFolderFooter();
-         mFolderIcon = icon;
-     }
-
-@@ -408,6 +425,23 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-         super.onAttachedToWindow();
-     }
-
+@@ -410,0 +428,17 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +    @Override
 +    protected void onWindowVisibilityChanged(int visibility) {
 +        super.onWindowVisibilityChanged(visibility);
@@ -6783,25 +6709,13 @@ index 85792d4c..9af9b032 100644
 +        super.onDetachedFromWindow();
 +    }
 +
-     @Override
-     public boolean dispatchPopulateAccessibilityEvent(AccessibilityEvent event) {
-         // When the folder gets focus, we don't want to announce the list of items.
-@@ -428,6 +462,11 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-     }
-
-     void bind(FolderInfo info) {
+@@ -430,0 +465,5 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        retireClassicFolderFooter();
 +        // A delayed preview or initial cleanup never owns the next bind.
 +        mPendingDissolution = null;
 +        mDestroyed = false;
 +        retireFolderNameEdit();
-         mInfo = info;
-         ArrayList<ShortcutInfo> children = info.contents;
-         Collections.sort(children, ITEM_POS_COMPARATOR);
-@@ -455,6 +494,22 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-         updateTextViewFocus();
-         mInfo.addListener(this);
-
+@@ -457,0 +497,16 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        showBoundFolderName();
 +
 +        scheduleSparseFolderCleanup();
@@ -6818,13 +6732,7 @@ index 85792d4c..9af9b032 100644
 +    }
 +
 +    private void showBoundFolderName() {
-         if (!sDefaultFolderName.contentEquals(mInfo.title)) {
-             mFolderName.setText(mInfo.title);
-             mFolderName.setHint(null);
-@@ -462,15 +517,6 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-             mFolderName.setText("");
-             mFolderName.setHint(sHintText);
-         }
+@@ -465,9 +519,0 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -
 -        // In case any children didn't come across during loading, clean up the folder accordingly
 -        mFolderIcon.post(new Runnable() {
@@ -6834,55 +6742,28 @@ index 85792d4c..9af9b032 100644
 -                }
 -            }
 -        });
-     }
-
-     /**
-@@ -507,6 +553,12 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-     }
-
-     private void startAnimation(final AnimatorSet a) {
+@@ -509,0 +556,6 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        mClassicAppearance.restoreAfter(a, () -> mContent.iterateOverItems((info, v) -> {
 +            if (v instanceof BubbleTextView) {
 +                ClassicFolderAppearance.restoreLabel((BubbleTextView) v);
 +            }
 +            return false;
 +        }));
-         if (mCurrentAnimator != null && mCurrentAnimator.isRunning()) {
-             mCurrentAnimator.cancel();
-         }
-@@ -519,7 +571,9 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-
-             @Override
-             public void onAnimationEnd(Animator animation) {
+@@ -522 +574,3 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -                mCurrentAnimator = null;
 +                if (!ClassicFolderPreviewLayoutRule.usesGrid() || mCurrentAnimator == animation) {
 +                    mCurrentAnimator = null;
 +                }
-             }
-         });
-         a.start();
-@@ -586,6 +640,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-      * is played.
-      */
-     public void animateOpen() {
+@@ -588,0 +643,5 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
++        // L3 admits only a closed native folder. During close mIsOpen is already
++        // false, but the active animator still owns the existing folder and icon.
++        if (mState != STATE_NONE && mState != STATE_SMALL) return;
 +        retireClassicFolderFooter();
 +        mClassicUnderlay.stop();
-         Folder openFolder = getOpen(mLauncher);
-         if (openFolder != null && openFolder != this) {
-             // Close any open folder before opening a folder.
-@@ -619,6 +675,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-         mDeleteFolderOnDropCompleted = false;
-
-         final Runnable onCompleteRunnable;
+@@ -621,0 +681,2 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        final boolean classicOpen = ClassicFolderPreviewLayoutRule.usesGrid();
 +        final boolean ordinaryOpen = canUseClassicFolderUnderlay();
-         centerAboutIcon();
-
-         AnimatorSet anim = FeatureFlags.LAUNCHER3_NEW_FOLDER_ANIMATION
-@@ -631,8 +689,17 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-             }
-         };
-         anim.addListener(new AnimatorListenerAdapter() {
+@@ -633,0 +695,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +            private boolean canceled;
 +
 +            @Override
@@ -6891,41 +6772,28 @@ index 85792d4c..9af9b032 100644
 +                if (mCurrentAnimator == animation && mIsOpen) mClassicUnderlay.stop();
 +            }
 +
-             @Override
-             public void onAnimationStart(Animator animation) {
+@@ -635,0 +705 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +                startClassicUnderlay(ordinaryOpen);
-                 if (FeatureFlags.LAUNCHER3_NEW_FOLDER_ANIMATION) {
-                     mFolderIcon.setBackgroundVisible(false);
-                     mFolderIcon.drawLeaveBehindIfExists();
-@@ -647,10 +714,17 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-             }
-             @Override
-             public void onAnimationEnd(Animator animation) {
+@@ -649,0 +720,6 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +                if (classicOpen && (canceled || mCurrentAnimator != animation
 +                        || !mIsOpen || !isAttachedToWindow()
 +                        || getParent() != mLauncher.getDragLayer())) {
 +                    return;
 +                }
 +                // A temporary overlay does not cancel native opening or drop readiness.
-                 mState = STATE_OPEN;
+@@ -651 +726,0 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -
-                 onCompleteRunnable.run();
+@@ -653 +728,3 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -                mContent.setFocusOnFirstChild();
 +                if (!classicOpen || getTopOpenView(mLauncher) == Folder.this) {
 +                    mContent.setFocusOnFirstChild();
 +                }
-             }
-         });
-
-@@ -667,11 +741,37 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-             // Do not update the flag if we are in drag mode. The flag will be updated, when we
-             // actually drop the icon.
-             final boolean updateAnimationFlag = !mDragInProgress;
+@@ -669,0 +747,4 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +            final FolderInfo openingInfo = mInfo;
 +            final FolderIcon openingIcon = mFolderIcon;
 +            final Object footerVisit = classicOpen ? new Object() : null;
 +            if (classicOpen) mClassicFooterVisit = footerVisit;
-             anim.addListener(new AnimatorListenerAdapter() {
+@@ -670,0 +752,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +                private boolean finished;
 +
 +                @Override
@@ -6934,10 +6802,7 @@ index 85792d4c..9af9b032 100644
 +                        retireClassicFolderFooter();
 +                    }
 +                }
-
-                 @SuppressLint("InlinedApi")
-                 @Override
-                 public void onAnimationEnd(Animator animation) {
+@@ -674,0 +764,14 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +                    if (classicOpen) {
 +                        if (finished || mClassicFooterVisit != footerVisit) return;
 +                        finished = true;
@@ -6952,24 +6817,12 @@ index 85792d4c..9af9b032 100644
 +                            return;
 +                        }
 +                    }
-                     mFolderName.animate().setDuration(FOLDER_NAME_ANIMATION_DURATION)
-                         .translationX(0)
-                         .setInterpolator(AnimationUtils.loadInterpolator(
-@@ -679,8 +779,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-                     mPageIndicator.playEntryAnimation();
-
-                     if (updateAnimationFlag) {
+@@ -682,2 +785,2 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -                        mInfo.setOption(FolderInfo.FLAG_MULTI_PAGE_ANIMATION, true,
 -                                mLauncher.getModelWriter());
 +                        (classicOpen ? openingInfo : mInfo).setOption(
 +                                FolderInfo.FLAG_MULTI_PAGE_ANIMATION, true, mLauncher.getModelWriter());
-                     }
-                 }
-             });
-@@ -704,6 +804,72 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-         dragLayer.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
-     }
-
+@@ -706,0 +810,66 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +    private void retireClassicFolderFooter() {
 +        if (mClassicFooterVisit == null) return;
 +        mClassicFooterVisit = null;
@@ -7036,47 +6889,24 @@ index 85792d4c..9af9b032 100644
 +                && page.getParent() == workspace && page.isAttachedToWindow());
 +    }
 +
-     public void beginExternalDrag() {
-         mEmptyCellRank = mContent.allocateRankForNewItem();
-         mIsExternalDrag = true;
-@@ -721,7 +887,10 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-
-     @Override
-     protected void handleClose(boolean animate) {
+@@ -723,0 +893,2 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        retireClassicFolderFooter();
 +        final boolean returnUnderlay = animate && canUseClassicFolderUnderlay();
-         mIsOpen = false;
+@@ -724,0 +896 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        if (!returnUnderlay) mClassicUnderlay.stop();
-
-         if (isEditingName()) {
-             mFolderName.dispatchBackKey();
-@@ -735,11 +904,14 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-             }
-         }
-
+@@ -738 +910,4 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        if (!(getParent() instanceof DragLayer)) return;
 +        if (!(getParent() instanceof DragLayer)) {
 +            mClassicUnderlay.stop();
 +            return;
 +        }
-         DragLayer parent = (DragLayer) getParent();
-
-         if (animate) {
+@@ -742 +917 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -            animateClosed();
 +            animateClosed(returnUnderlay);
-         } else {
-             closeComplete(false);
-         }
-@@ -760,17 +932,33 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-         return animatorSet;
-     }
-
+@@ -763 +938 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -    private void animateClosed() {
 +    private void animateClosed(boolean returnUnderlay) {
-         AnimatorSet a = FeatureFlags.LAUNCHER3_NEW_FOLDER_ANIMATION
-                 ? new FolderAnimationManager(this, false /* isOpening */).getAnimator()
-                 : getClosingAnimator();
-         a.addListener(new AnimatorListenerAdapter() {
+@@ -767,0 +943,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +            private boolean canceled;
 +
 +            @Override
@@ -7085,8 +6915,7 @@ index 85792d4c..9af9b032 100644
 +                if (mCurrentAnimator == animation) mClassicUnderlay.stop();
 +            }
 +
-             @Override
-             public void onAnimationEnd(Animator animation) {
+@@ -770 +953,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -                closeComplete(true);
 +                mClassicCompletingClose = !canceled && mCurrentAnimator == animation
 +                        && mClassicUnderlay.isReturning();
@@ -7095,45 +6924,19 @@ index 85792d4c..9af9b032 100644
 +                } finally {
 +                    mClassicCompletingClose = false;
 +                }
-             }
-             @Override
-             public void onAnimationStart(Animator animation) {
+@@ -773,0 +963,2 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +                if (returnUnderlay && canUseClassicFolderUnderlay()) revealClassicUnderlay();
 +                else mClassicUnderlay.stop();
-                 Utilities.sendCustomAccessibilityEvent(
-                         Folder.this,
-                         AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
-@@ -825,6 +1013,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-     }
-
-     public boolean acceptDrop(DragObject d) {
+@@ -827,0 +1019 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        if (mLauncher.getWorkspace().alreadyPinned(d.dragInfo)) return false;
-         final ItemInfo item = d.dragInfo;
-         final int itemType = item.itemType;
-         return ((itemType == LauncherSettings.Favorites.ITEM_TYPE_APPLICATION ||
-@@ -878,7 +1067,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-
-             if (d.stateAnnouncer != null) {
-                 d.stateAnnouncer.announce(getContext().getString(R.string.move_to_position,
+@@ -881 +1073 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -                        mTargetRank + 1));
 +                        String.valueOf(mTargetRank + 1)));
-             }
-         }
-
-@@ -1085,7 +1274,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-             items.add(info);
-         }
-
+@@ -1088 +1280,2 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        mLauncher.getModelWriter().moveItemsInDatabase(items, mInfo.id, 0);
 +        mLauncher.getModelWriter().editPlacement(
 +                () -> mLauncher.getModelWriter().moveItemsInDatabase(items, mInfo.id, 0));
-     }
-
-     public void notifyDrop() {
-@@ -1119,33 +1309,41 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-         int centeredLeft = centerX - width / 2;
-         int centeredTop = centerY - height / 2;
-
+@@ -1122,21 +1315,6 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        // We need to bound the folder to the currently visible workspace area
 -        mLauncher.getWorkspace().getPageAreaRelativeToDragLayer(sTempRect);
 -        int left = Math.min(Math.max(sTempRect.left, centeredLeft),
@@ -7161,7 +6964,7 @@ index 85792d4c..9af9b032 100644
 +            // Classic uses the profile's full window; the icon remains the animation origin.
 +            left = (grid.widthPx - width) / 2;
 +            top = (grid.heightPx - height) / 2;
-         } else {
+@@ -1144,5 +1322,28 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -            // Folder height is less than page height, so bound it to the absolute open folder
 -            // bounds if necessary
 -            Rect folderBounds = grid.getAbsoluteOpenFolderBounds();
@@ -7195,13 +6998,7 @@ index 85792d4c..9af9b032 100644
 +                left = Math.max(folderBounds.left, Math.min(left, folderBounds.right - width));
 +                top = Math.max(folderBounds.top, Math.min(top, folderBounds.bottom - height));
 +            }
-         }
-
-         int folderPivotX = width / 2 + (centeredLeft - left);
-@@ -1244,51 +1442,65 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-         return mContent.getItemCount();
-     }
-
+@@ -1246,0 +1448,9 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +    private boolean ownsDissolutionSlot(FolderInfo owner, FolderIcon icon) {
 +        if (owner == null || owner != mInfo || icon == null || icon != mFolderIcon
 +                || icon.getFolder() != this || icon.getTag() != owner || !icon.isAttachedToWindow()) {
@@ -7211,7 +7008,7 @@ index 85792d4c..9af9b032 100644
 +        return layout != null && icon.getParent() == layout.getShortcutsAndWidgets();
 +    }
 +
-     @Thunk void replaceFolderWithFinalItem() {
+@@ -1248,2 +1458,5 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        // Add the last remaining child to the workspace in place of the folder
 -        Runnable onCompleteRunnable = new Runnable() {
 +        final FolderInfo owner = mInfo;
@@ -7219,8 +7016,7 @@ index 85792d4c..9af9b032 100644
 +        if (mDestroyed || !ownsDissolutionSlot(owner, icon) || owner.contents.size() > 1) return;
 +        // A completed drop, removal and closing animation may all report the same terminal state.
 +        Runnable complete = new Runnable() {
-             @Override
-             public void run() {
+@@ -1252,30 +1465,11 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -                int itemCount = mInfo.contents.size();
 -                if (itemCount <= 1) {
 -                    View newIcon = null;
@@ -7262,10 +7058,9 @@ index 85792d4c..9af9b032 100644
 +                    mDestroyed = false;
 +                    icon.onItemsChanged(false);
 +                    return;
-                 }
+@@ -1282,0 +1477 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +                mLauncher.getModelWriter().editPlacement(() -> dissolveOwnedFolder(owner, icon));
-             }
-         };
+@@ -1285,3 +1480,4 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        View finalChild = mContent.getLastItem();
 -        if (finalChild != null) {
 -            mFolderIcon.performDestroyAnimation(onCompleteRunnable);
@@ -7273,7 +7068,7 @@ index 85792d4c..9af9b032 100644
 +        mDestroyed = true;
 +        if (mContent.getLastItem() != null) {
 +            icon.performDestroyAnimation(complete);
-         } else {
+@@ -1289 +1485,21 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -            onCompleteRunnable.run();
 +            complete.run();
 +        }
@@ -7296,31 +7091,16 @@ index 85792d4c..9af9b032 100644
 +            // The existing binding uses physical Home cells or the stored Hotseat rank.
 +            mLauncher.getWorkspace().addInScreenFromBind(replacement, owner);
 +            replacement.requestFocus();
-         }
+@@ -1291 +1506,0 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -        mDestroyed = true;
-     }
-
-     public boolean isDestroyed() {
-@@ -1330,6 +1542,10 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-     }
-
-     public void onDrop(DragObject d) {
+@@ -1332,0 +1548,4 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 +        mLauncher.getModelWriter().editPlacement(() -> placeDrop(d));
 +    }
 +
 +    private void placeDrop(DragObject d) {
-         Runnable cleanUpRunnable = null;
-
-         // If we are coming from All Apps space, we defer removing the extra empty screen
-@@ -1545,7 +1761,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
-         if (v == mFolderName) {
-             if (hasFocus) {
-                 startEditingFolderName();
+@@ -1548 +1767 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -            } else {
 +            } else if (isEditingName()) {
-                 mFolderName.dispatchBackKey();
-             }
-         }
 diff --git a/src/com/android/launcher3/folder/FolderAnimationManager.java b/src/com/android/launcher3/folder/FolderAnimationManager.java
 index 69705d5..01f9890 100644
 --- a/src/com/android/launcher3/folder/FolderAnimationManager.java

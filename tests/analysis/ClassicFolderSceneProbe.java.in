@@ -35,6 +35,7 @@ public final class ClassicFolderSceneProbe {
         require(folder.lp.width == 112 && folder.lp.height == 118, "legacy size changed");
         System.out.println("PASS pinned centered placement and source pivot; fallback preserves native bounds");
         /* SCENE_BEGIN */
+        duplicateFolderOpenAdmission();
         timedOpening();
         underlayLifecycle(l, folder);
         coveredOpenSettles();
@@ -45,6 +46,51 @@ public final class ClassicFolderSceneProbe {
     }
 
     /* SCENE_BEGIN */
+    private static void duplicateFolderOpenAdmission() {
+        for (boolean classic : new boolean[]{true, false}) {
+            ClassicFolderPreviewLayoutRule.enabled = classic;
+            Launcher host = new Launcher();
+            Scene folder = new Scene(host);
+            host.top = folder;
+            folder.parent = null;
+            folder.mState = Scene.STATE_NONE;
+            folder.mIsOpen = false;
+            host.onClickFolderIcon(folder.mFolderIcon);
+            AnimatorSet opening = folder.mCurrentAnimator;
+            require(opening != null && opening.running && folder.mState == Scene.STATE_ANIMATING
+                    && folder.isOpen() && host.dragLayer.mounts == 1
+                    && folder.mDragController.targets == 1, "first native folder click did not open");
+            opening.end();
+            folder.handleClose(true);
+            AnimatorSet closing = folder.mCurrentAnimator;
+            require(closing != null && closing.running && !folder.isOpen()
+                    && folder.mState == Scene.STATE_ANIMATING && folder.getParent() == host.dragLayer,
+                    "native closing folder scenario was not reached");
+            host.onClickFolderIcon(folder.mFolderIcon);
+            require(folder.mCurrentAnimator == closing && closing.running && !folder.isOpen()
+                    && folder.getParent() == host.dragLayer && host.dragLayer.mounts == 1,
+                    "queued native folder-icon click restarted the active close");
+            closing.end();
+            require(folder.getParent() == null && folder.mState == Scene.STATE_SMALL,
+                    "the exact native close must finish");
+            host.onClickFolderIcon(folder.mFolderIcon);
+            AnimatorSet fresh = folder.mCurrentAnimator;
+            require(fresh != null && fresh.running && folder.isOpen() && host.dragLayer.mounts == 2,
+                    "fresh click after the complete close must reopen");
+            folder.animateOpen(); // Same method as the spring-loaded alarm's final open.
+            require(folder.mCurrentAnimator == fresh && fresh.running && host.dragLayer.mounts == 2,
+                    "duplicate opening restarted a running native animation");
+            fresh.end();
+            int settled = folder.openCompleted;
+            folder.animateOpen();
+            require(folder.mState == Scene.STATE_OPEN && folder.openCompleted == settled
+                    && folder.mCurrentAnimator == null && host.dragLayer.mounts == 2,
+                    "duplicate open restarted the already visible native folder");
+            folder.handleClose(false);
+        }
+        System.out.println("PASS donor folder-open state guard, queued native icon click and fresh reopen");
+    }
+
     private static float opacity(View view) {
         Animation mask = view.getAnimation();
         return mask == null ? 1f : mask.sample();
@@ -430,6 +476,11 @@ public final class ClassicFolderSceneProbe {
         final DragLayer.LayoutParams lp = new DragLayer.LayoutParams();
         final DragController mDragController = new DragController();
         /* SCENE_BEGIN */
+        /* NATIVE OPEN REQUEST */
+        boolean isOpen() { return mIsOpen; }
+        boolean isDestroyed() { return false; }
+        void close(boolean animate) { handleClose(animate); }
+        static Scene getOpen(Launcher l) { return getTopOpenView(l); }
         // Name-session behavior has its own native callback probe.
         void retireFolderNameEdit() {}
         // The folder footer has its own native animator and option probe.
@@ -452,7 +503,7 @@ public final class ClassicFolderSceneProbe {
         }
         /* SCENE_END */
         boolean mIsOpen = true, mDragInProgress, wasAnimated;
-        static final int STATE_OPEN = 2, STATE_ANIMATING = 1;
+        static final int STATE_OPEN = 2, STATE_ANIMATING = 1, STATE_SMALL = 0, STATE_NONE = -1;
         int mState = STATE_OPEN, nameEdits;
         float pivotX, pivotY, mFolderIconPivotX, mFolderIconPivotY;
         static final Rect sTempRect = new Rect();
@@ -460,7 +511,7 @@ public final class ClassicFolderSceneProbe {
 
         Scene getResources() { return this; }
         int getInteger(int id) { if (id != R.integer.config_allAppsTransitionTime) throw new AssertionError(); return 100; }
-        Scene(Launcher launcher) { mLauncher = launcher; parent = launcher.dragLayer; }
+        Scene(Launcher launcher) { mLauncher = launcher; parent = launcher.dragLayer; mFolderIcon.owner = this; }
         Object getLayoutParams() { return lp; }
         int getFolderWidth() { return 112; }
         int getFolderHeight() { return 118; }
@@ -475,6 +526,7 @@ public final class ClassicFolderSceneProbe {
             wasAnimated = value;
             parent = null;
             onDetachedFromWindow();
+            mState = STATE_SMALL; // Native closeComplete's final state.
         }
         static Scene getTopOpenView(Launcher l) { return l.top != null && l.top.mIsOpen ? l.top : null; }
 
@@ -532,12 +584,16 @@ public final class ClassicFolderSceneProbe {
     }
 
     static final class DragLayer extends View {
+        int mounts;
+        void addView(Scene scene) { scene.parent=this; mounts++; }
         static final class LayoutParams { int x, y, width, height; }
         float getDescendantRectRelativeToSelf(FolderIcon icon, Rect r) { r.set(34, 636, 82, 672); return 1f; }
         void sendAccessibilityEvent(int event) {}
     }
 
     static final class FolderIcon extends View {
+        Scene owner;
+        Scene getFolder() { return owner; }
         int getMeasuredWidth() { return 34; }
         int getMeasuredHeight() { return 32; }
         void clearLeaveBehindIfExists() {}
@@ -547,6 +603,8 @@ public final class ClassicFolderSceneProbe {
     }
 
     static final class DragController {
+        int targets;
+        void addDropTarget(Scene scene) { targets++; }
         boolean dragging;
         boolean isDragging() { return dragging; }
     }
@@ -558,6 +616,7 @@ public final class ClassicFolderSceneProbe {
     }
 
     static final class Launcher {
+        /* NATIVE FOLDER CLICK */
         final Workspace workspace = new Workspace();
         final DragLayer dragLayer = new DragLayer();
         final DeviceProfile profile = new DeviceProfile();
@@ -636,7 +695,14 @@ public final class ClassicFolderSceneProbe {
         static void restoreLabel(BubbleTextView view) {}
     }
 
+    static final boolean LOGD=false;
+    static final String TAG="Folder";
+    static final class Log {
+        static void d(String tag,String detail) {}
+        static void e(String tag,String detail) {}
+    }
     static final class FeatureFlags {
+        static boolean IS_DOGFOOD_BUILD=false;
         static boolean LAUNCHER3_NEW_FOLDER_ANIMATION = true;
     }
 }

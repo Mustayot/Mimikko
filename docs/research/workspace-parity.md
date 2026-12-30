@@ -321,6 +321,27 @@ reopen, successful first entry, the next open, and page scrubbing during/after t
 
 [Provisional candidate] The native Classic folder centers with the profile while retaining the original target for the stock open/close animator. The same ordinary folder temporarily masks drawing of the mapped ordinary shortcut/widget containers, dock and workspace marker during native opening, then holds them fully masked once opening settles. At the opening midpoint, the source-derived remaining page alpha is (27/34)^6 and the dock and workspace marker retain half their alpha. The mask owns its own draw transformation, not the targets' alpha, visibility, listeners or input. Existing view animations win; release removes only its own mask. On an ordinary animated close, the exact already-masked Home content returns alongside the native close. [Folder.aI](../../reference/source/com/android/launcher3/folder/Folder.java#L641-L669) starts a separate NORMAL transition; [bi](../../reference/source/com/android/launcher3/bi.java#L64-L89) uses the 300 ms overlay integer (legacy `y`), and the native material Folder animation uses its own 200 ms integer (legacy `s`). At the return midpoint the grid has revealed `1 − (27/34)^6` of its native alpha; dock and marker are halfway back on the default accelerate/decelerate curve. An interrupted opening returns from the already-drawn fractions. The reveal survives the exact natural Folder detach, but not a replacement folder, unexpected detach, invalid page, rival animation or unavailable Home window. There is no new animation with reduced motion, non-animated close or spring-loaded drag. While open, a competing owner or incompatible workspace/drag state releases the masks; the same still-open folder can reapply on return. Service/edit-only pages, companion underlay, launcher mode and adaptive legacy fallback are not changed. The stock folder still owns rename and focus, child launch, Back/outside, accessibility, drag, native animation flags and placement writes. This does not port the original launcher state enum or its scrim.
 
+**Open-state admission.** [L3 Folder.animateOpen](../../archived/decoded/smali/com/android/launcher3/folder/Folder.smali#L2835-L2854)
+returns before any mount, animation or state change except from NONE (−1)
+or SMALL (0). The native Launcher icon click checks that the folder is
+not open, but the closing animation clears that flag before it completes.
+A queued click could therefore re-enter the maintained opening method
+and cancel the still-current close. Restore the source gate before
+retiring the existing footer and Home underlay or adding the folder to
+the drag layer. A closed folder can open normally after the prior close
+finishes; an opening, closing or settled folder cannot restart itself.
+The same gate is shared by the standard native folder path and the
+legacy fallback. Existing spring-loaded drag preparation, close,
+dissolution, rename, page order, and saved flags are unchanged. The
+scene probe executes the native Launcher icon-click method and actual
+Folder admission/mount prefix, existing open/close listener and
+animation methods with host view and platform-clock doubles. The
+exact parent fails at the queued click during a live close; corrected
+Classic and fallback controls preserve that owner, then reopen normally.
+The independent footer probe still passes its cancel, rebind, indicator
+and ordinary cases. Installed Android input/drawing and paired official
+2.7.6 remain NOT_RUN.
+
 [Verified, isolated] [Run the pinned folder scene probe](../../tests/analysis/run-classic-folder-scene-probe.py) with applied pinned `Folder.java` and maintained `ClassicFolderUnderlay.java`; `--baseline` gives the previous near-icon failure, and `--compare-before` compares the untouched native methods. It checks normal and short-window centering, source pivot, legacy bounds, intermediate opening curves, cancellation and replacement during opening, underlay exclusion and ownership, drag/cancel eligibility, window loss/return, rebind, replacement and close/detach with view/animation doubles. The native close probe is red on the previous instant unmask, then checks both midpoint curves, valid detach before the workspace clock ends, canceled and stale clocks, root loss, changed page, competing view/folder ownership, reduced motion and spring-load. **Installed Android and paired 2.7.6 NOT_RUN**: open folders from desktop corners and the dock, rename by Done and Back, close by Back and outside tap, launch a disposable child and return, cancel then commit a drag, and reopen from Home and after process restart. Compare the underlay throughout, focus and TalkBack routing, hardware rendering and labels with bright/dark wallpaper and a narrow viewport.
 
 ## Dock travel into Services (P3.dock, P2.bind)

@@ -155,6 +155,8 @@ def main():
     source = args.folder.read_text(encoding="utf-8")
     native = ["centerAboutIcon"]
     opening_listener = ""
+    open_request = ""
+    folder_click = ""
     if not args.baseline:
         native += ["classicUnderlayTargets", "canUseClassicFolderUnderlay", "startClassicUnderlay",
                    "handleClose", "animateClosed", "onDetachedFromWindow", "onWindowVisibilityChanged",
@@ -167,6 +169,16 @@ def main():
         # Compile the actual anonymous open listener, not a copy of its policy. Scene is
         # the host fixture corresponding to the surrounding native Folder instance.
         opening_listener = opening[start:end].replace("Folder.this", "Scene.this")
+        # Exercise the actual native open admission/mount prefix, then call the
+        # existing native animator/listener probe. The actual Launcher click
+        # supplies its same bound FolderIcon; no synthetic policy replaces it.
+        cut = opening.index("        mContent.completePendingPageChanges();")
+        open_request = opening[:cut].replace("Folder openFolder", "Scene openFolder")
+        open_request += "        startNativeOpening();\n    }"
+        launcher = args.folder.parent.parent / "Launcher.java"
+        folder_click = method(launcher.read_text(encoding="utf-8"), "onClickFolderIcon").replace(
+            "Folder folder", "Scene folder")
+
         assert "mClassicUnderlay.refresh();" in method(source, "onDragStart")
     if args.compare_before:
         prior = args.compare_before.read_text(encoding="utf-8")
@@ -182,6 +194,8 @@ def main():
     if args.baseline:
         template = re.sub(r"/\* SCENE_BEGIN \*/.*?/\* SCENE_END \*/", "", template, flags=re.S)
     template = template.replace("/* NATIVE OPEN LISTENER */", opening_listener)
+    template = template.replace("/* NATIVE OPEN REQUEST */", open_request)
+    template = template.replace("/* NATIVE FOLDER CLICK */", folder_click)
     template = template.replace("/* NATIVE METHODS */", "\n\n".join(method(source, n).replace("Folder.this", "Scene.this") for n in native))
     with TemporaryDirectory(prefix="classic-folder-scene-") as temporary:
         root = Path(temporary)

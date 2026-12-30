@@ -59,6 +59,8 @@ final class NotebookView {
     private FolderIndex displayedFolders;
     private TextView heading;
     private EditText searchInput;
+    private TextView searchHeading;
+    private View emptyRow;
 
     NotebookView(NotebookActions actions, LinearLayout page) {
         this(actions, page, actions.activity.getWindow(), null, null);
@@ -156,11 +158,22 @@ final class NotebookView {
     }
 
     void show() {
-        retireSearchInput();
+        // The donor's list adapter changes inside one search visit. Do not replace
+        // its native input connection, selection or unsubmitted draft on a folder tap.
+        boolean sameSearch = book.searching() && searchInput != null && searchHeading != null
+                && scroll.getParent() == page && searchInput.isAttachedToWindow();
+        if (!sameSearch) retireSearchInput();
         planner.retainNotebookFolder(book.parent(), visit);
         NotebookViewport.Place place = place(move != null);
         int returnY = viewport.enter(place, scroll.getScrollY());
         long presentation = viewport.presentation();
+        if (sameSearch) {
+            updateHeading(searchHeading);
+            scroll.scrollTo(0, 0);
+            refresh();
+            restoreViewport(place, presentation, returnY);
+            return;
+        }
         removeFloatingMenu();
         page.removeAllViews();
         LinearLayout bar = new LinearLayout(activity);
@@ -172,14 +185,12 @@ final class NotebookView {
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setPaddingRelative(dp(8), 0, dp(13), 0);
-        heading = null;
-        if (book.results()) title.setText(R.string.book_search_title);
-        else if (book.parent() > 0) heading = title;
-        else title.setText(title(book.parent()));
+        updateHeading(title);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         if (move == null) bindSearchMode(bar);
         page.addView(bar, -1, -2);
-        if (book.results()) {
+        if (book.searching()) {
+            searchHeading = title;
             EditText field = new EditText(activity);
             searchInput = field;
             field.setInputType(InputType.TYPE_CLASS_TEXT);
@@ -194,7 +205,7 @@ final class NotebookView {
             field.setPaddingRelative(dp(8), dp(6), dp(8), dp(6));
             field.setMinimumHeight(dp(48));
             field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1024)});
-            field.setText(book.query());
+            field.setText(book.submittedQuery());
             field.setSelection(field.length());
             LinearLayout search = new LinearLayout(activity);
             search.setGravity(Gravity.CENTER_VERTICAL);
@@ -202,8 +213,19 @@ final class NotebookView {
             search.addView(field, new LinearLayout.LayoutParams(0, -2, 1));
             page.addView(search, -1, -2);
             Runnable submit = () -> {
-                if (searchInput != field || !book.results() || !activeControl(field)) return;
-                book.submit(field.getText().toString());
+                if (searchInput != field || !book.searching() || !activeControl(field)) return;
+                String query = field.getText().toString();
+                if (query.trim().isEmpty()) {
+                    // L3 doSearch("") changes the adapter's empty illustration only.
+                    // Keep populated rows, the applied query and the browsed folder.
+                    if (emptyRow != null && current(emptyRow)) {
+                        rows.removeAllViews();
+                        emptyRow = list.empty(Kind.PROMPT, R.string.book_search_hint);
+                    }
+                    return;
+                }
+                // Searching replaces the rows, not the current toolbar heading.
+                book.submit(query);
                 viewport.submitted(place(false));
                 scroll.scrollTo(0, 0);
                 refresh();
@@ -235,6 +257,13 @@ final class NotebookView {
         restoreViewport(place, presentation, returnY);
     }
 
+    private void updateHeading(TextView title) {
+        heading = null;
+        if (book.results()) title.setText(R.string.book_search_title);
+        else if (book.parent() > 0) heading = title;
+        else title.setText(title(book.parent()));
+    }
+
     private void bindSearchMode(LinearLayout bar) {
         if (book.searching()) {
             button(bar, activity.getString(R.string.book_files), () -> {
@@ -249,7 +278,10 @@ final class NotebookView {
         show();
         EditText input = searchInput;
         if (input == null || !activeControl(input) || !input.requestFocus()) return;
-        input.post(() -> showSearchKeyboard(input));
+        long opening = viewport.presentation();
+        input.post(() -> {
+            if (viewport.current(opening)) showSearchKeyboard(input);
+        });
     }
 
     private void showSearchKeyboard(EditText input) {
@@ -265,6 +297,7 @@ final class NotebookView {
     private void retireSearchInput() {
         EditText old = searchInput;
         searchInput = null;
+        searchHeading = null;
         if (old == null || !activeControl(old)) return;
         try {
             InputMethodManager ime = old.getContext().getSystemService(InputMethodManager.class);
@@ -349,6 +382,7 @@ final class NotebookView {
     }
 
     private void refreshRows() {
+        emptyRow = null;
         FolderIndex index = planner.folderIndex();
         if (book.reconcile(index) || (move != null && (!index.unchangedPath(move.opened, book.parent())
                 || !index.unchangedPath(move.opened, move.origin)
@@ -357,7 +391,14 @@ final class NotebookView {
             return;
         }
         displayedFolders = index;
-        if (heading != null) heading.setText(index.get(book.parent()).title);
+        if (heading != null) {
+            if (index.contains(book.parent())) heading.setText(index.get(book.parent()).title);
+            else {
+                // A removed search origin may have reconciled to the category root.
+                heading.setText(book.results() ? R.string.book_search_title : title(book.parent()));
+                heading = null;
+            }
+        }
         rows.removeAllViews();
         SimpleDateFormat date = new SimpleDateFormat(activity.getString(R.string.book_date), Locale.getDefault());
         if (!book.searching() && book.parent() == Notebook.ROOT) {
@@ -372,7 +413,7 @@ final class NotebookView {
             return;
         }
         if (book.results() && book.query().isEmpty()) {
-            list.empty(Kind.PROMPT, R.string.book_search_hint);
+            emptyRow = list.empty(Kind.PROMPT, R.string.book_search_hint);
             return;
         }
         int count = 0;
@@ -399,8 +440,8 @@ final class NotebookView {
             }
         }
         if (count == 0) {
-            if (book.results()) list.empty(Kind.MISS, R.string.book_no_results);
-            else list.empty(Kind.EMPTY, R.string.book_empty);
+            emptyRow = book.results() ? list.empty(Kind.MISS, R.string.book_no_results)
+                    : list.empty(Kind.EMPTY, R.string.book_empty);
         }
     }
 

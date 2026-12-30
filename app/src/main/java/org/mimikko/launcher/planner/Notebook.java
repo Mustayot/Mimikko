@@ -80,7 +80,12 @@ final class Notebook {
     }
 
     void submit(String raw) {
-        if (searching()) query = raw.trim();
+        if (!searching()) return;
+        // Refining from inside a match changes the adapter, not the browsed
+        // directory. File list still returns to the directory under the query.
+        searchFrom = parent;
+        resultFolder = 0;
+        query = raw.trim();
     }
 
     /** Reloads must not leave a deleted folder selected or redirect a pending operation. */

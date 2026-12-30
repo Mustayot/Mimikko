@@ -639,6 +639,43 @@ checks its visible pending control and Back implementation. No Home
 policy, role data/receipt, voice or appearance chooser is changed.
 Android original frame, playback and paired 2.7.6 are **NOT_RUN**.
 
+### Return to the installed-assistant roster after a handed-off role failure
+
+**PROVISIONAL #11/#33, M128 → M122 → M124.** The original
+[installed-role presenter](../../reference/source/com/mimikko/servant/function/choose/b.java)
+reports a failed role switch in `f(ServantItemModel)`, updates the failed
+row's service status and refreshes the existing roster via `akl()`.
+The [chooser](../../reference/source/com/mimikko/servant/function/choose/ServantChooseActivity.java)
+updates its adapter and dismisses the loading dialog, not the Activity.
+This is evidence for keeping the roster available on failure; the donor
+does not use the reconstruction's held-frame trial or its failure deadline.
+
+A genuine refusal of the durable selection, a candidate renderer failure,
+or a selection/frame deadline after an exact owned handoff now requires a
+fresh unmasked frame from the previous committed role before reopening
+its previous M122 and M124. The roster opens at its saved, clamped reading
+position only after the fresh M122 gains focus. Its rows read only the
+current installed catalog and committed choice, not the rejected trial.
+Back returns to the still-committed profile at its saved reading position.
+No server status, download, replacement content, selection write, success
+announcement, or automatic retry is synthesized. A failure before handoff
+continues to leave the live chooser in control as before.
+
+The same exact selection epoch fences both initial recovery capture and
+the posted return. Superseded, covered, retired, changed-binding and
+unproved windows cannot reopen the roster. The original Home return and
+voice/outfit/color paths remain separate. The existing Reset action, if
+available, must be obtained from the newly shown old-role window.
+
+The [foreground transaction host](../../tests/ci/test_classic_foreground_page.py)
+observed zero selection writes and zero roster returns on the exact
+parent's refused trial. The candidate covers six genuine failure variants
+and twelve rejected successor/owner/frame variants, using the actual
+Readiness transaction state. The [native profile route](../../tests/ci/test_my_assistant_entry.py)
+covers the previous role label, fresh focus/scroll, Back, one-shot return
+and ordinary Home denial. Installed original role rendering, audio and
+paired official 2.7.6 are **NOT_RUN**.
+
 ### Return to the passive installed-assistant roster after an ordinary cover
 
 The original [M124 Activity](../../reference/source/com/mimikko/servant/function/choose/ServantChooseActivity.java)

@@ -17,6 +17,46 @@ A committed opening creates a separate dialog Window. FLAG_SECURE is required be
 The [private Notes edge gesture choice](notes-edge-setting.md) controls new edge
 gestures and pending peeks, not the manually opened Notebook page.
 
+## Refuse a queued native click behind a showing gesture layer (P3/P5/P6)
+
+[Verified, L3 static] [MimikkoLauncher.aiC](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher.smali#L78)
+and [onClick](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher.smali#L2236) check the showing gesture layer before delegating any click to the native
+Launcher. [GestureLayer.akh/aki](../../archived/decoded/smali_classes3/def/ayi.smali#L310-L370)
+returns the currently showing registered manager; its [registration](../../reference/source/def/GestureLayer.java#L74-L119)
+includes the left drawer and selected Old/New Quick Menu. This is separate
+from any touch interception or explicit action in the showing layer.
+
+[Provisional candidate] The committed Notes drawer and Quick Menu already
+own independent modal windows. The actual Launcher click listener now also
+refuses a queued click while either exact current window is showing, without
+depending on asynchronous launcher focus loss. A retired dialog reference
+and an uncommitted edge peek do not qualify. The first legitimate click
+after dismissal keeps the ordinary native route. A successor showing
+layer still refuses a click. Bottom Panel, floating compatibility menu,
+native folder/popup and other maintained routes are not added to this
+historical gesture-manager gate. No change to pane dismissal, Home intent
+handling, local Notes data, secure window construction or application
+launch policy.
+
+[Verified, host] The exact parent delivered all six tagged native callbacks
+(shortcut, app info, folder, drawer icon/indicator and pending widget)
+behind each showing layer, before focus loss. [The actual native
+input probe](../../tests/analysis/run-overview-input-owner-probe.py) drives
+the extracted Launcher listener and current pane showing queries using
+isolated view/window doubles. Both layer controls and the six existing
+Overview groups pass, including focus delivery, closed-but-retained owner,
+replacement, unrelated compatibility dialogs and early optional-owner
+absence. The [Home-intent probe](../../tests/analysis/run-home-intent-return-probe.py)
+passes 71 adjacent controls; pinned native Launcher patch applies and
+reverse-checks. The separate hardware Menu probe fails to compile on both
+exact parent and candidate because its old fixture lacks companionScreenId()
+and mHomeCompanion; that route is unchanged and NOT_RUN for this checkpoint.
+These are synthetic callbacks, not a claim of actual
+Android outside-touch or accessibility delivery. Installed Android,
+TalkBack, application launch and paired official 2.7.6 **NOT_RUN**.
+Retest opening each layer while a disposable desktop icon receives a
+posted click, then close the layer and tap the same icon deliberately.
+
 ## Outward release in the committed secured drawer
 
 **PROVISIONAL P5 / #14.** [L3 DrawerLayout.h.onViewReleased](../../reference/source/com/mimikko/mimikkoui/launcher3/views/DrawerLayout.java#L1402-L1418)

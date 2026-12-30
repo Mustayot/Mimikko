@@ -13,7 +13,7 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/version-2.7.6-756392?style=flat-square&labelColor=35323b" alt="Version">
+  <img src="https://img.shields.io/badge/target%20version-2.7.6-756392?style=flat-square&labelColor=35323b" alt="Target version">
 </p>
 
 <br>
@@ -23,6 +23,12 @@
 </div>
 
 <br>
+
+### 当前状态 · 开发中
+
+当前源码已能构建独立的离线 Android 桌面。工作区、应用抽屉、文件夹、本地设置与工具已有实现路径，并通过了相应的主机或 CI 检查。首次启动引导及部分原版助手流程也已实现；原版角色播放仍需要另行提供符合条件的原始素材。
+
+**这并不是已经完成的 2.7.6 复原版或正式发布版。** 原版角色素材、依赖服务的功能、更广泛的设备兼容性以及与官方 2.7.6 的实机对照验证仍未完成。详见[构建说明](app/README.md)和[功能覆盖与剩余差距](docs/research/recovery-status.md#feature-coverage)。
 
 ---
 

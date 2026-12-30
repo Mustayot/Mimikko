@@ -253,8 +253,8 @@ $BATCH
         route.home.workspace.pins = Set.of(pinned.key());
 
         route.open(true);
-        check(!route.classicPlacement && route.active() && !route.selectable(pinned),
-                "Ordinary Folder still excludes only the pinned component/profile");
+        check(!route.classicPlacement && route.active() && route.selectable(pinned),
+                "Ordinary Folder admits the exact pinned component/profile");
         route.toggle(work);
         route.header.title = "Unsaved folder name";
         check(route.cancelFromUser() && route.drawerReturns == 1 && route.submissions == 0
@@ -262,7 +262,7 @@ $BATCH
         route.open(false);
         check(!route.header.folderSelecting && route.selection.ordered().equals(List.of("w"))
                 && route.header.lastRemaining == 0
-                && !route.selectable(pinned), "Ordinary Folder Back to Add hands off the exact work-profile mark");
+                && route.selectable(pinned), "Ordinary Folder Back to Add hands off the exact work-profile mark");
         route.confirm();
         check(route.submissions == 1 && route.submittedEntries.equals(List.of("w"))
                 && route.submittedTitle == null, "Add confirms the carried mark once, never the abandoned name");
@@ -320,8 +320,9 @@ $BATCH
         route.cancelFromUser();
         route.home.workspace.pins = Set.of(pinned.key(), other.key());
         route.open(false);
-        check(!route.selectable(other) && !route.selection.hasSelection() && route.submissions == 1,
-                "A newly pinned ordinary app stays ineligible on reentry, without placement");
+        check(route.selectable(other) && route.selection.ordered().equals(List.of("o")) && route.submissions == 1,
+                "A newly pinned exact ordinary app retains its explicit mark, without placement");
+        route.toggle(other);
         route.toggle(route.visible.get("w"));
         route.cancelFromUser();
         route.dismiss();
@@ -329,7 +330,53 @@ $BATCH
         check(!route.selection.hasSelection(), "Ordinary catalog/foreground retirement clears an unconsumed carry");
     }
 
+    /** L1: Browser already in the dock can be explicitly copied to a vacant Home cell or folder. */
+    static void explicitPinnedEntry() {
+        var browser = new AppInfo(new ComponentKey("synthetic.browser/.Main", "personal"));
+        var settings = new AppInfo(new ComponentKey("synthetic.settings/.Main", "personal"));
+        var workBrowser = new AppInfo(new ComponentKey("synthetic.browser/.Main", "work"));
+        for (boolean classic : new boolean[]{false, true}) {
+            var route = new DrawerBatchModesProbe();
+            route.classicPlacement = classic;
+            route.visible.put("browser", browser);
+            route.visible.put("settings", settings);
+            route.visible.put("work", workBrowser);
+            route.home.workspace.pins = Set.of(browser.key(), settings.key(), workBrowser.key());
+            route.open(false);
+            check(route.active() && route.selectable(browser) && route.selectable(workBrowser),
+                    "Explicit P4 Add must admit the already-pinned exact browser in both profiles");
+            route.toggle(browser);
+            route.toggle(workBrowser);
+            check(route.selection.ordered().equals(List.of("browser"))
+                    && route.header.lastRemaining == 0, "Only the explicitly chosen browser owns the free cell");
+            route.confirm();
+            route.confirm();
+            check(route.submissions == 1 && route.submittedEntries.equals(List.of("browser"))
+                    && route.submittedTitle == null, "Exactly one Add confirmation for the dock copy");
+            route.open(true);
+            check(route.selectable(browser) && route.selectable(settings) && !route.selection.hasSelection(),
+                    "Fresh Create Folder can explicitly select existing pinned apps");
+            route.toggle(browser);
+            route.toggle(settings);
+            route.header.title = "L1 synthetic folder";
+            route.confirm();
+            route.confirm();
+            check(route.submissions == 2 && route.submittedEntries.equals(List.of("browser", "settings"))
+                    && route.submittedTitle.equals("L1 synthetic folder"),
+                    "Folder confirmation preserves ordered distinct exact copies and consumes once");
+            route.open(true);
+            route.toggle(browser);
+            route.toggle(workBrowser);
+            check(route.selection.ordered().equals(List.of("browser", "work")),
+                    "Same component in distinct eligible profiles remains distinct");
+            route.dismiss();
+            check(route.submissions == 2, "No write on Cancel or mere selection");
+        }
+        System.out.println("Explicit pinned browser Add/Folder in both ordinary and Classic modes PASS");
+    }
+
     public static void main(String[] args) throws Exception {
+        explicitPinnedEntry();
         var app = new DrawerBatchModesProbe();
         var personal = new AppInfo(new ComponentKey("example/.Activity", "personal"));
         var work = new AppInfo(new ComponentKey("example/.Activity", "work"));
@@ -340,23 +387,23 @@ $BATCH
         app.home.workspace.pins = Set.of(personal.key());
 
         app.open(false);
-        check(app.active() && !app.selectable(personal) && app.selectable(work)
-                && app.selectable(other), "Already-pinned exact owner is not selectable");
+        check(app.active() && app.selectable(personal) && app.selectable(work)
+                && app.selectable(other), "Already-pinned exact owner remains selectable");
         app.toggle(personal);
         app.toggle(work);
         app.toggle(other);
-        check(app.selection.ordered().equals(List.of("profile2/Activity")),
-                "Add apps admits one eligible app into the sole vacant cell");
+        check(app.selection.ordered().equals(List.of("profile1/Activity")),
+                "Add apps admits the first explicitly selected app into the sole vacant cell");
         app.dismiss();
         check(!app.active(), "Cancel tears down session");
 
         app.open(true);
-        check(app.active() && app.selection.remaining() == 2, "Eligible folder count");
+        check(app.active() && app.selection.remaining() == 3, "Eligible folder count");
         app.toggle(other);
         app.toggle(personal);
         app.toggle(work);
-        check(app.selection.ordered().equals(List.of("profile1/Other", "profile2/Activity")),
-                "One folder cell admits both eligible children, retaining tap order");
+        check(app.selection.ordered().equals(List.of("profile1/Other", "profile1/Activity", "profile2/Activity")),
+                "One folder cell admits all explicitly selected children, retaining tap order");
         Header.class.getDeclaredMethod("cancelFromUser").invoke(app.header);
         check(!app.active() && app.header.folder.focusRequests == 1
                 && app.header.action.focusRequests == 0, "Folder cancel restores folder entry focus");
@@ -383,7 +430,14 @@ $BATCH
 
         app.home.workspace.pins = Set.of(personal.key(), work.key(), other.key());
         app.open(false);
-        check(!app.active(), "No eligible apps must not enter selection");
+        check(app.active() && app.selectable(personal) && app.selectable(work) && app.selectable(other),
+                "All pinned entries may still be explicitly selected");
+        app.dismiss();
+        var catalog = new java.util.LinkedHashMap<>(app.visible);
+        app.visible.clear();
+        app.open(false);
+        check(!app.active(), "Empty visible catalog must not enter selection");
+        app.visible.putAll(catalog);
         app.classicPlacement = true;
         for (boolean folder : new boolean[]{false, true}) {
             app.open(folder);

@@ -10,14 +10,12 @@ import com.android.launcher3.LauncherSettings.Favorites;
 import com.android.launcher3.allapps.DrawerBatchEntry;
 import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.folder.FolderPagedView;
-import com.android.launcher3.util.ComponentKey;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -27,7 +25,6 @@ final class DrawerBatchAdd {
     private final Supplier<Map<String, AppInfo>> liveApps;
     private final Predicate<AppInfo> exactLaunchable;
     private final Runnable closeDrawer;
-    private final boolean classicPlacement;
     private final Map<AppInfo, String> entryKeys = new IdentityHashMap<>();
     private final Paint badge = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Drawable originalChecked;
@@ -44,7 +41,6 @@ final class DrawerBatchAdd {
         this.liveApps = liveApps;
         this.exactLaunchable = exactLaunchable;
         this.closeDrawer = closeDrawer;
-        classicPlacement = home.getResources().getBoolean(R.bool.classic_drawer_placement);
         boolean originalArt = home.getResources().getBoolean(R.bool.desktop_drawer_art);
         // j8 / RadioContainer: recover the same mark pair as the secure hide picker.
         originalChecked = originalArt ? home.getDrawable(R.drawable.desktop_hidden_checked) : null;
@@ -73,13 +69,9 @@ final class DrawerBatchAdd {
             return;
         }
 
-        // P4 modes 4 and 16 select from the catalog, including existing dock shortcuts.
-        // The standalone profile retains its single-copy policy.
-        Set<ComponentKey> pinned = classicPlacement ? java.util.Collections.emptySet()
-                : home.getWorkspace().pinnedDrawerTargets();
-        visible.forEach((key, app) -> {
-            if (!pinned.contains(app.toComponentKey())) entryKeys.put(app, key);
-        });
+        // P4 modes 4 and 16 explicitly select from the visible catalog, including existing
+        // dock and Home shortcuts. Only the selected operation may create such a copy.
+        visible.forEach((key, app) -> entryKeys.put(app, key));
         if (entryKeys.isEmpty()) {
             unavailable();
             return;
@@ -260,7 +252,7 @@ final class DrawerBatchAdd {
     }
 
     private boolean canPlace(AppInfo app) {
-        return exactLaunchable.test(app) && (classicPlacement || !home.getWorkspace().alreadyPinned(app));
+        return exactLaunchable.test(app);
     }
 
     private List<DrawerBatchPlan.Cell> checkedCells(long screen, CellLayout page,

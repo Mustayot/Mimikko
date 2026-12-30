@@ -131,6 +131,31 @@ final class ClassicForegroundPageProbe {
         noOffer.done();
     }
 
+    private static void sameManagerAdmissionScope() {
+        Fixture f = new Fixture(); f.open(true); f.present();
+        ClassicHomePlayback first = ClassicHomePlayback.last;
+        check(first.admissionClient != null, "dedicated manager lacked its inert admission identity");
+        first.presented.accept(() -> true);
+        f.cover();
+        check(!first.active.getAsBoolean() && first.surface.released == 1,
+                "same-manager admission identity retained retired playback");
+        f.present();
+        ClassicHomePlayback second = ClassicHomePlayback.last;
+        check(second != first && second.admissionClient == first.admissionClient
+                && f.fallback.visibility == View.VISIBLE,
+                "ordinary cover replaced logical manager identity or borrowed visual proof");
+        first.presented.accept(() -> true);
+        check(f.fallback.visibility == View.VISIBLE, "retired manager frame proved new window");
+        second.presented.accept(() -> true);
+        check(f.fallback.visibility == View.GONE, "same manager's fresh frame did not admit");
+        f.done();
+
+        Fixture next = new Fixture(); next.open(true); next.present();
+        check(ClassicHomePlayback.last.admissionClient != first.admissionClient,
+                "new Activity borrowed the old logical manager identity");
+        next.done();
+    }
+
     private static void lifecycle() {
         Fixture f = new Fixture();
         f.open(true);
@@ -751,6 +776,7 @@ final class ClassicForegroundPageProbe {
         }
         boolean loaded = path.equals("loaded");
         boolean terminal = path.equals("deadline") || path.equals("missing");
+        Object oldAdmission = loaded ? ClassicHomePlayback.last.admissionClient : null;
         if (loaded) {
             ClassicHomePlayback.last.presented.accept(() -> true);
             check(f.visit.profileEntry().currentProfile() != null, "valid initial frame did not admit the role");
@@ -776,6 +802,8 @@ final class ClassicForegroundPageProbe {
         while (!harness.ui.isEmpty()) harness.ui.remove().run();
 
         if (!stage.children.isEmpty()) {
+            if (loaded) check(oldAdmission != null && ClassicHomePlayback.last.admissionClient != oldAdmission,
+                    "configuration replacement inherited its predecessor's admission client");
             check(replacement.profileEntry().currentProfile() == null && fallback.visibility == View.VISIBLE,
                     "configuration borrowed the preceding Activity's held frame");
             ClassicHomePlayback.last.presented.accept(() -> true);
@@ -2030,6 +2058,7 @@ final class ClassicForegroundPageProbe {
         coldHiddenPage();
         independentPageBoundaries();
         configurationReadingRole();
+        sameManagerAdmissionScope();
         lifecycle();
         passiveRosterProof();
         for (String mode : List.of("return", "busy", "unproved", "native-loss", "hidden", "replaced", "stopped")) {
@@ -2643,6 +2672,7 @@ class ClassicHomePlayback {
     final Consumer<BooleanSupplier> presented;
     final ClassicSession session;
     final ClassicActionTiming timing;
+    Object admissionClient;
     final Object shake = new Object();
     final SharedPreferences settings;
     final CuePerformer performer = new CuePerformer();
@@ -2688,9 +2718,12 @@ class ClassicHomePlayback {
     }
     static boolean receivedMotionCapability;
     static ClassicHomePlayback createPage(Activity a, PreparedSurface s, ClassicActionTiming timing, boolean l3,
-            BooleanSupplier active, BooleanSupplier touch, Consumer<BooleanSupplier> proof,Runnable dropped) {
+            BooleanSupplier active, BooleanSupplier touch, Consumer<BooleanSupplier> proof,Runnable dropped,
+            Object admissionClient) {
         receivedMotionCapability = l3;
-        return last=new ClassicHomePlayback((FakeSurface)s,active,touch,proof,dropped,timing,a.preferences);
+        last=new ClassicHomePlayback((FakeSurface)s,active,touch,proof,dropped,timing,a.preferences);
+        last.admissionClient=admissionClient;
+        return last;
     }
     String nightIdle(long elapsed) {
         return active.getAsBoolean() && frame.getAsBoolean()

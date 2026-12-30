@@ -58,20 +58,22 @@ final class ClassicHomePlayback {
         return create(home, home.getContext(), surface,
                 surface.pack().actionTiming(schedule, l3Activities), l3Activities,
                 () -> home.canDispatchClassic(view), () -> home.canUseClassicTouch(view),
-                presented, released);
+                presented, released, null);
     }
 
     static ClassicHomePlayback createPage(Context context, PreparedSurface surface,
             ClassicActionTiming timing, boolean l3Activities, BooleanSupplier canPresent,
-            BooleanSupplier canTouch, Consumer<BooleanSupplier> presented, Runnable released) {
+            BooleanSupplier canTouch, Consumer<BooleanSupplier> presented, Runnable released,
+            Object admissionClient) {
         // The original type-1 view can receive system cues, but does not own Home return or app launch.
         return create(null, context, surface, timing, l3Activities, canPresent, canTouch,
-                presented, released);
+                presented, released, admissionClient);
     }
 
     private static ClassicHomePlayback create(HomeCompanion home, Context context, PreparedSurface surface,
             ClassicActionTiming timing, boolean l3Activities, BooleanSupplier canPresent,
-            BooleanSupplier canTouch, Consumer<BooleanSupplier> presented, Runnable released) {
+            BooleanSupplier canTouch, Consumer<BooleanSupplier> presented, Runnable released,
+            Object admissionClient) {
         if (Looper.myLooper() != Looper.getMainLooper()) throw new IllegalStateException("UI only");
         ClassicPack pack = surface.pack();
         View view = surface.view();
@@ -92,7 +94,7 @@ final class ClassicHomePlayback {
                     LocalTime::now, canPresent,
                     voice::canSpeak, surface, voice);
             ClassicSession session = new ClassicSession(performer, clock, released,
-                    l3Activities ? pack.admission : null);
+                    l3Activities ? pack.admission : null, admissionClient);
             ClassicHomePlayback playback = new ClassicHomePlayback(home, performer, surface, view, session, settings, l3Activities, canTouch);
             performer.bind(session);
             performer.onWindowPresented(presented);

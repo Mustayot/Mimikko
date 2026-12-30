@@ -151,6 +151,9 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     }
 
     private final Activity activity;
+    // The original Activity keeps one generated manager ID across ordinary covers.
+    // This inert key has no window, model, permission or role references.
+    private final Object admissionClient = new Object();
     private final FrameLayout mount;
     private final View unavailable;
     private final Offer source;
@@ -766,7 +769,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             candidate.playback = ClassicHomePlayback.createPage(activity, surface, timing,
                     binding.l3Activities(), () -> owns(candidate) && candidate.change == null,
                     () -> owns(candidate) && candidate.change == null && CompanionDisplayControls.allowsTouch(settings),
-                    proof -> visible(candidate, proof), () -> mount.post(() -> fail(candidate)));
+                    proof -> visible(candidate, proof), () -> mount.post(() -> fail(candidate)), admissionClient);
             candidate.playback.holdPresentation();
             view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             mount.addView(view, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);

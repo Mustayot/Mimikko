@@ -524,7 +524,7 @@ visible vertical offset after a cover in the same M128 instance and on the
 same surface, including the stock page with no role. The new Settings
 window applies the offset at its first laid-out draw, clamped to its own
 bounds. A second cover before that draw does not reset the bookmark. Back,
-an explicit new visit or configuration recreation does not carry the offset.
+an explicit new visit does not carry the offset.
 The character profile keeps its own visible row in the same visit, including
 when Settings was open above it. The [donor profile Activity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java)
 retains its own layout on an ordinary application cover. The reconstructed
@@ -534,11 +534,35 @@ another surface or configuration recreation. No focus target, chooser state
 or role capability is carried. This behavior is verified on the host Java
 route; device and official paired return remain untested.
 
+The original [M123](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java)
+and [M126](../../reference/source/com/mimikko/servant/function/setting/ServantNoticeSettingActivity.java)
+create their fragments only on an initial Activity creation. The
+[preference fragment](../../archived/decoded/smali_classes3/def/bis.smali#L670-L747)
+creates a LinearLayoutManager for the [stable list ID](../../archived/decoded/res/layout/ki.xml).
+The archived [FragmentManager](../../reference/source/android/support/v4/app/FragmentManagerImpl.java)
+saves the view hierarchy; [Fragment](../../reference/source/android/support/v4/app/Fragment.java)
+restores it. The [RecyclerView](../../reference/source/android/support/v7/widget/RecyclerView.java)
+delegates saved layout state to its [LinearLayoutManager](../../reference/source/android/support/v7/widget/LinearLayoutManager.java),
+which keeps the row anchor and offset. This is static evidence for list
+position restoration, not an observed official configuration replay.
+
 For a system configuration recreation, the old M128 Activity passes
-only the step and task ID to its own replacement through Android's
-process-local nonconfiguration instance. The replacement consumes it
-once and follows the same focus checks. No intent extra, saved-instance
-state, preference or static map stores the step. Old dialog ownership
+the step and task ID to its own replacement through Android's
+process-local nonconfiguration instance. M123/M126 also retain only
+their read-only offsets, scoped to the existing offer and committed
+role identifier (or the stock role-free page). The replacement consumes
+them once for the matching task, offer and role after fresh surface
+focus, then reclamps each on the fresh child layout. A second recreation
+before focus may retain that same pending bookmark only when the
+intermediate Activity positively matches its scope. A foreign offer
+or definitively changed role at receipt discards its offsets; an
+unresolved role may resolve before focus but cannot forward the
+offsets through another configuration before it matches. The destination
+alone remains transferable. An unqualified offer cannot restore these
+offsets. Absolute offsets approximate the original row-anchor state;
+changed font and layout behavior remain
+unverified. No intent extra, saved-instance state, preference or static
+map stores the reading position or step. Old dialog ownership
 is retired, and reopening reads the new profile and reset eligibility.
 The ordinary no-renderer page can still open this route, without role
 actions becoming available.
@@ -548,7 +572,7 @@ has its own nested navigation step; [Exchange rules](#return-to-exchange-rules-a
 belongs only to the same existing surface. A reset acknowledgment and
 outfit or voice drafts are not replayed. Exit, a different task, a cold
 launch or process restoration cannot replay a bookmark. Nothing in these
-bookmarks carries a role, capability or provider token or admits a renderer. If Settings returns before its
+reading bookmarks carries a role binding, capability or provider token or admits a renderer. If Settings returns before its
 current M128 view has proved a frame, Reset reports that it is
 unavailable. Back through My Assistant to the tabs and an explicit
 reopen after a proved frame restores the qualified control. An M128

@@ -2116,6 +2116,83 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 Settings viewport controls passed");
     }
 
+    private static void m128ConfigurationReadingPosition() {
+        int before = checks;
+        for (MyAssistantWorkspaceEntry.ReturnPage destination : new MyAssistantWorkspaceEntry.ReturnPage[]{
+                MyAssistantWorkspaceEntry.ReturnPage.SETTINGS, MyAssistantWorkspaceEntry.ReturnPage.REMINDERS}) {
+            Context context = new Context();
+            View source = new View();
+            MyAssistantWorkspaceEntry old = new MyAssistantWorkspaceEntry(context);
+            check(old.openForeground(source, null, null), "old configuration could not open profile");
+            settingsRow(AlertDialog.latest).performClick();
+            AlertDialog firstSettings = AlertDialog.latest;
+            ScrollView settings = settingsBody(firstSettings);
+            settings.maxScroll = 800;
+            settings.scrollTo(0, 385);
+            AlertDialog oldReminders = null;
+            if (destination == MyAssistantWorkspaceEntry.ReturnPage.REMINDERS) {
+                firstSettings.content.<View>findViewById(R.id.my_assistant_random_notice).performClick();
+                oldReminders = AlertDialog.latest;
+                ScrollView reminders = remindersBody(oldReminders);
+                reminders.maxScroll = 700;
+                reminders.scrollTo(0, 420);
+            }
+            check(old.pauseForReturn() == destination, "configuration lost current child");
+            MyAssistantWorkspaceEntry.ReadingPosition reading = old.configurationReadingPosition(destination);
+            check(reading != null && old.configurationReadingPosition(MyAssistantWorkspaceEntry.ReturnPage.PROFILE) == null,
+                    "missing bookmark or borrowed profile position");
+            old.dispose();
+
+            MyAssistantWorkspaceEntry replacement = new MyAssistantWorkspaceEntry(context);
+            View fresh = new View();
+            fresh.focused = false;
+            replacement.restoreConfigurationReadingPosition(fresh, destination, reading);
+            check(replacement.configurationReadingPosition(destination) == null, "unfocused target accepted position");
+            fresh.focused = true;
+            replacement.restoreConfigurationReadingPosition(fresh, destination, reading);
+            AlertDialog.delayNextFocus = true;
+            check(replacement.reopenForeground(fresh, null, null, destination), "configuration route did not reopen");
+            AlertDialog awaiting = AlertDialog.latest;
+            check(replacement.pauseForReturn() == destination,
+                    "cover before replacement profile focus lost the child step");
+            MyAssistantWorkspaceEntry.ReadingPosition again = replacement.configurationReadingPosition(destination);
+            check(again != null, "cover before replacement draw discarded its position");
+            awaiting.content.getViewTreeObserver().focus(true);
+            check(AlertDialog.latest == awaiting, "retired focus reopened children");
+
+            AlertDialog.delayNextFocus = true;
+            check(replacement.reopenForeground(fresh, null, null, destination), "reopen after second cover refused");
+            AlertDialog parent = AlertDialog.latest;
+            if (destination == MyAssistantWorkspaceEntry.ReturnPage.REMINDERS) AlertDialog.delayNextFocus = true;
+            parent.content.getViewTreeObserver().focus(true);
+            AlertDialog currentSettings = AlertDialog.latest;
+            ScrollView restoredSettings = settingsBody(currentSettings);
+            if (destination == MyAssistantWorkspaceEntry.ReturnPage.REMINDERS) {
+                currentSettings.content.getViewTreeObserver().focus(true);
+                AlertDialog latest = AlertDialog.latest;
+                ScrollView restoredReminders = remindersBody(latest);
+                restoredReminders.maxScroll = 320;
+                restoredReminders.getViewTreeObserver().draw();
+                restoredReminders.getViewTreeObserver().draw();
+                check(restoredReminders.calls == 1 && restoredReminders.getScrollY() == 320,
+                        "M126 configuration reading position did not clamp once");
+                latest.content.<View>findViewById(R.id.my_assistant_screen_back).performClick();
+                check(currentSettings.isShowing(), "Back did not reveal the same Settings");
+            }
+            restoredSettings.maxScroll = 300;
+            restoredSettings.getViewTreeObserver().draw();
+            restoredSettings.getViewTreeObserver().draw();
+            check(restoredSettings.getScrollY() == 300 && restoredSettings.calls == 1,
+                    "M123 configuration reading position did not clamp once");
+            check(context.prefs.writes == 0 && !firstSettings.isShowing()
+                    && (oldReminders == null || !oldReminders.isShowing()),
+                    "configuration replayed a preference or retired view");
+            replacement.dispose();
+            check(context.prefs.observers() == 0, "configuration leaked observers");
+        }
+        System.out.println("M128 configuration reading position: " + (checks-before) + " controls passed");
+    }
+
     private static void restoredResetOwnership() {
         int before = checks;
         Context context = new Context();
@@ -2436,6 +2513,7 @@ public final class MyAssistantRouteProbe {
         m128ReminderNavigation();
         restoredResetOwnership();
         m128SettingsViewport();
+        m128ConfigurationReadingPosition();
         m128ProfileViewport();
     }
 }

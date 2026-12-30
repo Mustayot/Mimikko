@@ -9,6 +9,8 @@ public final class OldQuickMenuInlineProbe {
     public static void main(String[] args) {
         if (args.length > 0) {
             if ("turnover".equals(args[0])) turnover();
+            else if ("dismissal-old".equals(args[0])) dismissal(HomeMenuVersion.QUICK);
+            else if ("dismissal-new".equals(args[0])) dismissal(HomeMenuVersion.SHORTCUT);
             else outside();
             return;
         }
@@ -106,6 +108,124 @@ public final class OldQuickMenuInlineProbe {
             check(dialog.exchange == null && dialog.rootCancels == 0
                     && rows.getParent() == menu && settings.enabled, reason);
         }
+    }
+
+    // The active menu is taller than the window. The displacement and velocity
+    // are measured by the actual shared detector; the child receives native
+    // DOWN, then exactly one CANCEL when the menu takes the qualifying MOVE.
+    private static void dismissal(HomeMenuVersion version) {
+        final int down = MotionEvent.ACTION_DOWN, move = MotionEvent.ACTION_MOVE;
+        final int up = MotionEvent.ACTION_UP, cancel = MotionEvent.ACTION_CANCEL;
+        for (int direction : new int[]{-1, 1}) for (int scroll : new int[]{1, 2, 3}) {
+            Scene s = new Scene(false);
+            s.dialog.version = version;
+            View active = version == HomeMenuVersion.QUICK ? s.dialog.oldScroll : s.dialog.grid;
+            // Test a scrollable middle, including the edge-specific one-way flags.
+            active.canScrollUp = (scroll & 1) != 0;
+            active.canScrollDown = (scroll & 2) != 0;
+            s.touch(down, 100, 100, 120, 210);
+            s.touch(move, 100, 120, 120, 210 + direction * 90);
+            check(s.dialog.childCancels == 1 && !s.dialog.closing,
+                    version + " scrollable-list vertical MOVE failed to capture for direction " + direction);
+            s.touch(up, 100, 125, 120, 210 + direction * 110);
+            check(s.dialog.closing && s.dialog.dismissals == 1
+                    && s.dialog.ordinaryClicks == 0 && s.dialog.childCancels == 1,
+                    "one qualifying release must close the normal menu without launching a row");
+            if (version == HomeMenuVersion.SHORTCUT) {
+                check(s.dialog.tiles.calls == 1
+                        && s.dialog.tiles.up == (direction < 0),
+                        "New must use the release direction in its existing exit animation");
+            }
+            s.touch(up, 100, 126, 120, 210 + direction * 120);
+            check(s.dialog.dismissals == 1, "retired release dismissed twice");
+        }
+
+        Scene reduced = new Scene(false);
+        reduced.dialog.version = version;
+        reduced.dialog.tiles.animate = false;
+        reduced.touch(down, 100, 100, 120, 210);
+        reduced.touch(move, 100, 120, 120, 110);
+        reduced.touch(up, 100, 125, 120, 90);
+        check(reduced.dialog.closing && reduced.dialog.dismissals == 1,
+                "non-scrollable/reduced-motion exit must still dismiss exactly once");
+
+        // Finger one never donates a terminal sample to a second-pointer stream.
+        Scene multi = new Scene(false);
+        multi.dialog.version = version;
+        multi.dialog.oldScroll.canScrollDown = multi.dialog.grid.canScrollDown = true;
+        multi.touch(down, 100, 100, 120, 210);
+        multi.touch(move, 100, 120, 120, 110);
+        multi.touch(MotionEvent.ACTION_POINTER_DOWN, 100, 121, 120, 105);
+        multi.touch(MotionEvent.ACTION_POINTER_UP, 100, 123, 120, 102);
+        multi.touch(up, 100, 125, 120, 90);
+        check(!multi.dialog.closing && multi.dialog.childCancels == 1,
+                "multi-pointer turnover must not trigger a captured close");
+
+        Scene reversed = new Scene(false);
+        reversed.dialog.version = version;
+        reversed.dialog.oldScroll.canScrollDown = reversed.dialog.grid.canScrollDown = true;
+        reversed.touch(down, 100, 100, 120, 210);
+        reversed.touch(move, 100, 120, 120, 110);
+        reversed.touch(up, 100, 125, 120, 200);
+        check(!reversed.dialog.closing && reversed.dialog.childCancels == 1,
+                "returning within distance slop before release must not dismiss");
+
+        Scene slow = new Scene(false);
+        slow.dialog.version = version;
+        slow.dialog.oldScroll.canScrollUp = slow.dialog.grid.canScrollUp = true;
+        slow.touch(down, 100, 100, 120, 210);
+        slow.touch(move, 100, 600, 120, 160);
+        slow.touch(move, 100, 850, 120, 100);
+        slow.touch(up, 100, 900, 120, 90);
+        check(!slow.dialog.closing && slow.dialog.childMoves == 2 && slow.dialog.childCancels == 0,
+                "slow vertical scrolling must stay with the native list");
+
+        Scene horizontal = new Scene(false);
+        horizontal.dialog.version = version;
+        horizontal.dialog.oldScroll.canScrollDown = horizontal.dialog.grid.canScrollDown = true;
+        horizontal.touch(down, 100, 100, 220, 160);
+        horizontal.touch(move, 100, 120, 110, 155);
+        horizontal.touch(up, 100, 125, 95, 155);
+        check(!horizontal.dialog.closing && horizontal.dialog.childMoves == 1
+                && horizontal.dialog.childCancels == 0,
+                "horizontal row gestures must not be canceled as menu dismissal");
+
+        Scene canceled = new Scene(false);
+        canceled.dialog.version = version;
+        canceled.dialog.oldScroll.canScrollDown = canceled.dialog.grid.canScrollDown = true;
+        canceled.touch(down, 100, 100, 120, 210);
+        canceled.touch(move, 100, 120, 120, 110);
+        canceled.touch(cancel, 100, 125, 120, 90);
+        check(!canceled.dialog.closing && canceled.dialog.childCancels == 1,
+                "CANCEL must not dismiss or redeliver the captured stream");
+        canceled.touch(down, 200, 200, 120, 210);
+        canceled.touch(up, 200, 220, 120, 210);
+        check(canceled.dialog.ordinaryClicks == 1, "fresh row tap after cancel lost native ownership");
+
+        Scene sparse = new Scene(false);
+        sparse.dialog.version = version;
+        sparse.dialog.oldScroll.canScrollUp = sparse.dialog.grid.canScrollUp = true;
+        sparse.touch(down, 100, 100, 120, 210);
+        sparse.touch(up, 100, 110, 120, 90);
+        check(!sparse.dialog.closing, "UP alone must not manufacture a closing fling");
+        Scene covered = new Scene(false);
+        covered.open(10);
+        covered.dialog.oldScroll.canScrollDown = true;
+        covered.touch(down, 100, 100, 250, 210);
+        covered.touch(move, 100, 120, 250, 110);
+        covered.touch(up, 100, 125, 250, 90);
+        check(!covered.dialog.closing && covered.dialog.exchange != null,
+                "Old replacement panel must keep the gesture");
+        Scene editing = new Scene(false);
+        editing.dialog.version = HomeMenuVersion.SHORTCUT;
+        editing.dialog.editor = new HomeShortcutEditor();
+        editing.dialog.grid.canScrollDown = true;
+        editing.touch(down, 100, 100, 120, 210);
+        editing.touch(move, 100, 120, 120, 110);
+        editing.touch(up, 100, 125, 120, 90);
+        check(!editing.dialog.closing && editing.dialog.editor.deliveries == 3,
+                "New editor must keep the gesture");
+        System.out.println("Normal Quick Menu list dismissal PASS " + version);
     }
 
     private static void turnover() {
@@ -252,7 +372,7 @@ public final class OldQuickMenuInlineProbe {
 class MenuBase {
     private final Context context = new Context();
     private final Window window = new Window(new View(context));
-    int rootBacks, rootCancels, childCancels, poolClicks, ordinaryClicks;
+    int rootBacks, rootCancels, childCancels, childMoves, poolClicks, ordinaryClicks;
     boolean legacy;
     boolean childPressed;
     Runnable onChildCancel;
@@ -281,6 +401,8 @@ class MenuBase {
         if (event.action == MotionEvent.ACTION_DOWN) {
             childPressed = event.x >= 0 && event.x < 300 && event.y >= 0 && event.y < 420;
             if (childPressed) return true;
+        } else if (event.action == MotionEvent.ACTION_MOVE) {
+            childMoves++;
         } else if (event.action == MotionEvent.ACTION_UP) {
             boolean wasPressed = childPressed;
             childPressed = false;
@@ -305,22 +427,47 @@ class LauncherMenu extends MenuBase {
     View oldScroll = new View(getContext()), grid = new View(getContext());
     boolean closing, captured, oldTouchStream, dropOldTouch;
     HomeShortcutEditor editor;
-    HomeMenuMotion motion = new HomeMenuMotion();
+    HomeMenuMotion motion = new HomeMenuMotion(getContext());
+    final Tiles tiles = new Tiles();
+    final Prefs prefs = new Prefs();
+    int dismissals;
     void switchScene(OldQuickMenuPanel panel) { setReplaceScene(panel); }
     void clearOldReveal() { revealedOldRow=null; }
-    void closeFromSwipe(Decision direction) { closing = true; }
+    void stopWaitingForLayout() {}
+    void dismiss() { dismissals++; }
     /* CALLBACKS */
 }
 class HomeShortcutEditor {
+    int deliveries;
     boolean beforeTouch(MotionEvent e) { return false; }
-    void afterTouch(MotionEvent e) {}
+    void afterTouch(MotionEvent e) { deliveries++; }
 }
-class HomeMenuMotion {
-    void start(MotionEvent e) {}
-    void cancel() {}
-    Decision next(MotionEvent e) { return Decision.NONE; }
+class Tiles {
+    int calls;
+    boolean up, animate = true;
+    boolean start(boolean enter, boolean up, float speed, Runnable finish) {
+        calls++;
+        this.up = up;
+        if (!animate) return false;
+        finish.run();
+        return true;
+    }
 }
-enum Decision { NONE, UP, DOWN, CAPTURE }
+class Prefs { float speed() { return 1f; } }
+/* GESTURE */
+/* MOTION */
+class VelocityTracker {
+    MotionEvent before, latest;
+    float velocity;
+    static VelocityTracker obtain() { return new VelocityTracker(); }
+    void addMovement(MotionEvent event) { before = latest; latest = event; }
+    void computeCurrentVelocity(int units) {
+        velocity = before == null || latest.time == before.time ? 0
+                : (latest.y - before.y) * units / (latest.time - before.time);
+    }
+    float getYVelocity(int pointer) { return velocity; }
+    void recycle() {}
+}
 class SystemClock {
     static long now;
     static long uptimeMillis() { return now; }
@@ -339,6 +486,7 @@ class Window {
 class ViewConfiguration {
     static ViewConfiguration get(Context context) { return new ViewConfiguration(); }
     int getScaledWindowTouchSlop() { return 8; }
+    int getScaledTouchSlop() { return 8; }
 }
 enum HomeMenuVersion { QUICK, SHORTCUT }
 class HomeOldQuickMenu { static final int SCRIM = 0xff000000; }
@@ -351,9 +499,11 @@ class android {
 class R { static class string { static final int desktop_old_menu_no_choices=3; } }
 class Gravity { static final int END=1; }
 class Color { static final int WHITE=-1; }
-class Context {}
+class Context { Resources getResources() { return new Resources(); } }
 class MotionEvent {
-    static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3, ACTION_OUTSIDE=4;
+    static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3, ACTION_OUTSIDE=4,
+            ACTION_POINTER_DOWN=5, ACTION_POINTER_UP=6;
+    static final int TOOL_TYPE_FINGER=1;
     int action;
     final long down, time;
     final float x, y;
@@ -367,7 +517,9 @@ class MotionEvent {
                 original.y, original.device);
     }
     int getActionMasked() { return action; }
-    int getPointerCount() { return 1; }
+    int getPointerCount() { return action == ACTION_POINTER_DOWN || action == ACTION_POINTER_UP ? 2 : 1; }
+    int getPointerId(int index) { return 7; }
+    int getToolType(int index) { return TOOL_TYPE_FINGER; }
     int getDeviceId() { return device; }
     long getDownTime() { return down; }
     long getEventTime() { return time; }
@@ -400,7 +552,7 @@ class View {
             IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS=4, LAYOUT_DIRECTION_RTL=1;
     final Context context;
     ViewGroup parent;
-    boolean enabled=true, root, focus;
+    boolean enabled=true, root, focus, canScrollUp, canScrollDown;
     int visibility;
     float alpha=1, translationX;
     int accessibility;
@@ -422,7 +574,7 @@ class View {
     int getWidth() { return 300; }
     int getHeight() { return 420; }
     void getLocationOnScreen(int[] result) {}
-    boolean canScrollVertically(int direction) { return false; }
+    boolean canScrollVertically(int direction) { return direction < 0 ? canScrollUp : canScrollDown; }
     void addOnLayoutChangeListener(OnLayoutChangeListener l) { layout.add(l); }
     void removeOnLayoutChangeListener(OnLayoutChangeListener l) { layout.remove(l); }
     void resizeFrom(int oldWidth,int oldHeight,int width,int height) {

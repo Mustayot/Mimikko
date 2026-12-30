@@ -17,6 +17,16 @@ public final class MyAssistantWorkspaceEntry {
         boolean includesSettings() { return this == SETTINGS || this == REMINDERS; }
     }
 
+    /** In-process configuration reading position only; no settings values or owning views. */
+    public static final class ReadingPosition {
+        private final int settings, reminders;
+
+        private ReadingPosition(int settings, int reminders) {
+            this.settings = settings;
+            this.reminders = reminders;
+        }
+    }
+
     private static final BooleanSupplier RESET_UNAVAILABLE = () -> false;
 
     private final Context home;
@@ -75,6 +85,25 @@ public final class MyAssistantWorkspaceEntry {
             dispose();
             return false;
         }
+    }
+
+    public ReadingPosition configurationReadingPosition(ReturnPage destination) {
+        if (route != null || coveredSurface == null || destination == null || !destination.includesSettings()) {
+            return null;
+        }
+        int reminders = destination == ReturnPage.REMINDERS ? coveredReminderScroll : 0;
+        return coveredSettingsScroll > 0 || reminders > 0
+                ? new ReadingPosition(coveredSettingsScroll, reminders) : null;
+    }
+
+    /** Only the Activity's matching, consumed configuration bookmark can seed these offsets. */
+    public void restoreConfigurationReadingPosition(View page, ReturnPage destination, ReadingPosition position) {
+        if (position == null || route != null || coveredSurface != null || page == null
+                || !page.isAttachedToWindow() || !page.isShown() || !page.hasWindowFocus()
+                || destination == null || !destination.includesSettings()) return;
+        coveredSurface = page;
+        coveredSettingsScroll = position.settings;
+        coveredReminderScroll = destination == ReturnPage.REMINDERS ? position.reminders : 0;
     }
 
     public ReturnPage pauseForReturn() {

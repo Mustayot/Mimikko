@@ -716,6 +716,27 @@ class MyAssistantEntryTest(unittest.TestCase):
                       if item.get(ns + "name", "").endswith(".ServantChooseActivity"))
         self.assertEqual(roster.get(ns + "finishOnTaskLaunch"), "true")
 
+    def test_donor_settings_list_preserves_hierarchy_and_layout_anchor(self):
+        source = ROOT / "reference/source"
+        for name in ("MyServantSettingActivity", "ServantNoticeSettingActivity"):
+            activity = (source / "com/mimikko/servant/function/setting" / (name + ".java")).read_text()
+            self.assertIn("if (bundle == null)", activity)
+        layout = ElementTree.parse(ROOT / "archived/decoded/res/layout/ki.xml").getroot()
+        android_id = "{http://schemas.android.com/apk/res/android}id"
+        self.assertEqual(next(row for row in layout.iter() if row.tag.endswith("RecyclerView")).get(android_id), "@id/vk")
+        fragment_manager = (source / "android/support/v4/app/FragmentManagerImpl.java").read_text()
+        fragment = (source / "android/support/v4/app/Fragment.java").read_text()
+        recycler = (source / "android/support/v7/widget/RecyclerView.java").read_text()
+        manager = (source / "android/support/v7/widget/LinearLayoutManager.java").read_text()
+        self.assertIn("fragment.mInnerView.saveHierarchyState(this.mStateArray)", fragment_manager)
+        self.assertIn("this.mInnerView.restoreHierarchyState(this.mSavedViewState)", fragment)
+        self.assertIn("this.mLayout.onSaveInstanceState()", recycler)
+        self.assertIn("this.mLayout.onRestoreInstanceState(this.mPendingSavedState.mLayoutState)", recycler)
+        self.assertIn("savedState.mAnchorPosition = getPosition(childClosestToStart)", manager)
+        self.assertIn("savedState.mAnchorOffset = ", manager)
+        self.assertIn("this.mPendingSavedState.mAnchorPosition", manager)
+        self.assertIn("this.mPendingSavedState.mAnchorOffset", manager)
+
     def test_donor_m126_is_a_separate_assistant_settings_activity(self):
         a = "{http://schemas.android.com/apk/res/android}"
         manifest = ElementTree.parse(ROOT / "archived/decoded/AndroidManifest.xml").getroot()
@@ -912,6 +933,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant M128 nested M126 return:", result.stdout)
             self.assertIn("Assistant M128 exact reset after cover: 30 assertions passed", result.stdout)
             self.assertIn("Assistant M128 Settings viewport controls passed", result.stdout)
+            self.assertIn("M128 configuration reading position:", result.stdout)
 
 
 if __name__ == "__main__":

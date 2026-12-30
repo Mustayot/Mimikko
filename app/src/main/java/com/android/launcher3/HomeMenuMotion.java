@@ -14,8 +14,16 @@ final class HomeMenuMotion {
     private int pointer;
 
     HomeMenuMotion(Context context) {
+        this(context, false);
+    }
+
+    static HomeMenuMotion forShowingMenu(Context context) {
+        return new HomeMenuMotion(context, true);
+    }
+
+    private HomeMenuMotion(Context context, boolean showingMenu) {
         gesture = new HomeMenuGesture(context.getResources().getDisplayMetrics().density,
-                ViewConfiguration.get(context).getScaledTouchSlop());
+                ViewConfiguration.get(context).getScaledTouchSlop(), showingMenu);
     }
 
     void cancel() {

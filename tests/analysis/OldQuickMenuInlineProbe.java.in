@@ -11,6 +11,8 @@ public final class OldQuickMenuInlineProbe {
             if ("turnover".equals(args[0])) turnover();
             else if ("dismissal-old".equals(args[0])) dismissal(HomeMenuVersion.QUICK);
             else if ("dismissal-new".equals(args[0])) dismissal(HomeMenuVersion.SHORTCUT);
+            else if ("late-old".equals(args[0])) lateFling(HomeMenuVersion.QUICK);
+            else if ("late-new".equals(args[0])) lateFling(HomeMenuVersion.SHORTCUT);
             else outside();
             return;
         }
@@ -113,6 +115,115 @@ public final class OldQuickMenuInlineProbe {
     // The active menu is taller than the window. The displacement and velocity
     // are measured by the actual shared detector; the child receives native
     // DOWN, then exactly one CANCEL when the menu takes the qualifying MOVE.
+    // The showing-layer controller observes every MOVE. Native rows may
+    // scroll/reveal first, then a later qualifying MOVE takes the stream.
+    private static void lateFling(HomeMenuVersion version) {
+        final int down = MotionEvent.ACTION_DOWN, move = MotionEvent.ACTION_MOVE;
+        final int up = MotionEvent.ACTION_UP, cancel = MotionEvent.ACTION_CANCEL;
+        for (int direction : new int[]{-1, 1}) for (boolean horizontalFirst : new boolean[]{false, true}) {
+            Scene scene = new Scene(false);
+            scene.dialog.version = version;
+            View active = version == HomeMenuVersion.QUICK ? scene.dialog.oldScroll : scene.dialog.grid;
+            active.canScrollUp = active.canScrollDown = true;
+            int x = horizontalFirst ? 180 : 120;
+            scene.touch(down, 100, 100, 120, 210);
+            scene.touch(move, 100, 600, x, 210 + direction * (horizontalFirst ? 10 : 60));
+            check(!scene.dialog.closing && scene.dialog.childCancels == 0 && scene.dialog.childMoves == 1,
+                    "initial slow/horizontal scroll must stay with the native child");
+            scene.touch(move, 100, 620, x, 210 + direction * 160);
+            check(!scene.dialog.closing && scene.dialog.childCancels == 1,
+                    version + " showing menu discarded a later qualifying vertical MOVE"
+                            + " direction=" + direction + " horizontalFirst=" + horizontalFirst);
+            scene.touch(up, 100, 625, x, 210 + direction * 180);
+            check(scene.dialog.closing && scene.dialog.dismissals == 1
+                    && scene.dialog.childCancels == 1 && scene.dialog.ordinaryClicks == 0,
+                    "late captured release did not dismiss exactly once without a row click");
+            if (version == HomeMenuVersion.SHORTCUT) {
+                check(scene.dialog.tiles.calls == 1 && scene.dialog.tiles.up == (direction < 0),
+                        "New late release lost its directional exit");
+            }
+        }
+        Scene sparse = new Scene(false);
+        sparse.dialog.version = version;
+        sparse.touch(down, 100, 100, 120, 210);
+        sparse.touch(move, 100, 105, 120, 200);
+        sparse.touch(up, 100, 110, 120, 40);
+        check(!sparse.dialog.closing && sparse.dialog.childCancels == 0,
+                "UP alone cannot claim a previously uncaptured stream");
+
+        Scene canceled = new Scene(false);
+        canceled.dialog.version = version;
+        canceled.touch(down, 100, 100, 120, 210);
+        canceled.touch(move, 100, 600, 120, 150);
+        canceled.touch(move, 100, 620, 120, 50);
+        canceled.touch(cancel, 100, 625, 120, 30);
+        check(!canceled.dialog.closing && canceled.dialog.childCancels == 1,
+                "late-captured CANCEL must not close");
+        canceled.touch(down, 700, 700, 120, 210);
+        canceled.touch(up, 700, 720, 120, 210);
+        check(canceled.dialog.ordinaryClicks == 1, "fresh child tap after canceled late fling lost");
+
+        Scene extra = new Scene(false);
+        extra.dialog.version = version;
+        extra.touch(down, 100, 100, 120, 210);
+        extra.touch(move, 100, 600, 120, 150);
+        extra.touch(MotionEvent.ACTION_POINTER_DOWN, 100, 605, 120, 145);
+        extra.touch(MotionEvent.ACTION_POINTER_UP, 100, 610, 120, 143);
+        extra.touch(move, 100, 620, 120, 50);
+        extra.touch(up, 100, 625, 120, 30);
+        check(!extra.dialog.closing, "a later MOVE cannot resurrect a multi-pointer stream");
+
+        Scene reversed = new Scene(false);
+        reversed.dialog.version = version;
+        reversed.touch(down, 100, 100, 120, 210);
+        reversed.touch(move, 100, 600, 120, 150);
+        reversed.touch(move, 100, 620, 120, 50);
+        reversed.touch(up, 100, 625, 120, 200);
+        check(!reversed.dialog.closing && reversed.dialog.childCancels == 1,
+                "late captured stream must still satisfy the terminal distance gate");
+
+        Scene covered = new Scene(false);
+        covered.dialog.version = version;
+        covered.touch(down, 100, 100, 120, 210);
+        covered.touch(move, 100, 600, 120, 150);
+        covered.dialog.onWindowFocusChanged(false);
+        covered.dialog.onWindowFocusChanged(true);
+        covered.touch(move, 100, 620, 120, 50);
+        covered.touch(up, 100, 625, 120, 30);
+        check(!covered.dialog.closing && covered.dialog.childCancels == 0,
+                "a showing-menu watcher survived covering window focus turnover");
+        covered.touch(down, 700, 700, 120, 210);
+        covered.touch(move, 700, 720, 120, 110);
+        covered.touch(up, 700, 725, 120, 90);
+        check(covered.dialog.closing && covered.dialog.dismissals == 1,
+                "fresh eligible gesture after focus return lost dismissal");
+
+        if (version == HomeMenuVersion.QUICK) {
+            boolean animations = ValueAnimator.enabled;
+            ValueAnimator.enabled = false;
+            Scene turnover = new Scene(false);
+            turnover.touch(down, 100, 100, 240, 210);
+            turnover.touch(move, 100, 600, 240, 150);
+            turnover.open(610); // Existing inline owner retires the held native stream.
+            turnover.dialog.onBackPressed();
+            turnover.touch(move, 100, 620, 240, 50);
+            turnover.touch(up, 100, 625, 240, 30);
+            check(!turnover.dialog.closing && turnover.dialog.exchange == null
+                    && turnover.dialog.ordinaryClicks == 0,
+                    "old watched stream reentered the normal menu after Replace turnover");
+            ValueAnimator.enabled = animations;
+        }
+
+        HomeMenuMotion home = new HomeMenuMotion(new Context());
+        home.start(new MotionEvent(down, 100, 100, 120, 210, 3));
+        check(home.next(new MotionEvent(move, 100, 600, 120, 150, 3)) == HomeMenuGesture.Decision.PASS,
+                "Home first low-speed crossing must yield");
+        check(home.next(new MotionEvent(move, 100, 620, 120, 50, 3)) == HomeMenuGesture.Decision.PASS
+                && home.next(new MotionEvent(up, 100, 625, 120, 30, 3)) == HomeMenuGesture.Decision.PASS,
+                "showing-menu retention must not acquire Home's already-yielded gesture");
+        System.out.println("Normal Quick Menu late fling PASS " + version);
+    }
+
     private static void dismissal(HomeMenuVersion version) {
         final int down = MotionEvent.ACTION_DOWN, move = MotionEvent.ACTION_MOVE;
         final int up = MotionEvent.ACTION_UP, cancel = MotionEvent.ACTION_CANCEL;
@@ -380,6 +491,7 @@ class MenuBase {
     Context getContext() { return context; }
     Window getWindow() { return window; }
     public void onBackPressed() { rootBacks++; }
+    public void onWindowFocusChanged(boolean hasFocus) {}
     public void cancel() { rootCancels++; }
     public boolean onTouchEvent(MotionEvent event) {
         if (event.action == MotionEvent.ACTION_OUTSIDE
@@ -427,7 +539,7 @@ class LauncherMenu extends MenuBase {
     View oldScroll = new View(getContext()), grid = new View(getContext());
     boolean closing, captured, oldTouchStream, dropOldTouch;
     HomeShortcutEditor editor;
-    HomeMenuMotion motion = new HomeMenuMotion(getContext());
+    HomeMenuMotion motion = /* MOTION_INIT */;
     final Tiles tiles = new Tiles();
     final Prefs prefs = new Prefs();
     int dismissals;

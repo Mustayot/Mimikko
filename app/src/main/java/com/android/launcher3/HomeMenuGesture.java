@@ -1,17 +1,23 @@
 package com.android.launcher3;
 
-/** One blank-Home stream. Acquire on MOVE, commit only on a qualifying release. */
+/** One vertical stream. Acquire on MOVE, commit only on a qualifying release. */
 final class HomeMenuGesture {
     enum Decision { PASS, DEFER_DRAWER, CAPTURE, UP, DOWN }
 
     private final int slop;
     private final int distance;
     private final int speed;
+    private final boolean showingMenu;
     private float startX, startY;
     private boolean tracking, captured;
 
     HomeMenuGesture(float density, int slop) {
+        this(density, slop, false);
+    }
+
+    HomeMenuGesture(float density, int slop, boolean showingMenu) {
         this.slop = slop;
+        this.showingMenu = showingMenu;
         distance = Math.round(25 * density);
         speed = Math.round(400 * density);
     }
@@ -41,9 +47,11 @@ final class HomeMenuGesture {
             captured = true;
             return Decision.CAPTURE;
         }
-        // Launcher3 starts All Apps at touch slop, before the menu can qualify.
-        // Keep its DOWN, then let it take the original stream if our first attempt fails.
-        if (Math.max(dx, dy) < slop || (dx * 2 < dy && dy <= Math.max(distance, slop))) {
+        // A showing Old/New menu observes all MOVEs while its native child
+        // keeps the stream. On Home the first failed crossing must still yield
+        // to Launcher3's drawer and other ordinary touch owners.
+        if (showingMenu || Math.max(dx, dy) < slop
+                || (dx * 2 < dy && dy <= Math.max(distance, slop))) {
             return Decision.DEFER_DRAWER;
         }
         cancel();

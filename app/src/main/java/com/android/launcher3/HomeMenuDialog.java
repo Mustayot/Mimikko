@@ -76,7 +76,7 @@ final class HomeMenuDialog extends AlertDialog {
         this.shortcuts = shortcuts;
         openedUp = direction == Decision.UP;
         prefs = new HomeMenuPreferences(Utilities.getPrefs(home));
-        motion = new HomeMenuMotion(home);
+        motion = HomeMenuMotion.forShowingMenu(home);
         grid = new ShortcutSpanGrid(getContext());
         grid.space(Math.round(5 * home.getResources().getDisplayMetrics().density) / 2);
         grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -388,6 +388,7 @@ final class HomeMenuDialog extends AlertDialog {
         getButton(BUTTON_POSITIVE).setOnClickListener(v -> openEditor());
         getButton(BUTTON_NEUTRAL).setOnClickListener(v -> {
             if (version == HomeMenuVersion.QUICK) clearOldReveal();
+            motion.cancel();
             stopWaitingForLayout();
             tiles.cancel();
             settings = HomeMenuSettings.open(home, this::bind,
@@ -430,6 +431,13 @@ final class HomeMenuDialog extends AlertDialog {
         ViewTreeObserver observer = awaitingLayout.isAlive() ? awaitingLayout : grid.getViewTreeObserver();
         observer.removeOnPreDrawListener(firstLayout);
         awaitingLayout = null;
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        // A watch retained through slow list scrolling must not survive another
+        // window owning the remaining pointer. The next deliberate DOWN rearms it.
+        if (!hasFocus && motion != null) motion.cancel();
+        super.onWindowFocusChanged(hasFocus);
     }
 
     @Override protected void onStop() {

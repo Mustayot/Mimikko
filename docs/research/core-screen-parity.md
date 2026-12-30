@@ -890,23 +890,38 @@ existing vertical detector solely because DOWN is on a scrollable list or
 grid. On a qualifying MOVE it cancels the old child exactly once; the
 qualifying UP then uses the existing Old dismissal or New directional
 exit. Slow vertical scrolling and horizontal row actions remain native.
-Old replacement and New edit/pool streams keep their own owners. CANCEL,
-extra pointers and a retreat within the distance threshold do not close
-the menu. No changes to entries, launch routes, choices, preferences,
-thresholds, the existing first-crossing policy or Home opening gestures.
-The historical release-on-CANCEL and later-accelerating stream differences
-remain outside this bounded admission repair.
+Old replacement and New edit/pool streams keep their own owners. The
+showing menu now also observes a later MOVE after an initial slow
+vertical scroll or horizontal row movement, as the L3 controller does.
+A later qualifying vertically aligned MOVE can capture; until then the
+native child keeps each event. Home opening still yields its failed
+first crossing and does not retain that menu-only watch. Covering window
+focus loss, replacement, Edit and explicit Settings entry retire the
+watch; only a fresh DOWN can rearm after cover. CANCEL, extra pointers,
+an uncaptured sparse UP and a retreat within the distance threshold do
+not close the menu. No changes to entries, launch routes, choices,
+preferences, thresholds or Home opening gestures. The historical
+release-on-CANCEL and qualification on UP without an earlier qualifying
+MOVE remain outside this bounded repair.
 
 [Verified, host] In the exact predecessor, the actual dispatcher and
 shared motion detector failed to capture a qualifying fast first MOVE
 on a scrollable Old list and a scrollable New grid. The candidate's
 [test](../../tests/ci/test_old_quick_menu_inline.py) drives both real
 dispatch/exit and motion methods, using Android view/velocity/animation
-doubles. Both directions, one/both scroll directions, ordinary slow
+doubles. Both directions, one/both scroll scroll directions, ordinary slow
 scrolling, horizontal movement, sparse UP, cancellation, multi-pointer
 turnover, reversal, no-motion exit, fresh taps and the replacement/editor
-owners pass. The four previous Old inline scene tests, native horizontal
-row reveal and New modal bounds/owner tests also pass. Android gesture
+owners pass. The later exact predecessor at `6f6157e3` separately
+discarded the watcher on a first 60 px slow MOVE and failed to capture a
+subsequent qualifying fast MOVE in both Old and New. The current probe
+extracts the actual dialog policy choice, verifies late vertical capture
+in both directions after slow or horizontal movement, terminal negatives,
+and exact unchanged Home first-crossing yield. The added focus turnover
+discriminator requires no stale close and a fresh eligible close; inline
+Replace turnover and nested entry cancellation remain covered. Nine
+inline/dispatch tests pass, along with the exact pinned native Home
+gesture owner, two Old horizontal reveal and three New modal controls. Android gesture
 delivery, real RecyclerView physics, TalkBack and paired 2.7.6 **NOT_RUN**.
 Retest a long New menu and Old in a short window, including slow list
 scroll, fast up/down close from a tile, Back, Replace and Edit.

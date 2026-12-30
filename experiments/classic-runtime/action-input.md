@@ -104,9 +104,10 @@ settled parameters (for example, an unchanged mouth during a body-only
 motion) without seeding a running blend with its own already sampled
 value. The existing track/fade restoration still owns changed parameters;
 this does not claim exact accumulated blending of active curves. Failed,
-masked and released draws cannot publish values; an entirely new
-presentation has no inherited buffer. An exact binding and matching
-parameter count are required. No model texture, input lease, audio, extra
+masked and released draws cannot publish values; an independent
+presentation has no inherited buffer. The narrow same-native Home pause
+exception below requires a completely settled successful frame. An exact
+binding and matching parameter count are required. No model texture, input lease, audio, extra
 idle or new asset is carried. This is separate from declared opacity
 groups and also applies without a pose sidecar.
 
@@ -131,6 +132,55 @@ two authored parameters, a late alias, mismatched count, prior snapshot
 immutability, a post-save effect and permanent exclusion of a changed
 parameter that later matches its old value. Android rendering, actual
 character appearance and paired official 2.7.6 remain **NOT_RUN**.
+
+## Preserve the fully settled Home basis across an ordinary pause
+
+**PROVISIONAL #11/#32, P1 only.** The original
+[manager pause and resume](../../archived/decoded/smali/com/mimikko/live2d/view/a.smali)
+delegate to the same native view and change the touch flag. They do not
+release the model or arm a reload; `Zi` does so only on the actual
+replacement path. [The view](../../archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali)
+pauses/resumes its render/sensor callbacks, and the
+[Servant manager](../../archived/decoded/smali_classes3/def/bkx.smali)
+notifies the existing controller. The original does not recreate the
+same model just to return from an ordinary cover.
+
+A qualified ordinary Home playback may retain one fully settled native
+MOC parameter basis from its last successful unmasked swap when the
+same attached view, exact native texture and native viewport generation
+are retained across pause. The render-loop retirement orders the
+handoff against failure; the old input and speech leases, work and both
+motion queues are retired. On the serial GL owner the forwarded sample
+must certify both native queues finished, and the original exact visual
+binding/parameter count must still match. The new presentation still
+loads the model, proves a fresh unmasked frame and uses the ordinary
+idle/return selection. No active blend, ended track or lip queue,
+media replay, gaze, hair, pose-group clock, input, sensor sample or
+permission crosses the pause. A pending order, held/unproved/failed
+window or incomplete motion has no warm basis. Detach, changed native
+surface/size, different owner or pack, or release discard it. A first
+warm swap that fails never publishes it, never starts an automatic
+retry, and cannot seed a later explicit return. M128 and independently
+owned rehearsal sessions are unchanged. This is a limited local visual
+adaptation for the same retained native view, not general restoration
+of an old character session.
+
+[Staged native host](test_motion_enqueue.py) reproduces the last settled
+body/mouth parameters `0.8 / 0.6` becoming `0.0 / 0.0` after an actual
+session pause/resume on exact integrated parent `a1cb23ac`. The repair
+retains `0.8 / 0.6` in the newly shown frame, with zero repeated MTN
+writes, speech requests and live body/mouth queues. The 17 boundary
+cases cover foreground, active body and lip, pending order, held,
+failure, retirement, native texture and version changes, changed pack,
+another attachment, detach/reattach, native change during revoke,
+unproved paint, release, first failed resumed swap and duplicate pause.
+The existing native resize, gaze/physics/pose, speech/priority and 851
+uninterrupted-versus-restored blend controls remain passing. The
+[exact context-return host](../../tests/ci/test_classic_context_return.py)
+also passes 120 control assertions, preserving the independent foreground
+no-history rule. All values and model inputs are synthetic; full app
+build, installed Android rendering/audio and paired official 2.7.6
+remain **NOT_RUN**.
 
 ## Surface recreation
 

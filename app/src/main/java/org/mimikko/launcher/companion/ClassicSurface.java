@@ -398,16 +398,20 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     }
 
     @Override public void pause() {
-        if (target != null) {
+        ClassicPerformer.Presentation expected = target;
+        if (expected != null) {
             Scene previous = trackingScene;
             PausedPaint paint = paintForPause(previous);
             // Revoke input and audio before retiring the exact current native run.
             // This is only a CPU history transfer, never a reused native lease.
             stopInputs();
-            if (paint != null && Graphics.LOOP.stopForResize(target, previous)) pausedPaint = paint;
-            else {
+            if (target != expected) return;
+            if (paint != null && paint.owner == playback && sameNativePaint(paint.texture, paint.viewport)
+                    && !motion.hasUndrawnOrder() && Graphics.LOOP.stopForResize(expected, previous)) {
+                pausedPaint = paint;
+            } else {
                 pausedPaint = null;
-                Graphics.LOOP.stop(target);
+                Graphics.LOOP.stop(expected);
             }
         } else stop();
         resumedPaint = null;
@@ -463,6 +467,11 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         return new PausedPaint(texture, viewportVersion, playback, settledMotionHistory);
     }
 
+    private void discardPausedPaint() {
+        pausedPaint = null;
+        resumedPaint = null;
+    }
+
     private Model.MotionHistory takePausedPaint() {
         PausedPaint previous = pausedPaint;
         pausedPaint = null;
@@ -498,7 +507,13 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         return true;
     }
 
+    @Override protected void onDetachedFromWindow() {
+        discardPausedPaint();
+        super.onDetachedFromWindow();
+    }
+
     @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int w, int h) {
+        discardPausedPaint();
         viewportVersion++;
         texture = surface;
         width = w;
@@ -508,6 +523,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int w, int h) {
         if (surface != texture) return;
+        discardPausedPaint();
         viewportVersion++;
         ClassicPerformer.Presentation expected = target;
         Scene previous = trackingScene;
@@ -541,6 +557,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
         if (surface == texture) {
+            discardPausedPaint();
             viewportVersion++;
             stop();
             texture = null;

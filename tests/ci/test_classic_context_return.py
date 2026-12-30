@@ -141,6 +141,8 @@ final class ClassicSurfaceContextProbe {
     static final class ResizedLook {}
     Model.HairHistory hairHistory;
     Model.MotionHistory settledMotionHistory;
+    PausedPaint pausedPaint;
+    Model.MotionHistory resumedPaint;
     boolean foregroundPage = true;
     long viewportVersion;
     Runnable duringSwap;
@@ -148,6 +150,7 @@ final class ClassicSurfaceContextProbe {
         void nativeViewResumed(){motionResumes++;}
         void stopActivities(){cueStops++;}
         boolean isForegroundPage(){return foregroundPage;}
+        boolean usesL3Activities(){return !foregroundPage;}
     }
     final class Graphics { static ClassicRenderLoop LOOP; }
     boolean isAttachedToWindow(){return attached;}
@@ -163,6 +166,7 @@ final class ClassicSurfaceContextProbe {
         final ClassicGaze.Drawn gaze = gazeHistory;
         final Model.HairHistory hair = hairHistory;
         final Model.MotionHistory settledMotion = settledMotionHistory;
+        Model.MotionHistory continuedPaint;
         final ClassicGlWindow egl=new ClassicGlWindow();
         final List<String> motion=new ArrayList<>();
         Scene(SurfaceTexture surface,int width,int height, ClassicShake.Roll resizedRoll,
@@ -292,14 +296,15 @@ final class ClassicSurfaceContextProbe {
         check(before != null && gazeHistory == null && target == null,
                 "actual pause kept a stale displayed-look holder or presentation");
         check(hair != null && hairHistory == null, "actual pause kept a stale hair history");
-        check(settled != null && settledMotionHistory == null, "actual pause kept stale settled motion");
+        check(settled != null && settledMotionHistory == null && pausedPaint == null,
+                "foreground pause kept stale settled motion or a Home paint");
         deliver(gl);
         start(ignored -> {});
         check(gazeHistory != null && gazeHistory != before && trackingScene.gaze == gazeHistory,
                 "newly resumed view borrowed a paused role's displayed look");
         check(settledMotionHistory != null && settledMotionHistory != settled
-                && trackingScene.settledMotion == settledMotionHistory,
-                "a new presentation inherited the retired motion holder");
+                && trackingScene.settledMotion == settledMotionHistory && trackingScene.continuedPaint == null,
+                "a new foreground presentation inherited the retired motion holder");
         check(hairHistory != null && hairHistory != hair && trackingScene.hair == hairHistory,
                 "newly resumed view borrowed a paused role's hair history");
     }
@@ -483,6 +488,8 @@ class ClassicContextReturnTest(unittest.TestCase):
                       "public void resume(", "public void body(",
                       "public void lip(", "private boolean recoverContext(", "private boolean ownsFailedScene(",
                       "private void stop()", "private void stopInputs()", "public void pause()",
+                      "private static final class PausedPaint", "private boolean sameNativePaint(",
+                      "private PausedPaint paintForPause(", "private Model.MotionHistory takePausedPaint(",
                       "public BooleanSupplier retireForPassiveBackdrop()")
         adapter = "\n".join(block(base, signature) for signature in signatures if signature in base)
         callbacks = "\n".join(block(performer, signature) for signature in

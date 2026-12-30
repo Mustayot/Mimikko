@@ -935,6 +935,10 @@ final class ClassicForegroundPageProbe {
         final View row = new View();
         boolean current = true;
         ClassicWardrobeEntry.VoiceBookmark incoming;
+        ClassicWardrobeEntry.OutfitBookmark incomingOutfit;
+        @Override public ClassicWardrobeEntry.OutfitBookmark outfitBookmark() {
+            ClassicWardrobeEntry.OutfitBookmark old=incomingOutfit; incomingOutfit=null; return old;
+        }
         @Override public ClassicWardrobeEntry.VoiceBookmark voiceBookmark() {
             ClassicWardrobeEntry.VoiceBookmark old=incoming; incoming=null; return old;
         }
@@ -2072,7 +2076,70 @@ final class ClassicForegroundPageProbe {
         replacement.done();
     }
 
+    private static void passiveOutfitProvider(String mode) {
+        Fixture f = new Fixture(); f.binding.catalog.hasAlternative = true;
+        f.open(true); f.present(); ClassicHomePlayback first = ClassicHomePlayback.last;
+        first.presented.accept(() -> true);
+        ClassicWardrobeEntry prior=f.visit.profileEntry(); Origin original=new Origin();
+        f.page.focus=false; f.visit.focus(false);
+        check(prior.openAppearance(ClassicWardrobeEntry.Row.OUTFIT,original),"initial M127 refused");
+        AlertDialog old=AlertDialog.last;
+        old.outfit.checkRow(1); old.gridPosition=1; old.gridOffset=-37;
+        check(ClassicReadiness.pending==null && ClassicReadiness.writes==0
+                && prior.outfitBookmarkForReturn(new Origin())==null,"preview or foreign bookmark");
+        if(mode.equals("pending")) old.saveOutfit();
+        if(mode.equals("cancel")) {old.deferDismiss=true; old.dismiss();}
+        if(mode.equals("lost-parent")) original.current=false;
+        if(mode.equals("unchanged")) old.outfit.checkRow(0);
+        ClassicWardrobeEntry.OutfitBookmark saved=prior.outfitBookmarkForReturn(original);
+        boolean captured=!List.of("pending","cancel","lost-parent").contains(mode);
+        check((saved!=null)==captured,"wrong capture "+mode);
+        if(mode.equals("deferred-dismiss")) old.deferDismiss=true;
+        prior.closeAppearance(original);
+        check(prior.outfitBookmarkForReturn(original)==null,"retired dialog captured");
+        f.cover();
+        if(mode.equals("new-visit")) {f.visit.destroy(); ClassicForeground.revoke(f.token); f.open(true);}
+        if(mode.equals("changed-role")) {
+            Binding replaced=new Binding(); replaced.catalog.hasAlternative=true;
+            ClassicReadiness.current=new ClassicReadiness.Snapshot(replaced);
+            f.ready.accept(ClassicReadiness.current);
+            f.visit.destroy(); ClassicForeground.revoke(f.token); f.open(true);
+        }
+        if(mode.equals("missing-card")) f.binding.catalog.hasAlternative=false;
+        f.present(); ClassicHomePlayback fresh=ClassicHomePlayback.last;
+        ClassicWardrobeEntry next=f.visit.profileEntry(); Origin reopened=new Origin(); reopened.incomingOutfit=saved;
+        check(!next.openAppearance(ClassicWardrobeEntry.Row.OUTFIT,reopened) && !next.acceptsOutfitBookmark(saved),
+                "unproved frame opened outfit");
+        first.presented.accept(() -> true);
+        check(!next.openAppearance(ClassicWardrobeEntry.Row.OUTFIT,reopened),"old frame opened outfit");
+        fresh.presented.accept(() -> true);
+        f.page.focus=false; f.visit.focus(false);
+        check(next.openAppearance(ClassicWardrobeEntry.Row.OUTFIT,reopened),"fresh M127 refused");
+        AlertDialog shown=AlertDialog.last;
+        boolean retain=mode.equals("same")||mode.equals("unchanged")||mode.equals("deferred-dismiss");
+        int expectedChecked=retain && !mode.equals("unchanged") ? 1:0;
+        check(shown.outfit.checked()==expectedChecked && shown.gridPosition==(retain?1:0)
+                && shown.gridOffset==(retain?-37:0) && !shown.preparing 
+                && ClassicReadiness.writes==0 && ClassicReadiness.pending==null,
+                "wrong M127 bookmark, reading position or premature trial "+mode+": "
+                        +shown.outfit.checked()+"/"+shown.gridPosition+"/"+shown.gridOffset);
+        old.deliverDismiss();
+        check(!old.saveOutfit() && shown.isShowing(),"stale chooser submitted or closed successor");
+        if(mode.equals("same")) {
+            check(!next.acceptsOutfitBookmark(saved),"consumed bookmark replayable");
+            shown.saveOutfit();
+            check(ClassicReadiness.pending!=null && ClassicReadiness.lastOutfit==f.binding.catalog.alternative
+                    && ClassicReadiness.writes==0,"fresh explicit Save did not stage exact checked card");
+        }
+        next.closeAppearance(reopened); f.done();
+        System.out.println("M128_OUTFIT_PASSIVE "+mode+" captured="+captured+" retained="+retain+" writes=0");
+    }
+
     public static void main(String... args) {
+        if(args.length==1 && args[0].equals("passive-outfit")) {
+            for(String mode:List.of("same","unchanged","deferred-dismiss","pending","cancel","lost-parent","new-visit","changed-role","missing-card")) passiveOutfitProvider(mode);
+            return;
+        }
         if (args.length==1 && args[0].equals("passive-voice")) {
             for (ClassicWardrobeEntry.Row row : List.of(ClassicWardrobeEntry.Row.LANGUAGE,
                     ClassicWardrobeEntry.Row.LEVEL,ClassicWardrobeEntry.Row.SALUTATION)) {
@@ -2498,7 +2565,9 @@ class ClassicWardrobe {
         boolean closed;
         OutfitPick(Binding opened){this.opened=opened;}
         int checked(){return checked;}
-        void checkRow(int index){if(!closed)checked=index;}
+        int size(){return opened.catalog.outfits.size();}
+        Choice card(int i){return opened.catalog.outfits.get(i);}
+        void checkRow(int index){if(!closed && index>=0 && index<size())checked=index;}
         Choice pending(Binding current){
             return !closed && opened==current && checked==1 ? opened.catalog.alternative : null;
         }
@@ -2578,6 +2647,7 @@ class AlertDialog implements DialogInterface {
         if(!showing || !focus || !color.test(this,colors.get(index).choice)) return false;
         dismiss();return true;
     }
+    int gridPosition,gridOffset;
     ClassicWardrobe.OutfitPick outfit;
     Predicate<AlertDialog> outfitSave;
     boolean preparing;
@@ -2709,15 +2779,22 @@ class ClassicWardrobeColorSheet {
     }
 }
 class ClassicOutfitChooser {
+    // ACTUAL PASSIVE OUTFIT
     static final class Preparation extends AlertDialog {
+        Passive passiveForReturn(){return showing && !preparing ? new Passive(outfit,gridPosition,gridOffset):null;}
         void begin(){ preparing=true; }
         boolean canLeaveForApply(){ return showing && focus && preparing; }
         void retry(){ if(showing)preparing=false; }
     }
     static Preparation createPreparing(Activity owner, ClassicWardrobe.OutfitPick pick,
             Predicate<Preparation> save, Consumer<Preparation> stopped) {
+        return createPreparing(owner,pick,save,stopped,ignored->true,null);
+    }
+    static Preparation createPreparing(Activity owner, ClassicWardrobe.OutfitPick pick,
+            Predicate<Preparation> save, Consumer<Preparation> stopped, Predicate<DialogInterface> owns, Passive passive) {
         Preparation dialog=new Preparation();
-        dialog.outfit=pick;dialog.outfitSave=shown->save.test(dialog);
+        if(passive!=null && passive.matches(pick)) {pick.checkRow(passive.checked); dialog.gridPosition=passive.first;dialog.gridOffset=passive.top;}
+        dialog.outfit=pick;dialog.outfitSave=shown->owns.test(dialog)&&save.test(dialog);
         dialog.stopped=()->stopped.accept(dialog);
         return dialog;
     }

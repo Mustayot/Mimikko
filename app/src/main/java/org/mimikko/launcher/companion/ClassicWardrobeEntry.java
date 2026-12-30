@@ -24,6 +24,9 @@ public interface ClassicWardrobeEntry {
     /** Read-only checked row identity; no dialog, request or apply action. */
     interface VoiceBookmark { Row row(); }
 
+    /** Read-only installed outfit card and grid bookmark; never an apply capability. */
+    interface OutfitBookmark {}
+
     interface Owner {
         View source();
         boolean current();
@@ -82,6 +85,9 @@ public interface ClassicWardrobeEntry {
 
         /** One explicitly reopened voice row on the same covered M122 visit. */
         default VoiceBookmark voiceBookmark() { return null; }
+
+        /** The one explicitly reopened Outfit row of this covered M122 visit. */
+        default OutfitBookmark outfitBookmark() { return null; }
     }
 
     /** Display a committed value even when no alternative can be selected. Never an ID or a trial. */
@@ -102,6 +108,11 @@ public interface ClassicWardrobeEntry {
 
     /** A passive checked installed package only, never an in-flight trial. */
     default VoiceBookmark voiceBookmarkForReturn(Owner owner) { return null; }
+
+    default OutfitBookmark outfitBookmarkForReturn(Owner owner) { return null; }
+
+    /** Only an admitted current visit can retain the opaque passive bookmark. */
+    default boolean acceptsOutfitBookmark(OutfitBookmark bookmark) { return false; }
 
     void closeAppearance(Owner owner);
 }

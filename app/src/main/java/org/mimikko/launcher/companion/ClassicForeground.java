@@ -169,6 +169,21 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private ClassicVoiceChooser.Draft voiceDraft;
     private final Object voiceBookmarkVisit = new Object();
 
+    private final Object outfitBookmarkVisit = new Object();
+
+    private static final class OutfitReturn implements ClassicWardrobeEntry.OutfitBookmark {
+        final Object visit;
+        final ClassicReadiness.Snapshot snapshot;
+        final ClassicOutfitChooser.Passive passive;
+        boolean consumed;
+
+        OutfitReturn(Object visit, ClassicReadiness.Snapshot snapshot, ClassicOutfitChooser.Passive passive) {
+            this.visit = visit;
+            this.snapshot = snapshot;
+            this.passive = passive;
+        }
+    }
+
     private static final class VoiceReturn implements ClassicWardrobeEntry.VoiceBookmark {
         final Object visit;
         final ClassicReadiness.Snapshot snapshot;
@@ -265,6 +280,17 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                         || voiceDraft == null) return null;
                 VoiceBookmark checked = voiceDraft.bookmark(choiceDialog);
                 return checked == null ? null : new VoiceReturn(voiceBookmarkVisit, source.snapshot, checked);
+            }
+
+            @Override public OutfitBookmark outfitBookmarkForReturn(Owner owner) {
+                if (chooserOwner != owner || owner == null || !owner.current() || selection != null
+                        || admittedBinding() == null || !(choiceDialog instanceof ClassicOutfitChooser.Preparation)) return null;
+                ClassicOutfitChooser.Passive passive = ((ClassicOutfitChooser.Preparation) choiceDialog).passiveForReturn();
+                return passive == null ? null : new OutfitReturn(outfitBookmarkVisit, source.snapshot, passive);
+            }
+
+            @Override public boolean acceptsOutfitBookmark(OutfitBookmark bookmark) {
+                return acceptedOutfitBookmark(bookmark) != null;
             }
 
             @Override public void closeAppearance(Owner owner) {
@@ -364,10 +390,18 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         return dialog.isShowing();
     }
 
+    private OutfitReturn acceptedOutfitBookmark(ClassicWardrobeEntry.OutfitBookmark bookmark) {
+        if (!(bookmark instanceof OutfitReturn) || admittedBinding() == null) return null;
+        OutfitReturn exact = (OutfitReturn) bookmark;
+        return !exact.consumed && exact.visit == outfitBookmarkVisit && exact.snapshot == source.snapshot ? exact : null;
+    }
+
     private boolean openOutfits(ClassicWardrobeEntry.Owner origin) {
         ClassicReadiness.Snapshot base = source.snapshot;
         ClassicWardrobe.Binding binding = base.wardrobe();
         ClassicWardrobe.OutfitPick draft = new ClassicWardrobe.OutfitPick(binding);
+        OutfitReturn prior = acceptedOutfitBookmark(origin.outfitBookmark());
+        if (prior != null) prior.consumed = true;
         AlertDialog dialog = ClassicOutfitChooser.createPreparing(activity, draft, shown -> {
             if (!ownsChoice(shown, origin, base)) return false;
             ClassicWardrobe.Choice choice = draft.pending(binding);
@@ -378,7 +412,8 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                     new WaitingChoice(shown, shown::canLeaveForApply, shown::retry), ClassicWardrobeEntry.Row.OUTFIT,
                     (ready, aborted) -> ClassicReadiness.select(base, choice, ready, aborted));
             return false; // Wait inside the grid; the exact prepared result can close it.
-        }, this::outfitPreparationStopped);
+        }, this::outfitPreparationStopped, shown -> ownsChoice(shown, origin, base),
+                prior == null ? null : prior.passive);
         showChoice(dialog, origin);
         return dialog.isShowing();
     }

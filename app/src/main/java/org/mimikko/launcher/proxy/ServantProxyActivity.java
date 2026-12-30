@@ -50,6 +50,7 @@ public final class ServantProxyActivity extends Activity {
             this.task = task;
             this.destination = destination == MyAssistantWorkspaceEntry.ReturnPage.ROSTER
                     || destination == MyAssistantWorkspaceEntry.ReturnPage.VOICE_DRAFT
+                    || destination == MyAssistantWorkspaceEntry.ReturnPage.OUTFIT_DRAFT
                     ? MyAssistantWorkspaceEntry.ReturnPage.PROFILE : destination;
             this.foreground = foreground;
             this.reading = reading;
@@ -296,7 +297,8 @@ public final class ServantProxyActivity extends Activity {
         if (!surface.isAttachedToWindow() || !surface.isShown() || !surface.hasWindowFocus()) return;
         MyAssistantWorkspaceEntry.ReturnPage destination = assistantReturn;
         if ((destination == MyAssistantWorkspaceEntry.ReturnPage.ROSTER
-                || destination == MyAssistantWorkspaceEntry.ReturnPage.VOICE_DRAFT)
+                || destination == MyAssistantWorkspaceEntry.ReturnPage.VOICE_DRAFT
+                    || destination == MyAssistantWorkspaceEntry.ReturnPage.OUTFIT_DRAFT)
                 && foreground.awaitRosterWindow(this::restoreAssistant)) return;
         assistantReturn = null; // The old dialogs are gone; this bookmark cannot replay.
         ReadingReturn reading = readingReturn;
@@ -329,7 +331,8 @@ public final class ServantProxyActivity extends Activity {
             try {
                 if (route.open()) {
                     if (assistantReturn == MyAssistantWorkspaceEntry.ReturnPage.ROSTER
-                            || assistantReturn == MyAssistantWorkspaceEntry.ReturnPage.VOICE_DRAFT) assistantReturn = null;
+                            || assistantReturn == MyAssistantWorkspaceEntry.ReturnPage.VOICE_DRAFT
+                            || assistantReturn == MyAssistantWorkspaceEntry.ReturnPage.OUTFIT_DRAFT) assistantReturn = null;
                     readingReturn = null;
                     readingFromConfiguration = false;
                     return;

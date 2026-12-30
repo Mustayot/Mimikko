@@ -41,7 +41,8 @@ final class ClassicOutfitChooserProbe {
         final List<Runnable> queued=new ArrayList<>();
         static final int ACCESSIBILITY_LIVE_REGION_NONE=0, ACCESSIBILITY_LIVE_REGION_POLITE=1;
         boolean attached=true, focused=true, shown=true, enabled=true;
-        int cancelled, liveRegion;
+        int cancelled, liveRegion, top;
+        int getTop() { return top; }
         int focusRequests;
         boolean isEnabled() { return enabled; }
         void setEnabled(boolean value) { enabled=value; }
@@ -146,7 +147,13 @@ $PICK
         interface ItemClick { void click(GridView parent, View cell, int position, long id); }
         ItemClick onItemClick;
         BaseAdapter adapter;
-        int checked = -1, viewportTarget = -1, columns, choiceMode;
+        int checked = -1, viewportTarget = -1, viewportOffset, columns, choiceMode;
+        int firstVisible, listPadding;
+        View firstChild;
+        int getFirstVisiblePosition() { return firstVisible; }
+        int getListPaddingTop() { return listPadding; }
+        View getChildAt(int i) { return i==0 ? firstChild : null; }
+        void setSelectionFromTop(int position,int offset) { viewportTarget=position; viewportOffset=offset; }
         GridView(Context context) {}
         void setNumColumns(int value) { columns = value; }
         void setPadding(int left, int top, int right, int bottom) {}
@@ -303,7 +310,56 @@ $CHOOSER
         System.out.println("M127 initial viewport, committed identity and explicit activation passed");
     }
 
+    private static void dedicatedPassiveNative() {
+        List<List<ClassicWardrobe.Choice>> outfits = new ArrayList<>();
+        for(int i=0;i<18;i++) outfits.add(Collections.singletonList(new ClassicWardrobe.Choice("card-"+i)));
+        ClassicWardrobe.Binding binding = new ClassicWardrobe.Binding(new ClassicWardrobe(outfits),outfits.get(0).get(0));
+        Context context = new Context();
+        boolean[] owner={true}; int[] saves={0};
+        ClassicOutfitChooser.Preparation previous=ClassicOutfitChooser.createPreparing(context,
+                new ClassicWardrobe.OutfitPick(binding), shown->{saves[0]++;return false;}, stopped->{},
+                shown->owner[0],null);
+        previous.show();
+        GridView old=grid(previous); old.tapRow(14);
+        old.firstVisible=9; old.listPadding=5; old.firstChild=new View(); old.firstChild.top=-32;
+        old.focused=false; old.tapRow(0);
+        ClassicOutfitChooser.Passive saved=previous.passiveForReturn();
+        check(saved!=null && old.checked==14 && saves[0]==0,"covered grid lost exact passive card");
+        previous.systemBack();
+        check(previous.passiveForReturn()==null,"retired grid retained passive read");
+        ClassicOutfitChooser.Preparation fresh=ClassicOutfitChooser.createPreparing(context,
+                new ClassicWardrobe.OutfitPick(binding), shown->{saves[0]++;return false;}, stopped->{},
+                shown->owner[0],saved);
+        fresh.show(); GridView next=grid(fresh);
+        check(next.checked==14 && next.viewportTarget==9 && next.viewportOffset==-37 && saves[0]==0,
+                "dedicated restore did not keep independent marker and actual first-visible top");
+        ClassicOutfitChooser.Passive beforeLayout=fresh.passiveForReturn();
+        check(beforeLayout!=null,"cover before the first layout lost a passive bookmark");
+        owner[0]=false; next.tapRow(0); save(fresh).tap();
+        check(next.checked==14 && saves[0]==0,"foreign picker altered checked card or requested Save");
+        owner[0]=true; next.tapRow(15); fresh.begin();
+        check(fresh.passiveForReturn()==null,"preparing grid exposed a passive bookmark");
+        fresh.systemBack();
+        for(String mode:Arrays.asList("same","reorder","missing","look-alike")) {
+            List<List<ClassicWardrobe.Choice>> source=new ArrayList<>(outfits);
+            if(mode.equals("reorder")) Collections.swap(source,8,9);
+            if(mode.equals("missing")) source.remove(14);
+            if(mode.equals("look-alike")) source.set(14,Collections.singletonList(new ClassicWardrobe.Choice("card-14")));
+            ClassicWardrobe.Binding current=new ClassicWardrobe.Binding(new ClassicWardrobe(source),source.get(0).get(0));
+            ClassicOutfitChooser.Preparation reopened=ClassicOutfitChooser.createPreparing(context,
+                    new ClassicWardrobe.OutfitPick(current), shown->{saves[0]++;return false;}, stopped->{},
+                    shown->true,beforeLayout);
+            reopened.show(); GridView restored=grid(reopened);
+            boolean same=mode.equals("same");
+            check(restored.checked==(same?14:0) && restored.viewportTarget==(same?9:-1)
+                    && restored.viewportOffset==(same?-37:0),"changed catalog inherited passive coordinates "+mode);
+            reopened.systemBack();
+        }
+        System.out.println("Dedicated native M127 passive card/grid: exact source, retired/preparing and changed order controls passed");
+    }
+
     public static void main(String[] args) {
+        dedicatedPassiveNative();
         initialViewport();
         ClassicWardrobe.Choice defaultColor=new ClassicWardrobe.Choice("coat-default");
         ClassicWardrobe.Choice current=new ClassicWardrobe.Choice("coat-current");

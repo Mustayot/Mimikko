@@ -335,6 +335,52 @@ absent resource IDs, two measurement widths at each of three densities, exact
 marker positioning and checked/accessibility identity. Android layout measurement,
 pixels and paired official 2.7.6 remain **NOT_RUN**.
 
+### Keep a passive outfit check and reading position through a cover
+
+**PROVISIONAL #11/#33, M128 → M122 → M127.** The
+[L3 outfit Activity](../../reference/source/com/mimikko/servant/function/appearance/AppearanceListActivity.java)
+creates its three-column RecyclerView once and keeps card activation separate from
+toolbar Save. Its [presenter](../../reference/source/com/mimikko/servant/function/appearance/b.java)
+holds the checked installed `dfT` until `axu`; the ordinary Activity cover does
+not reinitialize that grid or presenter. This is static evidence about the
+existing Activity, not an observed official resume or an automatic candidate
+chooser reopen.
+
+On the maintained M128 route a covered, unconfirmed native outfit chooser
+previously lost both its checked card and its grid reading position. An ordinary
+cover can now retain only the passive checked source card and first visible
+card/top offset, in memory. The same M128 Activity must re-prove its current
+presentation through the existing foreground frame wait before the same
+restored M122 visit can offer the explicit Outfit row again. The new chooser
+accepts the bookmark once, only for the exact committed snapshot, visit,
+installed card objects and source order. The native grid sets that independent
+reading anchor using [AbsListView.setSelectionFromTop](https://developer.android.com/reference/android/widget/AbsListView#setSelectionFromTop(int,int)),
+not the checked-card index; the current bounded native layout determines the
+reachable viewport. Unmeasured fresh rows retain their original default.
+No old grid, renderer, trial, input, focus, media or apply capability is retained.
+An unopened passive bookmark can survive another ordinary cover of the same
+currently admitted restored profile. No picker automatically opens.
+
+Explicit Cancel/Back, a pending preparation, another row or tab, a new visit,
+detachment, configuration recreation, failed current proof, changed role or
+package, and a changed, missing or reordered installed card list discard the
+bookmark. Stale native clicks cannot alter the non-current draft or submit Save.
+A fresh explicit Save still owns the ordinary qualified preparation and
+held-frame commit; no passive return writes, requests a trial or triggers a
+dress-up reaction. Home's independent passive chooser and fresh-grid viewport,
+the dedicated voice and roster returns, and existing accepted/failed outfit
+return paths remain separate.
+
+The [actual foreground owner fixture](../../tests/ci/test_classic_foreground_page.py)
+reproduced the checked-card/reading-anchor loss (index 1, anchor 1/top −37
+became 0/0/0 with no writes). Nine candidate owner cases pass, including a
+stale frame, changed role, missing card and fresh explicit Save. The
+[native outfit grid](../../tests/ci/test_classic_outfit_chooser.py),
+[profile/workspace](../../tests/ci/test_my_assistant_entry.py) (12 additional
+cases) and [Activity](../../tests/ci/test_floating_assistant_entry.py) (four
+return modes) host controls also pass. Actual Android GridView layout/input,
+qualified original role/outfit playback and paired 2.7.6 are **NOT_RUN**.
+
 ### Return to My Assistant after a quiet outfit change
 
 **PROVISIONAL #11/#33; M128 → M122 → M127.** The

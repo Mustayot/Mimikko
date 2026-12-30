@@ -193,6 +193,8 @@ class ClassicForegroundPageTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_exact_synthetic_foreground_owner_and_matrix(self):
         probe = (ROOT / "tests/analysis/ClassicForegroundPageProbe.java.in").read_text(encoding="utf-8")
+        outfit = (COM / "ClassicOutfitChooser.java").read_text(encoding="utf-8")
+        probe = probe.replace("// ACTUAL PASSIVE OUTFIT", method(outfit, "static final class Passive"))
         state_source = (COM / "ClassicReadiness.java").read_text(encoding="utf-8")
         trial_start = state_source.index("    static final class Trial implements")
         state_end = state_source.rindex("\n}")
@@ -241,6 +243,10 @@ class ClassicForegroundPageTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="mimikko-m128-owner-") as scratch:
             fixture = Path(scratch) / "ClassicForegroundPageProbe.java"
             fixture.write_text(probe, encoding="utf-8")
+            passive_outfit = subprocess.run(["java", str(fixture), "passive-outfit"], capture_output=True, text=True, timeout=30)
+            self.assertEqual(passive_outfit.returncode, 0, passive_outfit.stdout + passive_outfit.stderr)
+            self.assertEqual(passive_outfit.stdout.count("M128_OUTFIT_PASSIVE "), 9)
+            print(passive_outfit.stdout.strip())
             for regression in ("retired-origin", "no-global-readiness", "configured-deadline",
                                "configured-missing", "configured-canceled", "configured-loaded"):
                 with self.subTest(regression=regression):

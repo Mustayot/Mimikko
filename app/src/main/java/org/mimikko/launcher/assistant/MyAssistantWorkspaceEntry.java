@@ -12,7 +12,7 @@ import org.mimikko.launcher.companion.ClassicWardrobeEntry;
 public final class MyAssistantWorkspaceEntry {
     /** Navigation only: no dialog, draft, renderer lease or preference value. */
     public enum ReturnPage {
-        PROFILE, SETTINGS, REMINDERS, RULES, ROSTER, VOICE_DRAFT;
+        PROFILE, SETTINGS, REMINDERS, RULES, ROSTER, VOICE_DRAFT, OUTFIT_DRAFT;
 
         boolean includesSettings() { return this == SETTINGS || this == REMINDERS; }
     }
@@ -36,6 +36,7 @@ public final class MyAssistantWorkspaceEntry {
     private ResetReceipt coveredResetReceipt;
     private int coveredRosterScroll = -1;
     private ClassicWardrobeEntry.VoiceBookmark coveredVoice;
+    private ClassicWardrobeEntry.OutfitBookmark coveredOutfit;
     private int coveredSettingsScroll, coveredProfileScroll, coveredReminderScroll;
 
     public MyAssistantWorkspaceEntry(Context home) {
@@ -63,6 +64,10 @@ public final class MyAssistantWorkspaceEntry {
         if (destination == ReturnPage.VOICE_DRAFT && (page != coveredSurface || coveredVoice == null)) {
             destination = ReturnPage.PROFILE;
         }
+        if (destination == ReturnPage.OUTFIT_DRAFT && (page != coveredSurface || coveredOutfit == null
+                || profile == null || !profile.acceptsOutfitBookmark(coveredOutfit))) {
+            destination = ReturnPage.PROFILE;
+        }
         // An unavailable M128 reset is still M128, never the Home reset path.
         int scroll = destination != null && destination.includesSettings() && page == coveredSurface
                 ? coveredSettingsScroll : 0;
@@ -82,9 +87,12 @@ public final class MyAssistantWorkspaceEntry {
         int rosterScroll = destination == ReturnPage.ROSTER ? coveredRosterScroll : -1;
         ClassicWardrobeEntry.VoiceBookmark voice = destination == ReturnPage.VOICE_DRAFT && page == coveredSurface
                 ? coveredVoice : null;
+        ClassicWardrobeEntry.OutfitBookmark outfit = destination == ReturnPage.OUTFIT_DRAFT && page == coveredSurface
+                ? coveredOutfit : null;
         dispose();
         route = new MyAssistantRoute(home, page, profile, foregroundReset);
         route.restoreVoiceBookmark(voice);
+        route.restoreOutfitBookmark(outfit);
         try {
             route.open(destination, scroll, profileScroll, reminderScroll, rosterScroll, restoreReceipt);
             return true;
@@ -119,19 +127,23 @@ public final class MyAssistantWorkspaceEntry {
         ClassicWardrobeEntry.VoiceBookmark voice = destination == ReturnPage.PROFILE
                 ? route.voiceBookmarkForReturn() : null;
         if (voice != null) destination = ReturnPage.VOICE_DRAFT;
+        ClassicWardrobeEntry.OutfitBookmark outfit = destination == ReturnPage.PROFILE
+                ? route.outfitBookmarkForReturn() : null;
+        if (outfit != null) destination = ReturnPage.OUTFIT_DRAFT;
         int scroll = destination != null && destination.includesSettings() ? route.settingsScrollForReturn() : 0;
         int profileScroll = destination != null ? route.profileScrollForReturn() : 0;
         int reminders = destination == ReturnPage.REMINDERS ? route.reminderScrollForReturn() : 0;
         boolean rules = destination == ReturnPage.RULES;
         ResetReceipt receipt = destination == ReturnPage.SETTINGS ? route.resetReceiptForReturn() : null;
         int rosterScroll = destination == ReturnPage.ROSTER ? route.rosterScrollForReturn() : -1;
-        View origin = rules || receipt != null || voice != null || rosterScroll >= 0 || scroll > 0
+        View origin = rules || receipt != null || voice != null || outfit != null || rosterScroll >= 0 || scroll > 0
                 || profileScroll > 0 || reminders > 0 ? route.source() : null;
         dispose();
         coveredSurface = origin;
         coveredRules = rules;
         coveredRosterScroll = rosterScroll;
         coveredVoice = voice;
+        coveredOutfit = outfit;
         coveredResetReceipt = receipt;
         coveredSettingsScroll = scroll;
         coveredProfileScroll = profileScroll;
@@ -144,6 +156,7 @@ public final class MyAssistantWorkspaceEntry {
         coveredRules = false;
         coveredRosterScroll = -1;
         coveredVoice = null;
+        coveredOutfit = null;
         coveredResetReceipt = null;
         coveredSettingsScroll = coveredProfileScroll = coveredReminderScroll = 0;
         MyAssistantRoute previous = route;

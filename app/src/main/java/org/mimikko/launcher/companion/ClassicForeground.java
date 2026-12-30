@@ -481,6 +481,19 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         };
     }
 
+    /** Committed role identifier for read-only same-task settings navigation; not a renderer grant. */
+    public String configurationReadingRole() {
+        if (closed || source == null || source != last || source.visit != this
+                || activity.isFinishing() || activity.isDestroyed()) return null;
+        ClassicWardrobe.Binding binding;
+        if (source.independent) {
+            binding = source.base == ClassicReadiness.current() ? source.local : null;
+        } else {
+            binding = source.snapshot == ClassicReadiness.current() ? source.snapshot.wardrobe() : null;
+        }
+        return binding == null ? null : binding.committedRoleId();
+    }
+
     private ClassicWardrobe.Binding profileBinding() {
         // The child dialog covers this Activity; focus loss retires the GL window, not
         // the admitted role. Stop/detach/destroy and an obsolete snapshot still retire it.

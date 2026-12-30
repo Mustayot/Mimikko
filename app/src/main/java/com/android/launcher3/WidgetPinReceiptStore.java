@@ -66,16 +66,25 @@ final class WidgetPinReceiptStore implements WidgetPinOwnership.Store {
         ComponentName provider = ComponentName.unflattenFromString(receipt.provider);
         if (provider == null || !provider.flattenToString().equals(receipt.provider)
                 || receipt.provider.indexOf('\n') >= 0) throw new IllegalArgumentException();
-        return "v1\n" + receipt.provider + "\n" + receipt.profile + "\n"
+        String fields = receipt.provider + "\n" + receipt.profile + "\n"
                 + receipt.spanX + "\n" + receipt.spanY + "\n" + receipt.phase.name();
+        WidgetPinDestination d = receipt.destination;
+        if (d == null) return "v1\n" + fields;
+        return "v2\n" + fields + "\n" + d.screen + "\n" + d.cellX + "\n" + d.cellY
+                + "\n" + d.columns + "\n" + d.rows;
     }
 
     private static WidgetPinOwnership.Receipt decode(int id, String raw) {
         String[] value = raw.split("\n", -1);
-        if (value.length != 6 || !"v1".equals(value[0])) throw new IllegalStateException();
+        boolean manual = value.length == 11 && "v2".equals(value[0]);
+        if (!manual && (value.length != 6 || !"v1".equals(value[0]))) throw new IllegalStateException();
+        int sx = Integer.parseInt(value[3]), sy = Integer.parseInt(value[4]);
+        WidgetPinDestination destination = manual ? new WidgetPinDestination(
+                Long.parseLong(value[6]), Integer.parseInt(value[7]), Integer.parseInt(value[8]),
+                Integer.parseInt(value[9]), Integer.parseInt(value[10]), sx, sy) : null;
         WidgetPinOwnership.Receipt result = new WidgetPinOwnership.Receipt(id, value[1],
-                Long.parseLong(value[2]), Integer.parseInt(value[3]), Integer.parseInt(value[4]),
-                WidgetPinOwnership.Phase.valueOf(value[5]));
+                Long.parseLong(value[2]), sx, sy,
+                WidgetPinOwnership.Phase.valueOf(value[5]), destination);
         if (!encode(result).equals(raw)) throw new IllegalStateException();
         return result;
     }

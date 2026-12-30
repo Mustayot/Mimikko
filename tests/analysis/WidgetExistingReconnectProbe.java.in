@@ -537,6 +537,7 @@ public final class WidgetExistingReconnectProbe {
             new WidgetExistingReconnectProbe().resultPostThenTopologyChange(kind);
         }
         check(handles(12)&&handles(13)&&handles(5)&&handles(11)&&!handles(99),"widget stages collided");
+        ManualWidgetPinConsent.assertSeparate();
         for (String kind: new String[]{"ready","recreated","absent-id","cancel","bad-id","malformed",
                 "provider-changed","other-profile","lost-grant","moved","replaced","gone","closing",
                 "queued-write-race","provider-race","sql-changed"}) new WidgetExistingReconnectProbe().roundTrip(kind);

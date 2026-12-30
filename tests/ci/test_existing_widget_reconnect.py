@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 from test_classic_foreground_input import method
+from widget_pin_host_peer import manual_pin_peer
 
 ROOT = Path(__file__).resolve().parents[2]
 HOME = ROOT / "app/src/main/java/com/android/launcher3"
@@ -103,7 +104,9 @@ class ExistingWidgetReconnectTest(unittest.TestCase):
             "private LauncherAppWidgetProviderInfo configurableProvider(", "void abandon(",
             "private LauncherAppWidgetProviderInfo resolve("))
         probe = (ROOT / "tests/analysis/WidgetExistingReconnectProbe.java.in").read_text()
-        probe = probe.replace("// METHODS", methods).replace(
+        manual = manual_pin_peer((HOME / "ManualWidgetPinConsent.java").read_text(),
+                                 "WidgetExistingReconnectProbe")
+        probe = probe.replace("// METHODS", manual + "\n" + methods).replace(
             "// WRITER", method(native, "public void rebindHostedWidget(")).replace(
             "// SLOT", peer + "static " + slot[slot.index("public final class WidgetRestoreSlot"):])
         with tempfile.TemporaryDirectory(prefix="p8-widget-reconnect-") as tmp:

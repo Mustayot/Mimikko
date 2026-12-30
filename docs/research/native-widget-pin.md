@@ -3,8 +3,10 @@
 **PROVISIONAL #12/#13/#33.** A third-party app's genuine
 Android `AppWidgetManager.requestPinAppWidget()` request may reach the selected
 Mimikko Home's private confirmation, and an explicitly accepted, bound widget may
-be placed automatically on the ordinary desktop. Manual preview drag remains
-NOT_IMPLEMENTED; installed Android and paired official 2.7.6 remain NOT_RUN.
+be placed automatically on the ordinary desktop. This record covers the
+automatic-only checkpoint; the subsequent separately tested
+[manual preview drop](native-widget-manual-drop.md) uses the same private
+confirmation. Installed Android and paired official 2.7.6 remain NOT_RUN.
 
 ## Source and entry boundary
 
@@ -32,9 +34,10 @@ uses the native installed-provider cell. It compares the exact displayed
 provider, profile, label and grid footprint again on Add and acceptance,
 rejecting unavailable widgets, mismatched users, and a non-resizable widget
 that cannot fit. Local weather remains on its existing separate configuration
-path. Caller RemoteViews, arbitrary request extras and the unsupported
-long-press drag instruction are not displayed/consumed. No manual placement
-claim.
+path. Caller RemoteViews and arbitrary request extras are not displayed/consumed.
+The automatic-only checkpoint hid the unsupported long-press drag instruction;
+the separate [manual preview drop](native-widget-manual-drop.md) now connects
+that hint and native transfer.
 
 ## Allocation, consent, queue and disposition
 

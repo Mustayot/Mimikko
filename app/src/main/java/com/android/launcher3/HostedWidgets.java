@@ -60,7 +60,7 @@ final class HostedWidgets {
 
     static boolean handles(int code) {
         return code == BIND || code == CONFIGURE || code == REBIND_EXISTING
-                || code == CONFIGURE_EXISTING;
+                || code == CONFIGURE_EXISTING || ManualWidgetPinConsent.handles(code);
     }
 
     private boolean vacant(ItemInfo item, ComponentName provider) {
@@ -124,6 +124,10 @@ final class HostedWidgets {
     }
 
     void result(PendingRequestArgs args, int code, int result, Intent data) {
+        if (ManualWidgetPinConsent.handles(code)) {
+            ManualWidgetPinConsent.result(home, args, code, result, data);
+            return;
+        }
         if (args == null || args.getRequestCode() != code
                 || args.getPendingIntent() == null) return;
         if (code == CONFIGURE_EXISTING) {
@@ -506,6 +510,10 @@ final class HostedWidgets {
      * discard before releasing any ID, including an ordinary bind/configure allocation.
      */
     void abandonForCompanionEpoch(PendingRequestArgs args) {
+        if (ManualWidgetPinConsent.handles(args.getRequestCode())) {
+            ManualWidgetPinConsent.abandon(home, args);
+            return;
+        }
         if (args.getRequestCode() == CONFIGURE_EXISTING || !Process.myUserHandle().equals(args.user)) return;
         Intent identity = args.getPendingIntent();
         if (identity != null) discardRebindAllocation(
@@ -513,6 +521,10 @@ final class HostedWidgets {
     }
 
     void abandon(PendingRequestArgs args) {
+        if (ManualWidgetPinConsent.handles(args.getRequestCode())) {
+            ManualWidgetPinConsent.abandon(home, args);
+            return;
+        }
         if (args.getRequestCode() == CONFIGURE_EXISTING) return;
         int id = args.getPendingIntent().getIntExtra(EXTRA_APPWIDGET_ID, INVALID_APPWIDGET_ID);
         if (args.getRequestCode() == REBIND_EXISTING) discardRebindAllocation(id);

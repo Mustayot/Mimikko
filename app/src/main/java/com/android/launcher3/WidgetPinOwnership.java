@@ -24,31 +24,41 @@ final class WidgetPinOwnership {
         final long profile;
         final int spanX, spanY;
         final Phase phase;
+        final WidgetPinDestination destination;
 
         Receipt(int id, String provider, long profile, int spanX, int spanY, Phase phase) {
+            this(id, provider, profile, spanX, spanY, phase, null);
+        }
+
+        Receipt(int id, String provider, long profile, int spanX, int spanY, Phase phase,
+                WidgetPinDestination destination) {
             if (id <= 0 || provider == null || provider.isEmpty() || profile < 0
-                    || spanX <= 0 || spanY <= 0 || phase == null) throw new IllegalArgumentException();
+                    || spanX <= 0 || spanY <= 0 || phase == null
+                    || (destination != null && (destination.spanX != spanX
+                            || destination.spanY != spanY))) throw new IllegalArgumentException();
             this.id = id;
             this.provider = provider;
             this.profile = profile;
             this.spanX = spanX;
             this.spanY = spanY;
             this.phase = phase;
+            this.destination = destination;
         }
 
         Receipt claimed() {
-            return new Receipt(id, provider, profile, spanX, spanY, Phase.CLAIMED);
+            return new Receipt(id, provider, profile, spanX, spanY, Phase.CLAIMED, destination);
         }
 
         @Override public boolean equals(Object other) {
             if (!(other instanceof Receipt)) return false;
             Receipt r = (Receipt) other;
             return id == r.id && profile == r.profile && spanX == r.spanX && spanY == r.spanY
-                    && provider.equals(r.provider) && phase == r.phase;
+                    && provider.equals(r.provider) && phase == r.phase
+                    && Objects.equals(destination, r.destination);
         }
 
         @Override public int hashCode() {
-            return Objects.hash(id, provider, profile, spanX, spanY, phase);
+            return Objects.hash(id, provider, profile, spanX, spanY, phase, destination);
         }
     }
 
@@ -81,7 +91,12 @@ final class WidgetPinOwnership {
 
     /** Called only after the actual host allocation, never with an Activity result ID. */
     synchronized Attempt begin(int id, String provider, long profile, int spanX, int spanY) {
-        Receipt target = new Receipt(id, provider, profile, spanX, spanY, Phase.QUEUED);
+        return begin(id, provider, profile, spanX, spanY, null);
+    }
+
+    synchronized Attempt begin(int id, String provider, long profile, int spanX, int spanY,
+            WidgetPinDestination destination) {
+        Receipt target = new Receipt(id, provider, profile, spanX, spanY, Phase.QUEUED, destination);
         if (attempts.containsKey(id) || claims.containsKey(id) || accepting.contains(id)
                 || store.read().containsKey(id)) return null;
         Attempt attempt = new Attempt(target);

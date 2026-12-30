@@ -13,7 +13,18 @@
     static class ArrayMap<K,V> extends HashMap<K,V>{}
     static class LongSparseArray<T> extends HashMap<Long,T>{}
     static class ComponentKey { ComponentKey(Object component,Object user){} }
-    static class Rect { int left,top;int width(){return 1;}int height(){return 1;} }
+    static class Rect {
+        int left,top,right,bottom;
+        Rect(){} Rect(int l,int t,int r,int b){set(l,t,r,b);}
+        Rect(Rect r){set(r.left,r.top,r.right,r.bottom);}
+        void set(int l,int t,int r,int b){left=l;top=t;right=r;bottom=b;}
+        void offset(int x,int y){left+=x;right+=x;top+=y;bottom+=y;}
+        int width(){return right-left;}int height(){return bottom-top;}
+        boolean isEmpty(){return width()<=0||height()<=0;}
+        void writeToParcel(Parcel p,int i){}
+        static final RectCreator CREATOR=new RectCreator();
+        static class RectCreator{Rect createFromParcel(Parcel p){return new Rect();}}
+    }
     static class CellAndSpan {int cellX,cellY,spanX,spanY;}
     static class ItemInfo {
         int itemType,spanX=1,spanY=1,minSpanX,minSpanY,cellX,cellY;
@@ -50,7 +61,7 @@
         void replaceCompanionTopology(CompanionTopologyRuntime.Binding b){companionTopology=b;}
     }
     static class CompanionTopologyRuntime {
-        static class Binding {List<Long> durableOrder(){return List.copyOf(SCREENS);}}
+        static class Binding {List<Long> durableOrder(){return List.copyOf(SCREENS);} boolean active(){return true;}}
         static ArrayList<Long> ordinaryPlacementOrder(Binding b,ArrayList<Long> order){return b==null?order:new ArrayList<>(order);}
     }
     static class LauncherSettings {
@@ -92,7 +103,7 @@
             return b;
         }
     }
-    static class Log { static void d(String tag,String what){} }
+    static class Log { static void d(String tag,String what){} static void e(String tag,String what){} static void w(String tag,String what){} }
     static class BaseModelUpdateTask {
         static final boolean DEBUG_TASKS=false;static final String TAG="Model";
         final LauncherModel mModel=new LauncherModel();
@@ -123,6 +134,7 @@
     static class TextUtils {static boolean isEmpty(CharSequence s){return s==null||s.length()==0;}}
     static class InstallShortcutReceiver {
         static final boolean DBG=false;static final String TAG="Receiver";
+        static final int FLAG_DRAG_AND_DROP=4;
         static int sInstallQueueDisabledFlags;
         static ArrayList<PendingInstallShortcutInfo> getAndClearInstallQueue(Context c){return new ArrayList<>();}
         $FLUSH
@@ -135,12 +147,154 @@
     }
     $GRID
     $CONFIRMED
+    static class WorkspacePageRemoval {static boolean removing;static boolean pending(){return removing;}}
+    static class ShortcutAndWidgetContainer extends View {
+        boolean inverted;int right=123;
+        int getLeft(){return 11;}int getTop(){return 6;}int getRight(){return right;}int getBottom(){return 106;}
+        boolean invertLayoutHorizontally(){return inverted;}
+    }
+    static class CellLayout extends View {
+        long screen;int columns=4,rows=5,mCellWidth=28,mCellHeight=20;
+        boolean attached=true,hotseat=false,vacant=true;Workspace parent;
+        final ShortcutAndWidgetContainer grid=new ShortcutAndWidgetContainer(),mShortcutsAndWidgets=grid;
+        final int[] mDragCell={-1,-1};
+        final OutlineAnimation[] mDragOutlineAnims={new OutlineAnimation(),new OutlineAnimation()};
+        final Rect[] mDragOutlines={new Rect(),new Rect()};
+        int mDragOutlineCurrent;float mChildScale=1;
+        Object getParent(){return parent;}boolean isAttachedToWindow(){return attached;}
+        int getCountX(){return columns;}int getCountY(){return rows;}
+        int getLeft(){return 17;}int getTop(){return 13;}int getWidth(){return 129;}int getHeight(){return 112;}
+        int getCellWidth(){return mCellWidth;}int getCellHeight(){return mCellHeight;}
+        ShortcutAndWidgetContainer getShortcutsAndWidgets(){return grid;}
+        boolean isRegionVacant(int x,int y,int sx,int sy){return vacant&&x>=0&&y>=0&&x+sx<=columns&&y+sy<=rows;}
+        void revertTempState(){}
+        void clearDragOutlines(){mDragCell[0]=mDragCell[1]=-1;}
+        String getItemMoveDescription(int x,int y){return x+","+y;}
+        static class CellInfo{View cell;}
+        $NATIVE_OUTLINE
+    }
+    static class Workspace extends View implements DropTarget {
+        final Launcher mLauncher;
+        Workspace(Launcher l){mLauncher=l;}
+        Map<Long,CellLayout> pages=new HashMap<>();
+        CellLayout mDropToLayout,mDragTargetLayout;
+        boolean moving,otherPage,allowTransition=true;
+        float[] mDragViewVisualCenter=new float[2];
+        CellLayout.CellInfo mDragInfo;
+        DragPreviewProvider mOutlineProvider=new DragPreviewProvider();
+        SpringLoadedDragController mSpringLoadedDragController=new SpringLoadedDragController();
+        CellLayout getScreenWithId(long id){return pages.get(id);}
+        CellLayout page(long id){CellLayout p=new CellLayout();p.parent=this;p.screen=id;pages.put(id,p);mDropToLayout=mDragTargetLayout=p;return p;}
+        boolean transitionStateShouldAllowDrop(){return allowTransition;}
+        boolean isSwitchingState(){return false;}boolean isPageInTransition(){return moving;}
+        int getCurrentPage(){return 0;}int getNextPage(){return otherPage?1:0;}
+        View getChildAt(int i){return mDropToLayout;}
+        boolean isPointInSelfOverHotseat(int x,int y){return mLauncher.rawHotseat;}
+        long getIdForScreen(CellLayout p){return p.screen;}
+        boolean alreadyPinned(ItemInfo item){return false;}
+        int[] manualShortcutCell(DropTarget.DragObject d){throw new AssertionError("widget entered shortcut path");}
+        boolean setDropLayoutForDragObject(DropTarget.DragObject d,float x,float y){return false;}
+        void setCurrentDropOverCell(int x,int y){}
+        void onExternalFallback(){throw new AssertionError("manual drop entered ordinary placement");}
+        void placeDrop(DropTarget.DragObject d){onExternalFallback();}
+        @Override public void onDragEnter(DropTarget.DragObject d){}
+        @Override public void onDragExit(DropTarget.DragObject d){}
+        boolean addsExtraPage(DropTarget.DragObject dragObject,DragOptions options){
+            boolean mDeferRemoveExtraEmptyScreen=true;
+            $NATIVE_ADD_PAGE
+            return addNewPage;
+        }
+        $NATIVE_WORKSPACE
+    }
+    static class PendingRequestArgs extends ItemInfo {
+        Intent identity;int code;long revision=-1;
+        static PendingRequestArgs forIntent(int code,Intent identity,ItemInfo item){
+            PendingRequestArgs a=new PendingRequestArgs();a.code=code;a.identity=new Intent(identity);
+            a.itemType=item.itemType;a.container=item.container;a.screenId=item.screenId;
+            a.cellX=item.cellX;a.cellY=item.cellY;a.spanX=item.spanX;a.spanY=item.spanY;a.user=item.user;return a;
+        }
+        int getRequestCode(){return code;}Intent getPendingIntent(){return identity;}
+        long companionDestinationRevision(){return revision;}
+        boolean keepsCompanionDestinationScreen(){return true;}
+    }
+    $UNINSTALL_REQUEST
+    static class FirstRun {
+        Object dialog,homeRecovery;
+        static class GuidePeer {
+            boolean pending;
+            boolean pickerPending(){return pending;}
+            void pickerReturned(){pending=false;}
+        }
+        GuidePeer guide=new GuidePeer();
+        View next=new View();
+        $FIRST_RUN_RESULT
+    }
+    static class ActivityResultInfo {
+        int requestCode,resultCode;Intent data;
+        ActivityResultInfo(int code,int result,Intent data){requestCode=code;resultCode=result;this.data=data;}
+    }
+    static class CompanionPendingDestination {
+        static boolean stale(Object topology,long screen,long revision){return false;}
+    }
+    interface LauncherCallbacks {void onActivityResult(int code,int result,Intent data);}
     static class Launcher extends Context {
-        boolean isWorkspaceLocked(){return false;}
+        boolean current=true,loading,finishing,destroyed,separate,throwLaunch,rawHotseat;
+        PendingRequestArgs pending;Intent launched;int launchedCode,exits;
+        boolean lastExit;
+        Workspace workspace=new Workspace(this);
+        final View layer=new View();final DragController dragController=new DragController(this);
+        Intent intent=new Intent(Intent.ACTION_MAIN);
+        View getDragLayer(){return layer;}DragController getDragController(){return dragController;}
+        View getHotseat(){return rawHotseat?new View():null;}
+        Intent getIntent(){return intent;}void setIntent(Intent i){intent=i;}
+        UserEventDispatcher getUserEventDispatcher(){return new UserEventDispatcher();}
+        ModelWriter getModelWriter(){return new ModelWriter();}
+        static final int EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT=500;
+        static final int REQUEST_CREATE_SHORTCUT=1, RESULT_OK=-1;
+        static final String TAG="Launcher";
+        final AppUninstallRequest mAppUninstall=new AppUninstallRequest();
+        final FirstRun mFirstRun=new FirstRun();
+        final ReconcileHost mHostedWidgets=new ReconcileHost(this);
+        LauncherCallbacks mLauncherCallbacks;
+        CompanionTopologyRuntime.Binding mCompanionBindOwner,mBoundCompanionTopology;
+        ActivityResultInfo mPendingActivityResult;
+        int ordinaryResultCount;
+        boolean hasAttachedPendingDropLayout(long screen){return workspace.getScreenWithId(screen)!=null;}
+        $NATIVE_ACTIVITY_RESULT
+        $NATIVE_PENDING_RESULT
+        boolean isWorkspaceLocked(){return loading||pending!=null||WorkspacePageRemoval.pending();}
+        boolean isWorkspaceLoading(){return loading;}
+        boolean isFinishing(){return finishing;} boolean isDestroyed(){return destroyed;}
+        boolean hasSeparateCompanionPage(){return separate;}
+        CompanionTopologyRuntime.Binding companionBindOwner(){return separate?new CompanionTopologyRuntime.Binding():null;}
+        long companionScreenId(){return separate?1000:0;}
+        Workspace getWorkspace(){return workspace;}
+        LauncherModel getModel(){return new LauncherModel();}
+        boolean isHotseatLayout(CellLayout p){return p.hotseat;}
+        void setWaitingForResult(PendingRequestArgs a){pending=a;}
+        void startActivityForResult(Intent i,int code){
+            check(code>=0x4000&&code<=0x4fff&&"system.settings".equals(i.packageName)
+                    &&pending!=null&&pending.getRequestCode()==code,"manual consent lacks native scoped lock");
+            if(throwLaunch)throw new IllegalStateException();
+            launched=i;launchedCode=code;consentLaunches++;
+        }
+        void exitSpringLoadedDragModeDelayed(boolean success,int delay,Runnable after){exits++;lastExit=success;}
         void runOnUiThread(Runnable action){UI.add(action);}
     }
+    $MANUAL_CONSENT
     static class ReconcileHost {
-        final Launcher home=new Launcher();
+        static final int BIND=11,CONFIGURE=5,REBIND_EXISTING=12,CONFIGURE_EXISTING=13,
+                INVALID_APPWIDGET_ID=-1;
+        static final String EXTRA_APPWIDGET_ID=AppWidgetManager.EXTRA_APPWIDGET_ID;
+        final Launcher home;
+        ReconcileHost(){this(new Launcher());}
+        ReconcileHost(Launcher home){this.home=home;}
+        int ordinaryResults;
+        void finishExisting(PendingRequestArgs a,boolean ok,Intent d){ordinaryResults++;}
+        void finishRebind(PendingRequestArgs a,boolean ok,Intent d){ordinaryResults++;}
+        void advance(PendingRequestArgs a,boolean ok,Intent d){ordinaryResults++;}
+        void discardRebindAllocation(int id){ordinaryResults++;}
+        $HOSTED_ROUTE
         final LauncherAppWidgetHost host=new LauncherAppWidgetHost(CTX);
         final Set<Integer> REBIND_PROMPTS=new HashSet<>(),REBIND_DISCARDS=new HashSet<>();
         final Map<Long,Integer> REBIND_WRITES=new HashMap<>();
@@ -237,5 +391,284 @@
         flushUi();check(IDS.contains(905),"live receipt admitted after sweep snapshot was deleted");
         owner.cancel(live,id2->WidgetPinRequestController.discardUnused(CTX,id2));drain();
         check(DELETED.contains(905),"owned cancel after sweep did not clean");
+        // The synthetic receipt fixture tests ONLY worker disposition, not Android consent.
+        SCREENS.add(990L);
+        int beforeManual=modelWrites, beforeRanks=SCREENS.size();
+        WidgetPinDestination chosen=new WidgetPinDestination(990,2,1,4,5,2,3);
+        enqueueManual(owner,906,chosen);
+        InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        ItemInfo actual=null;
+        for(ItemInfo row:DATA.itemsIdMap) {
+            if(row instanceof LauncherAppWidgetInfo&&((LauncherAppWidgetInfo)row).appWidgetId==906) actual=row;
+        }
+        check(modelWrites==beforeManual+1&&SAVED.contains(906)&&IDS.contains(906)&&PREFS.values.isEmpty()
+                &&actual!=null&&actual.screenId==990&&actual.cellX==2&&actual.cellY==1
+                &&actual.spanX==2&&actual.spanY==3&&SCREENS.size()==beforeRanks,
+                "manual receipt did not commit exact existing ordinary rectangle");
+        beforeManual=modelWrites;
+        enqueueManual(owner,907,chosen); // occupied; another rectangle still exists
+        InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        assertManualRetired(907,beforeManual,beforeRanks,"occupied");
+        WidgetPinDestination free=new WidgetPinDestination(990,0,1,4,5,2,3);
+        enqueueManual(owner,908,new WidgetPinDestination(991,0,1,4,5,2,3));
+        InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        assertManualRetired(908,beforeManual,beforeRanks,"missing screen");
+        enqueueManual(owner,909,free);
+        LauncherAppState.GRID.numColumns=5;
+        InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        LauncherAppState.GRID.numColumns=4;
+        assertManualRetired(909,beforeManual,beforeRanks,"changed grid");
+        enqueueManual(owner,910,free);
+        DATA.companionTopology=new CompanionTopologyRuntime.Binding();
+        InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        DATA.companionTopology=null;
+        assertManualRetired(910,beforeManual,beforeRanks,"typed");
+        enqueueManual(owner,911,free);
+        failWrite=true;InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();failWrite=false;
+        assertManualRetired(911,beforeManual,beforeRanks,"failed write");
+        enqueueManual(owner,912,free);
+        MANAGER.bound.remove(912);
+        InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        assertManualRetired(912,beforeManual,beforeRanks,"binding lost");
+        enqueueManual(owner,913,free);
+        held=false;InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();held=true;
+        assertManualRetired(913,beforeManual,beforeRanks,"Home lost");
+        enqueueManual(owner,914,free);
+        loaded=false;InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        check(IDS.contains(914)&&ConfirmedWidgetPin.protectedIds(CTX).contains(914)
+                &&modelWrites==beforeManual,"manual receipt lost before loaded worker");
+        loaded=true;InstallShortcutReceiver.flushInstallQueue(CTX);runTasks();
+        check(modelWrites==beforeManual+1&&SAVED.contains(914)&&IDS.contains(914)
+                &&SCREENS.size()==beforeRanks&&PREFS.values.isEmpty(),"valid deferred manual receipt not placed");
+        manualResultNamespaceJourney();
+        manualHomeJourney();
+        manualDragJourney();
         System.out.println("Widget pin native model total controls: "+controls);
     }
+
+    static void enqueueManual(WidgetPinOwnership owner,int id,WidgetPinDestination destination) {
+        IDS.add(id);MANAGER.bound.put(id,new AppWidgetProviderInfo());
+        WidgetPinOwnership.Attempt manual=owner.begin(id,PROVIDER.flattenToString(),ME.id,2,3,destination);
+        check(owner.accept(manual,id,()->true,()->true,id2->WidgetPinRequestController.discardUnused(CTX,id2)),
+                "synthetic persisted manual receipt fixture");
+    }
+    static void assertManualRetired(int id,int writes,int ranks,String reason){
+        check(modelWrites==writes&&!SAVED.contains(id)&&DELETED.contains(id)&&PREFS.values.isEmpty()
+                &&SCREENS.size()==ranks,"manual receipt redirected or leaked: "+reason);
+    }
+
+    static void manualResultNamespaceJourney(){
+        int savedNext=ManualWidgetPinConsent.nextCode;
+        boolean savedDirect=MANAGER.direct;
+        MANAGER.direct=false;
+        WidgetPinDestination dest=new WidgetPinDestination(994,1,1,4,5,2,3);
+        SCREENS.add(dest.screen);
+        Launcher collision=new Launcher();collision.workspace.page(dest.screen);
+        // Exact old reachable 6,657th request; no uninstall needs to be pending.
+        ManualWidgetPinConsent.nextCode=0x5a00;
+        PinItemRequest collided=new PinItemRequest();
+        int before=allocations, beforeLaunch=consentLaunches;
+        boolean started=ManualWidgetPinConsent.begin(collision,controller(collided),dest);
+        int collisionId=allocated();
+        if(started){
+            check(collision.launchedCode==0x5a00&&collision.mAppUninstall.pending==-1,
+                    "collision fixture did not reach the old reserved uninstall code");
+            collision.onActivityResult(collision.launchedCode,0,null);
+            check(collision.pending==null,"native uninstall pre-handler swallowed manual widget cancellation and retained its lock");
+        }
+        drain();
+        check(!started&&allocations==before+1&&DELETED.contains(collisionId)&&collision.pending==null
+                &&ManualWidgetPinConsent.active==null&&collided.called==0&&consentLaunches==beforeLaunch,
+                "exhausted manual namespace allocated a live consent or left an orphan");
+        // Exhaustively compare classification against the actual native pre-handlers.
+        AppUninstallRequest uninstall=new AppUninstallRequest();
+        int manualCount=0, overlap=0, mismatch=0;
+        for(int code=0;code<=0xffff;code++){
+            boolean manual=ManualWidgetPinConsent.handles(code);
+            boolean other=uninstall.accept(code)||HomeChoice.handles(code)
+                    ||code==0x5100||code==0x6100||(code>=0x6300&&code<=0x6fff)
+                    ||(code>=0x7200&&code<=0x7fff)||code<100;
+            if(manual){manualCount++;if(other)overlap++;}
+            boolean expected=code>=0x4000&&code<=0x4fff;
+            if(manual!=expected||ReconcileHost.handles(code)!=(expected||code==5||code==11||code==12||code==13))mismatch++;
+        }
+        check(manualCount==4096&&overlap==0&&mismatch==0,"manual namespace overlaps native/adjacent owners or changed ordinary route");
+        check(!ManualWidgetPinConsent.handles(-1)&&!ManualWidgetPinConsent.handles(0x10000),"invalid Android request code admitted");
+        // Last two codes remain monotonic. Native pre-handler must preserve a
+        // pending manual lock for an actual uninstall, role return or stale result.
+        ManualWidgetPinConsent.nextCode=0x4ffe;
+        Launcher home=new Launcher();home.workspace.page(dest.screen);
+        PinItemRequest first=new PinItemRequest();
+        check(ManualWidgetPinConsent.begin(home,controller(first),dest)&&home.launchedCode==0x4ffe,"penultimate code not admitted");
+        int firstId=allocated();
+        home.onActivityResult(home.launchedCode,0,null);drain();
+        check(home.pending==null&&DELETED.contains(firstId)&&first.called==0,"penultimate cancellation lost lock/ID");
+        PinItemRequest last=new PinItemRequest();
+        check(ManualWidgetPinConsent.begin(home,controller(last),dest)&&home.launchedCode==0x4fff,"last code not admitted");
+        int lastId=allocated();PendingRequestArgs lock=home.pending;
+        int[] uninstallCode={-1};
+        check(home.mAppUninstall.open(code->uninstallCode[0]=code)&&uninstallCode[0]==0x5a00,"uninstall adjacent fixture");
+        home.onActivityResult(uninstallCode[0],0,null);
+        home.onActivityResult(46,0,null);
+        home.onActivityResult(0x4ffe,-1,null);
+        for(int other:new int[]{0x3fff,0x5000,0x5100,0x6100,0x6300,0x6fff,0x7200,0x7fff,5,11,12,13}){
+            home.onActivityResult(other,-1,null);
+        }
+        check(home.mAppUninstall.pending==-1&&home.pending==lock&&last.called==0
+                &&IDS.contains(lastId)&&home.mHostedWidgets.ordinaryResults==0&&home.ordinaryResultCount==0,
+                "adjacent or stale native result consumed the last manual lock");
+        MANAGER.bound.put(lastId,last.info);
+        home.onActivityResult(0x4fff,0,null);drain();
+        check(last.called==0&&DELETED.contains(lastId)&&home.pending==null&&ManualWidgetPinConsent.nextCode==0x5000,
+                "last cancellation did not retire exact stage without wrapping");
+        PinItemRequest exhausted=new PinItemRequest();
+        beforeLaunch=consentLaunches;
+        check(!ManualWidgetPinConsent.begin(home,controller(exhausted),dest),"exhaustion reused request code");
+        int exhaustedId=allocated();drain();
+        check(DELETED.contains(exhaustedId)&&!DELETED.contains(900)&&home.pending==null&&consentLaunches==beforeLaunch
+                &&exhausted.called==0&&ManualWidgetPinConsent.nextCode==0x5000,"exhaustion leaked ID or changed sequence");
+        home.onActivityResult(0x4fff,-1,null);
+        check(home.pending==null&&exhausted.called==0,"stale final result accepted exhausted request");
+        // Already granted binding requires no result code and is independent of exhaustion.
+        MANAGER.direct=true;
+        PinItemRequest granted=new PinItemRequest();
+        check(ManualWidgetPinConsent.begin(home,controller(granted),dest)&&home.pending==null
+                &&granted.called==1&&ManualWidgetPinConsent.nextCode==0x5000,"exhaustion affected granted direct bind");
+        int grantedId=allocated();assertQueued(grantedId,granted);runTasks();
+        check(SAVED.contains(grantedId)&&IDS.contains(grantedId),"direct granted pin lost at exhaustion");
+        // Cold Home state containing the last valid request code must also
+        // retire its own exact unused ID and exhaust, not recycle, that code.
+        MANAGER.direct=false;
+        ManualWidgetPinConsent.nextCode=0x4fff;
+        WidgetPinDestination coldTarget=new WidgetPinDestination(993,1,1,4,5,2,3);
+        SCREENS.add(coldTarget.screen);
+        Launcher oldHome=new Launcher();oldHome.workspace.page(coldTarget.screen);
+        PinItemRequest coldToken=new PinItemRequest();
+        check(ManualWidgetPinConsent.begin(oldHome,controller(coldToken),coldTarget)
+                &&oldHome.launchedCode==0x4fff,"cold last-code fixture");
+        int coldId=allocated();PendingRequestArgs savedLock=oldHome.pending;
+        oldHome.current=false;
+        ManualWidgetPinConsent.active=null;ManualWidgetPinConsent.nextCode=0x4000;
+        WidgetPinRequestController.owner=null;
+        Launcher restored=new Launcher();restored.workspace=oldHome.workspace;
+        restored.pending=PendingRequestArgs.forIntent(savedLock.code,savedLock.identity,savedLock);
+        restored.onActivityResult(0x4fff,-1,null);drain();
+        check(coldToken.called==0&&restored.pending==null&&DELETED.contains(coldId)
+                &&ManualWidgetPinConsent.nextCode==0x5000,"cold last result accepted or reopened exhausted namespace");
+        PinItemRequest afterCold=new PinItemRequest();
+        check(!ManualWidgetPinConsent.begin(restored,controller(afterCold),coldTarget),"cold last code recycled");
+        drain();check(DELETED.contains(allocated())&&afterCold.called==0&&restored.pending==null
+                &&ManualWidgetPinConsent.nextCode==0x5000,"cold exhaustion leaked or wrapped");
+        // Independent next synthetic process fixtures may use a fresh namespace.
+        ManualWidgetPinConsent.nextCode=savedNext;MANAGER.direct=savedDirect;
+    }
+
+    static void manualHomeJourney(){
+        int ranks=SCREENS.size(),writes=modelWrites;
+        WidgetPinDestination dest=new WidgetPinDestination(995,1,1,4,5,2,3);
+        SCREENS.add(dest.screen);ranks++;
+        Launcher home=new Launcher();CellLayout page=home.workspace.page(dest.screen);
+        ReconcileHost route=new ReconcileHost(home);
+        check(ReconcileHost.handles(11)&&ReconcileHost.handles(5)&&ReconcileHost.handles(12)&&ReconcileHost.handles(13)
+                &&ReconcileHost.handles(0x4000)&&ReconcileHost.handles(0x4fff)&&!ReconcileHost.handles(10)
+                &&!ReconcileHost.handles(0x5000)&&!ReconcileHost.handles(0x7fff)&&!ReconcileHost.handles(0x8000),"native result code routes overlap or omit manual/ordinary stage");
+        // Exact current UI geometry and pending lock precede any allocation.
+        int before=allocations;
+        PinItemRequest blocked=new PinItemRequest();
+        page.vacant=false;
+        check(!ManualWidgetPinConsent.begin(home,controller(blocked),dest)&&allocations==before,"occupied drop allocated");
+        page.vacant=true;page.attached=false;
+        check(!ManualWidgetPinConsent.begin(home,controller(blocked),dest)&&allocations==before,"detached drop allocated");
+        page.attached=true;home.separate=true;
+        check(!ManualWidgetPinConsent.begin(home,controller(blocked),dest)&&allocations==before,"typed drop allocated");
+        home.separate=false;home.pending=new PendingRequestArgs();
+        check(!ManualWidgetPinConsent.begin(home,controller(blocked),dest)&&allocations==before,"locked drop allocated");
+        home.pending=null;page.hotseat=true;
+        check(!ManualWidgetPinConsent.begin(home,controller(blocked),dest)&&allocations==before,"hotseat drop allocated");
+        page.hotseat=false;WorkspacePageRemoval.removing=true;
+        check(!ManualWidgetPinConsent.begin(home,controller(blocked),dest)&&allocations==before,"removing page allocated");
+        WorkspacePageRemoval.removing=false;
+        MANAGER.direct=true;
+        PinItemRequest direct=new PinItemRequest();
+        check(ManualWidgetPinConsent.begin(home,controller(direct),dest)&&home.pending==null&&home.lastExit,
+                "direct manual bind did not complete native drop");
+        int directId=allocated();assertQueued(directId,direct);runTasks();
+        check(modelWrites==++writes&&SAVED.contains(directId)&&SCREENS.size()==ranks,"direct native drop not committed");
+        long screen=996;
+        MANAGER.direct=false;
+        for(String scenario:List.of("rotated","deny","wrong-id","stale-code","changed-args","occupied","detached","typed","role","failed-launch","abandon","epoch","cold","cold-saved","cold-protected")){
+            WidgetPinDestination target=new WidgetPinDestination(screen++,1,1,4,5,2,3);
+            SCREENS.add(target.screen);ranks++;
+            Launcher first=new Launcher();CellLayout p=first.workspace.page(target.screen);
+            first.throwLaunch=scenario.equals("failed-launch");
+            PinItemRequest request=new PinItemRequest();
+            boolean began=ManualWidgetPinConsent.begin(first,controller(request),target);
+            int id=allocated();
+            if(first.throwLaunch){
+                drain();check(!began&&first.pending==null&&DELETED.contains(id)&&request.called==0,"failed launch leaked/accepted");continue;
+            }
+            check(began&&first.pending!=null&&first.launched.getIntExtra("id",-1)==id&&request.called==0
+                    &&ConfirmedWidgetPin.protectedIds(CTX).contains(id),"manual consent lost allocation/lock");
+            PendingRequestArgs args=first.pending;int code=first.launchedCode;
+            // Actual native HostedWidgets dispatch and abandon methods, with a fresh Home
+            // peer after rotation, exercise the same process-local genuine-token holder.
+            Launcher current=first;
+            if(scenario.equals("rotated")||scenario.startsWith("cold")){
+                current=new Launcher();current.workspace=first.workspace;
+                current.pending=PendingRequestArgs.forIntent(code,args.identity,args);first.current=false;
+                new ReconcileHost(first).result(args,code,-1,null);
+                check(request.called==0&&IDS.contains(id),"stale Activity consumed live pending owner");
+                args=current.pending;
+            }
+            if(scenario.startsWith("cold")){
+                ManualWidgetPinConsent.active=null;
+                ManualWidgetPinConsent.nextCode=0x4000;
+                WidgetPinRequestController.owner=null;
+                if(scenario.equals("cold-saved"))SAVED.add(id);
+                if(scenario.equals("cold-protected")){
+                    WidgetPinOwnership owner=WidgetPinRequestController.owner(CTX);
+                    WidgetPinOwnership.Attempt accepted=owner.begin(id,PROVIDER.flattenToString(),ME.id,2,3,target);
+                    check(owner.accept(accepted,id,()->true,()->true,x->WidgetPinRequestController.discardUnused(CTX,x)),
+                            "synthetic cold accepted receipt fixture");
+                }
+            }
+            ReconcileHost dispatch=new ReconcileHost(current);
+            MANAGER.bound.put(id,request.info);
+            if(scenario.equals("stale-code")){
+                dispatch.result(args,code-1,-1,null);
+                check(current.pending==args&&request.called==0&&IDS.contains(id),"stale result cleared or accepted current manual lock");
+            }
+            if(scenario.equals("changed-args"))args.cellX=0;
+            if(scenario.equals("occupied"))p.vacant=false;
+            if(scenario.equals("detached"))p.attached=false;
+            if(scenario.equals("typed"))current.separate=true;
+            if(scenario.equals("role"))held=false;
+            if(scenario.equals("abandon")||scenario.equals("epoch")){
+                if(scenario.equals("abandon"))dispatch.abandon(args);else dispatch.abandonForCompanionEpoch(args);
+                current.setWaitingForResult(null);
+                dispatch.result(null,code,-1,null);
+            }else{
+                Intent returned=scenario.equals("wrong-id")||scenario.equals("deny")
+                        ?new Intent("result").putExtra("id",900):null;
+                dispatch.result(args,code,scenario.equals("deny")?0:-1,returned);
+            }
+            held=true;runTasks();
+            check(current.pending==null&&dispatch.ordinaryResults==0&&SCREENS.size()==ranks,"manual callback entered ordinary route or lost lock release "+scenario);
+            if(scenario.equals("rotated")||scenario.equals("stale-code")){
+                check(modelWrites==++writes&&SAVED.contains(id)&&request.called==1&&current.lastExit,"valid manual return not placed "+scenario);
+            }else if(scenario.equals("cold-saved")){
+                check(request.called==0&&IDS.contains(id)&&modelWrites==writes,"cold saved identity removed or accepted");
+            }else if(scenario.equals("cold-protected")){
+                check(request.called==0&&IDS.contains(id)&&modelWrites==writes
+                        &&ConfirmedWidgetPin.protectedIds(CTX).contains(id),"cold pending state swept a durable accepted receipt");
+                retireSyntheticManualReceipt(id,target);
+            }else{
+                check(request.called==0&&DELETED.contains(id)&&!SAVED.contains(id)&&modelWrites==writes&&IDS.contains(900),
+                        "negative manual Home result accepted/leaked "+scenario);
+            }
+        }
+        PendingRequestArgs ordinary=new PendingRequestArgs();ordinary.code=11;ordinary.identity=new Intent("ordinary");
+        route.result(ordinary,11,-1,null);check(route.ordinaryResults==1,"ordinary widget fallback changed");
+    }
+
+$MANUAL_DRAG_PROBE

@@ -65,7 +65,7 @@ class WidgetPinReceiptStoreTest(unittest.TestCase):
                 sources.append(source)
             compiler = ["java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
             subprocess.run(compiler + ["-source", "8", "-target", "8", "-d", folder]
-                           + sources + [CORE / "WidgetPinOwnership.java",
+                           + sources + [CORE / "WidgetPinDestination.java", CORE / "WidgetPinOwnership.java",
                                         CORE / "WidgetPinReceiptStore.java"], check=True, timeout=30)
             test = Path(folder) / "WidgetPinReceiptStoreProbe.java"
             test.write_bytes(PROBE.read_bytes())

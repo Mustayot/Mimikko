@@ -1,0 +1,136 @@
+package com.android.launcher3;
+
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import static com.android.launcher3.WidgetPinOwnership.*;
+
+final class WidgetPinOwnershipProbe {
+    static int count;
+    static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+        count++;
+    }
+    static final class Disk implements Store {
+        final Map<Integer, Receipt> rows = new HashMap<>();
+        boolean fail, unreadable;
+        @Override public Map<Integer,Receipt> read() {
+            if (unreadable) throw new IllegalStateException("unavailable");
+            return new HashMap<>(rows);
+        }
+        @Override public boolean replace(int id, Receipt expected, Receipt replacement) {
+            if (fail || !Objects.equals(rows.get(id), expected)) return false;
+            if (replacement == null) rows.remove(id); else rows.put(id, replacement);
+            return true;
+        }
+    }
+    static Attempt begin(WidgetPinOwnership owner, int id) {
+        return owner.begin(id, "test.app/.Widget", 7L, 2, 3);
+    }
+    public static void main(String[] args) {
+        Disk disk = new Disk();
+        WidgetPinOwnership owner = new WidgetPinOwnership(disk);
+        List<Integer> deleted = new ArrayList<>();
+        AtomicInteger accepted = new AtomicInteger();
+        Attempt canceled = begin(owner, 10);
+        check(owner.protectedIds().equals(Set.of(10)), "consent allocation not protected");
+        check(begin(owner,10)==null, "duplicate allocation admitted");
+        owner.cancel(canceled, deleted::add);
+        owner.cancel(canceled, deleted::add);
+        check(deleted.equals(List.of(10)), "cancel deleted foreign ID or twice");
+        check(!owner.accept(canceled,10,()->true,()->{accepted.incrementAndGet();return true;},deleted::add),
+              "retired callback accepted");
+        check(accepted.get()==0 && disk.rows.isEmpty(), "retired callback persisted");
+        Attempt wrong = begin(owner,11);
+        check(!owner.accept(wrong,99,()->true,()->{accepted.incrementAndGet();return true;},deleted::add),
+              "foreign result ID accepted");
+        check(deleted.equals(List.of(10,11)) && accepted.get()==0, "foreign result cleanup");
+        Attempt invalid = begin(owner,12);
+        check(!owner.accept(invalid,12,()->false,()->{accepted.incrementAndGet();return true;},deleted::add),
+              "invalid live binding accepted");
+        check(accepted.get()==0 && disk.rows.isEmpty() && deleted.contains(12), "binding refusal disposition");
+        Attempt refused = begin(owner,13);
+        check(!owner.accept(refused,13,()->true,()->false,deleted::add), "Android refusal queued");
+        check(disk.rows.isEmpty() && deleted.contains(13), "refusal cleanup");
+        Attempt threw = begin(owner,14);
+        check(!owner.accept(threw,14,()->true,()->{throw new IllegalStateException();},deleted::add),
+              "failed system call queued");
+        check(deleted.contains(14), "exception cleanup");
+        Attempt noStore = begin(owner,15);
+        disk.fail = true;
+        check(!owner.accept(noStore,15,()->true,()->true,deleted::add), "failed durable handoff reported queued");
+        check(deleted.contains(15) && disk.rows.isEmpty(), "failed persistence cleanup");
+        disk.fail = false;
+        Attempt exact = begin(owner,16);
+        check(owner.accept(exact,16,()->true,()->{
+            check(disk.rows.isEmpty(), "receipt existed before real acceptance");
+            check(owner.protectedIds().contains(16), "acceptance in progress lost the lease");
+            owner.cancel(exact, deleted::add);
+            check(!owner.accept(exact,16,()->true,()->{accepted.incrementAndGet();return true;},deleted::add),
+                  "reentrant acceptance repeated");
+            check(begin(owner,16)==null, "in-flight allocation reused");
+            return true;
+        },deleted::add),"accepted allocation not queued");
+        check(owner.queued().equals(List.of(exact.target)) && owner.protectedIds().contains(16),
+              "accepted queue lost exact receipt or lease");
+        check(!owner.accept(exact,16,()->true,()->{accepted.incrementAndGet();return true;},deleted::add),
+              "duplicate acceptance");
+        check(!deleted.contains(16) && accepted.get()==0,"accepted pin deleted or replayed");
+        WidgetPinOwnership reopened = new WidgetPinOwnership(disk);
+        Receipt queued = reopened.queued().get(0);
+        check(queued.equals(exact.target) && reopened.protectedIds().contains(16),"cold ready receipt lost");
+        check(reopened.claim(new Receipt(16,"other/.Widget",7,2,3,Phase.QUEUED))==null,
+              "foreign provider claimed");
+        check(reopened.claim(new Receipt(16,"test.app/.Widget",8,2,3,Phase.QUEUED))==null,
+              "foreign profile claimed");
+        check(reopened.claim(new Receipt(16,"test.app/.Widget",7,1,3,Phase.QUEUED))==null,
+              "altered footprint claimed");
+        disk.fail=true;
+        check(reopened.claim(queued)==null && reopened.queued().contains(queued),"failed claim consumed or admitted");
+        disk.fail=false;
+        Claim claim = reopened.claim(queued);
+        check(claim!=null && reopened.queued().isEmpty() && reopened.protectedIds().contains(16),
+              "worker transition lost lease");
+        check(reopened.claim(queued)==null && !reopened.retireInterrupted(claim.target,deleted::add),
+              "live worker ownership reused");
+        check(reopened.finish(claim,true,deleted::add) && !deleted.contains(16) && disk.rows.isEmpty(),
+              "committed allocation removed");
+        check(!reopened.finish(claim,false,deleted::add) && !deleted.contains(16),"retired commit callback discarded");
+        Attempt failedPlacement=begin(reopened,17);
+        check(reopened.accept(failedPlacement,17,()->true,()->true,deleted::add),"fixture");
+        Claim failed = reopened.claim(failedPlacement.target);
+        check(reopened.finish(failed,false,deleted::add) && deleted.contains(17) && disk.rows.isEmpty(),
+              "failed placement retained or retried");
+        Attempt crash=begin(reopened,18);
+        reopened.accept(crash,18,()->true,()->true,deleted::add);
+        Claim interrupted=reopened.claim(crash.target);
+        WidgetPinOwnership restarted = new WidgetPinOwnership(disk);
+        check(restarted.queued().isEmpty() && restarted.protectedIds().contains(18),
+              "interrupted placement requeued");
+        check(restarted.retireInterrupted(interrupted.target,deleted::add) && deleted.contains(18),
+              "interrupted placement not retired");
+        Attempt cleanupFailure=begin(restarted,19);
+        restarted.accept(cleanupFailure,19,()->true,()->true,deleted::add);
+        Claim uncertain=restarted.claim(cleanupFailure.target);
+        disk.fail=true;
+        check(!restarted.finish(uncertain,false,deleted::add) && restarted.queued().isEmpty()
+                && restarted.protectedIds().contains(19) && deleted.contains(19),
+              "failed receipt retirement reauthorized placement");
+        disk.fail=false;
+        check(restarted.retireInterrupted(uncertain.target,deleted::add), "interrupted receipt did not retire");
+        Attempt written=begin(restarted,20);
+        restarted.accept(written,20,()->true,()->true,deleted::add);
+        Claim writtenClaim=restarted.claim(written.target);
+        // A process can die after the committed favorite but before receipt retirement.
+        // The adapter is responsible for the serialized saved-row check before deleting.
+        WidgetPinOwnership afterWrite=new WidgetPinOwnership(disk);
+        Set<Integer> savedFavorites=Set.of(20);
+        check(afterWrite.retireInterrupted(writtenClaim.target,id->{
+            check(id==20,"cleanup targeted a foreign ID");
+            if (!savedFavorites.contains(id)) deleted.add(id);
+        }) && !deleted.contains(20), "recovery discarded a committed widget");
+        disk.unreadable=true;
+        try { restarted.protectedIds(); throw new AssertionError("unreadable ledger looked empty"); }
+        catch (IllegalStateException expected) { count++; }
+        System.out.println("Widget pin ownership host controls: "+count);
+    }
+}

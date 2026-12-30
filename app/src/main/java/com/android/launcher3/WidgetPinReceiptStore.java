@@ -1,0 +1,82 @@
+package com.android.launcher3;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+
+/** App-private, current-profile widget pin receipts. Never store a system request or caller data. */
+final class WidgetPinReceiptStore implements WidgetPinOwnership.Store {
+    private static final Object LOCK = new Object();
+    private static boolean quarantined;
+    private final SharedPreferences prefs;
+
+    WidgetPinReceiptStore(Context context) {
+        prefs = context.getApplicationContext().getSharedPreferences(
+                "accepted_widget_pins", Context.MODE_PRIVATE);
+    }
+
+    @Override public Map<Integer, WidgetPinOwnership.Receipt> read() {
+        synchronized (LOCK) {
+            if (quarantined) throw new IllegalStateException("Widget pin receipt write uncertain");
+            Map<Integer, WidgetPinOwnership.Receipt> rows = new HashMap<>();
+            for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+                int id = Integer.parseInt(entry.getKey());
+                if (id <= 0 || !Integer.toString(id).equals(entry.getKey())
+                        || !(entry.getValue() instanceof String)) throw new IllegalStateException();
+                rows.put(id, decode(id, (String) entry.getValue()));
+            }
+            return rows;
+        }
+    }
+
+    @Override public boolean replace(int id, WidgetPinOwnership.Receipt expected,
+            WidgetPinOwnership.Receipt successor) {
+        synchronized (LOCK) {
+            if (id <= 0 || (expected != null && id != expected.id)
+                    || (successor != null && id != successor.id)) return false;
+            if (!Objects.equals(read().get(id), expected)) return false;
+            String key = Integer.toString(id);
+            // SharedPreferences may alter its process memory before a failed disk commit.
+            // Restore the observed prior value; if its commit is also uncertain, no
+            // later read, claim or sweep may rely on this process's receipt ledger.
+            String before = expected == null ? null : encode(expected);
+            String after = successor == null ? null : encode(successor);
+            if (commit(key, after)) return true;
+            if (!commit(key, before)) quarantined = true;
+            return false;
+        }
+    }
+
+    private boolean commit(String key, String value) {
+        try {
+            SharedPreferences.Editor edit = prefs.edit();
+            if (value == null) edit.remove(key);
+            else edit.putString(key, value);
+            return edit.commit();
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    private static String encode(WidgetPinOwnership.Receipt receipt) {
+        ComponentName provider = ComponentName.unflattenFromString(receipt.provider);
+        if (provider == null || !provider.flattenToString().equals(receipt.provider)
+                || receipt.provider.indexOf('\n') >= 0) throw new IllegalArgumentException();
+        return "v1\n" + receipt.provider + "\n" + receipt.profile + "\n"
+                + receipt.spanX + "\n" + receipt.spanY + "\n" + receipt.phase.name();
+    }
+
+    private static WidgetPinOwnership.Receipt decode(int id, String raw) {
+        String[] value = raw.split("\n", -1);
+        if (value.length != 6 || !"v1".equals(value[0])) throw new IllegalStateException();
+        WidgetPinOwnership.Receipt result = new WidgetPinOwnership.Receipt(id, value[1],
+                Long.parseLong(value[2]), Integer.parseInt(value[3]), Integer.parseInt(value[4]),
+                WidgetPinOwnership.Phase.valueOf(value[5]));
+        if (!encode(result).equals(raw)) throw new IllegalStateException();
+        return result;
+    }
+}

@@ -1,0 +1,62 @@
+package com.android.launcher3;
+
+import java.util.*;
+import android.content.Context;
+import android.content.SharedPreferences;
+import static com.android.launcher3.WidgetPinOwnership.*;
+
+final class WidgetPinReceiptStoreProbe {
+    static int checks;
+    static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+        checks++;
+    }
+    static void refuses(Runnable operation) {
+        try { operation.run(); throw new AssertionError("malformed receipt admitted"); }
+        catch (IllegalArgumentException | IllegalStateException expected) { checks++; }
+    }
+    public static void main(String[] args) {
+        Context context=new Context();
+        SharedPreferences preferences=context.getSharedPreferences("accepted_widget_pins",0);
+        WidgetPinReceiptStore first=new WidgetPinReceiptStore(context);
+        WidgetPinOwnership owner=new WidgetPinOwnership(first);
+        Attempt attempt=owner.begin(123,"sample.app/sample.app.Widget",9,2,3);
+        check(owner.accept(attempt,123,()->true,()->true,id->{throw new AssertionError();}), "queue commit");
+        check(preferences.commits==1 && preferences.values.size()==1, "queue not synchronous and singular");
+        Receipt expected=attempt.target;
+        WidgetPinReceiptStore reopened=new WidgetPinReceiptStore(context);
+        check(reopened.read().get(123).equals(expected), "cold store did not decode exact receipt");
+        check(!reopened.replace(123,null,expected) && preferences.commits==1, "absent CAS overwrote receipt");
+        check(!reopened.replace(123,new Receipt(123,expected.provider,8,2,3,Phase.QUEUED),expected.claimed()),
+                "different profile CAS admitted");
+        check(!reopened.replace(999,expected,expected.claimed()),"foreign ID CAS admitted");
+        check(reopened.replace(123,expected,expected.claimed()) && preferences.commits==2, "claim did not write");
+        check(!first.replace(123,expected,null), "retired expected value removed claim");
+        check(first.read().get(123).equals(expected.claimed()), "claim lost");
+        preferences.failures=1;
+        check(!first.replace(123,expected.claimed(),null), "failed durable remove reported success");
+        check(first.read().get(123).equals(expected.claimed()), "failed commit changed live memory");
+        check(reopened.replace(123,expected.claimed(),null) && reopened.read().isEmpty(), "claim not retired");
+        for (String invalid : List.of("", "v2\nsample.app/sample.app.Widget\n9\n2\n3\nQUEUED",
+                "v1\nbad component\n9\n2\n3\nQUEUED", "v1\nsample.app/sample.app.Widget\n-1\n2\n3\nQUEUED",
+                "v1\nsample.app/sample.app.Widget\n09\n2\n3\nQUEUED",
+                "v1\nsample.app/sample.app.Widget\n9\n0\n3\nQUEUED",
+                "v1\nsample.app/sample.app.Widget\n9\n2\n3\nUNKNOWN")) {
+            preferences.values.put("123",invalid);
+            refuses(()->reopened.read());
+            refuses(()->new WidgetPinOwnership(reopened).protectedIds());
+        }
+        preferences.values.clear();
+        preferences.values.put("0123","value");
+        refuses(()->reopened.read());
+        preferences.values.clear();
+        preferences.values.put("123",42);
+        refuses(()->reopened.read());
+        preferences.values.clear();
+        preferences.failures=2;
+        check(!reopened.replace(123,null,expected), "uncertain write reported success");
+        refuses(()->first.read());
+        refuses(()->new WidgetPinReceiptStore(context).read());
+        System.out.println("Widget pin receipt store host controls: "+checks);
+    }
+}

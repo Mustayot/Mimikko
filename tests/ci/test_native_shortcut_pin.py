@@ -1,4 +1,4 @@
-"""M115: system confirmation reaches one exact native shortcut owner."""
+"""M115: exact private system confirmation routes and native shortcut ownership."""
 from pathlib import Path
 import re
 import shutil
@@ -14,21 +14,30 @@ ANDROID = "{http://schemas.android.com/apk/res/android}"
 CONFIRM_SHORTCUT = "android.content.pm.action.CONFIRM_PIN_SHORTCUT"
 CONFIRM_WIDGET = "android.content.pm.action.CONFIRM_PIN_APPWIDGET"
 OWNER = "com.android.launcher3.dragndrop.ClassicShortcutPinActivity"
+WIDGET_OWNER = "com.android.launcher3.dragndrop.ClassicWidgetPinActivity"
 
 
 class NativeShortcutPinTest(unittest.TestCase):
-    def test_manifest_routes_only_native_shortcut_confirmation(self):
+    def test_manifest_routes_exact_native_confirmation_owners(self):
         activities = ET.parse(MANIFEST).getroot().findall("application/activity")
         hits = [(act.attrib[ANDROID + "name"], action.attrib[ANDROID + "name"])
                 for act in activities for action in act.findall("intent-filter/action")
                 if action.attrib[ANDROID + "name"] in (CONFIRM_SHORTCUT, CONFIRM_WIDGET)]
-        self.assertEqual(hits, [(OWNER, CONFIRM_SHORTCUT)])
+        self.assertEqual(hits, [(OWNER, CONFIRM_SHORTCUT), (WIDGET_OWNER, CONFIRM_WIDGET)])
         owner = next(act for act in activities if act.attrib[ANDROID + "name"] == OWNER)
         self.assertEqual(owner.get(ANDROID + "exported"), "false")
         self.assertEqual(owner.get(ANDROID + "taskAffinity"), "${applicationId}.shortcut_confirmation")
         self.assertIsNone(owner.get(ANDROID + "permission"))
         self.assertEqual(owner.get(ANDROID + "excludeFromRecents"), "true")
         self.assertNotEqual(owner.get(ANDROID + "directBootAware"), "true")
+        widget = next(act for act in activities if act.attrib[ANDROID + "name"] == WIDGET_OWNER)
+        self.assertEqual(widget.get(ANDROID + "exported"), "false")
+        self.assertEqual(widget.get(ANDROID + "taskAffinity"), "${applicationId}.widget_confirmation")
+        self.assertIsNone(widget.get(ANDROID + "permission"))
+        self.assertEqual(widget.get(ANDROID + "excludeFromRecents"), "true")
+        self.assertNotEqual(widget.get(ANDROID + "directBootAware"), "true")
+        self.assertEqual(len(widget.findall("intent-filter")), 1)
+        self.assertEqual(len(widget.find("intent-filter")), 1)
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_native_confirmation_and_accepted_placement(self):

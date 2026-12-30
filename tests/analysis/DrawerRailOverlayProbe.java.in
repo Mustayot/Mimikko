@@ -32,7 +32,14 @@ class DrawerRailOverlayProbe {
         static int makeMeasureSpec(int size,int mode){return size*4+mode;}
     }
     static class View {
-        static int IMPORTANT_FOR_ACCESSIBILITY_NO=2;
+        static int IMPORTANT_FOR_ACCESSIBILITY_NO=2, VISIBLE=0, INVISIBLE=4, GONE=8;
+        boolean focused=true, shown=true; int windowVisibility=VISIBLE;
+        boolean hasWindowFocus(){return focused;}
+        boolean isShown(){return shown;}
+        int getWindowVisibility(){return windowVisibility;}
+        public void onWindowFocusChanged(boolean focused){this.focused=focused;}
+        protected void onVisibilityChanged(View changed,int visibility){shown=visibility==VISIBLE;}
+        protected void onWindowVisibilityChanged(int visibility){windowVisibility=visibility;}
         int id, width,height,pad,important,top,bottom; ViewGroup parent; ViewGroup.LayoutParams lp;
         int getTop(){return top;} int getBottom(){return bottom;}
         boolean onTouchEvent(MotionEvent event){return false;}
@@ -139,6 +146,30 @@ class DrawerRailOverlayProbe {
             rail.onTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL,89));
             check(selected.equals(List.of("A","B","S")),"new scrub failed after release");
             check(!((TextView)rail.getChildAt(2)).paint.bold);
+            // The rail and its children remain attached while the drawer is covered.
+            for (int boundary=0; boundary<3; boundary++) {
+                selected.clear();
+                check(rail.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,0)));
+                check(((TextView)rail.getChildAt(0)).paint.bold);
+                if (boundary==0) rail.onWindowFocusChanged(false);
+                else if (boundary==1) rail.onVisibilityChanged(host,View.INVISIBLE);
+                else rail.onWindowVisibilityChanged(View.INVISIBLE);
+                check(!((TextView)rail.getChildAt(0)).paint.bold,
+                        "covered P4 retains the old press ink boundary "+boundary);
+                check(!rail.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,30)),
+                        "covered rail accepted fresh touch");
+                if (boundary==0) rail.onWindowFocusChanged(true);
+                else if (boundary==1) rail.onVisibilityChanged(host,View.VISIBLE);
+                else rail.onWindowVisibilityChanged(View.VISIBLE);
+                rail.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE,60));
+                rail.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,60));
+                check(selected.equals(List.of("A")),"old finger drove replacement rail after cover");
+                check(rail.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,89)));
+                rail.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE,30));
+                rail.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,30));
+                check(selected.equals(List.of("A","S","B")),"fresh gesture failed after cover");
+                check(!((TextView)rail.getChildAt(0)).paint.bold);
+            }
             rail.onMeasure(MeasureSpec.makeMeasureSpec(28,2),MeasureSpec.makeMeasureSpec(44,2));
             check(rail.width==28 && rail.height==44);
         }

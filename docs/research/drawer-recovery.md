@@ -355,6 +355,20 @@ Installed TalkBack, app placement and cold persistence on a device, and paired o
 
 [verified, host only] Seven DrawerLayout JVM tests and 19 private API-double assertions passed. With three labels, a synthetic 10 px glyph and 8 px interval in 420 usable pixels, the prior host stretched the strip to the entire column; the candidate used [183, 237). Also tested a cramped height, selection during a scrub, release without a second jump, pointer loss and replacement during a press. In an 89 px model of Android’s iterative weighted allocation, uniform division disagreed with 19 of 26 actual label centers. The corrected host matched accessible clicks at all 26 centers; JUnit covers exact edges, gaps and zero-height children. The double simulates weighted layout, not the Android layout engine. On both reference tracks and the candidate, compare actual text contrast and clipping, drag across bounds, search, rotation, accessibility and navigation insets. Android and pixel comparison NOT_RUN.
 
+**Covered rail press.** The original SlideBar resets its press flag and
+index on release; its visible-section ink is independent of the press.
+The maintained rail previously kept the pressed weight and finger when a
+still-attached drawer lost window focus or became hidden. The native
+parent already cancels rail travel on focus loss. Retire the rail's own
+scrub at those visibility/focus boundaries too; an old MOVE/UP cannot
+restart travel after return, while a fresh gesture still jumps normally.
+The existing real-method [overlay test](../../tests/ci/test_classic_drawer_overlay.py)
+reproduces the old retained press in a synthetic attached drawer and
+exercises both ordinary and comparison overlays, including ancestor hide
+and window hide. No actual Android window, touch delivery, accessibility or
+paired official 2.7.6 assertion is made. Classic geometry, labels, app
+visibility and all persistent state are unchanged.
+
 ### P4 animated rail travel
 
 [Verified, L3 static] [The donor recycler](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/allapps/MimikkoAllAppRecyclerView.java#L161-L180)

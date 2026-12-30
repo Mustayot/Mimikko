@@ -20,32 +20,35 @@ final class ClassicOutfitChooser {
     private ClassicOutfitChooser() {}
 
     static AlertDialog create(Context context, ClassicWardrobe.OutfitPick pick, Predicate<DialogInterface> save) {
-        return create(context, pick, save::test, null);
+        return create(context, pick, save::test, null, ignored -> true);
+    }
+
+    static AlertDialog createOwned(Context context, ClassicWardrobe.OutfitPick pick,
+            Predicate<DialogInterface> owns, Predicate<DialogInterface> save) {
+        return create(context, pick, save::test, null, owns);
     }
 
     static Preparation createPreparing(Context context, ClassicWardrobe.OutfitPick pick,
             Predicate<Preparation> save, Consumer<Preparation> stopped) {
-        return create(context, pick, save, stopped);
+        return create(context, pick, save, stopped, ignored -> true);
     }
 
     private static Preparation create(Context context, ClassicWardrobe.OutfitPick pick,
-            Predicate<Preparation> save, Consumer<Preparation> stopped) {
+            Predicate<Preparation> save, Consumer<Preparation> stopped, Predicate<DialogInterface> owns) {
         View panel = LayoutInflater.from(context).inflate(R.layout.classic_outfit_chooser, null);
         ViewGroup body = panel.findViewById(R.id.classic_outfit_grid);
         GridView grid = ClassicOutfitGrid.create(context, pick);
         body.addView(grid, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         Button button = panel.findViewById(R.id.classic_outfit_save);
         Preparation dialog = new Preparation(context, pick, grid, button, stopped);
-        if (stopped != null) {
-            grid.setOnItemClickListener((parent, cell, position, id) -> {
-                if (!dialog.preparing && grid.isEnabled() && focused(dialog, grid)) {
-                    pick.checkRow(position);
-                } else {
-                    // AdapterView may update the checked marker before a queued click arrives.
-                    grid.setItemChecked(pick.checked(), true);
-                }
-            });
-        }
+        grid.setOnItemClickListener((parent, cell, position, id) -> {
+            if (!dialog.preparing && grid.isEnabled() && focused(dialog, grid) && owns.test(dialog)) {
+                pick.checkRow(position);
+            } else {
+                // AdapterView may update the checked marker before a queued click arrives.
+                grid.setItemChecked(pick.checked(), true);
+            }
+        });
         dialog.setView(panel);
         panel.findViewById(R.id.classic_outfit_back).setOnClickListener(view -> {
             if (focused(dialog, view)) dialog.dismiss();
@@ -87,6 +90,10 @@ final class ClassicOutfitChooser {
             // Android may post OnDismiss; retire the exact slot before its worker starts.
             if (stopped != null) stopped.accept(this);
             super.onStop();
+        }
+
+        ClassicWardrobe.Choice passiveChoice(ClassicWardrobe.Binding binding) {
+            return !preparing && isShowing() ? pick.pending(binding) : null;
         }
 
         void begin() {

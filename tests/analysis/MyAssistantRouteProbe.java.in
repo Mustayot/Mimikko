@@ -2485,6 +2485,72 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M128 exact reset after cover: " + (checks - before) + " assertions passed");
     }
 
+    private static void ordinaryPassiveProfileIdentity() {
+        ClassicReadiness.configured = true;
+        Context context = new Context();
+        View service = new View();
+        class Wardrobe implements ClassicWardrobeEntry {
+            Owner latest, closed;
+            Row row;
+            int opens;
+            @Override public String currentLabel(Row axis) { return "installed"; }
+            @Override public boolean hasVoiceChoices(Row axis) { return true; }
+            @Override public boolean openAppearance(Row axis, Owner owner) {
+                check(owner.current() && owner.source().hasWindowFocus(), "unowned ordinary profile row");
+                row = axis; latest = owner; opens++; return true;
+            }
+            @Override public void closeAppearance(Owner owner) {
+                check(owner==latest, "closed a different profile child");
+                closed=owner;
+            }
+        }
+        Wardrobe wardrobe = new Wardrobe();
+        MyAssistantRoute route = new MyAssistantRoute(context, service, wardrobe);
+        int[] ids = {R.id.my_assistant_language, R.id.my_assistant_level, R.id.my_assistant_salutation,
+                R.id.my_assistant_role, R.id.my_assistant_outfit};
+        ClassicWardrobeEntry.Row[] rows = {ClassicWardrobeEntry.Row.LANGUAGE, ClassicWardrobeEntry.Row.LEVEL,
+                ClassicWardrobeEntry.Row.SALUTATION, ClassicWardrobeEntry.Row.ASSISTANT, ClassicWardrobeEntry.Row.OUTFIT};
+        for (int i=0; i<ids.length; i++) {
+            route.open();
+            AlertDialog parent = AlertDialog.latest;
+            View row = parent.content.findViewById(ids[i]);
+            row.performClick();
+            ClassicWardrobeEntry.Owner first=wardrobe.latest;
+            check(first.source()==row && wardrobe.row==rows[i], "wrong native row identity");
+            // Home retires its child on cover while the existing parent remains mounted.
+            // Losing row focus cannot start another explicit child.
+            row.focused=false;
+            int opens=wardrobe.opens;
+            row.performClick();
+            check(wardrobe.opens==opens && first.current(), "cover opened a child or lost the mounted profile");
+            row.focused=true;
+            row.performClick();
+            ClassicWardrobeEntry.Owner next=wardrobe.latest;
+            check(next!=first && next.source()==first.source() && first.current() && next.current(),
+                    "explicit same-row reopen did not retain the parent's row identity");
+            View other=parent.content.findViewById(ids[(i+1)%ids.length]);
+            other.performClick();
+            ClassicWardrobeEntry.Owner different=wardrobe.latest;
+            check(different.source()!=next.source() && wardrobe.row==rows[(i+1)%ids.length],
+                    "another axis borrowed its previous row identity");
+            parent.dismiss();
+            check(wardrobe.closed==different && !first.current() && !next.current() && !different.current(),
+                    "native profile close did not retire all of its old row owners");
+            route.open();
+            AlertDialog newer=AlertDialog.latest;
+            View fresh=newer.content.findViewById(ids[i]);
+            check(fresh!=row, "new profile reused the old row identity");
+            fresh.performClick();
+            check(wardrobe.latest.source()==fresh && wardrobe.latest.current() && !first.current(),
+                    "recreated profile borrowed the retired row's authority");
+            newer.dismiss();
+        }
+        route.dispose();
+        check(context.prefs.writes==0, "passive native row ownership wrote preferences");
+        ClassicReadiness.configured = false;
+        System.out.println("P9 ordinary passive profile: five same-row, other-axis and new-visit controls");
+    }
+
     public static void main(String[] args) {
         Context context = new Context();
         View service = new View();
@@ -2665,5 +2731,6 @@ public final class MyAssistantRouteProbe {
         m128SettingsViewport();
         m128ConfigurationReadingPosition();
         m128ProfileViewport();
+        ordinaryPassiveProfileIdentity();
     }
 }

@@ -134,10 +134,15 @@ class ClassicRoleChooserTest(unittest.TestCase):
             switch = "\n".join(method(home, f) for f in (
                 "private void openAssistants(", "private boolean openVoices(", "private void showWardrobeDialog(",
                 "private void openOutfits(", "private boolean openColors(", "private boolean selectClassic(", "private void presented(",
+                "private static final class PassiveWardrobe", "private boolean ownsPassiveWardrobe(",
+                "private PassiveWardrobe takePassiveWardrobe(", "private PassiveWardrobe capturePassiveWardrobe(",
+                "private ClassicReadiness.Snapshot admittedOriginalAttachment(",
+                "public boolean openAppearance(", "private boolean showClassicWardrobeChoices(",
+                "public boolean hasVoiceChoices(", "public boolean offersAppearanceActions(",
                 "private boolean startSelection(", "private void cancelWardrobe(", "public void closeAppearance(",
                 "private boolean owns(ClassicAttachment", "private void failAttachment(",
                 "private void failAttachment(ClassicAttachment owner, boolean genuineSelectionFailure)",
-                "private void stop()", "public boolean onPreDraw(",
+                "private void stop()", "public void setResumed(", "public boolean onPreDraw(",
                 "\n    public void onWindowFocusChanged("))
             marker = "private boolean startSelection(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option,"
             first = home.index(marker)
@@ -178,6 +183,15 @@ class ClassicRoleChooserTest(unittest.TestCase):
                        .replace("// EXACT_TRIAL_DISPOSITION", disposition))
             program = program.replace("$HOME_OUTFIT_DECISION", decision)
             source.write_text(program, encoding="utf-8")
+            passive = subprocess.run(["java", str(source), "passive-home"],
+                                     capture_output=True, text=True, timeout=30)
+            self.assertEqual(passive.returncode, 0, passive.stdout + passive.stderr)
+            self.assertEqual(passive.stdout.count("ORDINARY_PASSIVE "), 75)
+            for axis in ("LANGUAGE", "LEVEL", "SALUTATION", "OUTFIT"):
+                self.assertIn(f"ORDINARY_PASSIVE {axis} same checked=1 restored=1 writes=0 requests=false", passive.stdout)
+            self.assertIn("ORDINARY_PASSIVE ASSISTANT same checked=187 restored=187 writes=0 requests=false",
+                          passive.stdout)
+            print(passive.stdout.strip())
             failed_routes = subprocess.run(["java", str(source), "failed-colors-roles"],
                                            capture_output=True, text=True, timeout=30)
             self.assertEqual(failed_routes.returncode, 0, failed_routes.stdout + failed_routes.stderr)

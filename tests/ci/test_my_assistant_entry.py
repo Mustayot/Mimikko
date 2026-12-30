@@ -901,6 +901,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("29 Android-signature host assertions passed", result.stdout)
             self.assertIn("Assistant original-owner controls passed", result.stdout)
+            self.assertIn("P9 ordinary passive profile: five same-row, other-axis and new-visit controls", result.stdout)
             self.assertIn("Assistant supported reminder controls passed", result.stdout)
             self.assertIn("Assistant M126 random-reminder controls passed", result.stdout)
             self.assertIn("Assistant Home settings ownership and position reset passed", result.stdout)

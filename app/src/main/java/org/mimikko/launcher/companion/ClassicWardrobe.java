@@ -132,6 +132,17 @@ final class ClassicWardrobe {
 
         void cancel() { closed = true; }
 
+        /** Restore only the same source card on an explicitly reopened draft. */
+        void restoreChecked(Choice choice) {
+            if (closed || choice == null) return;
+            for (int i = 0; i < size(); i++) {
+                if (card(i) == choice) {
+                    checked = i;
+                    return;
+                }
+            }
+        }
+
         /** Inspect without consuming the draft: a current window can reject the apply request. */
         Choice pending(Binding current) {
             return !closed && current == opened && checked != original ? card(checked) : null;

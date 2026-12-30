@@ -461,6 +461,62 @@ check the original label, clamped scroll, Home reset and Back.
 Installed Android focus and role rendering, actual audio and paired
 official 2.7.6 remain **NOT_RUN**.
 
+### Keep a passive ordinary chooser through a Home Activity cover
+
+**PROVISIONAL P9 → M122/M124/M127 / #11.** The original
+[MyServantActivity's voice dialog](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java)
+keeps the checked package in its local callback state until OK. The
+[installed roster](../../reference/source/com/mimikko/servant/function/choose/ServantChooseActivity.java)
+owns its existing list for the lifetime of that Activity. The
+[appearance presenter](../../reference/source/com/mimikko/servant/function/appearance/b.java)
+stores the selected installed appearance in `dfT` on a card click;
+its separate `axu` Save handles application. The
+[appearance Activity](../../reference/source/com/mimikko/servant/function/appearance/AppearanceListActivity.java)
+owns that presenter and grid. These are local static indications of
+passive same-visit continuity, not measured original window behavior.
+
+The maintained ordinary P9 profile is mounted by the Services page,
+not a fresh M128 or a shortcut menu. The [native Launcher pause](../../app/launcher3.patch)
+dismisses the workspace menu and calls `HomeCompanion.setResumed(false)`;
+Services is retired on destruction or model rebinding, not merely that
+pause. Its existing profile can remain mounted while Home closes the
+child chooser. Unlike M128, P9 is not itself a live character frame.
+
+On capture, retain only the exact previously admitted Home attachment,
+its still-current committed snapshot and binding, the native source row
+of the exact mounted profile and its owning page. An unconfirmed voice
+choice contributes its exact installed package for the same axis; an
+outfit contributes its source-ordered checked card, and the passive
+installed-role roster contributes only its reading offset. No selection
+request, renderer proof, pending preparation, trial or action crosses
+cover. Retire the old dialog identity synchronously, even if native
+OnDismiss arrives late. Nothing automatically opens on resume. A fresh
+explicit reopen of that same native row can consume the matching passive
+bookmark once. It builds a new dialog against the current committed
+binding, retains native viewport/clamping behavior and requires a fresh
+OK, Save or role action. A covered ordinary outfit grid cannot change
+the checked card through a delayed click. A different row or profile,
+explicit close/Cancel, replaced/retired/detached attachment or binding,
+changed page, pending confirmation and Activity recreation discard the
+bookmark. This does not grant new Home, file or renderer authority.
+
+The [connected Home host](../../tests/ci/test_classic_role_chooser.py)
+on exact parent `e4c32d605` reproduced loss of the checked alternative
+on all three voice rows and Outfit (1 → 0), and roster reading position
+187 → 0, with no writes or requests. The candidate restores the same
+checked identity or offset across same-owner covers, including repeated
+cover, focus loss before Pause, and deferred native dismissal. Seventy-five
+source-specific route/negative controls use the actual Home child,
+profile-entry and Activity resume callbacks with native chooser peers;
+fresh confirmation still reaches its existing request gate, with
+no pre-frame write. [Native voice](../../tests/ci/test_classic_voice_chooser.py),
+[native outfit](../../tests/ci/test_classic_outfit_chooser.py) and
+[mounted profile](../../tests/ci/test_my_assistant_entry.py) hosts also
+pass the exact source identity, old-click/focus and new-visit controls.
+Existing Home failed Color/role/voice/outfit return and dedicated M128
+voice/profile behavior remain covered. Installed Android, original
+role media and paired official 2.7.6 remain **NOT_RUN**.
+
 ## Native Home app-launch voice
 
 **PROVISIONAL M123 → P1, #11.** The original

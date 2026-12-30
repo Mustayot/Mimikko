@@ -1,0 +1,72 @@
+# M115 external widget pin ownership (WIP, not a reachable feature)
+
+This isolated checkpoint is intentionally **not integrated**. The maintained
+manifest continues to admit only shortcut confirmation. Do not merge or enable
+a widget action on the strength of this unit. No Android provider is queried,
+consent requested, or favorite committed by this checkpoint.
+
+## Donor and maintained gap
+
+The frozen [manifest](../../archived/decoded/AndroidManifest.xml) lists
+both Android confirmation actions. [AddItemActivity](../../reference/source/com/android/launcher3/dragndrop/AddItemActivity.java)
+`pg` obtains the current widget provider and size, `onPlaceAutomaticallyClick`
+allocates the host ID and requests Android binding if necessary, `aY`
+passes the ID into PinItemRequest acceptance and the native install queue.
+`onActivityResult` handles the system refusal. The candidate's
+[private confirmation activity](../../app/src/main/java/com/android/launcher3/dragndrop/ClassicShortcutPinActivity.java)
+and manifest support only shortcuts. The parent manifest assertion (requiring
+one widget confirmation) fails at `40e98c8`.
+
+A manifest change alone would be unsafe. The pinned `InstallShortcutReceiver`
+drains its queue before the model task's loaded check; its widget record is
+not a confirmation-owned allocation. [HostedWidgets](../../app/src/main/java/com/android/launcher3/HostedWidgets.java)
+reconciles host allocations against saved favorites and existing rebind leases.
+The system result ID must not authorize a different allocation, and the
+queued ID must remain protected until a serialized model disposition.
+
+## Verified isolated unit
+
+[WidgetPinOwnership](../../app/src/main/java/com/android/launcher3/WidgetPinOwnership.java)
+defines the exact-ID/provider/profile/footprint receipt, atomic storage
+comparison, one active consent allocation, acceptance-to-receipt lease,
+durable QUEUED-to-CLAIMED worker handoff and terminal disposition.
+It accepts no receipt until the supplied real system acceptance returns true.
+The caller is required to supply the exact live binding and to use only the
+owned allocated ID for cleanup. Returned IDs do not choose the deletion target.
+A queue survives a cold reopen of the store; a CLAIMED record cannot be
+requeued after interruption. An unreadable receipt store is not an empty
+sweep authorization. Safe cleanup must preserve an already committed favorite.
+
+`python3 -B -m unittest discover -s tests/ci -p test_widget_pin_ownership.py -v`
+compiled the actual core with Java 8 source/target and passed 41 synthetic
+owner/store controls (no device, no Android service or real consent).
+
+## Remaining integration before any manifest route
+
+1. Separate unexported widget confirmation Activity, requesting current Home
+   role/unlocked profile and validating actual Android PinItemRequest type,
+   provider, label, profile and displayed grid footprint. Allocate only upon
+   the user's owned Add tap. Use the exact system bind dialog when direct
+   allowed binding is refused, reject unexpected result IDs, clean up on
+   cancellation and activity lifetime invalidation. Preserve token identity
+   across legitimate platform callback transitions. The requesting app owns
+   configuration for Android's requestPinAppWidget contract; the existing
+   widget-picker configure path remains separate. See [Android API documentation](https://developer.android.com/reference/android/appwidget/AppWidgetManager#requestPinAppWidget(android.content.ComponentName,android.os.Bundle,android.app.PendingIntent)).
+2. Implement the app-private receipt store with checked synchronous exact
+   replacement and one process-wide owner. The accepted receipt must be
+   created only after the actual PinItemRequest.accept succeeds, and have
+   no arbitrary caller payload, token, or options persisted.
+3. Connect the existing native install flush and model allocator: don't
+   consume before the model executes; revalidate actual host membership,
+   exact provider/profile, size, Home role and lack of an already saved
+   widget ID immediately before insertion. Confirm the actual write and
+   release/retire the receipt exactly once. Protect queued and worker-owned
+   allocations in HostedWidgets.reconcile and use the serialized favorite
+   existence check before cleanup. Cover cold queue, loading, duplicate
+   result, unavailable binding, changed grid, delayed worker, failed write
+   and committed favorite recovery on the exact pinned native code.
+4. Only after the real confirmation/receipt/worker chain passes its host and
+   Android API compile checks, expose the unexported action and add manifest
+   and native callback regression coverage. Manual preview drag remains
+   a separate gap; no private provider, media, credentials or permissions
+   are introduced. Installed Android and paired official 2.7.6 are NOT_RUN.

@@ -48,6 +48,7 @@ public final class WorkspaceMenu {
     private final String session = UUID.randomUUID().toString();
     private WeakReference<DesktopTools> preview = new WeakReference<>(null);
     private boolean bound;
+    private long explicitDrawerRevision;
     private HomeFloatingButton floating;
     private final ViewTreeObserver.OnPreDrawListener checkFloating = this::updateFloating;
 
@@ -132,6 +133,24 @@ public final class WorkspaceMenu {
             if (key != null) visible.put(key, app);
         }
         return visible;
+    }
+
+    long explicitDrawerRevision() {
+        return explicitDrawerRevision;
+    }
+
+    void retireExplicitDrawerVisit() {
+        explicitDrawerRevision++;
+    }
+
+    boolean ownsExplicitDrawerApp(AppInfo app, long revision) {
+        if (!bound || current.get() != this || revision != explicitDrawerRevision
+                || app == null || home.isFinishing() || home.isDestroyed()) return false;
+        try {
+            return catalog.ownsVisible(key(app), app) && isExactLaunchable(app);
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
     }
 
     void bindDrawerBatch(View container) {
@@ -245,6 +264,7 @@ public final class WorkspaceMenu {
     }
 
     private void publish() {
+        retireExplicitDrawerVisit();
         refreshPreview();
         // Filter before binding: predictions, fast scroll and search share the same visible map.
         home.getAppsView().setApps(catalog.visible());

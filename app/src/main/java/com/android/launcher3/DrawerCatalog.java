@@ -38,6 +38,11 @@ final class DrawerCatalog<T> {
         return result;
     }
 
+    /** Only the exact current visible catalog object may authorize a native explicit copy. */
+    boolean ownsVisible(String key, T value) {
+        return key != null && value != null && entries.get(key) == value && !hidden.contains(key);
+    }
+
     List<T> editable() {
         return new ArrayList<>(entries.values());
     }

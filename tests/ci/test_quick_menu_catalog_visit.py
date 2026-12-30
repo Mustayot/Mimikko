@@ -61,7 +61,7 @@ class QuickMenuCatalogVisitTest(unittest.TestCase):
             "$WORKSPACE": "\n".join(method(workspace, signature) for signature in (
                 "static void attachPreview(Context caller, Intent intent)",
                 "static void copyPreview(Intent source, Intent target)",
-                preview_factory, "private void refreshPreview()", "private void publish()")),
+                preview_factory, "private void refreshPreview()", "void retireExplicitDrawerVisit()", "private void publish()")),
             "$CONTROLS": "\n".join(member_class(name) for name in
                 ("HomeMenuSettings", "HomeMenuVersion", "HomeMenuPreferences")),
         }

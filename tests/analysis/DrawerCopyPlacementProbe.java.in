@@ -1,0 +1,275 @@
+import java.util.*;
+final class DrawerCopyPlacementProbe {
+    static int controls;
+    static void check(boolean condition,String message) {
+        controls++;
+        if(!condition) throw new AssertionError(message);
+    }
+    static class ItemInfo {
+        final String user,component;
+        int itemType=0,spanX=1,spanY=1;
+        ItemInfo(String user,String component){this.user=user;this.component=component;}
+        String getTargetComponent(){return component;}
+    }
+    static final class AppInfo extends ItemInfo {
+        final String componentName;
+        AppInfo(String user,String component){super(user,component);componentName=component;}
+    }
+    static final class ShortcutInfo extends ItemInfo {
+        long id,container,screen;
+        int cellX,cellY;
+        ShortcutInfo(String user,String component,long id,long container){
+            super(user,component);this.id=id;this.container=container;
+        }
+    }
+    static final class LauncherSettings {
+        static final class Favorites {
+            static final int ITEM_TYPE_APPLICATION=0;
+        }
+    }
+    static final class R { static final class string {static final int menu_pinned=1;} }
+    static final class Toast {
+        static final int LENGTH_SHORT=0;
+        static Toast makeText(Launcher home,int resource,int duration){home.warnings++;return new Toast();}
+        void show(){}
+    }
+    static class View {
+        int left,top;
+        Object parent;
+        boolean attached=true,shown=true;
+        int getLeft(){return left;}
+        int getTop(){return top;}
+        Object getParent(){return parent;}
+        boolean isAttachedToWindow(){return attached;}
+        boolean isShown(){return shown;}
+    }
+    static class ShortcutAndWidgetContainer extends View {
+        int right=122,bottom=90;
+        boolean rtl;
+        int getRight(){return right;}
+        int getBottom(){return bottom;}
+        boolean invertLayoutHorizontally(){return rtl;}
+    }
+    static class CellLayout extends View {
+        final ShortcutAndWidgetContainer grid=new ShortcutAndWidgetContainer();
+        int width=129,height=97,cols=4,rows=4,cellW=28,cellH=20;
+        final boolean[][] occupied=new boolean[4][4];
+        long screen=8;
+        CellLayout(Workspace ws){parent=ws;left=17;top=13;grid.left=10;grid.top=6;}
+        int getWidth(){return width;}int getHeight(){return height;}
+        int getCountX(){return cols;}int getCountY(){return rows;}
+        int getCellWidth(){return cellW;}int getCellHeight(){return cellH;}
+        ShortcutAndWidgetContainer getShortcutsAndWidgets(){return grid;}
+        boolean isRegionVacant(int x,int y,int sx,int sy){
+            return sx==1&&sy==1&&x>=0&&x<cols&&y>=0&&y<rows&&!occupied[x][y];
+        }
+    }
+    static class Hotseat extends View {
+        float getAlpha(){return 1;}
+    }
+    static final class ClassicShortcutPinDrag {}
+    static final class ClassicWidgetPinDrag {}
+    static final class WidgetPinDestination {}
+    static final class ShortcutDockDestination {
+        static ShortcutDockDestination selection(Launcher home,Workspace ws,CellLayout page,DragObject drag,boolean allowed){
+            throw new AssertionError("ordinary copy entered private dock route");
+        }
+    }
+    static class DragObject {
+        final Object dragSource;
+        ItemInfo dragInfo;
+        boolean cancelled,deferDragViewCleanupPostAnimation=true;
+        int x,y;
+        float centerX,centerY;
+        DragObject(Object source,ItemInfo app){dragSource=source;dragInfo=app;}
+        float[] getVisualCenter(float[] center){center[0]=centerX;center[1]=centerY;return center;}
+    }
+    // Receipt behavior is exercised with the real native origin/controller by the separate Drawer probe.
+    static class AppsView {
+        DragObject exact;
+        AppInfo app;
+        boolean current=true,active=true,consumed;
+        void begin(DragObject d,AppInfo value){exact=d;app=value;current=active=true;consumed=false;}
+        boolean isExplicitDrawerCopy(DragObject d){return d==exact;}
+        boolean ownsExplicitDrawerCopy(DragObject d){
+            return d==exact&&d.dragInfo==app&&current&&active&&!d.cancelled&&!consumed;
+        }
+        boolean consumeExplicitDrawerCopy(DragObject d){
+            if(!ownsExplicitDrawerCopy(d))return false;
+            consumed=true;return true;
+        }
+    }
+    static class Launcher {
+        final AppsView apps=new AppsView();
+        final Workspace workspace=new Workspace(this);
+        final Hotseat hotseat=new Hotseat();
+        boolean locked,typed;
+        int warnings,failedExits;
+        static final int EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT=500;
+        AppsView getAppsView(){return apps;}
+        Workspace getWorkspace(){return workspace;}
+        boolean isWorkspaceLocked(){return locked;}
+        Object companionBindOwner(){return typed?this:null;}
+        boolean isHotseatLayout(CellLayout page){return page.parent!=workspace;}
+        Hotseat getHotseat(){return hotseat;}
+        long companionScreenId(){return 1000;}
+        void exitSpringLoadedDragModeDelayed(boolean success,int timeout,Object ignored){
+            check(!success,"invalid copy must not report a successful terminal");failedExits++;
+        }
+    }
+    static class Workspace extends View {
+        final Launcher mLauncher;
+        final CellLayout page=new CellLayout(this);
+        CellLayout mDropToLayout=page,mapped=page,current=page;
+        final List<ItemInfo> nativeRows=new ArrayList<>();
+        final List<ShortcutInfo> placed=new ArrayList<>();
+        boolean allow=true,switching,moving,rawDock;
+        int currentPage,nextPage,scrollX,scrollY,generic;
+        int[] mTargetCell;
+        long nextId=500;
+        static final int MAP_RECURSE=1;
+        Workspace(Launcher launcher){mLauncher=launcher;}
+        interface ItemOperator{boolean evaluate(ItemInfo item,View view);}
+        void mapOverItems(int mode,ItemOperator callback){
+            for(ItemInfo item:nativeRows)if(callback.evaluate(item,new View()))return;
+        }
+        int getScrollX(){return scrollX;}int getScrollY(){return scrollY;}
+        boolean transitionStateShouldAllowDrop(){return allow;}
+        boolean isSwitchingState(){return switching;}
+        boolean isPageInTransition(){return moving;}
+        int getCurrentPage(){return currentPage;}
+        int getNextPage(){return nextPage;}
+        View getChildAt(int index){return index==currentPage?current:null;}
+        boolean isPointInSelfOverHotseat(int x,int y){return rawDock;}
+        long getIdForScreen(CellLayout layout){return layout.screen;}
+        CellLayout getScreenWithId(long id){return mapped!=null&&mapped.screen==id?mapped:null;}
+        int[] manualShortcutCell(DragObject d){throw new AssertionError("ordinary copy entered private shortcut");}
+        WidgetPinDestination manualWidgetDestination(DragObject d,CellLayout page,boolean dropping){
+            throw new AssertionError("ordinary copy entered private widget");
+        }
+$NATIVE_PINNED
+$OLD_PINNED
+$NATIVE_GEOMETRY
+$NATIVE_ACCEPT
+$OLD_ACCEPT
+        void external(DragObject d, CellLayout cellLayout, int[] touchXY,Runnable beforeTarget){
+$NATIVE_EXTERNAL_ENTRY
+            // Substitute only native view preparation and terminal; exact receipt/geometry branch below.
+            beforeTarget.run();
+$NATIVE_EXTERNAL_CHOICE
+                    generic++;
+                    return;
+                }
+            AppInfo source=(AppInfo)d.dragInfo;
+            ShortcutInfo copy=new ShortcutInfo(source.user,source.component,nextId++,-100);
+            copy.screen=cellLayout.screen;copy.cellX=mTargetCell[0];copy.cellY=mTargetCell[1];
+            cellLayout.occupied[copy.cellX][copy.cellY]=true;
+            placed.add(copy);
+            nativeRows.add(copy);
+        }
+    }
+    static DragObject offer(Launcher home,AppInfo app,float localX,float localY){
+        DragObject d=new DragObject(home.apps,app);
+        d.centerX=home.workspace.page.left+localX-home.workspace.scrollX;
+        d.centerY=home.workspace.page.top+localY-home.workspace.scrollY;
+        home.apps.begin(d,app);
+        return d;
+    }
+    static void place(Launcher home,DragObject d,Runnable beforeTarget){
+        home.workspace.external(d,home.workspace.mDropToLayout,new int[]{(int)d.centerX,(int)d.centerY},beforeTarget);
+    }
+    public static void main(String[] args){
+        Launcher home=new Launcher();Workspace w=home.workspace;
+        AppInfo app=new AppInfo("personal","app/.Browser");
+        ShortcutInfo original=new ShortcutInfo(app.user,app.component,10,-101);
+        w.nativeRows.add(original);
+        DragObject d=offer(home,app,53,17);
+        check(w.hasPinnedDrawerTarget(app),"exact pre-existing native dock target");
+        if(args.length>0 && args[0].equals("parent-red")){
+            check(w.acceptDropParent(d),"P4 exact parent RED: deliberate pinned Drawer copy refused");
+            return;
+        }
+        check(!w.acceptDropParent(d),"exact parent native pin gate blocks deliberate duplicate");
+        check(home.warnings==1,"old duplicate gate warns once");
+        check(w.acceptDrop(d)&&home.warnings==1,"explicit receipt alone permits exact vacant cell");
+        place(home,d,()->{});
+        check(w.placed.size()==1&&w.placed.get(0).cellX==1&&w.placed.get(0).cellY==0,
+                "exact geometry selects canonical cell");
+        check(w.placed.get(0).id!=original.id&&w.placed.get(0).user.equals(app.user)
+                &&w.placed.get(0).component.equals(app.component)&&original.container==-101
+                &&w.nativeRows.get(0)==original,"new exact copy leaves original dock row unchanged");
+        check(!w.acceptDrop(d),"consumed receipt cannot accept again");
+        place(home,d,()->{});
+        check(w.placed.size()==1&&w.generic==0,"repeated explicit callback never enters generic route");
+        DragObject fresh=offer(home,app,82,17);
+        check(w.acceptDrop(fresh),"fresh deliberate copy remains possible");
+        place(home,fresh,()->{});
+        check(w.placed.size()==2&&w.placed.get(1).id!=w.placed.get(0).id,"distinct eligible event");
+        check(!w.hasPinnedDrawerTarget(new AppInfo("work",app.component))
+                && !w.hasPinnedDrawerTarget(new AppInfo(app.user,"app/.Other")),
+                "same package/different activity or profile is not the pin");
+        ShortcutInfo custom=new ShortcutInfo(app.user,"app/.Custom",9,-100);custom.itemType=1;
+        w.nativeRows.add(custom);
+        check(!w.hasPinnedDrawerTarget(new AppInfo(app.user,custom.component)),"non-application shortcut is not the pin");
+
+        // No receipt: old gate remains even when the target is pinned during an ordinary active drag.
+        home.apps.exact=null;
+        DragObject ordinaryPinned=new DragObject(home.apps,app);
+        check(!w.acceptDrop(ordinaryPinned),"ordinary/newly pinned drag retains duplicate refusal");
+        check(w.acceptDrop(new DragObject(home.apps,new AppInfo("work",app.component))),
+                "unrelated unpinned profile retains the stock path (peer tail)");
+
+        Launcher negative=new Launcher();Workspace n=negative.workspace;
+        n.nativeRows.add(new ShortcutInfo(app.user,app.component,17,-101));
+        DragObject denied=offer(negative,app,53,17);
+        negative.apps.current=false;check(!n.acceptDrop(denied),"retired catalog denied");
+        negative.apps.current=true;negative.apps.active=false;check(!n.acceptDrop(denied),"ended controller denied");
+        negative.apps.active=true;denied.cancelled=true;check(!n.acceptDrop(denied),"canceled drag denied");
+        denied.cancelled=false;denied.dragInfo=new AppInfo("work",app.component);
+        check(!n.acceptDrop(denied),"different source AppInfo denied");
+        denied.dragInfo=app;negative.locked=true;check(!n.acceptDrop(denied),"locked workspace denied");
+        negative.locked=false;negative.typed=true;check(!n.acceptDrop(denied),"typed topology denied");
+        negative.typed=false;n.switching=true;check(!n.acceptDrop(denied),"switching denied");
+        n.switching=false;n.moving=true;check(!n.acceptDrop(denied),"moving page denied");
+        n.moving=false;n.nextPage=1;check(!n.acceptDrop(denied),"different next page denied");
+        n.nextPage=0;n.current=new CellLayout(n);check(!n.acceptDrop(denied),"replacement page denied");
+        n.current=n.page;n.mapped=new CellLayout(n);check(!n.acceptDrop(denied),"screen-map replacement denied");
+        n.mapped=n.page;n.page.attached=false;check(!n.acceptDrop(denied),"detached page denied");
+        n.page.attached=true;n.page.screen=-201;check(!n.acceptDrop(denied),"extra/typed page denied");
+        n.page.screen=1000;check(!n.acceptDrop(denied),"companion page denied");
+        n.page.screen=8;n.rawDock=true;check(!n.acceptDrop(denied),"raw dock pointer cannot fall back to page");
+        n.rawDock=false;n.page.parent=negative.hotseat;check(!n.acceptDrop(denied),"dock layout denied");
+        n.page.parent=n;n.allow=false;check(!n.acceptDrop(denied),"transition no longer eligible");
+        n.allow=true;n.page.occupied[1][0]=true;check(!n.acceptDrop(denied),"occupied exact cell cannot reorder");
+        n.page.occupied[1][0]=false;
+        denied.centerX=n.page.left+9;check(!n.acceptDrop(denied),"padding cannot snap into grid");
+        denied.centerX=n.page.left+122;check(!n.acceptDrop(denied),"exclusive right boundary denied");
+        denied.centerX=n.page.left+53;n.page.width=50;check(!n.acceptDrop(denied),"clipped grid denied");
+        n.page.width=129;
+        app.spanX=2;check(!n.acceptDrop(denied),"nonunit source denied");app.spanX=1;
+        n.page.grid.rtl=true;
+        check(n.acceptDrop(denied)&&Arrays.equals(n.explicitDrawerCopyCell(denied,n.page),new int[]{2,0}),
+                "native RTL maps canonical cell");
+        n.page.grid.rtl=false;
+        check(n.acceptDrop(denied),"late occupancy fixture accepts once");
+        place(negative,denied,()->n.page.occupied[1][0]=true);
+        check(n.placed.isEmpty()&&n.generic==0&&negative.failedExits==1,
+                "late occupied cell fails without generic fallback");
+        n.page.occupied[1][0]=false;
+        DragObject stale=offer(negative,app,53,17);
+        check(n.acceptDrop(stale),"late publication fixture accepts once");
+        place(negative,stale,()->negative.apps.current=false);
+        check(n.placed.isEmpty()&&n.generic==0&&negative.failedExits==2,
+                "late catalog invalidation fails before terminal");
+        DragObject staleScreen=offer(negative,app,53,17);
+        check(n.acceptDrop(staleScreen),"late screen fixture accepts once");
+        place(negative,staleScreen,()->n.page.screen=9);
+        check(n.placed.isEmpty()&&n.generic==0&&negative.failedExits==3,
+                "same view with changed durable screen fails before terminal");
+        n.page.screen=8;
+        DragObject missingTouch=offer(negative,app,53,17);
+        n.external(missingTouch,n.page,null,()->{throw new AssertionError("invalid touch reached preparation");});
+        check(n.placed.isEmpty()&&negative.failedExits==4,"null external coordinate never falls back");
+        System.out.println("P4 exact parent pin gate and actual native copy cell/receipt branch: "+controls+" controls PASS (stock terminal peer)");
+    }
+}

@@ -277,6 +277,7 @@ $DESKTOP
         }
     }
     static class WorkspaceMenu {
+        long explicitDrawerRevision;
         static final String PREVIEW = "preview";
         static WeakReference<WorkspaceMenu> current = new WeakReference<>(null);
         WeakReference<DesktopTools> preview = new WeakReference<>(null);
@@ -390,7 +391,9 @@ $CONTROLS
         AlertDialog choice = AlertDialog.latest;
         check(choice != null && choice.showing, "native Speed choice opened");
         owner.catalog.rows = List.of("Beta");
+        long oldRevision = owner.explicitDrawerRevision;
         owner.publish();
+        check(owner.explicitDrawerRevision == oldRevision + 1, "catalog publication retires explicit Drawer receipt");
         check(choice.showing, "a Home catalog publication dismissed the active Speed choice");
         check(row(tools.body, R.string.home_menu_speed) == speed && speed.isAttachedToWindow(),
                 "a Home catalog publication replaced the mounted preference row");
@@ -399,6 +402,7 @@ $CONTROLS
         check(owner.home.apps.rows.equals(List.of("Beta")), "the ordinary drawer still updates");
         owner.catalog.rows = List.of("Beta", "Delta");
         owner.publish();
+        check(owner.explicitDrawerRevision == oldRevision + 2, "each publication retires only the prior catalog revision");
         check(choice.showing && preview(tools.body).rows.equals(List.of("Beta", "Delta")),
                 "each publication refreshes the preview without consuming the pending choice");
         choice.select(2);
@@ -411,7 +415,9 @@ $CONTROLS
         check(preview(tools.body) == null && speed.isAttachedToWindow(),
                 "a replaced Home cannot lend rows to the old M167 visit");
         owner.catalog.rows = List.of("Must not reappear");
+        long replacementRevision = replacing.explicitDrawerRevision;
         owner.publish();
+        check(replacing.explicitDrawerRevision == replacementRevision, "old catalog cannot retire current owner");
         check(preview(tools.body) == null, "an old publication cannot revive the preview");
         DesktopTools late = enter(replacing);
         check(preview(late.body) == null, "Settings works without a currently bound Home preview");

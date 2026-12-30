@@ -5,6 +5,7 @@ final class ManualShortcutTargetFenceProbe {
     static class View {}
     static class ClassicShortcutPinDrag {}
     static class ClassicWidgetPinDrag {}
+    static class ExplicitDrawerCopySource {}
     static class DragOptions {boolean isAccessibleDrag;}
     static class FeatureFlags {static boolean IS_DOGFOOD_BUILD;}
     static class LauncherSettings {
@@ -92,6 +93,11 @@ $FOLDER
         void placeDrop(DragObject d){ordinaryDrops++;}
         Workspace(Launcher l){mLauncher=l;}
         boolean alreadyPinned(ItemInfo item){return false;}
+        boolean isExplicitDrawerCopy(DragObject d){return d.dragSource instanceof ExplicitDrawerCopySource;}
+        int[] explicitDrawerCopyCell(DragObject d,CellLayout page){
+            if(!isExplicitDrawerCopy(d))throw new AssertionError("old source entered P4 copy");
+            return !page.dock&&vacant&&allow?new int[]{1,0}:null;
+        }
         boolean transitionStateShouldAllowDrop(){return allow;}
         boolean setDropLayoutForDragObject(DragObject d,float x,float y){return false;}
         void setCurrentDropOverCell(int x,int y){this.x=x;this.y=y;}
@@ -117,6 +123,12 @@ $WORKSPACE_DROP
         check(folder.mPrevTargetRank==9 && folder.mOnExitAlarm.events==0 &&
                 folder.mReorderAlarm.events==0 && folder.hover==0&&folder.drop==0&&folder.mLauncher.writer.edits==0,
                 "private source starts no Folder hover, reorder, configuration or write");
+        DragObject explicit=new DragObject(new ExplicitDrawerCopySource());
+        check(!folder.acceptDrop(explicit),"explicit ordinary copy cannot enter Folder");
+        folder.onDragEnter(explicit);folder.onDragOver(explicit);folder.onDragExit(explicit);folder.onDrop(explicit);
+        check(folder.mPrevTargetRank==9 && folder.mOnExitAlarm.events==0 &&
+                folder.mReorderAlarm.events==0 && folder.hover==0&&folder.drop==0&&folder.mLauncher.writer.edits==0,
+                "explicit copy starts no Folder hover, reorder or write");
         DragObject ordinary=new DragObject(new Object());
         check(folder.acceptDrop(ordinary),"ordinary native shortcut Folder remains available");
         folder.onDragEnter(ordinary);folder.onDragOver(ordinary);folder.onDragExit(ordinary);folder.onDrop(ordinary);
@@ -141,6 +153,26 @@ $WORKSPACE_DROP
         }
         ws.allow=false;int before=ws.mDragTargetLayout.clears;
         ws.onDragOver(manual);check(ws.mDragTargetLayout.clears==before+1,"ineligible transition retires private outline");
+        ws.allow=true;
+        DragObject explicit=new DragObject(new ExplicitDrawerCopySource());
+        ws.mDragTargetLayout.dock=false;ws.vacant=true;
+        int explicitOutline=ws.mDragTargetLayout.outlines;
+        ws.onDragOver(explicit);
+        check(ws.genericHover==0&&ws.mDragTargetLayout.outlines==explicitOutline+1,
+                "exact ordinary copy uses one vacancy outline, no reorder");
+        ws.mDragTargetLayout.dock=true;
+        int explicitClear=ws.mDragTargetLayout.clears;
+        ws.onDragOver(explicit);
+        check(ws.genericHover==0&&ws.mDragTargetLayout.clears==explicitClear+1,
+                "explicit copy dock hover cannot enter generic fallback");
+        ws.mDragTargetLayout.dock=false;ws.vacant=false;
+        explicitClear=ws.mDragTargetLayout.clears;
+        ws.onDragOver(explicit);
+        check(ws.genericHover==0&&ws.mDragTargetLayout.clears==explicitClear+1,
+                "occupied ordinary copy clears rather than reorders");
+        ws.allow=false;explicitClear=ws.mDragTargetLayout.clears;
+        ws.onDragOver(explicit);
+        check(ws.mDragTargetLayout.clears==explicitClear+1,"copy transition refusal clears its outline");
         ws.allow=true;
         ws.onDragOver(new DragObject(new Object()));
         check(ws.genericHover==1,"ordinary native hover keeps its stock fallback");

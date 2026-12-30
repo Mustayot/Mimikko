@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from widget_pin_host_peer import manual_pin_peer
+
 
 ROOT = Path(__file__).resolve().parents[2]
 HOME = ROOT / "app/src/main/java/com/android/launcher3"
@@ -31,7 +33,9 @@ class PendingWidgetSetup(unittest.TestCase):
         clicks = re.findall(r"^\+        (mHostedWidgets\.configurePending\([^;]+;)$", patch, re.M)
         self.assertEqual(len(clicks), 1)
         probe = (ROOT / "tests/analysis/PendingWidgetSetupProbe.java.in").read_text(encoding="utf-8")
-        probe = probe.replace("$CLICK", clicks[0]).replace("$METHODS", "\n\n".join(methods))
+        manual = manual_pin_peer((HOME / "ManualWidgetPinConsent.java").read_text(),
+                                 "PendingWidgetSetupProbe")
+        probe = probe.replace("$CLICK", clicks[0]).replace("$METHODS", "\n\n".join([manual, *methods]))
         with tempfile.TemporaryDirectory(prefix="mimikko-widget-setup-") as tmp:
             fixture = Path(tmp) / "PendingWidgetSetupProbe.java"
             fixture.write_text(probe, encoding="utf-8")

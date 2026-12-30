@@ -238,6 +238,7 @@ $METHODS
 
     public static void main(String[] args) {
         check(handles(5) && handles(11) && handles(13) && handles(12) && !handles(17), "request routing");
+        ManualWidgetPinConsent.assertSeparate();
         for (String kind : new String[]{"ready", "recreated", "cancel", "wrong-id", "malformed",
                 "provider-removed", "provider-changed", "other-profile", "revoked-id", "other-row",
                 "other-cell", "other-span", "removed", "safe-mode", "close-owner"}) {

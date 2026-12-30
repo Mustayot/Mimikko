@@ -1,5 +1,4 @@
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 
 class WorkspaceMenuKeyProbe {
     static int checks;
@@ -71,6 +70,47 @@ class WorkspaceMenuKeyProbe {
         release("button focus callback rebound current page", h -> h.mOverviewPanel.onFocus = () -> {
             h.mWorkspace.bound = new CellLayout(h.mWorkspace);
             h.mWorkspace.child = h.mWorkspace.bound;
+        }, cleanup, resize, focus);
+
+        // The actual Launcher now resolves Companion through the verified topology;
+        // legacy ID 0 and typed ID 1000 are not interchangeable.
+        release("legacy ordinary 1000 is not a claimed Companion", h -> h.mWorkspace.screen = 1000,
+                cleanup, resize, focus, enter);
+        release("legacy Home without a mounted Companion is ordinary", h -> {
+            h.mWorkspace.screen = 0;
+            h.mHomeCompanion = null;
+        }, cleanup, resize, focus, enter);
+        release("typed present Companion at 1000 only retires overlays", h -> {
+            h.typedCompanion(true);
+            h.mWorkspace.screen = 1000;
+        }, cleanup, resize);
+        release("typed present Companion leaves structural Home ordinary", h -> {
+            h.typedCompanion(true);
+            h.mWorkspace.screen = 0;
+        }, cleanup, resize, focus, enter);
+        release("typed parked Companion leaves structural Home ordinary", h -> {
+            h.typedCompanion(false);
+            h.mWorkspace.screen = 0;
+        }, cleanup, resize, focus, enter);
+        release("typed parked Companion leaves neighboring ordinary page usable", h -> {
+            h.typedCompanion(false);
+            h.mWorkspace.screen = 8;
+        }, cleanup, resize, focus, enter);
+        release("cleanup claims the formerly ordinary 1000 as Companion", h -> {
+            h.mWorkspace.screen = 1000;
+            h.afterClose = () -> h.typedCompanion(true);
+        }, cleanup, resize);
+        release("cleanup retires the Companion without redirecting its rejected key", h -> {
+            h.typedCompanion(true);
+            h.mWorkspace.screen = 1000;
+            h.afterClose = () -> {
+                h.mBoundCompanionTopology = null;
+                h.mHomeCompanion = null;
+            };
+        }, cleanup, resize);
+        release("button focus callback claims formerly ordinary 1000", h -> {
+            h.mWorkspace.screen = 1000;
+            h.mOverviewPanel.onFocus = () -> h.typedCompanion(true);
         }, cleanup, resize, focus);
 
         Launcher other = new Launcher();
@@ -156,6 +196,15 @@ class Launcher extends Base {
     final AllAppsController mAllAppsController=new AllAppsController();
     final OverviewPanel mOverviewPanel=new OverviewPanel(events);
     State mState=State.WORKSPACE;
+    // Only null/non-null is read by the real native Menu callback.
+    Object mHomeCompanion = new Object();
+    CompanionPageTopology.Snapshot mBoundCompanionTopology;
+    void typedCompanion(boolean present) {
+        mBoundCompanionTopology = CompanionPageTopology.Snapshot.fromRecord(
+                5, present, 0, 8, List.of(0L, 8L, 1000L));
+        if (mBoundCompanionTopology == null) throw new AssertionError("invalid topology fixture");
+        mHomeCompanion = present ? new Object() : null;
+    }
     AbstractFloatingView top;
     Runnable afterClose = () -> {};
     boolean mHomeResumed=true, mHasFocus=true, locked, custom, finishing, destroyed;
@@ -169,3 +218,5 @@ class Launcher extends Base {
     }
 @CALLBACKS@
 }
+
+@TOPOLOGY@

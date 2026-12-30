@@ -108,6 +108,11 @@ final class ClassicHomeReturnOrderProbe {
 
         NightPage(Pack pack, ClassicActionTiming timing, LocalTime local, long elapsed,
                 boolean hasAwake, boolean l3Activities) {
+            this(pack, timing, local, elapsed, hasAwake, l3Activities, null);
+        }
+
+        NightPage(Pack pack, ClassicActionTiming timing, LocalTime local, long elapsed,
+                boolean hasAwake, boolean l3Activities, Object admissionClient) {
             clock.now = elapsed;
             List<ClassicActions.Row> rows = new ArrayList<>(Arrays.asList(nightRow("sleeping", 1),
                     nightRow("sleep_idle", 1), nightRow("idle", 1), nightRow("tap_face", 5),
@@ -248,7 +253,16 @@ final class ClassicHomeReturnOrderProbe {
     }
 
     private static NightPage leaveAfterTap(Pack pack, boolean audible) {
-        NightPage home = client(pack, 900, true);
+        return leaveAfterTap(pack, audible, null);
+    }
+
+    private static NightPage client(Pack pack, long at, boolean l3Activities, Object admissionClient) {
+        return new NightPage(pack, pack.actionTiming(Collections.emptyList(), l3Activities),
+                LocalTime.NOON, at, true, l3Activities, admissionClient);
+    }
+
+    private static NightPage leaveAfterTap(Pack pack, boolean audible, Object admissionClient) {
+        NightPage home = client(pack, 900, true, admissionClient);
         home.show();
         // Let the fixture's initial idle finish before the tap. This example is
         // about the admitted tap's speech bit, not a still-playing older recording.
@@ -331,6 +345,95 @@ final class ClassicHomeReturnOrderProbe {
             independent.retire();
         }
         System.out.println("Classic client handoff: audible deadline, quiet and higher-priority replacement, idle ownership, isolated roles passed");
+    }
+
+    private static void sameVisitSilentAdmission() {
+        for (boolean audible : new boolean[]{false, true}) {
+            Object sameManager = new Object(); // one original allocated manager identity, not its native renderer
+            Pack pack = new Pack();
+            NightPage old = leaveAfterTap(pack, audible, sameManager);
+            NightPage resumed = client(pack, 1_010, true, sameManager);
+            resumed.show();
+            require(resumed.body.isEmpty() && resumed.voice.isEmpty(),
+                    "SAME_MANAGER_EARLY_IDLE after same-visit cover audible=" + audible);
+            old.session.orderPresented(1_010, 10_000); // a revoked physical receipt is not manager authority
+            resumed.clock.now = 1_099;
+            require(!resumed.tapFace() && resumed.body.isEmpty(),
+                    "same manager preempted its own unexpired equal priority");
+            Runnable deferred = resumed.clock.task;
+            resumed.clock.now = 1_100;
+            require(resumed.tapFace() && resumed.body.equals(Collections.singletonList("tap_face")),
+                    "same manager could not react at the inclusive cutoff");
+            require(deferred != null, "same manager's lower-priority idle was not deferred");
+            deferred.run();
+            require(resumed.body.equals(Collections.singletonList("tap_face")) && old.body.size() == 2,
+                    "retired idle or old renderer emitted another command");
+            resumed.retire();
+        }
+        Object sameManager = new Object();
+        Pack waitingPack = new Pack();
+        leaveAfterTap(waitingPack, false, sameManager);
+        NightPage waiting = client(waitingPack, 1_010, true, sameManager);
+        waiting.show();
+        require(waiting.clock.delay == 100 && waiting.body.isEmpty(),
+                "same silent manager did not defer idle to cutoff plus 10ms");
+        waiting.clock.advance(); waiting.clock.advance();
+        require(waiting.body.equals(Collections.singletonList("idle"))
+                && waiting.voice.equals(Collections.singletonList("idle")),
+                "same manager missed the deferred idle");
+        waiting.retire();
+
+        Pack higherPack = new Pack();
+        leaveAfterTap(higherPack, false, sameManager);
+        NightPage higher = client(higherPack, 1_010, true, sameManager);
+        higher.show();
+        require(higher.body.isEmpty() && higher.performer.request("interrupt")
+                && higher.body.equals(Collections.singletonList("interrupt")),
+                "same manager blocked a higher priority reaction");
+        higher.retire();
+
+        Pack newVisitPack = new Pack();
+        leaveAfterTap(newVisitPack, false, sameManager);
+        NightPage newVisit = client(newVisitPack, 1_010, true, new Object());
+        newVisit.show();
+        require(newVisit.body.equals(Collections.singletonList("idle")),
+                "a truly different generated manager could not preempt a silent order");
+        newVisit.retire();
+
+        Pack audiblePack = new Pack();
+        leaveAfterTap(audiblePack, true, sameManager);
+        NightPage newAudible = client(audiblePack, 1_010, true, new Object());
+        newAudible.show();
+        require(newAudible.body.isEmpty() && !newAudible.tapFace(),
+                "different manager acquired permission to interrupt an audible equal priority");
+        newAudible.retire();
+
+        Pack otherPack = new Pack();
+        leaveAfterTap(otherPack, false, sameManager);
+        for (NightPage independent : Arrays.asList(client(otherPack, 1_010, false, sameManager),
+                client(new Pack(), 1_010, true, sameManager))) {
+            independent.show();
+            require(independent.body.equals(Collections.singletonList("idle")),
+                    "another pack or non-L3 session inherited an old manager priority");
+            independent.retire();
+        }
+
+        Pack expiredPack = new Pack();
+        leaveAfterTap(expiredPack, false, sameManager);
+        NightPage expired = client(expiredPack, 1_100, true, sameManager);
+        expired.show();
+        require(expired.body.equals(Collections.singletonList("idle")), "same visit remained fenced after expiry");
+        expired.retire();
+
+        Pack coveredPack = new Pack();
+        leaveAfterTap(coveredPack, false, sameManager);
+        NightPage covered = client(coveredPack, 1_010, true, sameManager);
+        covered.show();
+        Runnable staleIdle = covered.clock.task;
+        covered.retire();
+        staleIdle.run();
+        require(covered.body.isEmpty() && covered.voice.isEmpty(), "retired same visit emitted deferred output");
+        System.out.println("M128 same-manager admission: silent and audible cutoff, stronger action, new manager, isolated pack and retirement passed");
     }
 
     private static void nighttimeAcrossLiveBindings() {
@@ -475,6 +578,7 @@ final class ClassicHomeReturnOrderProbe {
         outfitCueMayHaveNoAdmittedAction();
         pageIdleRequiresItsOwnUnmaskedUpdate();
         samePackClientHandoff();
+        sameVisitSilentAdmission();
         nighttimeWakeAndReturn();
         nighttimeAcrossLiveBindings();
         ClassicHomeReturnOrderProbe returning = new ClassicHomeReturnOrderProbe(true, "morning_resume");

@@ -33,6 +33,22 @@ window/page delegates. The original inherited method fails on Companion;
 the successor passes 31 controls including ordinary focus, reserved
 pages, resize before entry, current/next disagreement, stale page/focus,
 active drag and other keys. The whole patch applies and reverses with the
-production input fingerprint in the pinned 8.1 tree. Actual keyboard
-dispatch/accessibility, Android rendering and paired official 2.7.6 are
-**NOT_RUN**.
+production input fingerprint in the pinned 8.1 tree.
+
+The optional Companion topology later replaced the native fixed-ID
+check with `companionScreenId()` plus the current mounted role. The
+standalone host fixture at `6f6157e3` no longer compiled because it
+lacked those two native dependencies. Its runner now extracts the
+actual companion-screen query and the maintained
+[CompanionPageTopology](../../app/src/main/java/com/android/launcher3/CompanionPageTopology.java)
+rather than hardcoding a new ID; the mounted role is a null/non-null
+synthetic peer only. The unchanged native callback passes **40**
+controls, retaining the 31 prior cases and adding nine for legacy
+unclaimed ID 1000, absent legacy role, typed present/parked role and
+structural/ordinary pages, and role ownership changes during cleanup
+and button focus. The adjacent eight-group native Overview input
+probe passes on the same exact pinned main. No production callback,
+topology, resource or replay assertion changed in this fixture repair.
+
+Actual keyboard dispatch/accessibility, Android rendering and paired
+official 2.7.6 are **NOT_RUN**.

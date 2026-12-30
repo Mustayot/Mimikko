@@ -20,11 +20,16 @@ def run(native):
     helpers = "\n".join(extract(launcher, name, optional=True) for name in (
         "private boolean canHandleWorkspaceMenuKey()",
         "private CellLayout menuKeyOverviewPage()",
+        "public long companionScreenId()",
     ))
+    topology = (Path(__file__).resolve().parents[2]
+                / "app/src/main/java/com/android/launcher3/CompanionPageTopology.java").read_text()
+    topology = topology[topology.index("final class CompanionPageTopology"):]
     template = Path(__file__).with_name("WorkspaceMenuKeyProbe.java.in").read_text()
     with tempfile.TemporaryDirectory(prefix="mimikko-workspace-menu-key-") as scratch:
         java_source = Path(scratch, "WorkspaceMenuKeyProbe.java")
-        java_source.write_text(template.replace("@CALLBACKS@", required + "\n" + helpers))
+        java_source.write_text(template.replace("@CALLBACKS@", required + "\n" + helpers)
+                               .replace("@TOPOLOGY@", topology))
         subprocess.run(["java", str(java_source)], check=True, timeout=30)
 
 

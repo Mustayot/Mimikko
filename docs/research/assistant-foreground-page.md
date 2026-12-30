@@ -791,6 +791,52 @@ quiet and higher-priority replacement, deferred idle, retired callbacks,
 and separate pack and non-L3 isolation. Original audio, real Android
 presentation and official paired 2.7.6 remain **NOT_RUN**.
 
+### Keep the original M128 client identity through an ordinary cover
+
+**PROVISIONAL #11/#33, M128.** The original [Activity](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java)
+creates its [ServantViewPresenter](../../reference/source/def/ServantViewPresenter.java)
+and manager once, and stops/resumes that same manager on ordinary Activity
+cover. The [manager](../../reference/source/def/ServantManager.java) gets
+its client ID once from the [provider](../../reference/source/com/mimikko/servant/provider/ServantProvider.java),
+which increments its generated-view ID; view type is not that identity.
+The [controller](../../reference/source/com/mimikko/servant/service/ServantControllerService.java)
+records the delivered client ID and admits an unexpired silent order's
+replacement only for a different live client or a higher priority (or
+after the inclusive deadline). An ordinary same-manager cover is not a
+different client.
+
+The reconstruction releases each covered M128 renderer, session and audio
+owner as before. Only its inert, in-process manager comparison identity
+now remains the same across eligible mounts inside that exact Activity.
+For a shared exact original pack, the previous unexpired silent order no
+longer loses its priority just because the same visible visit acquired a
+new native renderer. An equal or lower priority remains fenced until the
+cutoff; the deferred idle still waits until the cutoff plus 10 ms. A
+higher priority or genuine different client can take its existing
+source-backed opportunity. Audible-order admission is unchanged. A new
+Activity or configuration replacement receives a distinct comparison
+identity even when it still shares the same pack's unexpired admission.
+Unrelated packs and non-L3 sessions retain their separate admission.
+
+This identity contains no reference to a model, role binding, window,
+permission or player. Each mount still has its own physical ownership
+and must prove its own frame. Retired callbacks cannot extend the old
+order or invoke its audio, body, lip or input. The ordinary Home path and
+the existing Home/M128 cross-client admission behavior remain unchanged.
+No background action, service ID allocation, process persistence or
+server behavior is reproduced.
+
+The [actual session and performer host](../../tests/ci/test_classic_home_return_order.py)
+reproduced early idle after an unexpired silent order in a same-manager
+return. Candidate controls cover silent/audible orders, lower, equal and
+higher priority, the inclusive elapsed deadline, deferred idle, distinct
+manager and pack identities, and the retired frame/idle callbacks.
+The [foreground owner host](../../tests/ci/test_classic_foreground_page.py)
+checks same-Activity recreation of the native window and a new logical
+identity on Activity configuration replacement, with fresh frame proof.
+These are local admission and lifecycle observations; installed Android
+drawing, audio and paired official 2.7.6 remain **NOT_RUN**.
+
 ## Nighttime continuity from Home to Assistant
 
 **PROVISIONAL #11/#33.** In L3,

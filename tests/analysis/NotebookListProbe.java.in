@@ -14,7 +14,7 @@ public final class NotebookListProbe {
             static int book_lock_action = 5, book_unlock_action = 6, book_locked = 7;
             static int book_back, book_more_actions, book_intro_delete, book_folder_top,
                     book_memos, book_lists, book_title, book_diary, book_count, book_search_hint,
-                    book_no_results, book_empty, book_date = 1;
+                    book_no_results, book_empty, book_search_title, book_date = 1;
         }
         static class layout { static int notebook_move; }
         static class id { static int book_move_cancel = 1, book_move_here = 2; }
@@ -94,6 +94,7 @@ public final class NotebookListProbe {
         int gravity;
         TextView(Activity owner) {}
         void setText(String text) { this.text = text; }
+        void setText(int resource) { this.text = Integer.toString(resource); }
         void setTextColor(int color) {}
         void setTextSize(int size) {}
         void setGravity(int gravity) { this.gravity = gravity; }
@@ -194,7 +195,7 @@ public final class NotebookListProbe {
             Row row = new Row(kind); row.name = n; row.summary = summary;
             children.add(row); return row;
         }
-        void empty(Kind kind, int id) { add(kind, "", ""); }
+        Row empty(Kind kind, int id) { return add(kind, "", ""); }
     }
     static class Menu {
         boolean expanded;
@@ -225,6 +226,7 @@ public final class NotebookListProbe {
     FolderMove move;
     FolderIndex displayedFolders;
     TextView heading;
+    View emptyRow;
     Notebook book = new Notebook(0);
     NotebookViewport viewport = new NotebookViewport();
     NotebookLockIndex.Visit visit = new NotebookLockIndex.Visit();

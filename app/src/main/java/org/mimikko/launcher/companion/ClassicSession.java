@@ -87,6 +87,8 @@ final class ClassicSession {
     private boolean active;
     private boolean closed;
     private Runnable pending;
+    private Accepted completionOrder;
+    private Runnable completion;
 
     ClassicSession(Backend backend, Timer timer, Runnable onReleased) {
         this(backend, timer, onReleased, null);
@@ -115,9 +117,14 @@ final class ClassicSession {
 
     boolean submitAction(int client, ClassicActions actions, String name, boolean sleeping,
             String timeCode, boolean soundAllowed) {
+        return submitAction(client, actions, name, sleeping, timeCode, soundAllowed, null);
+    }
+
+    boolean submitAction(int client, ClassicActions actions, String name, boolean sleeping,
+            String timeCode, boolean soundAllowed, Runnable onNaturalEnd) {
         if (!active || closed || client < 0 || !backend.canDispatch()) return false;
         Order order = actions.choose(name, sleeping, timeCode, value -> admits(client, value));
-        return order != null && submit(client, order, soundAllowed);
+        return order != null && submit(client, order, soundAllowed, onNaturalEnd);
     }
 
     /**
@@ -154,6 +161,10 @@ final class ClassicSession {
     static boolean usesLip(String voice) { return voice != null && !voice.contains("complete"); }
 
     boolean submit(int client, Order order, boolean soundAllowed) {
+        return submit(client, order, soundAllowed, null);
+    }
+
+    private boolean submit(int client, Order order, boolean soundAllowed, Runnable onNaturalEnd) {
         if (!active || closed || client < 0 || order.duration < 0 || !backend.canDispatch()) return false;
         if (!admits(client, order.priority)) return false;
         cancelIdle();
@@ -166,6 +177,10 @@ final class ClassicSession {
                     timer.now() + order.duration);
             if (backend.awaitsOrderFrame() || scheduleIdle(accepted, order.duration + 10L)) {
                 admission.accepted = accepted;
+                if (onNaturalEnd != null) {
+                    completionOrder = accepted;
+                    completion = onNaturalEnd;
+                }
                 return true;
             }
         } catch (RuntimeException failure) {
@@ -195,11 +210,15 @@ final class ClassicSession {
             @Override public void run() {
                 if (pending != this) return;
                 pending = null;
+                Runnable finished = completionOrder == expires ? completion : null;
+                if (finished != null) cancelCompletion();
                 // A predecessor or an older presentation cannot interrupt the next winner.
                 if (admission.accepted != expires) return;
                 if (!retainAdmission) admission.accepted = null;
                 try {
                     backend.idle();
+                    if (finished != null && active && !closed && backend.canDispatch()
+                            && admission.accepted == (retainAdmission ? expires : null)) finished.run();
                 } catch (RuntimeException failure) {
                     release();
                 }
@@ -210,7 +229,14 @@ final class ClassicSession {
         return false;
     }
 
+    // A retired native window may not carry its navigation into a replacement view.
+    void cancelCompletion() {
+        completionOrder = null;
+        completion = null;
+    }
+
     private void cancelIdle() {
+        cancelCompletion();
         if (pending != null) timer.cancel(pending);
         pending = null;
     }

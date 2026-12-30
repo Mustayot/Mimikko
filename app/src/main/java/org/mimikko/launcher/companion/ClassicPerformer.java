@@ -181,6 +181,10 @@ final class ClassicPerformer implements ClassicSession.Backend {
     }
 
     boolean request(String action) {
+        return request(action, null);
+    }
+
+    private boolean request(String action, Runnable onNaturalEnd) {
         if (!canDispatch() || action == null || action.isEmpty()) return false;
         LocalTime now = localTime.get();
         boolean sleeping = ClassicActionTiming.sleeping(now);
@@ -188,7 +192,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
         if (sleeping && !action.contains("sleep") && (touch || "awake".equals(action))) {
             timing.noteWakeRequest(clock.now());
         }
-        return submit(action, now, sleeping, touch ? VoiceSource.TOUCH : VoiceSource.REGULAR);
+        return submit(action, now, sleeping, touch ? VoiceSource.TOUCH : VoiceSource.REGULAR, onNaturalEnd);
     }
 
     boolean requestReturn(String action, LocalTime returnedAt) {
@@ -198,8 +202,18 @@ final class ClassicPerformer implements ClassicSession.Backend {
 
     // Appearance.axu compares the outfit ID, not the color or translated label.
     boolean outfitChanged(ClassicAppearance previous, ClassicAppearance selected) {
-        return previous.servant.equals(selected.servant) && !previous.skin.equals(selected.skin)
-                && request("dressup");
+        return outfitChanged(previous, selected, null);
+    }
+
+    boolean outfitChanged(ClassicAppearance previous, ClassicAppearance selected, Runnable onNaturalEnd) {
+        if (!canDispatch() || !previous.servant.equals(selected.servant) || previous.skin.equals(selected.skin)) {
+            return false;
+        }
+        Presentation owner = presentation;
+        BooleanSupplier window = owner.lease();
+        return request("dressup", onNaturalEnd == null ? null : () -> {
+            if (presentation == owner && window.getAsBoolean() && canDispatch()) onNaturalEnd.run();
+        });
     }
 
     boolean shake() {
@@ -227,13 +241,17 @@ final class ClassicPerformer implements ClassicSession.Backend {
     }
 
     private boolean submit(String action, LocalTime now, boolean sleeping, VoiceSource source) {
+        return submit(action, now, sleeping, source, null);
+    }
+
+    private boolean submit(String action, LocalTime now, boolean sleeping, VoiceSource source, Runnable onNaturalEnd) {
         boolean audible = allowsVoice(source);
         // Only a synchronously admitted new order copies this origin to its speech command.
         voiceSource = source;
         boolean previous = forcePackageRequest;
         forcePackageRequest = source == VoiceSource.APP_LAUNCH && action.indexOf('.') > 0;
         try {
-            return session.submitAction(0, actions, action, sleeping, timing.timeCode(now), audible);
+            return session.submitAction(0, actions, action, sleeping, timing.timeCode(now), audible, onNaturalEnd);
         } finally {
             forcePackageRequest = previous;
         }
@@ -262,6 +280,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
         if (presentation != source) return;
         try {
             if (!visible) {
+                session.cancelCompletion();
                 cancelIdle();
                 clearContinuingVoice();
                 speaker.stop();

@@ -1760,30 +1760,41 @@ final class ClassicForegroundPageProbe {
                 "masked admission played a cue or reopened a child");
 
         boolean declined = mode.startsWith("enabled-no-cue");
-        if ("off-to-on".equals(mode) || declined) f.page.preferences.dressUp = true;
+        boolean accepted = "off-to-on".equals(mode) || mode.startsWith("accepted-");
+        if (accepted || declined) f.page.preferences.dressUp = true;
         trial.performer.outfitAdmitted = !declined;
         if ("on-to-off".equals(mode)) f.page.preferences.dressUp = false;
         if ("malformed".equals(mode)) f.page.preferences.badDressUp = true;
         trial.presentPageOutfitCue(() -> true);
         check(parent.outfitReturns == 0, "profile reopened inside an unmasked frame callback");
-        if ("cover".equals(mode)) {
+        if ("cover".equals(mode) || "accepted-cover".equals(mode)) {
             f.page.focus = false;
             f.visit.focus(false);
         }
-        if ("stale".equals(mode)) ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
-        if ("lost-frame".equals(mode) || "enabled-no-cue-lost-frame".equals(mode)) liveFrame[0] = false;
+        if ("stale".equals(mode) || "accepted-stale".equals(mode)) ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
+        if ("lost-frame".equals(mode) || "enabled-no-cue-lost-frame".equals(mode)
+                || "accepted-lost-frame".equals(mode)) liveFrame[0] = false;
         f.mount.flush();
         trial.presentPageOutfitCue(() -> true);
         f.mount.flush();
-        boolean mayReturn = "off".equals(mode) || "on-to-off".equals(mode) || "enabled-no-cue".equals(mode);
+        if (accepted) {
+            check(trial.outfitCues == 1 && parent.outfitReturns == 0,
+                    "admitted cue returned before natural order completion");
+            trial.performer.completeOutfit();
+            f.mount.flush();
+            trial.performer.completeOutfit();
+            f.mount.flush();
+        }
+        boolean mayReturn = "off".equals(mode) || "on-to-off".equals(mode) || "enabled-no-cue".equals(mode)
+                || "off-to-on".equals(mode);
         if (declined) check(trial.performer.outfitAttempts == 1, "deferred profile retried a refused action");
         if (mayReturn) {
             check(parent.outfitReturns == 1 && parent.outfitReset != null
-                    && trial.outfitCues == 0 && "Approved outfit".equals(
+                    && trial.outfitCues == (accepted ? 1 : 0) && "Approved outfit".equals(
                             profile.currentLabel(ClassicWardrobeEntry.Row.OUTFIT)),
                     "quiet outfit Save did not return once with the newly committed profile");
         } else {
-            check(parent.outfitReturns == 0 && trial.outfitCues == ("off-to-on".equals(mode) ? 1 : 0),
+            check(parent.outfitReturns == 0 && trial.outfitCues == (accepted ? 1 : 0),
                     "enabled, malformed or retired outfit changed its existing cue or returned");
         }
         check(ClassicReadiness.writes == 1 && parent.outfitFailures == 0, "quiet navigation wrote again");
@@ -1850,7 +1861,8 @@ final class ClassicForegroundPageProbe {
         }
         if (args.length == 1 && args[0].equals("quiet-outfits")) {
             for (String mode : List.of("off", "off-to-on", "on-to-off", "malformed", "cover", "stale", "lost-frame",
-                    "enabled-no-cue", "enabled-no-cue-lost-frame")) {
+                    "enabled-no-cue", "enabled-no-cue-lost-frame",
+                    "accepted-cover", "accepted-stale", "accepted-lost-frame")) {
                 quietOutfitReturn(mode);
             }
             return;
@@ -2475,6 +2487,7 @@ class ClassicHomePlayback {
     final class CuePerformer {
         int refreshes, outfitAttempts;
         boolean outfitAdmitted = true;
+        Runnable outfitCompletion;
         void refreshPresentation() { refreshes++; }
         boolean outfitChanged(String before, String after) {
             if (!after.equals(ClassicReadiness.current.wardrobe().appearance())) {
@@ -2484,6 +2497,16 @@ class ClassicHomePlayback {
             if (!outfitAdmitted) return false;
             outfitCues++;
             return true;
+        }
+        boolean outfitChanged(String before, String after, Runnable completion) {
+            if (!outfitChanged(before, after)) return false;
+            outfitCompletion = completion;
+            return true;
+        }
+        void completeOutfit() {
+            Runnable action = outfitCompletion;
+            outfitCompletion = null;
+            if (action != null) action.run();
         }
     }
 

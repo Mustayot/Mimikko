@@ -3,8 +3,11 @@ package org.mimikko.launcher.companion;
 import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.drawable.Drawable;
+import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -25,8 +28,8 @@ final class ClassicOutfitGrid extends BaseAdapter {
 
     private ClassicOutfitGrid(ClassicWardrobe.OutfitPick pick) { this.pick = pick; }
 
-    static GridView create(Context context, ClassicWardrobe.OutfitPick pick) {
-        GridView grid = new GridView(context);
+    static ReadingGrid create(Context context, ClassicWardrobe.OutfitPick pick) {
+        ReadingGrid grid = new ReadingGrid(context);
         int gap = dp(context, 10);
         grid.setNumColumns(3);
         grid.setPadding(gap, 0, gap, gap);
@@ -54,6 +57,45 @@ final class ClassicOutfitGrid extends BaseAdapter {
         Card card = recycled instanceof Card ? (Card) recycled : new Card(parent.getContext());
         card.bind(getItem(position), position == pick.checked());
         return card;
+    }
+
+    /** Only a restored reading anchor installs a callback; ordinary native input still dispatches unchanged. */
+    static final class ReadingGrid extends GridView {
+        private Runnable readingInput;
+
+        ReadingGrid(Context context) { super(context); }
+
+        void readingInput(Runnable callback) { readingInput = callback; }
+
+        private void retireReading() {
+            Runnable callback = readingInput;
+            if (callback != null) callback.run();
+        }
+
+        @Override public boolean dispatchTouchEvent(MotionEvent event) {
+            retireReading();
+            return super.dispatchTouchEvent(event);
+        }
+
+        @Override public boolean dispatchKeyEvent(KeyEvent event) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) retireReading();
+            return super.dispatchKeyEvent(event);
+        }
+
+        @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+            if (event.getActionMasked() == MotionEvent.ACTION_SCROLL) retireReading();
+            return super.dispatchGenericMotionEvent(event);
+        }
+
+        @Override public boolean performAccessibilityAction(int action, Bundle arguments) {
+            retireReading();
+            return super.performAccessibilityAction(action, arguments);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            retireReading();
+            super.onDetachedFromWindow();
+        }
     }
 
     /** gu: square cover, end-bottom indicator and one centered label; the whole cell is one target. */

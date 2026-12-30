@@ -353,10 +353,23 @@ card/top offset, in memory. The same M128 Activity must re-prove its current
 presentation through the existing foreground frame wait before the same
 restored M122 visit can offer the explicit Outfit row again. The new chooser
 accepts the bookmark once, only for the exact committed snapshot, visit,
-installed card objects and source order. The native grid sets that independent
-reading anchor using [AbsListView.setSelectionFromTop](https://developer.android.com/reference/android/widget/AbsListView#setSelectionFromTop(int,int)),
-not the checked-card index; the current bounded native layout determines the
-reachable viewport. Unmeasured fresh rows retain their original default.
+installed card objects and source order. The checked-card index and reading
+anchor remain independent. The
+[Android 14 GridView](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r1/core/java/android/widget/GridView.java)
+and [Android 15 GridView](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/core/java/android/widget/GridView.java)
+show why setting a specific top on an unattached touch-mode grid is insufficient:
+the inherited path updates the resurrection position but `fillSpecific`
+uses the invalid selected position, rounding it to row zero. The maintained
+grid instead uses native `setSelection` on the reading anchor; its
+`LAYOUT_SET_SELECTION` path reconciles the resurrection position.
+At the first eligible focused pre-draw it locates the exact visible anchor
+and applies one residual `scrollListBy`, allowing the native list to enforce
+viewport and edge bounds. No focus or touch mode is forced. The residual
+retires before native input, accessibility actions, detach, Back, Save,
+preparation, changed ownership or an unavailable anchor; no old callback may
+move the later grid. A second ordinary cover before this correction preserves
+the original pending anchor rather than reading the transient layout.
+Unmeasured fresh rows retain their original default.
 No old grid, renderer, trial, input, focus, media or apply capability is retained.
 An unopened passive bookmark can survive another ordinary cover of the same
 currently admitted restored profile. No picker automatically opens.
@@ -378,8 +391,19 @@ stale frame, changed role, missing card and fresh explicit Save. The
 [native outfit grid](../../tests/ci/test_classic_outfit_chooser.py),
 [profile/workspace](../../tests/ci/test_my_assistant_entry.py) (12 additional
 cases) and [Activity](../../tests/ci/test_floating_assistant_entry.py) (four
-return modes) host controls also pass. Actual Android GridView layout/input,
-qualified original role/outfit playback and paired 2.7.6 are **NOT_RUN**.
+return modes) host controls also pass. A separate source-derived platform
+layout regression reproduced the initial touch grid's checked index 14 but
+first row 0/top −37 (expected row 9/top −37). The corrected native chooser
+and grid extraction preserves row 9/top −37 without setting touch-mode
+selection, and passes 19 additional keyboard, touch, RTL, positive/negative
+residual, partial bottom row, cover-before-correction and ownership retirement
+controls. Scoped Java 8 signature compilation against Google's verified
+Android 35 ext15 platform (64,492,044-byte archive, published SHA-1
+`ce757091f933b7ac646bf197ce8957cc73b95614`) passed for both actual native
+classes and the draft extraction with app-owned resource/binding peers.
+This is a source-modeled layout and API compile, not installed pixels.
+Actual Android GridView layout/input, qualified original role/outfit playback
+and paired 2.7.6 are **NOT_RUN**.
 
 ### Return to My Assistant after a quiet outfit change
 

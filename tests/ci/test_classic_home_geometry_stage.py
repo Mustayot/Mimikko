@@ -222,6 +222,12 @@ class HomeCompanion {
     final Cards cards = new Cards();
     final Object launcher = new Object();
     Object wardrobeOrigin;
+    static class AlertDialog { void dismiss() {} }
+    AlertDialog wardrobeDialog, wardrobeStatusDialog;
+    static class PassiveWardrobe {}
+    PassiveWardrobe passiveWardrobe;
+    PassiveWardrobe capturePassiveWardrobe() { return null; }
+    boolean ownsPassiveWardrobe(PassiveWardrobe ignored) { return false; }
     long wardrobeDialogRevision;
     boolean geometryUnavailable, resumed, visible = true;
     View geometryPreview;

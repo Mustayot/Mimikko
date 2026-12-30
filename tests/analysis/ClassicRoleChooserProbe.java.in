@@ -14,6 +14,7 @@ final class ClassicRoleChooserProbe {
     static final class android {
         static final class R {
             static final class string { static final int ok=21, cancel=22; }
+            static final class id { static final int message=23; }
         }
     }
     static class R {
@@ -23,7 +24,9 @@ final class ClassicRoleChooserProbe {
         static class string { static final int classic_role_current=7, classic_role_active=8,
                 classic_role_use=9, classic_role_status=10, classic_role_preparing=11,
                 classic_voice_language=12, classic_voice_level=13, classic_voice_salutation=14,
-                classic_role_changed=15, classic_voice_changed=16, classic_wardrobe_applied=17; }
+                classic_role_changed=15, classic_voice_changed=16, classic_wardrobe_applied=17,
+                classic_wardrobe_title=19, classic_wardrobe_outfit_row=20, classic_wardrobe_color_row=24,
+                classic_wardrobe_unconfigured=25, classic_wardrobe_retry=26; }
     }
     static final class Resources {
         static final class Display { float density=2; }
@@ -88,6 +91,10 @@ final class ClassicRoleChooserProbe {
             final AlertDialog dialog;
             Builder(Context context) { dialog = new AlertDialog(context); }
             Builder setTitle(int title) { return this; }
+            Builder setMessage(int message) { return this; }
+            Builder setItems(CharSequence[] labels, BiConsumer<DialogInterface,Integer> listener) {
+                dialog.choose=listener; return this;
+            }
             Builder setSingleChoiceItems(CharSequence[] labels, int checked,
                     BiConsumer<DialogInterface,Integer> listener) {
                 dialog.list.setItemChecked(checked, true);
@@ -98,6 +105,7 @@ final class ClassicRoleChooserProbe {
             Builder setPositiveButton(int label, BiConsumer<DialogInterface,Integer> listener) { return this; }
             AlertDialog create() { return dialog; }
         }
+        <T extends View> T findViewById(int id) { return null; } // Status never opens for an admitted chooser.
         ListView getListView() { return list; }
         Button getButton(int kind) { return kind == BUTTON_POSITIVE ? positive : negative; }
         void checkRow(int index) {
@@ -160,10 +168,24 @@ final class ClassicRoleChooserProbe {
     static class CellLayout extends View {}
     static final class HomePages { static final long SERVICE=-301; }
     static class ClassicOutfitChooser {
-        static AlertDialog create(Context context, ClassicWardrobe.OutfitPick draft,
-                Predicate<DialogInterface> save) {
-            AlertDialog dialog = new AlertDialog(context);
-            dialog.choose = (owner, checked) -> draft.checkRow(checked);
+        static final class Preparation extends AlertDialog {
+            final ClassicWardrobe.OutfitPick draft;
+            Preparation(Context context, ClassicWardrobe.OutfitPick draft) {
+                super(context); this.draft=draft;
+            }
+            ClassicWardrobe.Choice passiveChoice(ClassicWardrobe.Binding binding) {
+                return isShowing() ? draft.pending(binding) : null;
+            }
+            @Override protected void onStop() { draft.cancel(); }
+        }
+        static AlertDialog createOwned(Context context, ClassicWardrobe.OutfitPick draft,
+                Predicate<DialogInterface> owns, Predicate<DialogInterface> save) {
+            Preparation dialog = new Preparation(context, draft);
+            dialog.list.setItemChecked(draft.checked(), true);
+            dialog.choose = (owner, checked) -> {
+                if (dialog.isShowing() && dialog.list.hasWindowFocus() && owns.test(dialog)) draft.checkRow(checked);
+                else dialog.list.setItemChecked(draft.checked(), true);
+            };
             dialog.positive.setOnClickListener(button -> {
                 if (dialog.isShowing() && save.test(dialog)) dialog.dismiss();
             });
@@ -393,7 +415,7 @@ final class ClassicRoleChooserProbe {
         }
     }
     static final class Playback {
-        static final class Session { boolean closed() { return false; } }
+        static final class Session { boolean retired; boolean closed() { return retired; } }
         static final class Performer {
             int outfitCues, outfitAttempts;
             boolean outfitAdmitted = true;
@@ -428,7 +450,7 @@ final class ClassicRoleChooserProbe {
         void setVisibility(int value) {}
         void setActive(boolean value) {}
     }
-    static final int VISIBLE=0, IMPORTANT_FOR_ACCESSIBILITY_AUTO=0;
+    static final int VISIBLE=0, IMPORTANT_FOR_ACCESSIBILITY_AUTO=0, ACCESSIBILITY_LIVE_REGION_POLITE=1;
     static final class Launcher {
         final long roleScreen;
         Launcher(long roleScreen) { this.roleScreen = roleScreen; }
@@ -477,8 +499,19 @@ final class ClassicRoleChooserProbe {
         VoiceHandoff voiceHandoff;
         long wardrobeDialogRevision;
         Owner wardrobeOrigin, wardrobeApplyOrigin, wardrobeProfileReturn;
+        ClassicWardrobeEntry.Row statusRow;
+        ClassicWardrobe.Binding profileBinding() { return hasClassicWardrobe() ? classic.snapshot.wardrobe() : null; }
+        void wardrobeStatusAction(AlertDialog dialog, ClassicWardrobeEntry.Row row, View button) {
+            throw new AssertionError("admitted passive route fell into a status action");
+        }
+        ClassicVoiceChooser.Draft wardrobeVoiceDraft;
+        PassiveWardrobe passiveWardrobe;
+        boolean attachedHome = true;
+        boolean isAttachedToWindow() { return attachedHome; }
         int wardrobeOriginPage = 2;
         boolean disposed, resumed = true;
+        View geometryPreview;
+        boolean desktopHidesFigure() { return false; }
         int errors, navigations, attached;
         Runnable duringAttach = () -> {}, duringLeave = () -> {};
         final Workspace workspace = new Workspace();
@@ -525,7 +558,7 @@ final class ClassicRoleChooserProbe {
         void suspendStartup() {}
         void resumeStartup() {}
         void stopFixture() {}
-        void cancelStartup() { throw new AssertionError("candidate failed as startup"); }
+        void cancelStartup() { if (startup != null) throw new AssertionError("candidate failed as startup"); }
         void refreshWardrobeStatus() {}
         void detachClassic() { throw new AssertionError("candidate retired the admitted figure"); }
         void prepareClassic() {}
@@ -551,6 +584,7 @@ final class ClassicRoleChooserProbe {
                     && hasClassicWardrobe() && (wardrobeOrigin == null || wardrobeOrigin.current());
         }
         void cancelPreparation(ClassicWardrobeStatus.Attempt ticket, boolean retry) {}
+        void cancelPreparation() {}
         void showPage(long page) {
             check(page == launcher.roleScreen, "unexpected route");
             navigations++;
@@ -581,6 +615,9 @@ final class ClassicRoleChooserProbe {
             check(openVoices(base, base.wardrobe(), ClassicWardrobeEntry.Row.LANGUAGE), "qualified native voice picker did not open");
             owner.source.focus(false);
             return owner;
+        }
+        void openPassive(ClassicWardrobeEntry.Row row, Owner origin) {
+            check(openAppearance(row, origin), "ordinary exact row did not open: "+row);
         }
         $HOME_SWITCH
     }
@@ -1932,7 +1969,133 @@ final class ClassicRoleChooserProbe {
         System.out.println("M124 continued roster: fresh statuses, Back and owned/clamped viewport");
     }
 
+    static boolean passiveHomeChooser(ClassicWardrobeEntry.Row row, String mode) throws IOException {
+        ClassicVoiceProfile firstProfile=new ClassicVoiceProfile("zh",1,"默认称呼");
+        ClassicVoiceProfile targetProfile=row==ClassicWardrobeEntry.Row.LANGUAGE
+                ? new ClassicVoiceProfile("ja",1,"默认称呼")
+                : row==ClassicWardrobeEntry.Row.LEVEL ? new ClassicVoiceProfile("zh",2,"默认称呼")
+                : new ClassicVoiceProfile("zh",1,"Guest");
+        ClassicWardrobe.Choice firstLook=role("same","Same",firstProfile).wardrobe.defaultChoice;
+        ClassicAppearance alternateLook=new ClassicAppearance("same","alternate","color");
+        ClassicWardrobe.Choice alternate=new ClassicWardrobe.Choice(alternateLook,"Alternative outfit","Local color",
+                () -> new ClassicReadiness.Prepared() {
+                    public ClassicAppearance appearance() { return alternateLook; }
+                    public ClassicVoiceProfile voiceProfile() { return firstProfile; }
+                });
+        ClassicWardrobe firstCatalog=new ClassicWardrobe("r1",List.of(firstLook,alternate),firstLook.look);
+        ClassicWardrobe.Voice first=new ClassicWardrobe.Voice("first","Chinese","Lv1",firstProfile,firstCatalog);
+        ClassicWardrobe.Voice target=new ClassicWardrobe.Voice("chosen","Selected language","Lv2",targetProfile,
+                role("same","Same",targetProfile).wardrobe);
+        Disk disk=new Disk();
+        ClassicWardrobe.Role role=new ClassicWardrobe.Role("Same",Arrays.asList(first,target));
+        ClassicWardrobe.Role competing=role("other","Competing role",firstProfile);
+        ClassicWardrobe.Binding binding=new ClassicWardrobe.Roster(List.of(role,competing)).loadSelected(disk);
+        HomeSwitch home=new HomeSwitch(binding);
+        ClassicAttachment accepted=home.classic;
+        View sameNativeRow=new View();
+        HomeSwitch.Origin original=home.new Origin(){@Override public View source(){return sameNativeRow;}};
+        home.openPassive(row,original);
+        AlertDialog old=home.wardrobeDialog;
+        check(old!=null && old.isShowing(),"ordinary child did not open");
+        int chosen;
+        if (row==ClassicWardrobeEntry.Row.ASSISTANT) {
+            ScrollView viewport=old.panel.findViewById(R.id.classic_role_viewport);
+            viewport.limit=1000;viewport.y=187;chosen=187;
+        } else {
+            chosen=1-old.list.checked;
+            old.checkRow(chosen);
+            check(old.list.checked==chosen,"passive chosen row was not checked");
+        }
+        check(disk.writes==0 && home.wardrobeRequest==null && home.candidate==null,"unconfirmed choice started work");
+        if (mode.equals("cancel")) {
+            if (row==ClassicWardrobeEntry.Row.ASSISTANT || row==ClassicWardrobeEntry.Row.OUTFIT) old.systemBack();
+            else old.negative.tap();
+        }
+        if (mode.equals("deferred-dismiss")) old.deferDismiss=true;
+        if (mode.equals("focus-first")) home.focusHome(false);
+        if (mode.equals("pending")) {
+            if (row==ClassicWardrobeEntry.Row.ASSISTANT) choose(old,1).tap();
+            else old.positive.tap();
+            check(home.wardrobeRequest!=null || home.voiceHandoff!=null || home.wardrobeOwner!=null
+                    || home.candidate!=null,"pending-control did not stage a real request");
+        }
+        home.setResumed(false);
+        check(!old.isShowing() && home.wardrobeDialog==null && home.classic==accepted
+                && home.wardrobeRequest==null && home.candidate==null,"cover changed the committed role or reopened a child");
+        if (mode.equals("changed-binding")) {
+            ClassicReadiness.ready=new ClassicReadiness.Snapshot(binding);
+            home.classic=new ClassicAttachment(ClassicReadiness.current());
+        }
+        if (mode.equals("changed-attachment")) home.classic=new ClassicAttachment(home.base);
+        if (mode.equals("retired-attachment")) accepted.playback.session.retired=true;
+        if (mode.equals("page-left")) home.workspace.current=3;
+        if (mode.equals("detached")) home.attachedHome=false;
+        if (mode.equals("lost-parent") || mode.equals("new-visit")) original.current=false;
+        if (mode.equals("explicit-close")) home.closeAppearance(original);
+        home.setResumed(true);
+        if (mode.equals("repeat-cover")) {
+            home.setResumed(false);
+            home.setResumed(true);
+        }
+        if (mode.equals("focus-first")) home.focusHome(true);
+        if (mode.equals("page-left")) home.workspace.current=2;
+        if (mode.equals("detached")) home.attachedHome=true;
+        if (mode.equals("retired-attachment")) home.classic=new ClassicAttachment(home.base);
+        ClassicAttachment expected=home.classic;
+        if (mode.equals("other-row")) {
+            ClassicWardrobeEntry.Row other=row==ClassicWardrobeEntry.Row.ASSISTANT
+                    ? ClassicWardrobeEntry.Row.OUTFIT : ClassicWardrobeEntry.Row.ASSISTANT;
+            home.openPassive(other,home.new Origin());
+            home.wardrobeDialog.dismiss();
+        }
+        HomeSwitch.Origin reopened=mode.equals("new-visit") ? home.new Origin()
+                : home.new Origin(){@Override public View source(){return sameNativeRow;}};
+        home.openPassive(row,reopened);
+        AlertDialog fresh=home.wardrobeDialog;
+        check(fresh!=old && fresh.isShowing(), "explicit row did not earn a fresh native child");
+        if (mode.equals("deferred-dismiss")) {
+            old.deliverDismiss();
+            if (row==ClassicWardrobeEntry.Row.ASSISTANT) choose(old,1).tap();
+            else { old.checkRow(1-chosen); old.positive.tap(); }
+            check(home.wardrobeDialog==fresh && fresh.isShowing(),"old child callback retired the reopened owner");
+        }
+        int restored=fresh.list.checked;
+        if (row==ClassicWardrobeEntry.Row.ASSISTANT) {
+            ScrollView viewport=fresh.panel.findViewById(R.id.classic_role_viewport);
+            viewport.limit=1000;viewport.tree.draw();restored=viewport.y;
+        }
+        boolean keep=List.of("same","repeat-cover","focus-first","deferred-dismiss").contains(mode);
+        System.out.println("ORDINARY_PASSIVE "+row+" "+mode+" checked="+chosen+" restored="+restored
+                +" writes="+disk.writes+" requests="+(home.wardrobeRequest!=null));
+        check(disk.writes==0 && home.wardrobeRequest==null && home.candidate==null
+                && home.classic==expected,"passive return started a request");
+        if (mode.equals("same") && chosen==restored) {
+            // The checked row itself did nothing; fresh native confirmation is still necessary.
+            if (row==ClassicWardrobeEntry.Row.ASSISTANT) choose(fresh,1).tap();
+            else fresh.positive.tap();
+            check(home.wardrobeRequest!=null || home.voiceHandoff!=null || home.wardrobeOwner!=null
+                    || home.candidate!=null,"fresh explicit confirmation could not request its exact choice");
+            check(disk.writes==0,"fresh confirmation bypassed held-frame commit");
+            home.setResumed(false);
+        } else fresh.dismiss();
+        return keep ? chosen==restored : restored==0;
+    }
+
     public static void main(String[] args) throws IOException {
+        if (args.length==1 && args[0].equals("passive-home")) {
+            boolean equal=true;
+            for (ClassicWardrobeEntry.Row row : List.of(ClassicWardrobeEntry.Row.LANGUAGE,
+                    ClassicWardrobeEntry.Row.LEVEL, ClassicWardrobeEntry.Row.SALUTATION,
+                    ClassicWardrobeEntry.Row.ASSISTANT, ClassicWardrobeEntry.Row.OUTFIT)) {
+                for (String mode : List.of("same","repeat-cover","focus-first","deferred-dismiss","cancel",
+                        "explicit-close","other-row","new-visit","lost-parent","changed-binding","changed-attachment",
+                        "retired-attachment","page-left","detached","pending")) {
+                    equal &= passiveHomeChooser(row,mode);
+                }
+            }
+            check(equal, "ordinary covered chooser lost passive reading or checked identity");
+            return;
+        }
         if (args.length==1 && args[0].equals("failed-colors-roles")) {
             int failures=0;
             for (boolean roster : new boolean[]{false,true}) {

@@ -25,6 +25,13 @@ final class ClassicVoiceChooser {
         return open(context, binding, row, show, owns, apply, null, null, null);
     }
 
+    static boolean open(Context context, ClassicWardrobe.Binding binding, ClassicWardrobeEntry.Row row,
+            Consumer<AlertDialog> show, Predicate<DialogInterface> owns,
+            BiPredicate<DialogInterface, ClassicWardrobe.Voice> apply,
+            ClassicWardrobeEntry.VoiceBookmark restored, Draft draft) {
+        return open(context, binding, row, show, owns, apply, null, restored, draft);
+    }
+
     static boolean openPreparing(Context context, ClassicWardrobe.Binding binding, ClassicWardrobeEntry.Row row,
             Consumer<AlertDialog> show, Predicate<DialogInterface> owns,
             BiPredicate<Preparation, ClassicWardrobe.Voice> prepare) {

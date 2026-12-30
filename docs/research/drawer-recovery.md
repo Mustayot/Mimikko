@@ -36,6 +36,76 @@ The ordinary count opens the [shared native M162/M165 picker](workspace-scroll-r
 
 [Verified, host] The popup-backed branch also matters: native pre-drag end runs before the drawer listener and used to set the icon invisible even after its holder was rebound. The same scoped drawer owner now lends only its drawing mask to that popup and retires its own dot/icon/text presentation before rebind, without removing the popup during a native active drag. Ordinary non-drawer popups, drag thresholds, placement and storage are unchanged. The pinned probe executes the real popup pre-drag and terminal callbacks for completed/canceled drag, same/different holder rebind, detach and a later rival. Android rendering, accessibility and the paired comparison remain NOT_RUN.
 
+### P4 elastic draw and return at an admitted scroll edge
+
+[Verified, L3 static] The [ordinary drawer j6](../../archived/decoded/res/layout/j6.xml)
+instantiates [MimikkoAllAppRecyclerView](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/allapps/MimikkoAllAppRecyclerView.java),
+which extends [ElasticityRecyclerView](../../reference/source/com/aleaf/eleastictyview/ElasticityRecyclerView.java).
+The [helper](../../archived/decoded/smali/com/aleaf/eleastictyview/e.smali#L319)
+uses a default maximum scale of 1.1 and a viewport-length offset ratio of
+1; j6 has no elasticity override. [Its draw](../../archived/decoded/smali/com/aleaf/eleastictyview/e.smali#L697)
+scales only the scrolling axis around the upper or lower edge, after the
+default decelerate interpolation. At half the viewport offset the scale is
+1.075; full travel is capped at 1.1. [Its drag return](../../reference/source/com/aleaf/eleastictyview/e.java)
+uses a 250 ms animation with cosine interpolation for the remaining raw
+offset, then returns to identity. This is distinct from the donor's
+velocity-derived fling absorb and the native grid's own cell geometry.
+
+[Provisional candidate] The real native drawer keeps the existing stock
+SwipeDetector and scroll-edge admission (including the resting-top case
+used by the drawer-close gesture), but renders an admitted foreground
+drag as that vertical canvas stretch instead of Launcher3's damped
+translation. The native recycler's child layout, item count, adapter,
+search field, index rail, scrolling and launch/drag paths are unchanged.
+The [local draw owner](../../app/src/main/java/com/android/launcher3/allapps/DrawerElasticStretch.java)
+caps only its drawn offset and applies the donor's 250 ms return without
+starting a separate view-transform or child spring. An ordinary native
+fling keeps its existing implementation. The previous explicit content
+translation property is retained for its other callers.
+
+The paint owner releases its own clock on cover, detach, resize,
+search/top reset, later native scroll or fresh DOWN. None of these paint
+retirements reset or veto the native SwipeDetector overscroll helper.
+An already-admitted pointer may continue its existing native scroll
+arbitration after resize, search or cover, but its retired stretch stays
+neutral. Native reversal and terminal callbacks retain their existing
+admission/reset paths. A stale return cannot change the next pull; a
+fresh eligible paint stream takes its own first admitted raw sample as
+the draw origin, even if the native helper still carries a previous
+displacement. Reduced motion restores identity directly. This uses the
+maintained native first-crossing and direction ownership, including a
+neutral fresh touch instead of the donor's interruption pickup. The donor's complete
+top-edge admission, custom fling absorb, exact interruption and
+pointer-turnover physics are not promoted by this draw repair.
+
+[Verified, host] At a 400 px viewport, an already-admitted 200 px bottom
+pull in the exact parent drew scale 1.0 and translation −24 px. The
+[actual native draw/listener probe](../../tests/analysis/run-drawer-elastic-stretch-probe.py)
+is RED there and GREEN on 1.075 scale/zero translation, both pivots,
+correct cap, cosine midpoint/running and terminal identity. Reversal,
+resting-top refusal, thumb capture exclusion, current search/top reset,
+new DOWN, covered/stale clocks, ordinary list movement, resize,
+visibility loss, detach, multi-terminal cancellation and disabled
+motion controls pass. Independent review also reproduced the first
+stretch revision's unintended native admission loss on a continued
+bottom drag after resize (400 to 360 px) or search reset: that revision
+returned listener/intercept false/false instead of the exact native
+parent's true/true. The forward candidate restores true/true for both,
+as well as focus/visibility turnover, keeps the retired canvas neutral,
+and releases native ownership on the original UP/CANCEL. A fresh paint
+stream with a retained native displacement starts neutral and draws
+1.075 at its own later 200 px pull. This comparison concerns native
+return values separately from the original stock translation. The exact
+pinned adjacent search result/IME/clear and drawer rail retarget/owner
+probes also pass. The altered native
+patch section applies and reverse-checks against its exact public pin;
+other sections are unchanged. Actual Android canvas pixels, real touch
+arbitration/physics, TalkBack, APK and paired 2.7.6 **NOT_RUN**. Retest
+at the bottom of a long drawer, scroll from a later row through the top,
+reverse during a pull, release, rapidly return to another row, search
+and scrub the separate rail. Verify the resting top still closes, and
+compare both drags and flings separately against the reference.
+
 ### P4 ordinary search foreground
 
 [verified, L3 static] The visible [j6 drawer](../../archived/decoded/res/layout/j6.xml) includes the [j9 bar](../../archived/decoded/res/layout/j9.xml). In the normal mode [MimikkoSearchBarPresenter](../../reference/source/def/MimikkoSearchBarPresenter.java) applies the 20 dp [gr search mark](../../archived/decoded/res/drawable/gr.xml), [o0 four-dp search box](../../archived/decoded/res/drawable/o0.xml) with #1a000000 fill, white 14 sp input and #99ffffff hint, and selects the Search IME action. The field is 30 dp. The standalone j9 height is 69 dp, but j6 explicitly supplies both width and height to its include, overriding that height with wrap_content; the outer bar has a #33000000 tint over the drawer's own backdrop. The presenter also registers separately gated batch/hide/folder modes. Neither of its normal-mode right-hand icons is a generic search or reset button.

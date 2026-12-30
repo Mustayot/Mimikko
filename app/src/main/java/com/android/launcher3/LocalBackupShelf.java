@@ -194,6 +194,16 @@ final class LocalBackupShelf {
                 LocalBackupRequest.export(snapshot, output, readback), Publish::run);
     }
 
+    void saveWithNotesNameFence(File noBackupFiles, LocalBackupRequest request, DesktopSnapshot snapshot)
+            throws IOException {
+        synchronized (LOCK) {
+            if (notes(noBackupFiles).contains(request.documentTitle)) {
+                throw new FileAlreadyExistsException(request.documentTitle);
+            }
+            save(request, snapshot);
+        }
+    }
+
     interface RecordWriter {
         void write(LocalBackupRequest.Stream<java.io.OutputStream> output,
                 LocalBackupRequest.Stream<InputStream> readback) throws IOException;

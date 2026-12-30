@@ -128,6 +128,7 @@ final class ManagedNotesShelfProbe {
         require(wrongNotes.notesLocation && wrongNotes.declaredSections==0 && shelf.availableSections(wrongNotes)==0);
         reject(()->shelf.read(wrongNotes));
         reject(()->BackupShare.prepare(work.toFile(),shelf.desktopShelf(),wrongNotes,1));
+        reject(()->BackupShare.prepare(work.toFile(),LocalBackupShelf.notes(noBackup),wrongNotes,1));
         System.out.println("Managed dual private shelf: "+controls+" controls passed");
     }
 }

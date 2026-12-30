@@ -1,0 +1,117 @@
+package com.android.launcher3;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.os.Looper;
+import android.view.View;
+import android.widget.*;
+import org.mimikko.launcher.planner.ManagedNotesShelfSetup;
+import java.nio.file.*;
+
+final class ManagedNotesCreationProbe {
+    static int controls;
+    static void require(boolean pass){controls++;if(!pass)throw new AssertionError("M161 "+controls);}
+    static View find(View view,String label) {
+        if(view instanceof TextView && ((TextView)view).label.equals(label))return view;
+        if(view instanceof ScrollView)return find(((ScrollView)view).child,label);
+        if(view instanceof LinearLayout)for(View child:((LinearLayout)view).children){
+            View match=find(child,label); if(match!=null)return match;
+        }
+        return null;
+    }
+    static Button button(Activity a,int label){return (Button)find(a.root,Integer.toString(label));}
+    static CheckBox box(Activity a,int label){return (CheckBox)button(a,label);}
+    static EditText name(Activity a){
+        LinearLayout contents=(LinearLayout)((ScrollView)a.root).child;
+        for(View view:contents.children)if(view instanceof EditText)return (EditText)view;
+        throw new AssertionError();
+    }
+    static void select(Activity a,int mask){
+        box(a,R.string.snapshot_home).setChecked((mask&1)!=0);
+        box(a,R.string.snapshot_settings).setChecked((mask&2)!=0);
+        box(a,R.string.snapshot_wallpaper).setChecked((mask&4)!=0);
+        box(a,R.string.snapshot_notes).setChecked((mask&8)!=0);
+    }
+    static void drainModel(){
+        Runnable action;
+        while((action=Looper.MODEL.tasks.poll())!=null)action.run();
+    }
+    static NewBackupForm open(Activity a,Bundle state){
+        NewBackupForm form=new NewBackupForm(a,state,null);
+        form.start();form.resume();return form;
+    }
+    static ManagedBackupShelf shelf(Activity a){return new ManagedBackupShelf(a.getFilesDir(),a.getNoBackupFilesDir());}
+    public static void main(String[] args)throws Exception{
+        Path root=Paths.get(args[0]);
+        ManagedNotesShelfSetup.prepare();
+        Activity a=new Activity(Files.createDirectory(root.resolve("form-a")).toFile());
+        NewBackupForm form=open(a,null);
+        require(box(a,R.string.snapshot_notes).enabled && !box(a,R.string.snapshot_notes).checked);
+        for(int i=0;i<16;i++){
+            select(a,i);
+            Bundle state=new Bundle();form.save(state);
+            require(state.getInt("backup.new.sections")==i);
+            require(button(a,R.string.snapshot_new_destination).enabled==((i&12)==0));
+        }
+        select(a,15);name(a).setText("Connected synthetic");
+        button(a,R.string.snapshot_new_destination).listener.onClick(button(a,R.string.snapshot_new_destination));
+        require(a.launches==0);
+        button(a,R.string.snapshot_save_device).click();
+        require(form.busy() && shelf(a).entries().isEmpty());
+        drainModel();a.deliver();
+        Button confirm=button(a,R.string.notes_backup_save_here);
+        require(confirm.enabled&&confirm.isShown() && shelf(a).entries().isEmpty());
+        View.OnClickListener old=confirm.listener;
+        require(form.backNotes() && !form.busy());
+        old.onClick(confirm);
+        require(shelf(a).entries().isEmpty());
+        button(a,R.string.snapshot_save_device).click();drainModel();a.deliver();
+        old.onClick(confirm);
+        require(shelf(a).entries().isEmpty() && confirm.enabled);
+        confirm.click();a.deliver();
+        require(a.finished && shelf(a).entries().size()==1);
+        ManagedBackupCopy read=shelf(a).read(shelf(a).entries().get(0));
+        require(read.sections==15 && read.notes.memos()==1 && read.notes.checklists()==1);
+
+        Activity b=new Activity(Files.createDirectory(root.resolve("form-b")).toFile());
+        NewBackupForm second=open(b,null);
+        select(b,9);name(b).setText("Interrupted synthetic");
+        button(b,R.string.snapshot_save_device).click();
+        second.pause();b.focus=false;
+        drainModel();b.deliver(); // Exact queued scan must not start a new live review.
+        require(!second.busy() && shelf(b).entries().isEmpty());
+        b.focus=true;second.resume();
+        button(b,R.string.snapshot_save_device).click();drainModel();b.deliver();
+        require(button(b,R.string.notes_backup_save_here).enabled);
+        b.focus=false;second.focusChanged(false);
+        require(!second.busy() && shelf(b).entries().isEmpty());
+        b.focus=true;
+
+        // Protected ordinary source and a failed wallpaper cannot leave a partial named copy.
+        ManagedNotesShelfSetup.lock();
+        select(b,8);button(b,R.string.snapshot_save_device).click();b.deliver();
+        require(!second.busy() && shelf(b).entries().isEmpty());
+        ManagedNotesShelfSetup.unlock();
+        select(b,12);DesktopWallpaperBackup.fail=true;
+        button(b,R.string.snapshot_save_device).click();b.deliver();
+        require(!second.busy() && shelf(b).entries().isEmpty());
+        DesktopWallpaperBackup.fail=false;
+
+        select(b,8);
+        button(b,R.string.snapshot_save_device).click();b.deliver();
+        Bundle handoff=new Bundle();second.save(handoff);
+        require(second.retain()==null && handoff.getBoolean("backup.new.copying"));
+        second.close();b.destroyed=true;
+        Activity c=new Activity(b.getFilesDir().getParentFile());
+        NewBackupForm returned=open(c,handoff);
+        require(!returned.busy() && box(c,R.string.snapshot_notes).checked
+                && shelf(c).entries().isEmpty());
+        button(c,R.string.notes_backup_save_here).click();
+        require(shelf(c).entries().isEmpty());
+        button(c,R.string.snapshot_save_device).click();c.deliver();
+        button(c,R.string.notes_backup_save_here).click();c.deliver();
+        require(c.finished && shelf(c).entries().size()==1
+                && shelf(c).read(shelf(c).entries().get(0)).sections==8);
+        System.out.println("M161 actual native managed Notes creation form: "+controls+" controls passed");
+    }
+}

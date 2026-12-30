@@ -18,4 +18,7 @@
     <string name="snapshot_restore_partial">下列桌面数据已恢复，但未能确认壁纸是否已更改。重试前请先检查壁纸。</string>
     <string name="snapshot_drawer_columns">抽屉列数：%1$d</string>
     <string name="snapshot_scroll_effect">滑动效果：%1$s</string>
+    <string name="snapshot_restore_notes_mixed">先恢复桌面和设置，再恢复所选壁纸，最后添加笔记副本。若后续内容恢复失败，之前成功的更改将保留。</string>
+    <string name="snapshot_restore_partial_notes">仅确认下列内容已恢复。其余所选内容未确认恢复。重试前请检查桌面和笔记；不会自动重试。</string>
+    <string name="snapshot_restore_again_notes">未能确认所选内容已恢复。重新预览前请检查当前桌面和笔记。</string>
 </resources>

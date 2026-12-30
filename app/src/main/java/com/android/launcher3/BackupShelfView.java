@@ -27,7 +27,7 @@ final class BackupShelfView {
     private final Activity owner;
     private final LinearLayout rows;
     private final Map<String, RecordRow> displayed = new LinkedHashMap<>();
-    private final LocalBackupShelf shelf;
+    private final ManagedBackupShelf shelf;
     private final Consumer<LocalBackupShelf.Entry> open;
     private final Executor worker;
     private boolean resumed;
@@ -54,7 +54,7 @@ final class BackupShelfView {
         this.owner = owner;
         this.open = open;
         this.worker = worker;
-        shelf = new LocalBackupShelf(owner.getFilesDir());
+        shelf = new ManagedBackupShelf(owner.getFilesDir(), owner.getNoBackupFilesDir());
 
         TextView title = new TextView(owner);
         title.setText(R.string.snapshot_device_list);
@@ -115,13 +115,13 @@ final class BackupShelfView {
         if (displayed.isEmpty()) rows.removeAllViews();
         Map<String, RecordRow> next = new LinkedHashMap<>();
         for (LocalBackupShelf.Entry entry : entries) {
-            RecordRow previous = displayed.get(entry.name);
+            RecordRow previous = displayed.get(entry.listKey());
             Button row = previous != null && previous.entry.sameListedFile(entry)
                     ? previous.button : new Button(owner);
-            next.put(entry.name, new RecordRow(entry, row));
+            next.put(entry.listKey(), new RecordRow(entry, row));
         }
         for (RecordRow previous : displayed.values()) {
-            RecordRow current = next.get(previous.entry.name);
+            RecordRow current = next.get(previous.entry.listKey());
             if (current == null || previous.button != current.button) rows.removeView(previous.button);
         }
         int index = 0;
@@ -144,6 +144,7 @@ final class BackupShelfView {
         if ((categories & DesktopSnapshot.HOME) != 0) label.append("\n").append(owner.getText(R.string.snapshot_home));
         if ((categories & DesktopSnapshot.SETTINGS) != 0) label.append("\n").append(owner.getText(R.string.snapshot_settings));
         if ((categories & DesktopSnapshot.WALLPAPER) != 0) label.append("\n").append(owner.getText(R.string.snapshot_wallpaper));
+        if ((categories & DesktopSnapshot.NOTES) != 0) label.append("\n").append(owner.getText(R.string.snapshot_notes));
         if (!label.toString().contentEquals(row.getText())) row.setText(label);
         row.setAllCaps(false);
         row.setOnClickListener(v -> {
@@ -216,7 +217,8 @@ final class BackupShelfView {
     private void showActions(int display, int selected, LocalBackupShelf.Entry entry,
             int sections) {
         boolean restorable = sections != 0;
-        boolean shareable = restorable && (sections & DesktopSnapshot.WALLPAPER) == 0;
+        boolean shareable = restorable && !entry.notesLocation
+                && (sections & (DesktopSnapshot.WALLPAPER | DesktopSnapshot.NOTES)) == 0;
         View body = owner.getLayoutInflater().inflate(R.layout.backup_shelf_actions, null);
         TextView title = body.findViewById(R.id.backup_shelf_action_title);
         title.setText(restorable ? entry.name : owner.getText(R.string.snapshot_device_invalid));
@@ -285,7 +287,7 @@ final class BackupShelfView {
                 R.string.snapshot_device_share_confirm, entry.name, sharing ->
             worker.execute(() -> {
                 try {
-                    BackupShare.Copy copy = BackupShare.prepare(owner.getCacheDir(), shelf, entry,
+                    BackupShare.Copy copy = BackupShare.prepare(owner.getCacheDir(), shelf.desktopShelf(), entry,
                             System.currentTimeMillis());
                     owner.runOnUiThread(() -> openChooser(display, sharing, copy));
                 } catch (IOException | SecurityException unavailable) {
@@ -315,7 +317,8 @@ final class BackupShelfView {
 
     private void confirmRemoval(int display, int selected, LocalBackupShelf.Entry entry) {
         confirmAction(display, selected, R.string.snapshot_device_delete,
-                R.string.snapshot_device_delete_confirm, entry.name, removal ->
+                entry.notesLocation ? R.string.snapshot_device_delete_notes_confirm
+                        : R.string.snapshot_device_delete_confirm, entry.name, removal ->
             worker.execute(() -> {
                 try {
                     shelf.remove(entry);

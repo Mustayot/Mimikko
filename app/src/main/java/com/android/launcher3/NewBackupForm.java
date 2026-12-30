@@ -9,6 +9,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.InputFilter;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -17,6 +19,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.IOException;
 import java.util.Date;
 import java.util.concurrent.ForkJoinPool;
 
@@ -36,6 +39,14 @@ final class NewBackupForm {
     private final CheckBox home;
     private final CheckBox settings;
     private final CheckBox wallpaper;
+    private final CheckBox notes;
+    private final LinearLayout notesReview;
+    private final TextView notesCounts;
+    private final Button notesConfirm, notesCancel;
+    private final ScrollView scroll;
+    private boolean resumed;
+    private ManagedBackupCreate notesJob;
+    private boolean notesSecure;
     private final Button choose;
     private final Button local;
     private final Button cancel;
@@ -75,7 +86,7 @@ final class NewBackupForm {
             }
         }
 
-        if (sections != 0 && !LocalBackupRequest.validSections(sections)) sections = DesktopSnapshot.BOTH;
+        if (sections != 0 && !LocalBackupRequest.validManagedSections(sections)) sections = DesktopSnapshot.BOTH;
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
         int gap = Math.round(16 * activity.getResources().getDisplayMetrics().density);
@@ -99,9 +110,10 @@ final class NewBackupForm {
         home = category(body, R.string.snapshot_home, sections, DesktopSnapshot.HOME);
         settings = category(body, R.string.snapshot_settings, sections, DesktopSnapshot.SETTINGS);
         wallpaper = category(body, R.string.snapshot_wallpaper, sections, DesktopSnapshot.WALLPAPER);
-        category(body, R.string.snapshot_notes, 0, 0);
+        notes = category(body, R.string.snapshot_notes, sections, DesktopSnapshot.NOTES);
         text(body, R.string.snapshot_new_file_hint);
         text(body, R.string.snapshot_new_wallpaper_hint);
+        text(body, R.string.snapshot_new_notes_hint);
 
         status = text(body, R.string.snapshot_new_writing);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -113,8 +125,26 @@ final class NewBackupForm {
         });
 
         wallpaper.setOnCheckedChangeListener((ignored, checked) -> refreshControls());
+        notes.setOnCheckedChangeListener((ignored, checked) -> refreshControls());
+        notesReview = new LinearLayout(activity);
+        notesReview.setOrientation(LinearLayout.VERTICAL);
+        notesCounts = text(notesReview, R.string.notes_backup_preview);
+        text(notesReview, R.string.snapshot_new_notes_review);
+        notesConfirm = button(notesReview, R.string.notes_backup_save_here, () -> {});
+        notesCancel = button(notesReview, android.R.string.cancel, () -> {});
+        notesReview.setVisibility(View.GONE);
+        body.addView(notesReview);
 
-        ScrollView scroll = new ScrollView(activity);
+        scroll = new ScrollView(activity) {
+            @Override protected void onWindowVisibilityChanged(int visibility) {
+                super.onWindowVisibilityChanged(visibility);
+                if (visibility != View.VISIBLE) interruptNotes();
+            }
+        };
+        scroll.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) {}
+            @Override public void onViewDetachedFromWindow(View view) { interruptNotes(); }
+        });
         scroll.setFitsSystemWindows(true);
         scroll.addView(body);
         activity.setContentView(scroll);
@@ -152,7 +182,8 @@ final class NewBackupForm {
     private int mask() {
         return (home.isChecked() ? DesktopSnapshot.HOME : 0)
                 | (settings.isChecked() ? DesktopSnapshot.SETTINGS : 0)
-                | (wallpaper.isChecked() ? DesktopSnapshot.WALLPAPER : 0);
+                | (wallpaper.isChecked() ? DesktopSnapshot.WALLPAPER : 0)
+                | (notes.isChecked() ? DesktopSnapshot.NOTES : 0);
     }
 
     private LocalBackupRequest confirmedRequest() {
@@ -164,21 +195,23 @@ final class NewBackupForm {
             return null;
         }
         int sections = mask();
-        if (!LocalBackupRequest.validSections(sections)) {
+        if (!LocalBackupRequest.validManagedSections(sections)) {
             showStatus(R.string.snapshot_new_empty);
             return null;
         }
-        return new LocalBackupRequest(draft, sections);
+        return LocalBackupRequest.managed(draft, sections);
     }
 
     private void saveLocal() {
         LocalBackupRequest request = confirmedRequest();
-        if (request != null) write(new ExportJob(0, request), null);
+        if (request == null) return;
+        if ((request.sections & DesktopSnapshot.NOTES) != 0) prepareNotes(request);
+        else write(new ExportJob(0, request), null);
     }
 
     private void openDestination() {
         LocalBackupRequest request = confirmedRequest();
-        if (request == null || (request.sections & DesktopSnapshot.WALLPAPER) != 0) return;
+        if (request == null || (request.sections & (DesktopSnapshot.WALLPAPER | DesktopSnapshot.NOTES)) != 0) return;
         if (nextCode > LAST_CREATE) {
             showStatus(R.string.tool_unavailable);
             return;
@@ -228,7 +261,7 @@ final class NewBackupForm {
     }
 
     boolean busy() {
-        return awaiting != null || copying != null;
+        return awaiting != null || copying != null || notesJob != null;
     }
 
     private void refreshControls() {
@@ -237,7 +270,8 @@ final class NewBackupForm {
         home.setEnabled(editing);
         settings.setEnabled(editing);
         wallpaper.setEnabled(editing);
-        choose.setEnabled(editing && !wallpaper.isChecked());
+        notes.setEnabled(editing);
+        choose.setEnabled(editing && !wallpaper.isChecked() && !notes.isChecked());
         local.setEnabled(editing);
         cancel.setEnabled(editing);
     }
@@ -256,7 +290,7 @@ final class NewBackupForm {
             state.putInt(PENDING_MASK, awaiting.sections);
             state.putInt(PENDING_CODE, awaitingCode);
         }
-        state.putBoolean(COPYING, copying != null);
+        state.putBoolean(COPYING, copying != null || notesJob != null);
     }
 
     void start() {
@@ -265,12 +299,193 @@ final class NewBackupForm {
     }
 
     void stop() {
+        interruptNotes();
         started = false;
         if (copying != null) copying.unbind(this);
     }
 
     ExportJob retain() {
         return copying;
+    }
+
+    void resume() { resumed = true; }
+    void pause() { resumed = false; interruptNotes(); }
+    void focusChanged(boolean focused) { if (!focused) interruptNotes(); }
+    void close() {
+        if (notesJob != null) {
+            notesJob.retire();
+            notesJob = null;
+            clearNotesSecure();
+        }
+    }
+
+    private boolean liveNotes() {
+        return started && resumed && !activity.isFinishing() && !activity.isDestroyed()
+                && activity.hasWindowFocus() && scroll.isAttachedToWindow() && scroll.isShown()
+                && scroll.getWindowVisibility() == View.VISIBLE
+                && activity.getWindow() != null && scroll.getRootView() == activity.getWindow().getDecorView();
+    }
+
+    private void secureNotes() {
+        Window window = activity.getWindow();
+        if (window != null && (window.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            notesSecure = true;
+        }
+    }
+
+    private void clearNotesSecure() {
+        if (notesSecure && activity.getWindow() != null) {
+            activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
+        notesSecure = false;
+    }
+
+    private void prepareNotes(LocalBackupRequest request) {
+        if (!liveNotes()) return;
+        ManagedBackupCreate job = new ManagedBackupCreate(request);
+        notesJob = job;
+        secureNotes();
+        refreshControls();
+        showStatus(R.string.notes_backup_busy);
+        notesReview.setVisibility(View.VISIBLE);
+        notesCounts.setVisibility(View.GONE);
+        notesConfirm.setEnabled(false);
+        notesCancel.setEnabled(true);
+        notesCancel.setOnClickListener(v -> { if (notesJob == job) cancelNotes(); });
+        Context app = activity.getApplicationContext();
+        int scope = request.sections & DesktopSnapshot.BOTH;
+        Runnable scan = () -> {
+            try {
+                job.owner.check();
+                DesktopSnapshot desktop = scope == 0 ? null : new DesktopStore(app).scan(scope).local;
+                ForkJoinPool.commonPool().execute(() -> {
+                    try {
+                        job.owner.check();
+                        DesktopSnapshot copy = desktop;
+                        if ((request.sections & DesktopSnapshot.WALLPAPER) != 0) {
+                            try {
+                                DesktopSnapshot image = DesktopWallpaperBackup.capture(app);
+                                copy = desktop == null ? image : DesktopSnapshot.combine(desktop, image);
+                            } catch (IOException | RuntimeException unavailable) {
+                                activity.runOnUiThread(() -> notesFailed(job, R.string.snapshot_wallpaper_unavailable));
+                                return;
+                            }
+                        }
+                        ManagedBackupCreate.Prepared prepared = job.prepare(app, copy);
+                        activity.runOnUiThread(() -> showNotesReview(job, prepared));
+                    } catch (Exception unavailable) {
+                        activity.runOnUiThread(() -> notesFailed(job, R.string.snapshot_new_notes_unavailable));
+                    }
+                });
+            } catch (Exception unavailable) {
+                activity.runOnUiThread(() -> notesFailed(job, R.string.tool_failed));
+            }
+        };
+        try {
+            if (scope == 0) ForkJoinPool.commonPool().execute(scan);
+            else if (!new Handler(LauncherModel.getWorkerLooper()).post(scan)) {
+                notesFailed(job, R.string.tool_failed);
+            }
+        } catch (RuntimeException unavailable) {
+            notesFailed(job, R.string.tool_failed);
+        }
+    }
+
+    private void showNotesReview(ManagedBackupCreate job, ManagedBackupCreate.Prepared prepared) {
+        if (notesJob != job) return;
+        if (!liveNotes() || !job.reviewed(prepared)) {
+            interruptNotes();
+            return;
+        }
+        status.setVisibility(View.GONE);
+        notesCounts.setText(activity.getString(R.string.notes_backup_counts,
+                prepared.folders(), prepared.memos(), prepared.checklists()));
+        notesCounts.setVisibility(View.VISIBLE);
+        notesConfirm.setOnClickListener(v -> confirmNotes(job));
+        notesConfirm.setEnabled(true);
+        notesConfirm.requestFocus();
+        notesReview.post(() -> {
+            if (notesJob == job && job.step() == ManagedBackupCreate.Step.REVIEW) {
+                scroll.smoothScrollTo(0, notesReview.getTop());
+            }
+        });
+    }
+
+    private void confirmNotes(ManagedBackupCreate job) {
+        if (notesJob != job || !liveNotes()) return;
+        ManagedBackupCreate.Commit commit = job.authorize();
+        if (commit == null) return;
+        notesConfirm.setEnabled(false);
+        notesCancel.setEnabled(false);
+        showStatus(R.string.snapshot_new_writing);
+        Context app = activity.getApplicationContext();
+        ForkJoinPool.commonPool().execute(() -> {
+            int outcome;
+            try {
+                commit.save(new ManagedBackupShelf(app.getFilesDir(), app.getNoBackupFilesDir()));
+                outcome = R.string.tool_saved;
+            } catch (java.nio.file.FileAlreadyExistsException duplicate) {
+                outcome = R.string.snapshot_device_duplicate;
+            } catch (Exception unavailable) {
+                outcome = R.string.snapshot_new_notes_unavailable;
+            }
+            final int result = outcome;
+            activity.runOnUiThread(() -> notesCompleted(job, result));
+        });
+    }
+
+    private void notesFailed(ManagedBackupCreate job, int result) {
+        if (notesJob != job) return;
+        finishNotes(job);
+        showStatus(result);
+    }
+
+    private void notesCompleted(ManagedBackupCreate job, int result) {
+        if (notesJob != job || activity.isFinishing() || activity.isDestroyed()) return;
+        boolean visible = liveNotes();
+        finishNotes(job);
+        if (result == R.string.tool_saved && visible) {
+            Toast.makeText(activity.getApplicationContext(), result, Toast.LENGTH_LONG).show();
+            activity.finish();
+        } else {
+            showStatus(result);
+        }
+    }
+
+    private void cancelNotes() {
+        ManagedBackupCreate job = notesJob;
+        if (job == null || job.step() == ManagedBackupCreate.Step.SAVING) return;
+        finishNotes(job);
+        status.setVisibility(View.GONE);
+    }
+
+    boolean backNotes() {
+        if (notesJob == null) return false;
+        cancelNotes();
+        return true;
+    }
+
+    private void interruptNotes() {
+        ManagedBackupCreate job = notesJob;
+        if (job == null) return;
+        // A claimed atomic move may finish; keep its same-Activity receipt until completion.
+        if (job.step() == ManagedBackupCreate.Step.SAVING) {
+            job.owner.retire();
+            return;
+        }
+        finishNotes(job);
+        showStatus(R.string.notes_backup_interrupted);
+    }
+
+    private void finishNotes(ManagedBackupCreate job) {
+        job.retire();
+        notesJob = null;
+        notesReview.setVisibility(View.GONE);
+        notesConfirm.setOnClickListener(null);
+        notesCancel.setOnClickListener(null);
+        clearNotesSecure();
+        refreshControls();
     }
 
     private void completed(ExportJob job, int result) {
@@ -312,7 +527,7 @@ final class NewBackupForm {
             Handler main = new Handler(Looper.getMainLooper());
             boolean picture = (request.sections & DesktopSnapshot.WALLPAPER) != 0;
             int desktop = request.sections & DesktopSnapshot.BOTH;
-            if (picture && destination != null) {
+            if ((request.sections & DesktopSnapshot.NOTES) != 0 || picture && destination != null) {
                 finish(R.string.tool_failed);
                 return;
             }
@@ -350,7 +565,7 @@ final class NewBackupForm {
                 int result;
                 try {
                     if (destination == null) {
-                        new LocalBackupShelf(app.getFilesDir()).save(request, copy);
+                        new LocalBackupShelf(app.getFilesDir()).saveWithNotesNameFence(app.getNoBackupFilesDir(), request, copy);
                     } else {
                         LocalBackupRequest.export(copy,
                                 () -> app.getContentResolver().openOutputStream(destination, "wt"),

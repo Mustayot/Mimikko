@@ -1,8 +1,6 @@
 # M159–M161: Notes-only backup copies
 
-**PROVISIONAL #14/#33.** This is separate from DesktopSnapshot v1/v2.
-It does not decode or import original `.shed` archives, expose locked
-or authenticated Notes, or claim mixed-scope transactional restore.
+**PROVISIONAL #14/#33.** This independent Notes-only MNB1 journey remains separate from desktop documents. The [Notes-inclusive private MMD9 device backup](selective-snapshot.md#notes-inclusive-private-managed-copies) reuses the same ordinary Notes codec and one-use additive restore, without exposing it through the general desktop document or share route. Neither path decodes original `.shed` archives, admits protected/authenticated Notes, or claims cross-store transactional restore.
 
 ## Original scope
 

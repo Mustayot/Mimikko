@@ -1,0 +1,11 @@
+package org.mimikko.launcher.planner;
+
+/** Test setup for the exact Planner-host peer, with synthetic ordinary values only. */
+public final class ManagedNotesShelfSetup {
+    public static void prepare() throws Exception {
+        Planner.INSTANCE.db.ordinary = NotebookArchive.read(
+                new java.io.ByteArrayInputStream(ManagedNotesFixture.wire()));
+    }
+    public static void lock() { Planner.INSTANCE.lock(); }
+    public static void unlock() { Planner.INSTANCE.unlock(); }
+}

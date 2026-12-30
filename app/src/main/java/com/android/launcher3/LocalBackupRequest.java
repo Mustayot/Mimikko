@@ -19,7 +19,17 @@ final class LocalBackupRequest {
     final int sections;
 
     LocalBackupRequest(String name, int sections) {
-        if (!validName(name) || !validSections(sections)) throw new IllegalArgumentException();
+        this(name, sections, false);
+    }
+
+    static LocalBackupRequest managed(String name, int sections) {
+        return new LocalBackupRequest(name, sections, true);
+    }
+
+    private LocalBackupRequest(String name, int sections, boolean managed) {
+        if (!validName(name) || !(managed ? validManagedSections(sections) : validSections(sections))) {
+            throw new IllegalArgumentException();
+        }
         this.name = name;
         this.sections = sections;
         int start = name.length() - SUFFIX.length();
@@ -33,6 +43,11 @@ final class LocalBackupRequest {
 
     static boolean validSections(int sections) {
         return sections != 0 && (sections & ~(DesktopSnapshot.BOTH | DesktopSnapshot.WALLPAPER)) == 0;
+    }
+
+    static boolean validManagedSections(int sections) {
+        return sections != 0 && (sections & ~(DesktopSnapshot.BOTH | DesktopSnapshot.WALLPAPER
+                | DesktopSnapshot.NOTES)) == 0;
     }
 
     static boolean validName(String name) {

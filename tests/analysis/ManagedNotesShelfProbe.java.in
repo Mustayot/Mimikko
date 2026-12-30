@@ -1,0 +1,133 @@
+package com.android.launcher3;
+
+import android.content.Context;
+import org.mimikko.launcher.planner.ManagedNotesBackup;
+import org.mimikko.launcher.planner.ManagedNotesFixture;
+import org.mimikko.launcher.planner.ManagedNotesShelfSetup;
+import java.io.*;
+import java.nio.file.*;
+import java.util.Arrays;
+
+final class ManagedNotesShelfProbe {
+    interface Op { void run() throws Exception; }
+    static int controls;
+    static void require(boolean good) {
+        controls++; if (!good) throw new AssertionError("shelf " + controls);
+    }
+    static void reject(Op operation) throws Exception {
+        controls++;
+        try { operation.run(); } catch (IOException | IllegalArgumentException expected) { return; }
+        throw new AssertionError("Invalid private shelf action succeeded");
+    }
+    static LocalBackupShelf.Entry record(ManagedBackupShelf shelf, String title) throws Exception {
+        for (LocalBackupShelf.Entry entry : shelf.entries()) if (entry.name.equals(title)) return entry;
+        throw new AssertionError("Missing record " + title);
+    }
+    static ManagedNotesBackup.Capture offer() throws Exception {
+        return ManagedNotesBackup.capture(new Context(), new ManagedNotesBackup.Lease());
+    }
+    static void noDrafts(Path root) throws Exception {
+        try(DirectoryStream<Path> files=Files.newDirectoryStream(root,"*.tmp")){
+            require(!files.iterator().hasNext());
+        }
+    }
+    public static void main(String[] args) throws Exception {
+        Path work=Paths.get(args[0]);
+        File files=Files.createDirectory(work.resolve("files")).toFile();
+        File noBackup=Files.createDirectory(work.resolve("no-backup")).toFile();
+        Path notesRoot=noBackup.toPath().resolve("managed_notes_backups");
+        Path ordinaryRoot=files.toPath().resolve("local_backups");
+        ManagedBackupShelf shelf=new ManagedBackupShelf(files,noBackup);
+        ManagedNotesShelfSetup.prepare();
+        byte[] notesWire=ManagedNotesFixture.wire();
+        DesktopSnapshot home=new DesktopSnapshot(165,true);
+        home.add(new DesktopSnapshot.Spot("synthetic/app",2,1,2));
+        DesktopSnapshot wallpaper=DesktopSnapshot.wallpaper(new byte[]{-1,-40,42,-1,-39});
+        DesktopSnapshot desktop=DesktopSnapshot.combine(home,wallpaper);
+        shelf.save(new LocalBackupRequest("ordinary",3),home);
+        require(Files.isRegularFile(ordinaryRoot.resolve("ordinary.mmd")) && !Files.exists(notesRoot));
+        for(int i=8;i<=15;i++){
+            int scope=i&7;
+            DesktopSnapshot selected=scope==0?null:desktop.select(scope);
+            LocalBackupRequest request=LocalBackupRequest.managed("private"+i,i);
+            shelf.saveNotes(request,selected,offer());
+            require(Files.isRegularFile(notesRoot.resolve(request.documentTitle)));
+            require(!Files.exists(ordinaryRoot.resolve(request.documentTitle)));
+            LocalBackupShelf.Entry entry=record(shelf,request.documentTitle);
+            require(entry.notesLocation && entry.declaredSections==i && shelf.availableSections(entry)==i);
+            ManagedBackupCopy copy=shelf.read(entry);
+            require(copy.sections==i && Arrays.equals(notesWire,copy.notes.encode()));
+            if(selected!=null)require(Arrays.equals(selected.encode(),copy.desktop.encode()));
+            else require(copy.desktop==null);
+            reject(()->shelf.desktopShelf().read(entry));
+            reject(()->BackupShare.prepare(work.toFile(),shelf.desktopShelf(),entry,1));
+            reject(()->shelf.save(new LocalBackupRequest(request.name,3),home));
+            reject(()->shelf.saveNotes(request,selected,offer()));
+        }
+        require(shelf.entries().size()==9);
+        LocalBackupShelf.Entry ordinary=record(shelf,"ordinary.mmd");
+        require(!ordinary.notesLocation && Arrays.equals(home.encode(),shelf.read(ordinary).desktop.encode()));
+        BackupShare.Copy share=BackupShare.prepare(work.toFile(),shelf.desktopShelf(),ordinary,1);
+        require(Arrays.equals(home.encode(),Files.readAllBytes(share.file().toPath())));
+        share.discard();
+        reject(()->shelf.saveNotes(LocalBackupRequest.managed("ordinary",8),null,offer()));
+        reject(()->shelf.saveNotes(LocalBackupRequest.managed("wrong",9),null,offer()));
+        reject(()->new LocalBackupRequest("external",8));
+
+        ManagedNotesBackup.Lease retired=new ManagedNotesBackup.Lease();
+        ManagedNotesBackup.Capture cancelled=ManagedNotesBackup.capture(new Context(),retired);
+        retired.retire();
+        reject(()->shelf.saveNotes(LocalBackupRequest.managed("cancelled",8),null,cancelled));
+        require(!Files.exists(notesRoot.resolve("cancelled.mmd")));
+        ManagedNotesBackup.Capture stale=offer();
+        ManagedNotesShelfSetup.lock(); ManagedNotesShelfSetup.unlock();
+        reject(()->shelf.saveNotes(LocalBackupRequest.managed("stale",8),null,stale));
+        require(!Files.exists(notesRoot.resolve("stale.mmd")));
+
+        // Actual draft cleanup on write failure, owner refusal, and the next explicit save after
+        // an interrupted draft; none of these can replace a named file.
+        LocalBackupShelf local=LocalBackupShelf.notes(noBackup);
+        reject(()->local.saveRecord("short.mmd",(out,read)->{
+            try(OutputStream stream=out.open()){stream.write(1);} throw new IOException("synthetic short");
+        },LocalBackupShelf.Publish::run));
+        reject(()->local.saveRecord("retired.mmd",(out,read)->{
+            try(OutputStream stream=out.open()){stream.write(1);}
+        },mutation->{throw new IOException("synthetic retired");}));
+        require(!Files.exists(notesRoot.resolve("short.mmd")) && !Files.exists(notesRoot.resolve("retired.mmd")));
+        noDrafts(notesRoot);
+        Files.write(notesRoot.resolve("backup-interrupted.tmp"),new byte[]{1});
+        shelf.saveNotes(LocalBackupRequest.managed("fresh",8),null,offer());
+        noDrafts(notesRoot);
+        reject(()->shelf.read(ordinary)); // global revision changed; exact stale ID cannot reopen.
+        reject(()->shelf.remove(ordinary));
+        LocalBackupShelf.Entry exact=record(shelf,"private8.mmd");
+        ManagedBackupCopy copied=shelf.read(exact);
+        Path privateFile=notesRoot.resolve(exact.name);
+        byte[] bytes=Files.readAllBytes(privateFile);
+        bytes[bytes.length-1]^=1;
+        Files.write(privateFile,bytes);
+        LocalBackupShelf.Entry damaged=record(shelf,exact.name);
+        require(shelf.availableSections(damaged)==8); // header-only action to inspect, not success
+        reject(()->shelf.read(damaged));
+        reject(()->BackupShare.prepare(work.toFile(),shelf.desktopShelf(),damaged,1));
+        shelf.remove(damaged); // exact synthetic backup artifact only
+        require(!Files.exists(privateFile));
+        shelf.saveNotes(LocalBackupRequest.managed("private8",8),null,offer());
+        reject(()->shelf.remove(damaged));
+        require(Arrays.equals(shelf.read(record(shelf,"private8.mmd")).encode(),copied.encode()));
+
+        // Wrong-root ordinary/private copies can be listed as invalid and removed, never shared
+        // or decoded as a differently authorized route.
+        Files.write(ordinaryRoot.resolve("foreign-notes.mmd"),copied.encode());
+        LocalBackupShelf.Entry wrongDesktop=record(shelf,"foreign-notes.mmd");
+        require(!wrongDesktop.notesLocation && wrongDesktop.declaredSections==0);
+        reject(()->shelf.read(wrongDesktop));
+        reject(()->BackupShare.prepare(work.toFile(),shelf.desktopShelf(),wrongDesktop,1));
+        Files.write(notesRoot.resolve("foreign-desktop.mmd"),home.encode());
+        LocalBackupShelf.Entry wrongNotes=record(shelf,"foreign-desktop.mmd");
+        require(wrongNotes.notesLocation && wrongNotes.declaredSections==0 && shelf.availableSections(wrongNotes)==0);
+        reject(()->shelf.read(wrongNotes));
+        reject(()->BackupShare.prepare(work.toFile(),shelf.desktopShelf(),wrongNotes,1));
+        System.out.println("Managed dual private shelf: "+controls+" controls passed");
+    }
+}

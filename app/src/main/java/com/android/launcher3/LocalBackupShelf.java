@@ -19,14 +19,35 @@ import java.util.Objects;
 
 /** Only backups explicitly saved to this app's private location are listed here. */
 final class LocalBackupShelf {
-    private static final Object LOCK = new Object();
+    static final Object LOCK = new Object();
     // A delayed confirmation must not authorize a later same-name save, even if
     // the filesystem reuses an inode. All managed writes and removals take LOCK.
     private static long revision;
     private final Path directory;
+    private final boolean notesLocation;
 
     LocalBackupShelf(File privateFiles) {
-        directory = privateFiles.toPath().resolve("local_backups");
+        this(privateFiles, false);
+    }
+
+    static LocalBackupShelf notes(File noBackupFiles) {
+        return new LocalBackupShelf(noBackupFiles, true);
+    }
+
+    private LocalBackupShelf(File privateFiles, boolean notesLocation) {
+        this.notesLocation = notesLocation;
+        directory = privateFiles.toPath().resolve(notesLocation ? "managed_notes_backups" : "local_backups");
+    }
+
+    boolean owns(Entry record) { return directory.equals(record.directory) && notesLocation == record.notesLocation; }
+
+    boolean contains(String title) throws IOException {
+        if (!isSnapshotTitle(title)) throw new IOException("Invalid backup name");
+        synchronized (LOCK) {
+            if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) return false;
+            requireDirectory();
+            return Files.exists(directory.resolve(title), LinkOption.NOFOLLOW_LINKS);
+        }
     }
 
     List<String> list() throws IOException {
@@ -35,7 +56,15 @@ final class LocalBackupShelf {
         return labels;
     }
 
+    interface HeaderReader {
+        int read(InputStream input, long size) throws IOException;
+    }
+
     List<Entry> entries() throws IOException {
+        return entries(DesktopSnapshot::declaredSections);
+    }
+
+    List<Entry> entries(HeaderReader header) throws IOException {
         synchronized (LOCK) {
             List<Entry> records = new ArrayList<>();
             if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
@@ -49,11 +78,11 @@ final class LocalBackupShelf {
                         if (attrs.isRegularFile()) {
                             int declared = 0;
                             try (InputStream in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
-                                declared = DesktopSnapshot.declaredSections(in, attrs.size());
+                                declared = header.read(in, attrs.size());
                             } catch (IOException unreadable) {
                                 // A damaged copy remains removable. Never authorize actions by its header.
                             }
-                            records.add(new Entry(directory, name, attrs, revision, declared));
+                            records.add(new Entry(directory, notesLocation, name, attrs, revision, declared));
                         }
                     }
                 }
@@ -87,9 +116,30 @@ final class LocalBackupShelf {
     }
 
     DesktopSnapshot read(Entry record, RecordReader reader) throws IOException {
+        return readRecord(record, reader::read);
+    }
+
+    interface RecordAction<T> {
+        T read(LocalBackupRequest.Stream<InputStream> open) throws IOException;
+    }
+
+    <T> T readRecord(Entry record, RecordAction<T> reader) throws IOException {
         synchronized (LOCK) {
             return reader.read(() -> Files.newInputStream(requireMatching(record),
                     LinkOption.NOFOLLOW_LINKS));
+        }
+    }
+
+    int checkedHeader(Entry record, HeaderReader header) throws IOException {
+        synchronized (LOCK) {
+            Path path = requireMatching(record);
+            try (InputStream in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+                try {
+                    return header.read(in, record.size);
+                } catch (IOException malformed) {
+                    return 0;
+                }
+            }
         }
     }
 
@@ -121,7 +171,7 @@ final class LocalBackupShelf {
 
     // Stable private record only, never a path, URI or another shelf supplied by the UI.
     private Path requireMatching(Entry record) throws IOException {
-        if (!directory.equals(record.directory) || !isSnapshotTitle(record.name)
+        if (!owns(record) || !isSnapshotTitle(record.name)
                 || record.key == null || record.revision != revision) {
             throw new IOException("Backup list has changed");
         }
@@ -140,16 +190,30 @@ final class LocalBackupShelf {
         if (snapshot.sections != request.sections || !isSnapshotTitle(request.documentTitle)) {
             throw new IOException("Invalid backup scope or name");
         }
+        saveRecord(request.documentTitle, (output, readback) ->
+                LocalBackupRequest.export(snapshot, output, readback), Publish::run);
+    }
+
+    interface RecordWriter {
+        void write(LocalBackupRequest.Stream<java.io.OutputStream> output,
+                LocalBackupRequest.Stream<InputStream> readback) throws IOException;
+    }
+    interface Publish { void run() throws IOException; }
+    interface CommitFence { void publish(Publish mutation) throws IOException; }
+
+    void saveRecord(String title, RecordWriter writer, CommitFence fence) throws IOException {
+        if (!isSnapshotTitle(title)) throw new IOException("Invalid backup name");
         synchronized (LOCK) {
             if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) Files.createDirectory(directory);
             requireDirectory();
-            Path target = directory.resolve(request.documentTitle);
+            Path target = directory.resolve(title);
             if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
-                throw new FileAlreadyExistsException(request.documentTitle);
+                throw new FileAlreadyExistsException(title);
             }
+            if (notesLocation) clearAbandonedNotesDrafts();
             Path temporary = Files.createTempFile(directory, "backup-", ".tmp");
             try {
-                LocalBackupRequest.export(snapshot, () -> new FileOutputStream(temporary.toFile()) {
+                writer.write(() -> new FileOutputStream(temporary.toFile()) {
                     @Override public void close() throws IOException {
                         try {
                             getFD().sync();
@@ -158,11 +222,30 @@ final class LocalBackupShelf {
                         }
                     }
                 }, () -> Files.newInputStream(temporary));
-                // Only this same-process owner writes the private directory.
-                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
-                revision++;
+                // Only this same-process owner writes the private directory. An ordinary or
+                // Notes-specific fence must admit this exact atomic publication once.
+                boolean[] published = {false};
+                fence.publish(() -> {
+                    if (published[0] || Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                        throw new IOException("Backup already published or replaced");
+                    }
+                    Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
+                    published[0] = true;
+                    revision++;
+                });
+                if (!published[0]) throw new IOException("Backup publication not admitted");
             } finally {
                 Files.deleteIfExists(temporary);
+            }
+        }
+    }
+
+    private void clearAbandonedNotesDrafts() throws IOException {
+        // Only exact generated temp files in the dedicated root, under the same-process
+        // writer lock. An interrupted process never published these as managed records.
+        try (DirectoryStream<Path> drafts = Files.newDirectoryStream(directory, "backup-*.tmp")) {
+            for (Path draft : drafts) {
+                if (Files.isRegularFile(draft, LinkOption.NOFOLLOW_LINKS)) Files.delete(draft);
             }
         }
     }
@@ -183,21 +266,26 @@ final class LocalBackupShelf {
         final String name;
         final int declaredSections;
         private final Path directory;
+        final boolean notesLocation;
         private final FileTime time;
         private final long size, revision;
         private final Object key;
 
         long modifiedMillis() { return time.toMillis(); }
+        String listKey() { return (notesLocation ? "notes:" : "desktop:") + name; }
 
         // UI continuity only. Opening or deleting still requires the fresh revision.
         boolean sameListedFile(Entry other) {
-            return directory.equals(other.directory) && name.equals(other.name) && key != null
+            return directory.equals(other.directory) && notesLocation == other.notesLocation
+                    && name.equals(other.name) && key != null
                     && key.equals(other.key) && size == other.size && time.equals(other.time);
         }
 
-        private Entry(Path directory, String name, BasicFileAttributes attrs, long revision, int sections) {
+        private Entry(Path directory, boolean notesLocation, String name, BasicFileAttributes attrs,
+                long revision, int sections) {
             this.declaredSections = sections;
             this.directory = directory;
+            this.notesLocation = notesLocation;
             this.name = name;
             this.time = attrs.lastModifiedTime();
             this.size = attrs.size();

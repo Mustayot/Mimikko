@@ -36,6 +36,17 @@ class NewBackupForm {
                 check(external.outcome == R.string.tool_failed && app.document.size() == 0);
             }
         }
+        // Neither old retained job nor a foreign destination can consume a private Notes mask.
+        for (Uri destination : new Uri[]{null, new Uri()}) {
+            for (int scope=8;scope<16;scope++) {
+                NewBackupForm refused = new NewBackupForm();
+                ExportJob wrong = new ExportJob(0, LocalBackupRequest.managed("private", scope));
+                DesktopStore.scanned=0; DesktopWallpaperBackup.captures=0;
+                wrong.bind(refused); wrong.start(app,destination); finish();
+                check(refused.outcome == R.string.tool_failed && DesktopStore.scanned==0
+                        && DesktopWallpaperBackup.captures==0 && app.document.size()==0);
+            }
+        }
         DesktopWallpaperBackup.available = false;
         ExportJob failed = new ExportJob(0, new LocalBackupRequest("miss", 7));
         NewBackupForm owner = new NewBackupForm();
@@ -69,6 +80,7 @@ class Context {
     final ByteArrayOutputStream document = new ByteArrayOutputStream();
     Context() throws IOException {}
     File getFilesDir() { return dir; }
+    File getNoBackupFilesDir() { return dir; }
     Context getContentResolver() { return this; }
     OutputStream openOutputStream(Uri uri, String mode) { return document; }
     InputStream openInputStream(Uri uri) { return new ByteArrayInputStream(document.toByteArray()); }

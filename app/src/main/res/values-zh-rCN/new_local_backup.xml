@@ -11,4 +11,7 @@
     <string name="snapshot_new_interrupted">无法确认上次保存是否成功。请先检查所选文件夹，再重试。</string>
     <string name="snapshot_new_wallpaper_hint">可同时备份由兽耳桌面设置的当前静态桌面壁纸。含有壁纸的备份仅保存在本设备。</string>
     <string name="snapshot_wallpaper_unavailable">没有可备份的当前桌面壁纸。请先用兽耳桌面设置壁纸。</string>
+    <string name="snapshot_new_notes_hint">预览普通笔记数量后，可将笔记包含在本机私有备份中。存在任何受保护的笔记条目时，将拒绝保存含笔记的所选备份。</string>
+    <string name="snapshot_new_notes_review">此备份未加密，仅保留在本设备的兽耳桌面中，直到删除或卸载。此处不能分享或导出。请确认保存以写入已预览的内容。</string>
+    <string name="snapshot_new_notes_unavailable">无法确认所选备份是否成功。重新预览前请检查已保存的备份、本机存储空间，并确认没有受保护的笔记条目。</string>
 </resources>

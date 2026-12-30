@@ -12,4 +12,7 @@
     <string name="snapshot_new_interrupted">The previous save could not be verified. Check the selected folder before trying again.</string>
     <string name="snapshot_new_wallpaper_hint">You can include the current still Home wallpaper set by Mimikko. Copies containing it stay on this device.</string>
     <string name="snapshot_wallpaper_unavailable">No current Home wallpaper is available. Set one through Mimikko first.</string>
+    <string name="snapshot_new_notes_hint">Notes can be included in a private device backup after reviewing the ordinary Notebook counts. If any Notebook entry is protected, saving the selected Notes backup is refused.</string>
+    <string name="snapshot_new_notes_review">This copy is unencrypted and stays in Mimikko on this device until removed or uninstalled. It cannot be shared or exported here. Confirm Save to publish the reviewed categories.</string>
+    <string name="snapshot_new_notes_unavailable">Could not confirm the selected backup. Check saved copies, available local storage, and that no Notebook entries are protected before reviewing a new backup.</string>
 </resources>

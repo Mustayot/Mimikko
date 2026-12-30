@@ -224,13 +224,20 @@ class DesktopRestoreTest(unittest.TestCase):
             self.assertIn("retireRestore();", body)
         retire = source.split("private void retireRestore() {", 1)[1].split("\n    }", 1)[0]
         self.assertLess(retire.index("restorePanel = null"), retire.index("panel.read.cancel()"))
-        self.assertIn("panel.read.load(source)", source)
+        self.assertIn("panel.read.loadOnce(source)", source)
         self.assertIn("if (!ownsRestore(panel) || panel.read.isCancelled()) return;", source)
+        interrupt = source.split("private void interruptNotesRestore() {", 1)[1].split("\n    }", 1)[0]
+        self.assertIn("restorePrivateNotes && panel.state.step() == DesktopRestoreSession.Step.LOADING", interrupt)
+        self.assertIn("panel.read.cancel();", interrupt)
+        self.assertIn("panel.state.interruptNotes()", interrupt)
         self.assertNotIn("source.open()", source)
 
     def test_host_keeps_private_record_and_existing_model_transaction(self):
         source = (APP / "DesktopTools.java").read_text(encoding="utf-8")
-        self.assertIn("read(entry, read::snapshot)", source)
+        self.assertIn("new ManagedBackupShelf(getFilesDir(), getNoBackupFilesDir()).read(entry,", source)
+        self.assertIn("read.snapshotRead(open, ManagedBackupCopy::read)", source)
+        self.assertIn("read.snapshot(open)", source)
+        self.assertIn("read.document(getContentResolver(), uri)", source)
         self.assertNotIn("new LocalBackupShelf(getFilesDir()).read(title)", source)
         self.assertIn("new DesktopStore(this).apply(plan.desktop, plan.prior())", source)
         self.assertIn("if (!ownsRestore(panel)) return;", source)

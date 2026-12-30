@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Exact production dispatch methods, deterministic recording platform and model queues. */
 final class MixedRestoreDispatchProbe extends Context {
+    static final java.util.List<String> order = new java.util.ArrayList<>();
     static final ArrayDeque<Runnable> ui = new ArrayDeque<>(), model = new ArrayDeque<>(), io = new ArrayDeque<>();
     static void check(boolean condition) { if (!condition) throw new AssertionError(); }
     static void drain(ArrayDeque<Runnable> queue) { while (!queue.isEmpty()) queue.remove().run(); }
@@ -93,7 +94,65 @@ final class MixedRestoreDispatchProbe extends Context {
             check(LauncherModel.reloads == (outcome == DesktopStore.RestoreChange.NO_CHANGE ? 0 : 1));
             check(LauncherModel.reinflations == (outcome == DesktopStore.RestoreChange.REINFLATE ? 1 : 0));
         }
+        // Exact same production dispatch with all eight Notes-inclusive masks. The opaque Notes
+        // peer records admission/order here; actual SQLite append and lock gates are separately tested.
+        DesktopStore.change = DesktopStore.RestoreChange.REBIND;
+        for (int selected=8; selected<16; selected++) {
+            MixedRestoreDispatchProbe runner=new MixedRestoreDispatchProbe();
+            DesktopRestoreSession state=runner.restorePanel.state;
+            NotesOwner notes=new NotesOwner();
+            state.loaded(source,()->notes);
+            for(int bit:new int[]{1,2,4})if((selected&bit)==0)state.select(bit,false);
+            DesktopRestoreSession.Plan plan=state.review();
+            runner.reviewRestore(plan);
+            check(state.authorize()==null);
+            drain(model); drain(ui);
+            check(state.authorize()==null); // Notes has not reviewed yet.
+            drain(io); drain(ui);
+            check(state.authorize()==plan && notes.writes==0);
+            order.clear(); DesktopStore.actual=0; DesktopWallpaperBackup.writes=0;
+            runner.applyRestore(plan);
+            runner.applyRestore(plan); // retired button/callback cannot dispatch twice
+            for(int j=0;j<3;j++){drain(model);drain(ui);drain(io);drain(ui);}
+            java.util.List<String> expected=new java.util.ArrayList<>();
+            if((selected&3)!=0)expected.add("desktop");
+            if((selected&4)!=0)expected.add("wallpaper");
+            expected.add("notes");
+            check(order.equals(expected) && notes.writes==1
+                    && state.step()==DesktopRestoreSession.Step.COMPLETE
+                    && plan.committedSections()==selected);
+        }
+        for(int failure=0;failure<5;failure++){
+            MixedRestoreDispatchProbe runner=new MixedRestoreDispatchProbe();
+            DesktopRestoreSession state=runner.restorePanel.state;
+            NotesOwner notes=new NotesOwner();
+            state.loaded(source,()->notes);
+            DesktopRestoreSession.Plan plan=state.review();
+            runner.reviewRestore(plan);
+            if(failure==4)state.interruptNotes();
+            drain(io);drain(model);drain(ui);
+            if(failure==4){
+                check(state.authorize()==null && notes.retired && notes.writes==0);
+                continue;
+            }
+            check(state.authorize()==plan);
+            DesktopStore.fail=failure==0;
+            DesktopWallpaperBackup.fail=failure==1;
+            notes.fail=failure==2;
+            order.clear();
+            runner.applyRestore(plan);
+            drain(model);drain(ui);
+            drain(io);drain(ui);
+            if(failure==3)state.interruptNotes(); // wallpaper committed, Notes worker still pending
+            drain(io);drain(ui);
+            check(notes.writes==0);
+            int expected=failure==0?0:failure==1?3:7;
+            check(plan.committedSections()==expected && state.step()==(expected==0
+                    ?DesktopRestoreSession.Step.OPTIONS:DesktopRestoreSession.Step.PARTIAL));
+            DesktopStore.fail=false;DesktopWallpaperBackup.fail=false;
+        }
         System.out.println("seven scoped writes; cancel, database refusal and two focus-loss boundaries passed");
+        System.out.println("eight private Notes masks, exact review barrier, single dispatch, ordered commits and partial failures passed");
     }
 }
 
@@ -145,6 +204,7 @@ class DesktopStore {
     RestoreChange apply(DesktopSnapshot selected, Preview prior) throws IOException {
         if (fail || selected.sections < 1 || selected.sections > 3 || prior == null) throw new IOException();
         actual = selected.sections;
+        MixedRestoreDispatchProbe.order.add("desktop");
         return change;
     }
 }
@@ -154,8 +214,27 @@ class WallpaperSlotStore {
 }
 class DesktopWallpaperBackup {
     static int writes;
+    static boolean fail;
     static int review(Context ctx, DesktopSnapshot file) throws IOException { file.wallpaperBytes(); return 42; }
     static void apply(Context ctx, DesktopSnapshot file, int id, WallpaperSlotStore.MutationFence live) throws IOException {
-        live.check(); file.wallpaperBytes(); if (id != 42) throw new IOException(); writes++;
+        live.check(); file.wallpaperBytes(); if (id != 42 || fail) throw new IOException(); writes++;
+        MixedRestoreDispatchProbe.order.add("wallpaper");
+    }
+}
+
+class NotesOwner implements DesktopRestoreSession.NotesWork, DesktopRestoreSession.NotesReview {
+    boolean retired, fail; int writes;
+    public DesktopRestoreSession.NotesReview review() throws IOException {
+        if(retired)throw new IOException(); return this;
+    }
+    public void retire(){retired=true;}
+    public int folders(){return 1;}
+    public int memos(){return 1;}
+    public int checklists(){return 1;}
+    public String memoFolder(){return "Synthetic";}
+    public String checklistFolder(){return "Synthetic";}
+    public void restore() throws IOException {
+        if(retired||fail||writes>0)throw new IOException();
+        writes++; MixedRestoreDispatchProbe.order.add("notes");
     }
 }

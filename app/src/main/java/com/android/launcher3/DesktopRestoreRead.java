@@ -31,13 +31,18 @@ final class DesktopRestoreRead {
     private InputStream stream;
 
     DesktopSnapshot load(Source source) throws IOException {
+        return loadOnce(source::read);
+    }
+
+    interface Read<T> { T read(DesktopRestoreRead owner) throws IOException; }
+    <T> T loadOnce(Read<T> source) throws IOException {
         synchronized (this) {
             if (claimed || cancelled) return null;
             claimed = true;
             running = true;
         }
         try {
-            DesktopSnapshot result = source.read(this);
+            T result = source.read(this);
             return isCancelled() ? null : result;
         } finally {
             synchronized (this) {
@@ -56,6 +61,11 @@ final class DesktopRestoreRead {
     }
 
     DesktopSnapshot snapshot(LocalBackupRequest.Stream<InputStream> open) throws IOException {
+        return snapshotRead(open, DesktopSnapshot::read);
+    }
+
+    interface Decoder<T> { T decode(InputStream input) throws IOException; }
+    <T> T snapshotRead(LocalBackupRequest.Stream<InputStream> open, Decoder<T> decode) throws IOException {
         if (isCancelled()) return null;
         try (InputStream input = open.open()) {
             if (input == null) throw new IOException();
@@ -63,7 +73,7 @@ final class DesktopRestoreRead {
                 if (cancelled) return null;
                 stream = input;
             }
-            return DesktopSnapshot.read(input);
+            return decode.decode(input);
         }
     }
 

@@ -26,6 +26,8 @@ import android.widget.Toast;
 import com.android.launcher3.allapps.DrawerLayoutSettings;
 
 import org.mimikko.launcher.LauncherInfoEditor;
+import org.mimikko.launcher.planner.ManagedNotesArchive;
+import org.mimikko.launcher.planner.ManagedNotesBackup;
 import org.mimikko.launcher.planner.PlannerActivity;
 
 import java.io.IOException;
@@ -70,6 +72,7 @@ public final class DesktopTools extends Activity {
     private int backupScroll;
     private boolean foreground;
     private AtomicBoolean wallpaperRestoreLease;
+    private boolean restoreNotesSecure, restorePrivateNotes;
     private long wallpaperFocusEpoch;
     private SettingsThemeSurface themeSurface;
     private DefaultHomeNotice homeNotice;
@@ -141,6 +144,7 @@ public final class DesktopTools extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (newBackup != null) newBackup.close();
         retireRestore(); // An accepted model transaction may finish, but never updates this view.
         if (tintPanel != null) tintPanel.close();
         if (themePanel != null) themePanel.close();
@@ -191,12 +195,14 @@ public final class DesktopTools extends Activity {
             return;
         }
         if (themePanel != null && themePanel.back()) return;
+        if (newBackup != null && newBackup.backNotes()) return;
         if (newBackup == null || !newBackup.busy()) super.onBackPressed();
     }
 
     @Override protected void onResume() {
         super.onResume();
         foreground = true;
+        if (newBackup != null) newBackup.resume();
         iconPacks.resume();
         if (backupShelf != null && restorePanel == null) backupShelf.resume();
         if (themeSurface != null) themeSurface.resume();
@@ -209,6 +215,8 @@ public final class DesktopTools extends Activity {
 
     @Override protected void onPause() {
         foreground = false;
+        if (newBackup != null) newBackup.pause();
+        interruptNotesRestore();
         revokeWallpaperRestore();
         iconPacks.pause();
         if (themeSurface != null) themeSurface.invalidate();
@@ -222,7 +230,11 @@ public final class DesktopTools extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (!focused) revokeWallpaperRestore();
+        if (newBackup != null) newBackup.focusChanged(focused);
+        if (!focused) {
+            interruptNotesRestore();
+            revokeWallpaperRestore();
+        }
         if (tintPanel != null) tintPanel.windowFocusChanged(focused);
     }
 
@@ -561,16 +573,24 @@ public final class DesktopTools extends Activity {
             if (dockChooser != null) readDockIcons(uri);
             return;
         }
-        inspectBackup(null, null, read -> read.document(getContentResolver(), uri));
+        inspectBackup(null, null, false, read -> {
+            DesktopSnapshot checked = read.document(getContentResolver(), uri);
+            return checked == null ? null : new ManagedBackupCopy(checked, null);
+        });
     }
 
     private void openDeviceBackup(LocalBackupShelf.Entry entry) {
-        inspectBackup(entry.name, entry.modifiedMillis(),
-                read -> new LocalBackupShelf(getFilesDir()).read(entry, read::snapshot));
+        inspectBackup(entry.name, entry.modifiedMillis(), entry.notesLocation, read ->
+                new ManagedBackupShelf(getFilesDir(), getNoBackupFilesDir()).read(entry,
+                        open -> read.snapshotRead(open, ManagedBackupCopy::read),
+                        open -> {
+                            DesktopSnapshot checked = read.snapshot(open);
+                            return checked == null ? null : new ManagedBackupCopy(checked, null);
+                        }));
     }
 
-    private void inspectBackup(String name, Long modifiedMillis,
-            DesktopRestoreRead.Source source) {
+    private void inspectBackup(String name, Long modifiedMillis, boolean privateNotes,
+            DesktopRestoreRead.Read<ManagedBackupCopy> source) {
         if (backupList == null || restorePanel != null || working || pending != 0
                 || isFinishing() || isDestroyed()) return;
         backupScroll = settingsScroll.getScrollY();
@@ -579,6 +599,19 @@ public final class DesktopTools extends Activity {
         DesktopRestorePanel panel = new DesktopRestorePanel(this, name, modifiedMillis,
                 this::reviewRestore, this::applyRestore, this::leaveRestore);
         restorePanel = panel;
+        restorePrivateNotes = privateNotes;
+        if (privateNotes && (getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            restoreNotesSecure = true;
+        }
+        panel.content.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) {}
+            @Override public void onViewDetachedFromWindow(View view) {
+                panel.state.retire();
+                panel.read.cancel();
+                view.removeOnAttachStateChangeListener(this);
+            }
+        });
         // Retain the shelf's base color without sharing its view-owned drawable.
         if (body.getBackground() instanceof ColorDrawable) {
             panel.content.setBackgroundColor(((ColorDrawable) body.getBackground()).getColor());
@@ -587,26 +620,81 @@ public final class DesktopTools extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         restoreHeading(R.string.snapshot_restore_title);
         ForkJoinPool.commonPool().execute(() -> {
-            DesktopSnapshot checked;
+            ManagedBackupCopy checked;
             try {
-                checked = panel.read.load(source);
+                checked = panel.read.loadOnce(source);
             } catch (IOException | RuntimeException unavailable) {
                 checked = null;
             }
-            DesktopSnapshot result = checked;
+            ManagedBackupCopy result = checked;
             runOnUiThread(() -> {
                 if (!ownsRestore(panel) || panel.read.isCancelled()) return;
-                boolean unavailable = result == null || (name == null && result.includes(WALLPAPER));
-                boolean changed = unavailable ? panel.state.unreadable() : panel.state.loaded(result);
+                boolean unavailable = result == null || (privateNotes != (result.notes != null))
+                        || (name == null && (result.sections & (WALLPAPER | DesktopSnapshot.NOTES)) != 0);
+                boolean changed = unavailable ? panel.state.unreadable() : panel.state.loaded(result.desktop,
+                        result.notes == null ? null : notesSource(result.notes));
                 if (changed) panel.render();
             });
         });
     }
 
+    private DesktopRestoreSession.NotesSource notesSource(ManagedNotesArchive archive) {
+        Context app = getApplicationContext();
+        String label = getString(R.string.notes_backup_folder);
+        return () -> new DesktopRestoreSession.NotesWork() {
+            final ManagedNotesBackup.Lease lease = new ManagedNotesBackup.Lease();
+            @Override public void retire() { lease.retire(); }
+            @Override public DesktopRestoreSession.NotesReview review() throws IOException {
+                ManagedNotesBackup.Preview result = ManagedNotesBackup.preview(app, archive, label, lease);
+                return new DesktopRestoreSession.NotesReview() {
+                    @Override public int folders() { return result.folders(); }
+                    @Override public int memos() { return result.memos(); }
+                    @Override public int checklists() { return result.checklists(); }
+                    @Override public String memoFolder() { return result.memoFolder(); }
+                    @Override public String checklistFolder() { return result.checklistFolder(); }
+                    @Override public void restore() throws IOException { result.restore(); }
+                };
+            }
+        };
+    }
+
+    private void interruptNotesRestore() {
+        DesktopRestorePanel panel = restorePanel;
+        if (panel == null) return;
+        if (restorePrivateNotes && panel.state.step() == DesktopRestoreSession.Step.LOADING) {
+            panel.read.cancel(); // No private inspection starts or continues for a covered owner.
+            if (panel.state.unreadable()) panel.render();
+            return;
+        }
+        if (panel.state.interruptNotes()) panel.render();
+    }
+
     private void reviewRestore(DesktopRestoreSession.Plan plan) {
         DesktopRestorePanel panel = restorePanel;
-        if (!ownsRestore(panel)) return;
-        if (plan.desired.includes(WALLPAPER)) {
+        if (!ownsRestore(panel) || panel.state.plan() != plan
+                || panel.state.step() != DesktopRestoreSession.Step.CHECKING) return;
+        if (plan.notes != null) {
+            if (!foreground || !hasWindowFocus() || !panel.content.isAttachedToWindow() || !panel.content.isShown()) {
+                if (panel.state.checkFailed(plan)) panel.render();
+                return;
+            }
+            ForkJoinPool.commonPool().execute(() -> {
+                DesktopRestoreSession.NotesReview preview;
+                try {
+                    preview = plan.notes.review();
+                } catch (IOException | RuntimeException unavailable) {
+                    preview = null;
+                }
+                DesktopRestoreSession.NotesReview result = preview;
+                runOnUiThread(() -> {
+                    if (!ownsRestore(panel)) return;
+                    boolean changed = result == null ? panel.state.checkFailed(plan)
+                            : panel.state.reviewedNotes(plan, result);
+                    if (changed) panel.render();
+                });
+            });
+        }
+        if (plan.includes(WALLPAPER)) {
             Context app = getApplicationContext();
             ForkJoinPool.commonPool().execute(() -> {
                 Integer id;
@@ -625,7 +713,7 @@ public final class DesktopTools extends Activity {
             });
         }
         if (plan.desktop == null) return;
-        new Handler(LauncherModel.getWorkerLooper()).post(() -> {
+        if (!new Handler(LauncherModel.getWorkerLooper()).post(() -> {
             DesktopStore.Preview preview;
             try {
                 preview = new DesktopStore(this).previewRestore(plan.desktop);
@@ -639,19 +727,22 @@ public final class DesktopTools extends Activity {
                         : panel.state.reviewed(plan, result);
                 if (changed) panel.render();
             });
-        });
+        })) {
+            if (panel.state.checkFailed(plan)) panel.render();
+        }
     }
 
     private void applyRestore(DesktopRestoreSession.Plan plan) {
         DesktopRestorePanel panel = restorePanel;
-        if (!ownsRestore(panel)) return;
-        boolean picture = plan.desired.includes(WALLPAPER);
+        if (!ownsRestore(panel) || !panel.state.beginApply(plan)) return;
+        boolean picture = plan.includes(WALLPAPER);
         final long confirmedEpoch = wallpaperFocusEpoch;
         if ((plan.sections() & DesktopSnapshot.BOTH) == 0) {
-            applyWallpaperRestore(panel, plan, confirmedEpoch);
+            if (picture) applyWallpaperRestore(panel, plan, confirmedEpoch);
+            else applyNotesRestore(panel, plan);
             return;
         }
-        new Handler(LauncherModel.getWorkerLooper()).post(() -> {
+        if (!new Handler(LauncherModel.getWorkerLooper()).post(() -> {
             DesktopStore.RestoreChange changed;
             try {
                 changed = new DesktopStore(this).apply(plan.desktop, plan.prior());
@@ -668,15 +759,22 @@ public final class DesktopTools extends Activity {
                 if (!ownsRestore(panel)) return;
                 if (result) {
                     applyBackground();
-                    if (picture && panel.state.desktopCommitted(plan)) {
+                    if (!panel.state.desktopCommitted(plan)) return;
+                    if (picture) {
                         applyWallpaperRestore(panel, plan, confirmedEpoch);
+                        return;
+                    }
+                    if (plan.notes != null) {
+                        applyNotesRestore(panel, plan);
                         return;
                     }
                 }
                 if (!panel.state.applied(plan, result)) return;
                 panel.render();
             });
-        });
+        })) {
+            if (panel.state.applied(plan, false)) panel.render();
+        }
     }
 
     private void applyWallpaperRestore(DesktopRestorePanel panel, DesktopRestoreSession.Plan plan,
@@ -712,7 +810,38 @@ public final class DesktopTools extends Activity {
             runOnUiThread(() -> {
                 panel.content.removeOnAttachStateChangeListener(attachment);
                 if (wallpaperRestoreLease == lease) wallpaperRestoreLease = null;
-                if (ownsRestore(panel) && panel.state.applied(plan, result)) panel.render();
+                if (!ownsRestore(panel)) return;
+                if (result) {
+                    if (!panel.state.wallpaperCommitted(plan)) return;
+                    if (plan.notes != null) {
+                        applyNotesRestore(panel, plan);
+                        return;
+                    }
+                }
+                if (panel.state.applied(plan, result)) panel.render();
+            });
+        });
+    }
+
+    private void applyNotesRestore(DesktopRestorePanel panel, DesktopRestoreSession.Plan plan) {
+        if (!ownsRestore(panel) || !foreground || !hasWindowFocus() || !panel.content.isAttachedToWindow()
+                || !panel.content.isShown() || plan.notesPreview() == null) {
+            if (ownsRestore(panel) && panel.state.applied(plan, false)) panel.render();
+            return;
+        }
+        ForkJoinPool.commonPool().execute(() -> {
+            boolean restored;
+            try {
+                plan.notesPreview().restore();
+                restored = true;
+            } catch (IOException | RuntimeException unavailable) {
+                restored = false;
+            }
+            boolean result = restored;
+            runOnUiThread(() -> {
+                if (!ownsRestore(panel)) return;
+                if (result && !panel.state.notesCommitted(plan)) return;
+                if (panel.state.applied(plan, result)) panel.render();
             });
         });
     }
@@ -725,7 +854,13 @@ public final class DesktopTools extends Activity {
         revokeWallpaperRestore();
         DesktopRestorePanel panel = restorePanel;
         restorePanel = null;
-        if (panel != null) panel.read.cancel();
+        if (panel != null) {
+            panel.state.retire();
+            panel.read.cancel();
+        }
+        if (restoreNotesSecure && getWindow() != null) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        restoreNotesSecure = false;
+        restorePrivateNotes = false;
     }
 
     private void leaveRestore() {

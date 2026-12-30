@@ -93,6 +93,9 @@ DOUBLES = {
             public AlertDialog dialog;
             public Activity(File root) { this.root = root; }
             public File getFilesDir() { return root; }
+            public File getNoBackupFilesDir() {
+                File path = new File(root, "no-backup"); path.mkdirs(); return path;
+            }
             public File getCacheDir() { return new File(root, "cache"); }
             public void startActivity(android.content.Intent intent) {
                 if (unavailable) throw new SecurityException("Synthetic chooser unavailable");
@@ -321,7 +324,7 @@ class BackupShelfActions(unittest.TestCase):
                                                  "share_confirm", "share_failed", "invalid")]
         # Link the production resource identifiers; this does not exercise Android resources.
         resource = "package com.android.launcher3; final class R { static final class string {"
-        keys += ["snapshot_home", "snapshot_settings", "snapshot_wallpaper"]
+        keys += ["snapshot_home", "snapshot_settings", "snapshot_wallpaper", "snapshot_notes", "snapshot_device_delete_notes_confirm"]
         resource += "".join(f"static final int {key} = {i};" for i, key in enumerate(keys, 1))
         resource += "} static final class layout { static final int backup_shelf_actions = 1; }"
         resource += ("static final class id { static final int backup_shelf_action_title = 1,"
@@ -331,9 +334,32 @@ class BackupShelfActions(unittest.TestCase):
                   **{name: (APP / name).read_text(encoding="utf-8")
                      for name in ("BackupShelfView.java", "LocalBackupShelf.java",
                                   "LocalBackupRequest.java", "DesktopSnapshot.java",
-                                  "BackupShare.java", "BackupShareProvider.java")},
+                                  "BackupShare.java", "BackupShareProvider.java",
+                                  "ManagedBackupShelf.java", "ManagedBackupCopy.java")},
                   "BackupShelfActionsProbe.java": (ROOT / "tests/analysis/BackupShelfActionsProbe.java.in"
                                                    ).read_text(encoding="utf-8")}
+        planner = ROOT / "app/src/main/java/org/mimikko/launcher/planner"
+        for name in ("ManagedNotesArchive", "NotebookArchive", "Notebook", "FolderIndex",
+                     "NoteDocument", "TodoDocument", "Reminder", "Roster", "Recurrence"):
+            inputs[name + ".java"] = (planner / (name + ".java")).read_text(encoding="utf-8")
+        inputs["ManagedNotesFixture.java"] = (ROOT / "tests/analysis/ManagedNotesFixture.java.in").read_text()
+        # M159 only reads/reviews exact private records. The publication path is tested with
+        # actual Planner gates elsewhere; the read-only UI harness must never fake a save.
+        inputs["ManagedNotesBackup.java"] = """package org.mimikko.launcher.planner;
+            public final class ManagedNotesBackup {
+                public interface Publication {
+                    void write(ManagedNotesArchive archive, Lease owner) throws java.io.IOException;
+                }
+                public static final class Capture {
+                    public void publish(Publication operation) {
+                        throw new AssertionError("M159 cannot publish Notes");
+                    }
+                }
+                public static final class Lease {
+                    public void check() { throw new AssertionError("M159 cannot claim Notes"); }
+                    public void claim() { throw new AssertionError("M159 cannot claim Notes"); }
+                }
+            }"""
         # Package-private launcher R uses a distinct auxiliary filename from android.R.
         inputs["LauncherR.java"] = resource
         with tempfile.TemporaryDirectory(prefix="backup-actions-") as tmp:
@@ -341,7 +367,7 @@ class BackupShelfActions(unittest.TestCase):
             compiled = recovery.compile_probe(java, directory, inputs)
             self.assertEqual(compiled.returncode, 0, compiled.stderr.decode())
             for case in ("covered-results", "covered-action", "covered-confirmation",
-                         "queued-cancel", "queued-share-cancel", "late-dismiss", "delete-continuity", "full"):
+                         "queued-cancel", "queued-share-cancel", "late-dismiss", "delete-continuity", "private-notes", "full"):
                 with self.subTest(case=case):
                     result = subprocess.run(
                         [java, "-cp", ".", "com.android.launcher3.BackupShelfActionsProbe", case],

@@ -1,0 +1,175 @@
+package org.mimikko.launcher.planner;
+
+import android.content.Context;
+import java.io.IOException;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Arrays;
+
+/** Exact Planner admission/dispatch snippets with an instrumented synthetic store peer. */
+final class Planner {
+    static final Planner INSTANCE = new Planner();
+    static volatile java.util.concurrent.CountDownLatch getSeen;
+    static Planner get(Context context) {
+        if (getSeen != null) getSeen.countDown();
+        return INSTANCE;
+    }
+    static final class StaleEdit extends IllegalStateException {}
+    final FakeDb db = new FakeDb();
+    final Protection noteProtection = new Protection();
+    int changed;
+    FakeDb getReadableDatabase() { return db; }
+    FakeDb getWritableDatabase() { return db; }
+    void changed() { changed++; }
+    static final class Protection {
+        NotebookLockIndex locks = new NotebookLockIndex(Collections.emptyMap());
+        long revision;
+        NotebookLockIndex index() { return locks; }
+        long lockRevision() { return revision; }
+    }
+    synchronized void lock() {
+        noteProtection.locks = new NotebookLockIndex(Collections.singletonMap(NotebookLockIndex.file(1), ++noteProtection.revision));
+    }
+    synchronized void unlock() {
+        noteProtection.locks = new NotebookLockIndex(Collections.emptyMap());
+    }
+
+    $PLANNER_METHODS
+}
+
+final class NotebookBackupOutput {
+    interface Admission { void verify() throws IOException; }
+}
+
+final class FakeDb {
+    int reads, previews, writes, revision;
+    boolean fail;
+    NotebookArchive ordinary;
+}
+final class NotebookBackupStore {
+    final FakeDb db;
+    NotebookBackupStore(FakeDb db) { this.db=db; }
+    NotebookArchive snapshot(){ db.reads++; return db.ordinary; }
+    static final class Offer {
+        final NotebookArchive archive;
+        final String memoFolder="Imported memos", checklistFolder="Imported checklists";
+        final int revision;
+        boolean consumed;
+        Offer(NotebookArchive archive,int revision){this.archive=archive;this.revision=revision;}
+    }
+    Offer preview(NotebookArchive archive,String label) { db.previews++; return new Offer(archive,db.revision); }
+    void restoreCopies(Offer offer) {
+        if (offer.consumed || offer.revision!=db.revision || db.fail) throw new Planner.StaleEdit();
+        offer.consumed=true; db.writes++; db.revision++;
+    }
+}
+
+final class ManagedNotesOwnerProbe {
+    static int checks;
+    interface Op { void run() throws Exception; }
+    static void check(boolean ok) { checks++; if(!ok)throw new AssertionError("owner "+checks); }
+    static void reject(Op op) throws Exception {
+        checks++; try{op.run();}catch(IOException | Planner.StaleEdit expected){return;}
+        throw new AssertionError("expected no admission");
+    }
+    static NotebookArchive archive(String text) {
+        return new NotebookArchive(Arrays.asList(NotebookArchive.Entry.memo(Notebook.MEMOS,
+                text,NoteDocument.plain(text).encode())));
+    }
+    public static void main(String[] args) throws Exception {
+        Context c=new Context();
+        Planner p=Planner.INSTANCE;
+        p.db.ordinary=archive("reviewed synthetic");
+        byte[] exact=p.db.ordinary.encode();
+        ManagedNotesBackup.Lease owner=new ManagedNotesBackup.Lease();
+        ManagedNotesBackup.Capture capture=ManagedNotesBackup.capture(c,owner);
+        check(capture.memos()==1 && capture.folders()==0 && capture.checklists()==0 && p.db.reads==1);
+        reject(() -> ManagedNotesBackup.capture(c,owner));
+        p.db.ordinary=archive("later edit");
+        int[] publishes={0};
+        capture.publish((payload,fence)->{
+            check(Thread.holdsLock(p) && fence==owner && Arrays.equals(payload.encode(),exact));
+            fence.claim(); publishes[0]++;
+        });
+        check(publishes[0]==1 && p.db.reads==1);
+        owner.retire();
+        reject(owner::claim);
+        reject(() -> capture.publish((payload,fence)->{throw new AssertionError();}));
+        check(publishes[0]==1);
+
+        p.lock();
+        int before=p.db.reads;
+        reject(() -> ManagedNotesBackup.capture(c,new ManagedNotesBackup.Lease()));
+        check(p.db.reads==before);
+        p.unlock();
+        ManagedNotesBackup.Capture stale=ManagedNotesBackup.capture(c,new ManagedNotesBackup.Lease());
+        p.lock(); p.unlock();
+        reject(() -> stale.publish((payload,fence)->{throw new AssertionError();}));
+        check(publishes[0]==1);
+
+        ManagedNotesBackup.Lease cancelled=new ManagedNotesBackup.Lease();
+        ManagedNotesBackup.Capture abandoned=ManagedNotesBackup.capture(c,cancelled);
+        cancelled.retire();
+        reject(() -> abandoned.publish((payload,fence)->{throw new AssertionError();}));
+        ManagedNotesBackup.Lease initial=new ManagedNotesBackup.Lease();
+        initial.retire();
+        before=p.db.reads;
+        reject(() -> ManagedNotesBackup.capture(c,initial));
+        check(p.db.reads==before);
+        ManagedNotesBackup.Lease mid=new ManagedNotesBackup.Lease();
+        ManagedNotesBackup.Capture delayed=ManagedNotesBackup.capture(c,mid);
+        reject(() -> delayed.publish((payload,fence)->{fence.retire(); fence.claim(); publishes[0]++;}));
+        reject(() -> delayed.publish((payload,fence)->{throw new AssertionError();}));
+        check(publishes[0]==1);
+
+        ManagedNotesBackup.Capture noWrite=ManagedNotesBackup.capture(c,new ManagedNotesBackup.Lease());
+        reject(() -> noWrite.publish((payload,fence)->{}));
+        ManagedNotesBackup.Capture failed=ManagedNotesBackup.capture(c,new ManagedNotesBackup.Lease());
+        reject(() -> failed.publish((payload,fence)->{fence.claim();throw new IOException("synthetic write failure");}));
+        reject(() -> failed.publish((payload,fence)->{throw new AssertionError();}));
+
+        ManagedNotesBackup.Lease waiting=new ManagedNotesBackup.Lease();
+        java.util.concurrent.atomic.AtomicReference<Throwable> result=new java.util.concurrent.atomic.AtomicReference<>();
+        Thread worker=new Thread(()->{
+            try { ManagedNotesBackup.capture(c,waiting); }
+            catch (Throwable failedOwner) { result.set(failedOwner); }
+        });
+        before=p.db.reads;
+        synchronized(p) {
+            Planner.getSeen=new java.util.concurrent.CountDownLatch(1);
+            worker.start();
+            check(Planner.getSeen.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            waiting.retire();
+        }
+        worker.join(5000);
+        Planner.getSeen=null;
+        check(!worker.isAlive() && result.get() instanceof IOException && p.db.reads==before);
+
+        ManagedNotesArchive input=ManagedNotesArchive.decode(exact);
+        ManagedNotesBackup.Lease restoreOwner=new ManagedNotesBackup.Lease();
+        ManagedNotesBackup.Preview preview=ManagedNotesBackup.preview(c,input,"Copies",restoreOwner);
+        check(p.db.previews==1 && p.db.writes==0 && p.changed==0 && preview.memos()==1);
+        check(preview.memoFolder().equals("Imported memos"));
+        reject(() -> ManagedNotesBackup.preview(c,input,"Other",restoreOwner));
+        restoreOwner.retire();
+        reject(preview::restore);
+        check(p.db.writes==0 && p.changed==0);
+
+        ManagedNotesBackup.Preview old=ManagedNotesBackup.preview(c,input,"Copies",new ManagedNotesBackup.Lease());
+        p.db.revision++;
+        reject(old::restore);
+        check(p.db.writes==0 && p.changed==0);
+        ManagedNotesBackup.Preview broken=ManagedNotesBackup.preview(c,input,"Copies",new ManagedNotesBackup.Lease());
+        p.db.fail=true;
+        reject(broken::restore);
+        p.db.fail=false;
+        reject(broken::restore);
+        check(p.db.writes==0 && p.changed==0);
+        ManagedNotesBackup.Preview fresh=ManagedNotesBackup.preview(c,input,"Copies",new ManagedNotesBackup.Lease());
+        fresh.restore();
+        reject(fresh::restore);
+        check(p.db.writes==1 && p.changed==1);
+        System.out.println("Managed Notes exact Planner owner gates: "+checks+" controls passed");
+    }
+}

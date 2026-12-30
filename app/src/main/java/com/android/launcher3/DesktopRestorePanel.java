@@ -81,12 +81,13 @@ final class DesktopRestorePanel {
             case OPTIONS:
                 textBody.setGravity(Gravity.TOP);
                 metadata();
-                if (state.retry()) status(R.string.snapshot_restore_again);
+                if (state.retry()) status((state.selected() & DesktopSnapshot.NOTES) != 0
+                        ? R.string.snapshot_restore_again_notes : R.string.snapshot_restore_again);
                 text(owner.getText(R.string.snapshot_restore_scope));
                 CheckBox home = category(R.string.snapshot_home, DesktopSnapshot.HOME);
                 CheckBox settings = category(R.string.snapshot_settings, DesktopSnapshot.SETTINGS);
                 CheckBox wallpaper = category(R.string.snapshot_wallpaper, DesktopSnapshot.WALLPAPER);
-                category(R.string.snapshot_notes, 0);
+                CheckBox notes = category(R.string.snapshot_notes, DesktopSnapshot.NOTES);
                 Button next = action(R.string.snapshot_restore_review, () -> {
                     DesktopRestoreSession.Plan plan = state.review();
                     if (plan == null) return;
@@ -106,6 +107,11 @@ final class DesktopRestorePanel {
                 });
                 wallpaper.setOnCheckedChangeListener((v, checked) -> {
                     if (owns(v, shown) && state.select(DesktopSnapshot.WALLPAPER, checked)) {
+                        next.setEnabled(state.selected() != 0);
+                    }
+                });
+                notes.setOnCheckedChangeListener((v, checked) -> {
+                    if (owns(v, shown) && state.select(DesktopSnapshot.NOTES, checked)) {
                         next.setEnabled(state.selected() != 0);
                     }
                 });
@@ -134,9 +140,12 @@ final class DesktopRestorePanel {
                 break;
             case PARTIAL:
                 metadata();
-                status(R.string.snapshot_restore_partial);
+                status(state.plan().includes(DesktopSnapshot.NOTES)
+                        ? R.string.snapshot_restore_partial_notes : R.string.snapshot_restore_partial);
                 if ((state.plan().committedSections() & DesktopSnapshot.HOME) != 0) text(owner.getText(R.string.snapshot_home));
                 if ((state.plan().committedSections() & DesktopSnapshot.SETTINGS) != 0) text(owner.getText(R.string.snapshot_settings));
+                if ((state.plan().committedSections() & DesktopSnapshot.WALLPAPER) != 0) text(owner.getText(R.string.snapshot_wallpaper));
+                if ((state.plan().committedSections() & DesktopSnapshot.NOTES) != 0) text(owner.getText(R.string.notes_backup_restored));
                 action(android.R.string.ok, this::back);
                 break;
             case COMPLETE:
@@ -151,6 +160,7 @@ final class DesktopRestorePanel {
                 if ((state.plan().sections() & DesktopSnapshot.WALLPAPER) != 0) {
                     text(owner.getText(R.string.snapshot_wallpaper));
                 }
+                if ((state.plan().sections() & DesktopSnapshot.NOTES) != 0) text(owner.getText(R.string.notes_backup_restored));
                 if (state.plan().needsWidgets()) text(owner.getText(R.string.widget_rebind));
                 action(android.R.string.ok, this::back);
                 break;
@@ -169,11 +179,23 @@ final class DesktopRestorePanel {
 
     private void review(DesktopRestoreSession.Plan plan) {
         DesktopSnapshot desired = plan.desired;
-        if (desired.includes(DesktopSnapshot.WALLPAPER)) {
+        if (plan.includes(DesktopSnapshot.WALLPAPER)) {
             text(owner.getText(R.string.snapshot_wallpaper_replace));
-            if (plan.desktop == null) return;
-            if ((plan.sections() & DesktopSnapshot.BOTH) != 0) text(owner.getText(R.string.snapshot_restore_mixed));
+            if (!plan.includes(DesktopSnapshot.NOTES) && (plan.sections() & DesktopSnapshot.BOTH) != 0) {
+                text(owner.getText(R.string.snapshot_restore_mixed));
+            }
         }
+        if (plan.includes(DesktopSnapshot.NOTES)) {
+            DesktopRestoreSession.NotesReview preview = plan.notesPreview();
+            text(owner.getString(R.string.notes_backup_counts, preview.folders(), preview.memos(), preview.checklists()));
+            text(owner.getText(R.string.notes_backup_copy_only));
+            if (preview.memoFolder() != null) text(owner.getString(R.string.notes_backup_memo_target, preview.memoFolder()));
+            if (preview.checklistFolder() != null) text(owner.getString(R.string.notes_backup_todo_target, preview.checklistFolder()));
+            if ((plan.sections() & ~DesktopSnapshot.NOTES) != 0) {
+                text(owner.getText(R.string.snapshot_restore_notes_mixed));
+            }
+        }
+        if (desired == null) return;
         if ((plan.sections() & DesktopSnapshot.BOTH) != 0) text(owner.getText(R.string.snapshot_confirm));
         if (desired.includes(DesktopSnapshot.HOME)) {
             text((plan.sections() & DesktopSnapshot.HOME) == 0

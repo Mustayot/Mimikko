@@ -182,6 +182,33 @@ final class Planner extends SQLiteOpenHelper {
         changed();
     }
 
+    synchronized NotesExport captureManagedNotes(ManagedNotesBackup.Lease owner) throws java.io.IOException {
+        owner.check();
+        return notesBackupSnapshot();
+    }
+
+    synchronized NotebookBackupStore.Offer previewManagedNotes(NotebookArchive archive, String label,
+            ManagedNotesBackup.Lease owner) throws java.io.IOException {
+        owner.check();
+        return notesBackupPreview(archive, label);
+    }
+
+    synchronized void publishManagedNotes(NotesExport offer, ManagedNotesBackup.Lease owner,
+            ManagedNotesBackup.Publication publication) throws java.io.IOException {
+        owner.check();
+        if (offer.lockRevision != exportLockRevision()) throw new NotesExportBlocked();
+        // Like the Notes-only private save, retain the journal's lock revision until the
+        // verified app-private file is published. Never call an external provider here.
+        publication.write(new ManagedNotesArchive(offer.archive), owner);
+        owner.requireClaimed();
+    }
+
+    synchronized void restoreManagedNotes(NotebookBackupStore.Offer offer, ManagedNotesBackup.Lease owner)
+            throws java.io.IOException {
+        owner.claim();
+        restoreNotesCopies(offer); // Existing one-use, stale/capacity checked additive transaction.
+    }
+
     private static boolean noteKind(Reminder.Kind kind) {
         return kind == Reminder.Kind.NOTE || kind == Reminder.Kind.TODO;
     }

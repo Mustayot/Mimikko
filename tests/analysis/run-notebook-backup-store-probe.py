@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 PLANNER = ROOT / "app/src/main/java/org/mimikko/launcher/planner"
 ANDROID = {
+    "android/content/Context.java": "package android.content; public final class Context {}",
     "android/content/ContentValues.java": """package android.content;
         public class ContentValues extends java.util.LinkedHashMap<String,Object> { }""",
     "android/database/Cursor.java": """package android.database;
@@ -103,13 +104,30 @@ with tempfile.TemporaryDirectory(prefix="mimikko-notes-sqlite-") as work:
         path.write_text(content, encoding="utf-8")
         stubs.append(path)
     probe = directory / "NotebookBackupStoreProbe.java"
-    probe.write_text((HERE / "NotebookBackupStoreProbe.java.in").read_text()
+    # Reuse the original store assertions, but give both probes the same exact production
+    # Planner admission/dispatch methods. The Context, lock metadata and SQLite APIs are peers.
+    old_probe = (HERE / "NotebookBackupStoreProbe.java.in").read_text()
+    stub = "final class Planner {\n    static final class StaleEdit extends IllegalStateException { }\n}"
+    if old_probe.count(stub) != 1:
+        raise AssertionError("Original synthetic Planner peer changed")
+    probe.write_text(old_probe.replace(stub, "")
                      .replace("$JOURNAL_VERSION", version)
                      .replace("$SCHEMA", json.dumps(schema)), encoding="utf-8")
+    managed = directory / "ManagedNotesSqliteProbe.java"
+    methods = source[source.index("    static final class NotesExportBlocked"):
+                     source.index("    private static boolean noteKind")]
+    managed.write_text((HERE / "ManagedNotesSqliteProbe.java.in").read_text()
+                       .replace("$PLANNER_METHODS", methods)
+                       .replace("$JOURNAL_VERSION", version)
+                       .replace("$SCHEMA", json.dumps(schema)), encoding="utf-8")
     names = ("NotebookArchive", "NotebookBackupStore", "FolderStore", "FolderIndex",
-             "NoteDocument", "TodoDocument", "TodoCodec", "Notebook", "Reminder", "Recurrence", "Roster")
+             "NoteDocument", "TodoDocument", "TodoCodec", "Notebook", "Reminder", "Recurrence", "Roster",
+             "ManagedNotesBackup", "ManagedNotesArchive", "NotebookBackupFiles", "NotebookLockIndex")
     subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-encoding", "UTF-8",
                     "-cp", dependencies, "-d", work, *[str(PLANNER / (name + ".java")) for name in names],
-                    *map(str, [probe, *stubs])], check=True)
+                    *map(str, [probe, managed, *stubs])], check=True)
     subprocess.run(["java", "-cp", work + os.pathsep + dependencies,
                     "org.mimikko.launcher.planner.NotebookBackupStoreProbe", str(directory / "synthetic.db")], check=True)
+    subprocess.run(["java", "-cp", work + os.pathsep + dependencies,
+                    "org.mimikko.launcher.planner.ManagedNotesSqliteProbe",
+                    str(directory / "synthetic-managed.db")], check=True)

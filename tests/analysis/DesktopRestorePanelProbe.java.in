@@ -242,6 +242,42 @@ public final class DesktopRestorePanelProbe {
             frame.render();
             require(button(frame, R.string.snapshot_device_restore) == null, "partial result can replay silently");
         }
+        int[] retired={0};
+        DesktopRestoreSession.NotesSource notesSource=()->new DesktopRestoreSession.NotesWork(){
+            public void retire(){retired[0]++;}
+            public DesktopRestoreSession.NotesReview review(){return new DesktopRestoreSession.NotesReview(){
+                public int folders(){return 1;}
+                public int memos(){return 2;}
+                public int checklists(){return 3;}
+                public String memoFolder(){return "Synthetic memos";}
+                public String checklistFolder(){return "Synthetic checklists";}
+                public void restore(){throw new AssertionError("Panel cannot restore data directly");}
+            };}
+        };
+        DesktopRestorePanel n=new DesktopRestorePanel(activity,"Private.mmd",null,reviews::add,applies::add,()->{});
+        require(n.state.loaded(null,notesSource),"private Notes-only input unavailable");
+        n.render();
+        require(button(n,R.string.snapshot_notes).enabled && ((CheckBox)button(n,R.string.snapshot_notes)).checked
+                && !button(n,R.string.snapshot_home).enabled,"private Notes mask not presented");
+        click(n,R.string.snapshot_notes);
+        require(!button(n,R.string.snapshot_restore_review).enabled,"empty Notes scope offered review");
+        click(n,R.string.snapshot_notes);
+        click(n,R.string.snapshot_restore_review);
+        DesktopRestoreSession.Plan previous=n.state.plan();
+        n.back();
+        require(retired[0]==1 && !n.state.reviewedNotes(previous,previous.notes.review()),"stale Notes preview");
+        click(n,R.string.snapshot_restore_review);
+        DesktopRestoreSession.Plan notePlan=n.state.plan();
+        require(n.state.reviewedNotes(notePlan,notePlan.notes.review()),"valid Notes preview");
+        n.render();
+        require(descendants(n.content).stream().anyMatch(v -> v instanceof android.widget.TextView
+                && String.valueOf(R.string.notes_backup_copy_only).equals(((android.widget.TextView)v).text)),
+                "additive explicit review missing");
+        click(n,R.string.snapshot_device_restore);
+        require(notePlan.committedSections()==0 && !n.state.applied(notePlan,true),"premature success");
+        require(n.state.notesCommitted(notePlan) && n.state.applied(notePlan,true),"one exact Notes receipt");
+        n.render();
+        require(button(n,R.string.snapshot_device_restore)==null,"completed Notes can replay");
         System.out.println("M160 restore panel: " + checks + " state, retained-choice and callback checks passed");
     }
 }

@@ -18,4 +18,7 @@
     <string name="snapshot_restore_partial">The desktop categories below were restored. The wallpaper change could not be confirmed. Check the wallpaper before retrying.</string>
     <string name="snapshot_drawer_columns">App drawer columns: %1$d</string>
     <string name="snapshot_scroll_effect">Scroll effect: %1$s</string>
+    <string name="snapshot_restore_notes_mixed">Home and Settings are restored first, then Wallpaper if selected, then new Notes copies. Earlier successful changes remain if a later category fails.</string>
+    <string name="snapshot_restore_partial_notes">Only the categories below were confirmed restored. Remaining selected categories were not confirmed. Check your desktop and Notebook before trying again; nothing will be retried automatically.</string>
+    <string name="snapshot_restore_again_notes">The selected categories were not confirmed restored. Check the current desktop and Notebook before reviewing again.</string>
 </resources>

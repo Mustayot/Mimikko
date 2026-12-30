@@ -32,6 +32,8 @@ final class DesktopSnapshot {
     static final int SETTINGS = 2;
     static final int BOTH = HOME | SETTINGS;
     static final int WALLPAPER = 4;
+    static final int NOTES = 8;
+    static final int PRIVATE_NOTES_ENVELOPE = 0x4d4d4409;
     private static final int MANAGED_MIXED = 0x4d4d4404;
     private static final int PRESENT_SETTINGS = 0x4d4d4405;
     private static final int MIXED_WITH_OPTIONS = 0x4d4d4406;
@@ -43,6 +45,7 @@ final class DesktopSnapshot {
     private static final int PARTIAL = 0x4d4d4402;
     private static final int DIGEST = 32;
     private static final int MAX_BYTES = 17 + LIMIT * (DIGEST + 3) + DIGEST;
+    static final int MAX_DESKTOP_COPY = 12 + MAX_BYTES + 8 + MAX_IMAGE + 2 * DIGEST;
 
     /** Fixed wire bits; absent means leave the destination alone, not reset to a default. */
     static final class Options {
@@ -250,6 +253,8 @@ final class DesktopSnapshot {
     static DesktopSnapshot read(InputStream source) throws IOException {
         DataInputStream wire = new DataInputStream(source);
         int signature = wire.readInt();
+        // An ordinary/external desktop reader must not consume a private Notes payload.
+        if (signature == PRIVATE_NOTES_ENVELOPE) throw new IOException("Private Notes copy");
         if (isMixed(signature)) return readMixed(wire, signature);
         if (signature == IMAGE_FILE) return readImage(wire);
         byte[] data = new byte[MAX_BYTES + 1];

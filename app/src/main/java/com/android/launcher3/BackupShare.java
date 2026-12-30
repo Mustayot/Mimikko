@@ -16,6 +16,7 @@ final class BackupShare {
     static synchronized Copy prepare(File cache, LocalBackupShelf shelf, LocalBackupShelf.Entry record,
             long now) throws IOException {
         if (cache == null) throw new IOException("App cache unavailable");
+        if (record.notesLocation) throw new IOException("Private Notes shelf cannot be shared");
         DesktopSnapshot snapshot = shelf.read(record);
         if (snapshot.includes(DesktopSnapshot.WALLPAPER)) throw new IOException("Private wallpaper copy");
         Path directory = cache.toPath().resolve("backup-share");

@@ -1,0 +1,16 @@
+package org.mimikko.launcher.planner;
+
+import java.util.Arrays;
+
+/** Synthetic ordinary records only; never open the Planner database. */
+public final class ManagedNotesFixture {
+    public static byte[] wire() throws Exception {
+        return new NotebookArchive(Arrays.asList(
+                NotebookArchive.Entry.folder(Notebook.MEMOS, "Sample folder"),
+                NotebookArchive.Entry.memo(1, "Sample memo",
+                        NoteDocument.plain("Sample memo\nSynthetic text").color(0, 6, 2).encode()),
+                NotebookArchive.Entry.checklist(Notebook.CHECKLISTS, "Sample list",
+                        Arrays.asList(new NotebookArchive.Task("first", true),
+                                new NotebookArchive.Task("second", false))))).encode();
+    }
+}

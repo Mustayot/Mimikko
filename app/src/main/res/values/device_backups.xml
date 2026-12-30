@@ -14,4 +14,5 @@
     <string name="snapshot_device_share">Share backup</string>
     <string name="snapshot_device_share_confirm">Choose who can receive %1$s in Android. The saved Home layout can reveal pinned apps.</string>
     <string name="snapshot_device_share_failed">Could not open sharing for this backup. Check the refreshed list.</string>
+    <string name="snapshot_device_delete_notes_confirm">Delete “%1$s” from backups on this device? This removes only the selected saved copy, not your existing desktop or Notes.</string>
 </resources>

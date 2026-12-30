@@ -103,10 +103,30 @@ class SettingsThemeTest(unittest.TestCase):
         self.assertIn('resolve("settings-theme.mmt")', store)
         self.assertIn("if (theme) {\n            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);", tools)
         self.assertIn("Bitmap effect = loaded.custom()", surface)
-        self.assertIn('resolve("local_backups")', (JAVA / "LocalBackupShelf.java").read_text())
+        # Both exact managed roots exclude the separate app-private theme file.
+        shelf = (JAVA / "LocalBackupShelf.java").read_text(encoding="utf-8")
+        self.assertIn("this(privateFiles, false);", shelf)
+        self.assertIn("new LocalBackupShelf(noBackupFiles, true)", shelf)
+        self.assertIn('privateFiles.toPath().resolve(notesLocation ? "managed_notes_backups" : "local_backups")',
+                      shelf)
+        managed = (JAVA / "ManagedBackupShelf.java").read_text(encoding="utf-8")
+        self.assertIn("desktop = new LocalBackupShelf(files);", managed)
+        self.assertIn("notes = LocalBackupShelf.notes(noBackupFiles);", managed)
+        form = (JAVA / "NewBackupForm.java").read_text(encoding="utf-8")
+        self.assertIn("new LocalBackupShelf(app.getFilesDir()).saveWithNotesNameFence(app.getNoBackupFilesDir()",
+                      form)
+        self.assertIn("new ManagedBackupShelf(app.getFilesDir(), app.getNoBackupFilesDir())", form)
+        self.assertIn("new ManagedBackupShelf(getFilesDir(), getNoBackupFilesDir())", tools)
+        view = (JAVA / "BackupShelfView.java").read_text(encoding="utf-8")
+        self.assertIn("new ManagedBackupShelf(owner.getFilesDir(), owner.getNoBackupFilesDir())", view)
         for name in ("DesktopSnapshot", "DesktopStore", "LocalBackupRequest", "LocalBackupShelf",
-                     "DesktopWallpaperBackup", "BackupShare"):
+                     "DesktopWallpaperBackup", "BackupShare", "ManagedBackupCopy", "ManagedBackupShelf",
+                     "ManagedBackupCreate"):
             backup = (JAVA / (name + ".java")).read_text(encoding="utf-8")
+            self.assertNotRegex(backup, r"SettingsTheme|settings-theme")
+        planner = ROOT / "app/src/main/java/org/mimikko/launcher/planner"
+        for name in ("ManagedNotesBackup", "ManagedNotesArchive", "NotebookArchive", "NotebookBackupStore"):
+            backup = (planner / (name + ".java")).read_text(encoding="utf-8")
             self.assertNotRegex(backup, r"SettingsTheme|settings-theme")
         for locale, default, remove in (("values", "stay saved on this device", "Remove"),
                                         ("values-zh-rCN", "仍保存在此设备上", "移除")):

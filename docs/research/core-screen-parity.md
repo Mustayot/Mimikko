@@ -612,6 +612,57 @@ reorder a populated ordinary page and tap an adjacent thumbnail; check
 Back, protected pages, drawer/folder and reopen separately. Installed
 Android and paired official 2.7.6 remain **NOT_RUN**.
 
+### P6 departure from the selected Overview Add tile
+
+**Verified L3 static.** The [native transition caller](../../reference/source/com/android/launcher3/bi.java)
+invokes the departure from [MimikkoWorkspace.mQ](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/workspace/MimikkoWorkspace.java)
+before iterating page animations. The selected transient Add page asks the
+pager to snap to its preceding page in 400 ms; the Add page remains bound
+until a delayed 150 ms alpha/background-alpha fade ends. This is part of
+the existing Workspace state transition, not a new modal or saved screen.
+
+**Provisional candidate.** A normal animated departure admits this path
+only from the same attached, focused and settled Add tile, with no competing
+touch, item drag, reordering or floating window. An intervening temporary
+drag slot is still skipped in favor of the exact bound predecessor. The
+existing native free-scroll exit starts the 400 ms predecessor snap request
+and uses that destination for normal page-alpha targets. The Add page's
+two-channel fade belongs to the same native state AnimatorSet, avoiding a
+second owner of its content and background. The transient tile cannot be
+activated while departing. A parent cancel (even before the delayed child
+starts), new state, cover, detach or rebind retires the exact owner; a late
+callback cannot remove a replacement or redirect a newer Home selection.
+Nonselected Add, incomplete movement, disabled animation and other exits
+retain immediate cleanup. There are no new saved pages, writes or role
+changes.
+
+Early retirement captures the exact active native snap receipt. The
+native direct-page setter clears the pending page before future scroll
+ticks can conclude the transition, so it balances that captured Add
+transition itself. A newer native snap, even to the same predecessor,
+direct Home selection, a gesture or a reentrant page-switch callback
+cannot be mistaken for the old snap. Native natural completion stays
+independent; an unclaimed pager transition retains its existing behavior.
+
+**Verified, host only.** The existing [applied Overview probe](../../tests/analysis/run-overview-add-probe.py)
+now executes the real maintained Workspace transition and state-animation
+hooks on synthetic pages and animation doubles. The exact parent removes
+the selected Add before the state animator runs. Candidate controls
+pass for predecessor identity with/without a drag slot, requested timings
+and distinct alpha ownership, input gating, canceled parent, old/replaced
+owners, newer navigation and ordinary fallbacks. The expanded probe
+executes PagedView's actual snap, direct selection, abort, force-finish,
+scroll completion and transition begin/end methods rather than assuming
+a settled page. It reproduces the intermediate candidate's stranded
+transition over four later ticks. The forward repair passes interruption,
+natural completion, a finished clock with an unpublished target,
+same-destination and different-destination successor snaps, direct Home
+selection, reentrant Overview/navigation, active touch, unclaimed motion
+and the existing fast-profile duration cap. All three affected native
+patch sections apply and reverse against the pinned Launcher3 revision.
+Actual Android frame duration, platform animation scaling, touch/accessibility
+and paired official 2.7.6 remain **NOT_RUN**.
+
 ### P6 pinch to overview
 
 [verified, source] [MimikkoWorkspace Smali](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/workspace/MimikkoWorkspace.smali) lines 1900–2038 and 2074–2206 are separate paths. Idle interception uses the strict absolute touch-slop boundary and excludes negative IDs and the companion ID 1000. Direct touch uses the Euclidean span captured at the second pointer down, strict ratio **below 0.7** for normal-to-overview off service, and **above 2.5** for overview-to-normal.

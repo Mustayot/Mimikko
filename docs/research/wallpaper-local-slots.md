@@ -278,9 +278,14 @@ The synthetic host probes cover both display orientations, unchanged fallback
 dimensions, source-header sampling bounds, encoder overflow even when the
 compressor catches a stream exception, explicit reduced framing, and the
 unchanged private slot/backup/restore byte contract using generated raster
-doubles. The tests have not yet been executed on this candidate. Native
-Android JPEG/WebP encoding, allocation peaks, current-device wallpaper
-rendering and paired 2.7.6 remain NOT_RUN. A future codec change must version
+doubles. [The test-only parent](https://github.com/Mustayot/Mimikko/actions/runs/52770950449/job/163335278037)
+failed the new framing assertion on the unchanged 1024-edge implementation.
+[Repository integrity](https://github.com/Mustayot/Mimikko/actions/runs/52772847607/job/163341769272)
+on `d7ce4ebc` passed 629 tests with one skip, including the M234 synthetic
+framing, bounded import, owner and HD-byte backup controls. These are host
+checks, not codec or device evidence. Native Android JPEG/WebP encoding,
+allocation peaks, current-device wallpaper rendering and paired 2.7.6
+remain NOT_RUN. A future codec change must version
 the still-image child and preserve existing JPEG/mixed/Notes envelope bytes,
 rather than silently admitting WebP as a legacy JPEG record.
 
@@ -436,8 +441,8 @@ do not enable M234; installed Android and paired 2.7.6 are **NOT_RUN**.
 
 [Host fixtures](../../tests/ci/test_wallpaper_slots.py) use generated
 miniature images and Android method doubles only: 22 state, 32 private
-store, 22 Android transport, 9 framing/raster, and 12 result/preview receipt
-controls. Synthetic decoding and Canvas doubles exercise centered rows and
+store, 22 Android transport, 12 framing/raster, and 12 result/preview receipt
+controls, plus 10 bounded-import controls and a synthetic HD-byte backup journey. Synthetic decoding and Canvas doubles exercise centered rows and
 columns, portrait/landscape size bounds, grant denial, same staged bytes
 through preview and Save, and late-result recycling. The exact queued
 Activity owner probe adds pause, focus, lock, cancel, fresh re-entry,

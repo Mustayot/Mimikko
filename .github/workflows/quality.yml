@@ -31,6 +31,9 @@ jobs:
           python3 -m pip install --only-binary=:all: Pillow==12.3.0
       - name: Check CI policy tests
         run: python3 -B -m unittest discover -s tests/ci
+      - name: Check native settled-cover discriminator
+        if: ${{ !cancelled() }}
+        run: python3 -B -m unittest discover -s experiments/classic-runtime -p test_motion_enqueue.py -k test_body_lip_and_restored_fades_only_sample_on_draw -v
       - name: Check engineering documents, frozen inputs and hygiene
         run: python3 -B tools/verification/ci.py repository
       - name: Select legacy validation

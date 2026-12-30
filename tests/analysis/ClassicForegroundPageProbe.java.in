@@ -272,6 +272,107 @@ final class ClassicForegroundPageProbe {
         System.out.println("M128 passive roster frame and stale-owner controls passed");
     }
 
+    private static void settledCoverBasisScope(String mode) {
+        Fixture f = new Fixture();
+        if (mode.equals("non-l3")) f.binding.l3=false;
+        f.open(true); f.present();
+        ClassicHomePlayback original=ClassicHomePlayback.last;
+        if (!mode.equals("unproved")) original.presented.accept(() -> true);
+        original.surface.nativeBackdrop = !mode.equals("busy");
+        original.surface.settledBasis = !mode.equals("active") && !mode.equals("undrawn");
+        ClassicReadiness.Snapshot base = ClassicReadiness.current;
+        if (mode.equals("reentrant-release")) {
+            original.surface.duringRelease=() -> { f.page.focus=true; f.visit.focus(true); f.mount.flush(); };
+        } else if (mode.equals("native-loss-on-release")) {
+            original.surface.duringRelease=() -> { original.surface.sameNative=false; original.surface.nativeGeneration++; };
+        } else if (mode.equals("detach-cycle-on-release")) {
+            original.surface.duringRelease=() -> { original.surface.view.attached=false;
+                original.surface.nativeGeneration++; original.surface.view.attached=true; };
+        }
+        if (mode.equals("pause-first")) {
+            f.cover();
+        } else {
+            f.page.focus=false; f.visit.focus(false);
+            if (mode.equals("native-loss")) {
+                original.surface.sameNative=false;
+                f.visit.onPreDraw();
+            } else if (mode.equals("hidden")) {
+                f.mount.visibility=View.INVISIBLE;
+                f.visit.onPreDraw();
+                f.mount.visibility=View.VISIBLE;
+            } else if (mode.equals("detached")) {
+                f.mount.attached=false;
+                f.visit.onViewDetachedFromWindow(f.mount);
+                f.mount.attached=true;
+                f.visit.onViewAttachedToWindow(f.mount);
+            } else if (mode.equals("changed-source")) {
+                ClassicReadiness.current=new ClassicReadiness.Snapshot(new Binding());
+                f.visit.onPreDraw();
+                ClassicReadiness.current=base; // Even an artificially restored old pointer cannot revive a discarded receipt.
+            } else if (mode.equals("pending-choice")) {
+                ClassicWardrobeEntry entry=f.visit.profileEntry();
+                Origin origin=new Origin();
+                check(entry.openAppearance(ClassicWardrobeEntry.Row.COLOR,origin),
+                        "original passive profile could not open Color");
+                check(AlertDialog.last.chooseColor(1) && ClassicReadiness.pending!=null,
+                        "choice did not reach an explicit pending local trial");
+                origin.current=false;
+                entry.closeAppearance(origin);
+                check(ClassicReadiness.pending==null && ClassicReadiness.writes==0,
+                        "test did not cancel the exact choice");
+            }
+            if (mode.equals("actual-cover")) f.cover();
+        }
+        check(!original.active.getAsBoolean() && !original.touch.getAsBoolean()
+                && original.surface.released==1 && ClassicReadiness.writes==0,
+                "the old role did not retire or a cover wrote selection");
+        if (mode.equals("recreated")) {
+            f.cover();
+            f.page.changing=true; f.visit.destroy();
+            Activity next=new Activity(); next.focus=true;
+            FrameLayout mount=new FrameLayout(); View fallback=new View();
+            ClassicForeground replacement=new ClassicForeground(next,mount,fallback,f.token,null);
+            replacement.start(); replacement.resume(); replacement.focus(true);
+            check(ClassicHomePlayback.last!=original && ClassicHomePlayback.last.surface.offeredBasis==null
+                    && fallback.visibility==View.VISIBLE,"recreation borrowed the previous Activity basis");
+            replacement.destroy(); ClassicForeground.revoke(f.token);
+            System.out.println("M128_COVER_SCOPE recreated offered=false");
+            return;
+        }
+        if (mode.equals("new-pack")) f.binding.pack=new ClassicPack();
+        if (mode.equals("reentrant-release")) {
+            ClassicHomePlayback reentrant=ClassicHomePlayback.last;
+            check(reentrant!=original && reentrant.surface.offeredBasis==null,
+                    "release did not allow a genuine fresh slot without old CPU state");
+            f.cover(); f.present(); // Reentrant slot remains unproved; old receipt must not revive.
+        } else f.present();
+        ClassicHomePlayback fresh=ClassicHomePlayback.last;
+        check(fresh!=original && f.fallback.visibility==View.VISIBLE && !fresh.view.accessible(),
+                "fresh role did not require its own presentation");
+        boolean expected=List.of("focus-only","pause-first","actual-cover","second-cover-before-proof").contains(mode);
+        System.out.println("M128_COVER_SCOPE "+mode+" offered="+(fresh.surface.offeredBasis!=null));
+        check((fresh.surface.offeredBasis!=null)==expected,
+                "settled receipt did not respect exact same Activity/role/pack scope: "+mode);
+        if (expected) {
+            check(fresh.surface.offeredBasis==original.surface.capturedBasis,
+                    "wrong or newly fabricated receipt was presented to the backend");
+        }
+        original.presented.accept(() -> true);
+        check(f.fallback.visibility==View.VISIBLE, "retired frame admitted the new role");
+        if (mode.equals("second-cover-before-proof")) {
+            f.cover(); f.present();
+            check(ClassicHomePlayback.last!=fresh && ClassicHomePlayback.last.surface.offeredBasis==null,
+                    "covered unproved replacement replayed a spent receipt");
+        } else {
+            fresh.presented.accept(() -> true);
+            check(f.fallback.visibility==View.GONE && fresh.view.accessible(),
+                    "the new exact proof did not admit normally");
+        }
+        check(ClassicReadiness.writes==0 && original.outfitCues==0 && fresh.outfitCues==0,
+                "passive cover replayed a choice or cue");
+        f.done();
+    }
+
     private static void passiveFocusBackdrop(String mode) {
         Fixture f = new Fixture();
         f.open(true);
@@ -2136,6 +2237,13 @@ final class ClassicForegroundPageProbe {
     }
 
     public static void main(String... args) {
+        if (args.length==1 && args[0].equals("settled-cover")) {
+            for (String mode : List.of("focus-only","pause-first","actual-cover","unproved","busy","active",
+                    "undrawn","native-loss","hidden","detached","changed-source","pending-choice","new-pack",
+                    "recreated","second-cover-before-proof","non-l3","reentrant-release",
+                    "native-loss-on-release","detach-cycle-on-release")) settledCoverBasisScope(mode);
+            return;
+        }
         if(args.length==1 && args[0].equals("passive-outfit")) {
             for(String mode:List.of("same","unchanged","deferred-dismiss","pending","cancel","lost-parent","new-visit","changed-role","missing-card")) passiveOutfitProvider(mode);
             return;
@@ -2811,7 +2919,7 @@ class Binding extends ClassicWardrobe.Binding {
     public boolean l3Activities(){return l3;}
     int calls;
     FakeSurface last;
-    final ClassicPack pack = new ClassicPack();
+    ClassicPack pack = new ClassicPack();
     String look="qualified";
     public ClassicHomePlayback.PreparedSurface createPage(Activity owner, Consumer<BooleanSupplier> failure){
         calls++;
@@ -2842,9 +2950,17 @@ class FakeSurface implements ClassicHomePlayback.PreparedSurface {
     }
     public View view(){return view;}
     public ClassicPack pack(){return pack;}
-    boolean nativeBackdrop;
+    boolean nativeBackdrop, settledBasis;
     boolean sameNative = true;
-    public void release(){released++;events.add("release");}
+    long nativeGeneration;
+    Runnable duringRelease=() -> {};
+    static final class Basis {
+        final ClassicPack pack;
+        boolean spent;
+        Basis(ClassicPack pack){this.pack=pack;}
+    }
+    Basis capturedBasis, retiredBasis, offeredBasis;
+    public void release(){released++;events.add("release");duringRelease.run();}
 }
 class ClassicHomePlayback {
     interface PreparedSurface {View view(); ClassicPack pack(); void release();}
@@ -2856,6 +2972,7 @@ class ClassicHomePlayback {
     final ClassicSession session;
     final ClassicActionTiming timing;
     Object admissionClient;
+    boolean sharedOriginalForeground;
     final Object shake = new Object();
     final SharedPreferences settings;
     final CuePerformer performer = new CuePerformer();
@@ -2903,9 +3020,15 @@ class ClassicHomePlayback {
     static ClassicHomePlayback createPage(Activity a, PreparedSurface s, ClassicActionTiming timing, boolean l3,
             BooleanSupplier active, BooleanSupplier touch, Consumer<BooleanSupplier> proof,Runnable dropped,
             Object admissionClient) {
+        return createPage(a,s,timing,l3,active,touch,proof,dropped,admissionClient,false);
+    }
+    static ClassicHomePlayback createPage(Activity a, PreparedSurface s, ClassicActionTiming timing, boolean l3,
+            BooleanSupplier active, BooleanSupplier touch, Consumer<BooleanSupplier> proof,Runnable dropped,
+            Object admissionClient, boolean sharedOriginal) {
         receivedMotionCapability = l3;
         last=new ClassicHomePlayback((FakeSurface)s,active,touch,proof,dropped,timing,a.preferences);
         last.admissionClient=admissionClient;
+        last.sharedOriginalForeground=sharedOriginal && l3;
         return last;
     }
     String nightIdle(long elapsed) {
@@ -2913,7 +3036,29 @@ class ClassicHomePlayback {
                 ? timing.idleAction(LocalTime.MIDNIGHT, elapsed) : null;
     }
     BooleanSupplier retireForPassiveBackdrop(){
-        return surface.nativeBackdrop ? () -> surface.sameNative : null;
+        if (!surface.nativeBackdrop) return null;
+        if (surface.settledBasis && sharedOriginalForeground) {
+            surface.capturedBasis=surface.retiredBasis=new FakeSurface.Basis(surface.pack);
+        }
+        return () -> surface.sameNative;
+    }
+    BooleanSupplier retiredForegroundBasisNative(){
+        if (surface.retiredBasis==null) return null;
+        long nativeGeneration=surface.nativeGeneration;
+        return () -> surface.released==1 && surface.sameNative && surface.view.attached
+                && surface.nativeGeneration==nativeGeneration;
+    }
+    Object takeRetiredForegroundBasis(){
+        FakeSurface.Basis previous=surface.retiredBasis;
+        surface.retiredBasis=null;
+        return previous;
+    }
+    void offerForegroundBasis(Object receipt){
+        FakeSurface.Basis basis=(FakeSurface.Basis)receipt;
+        if (basis.spent) return;
+        basis.spent=true;
+        if (sharedOriginalForeground && basis.pack==surface.pack && surface.events.equals(List.of("hold")))
+            surface.offeredBasis=basis;
     }
     void holdPresentation(){surface.events.add("hold");}
     void acceptPresentation(BooleanSupplier proof){

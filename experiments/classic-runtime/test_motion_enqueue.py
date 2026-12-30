@@ -128,6 +128,32 @@ class MotionEnqueueTest(unittest.TestCase):
             native_event = surface[surface.index(signature):]
             self.assertIn("discardPausedPaint();", native_event.split("\n    }", 1)[0])
 
+    def test_original_m128_keeps_the_same_undetached_bound_model(self):
+        java = ROOT / "reference/source"
+        activity = (java / "com/mimikko/servant/function/servant/ServantPageActivity.java").read_text()
+        self.assertEqual(activity.count("this.dhH = new bkz(this);"), 1)
+        self.assertIn("this.dhI.run();", activity.split("protected void onStart()", 1)[1].split("\n    }", 1)[0])
+        self.assertIn("this.dhJ.run();", activity.split("protected void onStop()", 1)[1].split("\n    }", 1)[0])
+        presenter = (java / "def/ServantViewPresenter.java").read_text()
+        self.assertIn("this.dia.b(this.dif);", presenter.split("public void onResume()", 1)[1].split("\n    }", 1)[0])
+        self.assertIn("this.dia.onPause();", presenter.split("public void onPause()", 1)[1].split("\n    }", 1)[0])
+        manager = (java / "com/mimikko/live2d/view/a.java").read_text()
+        bound = manager.split("public void b(InterfaceC0037a interfaceC0037a)", 1)[1].split("\n    }", 1)[0]
+        self.assertIn("if (Zf())", bound)
+        self.assertIn("onResume();", bound)
+        for name in ("onPause", "onResume"):
+            lifecycle = manager.split("public void " + name + "()", 1)[1].split("\n    }", 1)[0]
+            self.assertNotIn("bQu", lifecycle)
+            self.assertNotIn("Zi()", lifecycle)
+            self.assertNotIn("bQw", lifecycle)
+        view = (java / "com/mimikko/live2d/view/Live2dView.java").read_text()
+        attach = view.split("protected void onAttachedToWindow()", 1)[1].split("\n    }", 1)[0]
+        self.assertIn("this.bQB.Zg();", attach)  # A genuine detached/re-attached view reloads.
+        model = (java / "def/Live2dModel.java").read_text()
+        update = model.split("public void update()", 1)[1].split("\n    }", 1)[0]
+        self.assertLess(update.index("this.bME.aLe()"), update.index("this.bMH.b(this.bME)"))
+        self.assertLess(update.index("this.bMI.b(this.bME)"), update.index("this.bME.aLf()"))
+
     def test_body_lip_and_restored_fades_only_sample_on_draw(self):
         source = HERE / "android/org/mimikko/launcher/companion/ClassicGles.java"
         java = source.read_text(encoding="utf-8")
@@ -177,8 +203,25 @@ class MotionEnqueueTest(unittest.TestCase):
                             surface.index("    @Override public void idle()")]
         lifecycle = lifecycle.replace("@Override ", "").replace("open();", "openActual();").replace(
             "Graphics.LOOP", "loop")
+        has_basis = "private static final class ForegroundBasis" in surface
+        cover_start = ("    private static final class ForegroundBasis" if has_basis else
+                       "    @Override public BooleanSupplier retireForPassiveBackdrop()")
+        cover = surface[surface.index(cover_start):surface.index("    @Override public void bind(")]
+        cover = cover.replace("@Override ", "").replace("Graphics.LOOP", "loop")
+        cover_fields = ("ForegroundBasis retiredForegroundBasis; Model.SettledMotion offeredForegroundBasis; "
+                        "long foregroundBasisDetachEpoch;" if has_basis else "")
+        cover += ("\nObject takeCover() { return takeRetiredForegroundBasis(); }"
+                  "\nvoid offerCover(Object basis) { offerForegroundBasis(basis); }"
+                  "\nBooleanSupplier coverNative() { return retiredForegroundBasisNative(); }"
+                  "\nvoid detachCycle() { foregroundBasisDetachEpoch++; }" if has_basis else
+                  "\nObject takeCover() { return null; }\nvoid offerCover(Object basis) {}"
+                  "\nBooleanSupplier coverNative() { return null; }\nvoid detachCycle() {}")
         bridge = (ROOT / "app/src/main/java/org/mimikko/launcher/companion/ClassicHomePlayback.java").read_text()
         resize_owner = next(line for line in bridge.splitlines() if "boolean ownsResize(" in line)
+        basis_capability = next((line for line in bridge.splitlines() if "boolean canCarryForegroundBasis(" in line),
+                                "boolean canCarryForegroundBasis() { return false; }")
+        shared_policy = next((line for line in bridge.splitlines() if "sharedOriginalForeground = " in line),
+                             "sharedOriginalForeground = false;")
         model = surface[surface.index("    interface Model {"):surface.index("    interface Factory ")]
         scene = surface[surface.index("    private static final class ResizedLook"):surface.rindex("\n}")]
         begin = surface.index("    @Override public void omitBody()")
@@ -219,9 +262,12 @@ public class b {
 public final class bvi { public static void n(String format, Object... args) {} }""",
                 "Probe.java": (PROBE.replace("IMPORTS", "\n".join(imports)).replace("COMMANDS", commands)
                                .replace("EXACT_RESIZE_OWNER", resize_owner)
+                               .replace("EXACT_FOREGROUND_CAPABILITY", basis_capability)
+                               .replace("EXACT_SHARED_POLICY", shared_policy)
                                .replace("EXACT_ACCEL_ROLL", donor_roll)
                                .replace("EXACT_RESIZE", resize).replace("EXACT_RECOVERY", recovery)
                                .replace("EXACT_NATIVE_OPEN", native_open).replace("EXACT_LIFECYCLE", lifecycle)
+                               .replace("EXACT_COVER_FIELDS", cover_fields).replace("EXACT_COVER", cover)
                                .replace("EXACT_MODEL", model).replace("EXACT_SCENE", scene)
                                .replace("EXACT_LOOK", look)
                                .replace("EXACT_PHYSICS_DRAW", physics_draw)
@@ -790,8 +836,11 @@ public final class Probe {
             static long time;
             static long elapsedRealtime() { return time; }
         }
-        static final class ClassicPack {}
-        static final class ClassicVisualPack {}
+        static final class ClassicPack {
+            final ClassicVisualPack visual;
+            ClassicPack(ClassicVisualPack visual) { this.visual = visual; }
+        }
+        static final class ClassicVisualPack { final Object paintIdentity = new Object(); }
         ClassicVisualPack visual = new ClassicVisualPack();
         static final class LookPoint {
             final float x, y;
@@ -811,7 +860,7 @@ public final class Probe {
         Model.HairHistory hairHistory = new Model.HairHistory();
         Model.MotionHistory settledMotionHistory = new Model.MotionHistory();
         ClassicPositionInput position;
-        final ClassicPack pack = new ClassicPack();
+        ClassicPack pack = new ClassicPack(visual);
         final ClassicMotionState motion = new ClassicMotionState();
         final ArrayDeque<Runnable> work = new ArrayDeque<>();
         final ArrayDeque<Runnable> frames = new ArrayDeque<>();
@@ -890,9 +939,17 @@ public final class Probe {
         ClassicHomePlayback playback = new ClassicHomePlayback();
         final class ClassicHomePlayback {
             boolean focused = true;
-            boolean foreground;
+            // usesL3Activities remains strictly Home-only, as in the real bridge.
+            boolean foreground, l3Activities, sharedOriginalForeground;
+            ClassicHomePlayback() { this(false, true, false); }
+            ClassicHomePlayback(boolean foreground, boolean l3Activities, boolean sharedOriginal) {
+                this.foreground=foreground;
+                this.l3Activities=l3Activities;
+                EXACT_SHARED_POLICY
+            }
             boolean isForegroundPage() { return foreground; }
-            boolean usesL3Activities() { return !foreground; }
+            boolean usesL3Activities() { return !foreground && l3Activities; }
+            EXACT_FOREGROUND_CAPABILITY
             void nativeViewResumed() {}
             EXACT_RESIZE_OWNER
             boolean canTrackPose() { return performer.canDispatch(); }
@@ -904,7 +961,9 @@ public final class Probe {
         void open(boolean replacement, ClassicShake.Roll shown, ClassicPose.Drawn pose, ResizedLook look) {
             open(SystemClock.time, holdPresentation, width, height, shown, pose, look, replacement);
         }
+        boolean shown = true;
         boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return attached && shown; }
         boolean isAvailable() { return attached && texture == surface; }
         SurfaceTexture getSurfaceTexture() { return texture; }
         void cancelGesture() {
@@ -1068,6 +1127,8 @@ public final class Probe {
         EXACT_RECOVERY
         EXACT_NATIVE_OPEN
         EXACT_LIFECYCLE
+        EXACT_COVER_FIELDS
+        EXACT_COVER
         EXACT_SURFACE_OMISSION
         EXACT_SURFACE_ORDER
         EXACT_MODEL
@@ -1079,7 +1140,12 @@ public final class Probe {
     }
 
     private static ClassicSession orders(TextureRun run, boolean timedDraws) {
+        return orders(run,timedDraws,1000);
+    }
+
+    private static ClassicSession orders(TextureRun run, boolean timedDraws, long at) {
         Clock clock = new Clock();
+        clock.time = at;
         Thread uiOwner = Thread.currentThread();
         ClassicActions actions = run.touchOnset
                 ? new ClassicActions(Arrays.asList("tap_face", "morning_resume", "shake", "charging",
@@ -1152,10 +1218,10 @@ public final class Probe {
         performer.waitForIdleUntil(() -> timedDraws);
         ClassicSession session = new ClassicSession(performer, clock, () -> {});
         performer.bind(session);
-        session.resume();
         run.orderClock = clock;
         run.performer = performer;
         run.session = session;
+        session.resume();
         return session;
     }
 
@@ -2661,7 +2727,18 @@ public final class Probe {
     }
 
     private static TextureRun finishedAuthoredParameters() {
+        return finishedAuthoredParameters(false,true,true);
+    }
+
+    private static TextureRun finishedAuthoredParameters(boolean foreground, boolean l3Activities, boolean sharedOriginal) {
         TextureRun run = wholeOrderTexture();
+        if (foreground) {
+            run.playback=run.new ClassicHomePlayback(true,l3Activities,sharedOriginal);
+            run.useRealLifecycle=true;
+            run.drawOrders=l3Activities;
+            run.target=null;
+            TextureRun.SystemClock.time=1000;
+        }
         ClassicSession session = orders(run, true);
         run.orderClock.time = 1130;
         check(session.submit(0, new ClassicSession.Order(3, 100, "speech", "line-short", "tap", 1, 1), false),
@@ -2771,6 +2848,100 @@ public final class Probe {
                     && run.speech==0,mode+" replayed an old queue, write or recording");
         }
         System.out.println("PASS: warm Home settled paint only; 17 boundary cases including native revocation, detach, attachment replacement, failed first resumed swap and duplicate pause");
+    }
+
+    private static TextureRun newHeldForeground(TextureRun prior, Object basis, boolean samePack, long at) {
+        TextureRun fresh = wholeOrderTexture();
+        if (samePack) { fresh.visual = prior.visual; fresh.pack = prior.pack; }
+        fresh.playback = fresh.new ClassicHomePlayback(true,true,true);
+        fresh.useRealLifecycle=true;
+        fresh.target = null;
+        fresh.holdPresentation = true;
+        fresh.offerCover(basis);
+        TextureRun.SystemClock.time = at;
+        orders(fresh,true,at);
+        fresh.flush();
+        check(fresh.session != null && fresh.performer != null && fresh.speech==0,
+                "fresh foreground was not a connected held session");
+        check(!fresh.playback.usesL3Activities(),"M128 borrowed Home-return policy");
+        check(fresh.target.visible() && fresh.loop.inputWindow(fresh.target)==null,
+                "new held proof borrowed unmasked input");
+        near(fresh.engine.model.get("body"), 0f, "new transparent trial borrowed previous body");
+        near(fresh.engine.model.get("mouth"), 0f, "new transparent trial borrowed previous mouth");
+        return fresh;
+    }
+
+    private static void settledForegroundCoverUsesOnlyItsFreshUnmaskedOwner() {
+        for (String mode : List.of("same-pack","active-body","active-lip","undrawn-order",
+                "held","failed","retired","hidden","detached","independent","foreign-pack","spent-basis",
+                "never-accept","failed-new-frame","native-replaced-after-stop","detach-cycle-after-stop")) {
+            TextureRun old = finishedAuthoredParameters(true,true,!mode.equals("independent"));
+            check(!old.playback.usesL3Activities(),"original dedicated view acquired Home-return policy");
+            BooleanSupplier retired = old.target.lease();
+            if (mode.equals("active-body")) {
+                old.body("idle",1950); old.draw(2000);
+                check(!old.engine.body.aLY().isEmpty(),"active body negative failed to enqueue");
+            } else if (mode.equals("active-lip")) {
+                old.lip("line",1950); old.draw(2000);
+                check(!old.engine.lip.aLY().isEmpty(),"active lip negative failed to enqueue");
+            } else if (mode.equals("undrawn-order")) {
+                old.orderClock.time=2000;
+                check(old.session.submit(0,new ClassicSession.Order(3,100,"speech","line-short","tap",1,1),false),
+                        "undrawn negative failed to submit");
+            } else if (mode.equals("held")) {
+                old.holdPresentation=true; old.draw(1950);
+            } else if (mode.equals("failed")) {
+                old.loseSwap=true; old.draw(1950);
+                check(old.errors==1,"failed old swap did not fail");
+            } else if (mode.equals("retired")) old.loop.stop(old.target);
+            else if (mode.equals("hidden")) old.shown=false;
+            else if (mode.equals("detached")) old.attached=false;
+            BooleanSupplier backdrop = old.retireForPassiveBackdrop();
+            BooleanSupplier coverNative = backdrop == null ? null : old.coverNative();
+            Object basis = coverNative == null ? null : old.takeCover();
+            // The production Activity deliberately hides its old layer before a real Pause.
+            old.shown=false;
+            if (mode.equals("native-replaced-after-stop")) {
+                old.surface=new TextureRun.SurfaceTexture();
+                old.texture=old.surface;
+                old.viewportVersion++;
+            } else if (mode.equals("detach-cycle-after-stop")) {
+                old.attached=false; old.detachCycle(); old.attached=true;
+            }
+            old.session.pause(); old.session.release(); old.flush();
+            if (coverNative == null || !coverNative.getAsBoolean()) basis=null;
+            check(!retired.getAsBoolean() && old.released && old.target==null && old.speech==0,
+                    "cover did not retire original renderer/session/audio");
+            if (mode.equals("spent-basis")) {
+                TextureRun rejected = newHeldForeground(old,basis,false,2100);
+                rejected.acceptPresentation(rejected.target.lease()); rejected.flush();
+                near(rejected.engine.model.get("mouth"),0f,"foreign pack acquired prior mouth");
+                rejected.session.release(); rejected.flush();
+            }
+            TextureRun fresh = newHeldForeground(old,basis,!mode.equals("foreign-pack"),2200);
+            if (mode.equals("never-accept")) {
+                check(fresh.loop.inputWindow(fresh.target)==null,"unaccepted held frame acquired input");
+                fresh.session.release(); fresh.flush(); continue;
+            }
+            if (mode.equals("failed-new-frame")) fresh.loseSwap=true;
+            fresh.acceptPresentation(fresh.target.lease()); fresh.flush();
+            if (mode.equals("failed-new-frame")) {
+                check(fresh.errors==1 && fresh.loop.inputWindow(fresh.target)==null,
+                        "failed first new unmasked swap acquired a window");
+                fresh.session.release(); fresh.flush();
+                fresh = newHeldForeground(old,basis,true,2300);
+                fresh.acceptPresentation(fresh.target.lease()); fresh.flush();
+            }
+            boolean preserve = mode.equals("same-pack");
+            System.out.println("M128_COVER_BASIS "+mode+" body="+fresh.engine.model.get("body")
+                    +" mouth="+fresh.engine.model.get("mouth")+" writes="+fresh.engine.model.writes);
+            near(fresh.engine.model.get("body"),preserve?.8f:0f,mode+" wrong covered body");
+            near(fresh.engine.model.get("mouth"),preserve?.6f:0f,mode+" wrong covered mouth");
+            check(fresh.engine.model.writes==0 && fresh.engine.body.aLY().isEmpty() && fresh.engine.lip.aLY().isEmpty()
+                    && fresh.engine.gaze.centered() && fresh.speech==0 && fresh.loop.inputWindow(fresh.target)!=null,
+                    "cover replayed an order, audio, gaze or unproved input");
+            fresh.session.release(); fresh.flush();
+        }
     }
 
     private static void finishedAuthoredParametersSurviveNativeResize() {
@@ -3146,6 +3317,7 @@ public final class Probe {
         declaredPoseSurvivesNativeResize();
         finishedAuthoredParametersSurviveNativeResize();
         finishedAuthoredParametersSurviveOrdinaryPause();
+        settledForegroundCoverUsesOnlyItsFreshUnmaskedOwner();
         ordinaryPausePaintBoundaries();
         independentlySettledMouthSurvivesActiveBodyResize();
         partialSettledBasisNeverReplaysActiveOrForeignParameters();

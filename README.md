@@ -13,7 +13,7 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/version-2.7.6-756392?style=flat-square&labelColor=35323b" alt="Version">
+  <img src="https://img.shields.io/badge/target%20version-2.7.6-756392?style=flat-square&labelColor=35323b" alt="Target version">
 </p>
 
 <br>
@@ -23,6 +23,12 @@
 </div>
 
 <br>
+
+### Current status · In development
+
+The current source builds a standalone, offline Android launcher. The workspace, app drawer, folders, local settings and tools have implemented paths with host or CI checks. First-run guidance and parts of the original companion workflows are also implemented; original character playback requires separately available, qualified content.
+
+**This is not a completed 2.7.6 restoration or a release.** Original role content, service-dependent features, broader device compatibility and paired 2.7.6 verification remain incomplete. See [build instructions](app/README.md) and the [feature coverage and remaining gaps](docs/research/recovery-status.md#feature-coverage).
 
 ---
 

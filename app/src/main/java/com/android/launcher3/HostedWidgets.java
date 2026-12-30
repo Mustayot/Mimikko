@@ -533,6 +533,8 @@ final class HostedWidgets {
         }
         if (candidates == null || candidates.length == 0) return;
         Set<Integer> rebinds = new HashSet<>(REBIND_PROMPTS);
+        try { rebinds.addAll(ConfirmedWidgetPin.protectedIds(home)); }
+        catch (RuntimeException unreadable) { return; }
         rebinds.addAll(REBIND_WRITES.values());
         rebinds.addAll(REBIND_DISCARDS);
         new Handler(LauncherModel.getWorkerLooper()).post(() -> {
@@ -547,12 +549,18 @@ final class HostedWidgets {
             }
             home.runOnUiThread(() -> {
                 for (int id : candidates) {
-                    if (!saved.contains(id) && !rebinds.contains(id) && !ownsRebindAllocation(id)) {
+                    if (!saved.contains(id) && !rebinds.contains(id) && !ownsRebindAllocation(id)
+                            && !ownsConfirmedWidgetPin(id)) {
                         host.deleteAppWidgetId(id);
                     }
                 }
             });
         });
+    }
+
+    private boolean ownsConfirmedWidgetPin(int id) {
+        try { return ConfirmedWidgetPin.protectedIds(home).contains(id); }
+        catch (RuntimeException unreadable) { return true; }
     }
 
     private void finish(int id, boolean placed) {

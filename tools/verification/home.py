@@ -114,6 +114,30 @@ def manifest_audit(path):
         require(actions == ["android.intent.action.MAIN"], "Unexpected entry action")
         actual = {n.get(ANDROID + "name") for n in filters[0].findall("category")}
         require(actual == {"android.intent.category." + c for c in categories}, "Wrong route")
+    pin_owners = {
+        "android.content.pm.action.CONFIRM_PIN_SHORTCUT": (
+            "com.android.launcher3.dragndrop.ClassicShortcutPinActivity", ".shortcut_confirmation"),
+        "android.content.pm.action.CONFIRM_PIN_APPWIDGET": (
+            "com.android.launcher3.dragndrop.ClassicWidgetPinActivity", ".widget_confirmation"),
+    }
+    hits = [(name, action.get(ANDROID + "name"))
+            for name, activity in activities.items()
+            for action in activity.findall("intent-filter/action")
+            if action.get(ANDROID + "name") in pin_owners]
+    require(sorted(hits) == sorted((name, action) for action, (name, _) in pin_owners.items()),
+            "Unexpected Android pin confirmation route")
+    for action, (name, affinity) in pin_owners.items():
+        route = activities[name]
+        filters = route.findall("intent-filter")
+        require(route.get(ANDROID + "exported") == "false"
+                and route.get(ANDROID + "directBootAware", "false") == "false"
+                and route.get(ANDROID + "taskAffinity") == PACKAGE + affinity
+                and route.get(ANDROID + "permission") is None
+                and route.get(ANDROID + "excludeFromRecents") == "true"
+                and len(filters) == 1 and not filters[0].attrib
+                and len(filters[0]) == 1 and filters[0][0].tag == "action"
+                and filters[0][0].attrib == {ANDROID + "name": action},
+                "Expected exact private Android pin confirmation")
     provider_audit(app)
     receivers = app.findall("receiver")
     planner = PACKAGE + ".planner.ReminderReceiver"

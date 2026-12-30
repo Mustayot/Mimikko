@@ -3,6 +3,7 @@
 **PROVISIONAL #12 / #33.** Ordinary application shortcuts requested through
 Android, with explicit automatic placement or a manual drop on an empty
 cell of an ordinary Home page. This is not the drawer Add selection or an app widget.
+The separate [Android widget automatic placement](native-widget-pin.md) now has its own confirmation and receipt owner. It does not enter this shortcut path.
 Installed Android and paired official 2.7.6: **NOT_RUN**.
 
 ## Scope and evidence

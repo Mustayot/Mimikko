@@ -3,6 +3,11 @@ import java.util.*;
 import org.json.*;
 
 class NativeShortcutPinQueueProbe {
+    // The exact shortcut queue regression isolates the independently tested widget receipt owner.
+    static class ConfirmedWidgetPin {
+        static boolean hasWork(Context context) { return false; }
+        static List<Pair<ItemInfo,Object>> claimReady(Context context) { return Collections.emptyList(); }
+    }
     static final String PACKAGE = "fixture.app", ID = "entry";
     static final UserHandle HERE = new UserHandle(0), OTHER = new UserHandle(10);
     static final String QUEUE = "apps_to_install";

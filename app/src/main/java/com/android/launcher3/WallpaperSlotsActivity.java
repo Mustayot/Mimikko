@@ -135,6 +135,8 @@ public class WallpaperSlotsActivity extends Activity {
     private AlertDialog readOnlyHelp;
     private Ticket work;
     private Pick pending;
+    private AlertDialog sourceChoice;
+    private final OwnedStillCapture capture = new OwnedStillCapture(this, this::captureForeground);
     private WallpaperSearchPane search;
     private final ThreadPoolExecutor thumbnailWorker = worker();
     private ImageView[] visibleThumbnails;
@@ -195,12 +197,20 @@ public class WallpaperSlotsActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        prepareCapture();
         if (search != null && search.editing()) render();
         if (settings && pending == null && work == null && dialog == null) reload(message);
     }
 
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) prepareCapture();
+        else interruptCaptureDecode();
+    }
+
     @Override protected void onPause() {
         resumed = false;
+        interruptCaptureDecode();
         retireThumbnails();
         Ticket current = work;
         if (current != null && current.writing()) current.revoke();
@@ -249,6 +259,8 @@ public class WallpaperSlotsActivity extends Activity {
         thumbnailWorker.shutdownNow();
         closeSearch();
         pending = null;
+        sourceChoice = null;
+        capture.close();
         if (dialog != null) dialog.dismiss();
         Ticket stopped = work;
         work = null;
@@ -541,7 +553,7 @@ public class WallpaperSlotsActivity extends Activity {
             View clear = tile.findViewById(R.id.wallpaper_tile_clear);
             clear.setVisibility(filled ? View.VISIBLE : View.GONE);
             bindSlotControl(image, snapshot, label, filled ? R.string.local_wallpaper_change
-                    : R.string.local_wallpaper_choose, () -> choose(snapshot, mode, slot));
+                    : R.string.local_wallpaper_choose, () -> chooseSource(snapshot, mode, slot));
             if (filled) bindSlotControl(clear, snapshot, label, R.string.local_wallpaper_clear,
                     () -> confirmClear(snapshot, mode, slot, label));
             column.addView(tile);
@@ -632,6 +644,121 @@ public class WallpaperSlotsActivity extends Activity {
                 changed -> updated(changed, R.string.local_wallpaper_cleared), R.string.local_wallpaper_state_error));
     }
 
+    // Original M234 px opens a single-image album with camera enabled for either deck.
+    // The native source sheet keeps the existing document route without enumerating media.
+    private void chooseSource(WallpaperSlots snapshot, WallpaperSlots.Mode deck, int slot) {
+        if (!settings || state != snapshot || !ready() || !hasWindowFocus() || locked()) return;
+        AlertDialog source = new AlertDialog.Builder(this).setTitle(R.string.local_wallpaper_pick_title)
+                .setPositiveButton(R.string.local_wallpaper_choose, null)
+                .setNeutralButton(R.string.photo_capture, null)
+                .setNegativeButton(android.R.string.cancel, null).create();
+        dialog = sourceChoice = source;
+        source.setOnDismissListener(d -> {
+            if (sourceChoice == source) sourceChoice = null;
+            if (dialog == source) dialog = null;
+        });
+        try {
+            secure(source);
+            source.show();
+            source.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                if (!ownsSource(source, v, snapshot)) return;
+                sourceChoice = dialog = null;
+                source.dismiss();
+                choose(snapshot, deck, slot);
+            });
+            source.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                if (!ownsSource(source, v, snapshot)) return;
+                // begin() validates the still-focused source sheet before launching the camera.
+                boolean started = takePhoto(snapshot, deck, slot);
+                sourceChoice = dialog = null;
+                source.dismiss();
+                if (!started) {
+                    // The failed launch leaves the Activity live. Rebind after clearing
+                    // the modal owner; otherwise ready() disables every slot tile.
+                    message = R.string.local_wallpaper_picker_error;
+                    render();
+                }
+            });
+        } catch (RuntimeException unavailable) {
+            sourceChoice = dialog = null;
+            if (source.isShowing()) source.dismiss();
+            message = R.string.local_wallpaper_picker_error;
+            render();
+        }
+    }
+
+    private boolean ownsSource(AlertDialog source, View button, WallpaperSlots snapshot) {
+        return sourceChoice == source && dialog == source && source.isShowing() && owns() && resumed
+                && settings && state == snapshot && pending == null && work == null && !locked()
+                && button.isAttachedToWindow() && button.isShown() && button.hasWindowFocus();
+    }
+
+    private boolean captureForeground() {
+        if (!owns() || !settings || !resumed) return false;
+        if (sourceChoice == null) return dialog == null && hasWindowFocus();
+        Window window = sourceChoice.getWindow();
+        return dialog == sourceChoice && sourceChoice.isShowing() && window != null
+                && window.getDecorView().hasWindowFocus();
+    }
+
+    private void prepareCapture() {
+        if (pending == null || pending.request != -1) return;
+        capture.deliver(); // Results can precede resume/focus; never replay a capture on recreation.
+        if (pending != null && pending.request == -1 && captureForeground() && !capture.pending()) {
+            pending = null;
+            message = R.string.local_wallpaper_interrupted;
+            render();
+        }
+    }
+
+    private void interruptCaptureDecode() {
+        if (capture.cancelDecode()) {
+            pending = null;
+            message = R.string.local_wallpaper_interrupted;
+            render();
+        }
+    }
+
+    private boolean takePhoto(WallpaperSlots snapshot, WallpaperSlots.Mode deck, int slot) {
+        if (pending != null || work != null || state != snapshot || !captureForeground() || locked()) return false;
+        WallpaperCenterCrop frame;
+        try {
+            frame = importFrame();
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+        capture.reapAbandoned();
+        Pick target = new Pick(-1, snapshot.generation, deck, slot);
+        pending = target;
+        // One private camera file, one worker, one framed output. Never accept receipt pixels or URI.
+        final WallpaperImportFrame.Result[] encoded = new WallpaperImportFrame.Result[1];
+        boolean started = capture.begin(input -> {
+            Bitmap pixels = WallpaperImportDecode.decode(input, frame);
+            try {
+                encoded[0] = WallpaperImportFrame.encodeImport(pixels, frame);
+            } finally {
+                pixels.recycle();
+            }
+            return WallpaperSlotsPlatform.preview(encoded[0].jpeg);
+        }, preview -> {
+            if (pending != target || state != snapshot || !captureForeground() || locked()) {
+                if (preview != null) preview.recycle();
+                if (pending == target) pending = null;
+                return;
+            }
+            pending = null;
+            if (preview == null || encoded[0] == null) {
+                if (preview != null) preview.recycle();
+                message = R.string.local_wallpaper_picker_error;
+                render();
+                return;
+            }
+            showImported(target, new Imported(preview, encoded[0].jpeg, encoded[0].reduced));
+        });
+        if (!started) pending = null;
+        return started;
+    }
+
     private void choose(WallpaperSlots snapshot, WallpaperSlots.Mode deck, int slot) {
         if (state != snapshot || !ready()) return;
         int request = NEXT_PICK.getAndIncrement();
@@ -652,8 +779,9 @@ public class WallpaperSlotsActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent receipt) {
         super.onActivityResult(request, result, receipt);
+        if (capture.receive(request, result)) return;
         Pick target = pending;
-        if (!owns() || target == null || request != target.request) return;
+        if (!owns() || target == null || target.request < 0 || request != target.request) return;
         pending = null;
         if (result != RESULT_OK) { render(); return; }
         Uri uri;
@@ -694,12 +822,15 @@ public class WallpaperSlotsActivity extends Activity {
                 exact.recycle();
                 throw rejected;
             }
-        }, copy -> preview(copy.bitmap, R.string.local_wallpaper_save,
+        }, copy -> showImported(target, copy), R.string.local_wallpaper_picker_error);
+    }
+
+    private void showImported(Pick target, Imported copy) {
+        preview(copy.bitmap, R.string.local_wallpaper_save,
                 copy.reduced ? R.string.local_wallpaper_import_reduced : R.string.local_wallpaper_import_frame,
                 window -> performWrite(window,
                 ticket -> files.save(target.generation, target.deck, target.slot, copy.jpeg, ticket::checkMutation),
-                changed -> updated(changed, R.string.local_wallpaper_saved), R.string.local_wallpaper_state_error)),
-                R.string.local_wallpaper_picker_error);
+                changed -> updated(changed, R.string.local_wallpaper_saved), R.string.local_wallpaper_state_error));
     }
 
     private WallpaperCenterCrop importFrame() {

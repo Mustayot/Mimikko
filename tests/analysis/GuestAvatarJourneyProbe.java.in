@@ -344,6 +344,23 @@ $RESOURCES
         Path state=Files.createDirectory(space.resolve("camera"));
         GuestAvatarStore record=new GuestAvatarStore(state);
         GuestAvatarActivity owner=enter(state,null);
+        OwnedStillCapture custom = new OwnedStillCapture(owner, () -> true);
+        int[] readCalls = {0};
+        Bitmap[] delivered = {null};
+        check(custom.begin(input -> {
+            check(input.read() == 57 && input.read() == -1, "decoder receives exactly the owned file");
+            readCalls[0]++;
+            return Bitmap.synthetic(2, 3);
+        }, bitmap -> delivered[0] = bitmap), "alternate bounded decoder admitted");
+        File alternate = CameraProvider.output;
+        Files.write(alternate.toPath(), new byte[]{57});
+        check(!custom.receive(owner.request + 1, Activity.RESULT_OK) && readCalls[0] == 0,
+                "wrong receipt must not invoke decoder");
+        check(custom.receive(owner.request, Activity.RESULT_OK), "exact result accepted");
+        drain(io); drain(ui);
+        check(readCalls[0] == 1 && delivered[0] != null && !alternate.exists() && !custom.pending(),
+                "exact private file decoded once then discarded");
+        delivered[0].recycle();
         cameraButton(owner); // Actual original Activity has no such control.
         check(CameraProvider.reaps>0,"avatar entry asks existing private reaper");
         CameraProvider.missingHandler=true;

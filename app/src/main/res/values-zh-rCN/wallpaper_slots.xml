@@ -15,6 +15,7 @@
     <string name="local_wallpaper_today">预览今天的壁纸</string>
     <string name="local_wallpaper_next">预览下一张壁纸</string>
     <string name="local_wallpaper_scope">你可以预览保存的私有副本，并确认将其设为安卓桌面壁纸。每周自动更换需要单独开启。</string>
+    <string name="local_wallpaper_pick_title">选择壁纸</string>
     <string name="local_wallpaper_choose">选择图片</string>
     <string name="local_wallpaper_change">更换图片</string>
     <string name="local_wallpaper_preview">预览壁纸</string>

@@ -54,7 +54,7 @@ public class BitmapFactory {
         source = (APP / "WallpaperSlotsActivity.java").read_text(encoding="utf-8")
         self.assertIn("day.setVisibility(weekly ? View.VISIBLE : View.GONE);", source)
         self.assertIn("clear.setVisibility(filled ? View.VISIBLE : View.GONE);", source)
-        self.assertRegex(source, r"bindSlotControl\(image,[\s\S]+?\(\) -> choose\(snapshot, mode, slot\)")
+        self.assertRegex(source, r"bindSlotControl\(image,[\s\S]+?\(\) -> chooseSource\(snapshot, mode, slot\)")
         self.assertRegex(source, r"bindSlotControl\(clear,[\s\S]+?\(\) -> confirmClear\(snapshot, mode, slot, label\)")
         start = source.index("    private void bindSlotControl(")
         end = source.index("\n    }", start) + len("\n    }")

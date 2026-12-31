@@ -21,11 +21,14 @@ final class OwnedStillCapture {
             TimeUnit.SECONDS, new ArrayBlockingQueue<>(2));
     static { READS.allowCoreThreadTimeOut(true); }
 
+    interface Decoder { Bitmap read(FileInputStream input) throws IOException; }
+
     private final Activity owner;
     private final BooleanSupplier foreground;
     private int request;
     private File file;
     private Consumer<Bitmap> completion;
+    private Decoder decoder;
     private boolean returned, decoding;
     private long generation;
 
@@ -44,12 +47,17 @@ final class OwnedStillCapture {
     }
 
     boolean begin(Consumer<Bitmap> result) {
+        return begin(PhotoActivity::decode, result);
+    }
+
+    boolean begin(Decoder read, Consumer<Bitmap> result) {
         if (pending() || !foreground.getAsBoolean() || !unlocked()) return false;
         int next = NEXT.getAndIncrement();
         if (next < 0x5000 || next >= 0x6200) return false;
         generation++;
         request = next;
         completion = result;
+        decoder = read;
         try {
             file = CaptureFile.create(owner.getCacheDir());
             owner.startActivityForResult(CameraProvider.request(owner, file), request);
@@ -89,6 +97,7 @@ final class OwnedStillCapture {
             complete(generation, null);
             return;
         }
+        final Decoder read = decoder;
         final File source = file;
         final long ticket = generation;
         decoding = true;
@@ -96,7 +105,7 @@ final class OwnedStillCapture {
             READS.execute(() -> {
                 Bitmap image = null;
                 try (FileInputStream input = new FileInputStream(source)) {
-                    image = PhotoActivity.decode(input);
+                    image = read.read(input);
                 } catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
                     // Fail closed; never use the receipt's data or thumbnail.
                     if (image != null) image.recycle();
@@ -133,6 +142,7 @@ final class OwnedStillCapture {
     void close() {
         generation++;
         completion = null;
+        decoder = null;
         request = 0;
         returned = decoding = false;
         CameraProvider.discard(owner, file);

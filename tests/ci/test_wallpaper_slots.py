@@ -92,6 +92,12 @@ class WallpaperSlotsTest(unittest.TestCase):
                           result.stdout)
             self.assertIn("HD synthetic JPEG transport, bounded review and cold backup passed", result.stdout)
 
+    def test_both_wallpaper_slot_tiles_offer_original_camera(self):
+        source = (APP / "WallpaperSlotsActivity.java").read_text(encoding="utf-8")
+        # Both decks use this exact shared tile. Older code went straight to ACTION_OPEN_DOCUMENT.
+        self.assertIn("() -> chooseSource(snapshot, mode, slot)", source,
+                      "M234's weekly/rotating tile has no way to open the original still-camera entry")
+
     def test_activity_receipt_and_explicit_android_transport(self):
         manifest = ET.parse(ROOT / "app/src/main/AndroidManifest.xml")
         ns = "{http://schemas.android.com/apk/res/android}"
@@ -119,11 +125,19 @@ class WallpaperSlotsTest(unittest.TestCase):
 
         def extract(signature):
             first = source.index(signature)
+            first_line = source[first:source.index("\n", first)]
+            if first_line.endswith(" }"):
+                return first_line
             return source[first:source.index("\n    }", first) + len("\n    }")]
 
         route = "\n".join(extract(signature) for signature in ("    private static final class Pick",
                           "    @Override protected void onActivityResult(", "    private WallpaperCenterCrop importFrame(",
                           "    private static final class Imported", "    private void performImport(",
+                          "    private void chooseSource(", "    private boolean ownsSource(",
+                          "    private boolean captureForeground(", "    private void prepareCapture(",
+                          "    private void interruptCaptureDecode(", "    private boolean takePhoto(",
+                          "    private void showImported(", "    private void choose(WallpaperSlots",
+                          "    private boolean ready()", "    private void bindSlotControl(",
                           "    private void preview(Bitmap"))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -156,6 +170,8 @@ class WallpaperSlotsTest(unittest.TestCase):
                                         text=True, capture_output=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(f"{count} host controls passed", result.stdout)
+                if harness == "WallpaperOwnerRouteProbe":
+                    self.assertIn("45 camera route controls passed", result.stdout)
                 if harness == "WallpaperPlatformProbe":
                     self.assertIn("12 geometry and raster controls passed", result.stdout)
                     self.assertIn("10 controls passed", result.stdout)

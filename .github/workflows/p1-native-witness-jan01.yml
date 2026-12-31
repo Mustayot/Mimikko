@@ -1,15 +1,15 @@
-name: P1 selected view native synthetic witness (temporary)
+name: P1 selected view independent Mesa driver control (temporary)
 
 on:
   push:
-    branches: [test/p1-selected-view-native-jan01]
+    branches: [test/p1-native-mesa-control-jan01]
 
 permissions:
   contents: read
 
 jobs:
   native:
-    if: github.ref == 'refs/heads/test/p1-selected-view-native-jan01'
+    if: github.ref == 'refs/heads/test/p1-native-mesa-control-jan01'
     runs-on: ubuntu-24.04
     timeout-minutes: 26
     steps:

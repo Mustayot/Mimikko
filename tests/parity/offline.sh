@@ -12,11 +12,22 @@ trap cleanup_replay EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 start_adb
+# Isolated candidate experiment only; never change the official replay backend.
+graphics=swiftshader
+if [[ "${4:-}" == p1-native-synthetic ]]; then
+    graphics=lavapipe
+    "$ANDROID_HOME/emulator/emulator" -version | sed -n '1p'
+fi
 "$ANDROID_HOME/emulator/emulator" "@$name" -port 5554 -no-window -no-snapshot -no-audio \
-    -no-boot-anim -gpu swiftshader -skin 1080x1920 \
+    -no-boot-anim -gpu "$graphics" -skin 1080x1920 \
     > "$work/emulator.log" 2>&1 &
 pid=$!
-wait_for_boot 240
+if ! wait_for_boot 240; then
+    if [[ "$graphics" == lavapipe ]]; then
+        grep -Eim 4 'Invalid GPU mode|Unknown GPU mode|not a valid GPU mode|Valid modes|Unsupported GPU|GPU emulation is disabled|Failed to initialize (EGL|GL)' "$work/emulator.log" || :
+    fi
+    exit 2
+fi
 
 # Bound subsequent guest setup and installation commands as well.
 profile_phase=
@@ -231,6 +242,16 @@ fi
 if [[ "${4:-}" == p1-native-synthetic ]]; then
     [[ "$name" == companion-fixture && "$apk" == "$work/placement/A.apk" ]] ||
         { echo 'BLOCKED unexpected placement target'; exit 2; }
+    # Verify the actual active GLES renderer after boot. A command-line selection,
+    # SwiftShader fallback, empty identity or generic emulator banner is not evidence.
+    gl_line=$(adb shell dumpsys SurfaceFlinger | tr -d '\r' | grep -iE '^\s*GLES:' || :)
+    if [[ -z "$gl_line" || "$gl_line" == *$'\n'* ]] ||
+       ! grep -Eiq '(llvmpipe|lavapipe)' <<< "$gl_line" ||
+       grep -Eiq 'swiftshader' <<< "$gl_line"; then
+        printf 'BLOCKED: unqualified independent GLES renderer: %.350s\n' "$gl_line"
+        exit 2
+    fi
+    printf 'Independent guest GLES renderer: %.350s\n' "$gl_line"
     bash tests/parity/p1-native-synthetic.sh "$work/placement"
     exit
 fi

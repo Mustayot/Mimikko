@@ -16,7 +16,7 @@ start_adb
 graphics=swiftshader
 if [[ "${4:-}" == p1-native-synthetic ]]; then
     graphics=lavapipe
-    "$ANDROID_HOME/emulator/emulator" -version | sed -n '1p'
+    sed -n '/^Pkg.Revision=/p' "$ANDROID_HOME/emulator/source.properties"
 fi
 "$ANDROID_HOME/emulator/emulator" "@$name" -port 5554 -no-window -no-snapshot -no-audio \
     -no-boot-anim -gpu "$graphics" -skin 1080x1920 \

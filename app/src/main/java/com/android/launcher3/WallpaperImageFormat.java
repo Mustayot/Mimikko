@@ -17,7 +17,8 @@ enum WallpaperImageFormat {
                 || !tag(b, 8, "WEBP")) throw invalid();
         // Admit only the layouts emitted by the wallpaper encoder, not arbitrary WebP media.
         int pos = 12, canvasW = 0, canvasH = 0;
-        boolean alpha = false, image = false;
+        boolean extended = false, profile = false, alpha = false, image = false;
+        int flags = 0;
         while (pos < b.length) {
             if (b.length - pos < 8 || image) throw invalid();
             long size = u32(b, pos + 4);
@@ -25,28 +26,35 @@ enum WallpaperImageFormat {
             long end = data + size + (size & 1);
             if (size == 0 || end > b.length || ((size & 1) != 0 && b[(int) end - 1] != 0)) throw invalid();
             if (tag(b, pos, "VP8X")) {
-                if (pos != 12 || size != 10 || u32(b, data) != 0x10) throw invalid();
+                if (pos != 12 || size != 10 || (u32(b, data) & ~0x30L) != 0) throw invalid();
+                extended = true;
+                flags = b[data] & 255;
                 canvasW = 1 + u24(b, data + 4);
                 canvasH = 1 + u24(b, data + 7);
+            } else if (tag(b, pos, "ICCP")) {
+                if (!extended || (flags & 0x20) == 0 || profile || alpha) throw invalid();
+                profile = true;
             } else if (tag(b, pos, "ALPH")) {
-                if (canvasW == 0 || alpha || (b[data] & 0xc3) > 1) throw invalid();
+                if (!extended || (flags & 0x10) == 0 || alpha || (b[data] & 0xc3) > 1
+                        || (b[data] & 0x30) > 0x10) throw invalid();
                 alpha = true;
             } else {
                 int w, h;
                 if (tag(b, pos, "VP8L")) {
-                    if (size <= 5 || canvasW != 0 || b[data] != 0x2f) throw invalid();
+                    if (size <= 5 || alpha || b[data] != 0x2f) throw invalid();
                     long dims = u32(b, data + 1);
-                    if ((dims >>> 29) != 0) throw invalid();
+                    if ((dims >>> 29) != 0 || (extended && ((flags & 16) != 0) != ((dims & (1L << 28)) != 0))) throw invalid();
                     w = 1 + (int) (dims & 0x3fff);
                     h = 1 + (int) ((dims >>> 14) & 0x3fff);
                 } else if (tag(b, pos, "VP8 ")) {
-                    if (size <= 10 || ((canvasW != 0) != alpha) || (b[data] & 1) != 0
+                    if (size <= 10 || (((flags & 16) != 0) != alpha) || (b[data] & 1) != 0
                             || (b[data + 3] & 255) != 0x9d || b[data + 4] != 1 || b[data + 5] != 0x2a
                             || (u24(b, data) >>> 5) > size - 10) throw invalid();
                     w = (b[data + 6] & 255) | ((b[data + 7] & 63) << 8);
                     h = (b[data + 8] & 255) | ((b[data + 9] & 63) << 8);
-                    if (alpha && (canvasW != w || canvasH != h)) throw invalid();
+
                 } else throw invalid();
+                if (extended && (canvasW != w || canvasH != h || profile != ((flags & 32) != 0))) throw invalid();
                 if (w <= 0 || h <= 0 || w > 2400 || h > 2400 || (long) w * h > 1080 * 1920) throw invalid();
                 image = true;
             }

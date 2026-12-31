@@ -208,7 +208,7 @@ def sources():
         'SCREEN = "screen",', 'SCREEN = "screen", CELLX = "cellX", CELLY = "cellY", MODIFIED = "modified",')
     settings = settings.replace("CONTAINER_DESKTOP = -100,", "CONTAINER_DESKTOP=-100, CONTAINER_HOTSEAT=-101, ITEM_TYPE_APPLICATION=0,")
     files[package + "LauncherSettings.java"] = settings
-    for name in ("DesktopStore.java", "DesktopIconSizing.java", "DesktopIconPreferences.java", "DesktopSnapshot.java", "DesktopLayout.java", "WorkspaceGrid.java",
+    for name in ("DesktopStore.java", "DesktopIconSizing.java", "DesktopIconPreferences.java", "WallpaperImageFormat.java", "DesktopSnapshot.java", "DesktopLayout.java", "WorkspaceGrid.java",
                  "CompanionBackupTopology.java", "CompanionTopologyActivation.java",
                  "CompanionPageTopology.java", "CompanionPageTopologyStore.java"):
         files[package + name] = (APP / name).read_text()

@@ -18,6 +18,6 @@ class RotatingWallpaperStoreTest(unittest.TestCase):
             probe = Path(tmp) / "WallpaperRotatingStoreProbe.java"
             probe.write_bytes((ROOT / "tests/analysis/WallpaperRotatingStoreProbe.java.in").read_bytes())
             subprocess.run([*compiler, "-d", tmp, str(SRC / "WallpaperSlots.java"),
-                            str(SRC / "WallpaperSlotStore.java"), str(probe)], check=True)
+                            str(SRC / "WallpaperImageFormat.java"), str(SRC / "WallpaperSlotStore.java"), str(probe)], check=True)
             subprocess.run([java, "-cp", tmp, "com.android.launcher3.WallpaperRotatingStoreProbe",
                             tmp], check=True)

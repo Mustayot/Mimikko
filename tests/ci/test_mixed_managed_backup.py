@@ -17,7 +17,7 @@ class MixedManagedBackupTest(unittest.TestCase):
             probe.write_bytes((ROOT / "tests/analysis/MixedManagedBackupProbe.java.in").read_bytes())
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", work,
                             *(APP / (name + ".java") for name in
-                              ("DesktopSnapshot", "LocalBackupRequest", "LocalBackupShelf")), probe],
+                              ("WallpaperImageFormat", "DesktopSnapshot", "LocalBackupRequest", "LocalBackupShelf")), probe],
                            check=True)
             subprocess.run(["java", "-cp", work, "com.android.launcher3.MixedManagedBackupProbe", work],
                            check=True)
@@ -34,7 +34,7 @@ class MixedManagedBackupTest(unittest.TestCase):
             template = (ROOT / "tests/analysis/MixedRestoreDispatchProbe.java.in").read_text(encoding="utf-8")
             probe.write_text(template.replace("/* INSERT_PRODUCTION_METHODS */", methods), encoding="utf-8")
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", work,
-                            APP / "DesktopSnapshot.java", APP / "DesktopRestoreSession.java", probe], check=True)
+                            APP / "WallpaperImageFormat.java", APP / "DesktopSnapshot.java", APP / "DesktopRestoreSession.java", probe], check=True)
             subprocess.run(["java", "-cp", work, "com.android.launcher3.MixedRestoreDispatchProbe"], check=True)
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
@@ -80,7 +80,7 @@ class MixedManagedBackupTest(unittest.TestCase):
             probe.write_text(template.replace("/* INSERT_SAVE_JOB */", job), encoding="utf-8")
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", work,
                             *(APP / (name + ".java") for name in
-                              ("DesktopSnapshot", "LocalBackupRequest", "LocalBackupShelf")), probe],
+                              ("WallpaperImageFormat", "DesktopSnapshot", "LocalBackupRequest", "LocalBackupShelf")), probe],
                            check=True)
             subprocess.run(["java", "-Djava.io.tmpdir=" + work, "-cp", work, "com.android.launcher3.NewBackupForm"],
                            check=True)

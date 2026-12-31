@@ -41,6 +41,6 @@ final class DesktopWallpaperBackup {
         };
         store(context).applyBackup(snapshot.wallpaperBytes(), reviewedId,
                 () -> WallpaperSlotsPlatform.currentSystemId(context), foreground,
-                (jpeg, edge) -> WallpaperSlotsPlatform.applyHome(context, jpeg, edge));
+                (imageBytes, edge) -> WallpaperSlotsPlatform.applyHome(context, imageBytes, edge));
     }
 }

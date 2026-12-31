@@ -22,7 +22,7 @@ class ManagedNotesEnvelopeTest(unittest.TestCase):
                 fixtures.append(path)
             subprocess.run(
                 ["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", work,
-                 *(DESKTOP / (name + ".java") for name in ("DesktopSnapshot", "ManagedBackupCopy")),
+                 *(DESKTOP / (name + ".java") for name in ("WallpaperImageFormat", "DesktopSnapshot", "ManagedBackupCopy")),
                  *(PLANNER / (name + ".java") for name in (
                      "NotebookArchive", "ManagedNotesArchive", "Notebook", "FolderIndex",
                      "NoteDocument", "TodoDocument", "Reminder", "Roster", "Recurrence")),

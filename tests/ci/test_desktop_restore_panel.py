@@ -172,7 +172,7 @@ class DesktopRestoreTest(unittest.TestCase):
     def test_panel_ownership_and_real_snapshot_slices(self):
         java = shutil.which("java")
         sources = {name: (APP / name).read_text(encoding="utf-8")
-                   for name in ("DesktopRestorePanel.java", "DesktopRestoreSession.java", "DesktopSnapshot.java")}
+                   for name in ("DesktopRestorePanel.java", "DesktopRestoreSession.java", "WallpaperImageFormat.java", "DesktopSnapshot.java")}
         resources = sorted(set(re.findall(r"(?<!android\.)R\.string\.(\w+)", sources["DesktopRestorePanel.java"])))
         home = ROOT / "app/src/main/res"
         for key in resources:
@@ -203,7 +203,7 @@ class DesktopRestoreTest(unittest.TestCase):
     def test_cancel_queued_provider_open_and_blocking_stream(self):
         java = shutil.which("java")
         sources = {name: (APP / name).read_text(encoding="utf-8")
-                   for name in ("DesktopRestoreRead.java", "DesktopSnapshot.java", "LocalBackupRequest.java")}
+                   for name in ("DesktopRestoreRead.java", "WallpaperImageFormat.java", "DesktopSnapshot.java", "LocalBackupRequest.java")}
         sources.update(READ_DOUBLES)
         probe = ROOT / "tests/analysis/DesktopRestoreReadProbe.java.in"
         sources["DesktopRestoreReadProbe.java"] = probe.read_text(encoding="utf-8")

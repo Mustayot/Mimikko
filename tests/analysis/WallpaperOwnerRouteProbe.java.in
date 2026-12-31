@@ -68,7 +68,7 @@ final class WallpaperOwnerRouteProbe {
         activity.onActivityResult(28, -1, result);
         check(activity.io == 4 && activity.previews == 1 && activity.files.saved == 1);
         // The document receipt count is unchanged. Exercise the actual sheet, capture callback,
-        // framer, JPEG re-decode, and slot-specific Save dispatch with a recording camera.
+        // framer, WebP re-decode, and slot-specific Save dispatch with a recording camera.
         int oldControls = controls;
         for (WallpaperSlots.Mode deck : new WallpaperSlots.Mode[] {WallpaperSlots.Mode.WEEKLY, WallpaperSlots.Mode.ROTATING}) {
             Owner cam = new Owner();

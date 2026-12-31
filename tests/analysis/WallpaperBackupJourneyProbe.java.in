@@ -25,7 +25,7 @@ final class WallpaperBackupJourneyProbe {
         var mode = WallpaperSlots.Mode.WEEKLY;
         var saved = store.save(0, mode, 0, Bitmap.FIXTURE, () -> {});
         store.apply(store.offer(saved.generation, mode, 0), Instant.EPOCH, () -> {},
-                jpeg -> WallpaperSlotsPlatform.applyHome(context, jpeg, () -> {}));
+                imageBytes -> WallpaperSlotsPlatform.applyHome(context, imageBytes, () -> {}));
         prove(context.wallpaper.currentId == 82, "source wall was not acknowledged");
         DesktopSnapshot snapshot = DesktopWallpaperBackup.capture(context);
         var request = new LocalBackupRequest("Wall", DesktopSnapshot.WALLPAPER);
@@ -73,23 +73,42 @@ final class WallpaperBackupJourneyProbe {
                 && store.load().generation == saved.generation
                 && Arrays.equals(DesktopWallpaperBackup.capture(context).wallpaperBytes(), Bitmap.FIXTURE),
                 "restore must apply one confirmed SYSTEM image without modifying the decks");
-        // A realistic-size synthetic raster uses a distinct test-only header, not Android JPEG.
+        // A realistic-size synthetic raster uses a distinct test-only header, not Android WebP.
         Bitmap hd = new Bitmap(1080, 1920);
         for (int i = 0; i < hd.pixels.length; i++) hd.pixels[i] = (byte)(i % 29);
         WallpaperImportFrame.Result importResult = WallpaperImportFrame.encodeImport(hd,
                 new WallpaperCenterCrop(1080, 1920));
-        prove(!importResult.reduced && importResult.jpeg.length == 1080 * 1920 + 9,
+        prove(!importResult.reduced && importResult.imageBytes.length == 1080 * 1920 + 26,
                 "HD import did not keep the supported output geometry");
-        byte[] hdBytes = importResult.jpeg;
+        byte[] hdBytes = importResult.imageBytes;
         var next = store.save(saved.generation, mode, 1, hdBytes, () -> {});
         var reopenedStore = new WallpaperSlotStore(context.noBackup.toPath());
         prove(Arrays.equals(reopenedStore.preview(reopenedStore.offer(next.generation, mode, 0)), Bitmap.FIXTURE),
                 "existing JPEG slot was not preserved");
         prove(Arrays.equals(reopenedStore.preview(reopenedStore.offer(next.generation, mode, 1)), hdBytes),
                 "HD slot changed on cold reopen");
+        var dir = context.noBackup.toPath().resolve("wallpaper-slots");
+        var oldFile = dir.resolve(next.get(mode, 0) + ".jpg");
+        var newFile = dir.resolve(next.get(mode, 1) + ".webp");
+        prove(Arrays.equals(Files.readAllBytes(oldFile), Bitmap.FIXTURE)
+                && Arrays.equals(Files.readAllBytes(newFile), hdBytes), "encoded extension or bytes changed");
+        // An ambiguous ID or mislabeled payload must never silently select a different image.
+        var shadow = dir.resolve(next.get(mode, 1) + ".jpg");
+        Files.write(shadow, Bitmap.FIXTURE);
+        reject(() -> reopenedStore.offer(next.generation, mode, 1));
+        Files.delete(shadow);
+        Files.write(newFile, Bitmap.FIXTURE);
+        reject(() -> reopenedStore.preview(reopenedStore.offer(next.generation, mode, 1)));
+        Files.write(newFile, hdBytes);
+        byte[] truncated = Arrays.copyOf(hdBytes, hdBytes.length - 1);
+        reject(() -> reopenedStore.save(next.generation, mode, 0, truncated, () -> {}));
+        reject(() -> reopenedStore.save(next.generation, mode, 0, hdBytes, () -> {throw new IOException();}));
+        prove(Arrays.equals(Files.readAllBytes(oldFile), Bitmap.FIXTURE)
+                && reopenedStore.load().generation == next.generation,
+                "failed import replaced historical selection");
         context.wallpaper.result = 99;
         reopenedStore.apply(reopenedStore.offer(next.generation, mode, 1), Instant.EPOCH, () -> {},
-                jpeg -> WallpaperSlotsPlatform.applyHome(context, jpeg, () -> {}));
+                imageBytes -> WallpaperSlotsPlatform.applyHome(context, imageBytes, () -> {}));
         DesktopSnapshot hdSnapshot = DesktopWallpaperBackup.capture(context);
         shelf.save(new LocalBackupRequest("Wall HD", DesktopSnapshot.WALLPAPER), hdSnapshot);
         DesktopSnapshot hdOpened = new LocalBackupShelf(context.noBackup).read("Wall HD.mmd");
@@ -103,6 +122,6 @@ final class WallpaperBackupJourneyProbe {
                 && Arrays.equals(DesktopWallpaperBackup.capture(context).wallpaperBytes(), hdBytes)
                 && reopenedStore.load().generation == next.generation, "HD restore must keep slot state");
         System.out.println("private shelf, stale and locked review, and SYSTEM-only restore passed");
-        System.out.println("HD synthetic JPEG transport, bounded review and cold backup passed");
+        System.out.println("HD synthetic WebP transport, bounded review and cold backup passed");
     }
 }

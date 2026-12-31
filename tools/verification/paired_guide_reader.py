@@ -22,6 +22,12 @@ NAMES = {
     "candidate": ("first_run_welcome_next", "guide_terms_browser", "guide_disagree", "guide_agree"),
 }
 STAGES = ("welcome", "open", "scroll", "back", "reopen")
+# Official pages are fragments in GuideActivity; maintained pages are in
+# FirstRun's untitled, Launcher-owned Dialog. Neither journey changes windows.
+COMPONENTS = {
+    "l1": "com.mimikko.mimikkoui.feature_launcher_init.activity.GuideActivity",
+    "candidate": "com.android.launcher3.Launcher",
+}
 
 
 def bounds(node):
@@ -35,6 +41,32 @@ def bounds(node):
 
 def intersects(a, b):
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def ancestors_of(node, nodes):
+    parents = {c: a for a in nodes for c in a}
+    ancestors = set()
+    while node in parents:
+        node = parents[node]
+        ancestors.add(node)
+    return ancestors
+
+
+def swipe(box):
+    x, y, r, b = box
+    mid = (x+r)//2
+    return ["swipe", mid, y+2*(b-y)//3, mid, y+(b-y)//3, 480]
+
+
+def unobstructed(nodes, target, hit, *, document=False):
+    excluded = ancestors_of(target, nodes) | {target}
+    if document:
+        excluded.update(target.iter())
+    # Disabled controls can still intercept input; fail closed on potentially
+    # interactive overlays even when their own enabled state is false.
+    interactive = ("clickable", "long-clickable", "scrollable", "checkable", "focusable")
+    return not any(v not in excluded and any(v.get(key) == "true" for key in interactive)
+                   and intersects(bounds(v), hit) for v in nodes)
 
 
 def surface(root, track, welcome):
@@ -57,16 +89,8 @@ def surface(root, track, welcome):
         point = ((x+r)//2, (y+b)//2)
         # A center tap is allowed only on this button. A clickable child, sibling or
         # overlay at that location vetoes the input; normal containing parents do not.
-        parents = {c: a for a in nodes for c in a}
-        ancestors = set()
-        parent = n
-        while parent in parents:
-            parent = parents[parent]
-            ancestors.add(parent)
         hit = (point[0], point[1], point[0]+1, point[1]+1)
-        p.require(not any(v is not n and v not in ancestors and v.get("clickable") == "true"
-                          and intersects(bounds(v), hit) for v in nodes),
-                  "reader: obstructed Welcome Next")
+        p.require(unobstructed(nodes, n, hit), "reader: obstructed Welcome Next")
         return point
     p.require([len(g) for g in matches] == [0, 1, 1, 1],
               "reader: expected unique WebView, Disagree and Agree with no Welcome Next")
@@ -81,15 +105,28 @@ def surface(root, track, welcome):
     p.require(box[3] <= min(lb[1], rb[1]) and lb[2] <= rb[0]
               and box[2]-box[0] >= 240 and box[3]-box[1] >= 360,
               "reader: unsafe document/action geometry")
+    _, sx, sy, ex, ey, _ = swipe(box)
+    hit = (min(sx, ex), min(sy, ey), max(sx, ex)+1, max(sy, ey)+1)
+    p.require(unobstructed(nodes, web, hit, document=True), "reader: obstructed document swipe")
     return box
 
 
-def focused(device, pkg):
+def focused(device, track):
     report = device.shell("dumpsys", "window", "windows")
+    pkg = p.PACKAGES[track]
     current = re.findall(r"^\s*mCurrentFocus=([^\n]+)$", report, re.M)
-    p.require(len(current) == 1 and re.fullmatch(
-        r"Window\{[0-9a-fA-F]+ u0 " + re.escape(pkg) + r"/[A-Za-z0-9_.$]+\}", current[0]),
-        "reader: input window not confirmed")
+    match = re.fullmatch(r"Window\{([0-9a-fA-F]+) u0 " + re.escape(pkg)
+                         + r"/([A-Za-z0-9_.$]+)\}", current[0]) if len(current) == 1 else None
+    p.require(match is not None, "reader: input window not confirmed")
+    token, component = match.groups()
+    if component.startswith("."):
+        component = pkg + component
+    p.require(component == COMPONENTS[track], "reader: unexpected input window component")
+    return token, component
+
+
+def confirm_focus(device, track, expected):
+    p.require(focused(device, track) == expected, "reader: input window identity changed")
 
 
 def viewport(image, box):
@@ -162,21 +199,23 @@ def capture(device, track, apk, parent):
     out = p.private_dir(parent / "reader")
     pkg = p.PACKAGES[track]
     samples = []
+    identity = focused(device, track)
     for i, stage in enumerate(STAGES):
         # Window and input identity are re-established after each Android action.
+        confirm_focus(device, track, identity)
         device.snapshot(out, i)
+        confirm_focus(device, track, identity)
         target, evidence = read_sample(out, i, track)
+        confirm_focus(device, track, identity)
         samples.append(evidence)
         print("Pre-consent reader:", track, stage, "observed", flush=True)
         if i == len(STAGES)-1:
             break
-        focused(device, pkg)
+        confirm_focus(device, track, identity)
         if stage in ("welcome", "back"):
             device.act(pkg, ["tap", *target])
         elif stage == "open":
-            x, y, r, b = target
-            mid = (x+r)//2
-            device.act(pkg, ["swipe", mid, y+2*(b-y)//3, mid, y+(b-y)//3, 480])
+            device.act(pkg, swipe(target))
         else:
             device.act(pkg, ["back"])
         time.sleep(p.SETTLE_MS / 1000)

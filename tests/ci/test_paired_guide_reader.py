@@ -46,7 +46,9 @@ class Stub:
     def act(self,pkg,op): self.actions.append(op)
     def shell(self,*args):
         assert args == ("dumpsys","window","windows")
-        return "  mCurrentFocus=Window{abc u0 "+p.PACKAGES[self.track]+"/.Guide}"
+        return self.report()
+    def report(self, token="abc", component=None):
+        return "  mCurrentFocus=Window{"+token+" u0 "+p.PACKAGES[self.track]+"/"+(component or r.COMPONENTS[self.track])+"}"
     def snapshot(self,out,i):
         xml = tree(self.track, i in (0,3))
         (out / f"{i}.xml").write_bytes(ET.tostring(xml))
@@ -95,7 +97,68 @@ class Safety(unittest.TestCase):
                 with self.assertRaises(ValueError): r.surface(root,t,False)
             s=Stub(t)
             with patch.object(s,"shell",return_value="mCurrentFocus=Window{abc u0 other/.Guide}"),self.assertRaises(ValueError):
-                r.focused(s,p.PACKAGES[t])
+                r.focused(s,t)
+
+    def test_unrelated_swipe_obstruction_both_tracks(self):
+        for t in r.NAMES:
+            base = tree(t, False)
+            web = base[0][0]
+            cover = {"class":"android.widget.Button", "package":p.PACKAGES[t],
+                     "resource-id":p.PACKAGES[t]+":id/other", "enabled":"true",
+                     "clickable":"true", "bounds":"[420,650][650,1120]"}
+            for key in ("clickable", "long-clickable", "scrollable", "checkable", "focusable"):
+                root = deepcopy(base)
+                ET.SubElement(root[0], "node", {**cover, "clickable":"false", key:"true"})
+                with self.subTest(track=t, control=key), self.assertRaisesRegex(ValueError,"obstructed document"):
+                    r.surface(root,t,False)
+            # A non-intersecting interactive sibling is not an obstruction.
+            root = deepcopy(base)
+            ET.SubElement(root[0], "node", {**cover,"bounds":"[100,650][300,1120]"})
+            self.assertEqual(r.surface(root,t,False),(40,200,1040,1490))
+            # WebView descendants are part of the document, not unrelated overlays.
+            ET.SubElement(web,"node",cover)
+            base[0].set("scrollable","true")
+            self.assertEqual(r.surface(base,t,False),(40,200,1040,1490))
+
+    def test_exact_wms_focus(self):
+        for t in r.NAMES:
+            s = Stub(t)
+            self.assertEqual(r.focused(s,t),("abc",r.COMPONENTS[t]))
+            for report in (s.report(component=".SettingsActivity"), s.report()+"\n"+s.report(),
+                           s.report().replace("u0 ","u10 "),"mCurrentFocus=null"):
+                with self.subTest(track=t,report=report),patch.object(s,"shell",return_value=report),self.assertRaises(ValueError):
+                    r.focused(s,t)
+            if t=="l1":
+                with patch.object(s,"shell",return_value=s.report(component=".feature_launcher_init.activity.GuideActivity")):
+                    self.assertEqual(r.focused(s,t),("abc",r.COMPONENTS[t]))
+
+    def test_changed_focus_during_capture_both_tracks(self):
+        for t in r.NAMES:
+            # Every observation and input has a same-token pre/post guard. Exercise
+            # every guard, including final reopen, and both token and component changes.
+            for changed_at, clicks in ((1,0),(2,0),(3,0),(4,0),(5,0),(6,1),(7,1),
+                                       (8,1),(9,1),(10,2),(11,2),(12,2),(13,2),
+                                       (14,3),(15,3),(16,3),(17,3),(18,4),(19,4),(20,4)):
+                for change in ("token","component"):
+                    with self.subTest(track=t,guard=changed_at,change=change),TemporaryDirectory() as tmp,patch.object(r.time,"sleep"):
+                        parent=Path(tmp)
+                        apk=parent/"synthetic.apk"; apk.write_bytes(b"synthetic")
+                        steps=p.load_plan((p.ci.ROOT/p.PLAN).read_bytes())["steps"]
+                        prior={"profile":"a"*64,"apk":p.L1 if t=="l1" else p.digest(b"synthetic"),
+                               "track":t,"plan":p.plan_hash(steps),"frames":[{"pixels":"f"*64,"ui":"e"*64} for _ in steps]}
+                        (parent/"record.json").write_bytes(p.encode(prior))
+                        device=Stub(t)
+                        good=device.report()
+                        bad=device.report(token="def") if change=="token" else device.report(component=".SettingsActivity")
+                        # The first query establishes identity; only subsequent token changes
+                        # can be distinguished from a valid initial token.
+                        if changed_at==1 and change=="token":
+                            continue
+                        reports=[good]*(changed_at-1)+[bad]
+                        with patch.object(device,"shell",side_effect=reports),self.assertRaisesRegex(ValueError,"input window"):
+                            r.capture(device,t,apk,parent)
+                        self.assertEqual(len(device.actions),clicks)
+                        self.assertFalse((parent/"reader/record.json").exists())
 
     def test_end_to_end_synthetic_pair_and_wrong_scroll_control(self):
         with TemporaryDirectory() as tmp,patch.object(r.time,"sleep") as wait:

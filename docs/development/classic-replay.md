@@ -36,7 +36,11 @@ For a deliberate `Repository quality` manual dispatch, enable **paired_reader** 
 one bounded journey on the already isolated official and candidate tracks after their
 unchanged four standard checkpoints. Default PR/push jobs do not run this extension.
 Both tracks must show their unique, enabled Welcome Next in their own input window;
-then one upward swipe is issued strictly inside the identified offline HTML reader.
+the exact GuideActivity (official) or Launcher-owned dialog (candidate) window
+identity must remain stable before and after each capture, after inspection and
+immediately before input. Then one upward swipe is issued strictly inside the
+identified offline HTML reader, rejecting potentially interactive unrelated nodes
+intersecting the swipe line.
 System Back must lead to Welcome before the sole reopening tap. It never taps either
 Agreement action, advances to Career, accepts a policy, or uploads device evidence.
 If the WebView is unavailable or controls/scroll are ambiguous, the probe reports

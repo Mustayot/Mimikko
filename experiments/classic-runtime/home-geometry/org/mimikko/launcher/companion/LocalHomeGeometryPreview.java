@@ -7,6 +7,7 @@ import android.graphics.SurfaceTexture;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Size;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.TextureView;
@@ -117,7 +118,8 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
         if (!presented || w == null || !active(w)) return;
         int action = local.getActionMasked();
         HistoricalGeometryInput.Point previous = w.input.point();
-        if (local.getPointerCount() != 1 || local.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER) {
+        if (image.getWidth() != w.viewport.getWidth() || image.getHeight() != w.viewport.getHeight()
+                || local.getPointerCount() != 1 || local.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER) {
             w.input.cancel();
         } else {
             getLocationInWindow(ownerOrigin);
@@ -156,11 +158,11 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
             RENDER.execute(() -> {
                 if (w.retired) return;
                 HistoricalGeometryInput.Point point = w.input.point();
-                ClassicGaze.View placement = w.placement;
+                Size viewport = w.viewport;
                 try {
-                    w.scene.drawPose(placement, point != null,
+                    w.scene.drawPose(viewport.getWidth(), viewport.getHeight(), point != null,
                             point == null ? 0 : point.x, point == null ? 0 : point.y,
-                            () -> !w.retired && w.input.canPresent(point) && w.placement == placement);
+                            () -> !w.retired && w.input.canPresent(point) && w.viewport == viewport);
                     ui.post(() -> {
                         if (!active(w)) return;
                         w.framePending = false;
@@ -193,17 +195,9 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
             return;
         }
         w.input.cancel();
+        w.viewport = new Size(width, height);
         surface.setDefaultBufferSize(width, height);
-        w.placement = homeView(width, height);
         requestFrame(w);
-    }
-
-    // PROVISIONAL P1. L1 portrait shows the ears near the top and crops the lower legs.
-    // Keep the 2480 x 3507 formula canvas centered horizontally and project in width units.
-    private static ClassicGaze.View homeView(int width, int height) {
-        float scale = 1.7f;
-        float top = (float) height / width - .08f;
-        return new ClassicGaze.View(scale, scale, 0, top - scale * 3507f / 2480f);
     }
 
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
@@ -292,7 +286,6 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
             presented = true;
             // The 400 x 560 readback above remains a qualification surface only. Render
             // subsequent frames at workspace resolution, including live gaze and physics.
-            w.placement = homeView(image.getWidth(), image.getHeight());
             image.setLayoutParams(new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
             requestFrame(w);
             // Keep the diagnostic caption for an embedded preview, outside the full Home surface.
@@ -319,7 +312,8 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
         final VisualSurfaceLease lease = new VisualSurfaceLease();
         final HistoricalGeometryInput input = new HistoricalGeometryInput();
         volatile boolean retired;
-        volatile ClassicGaze.View placement;
+        // Each resize invalidates an in-flight presentation, even when the size repeats.
+        volatile Size viewport = new Size(WIDTH, HEIGHT);
         boolean framePending;
         ClassicAndroidVisualProbe.Scene scene; // GL worker only.
 

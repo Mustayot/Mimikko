@@ -95,10 +95,12 @@ final class ClassicAndroidVisualProbe {
 
         // Only the Home owner resizes after the fixed, independently checked first frame.
         // Query EGL on its worker. A swap can be required before the new buffer size takes effect.
-        void drawPose(ClassicGaze.View view, boolean tracking, float x, float y, BooleanSupplier beforeSwap) {
+        void drawPose(int viewWidth, int viewHeight, boolean tracking, float x, float y,
+                BooleanSupplier beforeSwap) {
             int w = window.width(), h = window.height();
-            if (view != null) model.position(view);
-            model.look(tracking, x, y, w, h);
+            // Keep the staged view from Scene.open. While EGL catches up after resize,
+            // map TextureView input into the same buffer coordinate system that draws it.
+            model.look(tracking, x * w / viewWidth, y * h / viewHeight, w, h);
             model.draw(w, h);
             if (beforeSwap.getAsBoolean()) window.swap();
         }

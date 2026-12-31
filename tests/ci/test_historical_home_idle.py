@@ -22,12 +22,21 @@ class HistoricalHomeIdleTest(unittest.TestCase):
                     for name in ("onSurfaceTextureAvailable", "onSurfaceTextureSizeChanged",
                                  "onSurfaceTextureDestroyed", "onSurfaceTextureUpdated",
                                  "onDetachedFromWindow"))
-        methods += "\n" + re.search(r"(?ms)^    private static ClassicGaze.View homeView\(.*?^    }", source).group()
         render = (ROOT / "experiments/classic-runtime/android-visual/ClassicAndroidVisualProbe.java").read_text()
         pose = re.search(r"(?ms)^        void drawPose\(.*?^        }", render).group()
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / "PreviewHost.java"
-            path.write_text(HOST.replace("/* PRODUCTION */", methods).replace("/* POSE */", pose))
+            classes = ROOT / "app/src/main/java/org/mimikko/launcher/companion"
+            renderer = (ROOT / "experiments/classic-runtime/android/org/mimikko/launcher/companion/ClassicGles.java").read_text()
+            projection = renderer[renderer.index("        float[] matrix = transform.clone();"):
+                                  renderer.index("        gl.glViewport(")]
+            path.write_text(HOST.replace("/* PRODUCTION */", methods).replace("/* POSE */", pose)
+                            .replace("/* PROJECTION */", projection))
+            math_files = []
+            for name in ("ClassicPosition.java", "ClassicGaze.java"):
+                dest = Path(work) / name
+                dest.write_text(re.sub(r"^package .*?;\n", "", (classes / name).read_text()))
+                math_files.append(str(dest))
             lease = ROOT / "experiments/classic-runtime/android-visual/VisualSurfaceLease.java"
             lease_path = Path(work) / "VisualSurfaceLease.java"
             lease_path.write_text(re.sub(r"^package .*?;\n", "", lease.read_text()))
@@ -35,7 +44,7 @@ class HistoricalHomeIdleTest(unittest.TestCase):
             input_path.write_text(re.sub(r"^package .*?;\n", "",
                                          PREVIEW.with_name("HistoricalGeometryInput.java").read_text()))
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-proc:none",
-                            "-d", work, str(path), str(lease_path), str(input_path)], check=True)
+                            "-d", work, str(path), str(lease_path), str(input_path), *math_files], check=True)
             subprocess.run(["java", "-cp", work, "PreviewHost"], check=True)
 
 
@@ -70,11 +79,11 @@ class PreviewHost extends HostView {
         LayoutParams(int w,int h){width=w;height=h;}
         LayoutParams(int w,int h,int gravity){this(w,h);}
     }
-    static class ClassicGaze {
-        static class View {
-            final float sx,sy,x,y;
-            View(float sx,float sy,float x,float y){this.sx=sx;this.sy=sy;this.x=x;this.y=y;}
-        }
+    static final class Size {
+        private final int width,height;
+        Size(int width,int height){this.width=width;this.height=height;}
+        int getWidth(){return width;}
+        int getHeight(){return height;}
     }
     final class Image extends View {
         Surface texture;
@@ -96,11 +105,14 @@ class PreviewHost extends HostView {
         void release(){releases++;}
     }
     static class HistoricalGeometryFootprint {static boolean positive(int[] p,int a,int b){return a==b;}}
-    static class Context {Context getAssets(){return this;} Object open(String path){return new Object();}}
+    ClassicGaze.View staged=new ClassicGaze.View(1,1,0,0);
+    final class Context {Context getAssets(){return this;} ClassicGaze.View open(String path){return staged;}}
     Context getContext(){return new Context();}
     static class VisualProbeSpec {
-        static VisualProbeSpec fromAssets(java.util.function.Function<String,Object> read) throws IOException {
-            read.apply("synthetic"); return new VisualProbeSpec();
+        final ClassicGaze.View view;
+        VisualProbeSpec(ClassicGaze.View view){this.view=view;}
+        static VisualProbeSpec fromAssets(java.util.function.Function<String,ClassicGaze.View> read) throws IOException {
+            return new VisualProbeSpec(read.apply("synthetic"));
         }
     }
     static class ClassicAndroidVisualProbe {
@@ -108,7 +120,7 @@ class PreviewHost extends HostView {
         static class Scene extends PreviewHost.Scene {
             static Scene open(Surface surface,int width,int height,VisualProbeSpec spec,boolean blank){
                 if (width!=WIDTH || height!=HEIGHT) throw new AssertionError("unqualified Scene size");
-                return new Scene();
+                Scene scene=new Scene();scene.model.stage(spec.view);return scene;
             }
             Result firstFrame(boolean blank, Runnable beforeSwap){beforeSwap.run(); return new Result();}
         }
@@ -117,12 +129,28 @@ class PreviewHost extends HostView {
         int swaps,draws,width=400,height=560;boolean tracking,closed;
         Runnable duringDraw=()->{};
         final class Model {
-            ClassicGaze.View view;
+            ClassicGaze.View baseView = new ClassicGaze.View(1,1,0,0), currentView=baseView;
+            ClassicGaze gaze=new ClassicGaze(baseView);
+            final float[] transform={1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+            float landmarkX,landmarkY;
+            long time;
+            void stage(ClassicGaze.View selected){
+                baseView=currentView=selected; gaze=new ClassicGaze(selected);
+                transform[0]=selected.scaleX;transform[5]=selected.scaleY;
+                transform[12]=selected.offsetX;transform[13]=selected.offsetY;
+            }
             int lookWidth,lookHeight,drawWidth,drawHeight;
-            void position(ClassicGaze.View next){view=next;}
-            void look(boolean t,float x,float y,int w,int h){tracking=t;lookWidth=w;lookHeight=h;}
-            void draw(int w,int h){if(closed)throw new AssertionError("draw after close");
-                drawWidth=w;drawHeight=h;draws++;duringDraw.run();}
+            void position(ClassicGaze.View next){currentView=next;gaze.position(next);}
+            void look(boolean t,float x,float y,int w,int h){tracking=t;lookWidth=w;lookHeight=h;
+                if(t) gaze.point(x,y,w,h); else gaze.center();
+                for(int i=0;i<256;i++) gaze.update(time+=33);
+            }
+            void draw(int width,int height){if(closed)throw new AssertionError("draw after close");
+                /* PROJECTION */
+                // Project a stable model landmark (+1/4, -1/8) into the actual backing buffer.
+                landmarkX=(1+matrix[0]*.25f+matrix[12])*width/2;
+                landmarkY=(1-matrix[5]*(-.125f)-matrix[13])*height/2;
+                drawWidth=width;drawHeight=height;draws++;duringDraw.run();}
         }
         final class Graphics {
             int width(){return width;}
@@ -134,7 +162,7 @@ class PreviewHost extends HostView {
         void close(){closed=true;}
     }
     static class Window {final Surface surface;boolean retired,framePending;
-        ClassicGaze.View placement;
+        Size viewport=new Size(WIDTH,HEIGHT);
         ClassicAndroidVisualProbe.Scene scene; VisualSurfaceLease lease=new VisualSurfaceLease();
         HistoricalGeometryInput input=new HistoricalGeometryInput();
         Window(Surface surface){this.surface=surface;lease.begin(surface.getTimestamp());}
@@ -148,6 +176,7 @@ class PreviewHost extends HostView {
     Object getParent(){return null;}
     int[] copy(Bitmap b,int sentinel)throws IOException{return new int[]{blankCopy ? 0 : 0xff000001};}
     Window fresh(){
+        image.width=WIDTH;image.height=HEIGHT;
         current=new Window(new Surface());image.texture=current.surface;
         current.scene=new ClassicAndroidVisualProbe.Scene();
         current.lease.beforeSwap(); current.lease.frameReadyOnUi(); current.lease.updated();
@@ -231,22 +260,51 @@ class PreviewHost extends HostView {
         expect(blank.current==null && afterReject.width==0 && wrong.releases==1,
                 "failure reopened the terminal preview or lost release");
     }
+    static void selectedViewport(ClassicGaze.View selected){
+        PreviewHost h=new PreviewHost();h.staged=selected;
+        for(int lease=0;lease<2;lease++){
+            // Initial entry and fresh surface after returning from a drawer retirement.
+            Surface surface=new Surface(); h.available(surface,WIDTH,HEIGHT); RENDER.step();
+            h.updated(surface); h.ui.step();
+            int[][] sizes={{WIDTH,HEIGHT,WIDTH,HEIGHT},{720,1280,WIDTH,HEIGHT},
+                    {720,1280,720,1280},{1280,720,720,1280},{1280,720,1280,720},
+                    {720,1280,720,1280}};
+            for(int[] size:sizes) {
+                int vw=size[0],vh=size[1],bw=size[2],bh=size[3]; h.resized(vw,vh);
+                Scene scene=h.current.scene;scene.width=bw;scene.height=bh;
+                h.oneFrame();
+                // Independently compute display coordinates under selected view and EGL aspect,
+                // including TextureView stretching the last old buffer during a size transition.
+                float px=(1+selected.scaleX*.25f+selected.offsetX)*vw/2;
+                float py=(.5f-(selected.scaleY*(-.125f)+selected.offsetY)*bw/bh/2)*vh;
+                expect(Math.abs(scene.model.landmarkX*vw/bw-px)<.001f &&
+                        Math.abs(scene.model.landmarkY*vh/bh-py)<.001f,"selected landmark shifted");
+                h.current.input.down(25,1,px,py,vw,vh);h.oneFrame();
+                expect(scene.tracking && Math.abs(scene.model.gaze.x()-.25f)<.001f &&
+                        Math.abs(scene.model.gaze.y()+.125f)<.001f,"gaze and displayed landmark split");
+            }
+            expect(!h.onSurfaceTextureDestroyed(surface),"live GL lease lost on departure");
+            h.drainUi();RENDER.step();h.drainUi();
+        }
+    }
     /* PRODUCTION */
     static void expect(boolean yes,String reason){if(!yes)throw new AssertionError(reason);}
     void oneFrame(){ui.step();RENDER.step();ui.step();}
     public static void main(String[] args){
         PreviewHost h=new PreviewHost();Window w=h.fresh();
+        ClassicGaze.View selected=new ClassicGaze.View(.9f,.9f,-.21f,.13f); w.scene.model.stage(selected);
         h.requestFrame(w);expect(h.ui.q.isEmpty(),"speculative render before admission");
         h.latch(w,new ClassicAndroidVisualProbe.Result(),3000);
         expect(h.presented && h.ui.q.size()==1,"no idle frame queued after first visible footprint");
         expect(h.image.layout.width==-1 && h.image.layout.height==-1,"preview stayed at readback size");
-        w.scene.width=1080;w.scene.height=1920;w.placement=homeView(1080,1920);
+        w.scene.width=1080;w.scene.height=1920;h.resized(1080,1920);
         for(int i=1;i<=4;i++){
             h.requestFrame(w);expect(h.ui.q.size()==1,"duplicate work");
             h.oneFrame();expect(w.scene.swaps==i && h.ui.q.size()==1,"stationary role stopped animating");
         }
         Scene.Model model=w.scene.model;
-        expect(model.view==w.placement && model.drawWidth==1080 && model.drawHeight==1920
+        expect(model.currentView==selected,"expanded Home replaced the staged model view");
+        expect(model.drawWidth==1080 && model.drawHeight==1920
                 && model.lookWidth==1080 && model.lookHeight==1920,"render and gaze disagree with EGL");
         w.input.down(11,1,4,5,400,560);h.requestFrame(w);h.oneFrame();
         expect(w.scene.tracking,"updated gaze lost");w.input.cancel();h.oneFrame();
@@ -255,7 +313,7 @@ class PreviewHost extends HostView {
         h.oneFrame();expect(w.scene.draws==7 && w.scene.swaps==6,"stale touch pose swapped");
         w.scene.duringDraw=()->{};h.oneFrame();
         expect(!w.scene.tracking && w.scene.swaps==7,"fresh neutral input failed to resume");
-        w.scene.duringDraw=()->w.placement=homeView(720,1280);
+        w.scene.duringDraw=()->h.resized(720,1280);
         h.oneFrame();expect(w.scene.swaps==7,"stale placement swapped during resize");
         h.ui.step();h.retire();RENDER.step();RENDER.step();h.ui.step();
         expect(w.scene.closed && w.scene.swaps==7 && h.ui.q.isEmpty(),"retired worker still drawing");
@@ -263,6 +321,8 @@ class PreviewHost extends HostView {
         bad.visiblePixels=0;h.latch(replacement,bad,3000);RENDER.step();h.ui.step();
         expect(!h.presented && replacement.scene.swaps==0 && h.ui.q.isEmpty(),"failed proof animated");
         replacementLifecycle();
+        selectedViewport(new ClassicGaze.View(.8f,.95f,-.24f,.17f));
+        selectedViewport(new ClassicGaze.View(1.45f,1.2f,.29f,-.09f));
         PreviewHost drag=new PreviewHost(); Window stroke=drag.fresh();
         drag.latch(stroke,new ClassicAndroidVisualProbe.Result(),3000);
         stroke.input.down(17,3,2,3,400,560);
@@ -281,7 +341,7 @@ class PreviewHost extends HostView {
         expect(stroke.scene.swaps==12,"replacement gesture with reused id/time admitted old frame");
         stroke.scene.duringDraw=()->{};drag.oneFrame();
         expect(stroke.scene.swaps==13 && stroke.scene.tracking,"replacement gesture could not resume");
-        System.out.println("PASS: same-view TextureView replacement needs a fresh sized frame and lease");
+        System.out.println("PASS: fresh texture leases; two staged views through expansion, rotation, EGL lag and return");
     }
 }
 """

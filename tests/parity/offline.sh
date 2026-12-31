@@ -228,6 +228,12 @@ if [[ "${4:-}" == classic-visual-synthetic ]]; then
     bash tests/parity/classic-visual-synthetic.sh "$apk"
     exit
 fi
+if [[ "${4:-}" == p1-native-synthetic ]]; then
+    [[ "$name" == companion-fixture && "$apk" == "$work/placement/A.apk" ]] ||
+        { echo 'BLOCKED unexpected placement target'; exit 2; }
+    bash tests/parity/p1-native-synthetic.sh "$work/placement"
+    exit
+fi
 echo "Installing single track"
 track=candidate
 args=(--apk "$apk")

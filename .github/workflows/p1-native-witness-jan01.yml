@@ -1,0 +1,36 @@
+name: P1 selected view native synthetic witness (temporary)
+
+on:
+  push:
+    branches: [test/p1-selected-view-native-jan01]
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    if: github.ref == 'refs/heads/test/p1-selected-view-native-jan01'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+          show-progress: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tests/parity/*.sh
+            /tests/parity/p1-native-result.py
+            /experiments/classic-runtime/stage.py
+            /experiments/classic-runtime/android/
+            /experiments/classic-runtime/android-visual/
+            /experiments/classic-runtime/device-smoke/
+            /experiments/classic-runtime/home-geometry/
+            /experiments/classic-runtime/home-placement-witness/
+            /app/src/main/java/org/mimikko/launcher/companion/
+            /archived/decoded/smali_classes2/jp/live2d/
+            /archived/decoded/smali_classes3/def/b[tuv]*.smali
+            /reference/source/jp/live2d/
+            /reference/source/def/b[tuv]*.java
+      - name: Run native P1 selected-view and negative pin variants offline
+        run: bash tests/parity/companion-fixture.sh p1-native-synthetic

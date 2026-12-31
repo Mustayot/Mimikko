@@ -3,7 +3,7 @@
 set -euo pipefail
 journey=${1:-companion}
 case "$journey" in
-    companion|first-run|both|companion-missing-renderer|all|classic-visual-synthetic) ;;
+    companion|first-run|both|companion-missing-renderer|all|classic-visual-synthetic|p1-native-synthetic) ;;
     *) echo "Unsupported candidate journey" >&2; exit 2 ;;
 esac
 sdk="$ANDROID_HOME"
@@ -16,7 +16,7 @@ apk=app/build/outputs/apk/debug/app-debug.apk
 
 mkdir -m 700 "$work"
 trap 'rm -rf -- "$work"' EXIT
-if [[ "$journey" != classic-visual-synthetic ]]; then
+if [[ "$journey" != classic-visual-synthetic && "$journey" != p1-native-synthetic ]]; then
     python3 -m pip install --only-binary=:all: Pillow==12.3.0
 fi
 sdkmanager "platforms;android-35" "build-tools;35.0.0" "$image" <<< y > "$work/sdk.log"
@@ -29,6 +29,9 @@ if [[ "$journey" == classic-visual-synthetic ]]; then
     # Compile only the standalone permission-free probe, never a Launcher APK.
     sh experiments/classic-runtime/android-visual/build.sh "$work/visual"
     apk="$work/visual/classic-visual-probe.apk"
+elif [[ "$journey" == p1-native-synthetic ]]; then
+    bash experiments/classic-runtime/home-placement-witness/build.sh "$work/placement"
+    apk="$work/placement/A.apk"
 elif ! ./gradlew --no-daemon --dependency-verification strict -PcompanionFixture=true :app:assembleDebug > "$work/build.log" 2>&1; then
     python3 -B tools/verification/home_failure.py gradle 1 "$work/build.log" || true
     exit 1

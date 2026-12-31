@@ -1,5 +1,10 @@
 """Synthetic input-safety controls; these are not observations of the official APK."""
 from copy import deepcopy
+from contextlib import redirect_stdout
+from io import StringIO
+import json
+import os
+import subprocess
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -158,7 +163,106 @@ class Safety(unittest.TestCase):
                         with patch.object(device,"shell",side_effect=reports),self.assertRaisesRegex(ValueError,"input window"):
                             r.capture(device,t,apk,parent)
                         self.assertEqual(len(device.actions),clicks)
-                        self.assertFalse((parent/"reader/record.json").exists())
+                        saved = json.loads((parent/"reader/record.json").read_bytes())
+                        self.assertIs(saved["complete"], False)
+                        self.assertEqual(len(saved["samples"]), clicks + int(changed_at in (5,9,13,17)))
+
+    def prior(self, work, name, t):
+        parent=work/name; parent.mkdir()
+        apk=work/(name+".apk"); apk.write_bytes(b"synthetic")
+        steps=p.load_plan((p.ci.ROOT/p.PLAN).read_bytes())["steps"]
+        prior={"profile":"a"*64,"apk":p.L1 if t=="l1" else p.digest(b"synthetic"),
+               "track":t,"plan":p.plan_hash(steps),"frames":[{"pixels":"f"*64,"ui":"e"*64} for _ in steps]}
+        (parent/"record.json").write_bytes(p.encode(prior))
+        return parent, apk
+
+    def test_partial_pair_stops_input_preserves_prefix_and_compares_other_track(self):
+        for blocked in r.NAMES:
+            with self.subTest(blocked=blocked),TemporaryDirectory() as tmp,patch.object(r.time,"sleep"):
+                work=Path(tmp)
+                for name,t in (("official","l1"),("candidate","candidate")):
+                    parent,apk=self.prior(work,name,t)
+                    device=Stub(t)
+                    if t==blocked:
+                        original=device.snapshot
+                        def snapshot(out,i):
+                            original(out,i)
+                            if i==2:
+                                # Exact observed rejection class: missing reader marker
+                                # after the swipe. Do not infer the actual device's marker.
+                                file=out/"2.xml"; root=ET.fromstring(file.read_bytes())
+                                root[0].remove(root[0][0]); file.write_bytes(ET.tostring(root))
+                        with patch.object(device,"snapshot",side_effect=snapshot),self.assertRaisesRegex(ValueError,"next=0 reader=0 disagree=1 agree=1"):
+                            r.capture(device,t,apk,parent)
+                        self.assertEqual(device.actions,[["tap",540,1545],["swipe",540,1060,540,630,480]])
+                    else:
+                        self.assertEqual(r.capture(device,t,apk,parent),0)
+                        self.assertEqual(len(device.actions),4)
+                    saved=json.loads((parent/"reader/record.json").read_bytes())
+                    self.assertEqual((saved["complete"],len(saved["samples"])),(False,2) if t==blocked else (True,5))
+                log=StringIO()
+                with redirect_stdout(log):
+                    self.assertEqual(r.compare(work),2)
+                self.assertIn("Paired pre-consent open inner document MATCH",log.getvalue())
+                self.assertNotIn("Paired pre-consent scroll",log.getvalue())
+                self.assertIn("incomplete pair; compared only 2 qualified checkpoints",log.getvalue())
+                blocked_dir=work/("official" if blocked=="l1" else "candidate")/"reader"
+                # A partial record marked complete without additional proof is invalid.
+                saved=json.loads((blocked_dir/"record.json").read_bytes()); saved["complete"]=True
+                (blocked_dir/"record.json").write_bytes(p.encode(saved))
+                with self.assertRaisesRegex(ValueError,"invalid pair record"):r.compare(work)
+                # A missing record is an explicit block, not an empty green pair.
+                (blocked_dir/"record.json").unlink()
+                with redirect_stdout(StringIO()) as log:
+                    self.assertEqual(r.compare(work),2)
+                self.assertIn("compared only 0 qualified checkpoints",log.getvalue())
+
+    def test_uncorroborated_scroll_not_admitted_and_profile_change_invalidates_prefix(self):
+        for t in r.NAMES:
+            with self.subTest(track=t),TemporaryDirectory() as tmp,patch.object(r.time,"sleep"):
+                work=Path(tmp)
+                parent,apk=self.prior(work,"a",t)
+                device=Stub(t); original=device.snapshot
+                def snapshot(out,i):
+                    original(out,i)
+                    if i==2:(out/"2.png").write_bytes((out/"1.png").read_bytes())
+                with patch.object(device,"snapshot",side_effect=snapshot),self.assertRaisesRegex(ValueError,"scroll displacement not observed"):
+                    r.capture(device,t,apk,parent)
+                saved=json.loads((parent/"reader/record.json").read_bytes())
+                self.assertEqual((saved["complete"],len(saved["samples"])),(False,2))
+                self.assertEqual(len(device.actions),2)
+                parent,apk=self.prior(work,"b",t)
+                device=Stub(t)
+                with patch.object(device,"profile",side_effect=["a"*64,"b"*64]),self.assertRaisesRegex(ValueError,"profile changed"):
+                    r.capture(device,t,apk,parent)
+                self.assertFalse((parent/"reader/record.json").exists())
+
+    def test_optional_shell_block_does_not_skip_ordinary_capture_or_hide_other_failure(self):
+        # Execute the real final shell segment with an inert Python-command stub.
+        # No device, SDK or network is involved. Ordinary capture failure must
+        # abort; only the optional reader's typed exit 2 permits the next track.
+        script=(p.ci.ROOT/"tests/parity/offline.sh").read_text()
+        segment=script[script.index('python3 -B tools/verification/classic_parity.py capture'):]
+        stub="""set -euo pipefail
+args=(); track=candidate; work=/private; apk=/private/apk; ANDROID_SERIAL=emulator-5554
+python3() {
+  case "$2" in
+    */classic_parity.py) echo STANDARD; return "$STANDARD";;
+    */paired_guide_reader.py) echo READER; return "$READER";;
+    *) return 91;;
+  esac
+}
+"""
+        for opt,name,ordinary,reader,code,ran in (("true","official",0,2,0,True),
+                ("true","candidate",0,2,0,True),("true","base",0,2,0,False),
+                ("false","official",0,2,0,False),("true","official",2,0,2,False),
+                ("true","candidate",0,1,1,True)):
+            with self.subTest(opt=opt,name=name,ordinary=ordinary,reader=reader):
+                proc=subprocess.run(["bash","-c",stub+segment],capture_output=True,text=True,
+                    env={**os.environ,"MIMIKKO_PAIRED_READER":opt,"name":name,"STANDARD":str(ordinary),"READER":str(reader)})
+                self.assertEqual(proc.returncode,code,proc.stderr)
+                self.assertIn("STANDARD",proc.stdout)
+                self.assertEqual("READER" in proc.stdout,ran)
 
     def test_end_to_end_synthetic_pair_and_wrong_scroll_control(self):
         with TemporaryDirectory() as tmp,patch.object(r.time,"sleep") as wait:

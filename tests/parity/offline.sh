@@ -245,6 +245,16 @@ fi
 python3 -B tools/verification/classic_parity.py capture "$track" "${args[@]}" \
     --serial "$ANDROID_SERIAL" --isolated --out "$work/$name"
 if [[ "${MIMIKKO_PAIRED_READER:-false}" == true && "$name" != base ]]; then
-    python3 -B tools/verification/paired_guide_reader.py capture "$track" "$apk" "$work/$name" \
-        --serial "$ANDROID_SERIAL" --isolated
+    # A blocked extension stops all inputs in this isolated track, but must
+    # not prevent the independent other track from providing its own evidence.
+    # The final opt-in compare fails incomplete pairs (exit 2); the mandatory
+    # four-checkpoint capture above and ordinary gate both remain unchanged.
+    if python3 -B tools/verification/paired_guide_reader.py capture "$track" "$apk" "$work/$name" \
+        --serial "$ANDROID_SERIAL" --isolated; then
+        :
+    else
+        status=$?
+        [[ "$status" == 2 ]] || exit "$status"
+        echo "Pre-consent reader: $track incomplete; other isolated track may still be observed"
+    fi
 fi

@@ -92,8 +92,10 @@ def surface(root, track, welcome):
         hit = (point[0], point[1], point[0]+1, point[1]+1)
         p.require(unobstructed(nodes, n, hit), "reader: obstructed Welcome Next")
         return point
-    p.require([len(g) for g in matches] == [0, 1, 1, 1],
-              "reader: expected unique WebView, Disagree and Agree with no Welcome Next")
+    counts = [len(g) for g in matches]
+    p.require(counts == [0, 1, 1, 1],
+              "reader: expected unique WebView, Disagree and Agree with no Welcome Next"
+              + " (next=%d reader=%d disagree=%d agree=%d)" % tuple(counts))
     web, left, right = [g[0] for g in matches[1:]]
     # GuideImageAction.BUTTON presents both maintained composite navigation
     # controls as native Buttons. The frozen GuideButtonImageView is a FrameLayout.
@@ -199,33 +201,49 @@ def capture(device, track, apk, parent):
     out = p.private_dir(parent / "reader")
     pkg = p.PACKAGES[track]
     samples = []
-    identity = focused(device, track)
-    for i, stage in enumerate(STAGES):
-        # Window and input identity are re-established after each Android action.
-        confirm_focus(device, track, identity)
-        device.snapshot(out, i)
-        confirm_focus(device, track, identity)
-        target, evidence = read_sample(out, i, track)
-        confirm_focus(device, track, identity)
-        samples.append(evidence)
-        print("Pre-consent reader:", track, stage, "observed", flush=True)
-        if i == len(STAGES)-1:
-            break
-        confirm_focus(device, track, identity)
-        if stage in ("welcome", "back"):
-            device.act(pkg, ["tap", *target])
-        elif stage == "open":
-            device.act(pkg, swipe(target))
-        else:
-            device.act(pkg, ["back"])
-        time.sleep(p.SETTLE_MS / 1000)
-    p.require(samples[1]["box"] == samples[2]["box"] == samples[4]["box"],
-              "reader: unstable viewport geometry")
-    p.require(samples[1]["document"] != samples[2]["document"], "reader: scroll displacement not observed")
-    displacement = corroborate_scroll(out, samples[1]["box"])
-    print("Pre-consent reader:", track, "corroborated vertical document displacement", displacement, "px")
-    p.require(device.profile() == profile, "reader: profile changed")
-    (out / "record.json").write_bytes(p.encode({"profile": profile, "apk": expected, "samples": samples}))
+    complete = False
+    stage = "initial-focus"
+    try:
+        identity = focused(device, track)
+        for i, stage in enumerate(STAGES):
+            # Window and input identity are re-established after each Android action.
+            confirm_focus(device, track, identity)
+            device.snapshot(out, i)
+            confirm_focus(device, track, identity)
+            target, evidence = read_sample(out, i, track)
+            confirm_focus(device, track, identity)
+            if stage == "scroll":
+                p.require(samples[1]["box"] == evidence["box"], "reader: unstable viewport geometry")
+                p.require(samples[1]["document"] != evidence["document"], "reader: scroll displacement not observed")
+                displacement = corroborate_scroll(out, evidence["box"])
+                print("Pre-consent reader:", track, "corroborated vertical document displacement", displacement, "px")
+            elif stage == "reopen":
+                p.require(samples[1]["box"] == evidence["box"], "reader: unstable viewport geometry")
+            # Admit only a qualified observation. An uncorroborated scroll or
+            # an invalid reopening must never become part of the paired prefix.
+            samples.append(evidence)
+            print("Pre-consent reader:", track, stage, "observed", flush=True)
+            if i == len(STAGES)-1:
+                break
+            stage += "-input"
+            confirm_focus(device, track, identity)
+            if i in (0, 3):
+                device.act(pkg, ["tap", *target])
+            elif i == 1:
+                device.act(pkg, swipe(target))
+            else:
+                device.act(pkg, ["back"])
+            time.sleep(p.SETTLE_MS / 1000)
+        complete = True
+    except (ValueError, OSError, KeyError, subprocess.SubprocessError, ET.ParseError):
+        print("Pre-consent reader:", track, stage, "BLOCKED", flush=True)
+        raise
+    finally:
+        # Even a partial prefix may only be retained with the original profile
+        # still verifiable. Never take another input or retry a blocked stage.
+        p.require(device.profile() == profile, "reader: profile changed")
+        (out / "record.json").write_bytes(p.encode({"profile": profile, "apk": expected,
+            "samples": samples, "complete": complete}))
     return 0
 
 
@@ -235,16 +253,36 @@ def compare(work):
         parent = work / name
         prior = json.loads((parent / "record.json").read_bytes())
         p.validate_record(prior, track, p.load_plan((p.ci.ROOT / p.PLAN).read_bytes())["steps"])
-        saved = json.loads((parent / "reader/record.json").read_bytes())
-        p.require(saved["apk"] == prior["apk"] and saved["profile"] == prior["profile"]
-                  and len(saved["samples"]) == len(STAGES), "reader: incomplete pair")
-        for i, evidence in enumerate(saved["samples"]):
-            p.require(read_sample(parent / "reader", i, track)[1] == evidence,
-                      "reader: evidence changed after capture")
+        side = parent / "reader"
+        record = side / "record.json"
+        if not record.exists():
+            print("BLOCKED reader:", name, "no profile-bound observation")
+            saved = {"profile": prior["profile"], "samples": [], "complete": False}
+        else:
+            saved = json.loads(record.read_bytes())
+            p.require(saved["apk"] == prior["apk"] and saved["profile"] == prior["profile"]
+                      and isinstance(saved["complete"], bool) and isinstance(saved["samples"], list)
+                      and len(saved["samples"]) <= len(STAGES)
+                      and (not saved["complete"] or len(saved["samples"]) == len(STAGES)),
+                      "reader: invalid pair record")
+            for i, evidence in enumerate(saved["samples"]):
+                p.require(read_sample(side, i, track)[1] == evidence,
+                          "reader: evidence changed after capture")
+            if len(saved["samples"]) >= 3:
+                opened, scrolled = saved["samples"][1:3]
+                p.require(opened["box"] == scrolled["box"] and opened["document"] != scrolled["document"],
+                          "reader: invalid scroll evidence")
+                corroborate_scroll(side, opened["box"])
+            if len(saved["samples"]) == len(STAGES):
+                p.require(saved["samples"][1]["box"] == saved["samples"][4]["box"],
+                          "reader: invalid reopen evidence")
+        print("Pre-consent reader:", name, "qualified", len(saved["samples"]), "of", len(STAGES),
+              "COMPLETE" if saved["complete"] else "BLOCKED")
         data.append(saved)
     p.require(data[0]["profile"] == data[1]["profile"], "reader: profile mismatch")
     differences = 0
-    for i, stage in enumerate(STAGES):
+    common = min(len(d["samples"]) for d in data)
+    for i, stage in enumerate(STAGES[:common]):
         pair = [d["samples"][i] for d in data]
         for kind in ("pixels", "ui"):
             match = pair[0]["frame"][kind] == pair[1]["frame"][kind]
@@ -255,9 +293,13 @@ def compare(work):
             print("Paired pre-consent", stage, "inner document", "MATCH" if equal else "DIFFERENT")
             differences += not equal
     for name, record in zip(("official", "candidate"), data):
-        opening, scrolled, reopened = [record["samples"][i]["document"] for i in (1, 2, 4)]
-        print("Reopened", name, "viewport:", "scrolled" if scrolled == reopened else
-              "initial" if opening == reopened else "different from both settled samples")
+        if record["complete"]:
+            opening, scrolled, reopened = [record["samples"][i]["document"] for i in (1, 2, 4)]
+            print("Reopened", name, "viewport:", "scrolled" if scrolled == reopened else
+                  "initial" if opening == reopened else "different from both settled samples")
+    if not all(d["complete"] for d in data):
+        print("BLOCKED reader: incomplete pair; compared only", common, "qualified checkpoints")
+        return 2
     return int(bool(differences))
 
 

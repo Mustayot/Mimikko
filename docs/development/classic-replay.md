@@ -44,11 +44,26 @@ intersecting the swipe line.
 System Back must lead to Welcome before the sole reopening tap. It never taps either
 Agreement action, advances to Career, accepts a policy, or uploads device evidence.
 If the WebView is unavailable or controls/scroll are ambiguous, the probe reports
-BLOCKED. The comparison reports stage-by-stage pixels, projected UI, inner-document
-matches and whether the scrolled viewport survived Back and reopening. A green
+BLOCKED, stops further input on that track, and retains only its independently
+qualified prefix if its original emulator profile remains verifiable. The other
+isolated track still runs once. The comparison checks only corresponding qualified
+checkpoints, reports fixed marker counts on missing/ambiguous reader controls,
+and exits 2 for incomplete pairs even when the prefix matches. Complete pairs report
+stage-by-stage pixels, projected UI, inner-document matches and whether the scrolled
+viewport survived Back and reopening. A green
 four-checkpoint gate alone does not qualify the extension. Exact disagreement on a
 manual pair fails the extended comparison, not necessarily the product. Pin the run,
 inspect the failing evidence category, and reproduce before changing production code.
+
+The initial opt-in [run 53018658726](https://github.com/Mustayot/Mimikko/actions/runs/53018658726/job/164166117058)
+(exact `ea0f5d7d`) observed L1 Welcome at 18:41:58 UTC and opening the
+Agreement at 18:42:03 UTC on December 31, 2026. The post-swipe observation
+blocked at 18:42:13 UTC on the unique-reader/navigation-marker check; the
+candidate had not run. There is no raw hierarchy artifact, so neither the
+specific missing or duplicate marker nor unexpected navigation is established.
+L1's frozen `er.xml` places its WebView and fixed action row in separate
+containers, and the AgreementFragment exposes explicit button navigation.
+That source does not justify weakening the post-swipe marker requirement.
 
 ## Private reproduction
 

@@ -48,9 +48,26 @@ assert s.count(anchor)==1
 s=s.replace(anchor,anchor+' witnessCause="invalid size "+width+" "+height;')
 Path(sys.argv[2]).write_text(s)
 PYCAUSE
+# The shipping implementation is untouched. Trace each actual GL call in the
+# synthetic build, plus the first-swap boundary, with the original arguments.
+python3 -B - "$runtime/android-visual/ClassicAndroidVisualProbe.java" "$out/ClassicAndroidVisualProbe.java" <<'PYTRACE'
+from pathlib import Path
+import sys
+s=Path(sys.argv[1]).read_text()
+for before,after in (
+ ("GL10 gl = window.open(texture);","GL10 gl = PlacementGlTrace.wrap(window.open(texture));"),
+ ("beforeSwap.run();","beforeSwap.run(); PlacementGlTrace.checkpoint(\"before first swap\");"),
+ ("window.swap();\n            return new Result","window.swap(); PlacementGlTrace.checkpoint(\"after first swap\");\n            return new Result"),
+ ("int w = window.width(), h = window.height();","PlacementGlTrace.frame(viewWidth,viewHeight); int w = window.width(), h = window.height(); PlacementGlTrace.eglWidth=w; PlacementGlTrace.eglHeight=h;"),
+ ("if (beforeSwap.getAsBoolean()) window.swap();","if (beforeSwap.getAsBoolean()) { PlacementGlTrace.checkpoint(\"before pose swap\"); window.swap(); PlacementGlTrace.checkpoint(\"after pose swap\"); }")
+):
+    assert s.count(before)==1, before
+    s=s.replace(before,after)
+Path(sys.argv[2]).write_text(s)
+PYTRACE
 java -m jdk.compiler/com.sun.tools.javac.Main -proc:none -source 8 -target 8 -Xlint:-options \
     -encoding UTF-8 -cp "$api:$out/source/classes" -d "$out/source/classes" \
-    "$out/HomeCompanion.java" "$out/LocalHomeGeometryPreview.java" "$src/HistoricalGeometryInput.java" "$src/HistoricalGeometryFootprint.java" \
+    "$out/HomeCompanion.java" "$out/ClassicAndroidVisualProbe.java" "$here/PlacementGlTrace.java" "$out/LocalHomeGeometryPreview.java" "$src/HistoricalGeometryInput.java" "$src/HistoricalGeometryFootprint.java" \
     "$here/PlacementActivity.java" "$here/PlacementRunner.java" "$here/GenerateHomeAssets.java"
 jar cf "$out/classes.jar" -C "$out/source/classes" .
 mkdir "$out/dex"

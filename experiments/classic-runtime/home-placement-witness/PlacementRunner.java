@@ -169,7 +169,7 @@ public final class PlacementRunner extends Instrumentation {
             result.putString("stream","\nP1_NATIVE_SYNTHETIC_"+mode+"=PASS\n"+evidence);
         }catch(Exception|AssertionError failure){
             result.putString("stream","\nP1_NATIVE_SYNTHETIC_"+mode+"=FAIL stage="+stage
-                +" type="+failure.getClass().getSimpleName()+"\n"+observation+"\n"+evidence);
+                +" type="+failure.getClass().getSimpleName()+"\n"+observation+"\ncause="+PlacementGlTrace.fault+"\n"+evidence);
         }finally{
             if(activity!=null)runOnMainSync(activity::finish);
             finish(status,result);

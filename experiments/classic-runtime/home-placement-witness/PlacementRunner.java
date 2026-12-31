@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 public final class PlacementRunner extends Instrumentation {
     private String mode;
     private String stage = "launch";
+    private String observation = "";
     private final StringBuilder evidence = new StringBuilder();
     private PlacementActivity activity;
     private static final int BLUE=0xff30b0e0, ORANGE=0xffff8830;
@@ -74,6 +75,7 @@ public final class PlacementRunner extends Instrumentation {
     private void enter() throws Exception {
         ui(()->{activity.enter(); return null;});
         await("first-latch",()->ui(()->activity.preview.framePresented()));
+        evidence.append("first-latch PASS\n");
     }
     private void resize(int w,int h) throws Exception {
         ui(()->{layer().setLayoutParams(new FrameLayout.LayoutParams(w,h));return null;});
@@ -86,10 +88,15 @@ public final class PlacementRunner extends Instrumentation {
     private void landmarks(String name,int w,int h) throws Exception {
         Object scene=scene();
         await(name+"-size",()->{
-            boolean layout=ui(()->image().getWidth()==w && image().getHeight()==h
-                    && activity.preview.framePresented());
-            if(!layout)return false;
-            int[] size=egl(scene); return size[0]==w && size[1]==h;
+            int[] layout=ui(()->new int[]{image().getWidth(),image().getHeight(),
+                    layer().getWidth(),layer().getHeight(),
+                    activity.preview.framePresented()?1:0,
+                    (boolean)field(activity.preview,"rejected")?1:0});
+            int[] size=layout[5]==0?egl(scene):new int[]{0,0};
+            observation="expected="+w+"x"+h+" texture="+layout[0]+"x"+layout[1]
+                    +" layer="+layout[2]+"x"+layout[3]+" presented="+layout[4]
+                    +" rejected="+layout[5]+" egl="+size[0]+"x"+size[1];
+            return layout[0]==w&&layout[1]==h&&layout[4]==1&&size[0]==w&&size[1]==h;
         });
         final int bx=x(12,w), by=y(12,w,h), rx=x(44,w), ry=y(44,w,h);
         await(name+"-pixels",()->ui(()->{
@@ -161,7 +168,7 @@ public final class PlacementRunner extends Instrumentation {
             result.putString("stream","\nP1_NATIVE_SYNTHETIC_"+mode+"=PASS\n"+evidence);
         }catch(Exception|AssertionError failure){
             result.putString("stream","\nP1_NATIVE_SYNTHETIC_"+mode+"=FAIL stage="+stage
-                +" type="+failure.getClass().getSimpleName()+"\n"+evidence);
+                +" type="+failure.getClass().getSimpleName()+"\n"+observation+"\n"+evidence);
         }finally{
             if(activity!=null)runOnMainSync(activity::finish);
             finish(status,result);

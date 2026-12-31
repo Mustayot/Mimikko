@@ -11,9 +11,12 @@ if variant not in {"A", "B", "bad"}:
     sys.exit(2)
 prefix = f"INSTRUMENTATION_RESULT: stream=\nP1_NATIVE_SYNTHETIC_{variant}=PASS\n".encode()
 if not raw.startswith(prefix):
-    failed = re.fullmatch(rb"INSTRUMENTATION_RESULT: stream=\nP1_NATIVE_SYNTHETIC_(A|B|bad)=FAIL stage=([a-z-]+) type=([A-Za-z]+)\n(?:[a-z0-9=,+ -]+\n)*\nINSTRUMENTATION_CODE: 0\n",raw)
+    failed = re.fullmatch(rb"INSTRUMENTATION_RESULT: stream=\nP1_NATIVE_SYNTHETIC_(A|B|bad)=FAIL stage=([a-z-]+) type=([A-Za-z]+)\n(?:[A-Za-z0-9=,+ -]*\n)*\nINSTRUMENTATION_CODE: 0\n",raw)
     if failed:
         print("BLOCKED/FAIL P1 synthetic witness at",failed[2].decode(),failed[3].decode())
+        for line in raw.decode().splitlines():
+            if re.fullmatch(r"expected=[0-9]+x[0-9]+ texture=[0-9]+x[0-9]+ layer=[0-9]+x[0-9]+ presented=[01] rejected=[01] egl=[0-9]+x[0-9]+",line) or line=="first-latch PASS":
+                print(line)
     else:
         print("BLOCKED incomplete P1 native receipt")
     sys.exit(2)
@@ -24,7 +27,7 @@ body=raw[len(prefix):-len(suffix)]
 if variant == "bad":
     assert body == b"bad-pin rejected; no presented frame\n"
 else:
-    rows=body.decode().splitlines()
+    rows=[line for line in body.decode().splitlines() if line!="first-latch PASS"]
     assert len(rows)==4
     sx,sy,ox,oy=(.85,.95,.18,-.12) if variant=="B" else (1,1,0,0)
     for name,w,h,line in zip(("portrait","landscape-shaped","restored-portrait","fresh-return"),

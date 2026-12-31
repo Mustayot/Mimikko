@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
-/** One explicit still capture; never a general-purpose content URI or persistent media grant. */
+/** One explicit private camera capture; still by default, or a bounded local video poster. */
 final class OwnedStillCapture {
     private static final AtomicInteger NEXT = new AtomicInteger(0x5000);
     private static final ThreadPoolExecutor READS = new ThreadPoolExecutor(1, 1, 20,
@@ -51,6 +51,14 @@ final class OwnedStillCapture {
     }
 
     boolean begin(Decoder read, Consumer<Bitmap> result) {
+        return begin(read, result, false);
+    }
+
+    boolean beginVideo(Decoder read, Consumer<Bitmap> result) {
+        return begin(read, result, true);
+    }
+
+    private boolean begin(Decoder read, Consumer<Bitmap> result, boolean video) {
         if (pending() || !foreground.getAsBoolean() || !unlocked()) return false;
         int next = NEXT.getAndIncrement();
         if (next < 0x5000 || next >= 0x6200) return false;
@@ -59,8 +67,9 @@ final class OwnedStillCapture {
         completion = result;
         decoder = read;
         try {
-            file = CaptureFile.create(owner.getCacheDir());
-            owner.startActivityForResult(CameraProvider.request(owner, file), request);
+            file = video ? CaptureFile.createVideo(owner.getCacheDir()) : CaptureFile.create(owner.getCacheDir());
+            owner.startActivityForResult(video ? CameraProvider.requestVideo(owner, file)
+                    : CameraProvider.request(owner, file), request);
             return true;
         } catch (IOException | RuntimeException unavailable) {
             close();

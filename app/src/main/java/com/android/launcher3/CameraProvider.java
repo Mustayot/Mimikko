@@ -62,25 +62,41 @@ public final class CameraProvider extends FileProvider {
     }
 
     static synchronized Intent request(Context context, File file) throws IOException {
-        if (file == null || !file.equals(CaptureFile.find(context.getCacheDir(), file.getName()))
+        if (file == null || !CaptureFile.validStill(file.getName())) throw new IOException();
+        return request(context, file, false);
+    }
+
+    static synchronized Intent requestVideo(Context context, File file) throws IOException {
+        if (file == null || !CaptureFile.validVideo(file.getName())) throw new IOException();
+        return request(context, file, true);
+    }
+
+    private static Intent request(Context context, File file, boolean video) throws IOException {
+        if (!file.equals(CaptureFile.find(context.getCacheDir(), file.getName()))
                 || ACTIVE.containsKey(file.getName())) throw new IOException();
         ACTIVE.put(file.getName(), new Lease(context, file));
         Uri output = getUriForFile(context, AUTHORITY, file);
         if (!output.equals(uri(file.getName()))) throw new IllegalArgumentException();
-        Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        Intent intent = new Intent(video ? MediaStore.ACTION_VIDEO_CAPTURE : MediaStore.ACTION_IMAGE_CAPTURE)
                 .putExtra(MediaStore.EXTRA_OUTPUT, output).addFlags(GRANTS);
+        if (video) {
+            // Camera apps may ignore hints; the returned file has independent hard admission limits.
+            intent.putExtra(MediaStore.EXTRA_DURATION_LIMIT, CaptureFile.MAX_VIDEO_SECONDS)
+                    .putExtra(MediaStore.EXTRA_SIZE_LIMIT, CaptureFile.MAX_VIDEO_BYTES);
+        }
         intent.setClipData(ClipData.newRawUri("", output));
         return intent;
     }
 
     /** Only Photo studio has a saved-instance-state camera handoff. */
     static synchronized void handoff(Context context, File file) {
-        if (owns(context, file)) ACTIVE.put(file.getName(),
+        if (owns(context, file) && CaptureFile.validStill(file.getName())) ACTIVE.put(file.getName(),
                 new Lease(file, SystemClock.elapsedRealtime() + DAY));
     }
 
     /** Check the actual private output and adopt it under the reaper lock. */
     static synchronized File restore(Context context, String name) throws IOException {
+        if (!CaptureFile.validStill(name)) return null;
         File file = CaptureFile.find(context.getCacheDir(), name);
         if (file == null) return null;
         Lease lease = ACTIVE.get(name);
@@ -108,6 +124,7 @@ public final class CameraProvider extends FileProvider {
 
     /** A missing restore must not revoke a different live owner's output. */
     static synchronized void revokeMissing(Context context, String name) {
+        if (!CaptureFile.validStill(name)) return;
         Lease lease = ACTIVE.get(name);
         if (lease != null && lease.protectedAt(SystemClock.elapsedRealtime())) {
             if (lease.owner != null) return;

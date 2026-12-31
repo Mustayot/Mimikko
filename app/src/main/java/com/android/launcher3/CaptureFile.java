@@ -9,7 +9,9 @@ import java.util.UUID;
 /** Only app-generated names immediately inside this cache directory, never caller paths. */
 final class CaptureFile {
     private static final String NAME =
-            "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.jpg";
+            "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.(jpg|mp4)";
+    static final long MAX_VIDEO_BYTES = 32L * 1024 * 1024;
+    static final int MAX_VIDEO_SECONDS = 60;
 
     private CaptureFile() {}
 
@@ -21,15 +23,31 @@ final class CaptureFile {
     }
 
     static File create(File cache) throws IOException {
+        return create(cache, ".jpg");
+    }
+
+    static File createVideo(File cache) throws IOException {
+        return create(cache, ".mp4");
+    }
+
+    private static File create(File cache, String extension) throws IOException {
         File root = directory(cache);
         if (!root.isDirectory() && !root.mkdir() && !root.isDirectory()) throw new IOException();
-        File file = new File(root, UUID.randomUUID() + ".jpg");
+        File file = new File(root, UUID.randomUUID() + extension);
         if (!file.createNewFile()) throw new IOException();
         return file;
     }
 
     static boolean valid(String name) {
         return name != null && name.matches(NAME);
+    }
+
+    static boolean validStill(String name) {
+        return valid(name) && name.endsWith(".jpg");
+    }
+
+    static boolean validVideo(String name) {
+        return valid(name) && name.endsWith(".mp4");
     }
 
     static File find(File cache, String name) throws IOException {

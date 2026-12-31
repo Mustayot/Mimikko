@@ -60,7 +60,7 @@ The Default display change retains explicit local confirmation and the saved
 custom photo; the distinct removal action below is the deliberate erase.
 The Custom choice enters M202.
 With no saved
-custom image, entering Custom opens Android's local image picker before the
+custom image, entering Custom opens a source sheet. Choose image opens Android's local image picker before the
 [private single-choice album](#choose-a-theme-photo-from-the-album). A saved
 image reopens without a grant. Canceling the initial picker or album returns
 to the selector; a canceled replacement leaves the draft intact.
@@ -181,8 +181,23 @@ select it. A single checked photo in preview can return through its explicit
 Finish. Back from preview returns to the album; canceling the album follows
 the same initial-versus-replacement branch as canceling Android’s chooser.
 Crop and Apply remain separate. Photo Studio still uses its multiple-selection
-album and additional review. No media scan, camera route, persistent URI
-grant or new manifest capability is added. Album publication and theme decode
+album and additional review. No media scan, persistent URI grant or new
+manifest capability is added.
+
+[Verified, L3 static] The same `GalleryPickerUtils.a` used by the theme
+presenter explicitly enables the single-still camera (`aqk().ep(true)`).
+The local source sheet also offers **Take a photo** for initial and
+replacement backgrounds. This reuses the existing bounded private camera
+output, ignoring receipt URIs and thumbnails. The same live panel owns the
+capture, its display-aspect crop and the separate **Apply** command.
+Canceling an initial capture returns to the selector; a replacement cancel
+preserves the current draft. A refused launch rebinds usable controls after
+the sheet closes. Duplicate/foreign receipts and retired owners cannot
+replace a draft. A delayed accepted receipt waits for the foreground owner;
+interruption during decode retires it. The source sheet is a platform
+adaptation, not the original album's exact visual UI. No background image
+is applied on capture or crop alone. Installed camera/codec, actual Android
+focus, layout and paired official 2.7.6 remain NOT_RUN. Album publication and theme decode
 recheck the exact URI grant. Back, close or Activity pause retires the exact
 reader synchronously, so queued work does not open the provider. If a read
 already started, descriptor cancellation and stream closure are requested

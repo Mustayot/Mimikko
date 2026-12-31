@@ -75,8 +75,40 @@ the draw origin, even if the native helper still carries a previous
 displacement. Reduced motion restores identity directly. This uses the
 maintained native first-crossing and direction ownership, including a
 neutral fresh touch instead of the donor's interruption pickup. The donor's complete
-top-edge admission, custom fling absorb, exact interruption and
+top-edge admission, exact interruption and
 pointer-turnover physics are not promoted by this draw repair.
+
+[Provisional candidate, native fling impact] The original constructor explicitly
+re-enables overscroll after the layout's `never`. Its
+[`absorbGlows`](../../reference/source/com/aleaf/eleastictyview/e.java)
+uses signed residual edge velocity, integer-truncated viewport displacement
+scaled by the configured maximum fling velocity, and a separate 250 ms
+sine pulse, neutral at both ends. The drawer now listens to the actual
+Support 28 edge factory callback for an admitted vertical fling; the
+platform edge neither paints a glow on pull nor starts a second spring.
+A consumed partial final scroll still reaches the list before it becomes
+idle. Ordinary native scrolling and fling admission are not replaced.
+The same native UP can both release an already stretched touch drag and
+start a RecyclerView fling. Preserve the existing cosine return on that
+UP; a late/duplicate native absorb cannot replace it. The native fling
+return value and state remain unchanged. A fresh touch begins neutral
+rather than carrying the old pulse's offset.
+
+[Verified, isolated host] At height 400, configured maximum 8000, and
+incoming edge speed 4001 (not the release speed 7000), both edges reach
+1.075 at 125 ms, pivoted at opposite ends. Partial final scroll/idle,
+duplicate impact, both same-UP recoil edges (with/without intercept-first),
+refusal, retirements, fresh-touch impact, drag return and ordinary non-fling
+cell spring are covered by the native drawer probe. Separately the
+repository-checksummed Support 28 AAR's actual `ViewFlinger.run` and
+`RecyclerView.absorbGlows` bytecode were exercised on deterministic
+platform/layout peers: with ±9 px offered, ±3 px consumed, and speed
+4001.75, the respective edge received magnitude 4001; the consumed ±3
+was still dispatched and native state returned to idle. No impact was
+delivered for interior consumption, a nested parent accepting the scroll,
+starting at an edge with no consumed pixel on the first frame, or the
+parent's original NEVER setting. Android installation, actual device
+physics and paired official comparison remain unexecuted for this change.
 
 [Verified, host] At a 400 px viewport, an already-admitted 200 px bottom
 pull in the exact parent drew scale 1.0 and translation −24 px. The

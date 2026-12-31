@@ -71,16 +71,27 @@ jobs:
               bash experiments/classic-runtime/home-placement-witness/build.sh "$HOME/pair"'
           out="$RUNNER_TEMP/p1-physical-pair"
           mkdir -m 700 "$out"
-          # Copy only named regular files and the exact generated synthetic assets.
+          umask 077
+          # Copy only named regular files from the isolated build uid.
           for variant in A B bad test; do
             file="$build/pair/$variant.apk"
-            test -f "$file" && test "$(realpath "$file")" = "$file"
-            install -m 0600 "$file" "$out/$variant.apk"
+            sudo -u nobody test -f "$file"
+            test "$(sudo -u nobody realpath "$file")" = "$file"
+            sudo -u nobody cat "$file" > "$out/$variant.apk"
           done
           for variant in A B bad; do
-            cp -r -- "$build/pair/$variant-assets" "$out/$variant-assets"
+            # Read exactly the generated files named by the disclosure gate.
+            for asset in classic-visual-manifest.txt skins/sample/sample.moc skins/sample/sample.physics.json skins/sample/sample.hitarea.json skins/sample/test/test.model.json skins/sample/test/textures/blue.png skins/sample/test/textures/orange.png skins/sample/test/textures/control.png; do
+              file="$build/pair/$variant-assets/historical-geometry/$asset"
+              sudo -u nobody test -f "$file"
+              test "$(sudo -u nobody realpath "$file")" = "$file"
+              dest="$out/$variant-assets/historical-geometry/$asset"
+              mkdir -p "$(dirname "$dest")"
+              sudo -u nobody cat "$file" > "$dest"
+            done
           done
           python3 -I -B experiments/classic-runtime/home-placement-witness/audit.py "$out" "$sdk/build-tools/35.0.0"
+          python3 -B experiments/classic-runtime/home-placement-witness/physical_controls.py
       - &cleanup
         name: Discard transient pair
         if: always()

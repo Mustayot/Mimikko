@@ -5,6 +5,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      paired_reader:
+        description: "Also compare the offline pre-consent Agreement reader"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -136,6 +142,8 @@ jobs:
 
   parity:
     name: Classic replay
+    env:
+      MIMIKKO_PAIRED_READER: ${{ github.event_name == 'workflow_dispatch' && inputs.paired_reader && 'true' || 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:

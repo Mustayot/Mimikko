@@ -1,0 +1,122 @@
+"""Synthetic input-safety controls; these are not observations of the official APK."""
+from copy import deepcopy
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+from xml.etree import ElementTree as ET
+
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/verification"))
+import paired_guide_reader as r
+import classic_parity as p
+
+
+def tree(track, welcome):
+    pkg = p.PACKAGES[track]
+    root = ET.Element("hierarchy", rotation="0")
+    def node(parent, kind, name="", box="[0,0][1080,1920]", clickable=False):
+        return ET.SubElement(parent, "node", {"package": pkg, "class": kind, "bounds": box,
+            "resource-id": pkg+":id/"+name if name else "", "enabled":"true",
+            "clickable": "true" if clickable else "false"})
+    window = node(root, r.FRAME)
+    n, w, l, a = r.NAMES[track]
+    if welcome:
+        if track == "l1":
+            pager = node(window, "android.support.v4.view.ViewPager", "aej")
+            node(pager, "android.widget.ImageView", "sm", "[140,100][940,800]")
+        else:
+            pager = window
+            node(pager, r.FRAME, "first_run_welcome_title", "[140,100][940,800]")
+        node(pager,r.FRAME,n,"[400,1480][680,1610]",True)
+    else:
+        node(window,r.WEB,w,"[40,200][1040,1490]")
+        node(window,r.FRAME if track=="l1" else "android.widget.Button",l,"[40,1550][300,1660]",True)
+        node(window,r.FRAME if track=="l1" else "android.widget.Button",a,"[780,1550][1040,1660]",True)
+    return root
+
+
+class Stub:
+    def __init__(self, track):
+        self.track, self.actions = track, []
+    def profile(self): return "a"*64
+    def installed(self, track, expected): assert track == self.track
+    def act(self,pkg,op): self.actions.append(op)
+    def shell(self,*args):
+        assert args == ("dumpsys","window","windows")
+        return "  mCurrentFocus=Window{abc u0 "+p.PACKAGES[self.track]+"/.Guide}"
+    def snapshot(self,out,i):
+        xml = tree(self.track, i in (0,3))
+        (out / f"{i}.xml").write_bytes(ET.tostring(xml))
+        image = Image.new("RGB",p.SIZE,"#999999")
+        draw = ImageDraw.Draw(image)
+        # Simulated blocks of document text, displaced once by the swipe.
+        for idx,y in enumerate(range(250,1550,30)):
+            y -= 64 if i in (2,4) else 0
+            for col in range(20):
+                x = 100 + 35*col + idx % 23
+                draw.rectangle([x,y,x+8+(idx+col)%13,y+10],fill="white")
+        image.save(out / f"{i}.png")
+
+
+class Safety(unittest.TestCase):
+    def test_unique_targets_for_both_tracks(self):
+        for t in r.NAMES:
+            self.assertEqual(r.surface(tree(t,True),t,True),(540,1545))
+            self.assertEqual(r.surface(tree(t,False),t,False),(40,200,1040,1490))
+            for welcome in (True,False):
+                with self.assertRaises(ValueError):r.surface(tree(t,not welcome),t,welcome)
+
+    def test_ambiguous_hidden_wrongclass_overlay_and_foreign_target_fail_closed(self):
+        for t in r.NAMES:
+            for defect in ("duplicate","foreign","input-disabled","wrong-class","hidden","overlay","consent"):
+                root = tree(t,True)
+                target = list(root.iter())[-1]
+                if defect=="duplicate":root[0].append(deepcopy(target))
+                if defect=="foreign":target.set("package","other")
+                if defect=="input-disabled":target.set("enabled","false")
+                if defect=="wrong-class":target.set("class","android.widget.Button")
+                if defect=="hidden":target.set("bounds","[400,0][400,0]")
+                if defect in ("overlay","consent"):
+                    cover=deepcopy(target)
+                    cover.set("resource-id",p.PACKAGES[t]+":id/"+(r.NAMES[t][3] if defect=="consent" else "other"))
+                    root[0].append(cover)
+                with self.subTest(t=t,defect=defect), self.assertRaises(ValueError):r.surface(root,t,True)
+
+    def test_reader_refuses_overlapping_navigation_and_wrong_owner(self):
+        for t in r.NAMES:
+            base=tree(t,False)
+            for before,after in (("[40,200][1040,1490]","[40,200][1040,1600]"),
+                                 ("[780,1550][1040,1660]","[200,1550][450,1660]")):
+                root=deepcopy(base)
+                next(v for v in root.iter() if v.get("bounds")==before).set("bounds",after)
+                with self.assertRaises(ValueError): r.surface(root,t,False)
+            s=Stub(t)
+            with patch.object(s,"shell",return_value="mCurrentFocus=Window{abc u0 other/.Guide}"),self.assertRaises(ValueError):
+                r.focused(s,p.PACKAGES[t])
+
+    def test_end_to_end_synthetic_pair_and_wrong_scroll_control(self):
+        with TemporaryDirectory() as tmp,patch.object(r.time,"sleep") as wait:
+            work=Path(tmp)
+            for name,t in (("official","l1"),("candidate","candidate")):
+                parent=work/name; parent.mkdir()
+                apk=work/(name+".apk"); apk.write_bytes(b"synthetic")
+                steps=p.load_plan((p.ci.ROOT / p.PLAN).read_bytes())["steps"]
+                prior={"profile":"a"*64,"apk":p.L1 if t=="l1" else p.digest(b"synthetic"),
+                       "track":t,"plan":p.plan_hash(steps),"frames":[{"pixels":"f"*64,"ui":"e"*64} for _ in steps]}
+                (parent/"record.json").write_bytes(p.encode(prior))
+                device=Stub(t)
+                self.assertEqual(r.capture(device,t,apk,parent),0)
+                self.assertEqual(device.actions,[["tap",540,1545],["swipe",540,1060,540,630,480],
+                                                ["back"],["tap",540,1545]])
+            self.assertEqual(wait.call_count,8)
+            # Images match, but independently constructed official/maintained UI projections differ.
+            self.assertEqual(r.compare(work),1)
+            samples = work/"candidate"/"reader"
+            (samples/"2.png").write_bytes((samples/"1.png").read_bytes())
+            with self.assertRaisesRegex(ValueError, "not corroborated"):
+                r.corroborate_scroll(samples,(40,200,1040,1490))
+            with self.assertRaisesRegex(ValueError,"evidence changed"):
+                r.compare(work)

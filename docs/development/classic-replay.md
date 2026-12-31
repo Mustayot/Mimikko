@@ -30,6 +30,22 @@ Each existing checkpoint emits three fixed labels after the private image and hi
 
 The [synthetic host controls](../../tests/ci/test_classic_parity.py) exercise those cases, equal record bytes when only IDs differ, and the same four isolated actions. They are not installed observations. Runs made before the report expose app ownership and mismatch counts only; those aggregates cannot assign stages retroactively.
 
+### Optional pre-consent Agreement reader
+
+For a deliberate `Repository quality` manual dispatch, enable **paired_reader** to add
+one bounded journey on the already isolated official and candidate tracks after their
+unchanged four standard checkpoints. Default PR/push jobs do not run this extension.
+Both tracks must show their unique, enabled Welcome Next in their own input window;
+then one upward swipe is issued strictly inside the identified offline HTML reader.
+System Back must lead to Welcome before the sole reopening tap. It never taps either
+Agreement action, advances to Career, accepts a policy, or uploads device evidence.
+If the WebView is unavailable or controls/scroll are ambiguous, the probe reports
+BLOCKED. The comparison reports stage-by-stage pixels, projected UI, inner-document
+matches and whether the scrolled viewport survived Back and reopening. A green
+four-checkpoint gate alone does not qualify the extension. Exact disagreement on a
+manual pair fails the extended comparison, not necessarily the product. Pin the run,
+inspect the failing evidence category, and reproduce before changing production code.
+
 ## Private reproduction
 
 Use Python 3.10+, platform-tools on PATH and `python -m pip install --only-binary=:all: Pillow==12.3.0` for PNG decoding and pixel operations. Run the [host controls](../../tests/ci/test_classic_parity.py) with `python -B -m unittest discover -s tests/ci -p test_classic_parity.py -v`. No device is contacted by these tests.

@@ -18,8 +18,8 @@ replay() {
     sudo unshare --net bash -eu -c '
         ip link set lo up
         test "$(ip -o link show | wc -l)" = 1
-        exec sudo -u "$1" -H env ANDROID_HOME="$2" PATH="$3" bash tests/parity/offline.sh "$4" "$5" "$6"
-    ' -- "$(id -un)" "$sdk" "$PATH" "$work" "$1" "$2"
+        exec sudo -u "$1" -H env ANDROID_HOME="$2" PATH="$3" MIMIKKO_PAIRED_READER="$7" bash tests/parity/offline.sh "$4" "$5" "$6"
+    ' -- "$(id -un)" "$sdk" "$PATH" "$work" "$1" "$2" "${MIMIKKO_PAIRED_READER:-false}"
 }
 
 if [[ "$1" == reference ]]; then
@@ -64,3 +64,6 @@ done
 replay base "$base/$apk"
 replay candidate "$apk"
 python3 -B tools/verification/classic_parity.py gate "$work"
+if [[ "${MIMIKKO_PAIRED_READER:-false}" == true ]]; then
+    python3 -B tools/verification/paired_guide_reader.py compare "$work"
+fi

@@ -244,3 +244,7 @@ if [[ "$name" == companion-fixture ]]; then
 fi
 python3 -B tools/verification/classic_parity.py capture "$track" "${args[@]}" \
     --serial "$ANDROID_SERIAL" --isolated --out "$work/$name"
+if [[ "${MIMIKKO_PAIRED_READER:-false}" == true && "$name" != base ]]; then
+    python3 -B tools/verification/paired_guide_reader.py capture "$track" "$apk" "$work/$name" \
+        --serial "$ANDROID_SERIAL" --isolated
+fi

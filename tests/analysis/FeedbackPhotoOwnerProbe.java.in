@@ -80,6 +80,7 @@ final class FeedbackPhotoOwnerProbe {
     }
     static class FeedbackVideoPoster {
         Bitmap bitmap=new Bitmap(200,120); long durationMs=84000;
+        static FeedbackVideoPoster capture(Object input,int edge) { FeedbackVideoPoster found = new FeedbackVideoPoster(); found.durationMs=1200; return found; }
         static FeedbackVideoPoster read(Resolver resolver,Uri uri,CancellationSignal signal,int edge) throws IOException {
             try(AssetFileDescriptor fd=resolver.openAssetFileDescriptor(uri,"r",signal)) { return new FeedbackVideoPoster(); }
         }
@@ -122,7 +123,7 @@ final class FeedbackPhotoOwnerProbe {
         void release() { releases++; items.clear(); }
     }
     static class R {
-        static class string { static int feedback_pick_failed = 1, feedback_pick_limit = 2; }
+        static class string { static int feedback_pick_failed = 1, feedback_pick_limit = 2, feedback_pick_unavailable = 3; }
     }
     static class Parent {
         void onActivityResult(int request, int result, Intent data) {}
@@ -134,9 +135,20 @@ final class FeedbackPhotoOwnerProbe {
         final Map<Uri, Bitmap> photos = new LinkedHashMap<>();
         final Map<Uri,Long> videoDurations=new LinkedHashMap<>();
         Uri revoked, offeredCapture;
-        final Set<Uri> capturedStills = new HashSet<>();
+        final Set<Uri> capturedMedia = new HashSet<>();
         final CaptureStub capture = new CaptureStub();
-        static final class CaptureStub { boolean receive(int code,int result) { return false; } }
+        static final class CaptureStub {
+            boolean starts, refused;
+            java.util.function.Consumer<Bitmap> completion;
+            boolean pending(){return completion!=null;}
+            boolean beginVideo(java.util.function.Function<Object,Bitmap> decoder, java.util.function.Consumer<Bitmap> callback) {
+                if(refused)return false;
+                starts=true;
+                completion=b -> {completion=null;callback.accept(b==null?null:decoder.apply(new Object()));};
+                return true;
+            }
+            boolean receive(int code,int result) { return false; }
+        }
         boolean captureForeground() { return canShow() && focused; }
         boolean captureUnlocked() { return !locked; }
         boolean focused=true, locked, failShow;
@@ -294,7 +306,7 @@ final class FeedbackPhotoOwnerProbe {
         owner.dialog=exact;
         visit.finish(List.of(key));
         visit.finish(List.of(key));
-        check(owner.photos.size()==2 && owner.capturedStills.contains(key) && visit.releases==1
+        check(owner.photos.size()==2 && owner.capturedMedia.contains(key) && visit.releases==1
                 && owner.dialog==null && owner.offeredCapture==null,
                 "explicit Finish appends at most once and retires review");
         check(owner.attachmentAvailable(key),"captured still survives ordinary grid redraw");
@@ -304,12 +316,31 @@ final class FeedbackPhotoOwnerProbe {
                 && owner.offeredCapture==null && owner.lastReview.releases==1,
                 "failed show releases unpublished offer and exact owner");
         owner.failShow=false;
+        owner.capture.refused=true;
+        owner.takeVideo();
+        check(!owner.capture.pending() && owner.lastFailure==R.string.feedback_pick_unavailable
+                && owner.photos.size()==2,"refused video launch lost prior draft");
+        owner.capture.refused=false;
+        owner.takeVideo();
+        check(owner.capture.starts && owner.capture.pending() && owner.photos.size()==2,"video capture started without appending");
+        owner.capture.completion.accept(new Bitmap());
+        Uri video=owner.offeredCapture;
+        check(owner.offeredVideos.containsKey(video) && owner.photos.size()==2 && owner.attachmentAvailable(video),
+                "video presenter did not stage a poster with duration");
+        owner.mediaReview.finish(List.of(video));
+        check(owner.photos.size()==3 && owner.capturedMedia.contains(video) && owner.videoDurations.containsKey(video),
+                "explicit video Finish did not append exact local identity and duration");
+        owner.takeVideo();owner.capture.completion.accept(null);
+        check(owner.photos.size()==3 && owner.mediaReview==null,"canceled video changed prior attachments");
+        owner.photos.remove(video);owner.videoDurations.remove(video);owner.capturedMedia.remove(video);
         owner.photos.put(still(),new Bitmap());
         owner.photos.put(still(),new Bitmap());
         owner.photos.put(still(),new Bitmap());
         Bitmap excess=new Bitmap();
         owner.offerCapture(excess);
         check(excess.isRecycled() && owner.photos.size()==5,"capture cap");
+        owner.takeVideo();
+        check(!owner.capture.pending(),"full attachment grid admitted recording");
     }
     public static void main(String[] args) {
         if(args.length>0 && args[0].equals("capture")){ capturedOffer(); return; }

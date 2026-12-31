@@ -53,4 +53,5 @@
         <item>反馈建议</item>
         <item>任务奖励</item>
     </string-array>
+    <string name="feedback_capture_video">录视频</string>
 </resources>

@@ -32,12 +32,16 @@ class FeedbackDraftRoute(unittest.TestCase):
                                ("thought", "a8_"), ("content", "a8b"), ("attachments", "a8a")):
             self.assertEqual(resources[1].findtext(f"string[@name='feedback_{name}']"),
                              archive.findtext(f"string[@name='{original}']"))
+        self.assertEqual(resources[1].findtext("string[@name='feedback_capture_video']"),
+                         archive.findtext("string[@name='c4']"))
         self.assertEqual([len(r.findall("string-array[@name='feedback_modules']/item")) for r in resources], [18, 18])
         source = (JAVA / "FeedbackDraftActivity.java").read_text(encoding="utf-8")
         for unsupported in ("takePersistableUriPermission", "ACTION_SEND", "ACTION_CREATE_DOCUMENT",
                             "openOutputStream", "Build.MODEL", "getAccount", "startService(",
                             "getFilesDir(", "Log.", "ACTION_IMAGE_CAPTURE"):
             self.assertNotIn(unsupported, source)
+        self.assertIn('button(body, R.string.feedback_capture_video, this::takeVideo)', source,
+                      "mixed feedback cannot reach the donor's video-camera source")
         self.assertIn('Intent.ACTION_OPEN_DOCUMENT).setType("*/*")', source)
         self.assertIn("Intent.EXTRA_LOCAL_ONLY, true", source)
         self.assertIn("getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE)", source)
@@ -119,7 +123,9 @@ class FeedbackDraftRoute(unittest.TestCase):
                  "private List<Uri> selectedPhotos(Intent data, int limit)",
                  "private void addPhotoSource(LinkedHashSet<Uri> batch, Uri source)",
                  "private Uri requirePhotoSource(Uri source)",
+                 "private void takeVideo()",
                  "private void offerCapture(Bitmap bitmap)",
+                 "private void offerCapture(Bitmap bitmap, long duration)",
                  "private void offerReview(PhotoRead job, Map<Uri, Bitmap> decoded)",
                  "boolean ownsReview(FeedbackMediaReview review)",
                  "boolean attachmentAvailable(Uri item)",

@@ -334,7 +334,7 @@ DOUBLES = {
     "MediaStore": """package android.provider;
         public class MediaStore {
             public static final String ACTION_PICK_IMAGES = "pick", EXTRA_PICK_IMAGES_MAX = "max",
-                    ACTION_IMAGE_CAPTURE="capture", EXTRA_OUTPUT="output";
+                    ACTION_IMAGE_CAPTURE="capture", EXTRA_OUTPUT="output", ACTION_VIDEO_CAPTURE="video", EXTRA_SIZE_LIMIT="size", EXTRA_DURATION_LIMIT="duration";
         }""",
     "R": """package android;
         public class R { public static class string { public static final int cancel = 1; } }""",

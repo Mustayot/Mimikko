@@ -17,15 +17,15 @@ class FeedbackMixedReviewProbe {
         AssetFileDescriptor openAssetFileDescriptor(Uri uri,String mode,CancellationSignal s){
             check("r".equals(mode),"descriptor not read only");return fd;}}
     static class AssetFileDescriptor implements AutoCloseable {long size=500, offset=23;int closes;
-        long getLength(){return size;} long getStartOffset(){return offset;}Object getFileDescriptor(){return this;}
+        long getLength(){return size;} long getStartOffset(){return offset;}FileDescriptor getFileDescriptor(){return new FileDescriptor();}
         public void close(){closes++;}}
     static class MediaMetadataRetriever {
         static final int METADATA_KEY_HAS_VIDEO=1,METADATA_KEY_DURATION=2,METADATA_KEY_VIDEO_WIDTH=3,
             METADATA_KEY_VIDEO_HEIGHT=4,OPTION_CLOSEST_SYNC=5;
-        static String has="yes"; static int w=4096,h=2304,reads,releases;
-        static Bitmap result; static Runnable afterDecode;
-        void setDataSource(Object fd,long pos,long length){check(pos==23 && length==500,"descriptor boundaries");}
-        String extractMetadata(int key){return switch(key){case 1 -> has; case 2 -> "3661001";
+        static String has="yes", duration="3661001"; static int w=4096,h=2304,reads,releases;
+        static Bitmap result; static Runnable afterDecode; static long capturedLength;
+        void setDataSource(Object fd,long pos,long length){check((pos==23 && length==500) || (pos==0 && length==capturedLength),"descriptor boundaries");}
+        String extractMetadata(int key){return switch(key){case 1 -> has; case 2 -> duration;
                 case 3 -> Integer.toString(w); default -> Integer.toString(h);};}
         Bitmap getScaledFrameAtTime(long time,int option,int width,int height){
             check(time==0 && option==5 && width==768 && height==432,"bounded frame request");
@@ -91,6 +91,7 @@ class FeedbackMixedReviewProbe {
         String getString(int id,int a,int b){return a+"/"+b;}
     }
     $SELECTION
+    static class CaptureFile {static final long MAX_VIDEO_BYTES=32L*1024*1024;static final int MAX_VIDEO_SECONDS=60;}
     $VIDEO
     $REVIEW
     static void check(boolean value,String m){if(!value)throw new AssertionError(m);}
@@ -165,5 +166,38 @@ class FeedbackMixedReviewProbe {
         resolver.fd.size=-1;
         try{FeedbackVideoPoster.read(resolver,b,new CancellationSignal(),768);throw new AssertionError("unknown descriptor overread");}
         catch(IOException expected){}
+        File video=File.createTempFile("capture-probe",".mp4");
+        try {
+            MediaMetadataRetriever.afterDecode=null;
+            MediaMetadataRetriever.has="yes";
+            MediaMetadataRetriever.duration="1200";
+            try(RandomAccessFile target=new RandomAccessFile(video,"rw")){target.setLength(500);}
+            MediaMetadataRetriever.capturedLength=500;
+            try(FileInputStream source = new FileInputStream(video)){
+                FeedbackVideoPoster capture=FeedbackVideoPoster.capture(source,768);
+                check(capture.durationMs==1200 && capture.bitmap!=null,"bounded video capture poster");
+                capture.bitmap.recycle();
+            }
+            for (String duration : List.of("0","60001","NaN")) {
+                MediaMetadataRetriever.duration=duration;
+                try(FileInputStream source = new FileInputStream(video)){
+                    try{FeedbackVideoPoster.capture(source,768);throw new AssertionError("invalid duration accepted");}
+                    catch(IOException | NumberFormatException denied){}
+                }
+            }
+            MediaMetadataRetriever.duration="1200";MediaMetadataRetriever.has="no";
+            try(FileInputStream source=new FileInputStream(video)){
+                try{FeedbackVideoPoster.capture(source,768);throw new AssertionError("non-video accepted");}
+                catch(IOException denied){}
+            }
+            MediaMetadataRetriever.has="yes";
+            for(long size : new long[]{0,32L*1024*1024+1}){
+                try(RandomAccessFile target=new RandomAccessFile(video,"rw")){target.setLength(size);}
+                try(FileInputStream source=new FileInputStream(video)){
+                    try{FeedbackVideoPoster.capture(source,768);throw new AssertionError("invalid file length accepted");}
+                    catch(IOException denied){}
+                }
+            }
+        } finally {video.delete();}
     }
 }

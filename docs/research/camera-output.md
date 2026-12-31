@@ -21,3 +21,30 @@ Only one app-created [random file](../../app/src/main/java/com/android/launcher3
 ## M213 avatar and M207 feedback still capture
 
 PROVISIONAL L3 recovery. The original Mine avatar caller enables the album camera (`bee.a` → `bbn.ep(true)`; `bbt.start` still/choice 2/limit 1). Album fragment `b.e` completes choice 2 upon receiving the new enabled capture, and `main/a$3` sends the first path to the 200 × 200 square crop. The original Feedback presenter `d.p` enables the camera in mixed choice 1, with the remaining six-cell budget; the Album camera still branch selects request 102 and inserts the capture as checked, without completing choice 1 until Finish. The local camera entries use the existing private output provider and bounded decoder rather than reproducing the original shared-storage album scan or camera UI. Avatar capture enters crop and still requires the existing private Save. Feedback opens the same secure prechecked preview and only explicit Finish appends to the current draft. Both entry points invoke the existing age-bounded cache reaper. The provider associates each exact in-flight output with its live Activity. Photo studio nonfinishing destruction transfers its saved basename into a monotonic handoff reservation, expiring after at most one day. A recreated studio validates and adopts the same private file under the same lock used by the reaper; after process restart it may adopt an existing valid file if not reaped. Older owners cannot revoke, discard or finish reads after another owner adopts. The reaper excludes live outputs and unexpired reservations, and revalidates private path and age before deleting only eligible files. Failed deletion or process death may leave a temporary private file until a subsequent photo entry reaps captures older than a day. Captures use non-content, visit-local identities after their JPEG is deleted; normal granted document inputs still reject private authorities. No video capture, submission, persisted media permission, other provider or camera permission is added. [Verified, host] Candidate `b9a219ae` was tested as merge `1beb7fb14cce7f60824615afec821ffbca787994` with the same tree `9395414fd0cad14c4eb4cffdf2919651047f0679` in [Repository integrity, run 52766637474](https://github.com/Mustayot/Mimikko/actions/runs/52766637474/job/163320591414). Unfiltered `python3 -B -m unittest discover -s tests/ci` completed: 629 tests, one skip, OK (376.887 s); the relevant unconditional tests and Java-guarded tests were included and none of their skip conditions applied. The Guest journey runs against a recording camera and synthetic JPEGs; Feedback runs exact offer/current-owner/Finish and inspection callbacks plus the actual review over synthetic peers. The camera-scope and Photo review suites execute the actual private provider, cache-file owner and Photo studio restoration, expiry, rejection and explicit review logic with Android doubles. Existing bounded-decoder ownership and provider-scope controls also passed; this is not Android camera/codec execution. [Standalone Home](https://github.com/Mustayot/Mimikko/actions/runs/52766637474/job/163320590982) passed strict dependency verification, Debug assembly, host unit tests, lint and packaged manifest audit (three private providers, seven permissions, no INTERNET). Actual Android camera, resolver, codec, pixel parity, installed behavior and paired official comparison remain NOT_RUN.
+
+## M207 mixed-album video capture
+
+[Verified, L3 static] Feedback presenter `d.p` calls the mixed Album wrapper
+with camera enabled and a remaining selection limit. The [Album fragment](../../reference/source/com/mimikko/mimikkoui/photo_process/album/ui/b.java#L101-L160)
+opens a popup for mixed mode; its video item starts `aqg` / request 103.
+The maintained Feedback draft now offers **Record a video** alongside
+**Take a photo**, reusing the same live capture owner. Android receives an
+explicit user-initiated video intent, a random private UUID.mp4 output and
+the existing exact temporary URI/ClipData grant. No general URI, broad
+storage permission or caller-selected path is introduced. The still studio's
+saved-instance-state restore/handoff remains JPEG-only.
+
+The camera is asked for 60 seconds and at most 32 MiB; these external-handler
+hints cannot guarantee the size it writes. After a result, the exact file
+and owner are rechecked, the grant is revoked, and zero/over-limit files
+are rejected before opening the retriever. A confirmed video stream must have
+a positive duration within 60 seconds and positive dimensions no greater
+than 4096 per axis. Only a scaled poster (at most 768 pixels per edge) and
+its duration enter the existing private mixed-media review. The shared worker
+discards the temporary file even on failure or retirement. Invalid, denied,
+canceled, locked, duplicate or retired results never accept a receipt URI or
+thumbnail; they leave existing attachments untouched. Finish explicitly
+admits the poster identity, which has no retained video file or URI grant.
+No playback, original network submission, new permission or new provider.
+Host controls use a recording camera/retriever and synthetic files; installed
+Android camera output and paired official behavior remain NOT_RUN.

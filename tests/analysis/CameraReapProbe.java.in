@@ -30,7 +30,7 @@ final class CameraReapProbe {
         static long elapsedRealtime(){return now;}
     }
     static class MediaStore {
-        static final String ACTION_IMAGE_CAPTURE="capture", EXTRA_OUTPUT="output";
+        static final String ACTION_IMAGE_CAPTURE="capture", ACTION_VIDEO_CAPTURE="video", EXTRA_OUTPUT="output", EXTRA_DURATION_LIMIT="duration", EXTRA_SIZE_LIMIT="size";
     }
     static class ClipData {
         final Uri uri;
@@ -39,9 +39,11 @@ final class CameraReapProbe {
     }
     static class Intent {
         static final int FLAG_GRANT_READ_URI_PERMISSION=1,FLAG_GRANT_WRITE_URI_PERMISSION=2;
-        String action; Uri output; ClipData clip; int flags;
+        String action; Uri output; ClipData clip; int flags; long size; int seconds;
         Intent(String action){this.action=action;}
         Intent putExtra(String name,Uri value){check(name.equals("output"),"unexpected extra");output=value;return this;}
+        Intent putExtra(String name,int value){check("duration".equals(name),"wrong extra");seconds=value;return this;}
+        Intent putExtra(String name,long value){check("size".equals(name),"wrong extra");size=value;return this;}
         Intent addFlags(int flags){this.flags|=flags;return this;}
         void setClipData(ClipData clip){this.clip=clip;}
     }
@@ -98,5 +100,36 @@ final class CameraReapProbe {
         check(!live.exists() && unrelated.isFile(),"discard touched wrong path");
         check(CameraProvider.restore(a,recovered.getName())==null,"deleted file cannot be restored");
         CameraProvider.revokeMissing(a,recovered.getName());
+        videoChecks(Path.of(args[0],"video-cache").toFile());
+    }
+
+    static void videoChecks(File cache) throws Exception {
+        check(cache.mkdir(),"video cache fixture");
+        Context a=new Context(cache), b=new Context(cache);
+        long old=System.currentTimeMillis()-2*86400000L;
+        File video=CaptureFile.createVideo(cache), abandoned=CaptureFile.createVideo(cache),
+                still=CaptureFile.create(cache);
+        File unrelated=new File(video.getParentFile(),"unrelated.mp4");
+        Files.write(unrelated.toPath(),new byte[]{1});
+        check(video.getName().endsWith(".mp4") && video.setLastModified(old)
+                && abandoned.setLastModified(old) && unrelated.setLastModified(old),"video output names and age");
+        try { CameraProvider.request(a,video); throw new AssertionError("video admitted as still"); } catch(IOException expected) {}
+        try { CameraProvider.requestVideo(a,still); throw new AssertionError("still admitted as video"); } catch(IOException expected) {}
+        Intent recording=CameraProvider.requestVideo(a,video);
+        check(recording.action.equals("video") && recording.flags==3 && recording.output.equals(recording.clip.uri)
+                && recording.seconds==60 && recording.size==32L*1024*1024,"exact video output, grants and limit hints");
+        check(CameraProvider.restore(b,video.getName())==null,"video adopted through still studio restore");
+        CameraProvider.handoff(a,video);
+        CameraProvider.revokeMissing(b,video.getName());
+        CameraProvider.discard(b,video);
+        check(!CameraProvider.revoke(b,video.getName()) && video.isFile() && b.revoked.isEmpty(),
+                "foreign owner or still handoff touched recording");
+        CameraProvider.reap(a,null);
+        check(video.isFile() && !abandoned.exists() && unrelated.isFile() && still.isFile(),
+                "reaper kept active video and removed only abandoned video");
+        check(a.revoked.size()==1 && a.revoked.get(0).value.endsWith(abandoned.getName()),
+                "wrong grant revoked during video reap");
+        CameraProvider.discard(a,video);
+        check(!video.exists() && unrelated.isFile() && still.isFile(),"exact video owner cleanup failed");
     }
 }

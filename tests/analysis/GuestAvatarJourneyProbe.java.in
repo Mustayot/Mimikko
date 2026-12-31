@@ -323,6 +323,12 @@ $RESOURCES
             if(missingHandler) throw new IllegalStateException("no camera handler");
             return new Intent("camera");
         }
+        static Intent requestVideo(Activity owner, File file) {
+            check(file.getName().endsWith(".mp4"), "video extension required");
+            output=file;
+            if(missingHandler) throw new IllegalStateException("no camera handler");
+            return new Intent("video");
+        }
         static boolean revoke(Activity owner,String name) { return !denied; }
         static void discard(Activity owner,File file) {
             if (file!=null) { revoke(owner,file.getName()); file.delete(); }
@@ -361,6 +367,43 @@ $RESOURCES
         check(readCalls[0] == 1 && delivered[0] != null && !alternate.exists() && !custom.pending(),
                 "exact private file decoded once then discarded");
         delivered[0].recycle();
+        check(custom.beginVideo(input -> {
+            check(input.read() == 42 && input.read() == -1,"exact private video input");
+            return Bitmap.synthetic(3, 2);
+        }, bitmap -> delivered[0] = bitmap),"video decoder admitted");
+        File video = CameraProvider.output;
+        Files.write(video.toPath(),new byte[]{42});
+        check(owner.asked.action.equals("video") && video.getName().endsWith(".mp4"),"private video request");
+        check(!custom.receive(owner.request + 1, Activity.RESULT_OK) && video.exists(),"foreign video receipt");
+        check(custom.receive(owner.request, Activity.RESULT_OK),"accepted video result");
+        check(!custom.receive(owner.request, Activity.RESULT_OK),"duplicate video receipt");
+        drain(io); drain(ui);
+        check(delivered[0].getWidth()==3 && !video.exists() && !custom.pending(),"video decode cleanup");
+        delivered[0].recycle();
+        check(custom.beginVideo(input -> { throw new AssertionError("canceled video decode"); },
+                bitmap -> delivered[0] = bitmap),"video cancel launch");
+        video=CameraProvider.output;
+        custom.receive(owner.request,0);
+        drain(io);drain(ui);
+        check(!video.exists() && delivered[0]==null,"video cancellation retires output");
+        CameraProvider.missingHandler=true;
+        check(!custom.beginVideo(input -> {throw new AssertionError("unavailable camera decoded");},
+                bitmap -> delivered[0]=bitmap),"unavailable video handler returned success");
+        check(!CameraProvider.output.exists() && !custom.pending(),"unavailable handler retained output");
+        CameraProvider.missingHandler=false;
+        check(custom.beginVideo(input -> {throw new IOException("malformed video");},
+                bitmap -> delivered[0]=bitmap),"malformed video launch");
+        video=CameraProvider.output;
+        custom.receive(owner.request,Activity.RESULT_OK);
+        drain(io);drain(ui);
+        check(!video.exists() && delivered[0]==null && !custom.pending(),"malformed video consumed or retained");
+        check(custom.beginVideo(input -> Bitmap.synthetic(2,2),
+                bitmap -> {throw new AssertionError("retired video callback");}),"retirement launch");
+        video=CameraProvider.output;
+        custom.receive(owner.request,Activity.RESULT_OK);
+        check(custom.cancelDecode(),"video decode retired");
+        drain(io);drain(ui);
+        check(!video.exists() && !custom.pending(),"retired video retained output");
         cameraButton(owner); // Actual original Activity has no such control.
         check(CameraProvider.reaps>0,"avatar entry asks existing private reaper");
         CameraProvider.missingHandler=true;

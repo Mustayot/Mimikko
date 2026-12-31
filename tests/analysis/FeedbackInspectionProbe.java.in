@@ -136,8 +136,8 @@ final class FeedbackInspectionProbe {
         void addDuration(FrameLayout cell,Uri uri) {}
         final Map<Uri, Bitmap> photos = new LinkedHashMap<>();
         final LinearLayout attachments = new LinearLayout();
-        final Button manage = new Button(this), takePhoto = new Button(this);
-        final Set<Uri> capturedStills = new HashSet<>();
+        final Button manage = new Button(this), takePhoto = new Button(this), takeVideo = new Button(this);
+        final Set<Uri> capturedMedia = new HashSet<>();
         final CaptureStub capture = new CaptureStub();
         static class CaptureStub { boolean pending() { return false; } }
         boolean locked;
@@ -277,7 +277,7 @@ $GRID
         Bitmap image=new Bitmap(), externalImage=new Bitmap();
         s.photos.put(local,image);
         s.photos.put(exterior,externalImage);
-        s.capturedStills.add(local);
+        s.capturedMedia.add(local);
         check(!PhotoAlbumInfo.granted(s,local) && s.attachmentAvailable(local) && !s.attachmentAvailable(forged));
         s.revoked=exterior;
         s.displayPhotos();
@@ -293,7 +293,7 @@ $GRID
         check(!viewer.isShowing() && viewer.image.inspected==null && s.photos.get(local)==image);
         s.locked=false;
         s.remove(local,image);
-        check(s.photos.isEmpty() && !s.capturedStills.contains(local) && !s.attachmentAvailable(local));
+        check(s.photos.isEmpty() && !s.capturedMedia.contains(local) && !s.attachmentAvailable(local));
     }
     public static void main(String[] args) {
         if(args.length>0 && "captured-inspection".equals(args[0])){

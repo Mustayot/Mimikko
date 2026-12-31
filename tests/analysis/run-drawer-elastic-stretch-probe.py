@@ -32,9 +32,14 @@ def main(native, modes, core):
         "public void onSearchResultsChanged()",
         "public void scrollToTop()",
         "private class OverScrollHelper implements SwipeDetector.Listener",
+        "private class SpringMotionOnScrollListener extends RecyclerView.OnScrollListener",
     )
     members = "\n".join(member(source, name) for name in names)
     members += "\n" + "\n".join(member(source, name, optional=True) for name in (
+        "private void installElasticEdges()",
+        "public boolean fling(int velocityX, int velocityY)",
+        "public void onScrollStateChanged(int state)",
+        "private boolean flingEdgeScroll(int dx, int dy)",
         "public void draw(Canvas canvas)",
         "public void onWindowFocusChanged(boolean hasWindowFocus)",
         "protected void onVisibilityChanged(View changedView, int visibility)",
@@ -56,6 +61,8 @@ def main(native, modes, core):
         java.write_text(fixture.replace("/* MEMBERS */", members)
                         .replace("/* HELPER */", helper)
                         .replace("/* FIELD */", field)
+                        .replace("/* INIT */", "installElasticEdges();" if
+                                 "        installElasticEdges();\n" in source else "")
                         .replace("/* DAMPING */", damping))
         subprocess.run(["java", str(java), *modes], check=True, timeout=30)
 

@@ -73,11 +73,144 @@ public final class DrawerElasticStretchProbe {
         System.out.println("Native " + mode + " continued listener/intercept true/true and terminal released PASS");
     }
 
+    static void nativeImpact(int sign) {
+        AllAppsRecyclerView v = new AllAppsRecyclerView();
+        check(v.mode == View.OVER_SCROLL_ALWAYS && v.factory != null,
+                "native ViewFlinger impact path is disabled by the drawer's NEVER mode");
+        v.canUp = sign > 0;
+        v.canDown = sign < 0;
+        check(v.fling(0, sign * 7000), "native fling admission was lost");
+        EdgeEffect edge = v.edge(sign);
+        edge.onPull(.9f); edge.onPull(.9f, .2f);
+        pose(v, 1f, 0);
+        check(!edge.stock, "native glow became visible on pull");
+        // Native ViewFlinger reports residual velocity, not finger-release velocity.
+        v.springScroll(sign * 6); // exact edge with no residual until following frame
+        check(v.mSpringAnimationHandler.animations == 0, "stock child spring doubled admitted fling");
+        edge.onAbsorb(4001);
+        ValueAnimator clock = ValueAnimator.latest;
+        check(clock != null && clock.running && clock.duration == 250, "missing impact clock");
+        v.onScrolled(0, sign * 3); // native same frame may also consume three pixels
+        edge.onAbsorb(7000);
+        check(ValueAnimator.latest == clock && clock.running, "same-frame movement/duplicate ate impact");
+        v.onScrollStateChanged(View.SCROLL_STATE_IDLE);
+        clock.sample(.5f);
+        pose(v, 1.075f, sign < 0 ? 0 : 400);
+        clock.sample(.25f);
+        float f = .5f*(float)Math.sin(Math.PI/4);
+        pose(v, 1+.1f*(1-(1-f)*(1-f)), sign < 0 ? 0 : 400);
+        clock.finish(); pose(v,1f,0);
+        v.springScroll(sign * 3);
+        check(v.mSpringAnimationHandler.animations == 1, "non-fling native spring was removed");
+        check(!edge.stock && v.flingCalls == 1 && v.scrollChanges == 2,
+                "stock effect, re-fling, or extra state dispatch");
+    }
+
+    static void sameRelease(int sign, boolean interceptFirst) {
+        AllAppsRecyclerView v;
+        if (sign > 0) {
+            v = bottom();
+        } else {
+            v = new AllAppsRecyclerView();
+            v.currentScrollY = 30;
+            v.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN));
+            check(!v.drag(20), "initial topward scroll remains native");
+            v.currentScrollY = 0; v.canUp = false;
+            check(v.drag(40) && v.drag(240), "top drag must be admitted");
+        }
+        float pivot = sign > 0 ? 400 : 0;
+        pose(v,1.075f,pivot);
+        v.mPullDetector.terminal = v.mOverScrollHelper;
+        v.flingOnUp = sign * 4001;
+        MotionEvent up = new MotionEvent(MotionEvent.ACTION_UP);
+        if (interceptFirst) v.onInterceptTouchEvent(up);
+        check(v.onTouchEvent(up), "native touch return changed");
+        ValueAnimator recoil = ValueAnimator.latest;
+        check(v.flingCalls == 1 && v.getScrollState() == View.SCROLL_STATE_SETTLING,
+                "same UP changed native fling arbitration");
+        check(recoil != null && recoil.running && recoil.duration == 250, "same UP lost recoil");
+        pose(v,1.075f,pivot);
+        // If the native library delivers an extra terminal absorb, it must not
+        // replace the original touch-return clock with a new zero-start pulse.
+        if (v.factory != null) {
+            v.edge(sign).onAbsorb(4001);
+            v.edge(sign).onAbsorb(4001);
+        }
+        v.onScrollStateChanged(View.SCROLL_STATE_IDLE);
+        recoil.sample(.5f);
+        float f = .5f * (float)Math.cos(Math.PI / 4);
+        pose(v,1+.1f*(1-(1-f)*(1-f)),pivot);
+        recoil.finish(); pose(v,1f,0);
+        if (v.factory != null) {
+            // A genuinely separate gesture, even if its next edge is identical,
+            // can acquire a new receipt and render a sine impact.
+            v.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN));
+            v.fling(0, sign * 5000); v.edge(sign).onAbsorb(4001);
+            ValueAnimator fresh = ValueAnimator.latest;
+            check(fresh != recoil && fresh.running, "fresh fling reused retired touch recoil");
+            fresh.sample(.5f); pose(v,1.075f,pivot);
+            v.onScrollStateChanged(View.SCROLL_STATE_IDLE); fresh.finish();
+        }
+    }
+    static void sameReleaseControls() {
+        for (int sign : new int[]{-1,1}) for (boolean intercept : new boolean[]{false,true})
+            sameRelease(sign,intercept);
+        System.out.println("Same-UP native touch recoil, both edges and intercept order PASS");
+    }
+
+    static void impactControls() {
+        for (int sign : new int[]{-1,1}) nativeImpact(sign);
+        for (String mode : new String[]{"rejected","rail","resize","search","focus","detach",
+                "visibility","next-down","opposite","zero","nested","smooth","horizontal","disabled","idle","cancel"}) {
+            AllAppsRecyclerView v = new AllAppsRecyclerView();
+            ValueAnimator before = ValueAnimator.latest;
+            v.allowed = !mode.equals("rejected");
+            v.mScrollbar.dragging = mode.equals("rail");
+            if (mode.equals("smooth")) v.onScrollStateChanged(View.SCROLL_STATE_SETTLING);
+            else check(v.fling(0,4000) == v.allowed, "altered native return: " + mode);
+            if (mode.equals("resize")) v.onSizeChanged(400,399,400,400);
+            if (mode.equals("search")) v.onSearchResultsChanged();
+            if (mode.equals("focus")) { v.onWindowFocusChanged(false); v.onWindowFocusChanged(true); }
+            if (mode.equals("visibility")) v.onVisibilityChanged(v,4);
+            if (mode.equals("detach")) v.onDetachedFromWindow();
+            if (mode.equals("cancel")) v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL));
+            if (mode.equals("next-down")) v.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN));
+            if (mode.equals("idle")) v.onScrollStateChanged(View.SCROLL_STATE_IDLE);
+            if (mode.equals("disabled")) ValueAnimator.enabled = false;
+            if (!mode.equals("nested")) {  // a consuming nested parent generates no native impact
+                EdgeEffect e = mode.equals("horizontal") ? v.factory.createEdgeEffect(v,0)
+                        : v.edge(mode.equals("opposite") ? -1 : 1);
+                e.onAbsorb(mode.equals("zero") ? 0 : 4000);
+                check(!e.stock, "stock edge " + mode);
+            }
+            ValueAnimator.enabled = true;
+            pose(v,1f,0); check(ValueAnimator.latest == before,"unexpected clock: " + mode);
+        }
+        AllAppsRecyclerView v = new AllAppsRecyclerView();
+        v.fling(0,6000); v.edge(1).onAbsorb(5000);
+        ValueAnimator stale = ValueAnimator.latest;
+        v.onInterceptTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN));
+        check(!stale.running && v.flingCalls == 1, "DOWN canceled native fling or kept paint");
+        stale.sample(.5f); pose(v,1f,0);
+        v.fling(0,-4000); v.edge(-1).onAbsorb(4000);
+        ValueAnimator current = ValueAnimator.latest;
+        stale.sample(.5f); current.sample(.5f); pose(v,1.075f,0);
+        v.onScrollStateChanged(View.SCROLL_STATE_IDLE); v.onScrolled(0,-5);
+        check(!current.running, "later non-fling movement inherited ended native fling");
+        System.out.println("Actual drawer factory/clock: signed residual impacts and refusal controls PASS");
+    }
+
     public static void main(String[] args) {
         if (args.length > 0) {
-            for (String mode : args) nativeArbitrationAfterReset(mode, false);
+            for (String mode : args) {
+                if (mode.equals("impact")) impactControls();
+                else if (mode.equals("same-up")) sameReleaseControls();
+                else nativeArbitrationAfterReset(mode, false);
+            }
             return;
         }
+        sameReleaseControls();
+        impactControls();
         // Original L3 height ratio=1, max scale=1.1, default decelerate factor=1.
         AllAppsRecyclerView bottom = bottom();
         pose(bottom, 1.075f, 400f); // exact-parent stock translation is nonzero, scale stays 1.
@@ -224,7 +357,14 @@ class Canvas {
     void record() { draws++; drawScale=scale; drawPivot=pivot; drawTranslation=translation; }
 }
 class View {
-    static final int VISIBLE=0;
+    static final int VISIBLE=0, OVER_SCROLL_ALWAYS=0, SCROLL_STATE_SETTLING=2, SCROLL_STATE_IDLE=0;
+    Object getContext() { return null; }
+    int state, mode=2, flingCalls, scrollChanges;
+    boolean allowed=true;
+    boolean fling(int vx,int vy) { flingCalls++; if (allowed) onScrollStateChanged(2); return allowed; }
+    int getScrollState() { return state; }
+    public void onScrollStateChanged(int next) { state=next; scrollChanges++; }
+    void setOverScrollMode(int value) { mode=value; }
     int height=400, scrollY;
     boolean focus=true, attached=true, shown=true;
     int invalidates;
@@ -241,10 +381,38 @@ class View {
     protected void onDetachedFromWindow() {}
     protected void onSizeChanged(int w,int h,int oldw,int oldh) {}
     public void onScrolled(int dx,int dy) {}
-    public boolean onTouchEvent(MotionEvent e) { return true; }
+    int flingOnUp;
+    public boolean onTouchEvent(MotionEvent e) {
+        if (e.getActionMasked()==MotionEvent.ACTION_UP && flingOnUp!=0) fling(0,flingOnUp);
+        return true;
+    }
     public boolean onInterceptTouchEvent(MotionEvent e) { return false; }
 }
-class AllAppsRecyclerView extends View {
+class ViewConfiguration {
+    static ViewConfiguration get(Object ctx) { return new ViewConfiguration(); }
+    int getScaledMaximumFlingVelocity() { return 8000; }
+}
+class EdgeEffect {
+    boolean stock;
+    EdgeEffect(Object context) {}
+    public void onPull(float d) { stock=true; }
+    public void onPull(float d,float p) { stock=true; }
+    public void onAbsorb(int v) { stock=true; }
+}
+class RecyclerView extends View {
+    static class OnScrollListener {public void onScrolled(RecyclerView v,int x,int y){}}
+    static class EdgeEffectFactory {
+        static final int DIRECTION_TOP=1, DIRECTION_BOTTOM=3;
+        protected EdgeEffect createEdgeEffect(RecyclerView view,int direction) {
+            return new EdgeEffect(view.getContext());
+        }
+    }
+    EdgeEffectFactory factory;
+    void setEdgeEffectFactory(EdgeEffectFactory value) { factory=value; }
+    EdgeEffect edge(int sign) { return factory.createEdgeEffect(this, sign<0 ? 1 : 3); }
+}
+class AllAppsRecyclerView extends RecyclerView {
+    AllAppsRecyclerView() { /* INIT */ }
     /* FIELD */
     final OverScrollHelper mOverScrollHelper = new OverScrollHelper();
     final SwipeDetector mPullDetector = new SwipeDetector();
@@ -259,6 +427,7 @@ class AllAppsRecyclerView extends View {
     int getCurrentScrollY() { return currentScrollY; }
     void scrollToPosition(int position) { scrollTops++; }
     boolean drag(float displacement) { return mOverScrollHelper.onDrag(displacement,0); }
+    void springScroll(int dy) {new SpringMotionOnScrollListener().onScrolled(this,0,dy);}
     void end() {
         mOverScrollHelper.onDragEnd(0,false);
         onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP));
@@ -280,7 +449,10 @@ class SwipeDetector {
         boolean onDrag(float displacement,float velocity);
         void onDragEnd(float velocity,boolean fling);
     }
-    void onTouchEvent(MotionEvent e) {}
+    Listener terminal;
+    void onTouchEvent(MotionEvent e) {
+        if(terminal != null && e.getActionMasked()==MotionEvent.ACTION_UP) terminal.onDragEnd(4,true);
+    }
 }
 class MotionEvent {
     static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3;
@@ -290,6 +462,8 @@ class MotionEvent {
 }
 class FeatureFlags { static final boolean LAUNCHER3_PHYSICS=false; }
 class SpringAnimationHandler {
+    int animations;
+    void animateToFinalPosition(int a, int b) {animations++;}
     void addMovement(MotionEvent e) {}
     void animateToPositionWithVelocity(int a,int b,float c) {}
 }

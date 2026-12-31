@@ -208,7 +208,22 @@ pixels, recreation and paired official 2.7.6 remain **NOT_RUN**.
 ## Connected path
 
 Open P9 **Wallpaper → Wallpaper Settings**. Pick one still image for a
-slot using Android's normal document picker. The app uses a single
+slot by opening its source sheet. Both weekly and rotating slots offer
+**Choose image** (Android's document picker) and **Take a photo**. The
+[L3 caller](../../reference/source/com/mimikko/wallpaper/activity/WallpaperSettingActivity.java#L266-L323)
+opens a single-image album with its camera enabled on both routes. The
+source sheet adapts that choice without enumerating the user's library.
+The camera accepts only its own temporarily granted private output file;
+returned URIs and thumbnails are ignored. Canceling, an invalid output,
+or losing the Activity does not replace the old slot. Both sources enter
+the same display-framed preview and require explicit **Save**. Neither
+sets the Android wallpaper at capture time. No permissions, stored slot
+formats or backup formats change. The source sheet, private provider and
+explicit save are local adaptations, not original UI parity. Host route
+and shared-owner tests use synthetic images; Android camera/codec and a
+paired official comparison remain NOT_RUN.
+
+For documents the app uses a single
 read-only result owned by that view and exact slot generation, with no
 persisted URI, metadata or storage permission. Its existing bounded
 M234-specific decoder orients the image from the same granted bytes. New and

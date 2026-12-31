@@ -1,8 +1,11 @@
 package com.android.launcher3;
 
 import java.io.IOException;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.util.function.Consumer;
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicInteger;
 
 final class WallpaperOwnerRouteProbe {
     static int controls;
@@ -64,6 +67,96 @@ final class WallpaperOwnerRouteProbe {
         activity.alive = false;
         activity.onActivityResult(28, -1, result);
         check(activity.io == 4 && activity.previews == 1 && activity.files.saved == 1);
+        // The document receipt count is unchanged. Exercise the actual sheet, capture callback,
+        // framer, JPEG re-decode, and slot-specific Save dispatch with a recording camera.
+        int oldControls = controls;
+        for (WallpaperSlots.Mode deck : new WallpaperSlots.Mode[] {WallpaperSlots.Mode.WEEKLY, WallpaperSlots.Mode.ROTATING}) {
+            Owner cam = new Owner();
+            cam.chooseSource(cam.state, deck, 5);
+            check(cam.sourceChoice != null && cam.sourceChoice.photo == R.string.photo_capture
+                    && cam.sourceChoice.title == R.string.local_wallpaper_pick_title);
+            AlertDialog menu = cam.sourceChoice;
+            menu.getButton(AlertDialog.BUTTON_NEUTRAL).click();
+            check(cam.capture.starts == 1 && cam.pending.deck == deck && cam.pending.slot == 5 && !menu.showing && cam.renders == 0);
+            cam.onActivityResult(171,-1,result); // Wrong request and arbitrary receipt data cannot import.
+            cam.onActivityResult(-1,-1,result);
+            check(cam.pending != null && cam.resolver.received == null && cam.previews == 0);
+            cam.focus = false;
+            cam.onActivityResult(0x5001,-1,result);
+            check(cam.capture.returned && cam.pending != null && cam.previews == 0 && cam.files.saved == 0);
+            cam.focus = true;
+            cam.prepareCapture();
+            check(cam.pending == null && cam.previews == 1 && cam.files.saved == 0
+                    && cam.resolver.received == null && cam.shown.width == 3 && cam.shown.height == 3);
+            cam.confirmation.run();
+            cam.onActivityResult(0x5001,-1,result);
+            check(cam.files.saved == 1 && cam.previews == 1 && cam.files.slot == 5 && cam.files.deck == deck
+                    && Arrays.equals(cam.files.image, cam.shown.decoded));
+        }
+        Owner canceled = new Owner();
+        canceled.chooseSource(canceled.state, WallpaperSlots.Mode.WEEKLY, 1);
+        canceled.sourceChoice.getButton(AlertDialog.BUTTON_NEUTRAL).click();
+        canceled.onActivityResult(0x5001,0,result);
+        check(canceled.pending == null && canceled.previews == 0 && canceled.files.saved == 0);
+        Owner retired = new Owner();
+        retired.chooseSource(retired.state, WallpaperSlots.Mode.ROTATING, 2);
+        AlertDialog retiredMenu = retired.sourceChoice;
+        retired.state = WallpaperSlots.empty();
+        retiredMenu.getButton(AlertDialog.BUTTON_NEUTRAL).click();
+        check(retired.capture.starts == 0 && retired.pending == null);
+        Owner locked = new Owner();
+        locked.lock = true;
+        locked.chooseSource(locked.state, WallpaperSlots.Mode.ROTATING, 1);
+        check(locked.sourceChoice == null && locked.capture.starts == 0);
+        for (WallpaperSlots.Mode deck : new WallpaperSlots.Mode[] {WallpaperSlots.Mode.WEEKLY, WallpaperSlots.Mode.ROTATING}) {
+            for (boolean invalidFrame : new boolean[] {false, true}) {
+                Owner denied = new Owner();
+                denied.tileDeck = deck;
+                denied.render();
+                denied.tile.click();
+                check(denied.sourceChoice != null);
+                denied.capture.refuse = !invalidFrame;
+                if (invalidFrame) denied.displayWidth = 0;
+                denied.sourceChoice.getButton(AlertDialog.BUTTON_NEUTRAL).click();
+                check(denied.ready() && denied.pending == null && denied.previews == 0
+                        && denied.files.saved == 0 && denied.message == R.string.local_wallpaper_picker_error);
+                // Dismissal and host focus restoration need not redraw the underlying controls.
+                denied.focus = false;
+                denied.tile.click();
+                check(denied.sourceChoice == null && denied.docs == 0);
+                denied.focus = true;
+                denied.displayWidth = 3;
+                denied.onActivityResult(0x5001,-1,result);
+                check(denied.pending == null && denied.previews == 0 && denied.files.saved == 0);
+                denied.tile.click();
+                if (denied.sourceChoice == null) throw new AssertionError("Camera denial leaves " + deck
+                        + " slot tile disabled after sheet dismissal and restored focus");
+                denied.sourceChoice.getButton(AlertDialog.BUTTON_POSITIVE).click();
+                check(denied.docs == 1 && denied.pending.deck == deck && denied.pending.slot == 4);
+                denied.onActivityResult(0x5001,-1,result);
+                check(denied.pending != null && denied.previews == 0 && denied.files.saved == 0);
+                denied.onActivityResult(denied.pending.request, 0, result);
+                denied.capture.refuse = false;
+                denied.tile.click();
+                denied.sourceChoice.getButton(AlertDialog.BUTTON_NEUTRAL).click();
+                check(denied.capture.starts == 1 && denied.pending.deck == deck && denied.pending.slot == 4);
+            }
+        }
+        Owner stale = new Owner();
+        stale.chooseSource(stale.state, WallpaperSlots.Mode.WEEKLY, 6);
+        stale.sourceChoice.getButton(AlertDialog.BUTTON_NEUTRAL).click();
+        stale.state = WallpaperSlots.empty();
+        stale.onActivityResult(0x5001,-1,result);
+        check(stale.pending == null && stale.files.saved == 0 && stale.previews == 0 && PhotoActivity.last.recycled);
+        Owner documents = new Owner();
+        documents.chooseSource(documents.state, WallpaperSlots.Mode.WEEKLY, 3);
+        documents.sourceChoice.getButton(AlertDialog.BUTTON_POSITIVE).click();
+        check(documents.docs == 1 && documents.capture.starts == 0
+                && Intent.ACTION_OPEN_DOCUMENT.equals(documents.docIntent.action)
+                && documents.docIntent.localOnly && documents.docIntent.flags == 1
+                && documents.pending.deck == WallpaperSlots.Mode.WEEKLY && documents.pending.slot == 3);
+        System.out.println((controls-oldControls)+" camera route controls passed");
+        controls=oldControls;
         System.out.println("Wallpaper picker activity ownership: " + controls + " host controls passed");
     }
 
@@ -96,13 +189,35 @@ final class WallpaperOwnerRouteProbe {
         Runnable confirmation;
         Bitmap shown;
         Pick pending;
+        WallpaperSlots state=WallpaperSlots.empty();
+        Object work;
+        AlertDialog sourceChoice, dialog;
+        final Camera capture = new Camera(this);
+        boolean resumed=true, settings=true, focus=true, lock;
+        int docs;
+        Intent docIntent;
+        static final AtomicInteger NEXT_PICK = new AtomicInteger(0x6300);
+        boolean locked(){return lock;}
+        boolean hasWindowFocus(){return focus;}
+        void secure(AlertDialog source){}
+        void startActivityForResult(Intent request,int code){docIntent=request;docs++;}
         ContentResolver getContentResolver() { return resolver; }
         String getPackageName() { return "org.fixture"; }
         boolean owns() { return alive; }
         WindowManager getWindowManager() { return new WindowManager(displayWidth); }
-        void render() { renders++; }
+        WallpaperSlots.Mode tileDeck;
+        View tile;
+        String getString(int resource) { return Integer.toString(resource); }
+        void render() {
+            renders++;
+            if (tileDeck == null) return;
+            if (tile != null) tile.attached = false;
+            tile = new View();
+            tile.focus = this::hasWindowFocus;
+            bindSlotControl(tile, state, "4", R.string.local_wallpaper_choose,
+                    () -> chooseSource(state, tileDeck, 4));
+        }
         void updated(WallpaperSlots state, int message) { }
-        boolean ready() { return alive; }
         int dp(int dimension) { return dimension; }
         LinearLayout column() { return new LinearLayout(); }
         void text(LinearLayout content, int label, int size) { }
@@ -141,7 +256,7 @@ $ACTIVITY
             static final int local_wallpaper_picker_error=1, local_wallpaper_save=2,
                     local_wallpaper_saved=3, local_wallpaper_state_error=4, local_wallpaper_preview=5,
                     local_wallpaper_apply=6, local_wallpaper_apply_prompt=7, local_wallpaper_import_frame=8,
-                    local_wallpaper_import_reduced=9;
+                    local_wallpaper_import_reduced=9,local_wallpaper_choose=10,photo_capture=11,local_wallpaper_interrupted=12,local_wallpaper_pick_title=13;
         }
     }
     static final class android {
@@ -163,14 +278,68 @@ $ACTIVITY
         void setImageBitmap(Bitmap image) { activity.shown = image; }
         void setImageDrawable(Object drawable) { }
     }
+    interface Reader { Bitmap read(InputStream input) throws IOException; }
+    // The private camera provider/lease and decoder failure paths are exercised by the
+    // shared OwnedStillCapture/GuestAvatar/CameraReap suites; only its boundary is doubled here.
+    static final class Camera {
+        final Owner owner;
+        Reader read;
+        Consumer<Bitmap> result;
+        boolean returned, ok, refuse;
+        int starts;
+        Camera(Owner owner){this.owner=owner;}
+        boolean begin(Reader input,Consumer<Bitmap> done) {
+            if(refuse) return false;
+            starts++;read=input;result=done;return true;
+        }
+        void reapAbandoned(){}
+        boolean pending(){return result!=null;}
+        boolean cancelDecode(){return false;}
+        boolean receive(int request,int code){
+            if(request!=0x5001||!pending()||returned)return false;
+            returned=true;ok=code==-1;deliver();return true;
+        }
+        void deliver() {
+            if(!pending()||!returned||!owner.captureForeground())return;
+            Consumer<Bitmap> done=result;result=null;
+            byte[] privatePhoto={(byte)255,(byte)216,3,3,1,2,3,4,5,6,7,8,9,(byte)255,(byte)217};
+            try{done.accept(ok?read.read(new ByteArrayInputStream(privatePhoto)):null);}
+            catch(IOException invalid){throw new AssertionError(invalid);}
+        }
+    }
+    static final class View {
+        Consumer<View> listener;
+        boolean enabled = true, attached = true;
+        java.util.function.BooleanSupplier focus = () -> true;
+        boolean hasWindowFocus(){return focus.getAsBoolean();}
+        boolean isAttachedToWindow(){return attached;}
+        boolean isEnabled() {return enabled;}
+        void setEnabled(boolean value){enabled=value;}
+        void setContentDescription(String value){}
+        boolean isShown(){return true;}
+        void setOnClickListener(Consumer<View> listener){this.listener=listener;}
+        void click(){if(enabled && listener!=null) listener.accept(this);}
+    }
+    static final class Window {View getDecorView(){return new View();}}
     static final class AlertDialog {
-        int accept;
+        static final int BUTTON_POSITIVE=-1,BUTTON_NEUTRAL=-3;
+        int accept,photo,title;
+        boolean showing;
+        Consumer<AlertDialog> dismissal;
+        final View yes=new View(),camera=new View();
+        View getButton(int n){return n==BUTTON_NEUTRAL?camera:yes;}
+        Window getWindow(){return new Window();}
+        void setOnDismissListener(Consumer<AlertDialog> cb){dismissal=cb;}
+        void show(){showing=true;}
+        void dismiss(){showing=false;if(dismissal!=null)dismissal.accept(this);}
+        boolean isShowing(){return showing;}
         static final class Builder {
             final AlertDialog alert = new AlertDialog();
             Builder(Owner activity) { }
-            Builder setTitle(int title) { return this; }
+            Builder setTitle(int title) { alert.title=title; return this; }
             Builder setView(LinearLayout view) { return this; }
             Builder setNegativeButton(int title, Object listener) { return this; }
+            Builder setNeutralButton(int title,Object listener){alert.photo=title;return this;}
             Builder setPositiveButton(int title, Object listener) { alert.accept=title; return this; }
             AlertDialog create() { return alert; }
         }

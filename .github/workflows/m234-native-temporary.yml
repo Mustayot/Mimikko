@@ -1,0 +1,33 @@
+name: Isolated M234 Android API30 lossless witness (temporary)
+
+on:
+  push:
+    branches: [verify/m234-native-codec-api30-jan01]
+
+permissions:
+  contents: read
+
+jobs:
+  native-wallpaper:
+    if: github.ref == 'refs/heads/verify/m234-native-codec-api30-jan01'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      MIMIKKO_USE_MAVEN_CENTRAL_MIRROR: 'true'
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
+        with:
+          persist-credentials: false
+          show-progress: false
+          sparse-checkout: |
+            app
+            gradle
+            tests/parity
+            tools/build
+            tools/verification
+            experiments/launcher3
+            experiments/gradle-recovery/scripts
+      - name: Prepare the verified nano compiler
+        run: python3 -B tools/build/ci_compiler.py
+      - name: Candidate only native crop, save, backup and restore
+        run: bash tests/parity/companion-fixture.sh native-wallpaper

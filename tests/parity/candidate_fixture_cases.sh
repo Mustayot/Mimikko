@@ -29,7 +29,7 @@ run_candidate_fixture() {
     local journey=$1 apk=$2 status aggregate=0 previous= current blocked=
     local -a cases
     case "$journey" in
-        companion|first-run|companion-missing-renderer) cases=("$journey") ;;
+        companion|first-run|companion-missing-renderer|native-wallpaper) cases=("$journey") ;;
         both) cases=(companion first-run) ;;
         all) cases=(companion first-run companion-missing-renderer) ;;
         *) echo "Unsupported candidate journey" >&2; return 2 ;;
@@ -49,6 +49,19 @@ run_candidate_fixture() {
         fi
         status=0
         case "$current" in
+            native-wallpaper)
+                python3 -B tools/verification/companion_fixture.py --serial "$ANDROID_SERIAL" --apk "$apk" --verify-only || return 2
+                test_apk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+                [[ -s "$test_apk" ]] || return 2
+                [[ $(adb shell pm list packages -u org.mimikko.launcher.test | tr -d '\r') == "" ]] || return 2
+                adb install -t "$test_apk" || return 2
+                result="$work/m234-native-result.txt"
+                adb shell -T am instrument -w -r org.mimikko.launcher.test/com.android.launcher3.WallpaperNativeRunner > "$result" || return 2
+                tr -d '\r' < "$result" > "$result.clean"
+                grep -E '^INSTRUMENTATION_(RESULT: m234_native=|CODE:)' "$result.clean" || true
+                grep -qx 'INSTRUMENTATION_RESULT: m234_native=PASS api=30 candidate-only lossless-pixels=9607' "$result.clean" || status=1
+                grep -qx 'INSTRUMENTATION_CODE: -1' "$result.clean" || status=1
+                ;;
             companion)
                 python3 -B tools/verification/companion_fixture.py \
                     --serial "$ANDROID_SERIAL" --apk "$apk" || status=$?

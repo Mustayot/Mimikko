@@ -21,6 +21,7 @@ android {
         minSdk 27
         targetSdk 35
         resourceConfigurations += ['en', 'zh-rCN']
+        testInstrumentationRunner 'com.android.launcher3.WallpaperNativeRunner'
         versionCode 1
         versionName '0.1.0-dev'
         buildConfigField 'String', 'CLASSIC_ORIGINAL_CATALOG_SHA256', '""'

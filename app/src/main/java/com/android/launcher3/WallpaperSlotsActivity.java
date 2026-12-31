@@ -739,7 +739,7 @@ public class WallpaperSlotsActivity extends Activity {
             } finally {
                 pixels.recycle();
             }
-            return WallpaperSlotsPlatform.preview(encoded[0].jpeg);
+            return WallpaperSlotsPlatform.preview(encoded[0].imageBytes);
         }, preview -> {
             if (pending != target || state != snapshot || !captureForeground() || locked()) {
                 if (preview != null) preview.recycle();
@@ -753,7 +753,7 @@ public class WallpaperSlotsActivity extends Activity {
                 render();
                 return;
             }
-            showImported(target, new Imported(preview, encoded[0].jpeg, encoded[0].reduced));
+            showImported(target, new Imported(preview, encoded[0].imageBytes, encoded[0].reduced));
         });
         if (!started) pending = null;
         return started;
@@ -814,10 +814,10 @@ public class WallpaperSlotsActivity extends Activity {
                 bitmap.recycle();
             }
             ticket.check();
-            Bitmap exact = WallpaperSlotsPlatform.preview(framed.jpeg);
+            Bitmap exact = WallpaperSlotsPlatform.preview(framed.imageBytes);
             try {
                 ticket.check();
-                return new Imported(exact, framed.jpeg, framed.reduced);
+                return new Imported(exact, framed.imageBytes, framed.reduced);
             } catch (IOException | RuntimeException rejected) {
                 exact.recycle();
                 throw rejected;
@@ -829,7 +829,7 @@ public class WallpaperSlotsActivity extends Activity {
         preview(copy.bitmap, R.string.local_wallpaper_save,
                 copy.reduced ? R.string.local_wallpaper_import_reduced : R.string.local_wallpaper_import_frame,
                 window -> performWrite(window,
-                ticket -> files.save(target.generation, target.deck, target.slot, copy.jpeg, ticket::checkMutation),
+                ticket -> files.save(target.generation, target.deck, target.slot, copy.imageBytes, ticket::checkMutation),
                 changed -> updated(changed, R.string.local_wallpaper_saved), R.string.local_wallpaper_state_error));
     }
 
@@ -842,10 +842,10 @@ public class WallpaperSlotsActivity extends Activity {
 
     private static final class Imported {
         final Bitmap bitmap;
-        final byte[] jpeg;
+        final byte[] imageBytes;
         final boolean reduced;
-        Imported(Bitmap bitmap, byte[] jpeg, boolean reduced) {
-            this.bitmap = bitmap; this.jpeg = jpeg; this.reduced = reduced;
+        Imported(Bitmap bitmap, byte[] imageBytes, boolean reduced) {
+            this.bitmap = bitmap; this.imageBytes = imageBytes; this.reduced = reduced;
         }
     }
 
@@ -866,7 +866,7 @@ public class WallpaperSlotsActivity extends Activity {
         }, copy -> preview(copy.bitmap, R.string.local_wallpaper_apply, R.string.local_wallpaper_apply_prompt,
                 window -> performWrite(window,
                 ticket -> files.apply(copy.offer, Instant.now(), ticket::checkMutation,
-                        jpeg -> WallpaperSlotsPlatform.applyHome(this, jpeg, ticket::checkMutation)),
+                        imageBytes -> WallpaperSlotsPlatform.applyHome(this, imageBytes, ticket::checkMutation)),
                 applied -> updated(applied.state, applied.cursorRecorded ? R.string.local_wallpaper_applied
                         : R.string.local_wallpaper_applied_cursor_failed), R.string.local_wallpaper_apply_failed)),
                 R.string.local_wallpaper_missing);

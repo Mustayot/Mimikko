@@ -40,12 +40,59 @@ final class ManagedNotesEnvelopeProbe {
             }
         };
     }
+    // libwebp 1.6: centered 3x3 crop of a generated 5x3 (13*x,20*y,77,alpha[x]) image.
+    // Separate opaque lossy / lossy with alpha / lossless with alpha containers.
+    private static final String[] WEBP = {
+        "UklGRmAAAABXRUJQVlA4IFQAAABwAgCdASoDAAMAAAAAJZACdEyAfoBZgAMDWbe4AP7//5S2F+ZXQ/Iav/zOZ6A7CH//ycty+yhf/+Jamp/wpqyx5pL8/6g+m+DfYj+D38vz/+TWkAA=",
+        "UklGRoAAAABXRUJQVlA4WAoAAAAQAAAAAgAAAgAAQUxQSAoAAAAAMoDcMoDcMoDcVlA4IFAAAABwAgCdASoDAAMAAAAAJZACdEyAfoBZgAMDWbe4AP7//5S2F+ZXQ/Iav/y2153Fl///ycty+yhf/+Jamp/wpnsmUHe5Pcsdqpc78QZt9uzAAA==",
+        "UklGRjwAAABXRUJQVlA4TC8AAAAvAoAAEEcgEEiGyJ9woGmYJoJs21SZBnKCRwdQG6MOALIA0+C3xZNBBkX0P85sAAA="
+    };
+
+    static void webp(ManagedNotesArchive notes) throws Exception {
+        for (String source : WEBP) {
+            byte[] pixels = java.util.Base64.getDecoder().decode(source);
+            DesktopSnapshot picture = DesktopSnapshot.wallpaper(pixels);
+            byte[] wire = picture.encode();
+            check(ByteBuffer.wrap(wire).getInt() == 0x4d4d440a);
+            check(Arrays.equals(wire, read(wire).encode()));
+            // Valid checksums do not allow bytes to be relabeled as legacy records.
+            byte[] body = Arrays.copyOf(wire, wire.length - 32);
+            ByteBuffer.wrap(body).putInt(0x4d4d4403);
+            reject(() -> read(packet(body)));
+            for (DesktopSnapshot.Options opts : new DesktopSnapshot.Options[] {DesktopSnapshot.Options.EMPTY,
+                    DesktopSnapshot.Options.EMPTY.with(1, 100), DesktopSnapshot.Options.EMPTY.with(32, 1)}) {
+                DesktopSnapshot desktop = new DesktopSnapshot(5, false, opts);
+                DesktopSnapshot combined = DesktopSnapshot.combine(desktop, picture);
+                ManagedBackupCopy plusNotes = new ManagedBackupCopy(combined, notes);
+                byte[] mixed = combined.encode();
+                check(ByteBuffer.wrap(mixed).getInt() == 0x4d4d440b);
+                check(ManagedBackupCopy.declaredSections(new ByteArrayInputStream(mixed), mixed.length) == 7);
+                check(Arrays.equals(plusNotes.encode(), read(plusNotes.encode()).encode()));
+                check(Arrays.equals(pixels, read(mixed).desktop.wallpaperBytes()));
+                check(Arrays.equals(read(mixed).desktop.select(3).encode(), desktop.encode()));
+                byte[] legacy = Arrays.copyOf(mixed, mixed.length - 32);
+                int oldSignature = opts.mask == 0 ? 4 : opts.mask == 1 ? 6 : 8;
+                ByteBuffer.wrap(legacy).putInt(0x4d4d4400 + oldSignature);
+                reject(() -> read(packet(legacy)));
+            }
+            reject(() -> DesktopSnapshot.wallpaper(Arrays.copyOf(pixels, pixels.length - 1)));
+            byte[] wrong = pixels.clone(); wrong[0] = 0;
+            reject(() -> DesktopSnapshot.wallpaper(wrong));
+            byte[] length = pixels.clone(); length[7] = (byte) 255;
+            reject(() -> DesktopSnapshot.wallpaper(length));
+            byte[] unknown = pixels.clone(); unknown[12] = 'Q';
+            reject(() -> DesktopSnapshot.wallpaper(unknown));
+        }
+        byte[] big = new byte[2 * 1024 * 1024 + 1];
+        reject(() -> DesktopSnapshot.wallpaper(big));
+    }
     public static void main(String[] args) throws Exception {
         byte[] notesWire = ManagedNotesFixture.wire();
         ManagedNotesArchive notes = ManagedNotesArchive.decode(notesWire);
         check(notes.folders() == 1 && notes.memos() == 1 && notes.checklists() == 1);
         check(Arrays.equals(notesWire, notes.encode()));
 
+        webp(notes);
         DesktopSnapshot home = new DesktopSnapshot(135, true,
                 DesktopSnapshot.Options.EMPTY.with(1, 100).with(32, 1));
         home.add(new DesktopSnapshot.Spot("synthetic/Only", 2, 1, 3));

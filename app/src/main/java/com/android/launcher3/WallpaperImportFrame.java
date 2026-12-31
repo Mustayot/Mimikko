@@ -12,9 +12,9 @@ final class WallpaperImportFrame {
     private WallpaperImportFrame() { }
 
     static final class Result {
-        final byte[] jpeg;
+        final byte[] imageBytes;
         final boolean reduced;
-        Result(byte[] jpeg, boolean reduced) { this.jpeg = jpeg; this.reduced = reduced; }
+        Result(byte[] imageBytes, boolean reduced) { this.imageBytes = imageBytes; this.reduced = reduced; }
     }
 
     static Result encodeImport(Bitmap source, WallpaperCenterCrop target) throws IOException {

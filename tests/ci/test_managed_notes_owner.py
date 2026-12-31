@@ -55,7 +55,7 @@ class ManagedNotesOwnerTest(unittest.TestCase):
                      "NotebookLockIndex", "NotebookArchive", "Notebook", "FolderIndex",
                      "NoteDocument", "TodoDocument", "Reminder", "Roster", "Recurrence")),
                  *(desktop / (name + ".java") for name in (
-                     "DesktopSnapshot", "ManagedBackupCopy", "ManagedBackupShelf",
+                     "WallpaperImageFormat", "DesktopSnapshot", "ManagedBackupCopy", "ManagedBackupShelf",
                      "LocalBackupShelf", "LocalBackupRequest", "BackupShare")),
                  *fixtures, context], check=True)
             subprocess.run(["java", "-cp", work, "com.android.launcher3.ManagedNotesShelfProbe", work],

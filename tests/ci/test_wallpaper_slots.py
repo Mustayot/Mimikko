@@ -35,7 +35,7 @@ class WallpaperSlotsTest(unittest.TestCase):
                 "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
             subprocess.run(javac + ["-source", "8", "-target", "8", "-Xlint:-options",
                                     "-d", tmp, APP / "WallpaperSlots.java",
-                                    APP / "WallpaperSlotStore.java", probe], check=True, timeout=30)
+                                    APP / "WallpaperImageFormat.java", APP / "WallpaperSlotStore.java", probe], check=True, timeout=30)
             result = subprocess.run(["java", "-cp", tmp, "com.android.launcher3.WallpaperWeeklyStoreProbe",
                                      tmp], text=True, capture_output=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -50,7 +50,7 @@ class WallpaperSlotsTest(unittest.TestCase):
                 "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
             subprocess.run(javac + ["-source", "8", "-target", "8", "-Xlint:-options",
                                     "-d", tmp, APP / "WallpaperSlots.java",
-                                    APP / "WallpaperSlotStore.java", probe], check=True, timeout=30)
+                                    APP / "WallpaperImageFormat.java", APP / "WallpaperSlotStore.java", probe], check=True, timeout=30)
             result = subprocess.run(["java", "-cp", tmp, "com.android.launcher3.WallpaperSlotStoreProbe", tmp],
                                     check=True, text=True, capture_output=True, timeout=30)
             self.assertIn("44 controls passed", result.stdout)
@@ -61,7 +61,7 @@ class WallpaperSlotsTest(unittest.TestCase):
             probe = root / "WallpaperBackupSchedulerProbe.java"
             probe.write_bytes((ROOT / "tests/analysis/WallpaperBackupSchedulerProbe.java.in").read_bytes())
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp,
-                            APP / "WallpaperSlotStore.java", APP / "WallpaperSlots.java", probe],
+                            APP / "WallpaperImageFormat.java", APP / "WallpaperSlotStore.java", APP / "WallpaperSlots.java", probe],
                            check=True, timeout=30)
             run = subprocess.run(["java", "-cp", tmp, "com.android.launcher3.WallpaperBackupSchedulerProbe",
                                   tmp], text=True, capture_output=True, timeout=30)
@@ -79,7 +79,7 @@ class WallpaperSlotsTest(unittest.TestCase):
             probe.write_bytes((ROOT / "tests/analysis/WallpaperBackupJourneyProbe.java.in").read_bytes())
             platform = work / "WallpaperPlatformProbe.java"
             platform.write_bytes((ROOT / "tests/analysis/WallpaperPlatformProbe.java.in").read_bytes())
-            sources = [APP / (name + ".java") for name in ("DesktopSnapshot", "LocalBackupRequest",
+            sources = [APP / (name + ".java") for name in ("WallpaperImageFormat", "DesktopSnapshot", "LocalBackupRequest",
                        "LocalBackupShelf", "WallpaperSlotStore", "WallpaperSlots", "WallpaperCenterCrop", "PhotoOrientation")]
             javac = [shutil.which("javac")] if shutil.which("javac") else [
                 "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
@@ -90,7 +90,7 @@ class WallpaperSlotsTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("private shelf, stale and locked review, and SYSTEM-only restore passed",
                           result.stdout)
-            self.assertIn("HD synthetic JPEG transport, bounded review and cold backup passed", result.stdout)
+            self.assertIn("HD synthetic WebP transport, bounded review and cold backup passed", result.stdout)
 
     def test_both_wallpaper_slot_tiles_offer_original_camera(self):
         source = (APP / "WallpaperSlotsActivity.java").read_text(encoding="utf-8")
@@ -161,7 +161,7 @@ class WallpaperSlotsTest(unittest.TestCase):
                                      encoding="utf-8")
             javac = [shutil.which("javac")] if shutil.which("javac") else [
                 "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
-            sources = [APP / n for n in ("WallpaperSlots.java", "WallpaperSlotStore.java", "WallpaperCenterCrop.java", "PhotoOrientation.java")]
+            sources = [APP / n for n in ("WallpaperSlots.java", "WallpaperImageFormat.java", "WallpaperSlotStore.java", "WallpaperCenterCrop.java", "PhotoOrientation.java")]
             subprocess.run(javac + ["-source", "8", "-target", "8", "-Xlint:-options",
                                     "-d", tmp, *sources, exact, frame, decode, platform_probe, owner_probe, gallery_probe], check=True, timeout=30)
             for harness, count in (("WallpaperPlatformProbe", 22), ("WallpaperOwnerRouteProbe", 12),

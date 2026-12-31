@@ -242,7 +242,7 @@ class ManagedNotesCreationTest(unittest.TestCase):
                 ["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", work,
                  *(APP / (name + ".java") for name in (
                      "NewBackupForm", "ManagedBackupCreate", "ManagedBackupCopy", "ManagedBackupShelf",
-                     "LocalBackupRequest", "LocalBackupShelf", "DesktopSnapshot")),
+                     "LocalBackupRequest", "LocalBackupShelf", "WallpaperImageFormat", "DesktopSnapshot")),
                  *(PLANNER / (name + ".java") for name in (
                      "ManagedNotesBackup", "ManagedNotesArchive", "NotebookBackupFiles",
                      "NotebookLockIndex", "NotebookArchive", "Notebook", "FolderIndex",

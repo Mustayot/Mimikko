@@ -59,9 +59,11 @@ final class WallpaperSlotsPlatform {
         }
     }
 
+    // Match the original API: quality 100 is lossy before Android Q, lossless from Q.
+    @SuppressWarnings("deprecation")
     static byte[] normalize(Bitmap image) throws IOException {
         CappedOutput output = new CappedOutput();
-        boolean encoded = image.compress(Bitmap.CompressFormat.JPEG, 90, output);
+        boolean encoded = image.compress(Bitmap.CompressFormat.WEBP, 100, output);
         if (output.overflow) throw new TooLarge();
         if (!encoded || output.used == 0) throw new IOException("Wallpaper encoding failed");
         return Arrays.copyOf(output.bytes, output.used);
@@ -95,8 +97,8 @@ final class WallpaperSlotsPlatform {
         }
     }
 
-    static Bitmap preview(byte[] jpeg) throws IOException {
-        return PhotoActivity.decode(new ByteArrayInputStream(jpeg));
+    static Bitmap preview(byte[] imageBytes) throws IOException {
+        return PhotoActivity.decode(new ByteArrayInputStream(imageBytes));
     }
 
     static int currentSystemId(Context context) {
@@ -105,14 +107,14 @@ final class WallpaperSlotsPlatform {
         return manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM);
     }
 
-    static int applyHome(Context context, byte[] jpeg, WallpaperSlotStore.MutationFence fence)
+    static int applyHome(Context context, byte[] imageBytes, WallpaperSlotStore.MutationFence fence)
             throws IOException {
         WallpaperManager manager = WallpaperManager.getInstance(context);
         if (manager == null || !manager.isWallpaperSupported() || !manager.isSetWallpaperAllowed()) {
             throw new IOException("Android policy does not allow changing wallpaper");
         }
         // No FLAG_LOCK request, OS backup permission, readback or fallback.
-        try (ByteArrayInputStream input = new ByteArrayInputStream(jpeg)) {
+        try (ByteArrayInputStream input = new ByteArrayInputStream(imageBytes)) {
             // Policy queries cross Binder; recheck the live owner after them, at the actual OS edge.
             fence.check();
             return manager.setStream(input, null, false, WallpaperManager.FLAG_SYSTEM);

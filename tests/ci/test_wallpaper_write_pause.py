@@ -28,7 +28,7 @@ class WallpaperWritePause(unittest.TestCase):
             probe.write_text(template.replace("$PRODUCTION", exact), encoding="utf-8")
             compiler = ["java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
             build = subprocess.run(compiler + ["-d", tmp, probe, APP / "WallpaperSlots.java",
-                                   APP / "WallpaperSlotStore.java"], capture_output=True, text=True, timeout=30)
+                                   APP / "WallpaperImageFormat.java", APP / "WallpaperSlotStore.java"], capture_output=True, text=True, timeout=30)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run(["java", "-cp", tmp, "com.android.launcher3.WallpaperQueuedPauseProbe"],
                                  capture_output=True, text=True, timeout=30)

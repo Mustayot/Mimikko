@@ -228,6 +228,8 @@ def main():
                         package / "WallpaperBehaviorSettings.java")
         shutil.copyfile("app/src/main/java/com/android/launcher3/DesktopSnapshot.java",
                         package / "DesktopSnapshot.java")
+        shutil.copyfile("app/src/main/java/com/android/launcher3/WallpaperImageFormat.java",
+                        package / "WallpaperImageFormat.java")
         java = Path("app/src/main/java/com/android/launcher3")
         tools = (java / "DesktopTools.java").read_text()
         lab = tools.split("if (wallpaper) {", 1)[1].split("return;", 1)[0]

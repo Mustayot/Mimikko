@@ -42,7 +42,7 @@ class WallpaperDeckHelpTest(unittest.TestCase):
             probe = Path(tmp, "WallpaperDeckHelpProbe.java")
             probe.write_text(fixture.replace("$ACTIVITY", methods).replace("$R", resource), encoding="utf-8")
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main",
-                            "-d", tmp, JAVA / "WallpaperSlots.java", JAVA / "WallpaperSlotStore.java", probe],
+                            "-d", tmp, JAVA / "WallpaperSlots.java", JAVA / "WallpaperImageFormat.java", JAVA / "WallpaperSlotStore.java", probe],
                            check=True, timeout=30)
             result = subprocess.run(["java", "-cp", tmp, "com.android.launcher3.WallpaperDeckHelpProbe", tmp],
                                     capture_output=True, text=True, timeout=30)

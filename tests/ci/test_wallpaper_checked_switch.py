@@ -31,7 +31,7 @@ class WallpaperCheckedSwitchTest(unittest.TestCase):
             probe.write_text(body.replace("$ACTIVITY", activity), encoding="utf-8")
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main",
                             "-d", tmp, str(SRC / "WallpaperSlots.java"),
-                            str(SRC / "WallpaperSlotStore.java"), str(probe)], check=True, timeout=30)
+                            str(SRC / "WallpaperImageFormat.java"), str(SRC / "WallpaperSlotStore.java"), str(probe)], check=True, timeout=30)
             ran = subprocess.run(["java", "-cp", tmp, "com.android.launcher3.WallpaperSwitchProbe", tmp],
                                  capture_output=True, text=True, timeout=30)
             self.assertEqual(0, ran.returncode, ran.stderr)

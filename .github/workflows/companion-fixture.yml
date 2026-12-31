@@ -18,7 +18,7 @@ on:
       journey:
         description: Candidate-only journey
         type: choice
-        options: [companion, first-run, both, companion-missing-renderer, all]
+        options: [companion, first-run, offline-assistant, both, companion-missing-renderer, all]
         default: companion
 
 permissions:

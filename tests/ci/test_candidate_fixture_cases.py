@@ -28,6 +28,11 @@ python3() {
             echo trace:companion
             return "$COMPANION"
             ;;
+        tools/verification/first_run_fixture.py:--offline-assistant)
+            test "$*" = "-B tools/verification/first_run_fixture.py --serial emulator-5554 --apk fixture.apk --offline-assistant"
+            echo trace:offline-assistant
+            return "$FIRST"
+            ;;
         tools/verification/first_run_fixture.py:fixture.apk)
             echo trace:first-run
             return "$FIRST"
@@ -72,6 +77,13 @@ class CandidateFixtureCasesTest(unittest.TestCase):
         self.assertEqual(result.stderr.splitlines().count("trace:reset"),
                          sequence.count("verify") if args.get("VERIFY", 0) == 0 else 0)
         return [m for m in markers if m.startswith("Candidate ")]
+
+    def test_isolated_offline_assistant_does_not_run_other_cases_or_overwrite_failures(self):
+        for status in (0, 1, 2):
+            with self.subTest(status=status):
+                result = self.run_cases(status, ["offline-assistant"], JOURNEY="offline-assistant", FIRST=status)
+                self.assertEqual(result, ["Candidate offline-assistant result: "
+                                          + ("PASS" if not status else f"FAIL (exit {status})")])
 
     def test_both_pass_after_one_clean_reset(self):
         self.assertEqual(self.run_cases(0, ["companion", "offline", "verify", "first-run"]),

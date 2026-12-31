@@ -3,7 +3,7 @@
 set -euo pipefail
 journey=${1:-companion}
 case "$journey" in
-    companion|first-run|both|companion-missing-renderer|all|classic-visual-synthetic) ;;
+    companion|first-run|offline-assistant|both|companion-missing-renderer|all|classic-visual-synthetic) ;;
     *) echo "Unsupported candidate journey" >&2; exit 2 ;;
 esac
 sdk="$ANDROID_HOME"

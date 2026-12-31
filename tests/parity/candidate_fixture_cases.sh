@@ -29,7 +29,7 @@ run_candidate_fixture() {
     local journey=$1 apk=$2 status aggregate=0 previous= current blocked=
     local -a cases
     case "$journey" in
-        companion|first-run|companion-missing-renderer) cases=("$journey") ;;
+        companion|first-run|offline-assistant|companion-missing-renderer) cases=("$journey") ;;
         both) cases=(companion first-run) ;;
         all) cases=(companion first-run companion-missing-renderer) ;;
         *) echo "Unsupported candidate journey" >&2; return 2 ;;
@@ -56,6 +56,10 @@ run_candidate_fixture() {
             first-run)
                 python3 -B tools/verification/first_run_fixture.py \
                     --serial "$ANDROID_SERIAL" --apk "$apk" || status=$?
+                ;;
+            offline-assistant)
+                python3 -B tools/verification/first_run_fixture.py \
+                    --serial "$ANDROID_SERIAL" --apk "$apk" --offline-assistant || status=$?
                 ;;
             companion-missing-renderer)
                 python3 -B tools/verification/companion_fixture.py \

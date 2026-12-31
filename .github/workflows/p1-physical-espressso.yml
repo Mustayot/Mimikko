@@ -1,0 +1,122 @@
+name: Physical synthetic P1 GLES1 witness
+
+on:
+  push:
+    branches: [test/p1-espresso-pair-jan01]
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Run physical Espresso sessions (unchecked builds and audits only)
+        type: boolean
+        default: false
+      reviewed_source:
+        description: Full independently reviewed main commit SHA required to upload
+        type: string
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: physical-android-candidate
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: github.repository == 'Mustayot/Mimikko' && ((github.event_name == 'push' && github.ref == 'refs/heads/test/p1-espresso-pair-jan01') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.upload))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - &checkout
+        uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+          show-progress: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /experiments/classic-runtime/stage.py
+            /experiments/classic-runtime/android/
+            /experiments/classic-runtime/android-visual/
+            /experiments/classic-runtime/device-smoke/
+            /experiments/classic-runtime/home-geometry/
+            /experiments/classic-runtime/home-placement-witness/
+            /app/src/main/java/org/mimikko/launcher/companion/
+            /archived/decoded/smali_classes2/jp/live2d/
+            /archived/decoded/smali_classes3/def/b[tuv]*.smali
+            /reference/source/jp/live2d/
+            /reference/source/def/b[tuv]*.java
+      - &build
+        name: Build exact synthetic pair without service credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sdk="$ANDROID_HOME"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0' >/dev/null
+          build=/opt/mimikko-p1-witness
+          test ! -e "$build"
+          sudo mkdir -m 0755 "$build"
+          # Match the existing physical workflow's separate uid and disposable cgroup.
+          tar --exclude=.git -cf - . | sudo tar -xf - -C "$build"
+          sudo chown -R nobody:nogroup "$build"
+          sudo systemd-run --quiet --wait --pipe --collect --uid=nobody --gid=nogroup \
+            -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+            -p PrivateTmp=yes -p PrivateDevices=yes -p PrivateIPC=yes -p ProtectProc=invisible \
+            -p 'InaccessiblePaths=-/run/docker.sock -/run/containerd -/run/user -/run/snapd.socket -/run/dbus/system_bus_socket -/run/systemd/private' \
+            -p KillMode=control-group -p WorkingDirectory="$build" \
+            -p ReadWritePaths="$build" -E HOME="$build" -E ANDROID_HOME="$sdk" \
+            -E JAVA_HOME="$JAVA_HOME_21_X64" -E "JAVA_TOOL_OPTIONS=-Duser.home=$build" \
+            /bin/bash -euo pipefail -c '
+              export PATH="$JAVA_HOME/bin:$PATH"
+              test "$(id -u)" = "$(id -u nobody)"
+              test -z "${BROWSERSTACK_USERNAME-}${BROWSERSTACK_ACCESS_KEY-}${GITHUB_ENV-}${GITHUB_PATH-}${GITHUB_TOKEN-}"
+              bash experiments/classic-runtime/home-placement-witness/build.sh "$HOME/pair"'
+          out="$RUNNER_TEMP/p1-physical-pair"
+          mkdir -m 700 "$out"
+          # Copy only named regular files and the exact generated synthetic assets.
+          for variant in A B bad test; do
+            file="$build/pair/$variant.apk"
+            test -f "$file" && test "$(realpath "$file")" = "$file"
+            install -m 0600 "$file" "$out/$variant.apk"
+          done
+          for variant in A B bad; do
+            cp -r -- "$build/pair/$variant-assets" "$out/$variant-assets"
+          done
+          python3 -I -B experiments/classic-runtime/home-placement-witness/audit.py "$out" "$sdk/build-tools/35.0.0"
+      - &cleanup
+        name: Discard transient pair
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/p1-physical-pair"
+          sudo rm -rf -- /opt/mimikko-p1-witness
+
+  physical:
+    if: github.repository == 'Mustayot/Mimikko' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.upload
+    environment: browserstack-physical-main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - &scope
+        name: Confirm main-only environment and current reviewed revision
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWED_SOURCE: ${{ inputs.reviewed_source }}
+        run: |
+          set -euo pipefail
+          test "$REVIEWED_SOURCE" = "$GITHUB_SHA"
+          test "$(gh api repos/Mustayot/Mimikko/git/ref/heads/main --jq '.object.sha')" = "$GITHUB_SHA"
+          scope=repos/Mustayot/Mimikko/environments/browserstack-physical-main
+          gh api "$scope" | jq -e '.deployment_branch_policy | .custom_branch_policies == true and .protected_branches == false' >/dev/null
+          gh api "$scope/deployment-branch-policies" | jq -e '.total_count == 1 and (.branch_policies | length == 1 and .[0].type == "branch" and .[0].name == "main")' >/dev/null
+      - *checkout
+      - *build
+      - *scope
+      - name: Run only the audited synthetic app/test pair on real device
+        env:
+          BROWSERSTACK_USERNAME: ${{ secrets.MIMIKKO_DEVICE_MAIN_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.MIMIKKO_DEVICE_MAIN_ACCESS_KEY }}
+        run: python3 -I -B experiments/classic-runtime/home-placement-witness/physical.py "$RUNNER_TEMP/p1-physical-pair"
+      - *cleanup

@@ -9,6 +9,8 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -23,7 +25,7 @@ import java.util.concurrent.ForkJoinPool;
 /** Source M203 mode selector and M202 editor, sharing one private Settings panel. */
 final class SettingsThemePanel {
     static final int PHOTO = 12;
-    private enum Phase { READING, READY, FIRST_PICK, PICKING, ALBUM, FRAMING, IMPORTING, APPLYING, UNAVAILABLE }
+    private enum Phase { READING, READY, FIRST_PICK, PICKING, FIRST_CAPTURE, CAPTURING, ALBUM, FRAMING, IMPORTING, APPLYING, UNAVAILABLE }
 
     private final Activity owner;
     private final LinearLayout content;
@@ -46,11 +48,14 @@ final class SettingsThemePanel {
     private SettingsThemePalette palette;
     private AlertDialog frame, savedThemePrompt;
     private PhotoAlbumDialog album;
+    private AlertDialog sourcePrompt;
+    private final OwnedStillCapture capture;
     private PhotoReviewLoad photoRead;
     private final Runnable drawBlur = this::requestBlur;
 
     SettingsThemePanel(Activity owner, LinearLayout content, Runnable repaintShell) {
         this.owner = owner;
+        capture = new OwnedStillCapture(owner, this::captureForeground);
         this.content = content;
         this.repaintShell = repaintShell;
         apply = owner.findViewById(R.id.settings_theme_toolbar_apply);
@@ -94,6 +99,7 @@ final class SettingsThemePanel {
         previewVersion++;
         main.removeCallbacks(drawBlur);
         retireSavedThemePrompt();
+        retireCapture();
         retirePhotoRead();
         closeAlbum();
         if (frame != null) {
@@ -115,6 +121,10 @@ final class SettingsThemePanel {
     }
 
     boolean back() {
+        if (sourcePrompt != null) {
+            sourcePrompt.dismiss();
+            return true;
+        }
         if (savedThemePrompt != null) {
             retireSavedThemePrompt();
             return true;
@@ -129,6 +139,7 @@ final class SettingsThemePanel {
             frame.dismiss();
             return true;
         }
+        retireCapture();
         retirePhotoRead();
         action++;
         previewVersion++;
@@ -144,6 +155,7 @@ final class SettingsThemePanel {
     void close() {
         closed = true;
         store.unobserve();
+        retireCapture();
         retirePhotoRead();
         action++;
         closeAlbum();
@@ -341,8 +353,137 @@ final class SettingsThemePanel {
         choosePhoto(Phase.PICKING);
     }
 
+    // GalleryPickerUtils enables a single still camera for both initial and replacement images.
     private void choosePhoto(Phase request) {
-        if (!editing || phase != Phase.READY || !owns(action)) return;
+        if (!foreground || !editing || phase != Phase.READY || !owns(action)
+                || reloadIfStale()) return;
+        AlertDialog prompt = new AlertDialog.Builder(owner)
+                .setMessage(R.string.settings_theme_image)
+                .setPositiveButton(R.string.settings_theme_image, null)
+                .setNeutralButton(R.string.photo_capture, null)
+                .setNegativeButton(android.R.string.cancel, null).create();
+        int ticket = action;
+        phase = request;
+        sourcePrompt = prompt;
+        updateApply();
+        prompt.setOnDismissListener(d -> {
+            if (sourcePrompt != prompt) return;
+            sourcePrompt = null;
+            if (!owns(ticket) || phase != request) return;
+            cancelPhoto(request == Phase.FIRST_PICK);
+        });
+        try {
+            prompt.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            prompt.show();
+            prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                if (!ownsSource(prompt, v, ticket, request)) return;
+                sourcePrompt = null;
+                prompt.dismiss();
+                launchDocument(request);
+            });
+            prompt.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                if (!ownsSource(prompt, v, ticket, request)) return;
+                boolean started = takePhoto(request == Phase.FIRST_PICK);
+                sourcePrompt = null;
+                prompt.dismiss();
+                if (!started) {
+                    phase = Phase.READY;
+                    render();
+                    toast(R.string.settings_theme_image_failed);
+                    requestBlur();
+                }
+            });
+        } catch (RuntimeException unavailable) {
+            sourcePrompt = null;
+            if (prompt.isShowing()) prompt.dismiss();
+            resumeAfterPicker();
+            toast(R.string.settings_theme_image_failed);
+        }
+    }
+
+    private boolean ownsSource(AlertDialog prompt, View button, int ticket, Phase request) {
+        return sourcePrompt == prompt && prompt.isShowing() && foreground && owns(ticket)
+                && phase == request && !reloadIfStale() && button.isAttachedToWindow()
+                && button.isShown() && button.isEnabled() && button.hasWindowFocus();
+    }
+
+    private boolean captureForeground() {
+        if (!foreground || !owns(action)) return false;
+        if (sourcePrompt == null) return owner.hasWindowFocus();
+        Window window = sourcePrompt.getWindow();
+        return sourcePrompt.isShowing() && window != null && window.getDecorView().hasWindowFocus();
+    }
+
+    private boolean takingPhoto() {
+        return phase == Phase.FIRST_CAPTURE || phase == Phase.CAPTURING;
+    }
+
+    private boolean takePhoto(boolean initial) {
+        if (!captureForeground()) return false;
+        phase = initial ? Phase.FIRST_CAPTURE : Phase.CAPTURING;
+        int ticket = ++action;
+        capture.reapAbandoned();
+        return capture.begin(bitmap -> {
+            if (!owns(ticket) || !takingPhoto() || !captureForeground() || reloadIfStale()) {
+                if (bitmap != null) bitmap.recycle();
+                return;
+            }
+            if (bitmap == null) {
+                finishCaptureWithoutImage(initial);
+                return;
+            }
+            framePhoto(ticket, bitmap);
+        });
+    }
+
+    boolean onCameraResult(int request, int result) {
+        return capture.receive(request, result);
+    }
+
+    void windowFocusChanged(boolean focused) {
+        if (focused) prepareCapture();
+        else interruptCaptureDecode();
+    }
+
+    private void prepareCapture() {
+        if (!takingPhoto()) return;
+        capture.deliver();
+        if (captureForeground() && takingPhoto() && !capture.pending()) {
+            finishCaptureWithoutImage(phase == Phase.FIRST_CAPTURE);
+        }
+    }
+
+    private void interruptCaptureDecode() {
+        if (!capture.cancelDecode()) return;
+        action++;
+        finishCaptureWithoutImage(false);
+    }
+
+    private void finishCaptureWithoutImage(boolean initial) {
+        if (initial) back();
+        else {
+            phase = Phase.READY;
+            render();
+            requestBlur();
+        }
+    }
+
+    private void retireCapture() {
+        AlertDialog prompt = sourcePrompt;
+        sourcePrompt = null;
+        if (prompt != null) prompt.dismiss();
+        capture.close();
+    }
+
+    private void cancelPhoto(boolean initial) {
+        if (initial) back();
+        else {
+            resumeAfterPicker();
+            requestBlur();
+        }
+    }
+
+    private void launchDocument(Phase request) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true).setType("image/*");
@@ -358,7 +499,7 @@ final class SettingsThemePanel {
 
     void onPhotoResult(int result, Intent data) {
         boolean initial = phase == Phase.FIRST_PICK;
-        if (reloadIfStale() || !editing || (!initial && phase != Phase.PICKING) || !owns(action)) return;
+        if (sourcePrompt != null || reloadIfStale() || !editing || (!initial && phase != Phase.PICKING) || !owns(action)) return;
         if (result != Activity.RESULT_OK) {
             if (initial) back(); // L3: leave a newly opened editor with no background.
             else {
@@ -443,8 +584,14 @@ final class SettingsThemePanel {
 
     void setForeground(boolean active) {
         foreground = active;
-        if (active) reloadIfStale();
-        else retireSavedThemePrompt();
+        if (active) {
+            reloadIfStale();
+            prepareCapture();
+        } else {
+            retireSavedThemePrompt();
+            if (sourcePrompt != null) sourcePrompt.dismiss();
+            interruptCaptureDecode();
+        }
         if (album != null) album.setOwnerForeground(active);
         if (!active && photoRead != null) {
             retirePhotoRead();

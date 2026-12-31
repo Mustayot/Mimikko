@@ -236,6 +236,7 @@ public final class DesktopTools extends Activity {
             revokeWallpaperRestore();
         }
         if (tintPanel != null) tintPanel.windowFocusChanged(focused);
+        if (themePanel != null) themePanel.windowFocusChanged(focused);
     }
 
     private void revokeWallpaperRestore() {
@@ -553,6 +554,7 @@ public final class DesktopTools extends Activity {
 
     @Override protected void onActivityResult(int code, int result, Intent intent) {
         super.onActivityResult(code, result, intent);
+        if (themePanel != null && themePanel.onCameraResult(code, result)) return;
         if (code == SettingsThemePanel.PHOTO && themePanel != null) {
             themePanel.onPhotoResult(result, intent);
             return;

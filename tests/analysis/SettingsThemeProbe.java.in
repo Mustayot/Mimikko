@@ -59,6 +59,7 @@ final class SettingsThemeProbe {
         Uri getData() { return data; }
     }
     static final class Bitmap {
+        void recycle() {}
         final int pixel;
         Bitmap(int pixel) { this.pixel = pixel; }
     }
@@ -198,6 +199,47 @@ $ACTUAL_PHOTO_READ
         void setOwnerForeground(boolean active) { foreground = active; }
         void choose(int index) { showing = false; accept.accept(Collections.singletonList(sources.get(index))); }
     }
+    static final class OwnedStillCapture {
+        static int next = 0x5000;
+        final Activity owner;
+        final java.util.function.BooleanSupplier foreground;
+        java.util.function.Consumer<Bitmap> completion;
+        boolean returned, ok, decoding;
+        int request, generation, starts;
+        OwnedStillCapture(Activity owner, java.util.function.BooleanSupplier foreground) {
+            this.owner = owner; this.foreground = foreground;
+        }
+        boolean pending() { return completion != null; }
+        void reapAbandoned() {}
+        boolean begin(java.util.function.Consumer<Bitmap> done) {
+            if (pending() || !foreground.getAsBoolean() || owner.pickerUnavailable) return false;
+            request = next++;
+            starts++;
+            completion = done;
+            return true;
+        }
+        boolean receive(int code, int result) {
+            if (!pending() || returned || request != code) return false;
+            returned = true;
+            ok = result == Activity.RESULT_OK;
+            deliver();
+            return true;
+        }
+        void deliver() {
+            if (!pending() || !returned || decoding || !foreground.getAsBoolean()) return;
+            decoding = true;
+            int ticket = generation;
+            ForkJoinPool.commonPool().execute(() -> Looper.MAIN.queue.add(() -> {
+                if (ticket != generation || !pending()) return;
+                java.util.function.Consumer<Bitmap> done = completion;
+                boolean success = ok;
+                close();
+                done.accept(success ? new Bitmap(42) : null);
+            }));
+        }
+        boolean cancelDecode() { if (!decoding) return false; close(); return true; }
+        void close() { completion = null; returned = decoding = false; generation++; }
+    }
     static final class PhotoActivity {
         static Bitmap decode(InputStream input) throws IOException {
             if (SettingsThemeImage.refuseImport) throw new OutOfMemoryError("synthetic decoder failure");
@@ -205,12 +247,13 @@ $ACTUAL_PHOTO_READ
         }
     }
     static final class AlertDialog {
-        static final int BUTTON_POSITIVE = -1, BUTTON_NEGATIVE = -2;
+        static final int BUTTON_POSITIVE = -1, BUTTON_NEGATIVE = -2, BUTTON_NEUTRAL = -3;
         static final class Builder {
             final Activity owner;
             java.util.function.BiConsumer<AlertDialog, Integer> positive;
             Builder(Activity owner) { this.owner = owner; }
             Builder setMessage(int id) { return this; }
+            Builder setNeutralButton(int id, java.util.function.BiConsumer<AlertDialog, Integer> click) { return this; }
             Builder setNegativeButton(int id, java.util.function.BiConsumer<AlertDialog, Integer> click) { return this; }
             Builder setPositiveButton(int id, java.util.function.BiConsumer<AlertDialog, Integer> click) {
                 positive = click;
@@ -228,7 +271,9 @@ $ACTUAL_PHOTO_READ
         final java.util.function.Consumer<SquareCrop> accept;
         java.util.function.Consumer<AlertDialog> dismissed;
         java.util.function.BiConsumer<AlertDialog, Integer> builderPositive;
-        final Button positive = new Button(null), negative = new Button(null);
+        final Button positive = new Button(null), negative = new Button(null), neutral = new Button(null);
+        final Window cameraWindow = new Window();
+        Window getWindow() { return cameraWindow; }
         Activity owner;
         boolean visible = true;
         AlertDialog(java.util.function.Consumer<SquareCrop> accept,
@@ -244,12 +289,12 @@ $ACTUAL_PHOTO_READ
             negative.click = ignored -> Looper.MAIN.queue.add(this::dismiss);
             negative.refuseClickBinding = owner.cancelBindingUnavailable;
         }
-        Button getButton(int id) { return id == BUTTON_NEGATIVE ? negative : positive; }
+        Button getButton(int id) { return id == BUTTON_NEGATIVE ? negative : id == BUTTON_NEUTRAL ? neutral : positive; }
         void setOnDismissListener(java.util.function.Consumer<AlertDialog> listener) { dismissed = listener; }
         void dismiss() {
             if (!visible) return;
             visible = false;
-            positive.attached = negative.attached = false;
+            positive.attached = negative.attached = neutral.attached = false;
             if (dismissed != null) dismissed.accept(this);
         }
         // Queued callbacks can outlive their dialog. Do not make the double guard for the app.
@@ -258,6 +303,7 @@ $ACTUAL_PHOTO_READ
             else if (builderPositive != null) builderPositive.accept(this, BUTTON_POSITIVE);
         }
         void deliverNegative() { negative.click.accept(negative); }
+        void deliverCamera() { neutral.click.accept(neutral); }
         void confirm() {
             accept.accept(SquareCrop.screen(800, 600, 1080, 2400).change(0, 0, -2, 0, 1, 0));
             dismiss();
@@ -322,6 +368,8 @@ $ACTUAL_PHOTO_READ
     }
     static final class Window {
         final WindowManager.LayoutParams flags = new WindowManager.LayoutParams();
+        final View decor = new View(null);
+        View getDecorView() { return decor; }
         WindowManager.LayoutParams getAttributes() { return flags; }
         void addFlags(int bits) { flags.flags |= bits; }
         void clearFlags(int bits) { flags.flags &= ~bits; }
@@ -563,7 +611,8 @@ $ACTUAL_PALETTE
         int action, previewVersion, color = -1, opacity = 79, blur = 0, notices, shellRepaints;
         int previewedRadius;
         boolean editing = true;
-        AlertDialog frame, savedThemePrompt;
+        AlertDialog frame, savedThemePrompt, sourcePrompt;
+        final OwnedStillCapture capture = new OwnedStillCapture(owner, this::captureForeground);
         boolean closed, foreground = true;
         PhotoAlbumDialog album;
         PhotoReviewLoad photoRead;
@@ -632,17 +681,26 @@ $HELP
         return intent;
     }
 
+    static void document(Panel panel) {
+        panel.pick();
+        panel.owner.lastQuestion.deliverPositive();
+    }
+    static void editDocument(Panel panel) {
+        panel.edit();
+        if (panel.sourcePrompt != null) panel.owner.lastQuestion.deliverPositive();
+    }
+
     static void chooserAndCommit(Path root) throws Exception {
         SettingsTheme store = new SettingsTheme(root.toFile());
         Panel panel = new Panel(store);
-        panel.pick();
+        document(panel);
         Intent chosen = panel.owner.launched;
         check(panel.owner.picker == Panel.PHOTO && chosen.action.equals(Intent.ACTION_OPEN_DOCUMENT)
                 && chosen.local && chosen.multiple && chosen.openable && chosen.type.equals("image/*"), "unscoped picker route");
         panel.onPhotoResult(0, result("content", "mock.images"));
         panel.drain();
         check(panel.owner.reads == 0 && panel.photo == null && !store.read().custom(), "canceled picker changed draft");
-        panel.pick();
+        document(panel);
         panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
         PhotoAlbumDialog first = panel.album;
         panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
@@ -674,15 +732,15 @@ $HELP
     static void interruptedSelection(Path root) throws Exception {
         SettingsTheme store = new SettingsTheme(root.toFile());
         Panel panel = new Panel(store);
-        panel.pick();
+        document(panel);
         panel.onPhotoResult(Activity.RESULT_OK, result("content", "org.mimikko.synthetic.backup_share"));
         check(panel.owner.reads == 0 && panel.notices == 1, "editor accepted the private backup authority");
-        panel.pick();
+        document(panel);
         panel.owner.denied = true;
         panel.photoChosen(result("content", "mock.images"));
         panel.drain();
         check(panel.notices == 2 && panel.photo == null && !store.read().custom(), "provider refusal looked successful");
-        panel.pick();
+        document(panel);
         panel.owner.denied = false;
         panel.photoChosen(result("content", "mock.images"));
         check(panel.back(), "Back failed to discard draft");
@@ -691,7 +749,7 @@ $HELP
         check(!panel.editing && panel.photo == null && !store.read().custom(), "late image rebound the abandoned draft");
 
         Panel detached = new Panel(store);
-        detached.pick();
+        document(detached);
         detached.photoChosen(result("content", "mock.images"));
         detached.close();
         detached.owner.destroyed = true;
@@ -788,14 +846,14 @@ $HELP
         Panel panel = new Panel(store);
         panel.photo = new byte[]{12};
         panel.original = new Bitmap(12);
-        panel.pick();
+        document(panel);
         SettingsThemeImage.refuseImport = true;
         panel.photoChosen(result("content", "mock.images"));
         panel.drain();
         check(panel.phase == Panel.Phase.READY && panel.photo[0] == 12
                 && panel.original.pixel == 12 && panel.notices == 1 && !store.read().custom(),
                 "allocation failure lost the same-owner draft or committed");
-        panel.pick();
+        document(panel);
         panel.photoChosen(result("content", "mock.images"));
         panel.close();
         panel.owner.destroyed = true;
@@ -804,7 +862,7 @@ $HELP
 
         Panel retry = new Panel(store);
         SettingsThemeImage.refuseImport = false;
-        retry.pick();
+        document(retry);
         retry.photoChosen(result("content", "mock.images"));
         retry.drain();
         retry.frame.confirm();
@@ -816,11 +874,11 @@ $HELP
         SettingsTheme store = new SettingsTheme(root.toFile());
         Panel panel = new Panel(store);
         panel.editing = false;
-        panel.edit();
+        editDocument(panel);
         panel.onPhotoResult(0, null);
         check(!panel.editing && panel.owner.reads == 0 && !store.read().custom(),
                 "initial picker cancel did not return to the chooser");
-        panel.edit();
+        editDocument(panel);
         panel.photoChosen(result("content", "mock.images"));
         panel.drain();
         panel.frame.dismiss();
@@ -830,7 +888,7 @@ $HELP
         panel.original = panel.rendered = new Bitmap(12);
         panel.color = 9;
         panel.blur = 30;
-        panel.pick();
+        document(panel);
         panel.photoChosen(result("content", "mock.images"));
         panel.drain();
         AlertDialog first = panel.frame;
@@ -842,7 +900,7 @@ $HELP
                 && panel.previewedRadius == 3 && panel.photo[0] == 12 && panel.original.pixel == 12
                 && !store.read().custom(), "crop Back did not preserve draft and resume blur");
 
-        panel.pick();
+        document(panel);
         panel.photoChosen(result("content", "mock.images"));
         panel.drain();
         AlertDialog second = panel.frame;
@@ -858,13 +916,13 @@ $HELP
                 "crop error lost draft");
 
         SquareCropView.refuse = true;
-        panel.pick();
+        document(panel);
         panel.photoChosen(result("content", "mock.images"));
         panel.drain();
         SquareCropView.refuse = false;
         check(panel.frame == null && panel.canApply() && panel.notices == 2 && panel.photo[0] == 12,
                 "dialog failure left editor blocked");
-        panel.pick();
+        document(panel);
         panel.photoChosen(result("content", "mock.images"));
         panel.drain();
         panel.frame.confirm();
@@ -873,7 +931,7 @@ $HELP
         check(panel.photo == null && !panel.editing && !store.read().custom(), "late crop revived draft");
 
         Panel old = new Panel(store);
-        old.pick();
+        document(old);
         old.photoChosen(result("content", "mock.images"));
         old.drain();
         AlertDialog shown = old.frame;
@@ -1145,6 +1203,7 @@ $HELP
         final SettingsThemePanel panel;
         int repaintCount;
         RenderedEditor(Path folder, int blur) throws Exception {
+            owner.windowFocus = true;
             owner.files = folder.toFile();
             store = new SettingsTheme(owner.files);
             before = SettingsTheme.Snapshot.custom(3, 65, blur, new byte[]{4});
@@ -1190,7 +1249,7 @@ $HELP
     static void cancelDuringBlurFailure(Path root) throws Exception {
         RenderedEditor e = new RenderedEditor(root, 20);
         check(!e.owner.apply.enabled, "Apply must await the saved effect's preview");
-        e.button(R.string.settings_theme_image).tap();
+        e.button(R.string.settings_theme_image).tap(); e.owner.lastQuestion.deliverPositive();
         check(e.owner.picks == 1 && !e.owner.apply.enabled, "replacement chooser was not pending");
         SettingsThemeImage.refuseBlur = true;
         runWorker();
@@ -1216,14 +1275,14 @@ $HELP
         RenderedEditor e = new RenderedEditor(root, 0);
         Button picker = e.button(R.string.settings_theme_image);
         e.chip(11).tap();
-        picker.tap();
+        picker.tap(); e.owner.lastQuestion.deliverPositive();
         check(!e.owner.apply.enabled, "pending ordinary chooser did not gate Apply");
         e.panel.onPhotoResult(0, null);
         e.editable(true);
         check(e.owner.apply.enabled && e.chip(11).selected && picker == e.button(R.string.settings_theme_image),
                 "ordinary cancellation lost draft or replaced mounted controls");
         e.owner.pickerUnavailable = true;
-        picker.tap();
+        picker.tap(); e.owner.lastQuestion.deliverPositive();
         e.editable(true);
         check(e.owner.picks == 1 && e.owner.notices == 1 && e.owner.apply.enabled,
                 "unavailable handler did not leave the existing draft editable");
@@ -1234,7 +1293,7 @@ $HELP
 
     static void staleReplacement(Path root) throws Exception {
         RenderedEditor e = new RenderedEditor(root, 0);
-        e.button(R.string.settings_theme_image).tap();
+        e.button(R.string.settings_theme_image).tap(); e.owner.lastQuestion.deliverPositive();
         e.panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
         e.owner.lastAlbum.choose(0);
         runWorker(); // Actual replacement decoder completed; its main-thread delivery is still pending.
@@ -1244,7 +1303,7 @@ $HELP
         e.button(R.string.settings_theme_custom).tap();
         runWorker();
         runUi(); // The new editor's exact local picture has finished loading.
-        e.button(R.string.settings_theme_image).tap();
+        e.button(R.string.settings_theme_image).tap(); e.owner.lastQuestion.deliverPositive();
         earlierDecode.run(); // Stale result arrives while the new editor owns a different picker.
         check(e.owner.picks == 2 && !e.owner.apply.enabled, "stale result replaced the current chooser");
         e.panel.onPhotoResult(0, null);
@@ -1383,6 +1442,7 @@ $HELP
         check(first.original == null && first.rendered == null && !a.apply.enabled,
                 "foreground reload mounted a stale private image before explicit Custom");
         if (!first.editing) themeButton(av, R.string.settings_theme_custom).tap();
+        if (first.sourcePrompt != null) a.lastQuestion.deliverPositive();
         drainTheme();
         if (replacing) {
             check(first.original != null && first.original.pixel == 77 && a.apply.enabled
@@ -1543,6 +1603,7 @@ $HELP
         forget.click.accept(forget);
         check(e.owner.lastQuestion == question && !question.isShowing(), "retired Forget reopened a question");
         e.button(R.string.settings_theme_custom).tap();
+        e.owner.lastQuestion.deliverPositive();
         check(e.owner.picks == 1 && e.owner.reads == 0 && !e.owner.apply.enabled,
                 "opening Custom after Forget did not return to explicit image selection");
         e.panel.close();
@@ -1704,13 +1765,85 @@ $HELP
         throw new AssertionError("missing theme button " + label);
     }
 
+    static void themeCamera(Path root) throws Exception {
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        Panel p = new Panel(store);
+        p.owner.windowFocus = true;
+        p.editing = false;
+        p.edit();
+        check(p.sourcePrompt != null && p.owner.picks == 0
+                && (p.sourcePrompt.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0,
+                "initial chooser lacks protected still-camera selection");
+        p.sourcePrompt.deliverCamera();
+        int request = p.capture.request;
+        p.owner.windowFocus = false;
+        p.setForeground(false);
+        check(!p.onCameraResult(request + 1, Activity.RESULT_OK), "foreign camera result admitted");
+        check(p.onCameraResult(request, Activity.RESULT_OK) && p.frame == null, "camera receipt before resume");
+        p.setForeground(true);
+        p.owner.windowFocus = true;
+        p.windowFocusChanged(true);
+        drainTheme(); p.drain();
+        check(p.frame != null && p.photo == null && !store.read().custom(), "camera did not enter crop alone");
+        p.frame.confirm(); drainTheme(); p.drain();
+        check(p.photo[0] == 42 && !store.read().custom(), "crop committed camera before Apply");
+        p.color = 4;
+        p.applyCustom(); drainTheme(); p.drain();
+        check(store.read().custom() && store.read().photo()[0] == 42, "explicit Apply did not persist capture");
+        p.edit(); drainTheme(); p.drain();
+        p.pick(); p.sourcePrompt.deliverCamera();
+        int stale = p.capture.request;
+        p.onCameraResult(stale, 0); drainTheme(); p.drain();
+        check(p.editing && p.photo[0] == 42 && p.frame == null, "replacement camera cancel destroyed draft");
+        p.pick(); p.sourcePrompt.deliverCamera();
+        int next = p.capture.request;
+        check(!p.onCameraResult(stale, Activity.RESULT_OK), "late camera result crossed visits");
+        p.onCameraResult(next, Activity.RESULT_OK);
+        p.windowFocusChanged(false);
+        drainTheme(); p.drain();
+        check(p.frame == null && p.photo[0] == 42, "covered camera decode mutated draft");
+        p.pick(); p.sourcePrompt.deliverCamera();
+        int retiredRequest = p.capture.request;
+        p.close();
+        Panel fresh = new Panel(store);
+        fresh.owner.windowFocus = true;
+        fresh.pick(); fresh.sourcePrompt.deliverCamera();
+        check(!fresh.onCameraResult(retiredRequest, Activity.RESULT_OK) && fresh.capture.pending(),
+                "a retired camera owner received the new owner's result");
+        check(!p.onCameraResult(fresh.capture.request, Activity.RESULT_OK), "closed owner accepted a new receipt");
+        fresh.close();
+        Panel initial = new Panel(new SettingsTheme(Files.createDirectory(root.resolve("initial")).toFile()));
+        initial.owner.windowFocus = true;
+        initial.editing = false; initial.edit();
+        initial.sourcePrompt.deliverCamera();
+        initial.onCameraResult(initial.capture.request, 0); drainTheme(); initial.drain();
+        check(!initial.editing && initial.photo == null, "initial camera cancellation did not return to selector");
+        RenderedEditor e = new RenderedEditor(Files.createDirectory(root.resolve("retry")), 0);
+        e.owner.pickerUnavailable = true;
+        e.button(R.string.settings_theme_image).tap();
+        e.owner.lastQuestion.deliverCamera();
+        e.editable(true);
+        e.owner.pickerUnavailable = false;
+        e.button(R.string.settings_theme_image).tap();
+        e.owner.lastQuestion.deliverPositive();
+        check(e.owner.picks == 1 && e.owner.picker == Panel.PHOTO, "camera refusal blocked document retry");
+        e.panel.onPhotoResult(0, null);
+        e.editable(true);
+        e.button(R.string.settings_theme_image).tap();
+        e.owner.lastQuestion.deliverCamera();
+        check(e.panel.capture.starts == 1, "camera refusal blocked a fresh camera retry");
+        e.panel.close();
+        check(!e.panel.capture.pending(), "owner retirement retained camera output");
+        System.out.println("Settings theme: private camera initial/cancel/crop/Apply/refusal/retry");
+    }
+
     static void themeAlbum(Path root) throws Exception {
         SettingsTheme store = new SettingsTheme(root.toFile());
         Panel panel = new Panel(store);
         Intent picked = new Intent("result");
         picked.sources = Arrays.asList(new Uri("content", "synthetic.first"), new Uri("content", "synthetic.second"));
         panel.editing = false;
-        panel.edit();
+        editDocument(panel);
         panel.setForeground(false);
         panel.onPhotoResult(Activity.RESULT_OK, picked);
         PhotoAlbumDialog first = panel.album;
@@ -1721,7 +1854,7 @@ $HELP
         panel.setForeground(true);
         first.close();
         check(panel.album == null && !panel.editing && !store.read().custom(), "initial Album Back did not close the draft");
-        panel.edit();
+        editDocument(panel);
         panel.onPhotoResult(Activity.RESULT_OK, picked);
         PhotoAlbumDialog second = panel.album;
         first.choose(0);
@@ -1740,7 +1873,7 @@ $HELP
         panel.owner.revoked = false;
         panel.photo = new byte[]{11};
         panel.original = panel.rendered = new Bitmap(11);
-        panel.pick(); panel.onPhotoResult(Activity.RESULT_OK, picked);
+        document(panel); panel.onPhotoResult(Activity.RESULT_OK, picked);
         panel.album.close();
         check(panel.album == null && panel.editing && panel.original.pixel == 11,
                 "replacement Album Back lost the existing draft");
@@ -1753,7 +1886,7 @@ $HELP
             Panel panel = new Panel(store);
             panel.photo = new byte[]{11};
             panel.original = panel.rendered = new Bitmap(11);
-            panel.pick();
+            document(panel);
             panel.photoChosen(selected);
             check(panel.owner.reads == 0 && panel.photoRead != null && ForkJoinPool.work.size() == 1,
                     "selected provider work did not wait in its own queue");
@@ -1772,7 +1905,7 @@ $HELP
                 panel.setForeground(true);
                 check(panel.editing && panel.original.pixel == 11 && ForkJoinPool.work.isEmpty(),
                         "resume reopened old photo or lost the existing draft");
-                panel.pick();
+                document(panel);
                 panel.photoChosen(selected);
                 panel.drain();
                 check(panel.owner.reads == 1 && panel.frame != null && panel.photoRead == null
@@ -1905,6 +2038,7 @@ $HELP
             case "orphan_failure": failedOrphanRemoval(root); break;
             case "corrupt_replace": corruptReplacement(root); break;
             case "album": themeAlbum(root); break;
+            case "camera": themeCamera(root); break;
             case "retire_read": retireSelectedPhotoRead(root); break;
             default: throw new AssertionError("unknown check");
         }

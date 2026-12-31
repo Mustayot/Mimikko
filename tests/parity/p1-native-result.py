@@ -15,7 +15,7 @@ if not raw.startswith(prefix):
     if failed:
         print("BLOCKED/FAIL P1 synthetic witness at",failed[2].decode(),failed[3].decode())
         for line in raw.decode().splitlines():
-            if re.fullmatch(r"expected=[0-9]+x[0-9]+ texture=[0-9]+x[0-9]+ layer=[0-9]+x[0-9]+ presented=[01] rejected=[01] egl=[0-9]+x[0-9]+",line) or line=="first-latch PASS":
+            if re.fullmatch(r"expected=[0-9]+x[0-9]+ texture=[0-9]+x[0-9]+ layer=[0-9]+x[0-9]+ presented=[01] rejected=[01] egl=[0-9]+x[0-9]+",line) or line=="first-latch PASS" or re.fullmatch(r"cause=[A-Za-z0-9 -]{1,240}",line):
                 print(line)
     else:
         print("BLOCKED incomplete P1 native receipt")

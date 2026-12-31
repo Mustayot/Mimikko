@@ -96,6 +96,7 @@ public final class PlacementRunner extends Instrumentation {
             observation="expected="+w+"x"+h+" texture="+layout[0]+"x"+layout[1]
                     +" layer="+layout[2]+"x"+layout[3]+" presented="+layout[4]
                     +" rejected="+layout[5]+" egl="+size[0]+"x"+size[1];
+            if(layout[5]==1) observation+="\ncause="+ui(()->field(activity.preview,"witnessCause"));
             return layout[0]==w&&layout[1]==h&&layout[4]==1&&size[0]==w&&size[1]==h;
         });
         final int bx=x(12,w), by=y(12,w,h), rx=x(44,w), ry=y(44,w,h);

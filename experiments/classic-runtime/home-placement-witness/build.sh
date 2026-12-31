@@ -20,9 +20,37 @@ final class HomeCompanion {
     }
 }
 JAVA
+# Decorate only the synthetic APK copy at its rejection boundary. No extra draws,
+# timings, swaps, retries, asset paths or Throwable messages are recorded.
+src="$runtime/home-geometry/org/mimikko/launcher/companion"
+python3 -B - "$src/LocalHomeGeometryPreview.java" "$out/LocalHomeGeometryPreview.java" <<'PYCAUSE'
+import sys
+from pathlib import Path
+s=Path(sys.argv[1]).read_text()
+anchor="private boolean mounted, presented, rejected;"
+assert s.count(anchor)==1
+# Keep all source line numbers stable in the generated build copy. Capture only
+# package-local method locations from the thrown exception, never its message.
+helper="""volatile String witnessCause="unset"; private void witnessCause(Throwable failure) {
+ StringBuilder b=new StringBuilder(failure.getClass().getSimpleName());
+ for(StackTraceElement e:failure.getStackTrace()){
+ String c=e.getClassName(); if(c.startsWith("org.mimikko.launcher.companion.")||c.startsWith("jp.live2d.")){
+ b.append(' ').append(c.substring(c.lastIndexOf('.')+1).replaceAll("[^A-Za-z0-9]",""));
+ b.append(' ').append(e.getMethodName().replaceAll("[^A-Za-z0-9]","")).append(' ').append(e.getLineNumber());
+ } if(b.length()>144)break;
+ } witnessCause=b.toString(); }"""
+s=s.replace(anchor,anchor+' '+helper.replace('\n',' '))
+anchor="catch (RuntimeException | LinkageError rejected) {"
+assert s.count(anchor)==1
+s=s.replace(anchor,anchor+" witnessCause(rejected);")
+anchor="if (width <= 0 || height <= 0) {"
+assert s.count(anchor)==1
+s=s.replace(anchor,anchor+' witnessCause="invalid size "+width+" "+height;')
+Path(sys.argv[2]).write_text(s)
+PYCAUSE
 java -m jdk.compiler/com.sun.tools.javac.Main -proc:none -source 8 -target 8 -Xlint:-options \
     -encoding UTF-8 -cp "$api:$out/source/classes" -d "$out/source/classes" \
-    "$out/HomeCompanion.java" "$runtime/home-geometry/org/mimikko/launcher/companion/"*.java \
+    "$out/HomeCompanion.java" "$out/LocalHomeGeometryPreview.java" "$src/HistoricalGeometryInput.java" "$src/HistoricalGeometryFootprint.java" \
     "$here/PlacementActivity.java" "$here/PlacementRunner.java" "$here/GenerateHomeAssets.java"
 jar cf "$out/classes.jar" -C "$out/source/classes" .
 mkdir "$out/dex"
